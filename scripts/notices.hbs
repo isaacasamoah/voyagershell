@@ -1,0 +1,14 @@
+Rust libraries
+==============
+Generated with cargo-about 0.9.3 from the locked dependency set of the workspace. It includes every target and every build and dev dependency.
+
+{{#each licenses}}
+----------------------------------------------------------------------
+{{name}} ({{id}})
+{{#each used_by}}
+  {{crate.name}} {{crate.version}}{{#if crate.repository}} {{crate.repository}}{{/if}}
+{{/each}}
+
+{{{text}}}
+
+{{/each}}

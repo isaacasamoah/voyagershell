@@ -714,6 +714,7 @@ retired:
     allow:
       - '\b(?:pub(?:\([^)]*\))?\s+)?mod\s+[a-z_][a-z0-9_]*\s*[;{]'
       - {pattern: '\b(?:Mods|set_mods)\b', files: ['desktop/src/terminal.rs']}
+      - {pattern: 'FT_Mod_Err', files: ['THIRD-PARTY-NOTICES']}
       - '\bmod\.rs\b'
     skip: ['tests/architecture/observe*.cjs', 'tests/architecture/rust.cjs']
   - id: retired-realm

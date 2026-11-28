@@ -1,0 +1,28 @@
+accepted = [
+    "Apache-2.0", "MIT", "BSD-2-Clause", "BSD-3-Clause", "ISC", "Zlib",
+    "Unicode-3.0", "Unicode-DFS-2016", "CC0-1.0", "MPL-2.0",
+    "BSL-1.0", "Unlicense", "OFL-1.1", "Apache-2.0 WITH LLVM-exception",
+    "bzip2-1.0.6", "CDLA-Permissive-2.0", "MIT-0",
+]
+private = { ignore = true }
+
+[gpui-fps.clarify]
+license = "Apache-2.0"
+
+[[gpui-fps.clarify.files]]
+path = "../../LICENSE-APACHE"
+checksum = "d1b0449e5478c574ba4f686c2656df7fe77d66821a61f8b6ed3378a58ed9a811"
+
+[gpui-kit.clarify]
+license = "Apache-2.0"
+
+[[gpui-kit.clarify.files]]
+path = "../../LICENSE-APACHE"
+checksum = "d1b0449e5478c574ba4f686c2656df7fe77d66821a61f8b6ed3378a58ed9a811"
+
+[gpui-shell.clarify]
+license = "Apache-2.0"
+
+[[gpui-shell.clarify.files]]
+path = "../../LICENSE-APACHE"
+checksum = "d1b0449e5478c574ba4f686c2656df7fe77d66821a61f8b6ed3378a58ed9a811"
