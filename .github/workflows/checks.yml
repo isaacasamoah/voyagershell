@@ -95,6 +95,15 @@ jobs:
       - run: python3 desktop/prepare-sdk.py
       - run: npm ci --ignore-scripts
       - run: npm run format:check
+      - name: Restore cargo-about
+        id: about-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cargo/bin/cargo-about
+          key: cargo-about-${{ runner.os }}-0.9.3-${{ env.RUST_TOOLCHAIN }}
+      - name: Install cargo-about 0.9.3
+        if: steps.about-cache.outputs.cache-hit != 'true'
+        run: cargo install --locked --version 0.9.3 --features cli cargo-about
       - run: npm test
       - run: npm run contract:check
       - run: npm run architecture:check

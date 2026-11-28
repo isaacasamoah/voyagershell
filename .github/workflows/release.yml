@@ -8,6 +8,12 @@ on:
       - .github/workflows/release.yml
       - scripts/package
       - scripts/package-test.cjs
+      - scripts/notices.cjs
+      - scripts/notices.hbs
+      - scripts/notices-test.cjs
+      - scripts/notices-inventory.json
+      - about.toml
+      - THIRD-PARTY-NOTICES
       - scripts/release-data.cjs
       - scripts/release-data-test.cjs
       - scripts/install-test.cjs

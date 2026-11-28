@@ -11,6 +11,7 @@ const NOTICES = [
   "desktop/canvas/icons-LICENSE.txt",
   "desktop/canvas/icons-NOTICE.txt",
   "app/models/LICENSE-silero-vad",
+  "THIRD-PARTY-NOTICES",
 ];
 
 function workspace() {
