@@ -163,26 +163,30 @@ pub fn run(profile: PathBuf, session: String, inspect: Option<PathBuf>) -> Resul
         client.clone(),
         platform::audio_environment(),
     );
-    let voice = voyager_app::voice_layer::start(
-        client.clone(),
-        voyager_app::omni::Settings::from_environment(),
-        std::sync::Arc::new(
-            voyager_app::voice_voyager::Bound::new(client.clone(), profile.clone()).with_notes({
-                let conversation = conversation.clone();
-                std::sync::Arc::new(move |line: &str| {
-                    if let Err(error) = conversation.note(line) {
-                        eprintln!("The refusal was not added to the chat: {error}");
-                    }
-                })
-            }),
-        ),
-        client.replies(),
+    let voice = voyager_app::voice_adapter::start(
+        Box::new(voyager_app::voice_layer::Local::new(
+            client.clone(),
+            voyager_app::omni::Settings::from_environment(),
+            std::sync::Arc::new(voyager_app::voice_voyager::Bound::new(
+                client.clone(),
+                profile.clone(),
+            )),
+            client.replies(),
+            {
+                let client = client.clone();
+                std::sync::Arc::new(move || client.workspace_words())
+            },
+            std::sync::Arc::new(voyager_app::voice_parts::System),
+            voyager_app::voice_parts::Trace::from_environment(),
+        )),
         {
-            let client = client.clone();
-            std::sync::Arc::new(move || client.workspace_words())
+            let conversation = conversation.clone();
+            std::sync::Arc::new(move |line: &str| {
+                if let Err(error) = conversation.note(line) {
+                    eprintln!("The refusal was not added to the chat: {error}");
+                }
+            })
         },
-        std::sync::Arc::new(voyager_app::voice_parts::System),
-        voyager_app::voice_parts::Trace::from_environment(),
     );
     gpui_platform::application()
         .with_assets(assets)

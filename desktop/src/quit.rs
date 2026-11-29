@@ -5,7 +5,7 @@ use voyager_app::{
     client::{Client, Lifecycle},
     conversation_client,
     core::Error,
-    voice_layer::Layer,
+    voice_adapter::Layer,
 };
 
 fn restart_failed(error: &std::io::Error) -> String {

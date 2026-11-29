@@ -1,23 +1,23 @@
 diff --git a/app/src/voice_speaker.rs b/app/src/voice_speaker.rs
 --- a/app/src/voice_speaker.rs
 +++ b/app/src/voice_speaker.rs
-@@ -194,9 +194,18 @@
+@@ -263,9 +263,18 @@ fn play_all(
          *reported.lock().unwrap_or_else(PoisonError::into_inner) = Some(reason);
          None
      });
 -    let finish = speaker.play(Box::new(std::iter::once(first).chain(next)));
-+    speaker.play(Box::new(std::iter::once(first)))(&|| (parts.stopped)());
++    speaker.play(Box::new(std::iter::once(first)))(&|| parts.seam.has_stopped());
      note_unspoken(parts, line);
--    finish(&|| (parts.stopped)());
+-    finish(&|| parts.seam.has_stopped());
 +    for clip in next {
-+        if (parts.stopped)() {
++        if parts.seam.has_stopped() {
 +            break;
 +        }
 +        let Ok(speaker) = parts.audio.speaker(clip.rate) else {
 +            break;
 +        };
 +        parts.trace.mark("speaker-opened");
-+        speaker.play(Box::new(std::iter::once(clip)))(&|| (parts.stopped)());
++        speaker.play(Box::new(std::iter::once(clip)))(&|| parts.seam.has_stopped());
 +    }
      parts.trace.mark("speech-ended");
      failure

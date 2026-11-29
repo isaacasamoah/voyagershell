@@ -3,12 +3,16 @@ use crate::{
     audio_io::{FRAME, SpeechDetector},
     speech::{Piece, Standing},
     spoken::Joins,
+    voice_adapter::{Shared, Snapshot},
     voice_parts::{Clips, Frames, SendFailure},
 };
 use std::{
     collections::VecDeque,
     io,
-    sync::atomic::{AtomicUsize, Ordering},
+    sync::{
+        Condvar,
+        atomic::{AtomicUsize, Ordering},
+    },
     time::Instant,
 };
 
@@ -209,7 +213,6 @@ impl Speaking for Voiced {
 struct Standin {
     standing: Standing,
     failure: Option<SendFailure>,
-    notes: Mutex<Vec<String>>,
     replies: Option<Joins>,
     arrivals: Option<Joins>,
     readings: Mutex<VecDeque<Standing>>,
@@ -222,7 +225,6 @@ impl Standin {
         Self {
             standing,
             failure,
-            notes: Mutex::default(),
             replies: None,
             arrivals: None,
             readings: Mutex::default(),
@@ -251,9 +253,6 @@ impl Voyager for Standin {
             joins.start(&turn, Instant::now());
         }
         Ok(())
-    }
-    fn note(&self, line: &str) {
-        self.notes.lock().unwrap().push(line.into());
     }
     fn interrupt(&self) -> Option<String> {
         self.writes.lock().unwrap().push(talk_over::ESCAPE.into());
@@ -331,6 +330,8 @@ struct Rig {
     voyager: Standin,
     clips: Kept,
     shared: Arc<Shared>,
+    seam: Seam,
+    noted: Arc<Mutex<Vec<String>>>,
     floor: Arc<Floor>,
     replies: Replies,
     talk_over: TalkOver,
@@ -350,6 +351,12 @@ impl Rig {
     fn failing(mics: Vec<Mic>, standing: Standing, failure: Option<SendFailure>) -> Self {
         let shared = Arc::new(Shared::new(Phase::Ready));
         let floor = Arc::new(Floor::default());
+        let noted: Arc<Mutex<Vec<String>>> = Arc::default();
+        let noting = noted.clone();
+        let seam = Seam {
+            shared: shared.clone(),
+            chat: Arc::new(move |line: &str| noting.lock().unwrap().push(line.into())),
+        };
         Self {
             model: Model::Says(LOOK),
             voiced: Voiced { speaks: true },
@@ -367,6 +374,8 @@ impl Rig {
             voyager: Standin::new(standing, failure),
             clips: clips(),
             shared,
+            seam,
+            noted,
             floor,
             replies: Replies::default(),
             talk_over: TalkOver::Off,
@@ -388,7 +397,7 @@ impl Rig {
             voyager: &self.voyager,
             vocabulary,
             trace: &TRACE,
-            shared: &self.shared,
+            seam: &self.seam,
             floor: &self.floor,
             replies: &self.replies,
             last: Mutex::new(None),
@@ -415,7 +424,7 @@ impl Rig {
     }
 
     fn notes(&self) -> Vec<String> {
-        self.voyager.notes.lock().unwrap().clone()
+        self.noted.lock().unwrap().clone()
     }
 
     fn played(&self) -> Vec<usize> {
@@ -656,7 +665,7 @@ fn a_refused_send_is_said_aloud_once_and_put_in_the_chat_and_never_retried() {
         vec![mark(Phrase::OneSec), mark(Phrase::NotRunning)]
     );
     assert_eq!(
-        rig.voyager.notes.lock().unwrap().clone(),
+        rig.noted.lock().unwrap().clone(),
         vec!["Not sent. Voyager needs you on Home"]
     );
 }
@@ -672,7 +681,7 @@ fn an_unconfirmed_send_stays_silent_and_out_of_the_chat() {
     rig.serve("open the roadmap");
     assert!(rig.snapshot().notice.unwrap().contains("unconfirmed"));
     assert_eq!(rig.played(), vec![mark(Phrase::OneSec)]);
-    assert!(rig.voyager.notes.lock().unwrap().is_empty());
+    assert!(rig.noted.lock().unwrap().is_empty());
 }
 
 #[test]
@@ -708,26 +717,6 @@ fn nothing_is_captured_until_a_click_asks_for_it() {
         rig.shared.update(|state| state.shutdown = true);
     });
     assert_eq!(rig.opened(), 0);
-}
-
-#[test]
-fn a_click_turns_voice_on_and_a_second_click_turns_it_off() {
-    let layer = Layer {
-        shared: Arc::new(Shared::new(Phase::Ready)),
-    };
-    layer.click();
-    assert!(layer.snapshot().on);
-    layer.click();
-    assert!(!layer.snapshot().on);
-}
-
-#[test]
-fn a_click_before_the_engine_is_ready_does_nothing() {
-    let layer = Layer {
-        shared: Arc::new(Shared::new(Phase::Starting)),
-    };
-    layer.click();
-    assert!(!layer.snapshot().on);
 }
 
 fn wait_until(ready: impl Fn() -> bool) {
@@ -909,11 +898,15 @@ fn voice_is_ready_while_a_clip_is_still_rendering_and_keeps_it_once_rendered() {
     let engine = Arc::new(Gated::default());
     let owner = Arc::new(Shared::new(Phase::Starting));
     let serving = {
-        let (owner, engine) = (owner.clone(), engine.clone());
+        let seam = Seam {
+            shared: owner.clone(),
+            chat: Arc::new(|_: &str| {}),
+        };
+        let engine = engine.clone();
         let store = omni::Clips::new(&settings, &files);
         thread::spawn(move || {
             serve_ready(
-                &owner,
+                &seam,
                 Ready {
                     engine,
                     store,
@@ -943,7 +936,7 @@ fn voice_is_ready_while_a_clip_is_still_rendering_and_keeps_it_once_rendered() {
     });
     owner.update(|state| state.shutdown = true);
     serving.join().unwrap();
-    owner.set(Phase::Stopped, None);
+    owner.update(|state| state.snapshot.phase = Phase::Stopped);
     let _ = std::fs::remove_dir_all(&root);
 }
 
