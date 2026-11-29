@@ -3,6 +3,7 @@ use crate::system::Pinned;
 use anyhow::{Context, Result, bail, ensure};
 use serde::Deserialize;
 use serde_json::{Value, json};
+use std::collections::BTreeSet;
 use std::fs;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::net::UnixStream;
@@ -138,16 +139,23 @@ pub struct Client {
     record: fs::File,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Debug, Default)]
 pub struct Turns {
-    pub started: usize,
-    pub completed: usize,
+    started: BTreeSet<String>,
+    completed: BTreeSet<String>,
 }
 
 impl Turns {
-    pub fn open_since(self, before: Turns) -> bool {
-        self.started > before.started && self.completed == before.completed
+    pub fn is_open(&self, turn: &str) -> bool {
+        self.started.contains(turn) && !self.completed.contains(turn)
     }
+}
+
+pub fn turn_of(message: &Value) -> Option<&str> {
+    message
+        .pointer("/params/turnId")
+        .or_else(|| message.pointer("/params/turn/id"))
+        .and_then(Value::as_str)
 }
 
 fn exact(stream: &mut impl Read, size: usize) -> Result<Vec<u8>> {
@@ -291,8 +299,16 @@ impl Client {
     fn observe(&mut self, message: &Value) {
         let _ = writeln!(self.record, "{}", json!({ "received": message }));
         match message.get("method").and_then(Value::as_str) {
-            Some("turn/started") => self.turns.started += 1,
-            Some("turn/completed") => self.turns.completed += 1,
+            Some("turn/started") => {
+                if let Some(turn) = turn_of(message) {
+                    self.turns.started.insert(turn.to_owned());
+                }
+            }
+            Some("turn/completed") => {
+                if let Some(turn) = turn_of(message) {
+                    self.turns.completed.insert(turn.to_owned());
+                }
+            }
             _ => {}
         }
     }
@@ -345,8 +361,17 @@ impl Client {
         self.send(&json!({"id":id,"result":result}))
     }
 
-    pub fn turns(&self) -> Turns {
-        self.turns
+    pub fn turns(&self) -> &Turns {
+        &self.turns
+    }
+
+    pub fn until_turn(&mut self, method: &str, turn: &str) -> Result<Value> {
+        loop {
+            let message = self.until(method)?;
+            if turn_of(&message) == Some(turn) {
+                return Ok(message);
+            }
+        }
     }
 }
 
@@ -425,15 +450,20 @@ mod tests {
     }
 
     #[test]
-    fn a_turn_is_open_only_after_it_started_and_before_any_turn_completed() {
-        let before = Turns {
-            started: 1,
-            completed: 1,
-        };
-        let now = |started, completed| Turns { started, completed }.open_since(before);
-        assert!(now(2, 1));
-        assert!(!now(1, 1), "the turn has not started");
-        assert!(!now(2, 2), "the turn has completed");
+    fn a_turn_is_open_only_after_its_own_start_and_before_its_own_completion() {
+        let mut turns = Turns::default();
+        assert!(!turns.is_open("held"), "the turn has not started");
+        turns.started.insert("first".into());
+        turns.completed.insert("first".into());
+        turns.started.insert("held".into());
+        assert!(
+            turns.is_open("held"),
+            "another turn's completion is not this one's"
+        );
+        turns.completed.insert("held".into());
+        assert!(!turns.is_open("held"), "the turn has completed");
+        assert_eq!(turn_of(&json!({"params":{"turnId":"a"}})), Some("a"));
+        assert_eq!(turn_of(&json!({"params":{"turn":{"id":"b"}}})), Some("b"));
     }
 
     #[test]

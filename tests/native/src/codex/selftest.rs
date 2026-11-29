@@ -329,7 +329,6 @@ fn slow_turn(
     exchange: Exchange,
     checks: &mut Vec<Check>,
 ) -> Result<()> {
-    let before = client.turns();
     let started = client.call(
         "turn/start",
         json!({"threadId":thread,"input":[{"type":"text","text":"answer slowly"}]}),
@@ -339,33 +338,29 @@ fn slow_turn(
         .and_then(Value::as_str)
         .context("turn/start gave no turn id")?
         .to_owned();
+    client.until_turn("turn/started", &turn)?;
     let mut reply = model.next(WAIT)?.stream()?;
     reply.delta(SLOW_FIRST)?;
     let held = if exchange.fault == Fault::Released {
         reply.delta(SLOW_REST)?;
         reply.finish()?;
-        Held::Finished(client.until("turn/completed")?)
+        Held::Finished(client.until_turn("turn/completed", &turn)?)
     } else {
         Held::Open(reply)
     };
-    let first = loop {
-        let delta = client.until("item/agentMessage/delta")?;
-        if delta.pointer("/params/turnId").and_then(Value::as_str) == Some(turn.as_str()) {
-            break delta;
-        }
-    };
+    let first = client.until_turn("item/agentMessage/delta", &turn)?;
     check(
         checks,
         "turn-stays-open-while-held",
-        client.turns().open_since(before),
-        json!({"firstPiece":first.pointer("/params/delta"),"before":format!("{before:?}"),"now":format!("{:?}", client.turns())}),
+        client.turns().is_open(&turn),
+        json!({"turn":turn,"firstPiece":first.pointer("/params/delta"),"turns":format!("{:?}", client.turns())}),
     );
     let completed = match held {
         Held::Finished(completed) => completed,
         Held::Open(mut reply) => {
             reply.delta(SLOW_REST)?;
             reply.finish()?;
-            client.until("turn/completed")?
+            client.until_turn("turn/completed", &turn)?
         }
     };
     let whole = reply_of(&completed);
