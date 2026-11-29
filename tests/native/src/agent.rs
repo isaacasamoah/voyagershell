@@ -1,12 +1,18 @@
 use std::io::{BufRead, Write};
 use std::path::Path;
 use std::process::{Command, Stdio};
+use std::sync::mpsc::{self, RecvTimeoutError};
+use std::time::{Duration, Instant};
 
 const AGENT_NAME: &str = "claude";
 pub const REPORTS: &str = "STAND_IN_REPORTS";
 pub const REPLY_MARKER: &str = "[vy]";
 pub const SPOKEN_REPLY: &str = "Docked on this fleet.\n\nThe Fleet was already open.";
 pub const TYPED_REPLY: &str = "Typed reply must stay silent.";
+pub const SLOW_REPLY: &str = "The build crew is running the tests.";
+pub const QUEUED_REPLY: &str = "And the rest is done.";
+const SLOW_WORDS: [&str; 2] = ["crew", "working"];
+const SLOW_TURN: Duration = Duration::from_secs(8);
 pub const LONG_REPLY: &str = "Here's where things stand.\n\nThe canvas change is merged, and the build passed on the second try. The voice work is split into three pieces, and the first one is in review, the second is being tested right now, and the third is waiting for a build slot that should free up soon. The run changed 1,200 lines in 4 minutes, about 50% faster than yesterday, and memory peaked at 6.5 gigabytes. Two tests were slow on the last run but they passed in the end so I left them alone and nothing about them needs you to do anything at all today.\n\nWant me to walk through any of it?";
 
 pub fn invoked_as_agent() -> bool {
@@ -86,9 +92,12 @@ pub fn reply_inputs(prompt_id: &str, text: &str) -> [(&'static str, serde_json::
     ]
 }
 
-fn turn(settings: &str, prompt_id: &str, prompt: &str, words: &str) {
+fn hooks_for(settings: &str, prompt_id: &str, prompt: &str, words: &str, events: &[&str]) {
     let text = format!("{REPLY_MARKER} {words}");
     for (event, mut input) in reply_inputs(prompt_id, &text) {
+        if !events.contains(&event) {
+            continue;
+        }
         if event == "UserPromptSubmit" {
             input["prompt"] = serde_json::json!(prompt);
         }
@@ -106,6 +115,21 @@ fn turn(settings: &str, prompt_id: &str, prompt: &str, words: &str) {
             println!("Stand-in {AGENT_NAME} ran the {event} hook for {prompt_id}: {status}");
         }
     }
+}
+
+const SUBMIT: [&str; 1] = ["UserPromptSubmit"];
+const ANSWER: [&str; 2] = ["MessageDisplay", "Stop"];
+
+fn turn(settings: &str, prompt_id: &str, prompt: &str, words: &str) {
+    hooks_for(settings, prompt_id, prompt, words, &SUBMIT);
+    hooks_for(settings, prompt_id, prompt, words, &ANSWER);
+}
+
+fn slow(line: &str) -> bool {
+    let words = plain_words(line);
+    SLOW_WORDS
+        .iter()
+        .all(|wanted| words.iter().any(|word| word == wanted))
 }
 
 fn plain_words(text: &str) -> Vec<String> {
@@ -153,13 +177,55 @@ pub fn run() -> i32 {
     if let Some(state) = first_report() {
         report(state);
     }
+    let (send, lines) = mpsc::channel();
+    std::thread::spawn(move || {
+        for line in std::io::stdin().lock().lines() {
+            if send.send(line).is_err() {
+                return;
+            }
+        }
+    });
     let mut turns = 0u32;
-    for line in std::io::stdin().lock().lines() {
+    while let Ok(line) = lines.recv() {
         match line {
             Ok(line) => {
                 let number = turns + 1;
                 turns = number;
                 report("working");
+                if line.trim_start().starts_with("[spoken]") && slow(&line) {
+                    turn(
+                        &settings,
+                        &format!("typed-{number}"),
+                        "A typed question",
+                        TYPED_REPLY,
+                    );
+                    let running = format!("spoken-{number}");
+                    hooks_for(&settings, &running, &line, SLOW_REPLY, &SUBMIT);
+                    let until = Instant::now() + SLOW_TURN;
+                    let mut queued = Vec::new();
+                    while let Some(left) = until.checked_duration_since(Instant::now()) {
+                        match lines.recv_timeout(left) {
+                            Ok(Ok(next)) => {
+                                hooks_for(&settings, &running, &next, QUEUED_REPLY, &SUBMIT);
+                                println!("Stand-in {AGENT_NAME} queued: {next}");
+                                queued.push(next);
+                            }
+                            Ok(Err(_)) => return 1,
+                            Err(RecvTimeoutError::Timeout | RecvTimeoutError::Disconnected) => {
+                                break;
+                            }
+                        }
+                    }
+                    hooks_for(&settings, &running, &line, SLOW_REPLY, &ANSWER);
+                    println!("Stand-in {AGENT_NAME} heard: {line}");
+                    for (at, next) in queued.iter().enumerate() {
+                        let id = format!("queued-{number}-{at}");
+                        hooks_for(&settings, &id, next, QUEUED_REPLY, &ANSWER);
+                        println!("Stand-in {AGENT_NAME} heard: {next}");
+                    }
+                    report("idle");
+                    continue;
+                }
                 if line.trim_start().starts_with("[spoken]") {
                     turn(
                         &settings,

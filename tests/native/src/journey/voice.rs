@@ -1,5 +1,5 @@
 use super::{Cases, Verdict, cases};
-use crate::agent::{REPLY_MARKER, TYPED_REPLY};
+use crate::agent::{QUEUED_REPLY, REPLY_MARKER, SLOW_REPLY, TYPED_REPLY};
 use crate::audio::room;
 use crate::audio::speech::{
     self as speech, DOCK_ON_THIS_FLEET, HELLO_HOW_ARE_YOU, HEY_IM_HERE, Kind, OPEN_THE_ROADMAP,
@@ -48,6 +48,7 @@ cases! {
     RefusalIsInTheChat => "refusal-is-in-the-chat",
     RequestsAreWrittenDown => "requests-are-written-down",
     PausedRequestIsOneRequest => "paused-request-is-one-request",
+    QueuedRestGetsBothReplies => "a-rest-queued-behind-a-running-turn-gets-both-replies",
 }
 
 pub const CONTROL: Case = Case::NoCaptureWithoutClick;
@@ -60,6 +61,7 @@ const LOOK_LINES: [&str; 4] = ["one-sec", "let-me-look", "checking", "okay-check
 const SURE_LINES: [&str; 4] = ["sure", "okay", "got-it", "sure-thing"];
 const SPOKEN_AS: &str = "Docked on this fleet. The Fleet was already open.";
 const RESUMED_PAUSE_MS: u32 = 2000;
+const CREW_QUESTION: &str = "question-06";
 const OTHER: &str = "Opened the roadmap on the right.";
 pub(super) const REPLY_PIECES: [&str; 2] = ["Docked on this fleet.", "The Fleet was already open."];
 const REMOVED: &[u8] = br#"{"terminal":"t-removed-9999"}"#;
@@ -1110,6 +1112,43 @@ fn drive_cases(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             .observed("pauseMs", pause_ms)?
             .observed("joined", joined)?
             .observed("resumed", resumed)
+    })?;
+    cases.check(native, Case::QueuedRestGetsBothReplies, |native| {
+        let question = speech::requests()?
+            .into_iter()
+            .find(|request| request.name == CREW_QUESTION)
+            .context("The synthetic requests have no build crew question")?;
+        let rest = DOCK_ON_THIS_FLEET.samples()?;
+        let chat_before = voice::chat_lines(native)?;
+        let resumed = voice::resume_during(
+            native,
+            &question.samples,
+            Some((&rest, &["sent", "listening"])),
+            "queued-rest",
+        )?;
+        let screen = voice::terminal_text(native, &voyager)?;
+        let added = voice::new_chat_lines(&chat_before, &voice::chat_lines(native)?);
+        let marks = &resumed.marks;
+        let count = |event: &str| marks.iter().filter(|mark| mark.event == event).count();
+        Verdict::new()
+            .expect(
+                "the rest goes to Voyager as a continuation while its first turn still runs",
+                count("join-opened") == 1
+                    && count("sent") == 2
+                    && squashed(&screen).contains(&squashed("Stand-in claude queued: [spoken] [continued]")),
+            )
+            .expect(
+                "both replies are spoken, the first part's and then the rest's, and none is dropped",
+                resumed.spoken_texts == [SLOW_REPLY, QUEUED_REPLY]
+                    && count("reply-dropped") == 0,
+            )
+            .expect(
+                "the chat gains both replies in that order",
+                added.anchored && added.lines == [SLOW_REPLY, QUEUED_REPLY],
+            )
+            .observed("chatAdded", &added)?
+            .observed("standInScreen", screen)?
+            .observed("resumed", resumed)
     })
 }
 
@@ -1163,4 +1202,8 @@ fn plays_its_choice(said: &voice::Conversation) -> bool {
         Some("sure") => matched && played.is_some_and(|key| SURE_LINES.contains(&key)),
         _ => false,
     }
+}
+
+fn squashed(text: &str) -> String {
+    text.chars().filter(|c| !c.is_whitespace()).collect()
 }

@@ -459,4 +459,38 @@ mod tests {
         );
         assert!(tick(&mut watcher, &replies, idle).is_empty());
     }
+
+    #[test]
+    fn a_prompt_queued_behind_a_running_turn_gets_both_replies_in_order_and_none_dropped() {
+        let (replies, mut watcher) = (Replies::default(), Watcher::default());
+        let joins = replies.joins();
+        let first = joins.sending();
+        joins.arrived("bc538cac");
+        let opened = joins.open(first).unwrap();
+        opened.continued(joins.sending());
+        joins.arrived("bc538cac");
+        spoken(
+            &replies,
+            text("bc538cac", "m1", 0, true, "Notes has many lines."),
+        );
+        spoken(&replies, end("bc538cac", "Notes has many lines."));
+        spoken(
+            &replies,
+            text(
+                "9459bd70",
+                "m2",
+                0,
+                true,
+                "Its first heading is How you talk.",
+            ),
+        );
+        spoken(
+            &replies,
+            end("9459bd70", "Its first heading is How you talk."),
+        );
+        assert_eq!(
+            tick(&mut watcher, &replies, idle),
+            vec!["Notes has many lines.", "Its first heading is How you talk."]
+        );
+    }
 }

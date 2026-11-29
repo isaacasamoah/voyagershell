@@ -993,7 +993,7 @@ pub struct Resumed {
 pub fn resume_during(
     native: &Native,
     first: &Samples,
-    second: Option<(&Samples, &str)>,
+    second: Option<(&Samples, &[&str])>,
     name: &str,
 ) -> Result<Resumed> {
     let stack = stack(native)?;
@@ -1008,7 +1008,7 @@ pub fn resume_during(
     let mut resumed_at_ms = None;
     if let Some((second, on)) = second {
         resumed_at_ms = poll(SEND_WAIT.within(), Duration::from_millis(5), true, || {
-            Ok(mark_of(&fresh()?, on).map(|mark| mark.at_ms))
+            Ok(in_order(&fresh()?, on))
         })?;
         if resumed_at_ms.is_some() {
             let mut player = stack.start_feed(system, &format!("{name}-second"), second)?;
@@ -1041,6 +1041,21 @@ pub fn spoken_lines(screen: &str) -> usize {
 }
 
 pub type ChatLine = (String, String);
+
+fn in_order(marks: &[Mark], events: &[&str]) -> Option<u64> {
+    let mut from = 0;
+    let mut at = None;
+    for event in events {
+        let found = from
+            + marks
+                .get(from..)?
+                .iter()
+                .position(|mark| mark.event == *event)?;
+        at = Some(marks[found].at_ms);
+        from = found + 1;
+    }
+    at
+}
 
 pub fn chat_lines(native: &Native) -> Result<Vec<ChatLine>> {
     let open = |seen: &crate::native::Seen| {

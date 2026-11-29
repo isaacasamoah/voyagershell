@@ -283,7 +283,7 @@ fn drive_cases(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
         let resumed = voice::resume_during(
             native,
             &question.samples,
-            Some((&rest, ACKNOWLEDGED)),
+            Some((&rest, &[ACKNOWLEDGED])),
             "resume-during-acknowledgement",
         )?;
         anyhow::ensure!(
@@ -327,7 +327,7 @@ fn drive_cases(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
         let resumed = voice::resume_during(
             native,
             &WHAT_ABOUT_THE_TESTS.samples()?,
-            Some((&yeah, ACKNOWLEDGED)),
+            Some((&yeah, &[ACKNOWLEDGED])),
             "backchannel-during-acknowledgement",
         )?;
         anyhow::ensure!(

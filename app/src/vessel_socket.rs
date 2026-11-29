@@ -398,7 +398,14 @@ fn answer(
         Ok(SocketRequest::Overview) => overview(services, vessel, terminal),
         Ok(SocketRequest::Focus { spoken, prompt }) => {
             let reply = focus(&services.call, vessel);
-            if spoken && binding.names(terminal) && matches!(reply, SocketReply::Focus { .. }) {
+            let bound = binding.names(terminal) && matches!(reply, SocketReply::Focus { .. });
+            if bound && !spoken {
+                turns
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .typed_prompt(vessel);
+            }
+            if spoken && bound {
                 match prompt {
                     Some(prompt) => {
                         turns
