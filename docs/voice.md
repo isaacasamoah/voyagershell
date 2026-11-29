@@ -634,9 +634,9 @@ trim but never trim out the accepted message.
 ## The seam
 
 `app/src/voice_adapter.rs` is the seam between the app's core and a voice adapter. The
-core keeps what the person sees and touches: the voice control's switch, its phase and
-notice, and the chat record. A voice adapter owns turn-taking, hearing and speaking. The
-local voice is the only adapter today. It is `voice_layer::Local`.
+core keeps what the person sees and touches. That is the voice control's switch, its
+phase and notice, and the chat record. A voice adapter owns turn-taking, hearing and
+speaking. The local voice is the only adapter today. It is `voice_layer::Local`.
 
 The core gives the adapter one thing, the switch. A click flips it at once from the
 canvas thread. The adapter reads it through its `Seam` and waits on it, and converges on
