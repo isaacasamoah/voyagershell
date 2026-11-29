@@ -10,7 +10,7 @@ use voyager_contract::{
 
 mod discard;
 
-pub(crate) use discard::{VOYAGER_HOME_PORTAL_REMOVED, discard_vessels, drop_voyager_home_portal};
+pub(crate) use discard::{discard_vessels, drop_voyager_home_portal};
 
 pub(crate) const VOYAGER_VESSEL: &str = "voyager";
 
