@@ -1,0 +1,22 @@
+diff --git a/app/src/vessel_socket.rs b/app/src/vessel_socket.rs
+--- a/app/src/vessel_socket.rs
++++ b/app/src/vessel_socket.rs
+@@ -114,15 +114,9 @@
+ }
+ 
+ fn placed_terminals(layout: &Layout) -> HashMap<String, VesselId> {
+-    let placed: Vec<&VesselId> = layout
+-        .containers()
+-        .flat_map(|voyage| {
+-            voyage
+-                .fleets
+-                .iter()
+-                .flat_map(|fleet| fleet.placements.iter())
+-                .chain(voyage.portals.iter())
+-        })
++    let placed: Vec<&VesselId> = owners(layout)
++        .into_iter()
++        .flat_map(|(_, _, placements)| placements)
+         .map(|placement| &placement.vessel)
+         .collect();
+     layout

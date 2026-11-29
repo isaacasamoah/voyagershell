@@ -1,0 +1,14 @@
+diff --git a/app/src/workspace/discard.rs b/app/src/workspace/discard.rs
+--- a/app/src/workspace/discard.rs
++++ b/app/src/workspace/discard.rs
+@@ -37,8 +37,8 @@
+         .filter(|portal| portal.vessel.0 == super::VOYAGER_VESSEL)
+         .map(|portal| portal.id.clone())
+         .collect();
+-    for id in &shown {
+-        panels::discard(layout, id)?;
++    if !shown.is_empty() {
++        discard_vessels(layout, &[VesselId(super::VOYAGER_VESSEL.into())])?;
+     }
+     if let (Context::Portal { id }, Some(home)) = (&layout.context, &layout.home)
+         && shown.contains(id)
