@@ -14,6 +14,7 @@ const BACKCHANNELS: [&str; 10] = [
     "yeah", "mm-hm", "mm-hmm", "mhm", "uh-huh", "okay", "ok", "right", "sure", "got it",
 ];
 const STOPS: [&str; 6] = ["stop", "wait", "hang on", "hold on", "never mind", "shush"];
+const CANCELS: [&str; 5] = ["stop", "never mind", "cancel", "forget it", "shush"];
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Interjection {
@@ -30,16 +31,23 @@ fn letters(words: &str) -> String {
         .collect()
 }
 
-pub fn interjection(heard: &str) -> Interjection {
+fn whole(heard: &str, table: &[&str]) -> bool {
     let heard = letters(heard);
-    let holds = |table: &[&str]| table.iter().any(|entry| letters(entry) == heard);
-    if holds(&BACKCHANNELS) {
+    table.iter().any(|entry| letters(entry) == heard)
+}
+
+pub fn interjection(heard: &str) -> Interjection {
+    if whole(heard, &BACKCHANNELS) {
         Interjection::Backchannel
-    } else if holds(&STOPS) {
+    } else if whole(heard, &STOPS) {
         Interjection::Stop
     } else {
         Interjection::Steer
     }
+}
+
+pub fn cancels(heard: &str) -> bool {
+    whole(heard, &CANCELS)
 }
 
 pub(crate) struct Held {
@@ -100,6 +108,34 @@ impl Held {
 
 fn length(clip: &Clip) -> Duration {
     Duration::from_secs_f64(clip.pcm.len() as f64 / 2.0 / f64::from(clip.rate.max(1)))
+}
+
+pub(crate) struct Sounding {
+    cut: Arc<AtomicBool>,
+    ended: JoinHandle<()>,
+}
+
+impl Sounding {
+    pub fn start(speaker: Box<dyn Speaker>, clip: Clip) -> Self {
+        let finish = speaker.play(Box::new(std::iter::once(clip)));
+        let cut = Arc::new(AtomicBool::new(false));
+        let asked = cut.clone();
+        let ended = thread::spawn(move || finish(&|| asked.load(Ordering::SeqCst)));
+        Self { cut, ended }
+    }
+
+    pub fn ended(&self) -> bool {
+        self.ended.is_finished()
+    }
+
+    pub fn stop(self) {
+        self.cut.store(true, Ordering::SeqCst);
+        let _ = self.ended.join();
+    }
+
+    pub fn wait(self) {
+        let _ = self.ended.join();
+    }
 }
 
 pub(crate) struct Playing {

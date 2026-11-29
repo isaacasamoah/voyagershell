@@ -1,14 +1,19 @@
 use crate::{
     replies::{Ending, Turn},
     speech::{Phrase, SpokenText, Standing},
+    spoken::{Joins, Verdict},
 };
-use std::collections::{HashMap, HashSet};
+use std::{
+    collections::{HashMap, HashSet},
+    time::Instant,
+};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Line {
-    Reply(SpokenText),
+    Reply { turn: String, text: SpokenText },
     Said(Phrase),
     Partial,
+    Dropped,
 }
 
 pub const PARTIAL: &str = "spoken reply was partial; turn reopened";
@@ -36,6 +41,8 @@ impl Watcher {
     pub fn lines(
         &mut self,
         turns: &[Turn],
+        joins: &Joins,
+        now: Instant,
         mut standing: impl FnMut(bool) -> Option<Standing>,
     ) -> Vec<Line> {
         let mut lines = Vec::new();
@@ -69,10 +76,26 @@ impl Watcher {
                     ) {
                         continue;
                     }
+                    match joins.verdict(&turn.id, now) {
+                        Verdict::Wait => continue,
+                        Verdict::Drop => {
+                            joins.start(&turn.id, now);
+                            self.ended.insert(turn.id.clone());
+                            lines.push(Line::Dropped);
+                            continue;
+                        }
+                        Verdict::Speak => {}
+                    }
                     self.ended.insert(turn.id.clone());
                     self.read.insert(turn.id.clone(), text.clone());
-                    if let Some(reply) = SpokenText::from_reply(text) {
-                        lines.push(Line::Reply(reply));
+                    match SpokenText::from_reply(text) {
+                        Some(reply) => lines.push(Line::Reply {
+                            turn: turn.id.clone(),
+                            text: reply,
+                        }),
+                        None => {
+                            joins.start(&turn.id, now);
+                        }
                     }
                 }
                 Some(Ending::Failed { .. }) => {
@@ -82,8 +105,12 @@ impl Watcher {
                     ) {
                         continue;
                     }
+                    match joins.start(&turn.id, now) {
+                        Verdict::Wait => continue,
+                        Verdict::Drop => lines.push(Line::Dropped),
+                        Verdict::Speak => lines.push(Line::Said(Phrase::Failed)),
+                    }
                     self.ended.insert(turn.id.clone());
-                    lines.push(Line::Said(Phrase::Failed));
                 }
                 Some(Ending::Lost) => {}
                 None => {
@@ -167,12 +194,18 @@ mod tests {
         standing: impl FnMut(bool) -> Option<Standing>,
     ) -> Vec<String> {
         watcher
-            .lines(&replies.snapshot().turns, standing)
+            .lines(
+                &replies.snapshot().turns,
+                replies.joins(),
+                std::time::Instant::now(),
+                standing,
+            )
             .into_iter()
             .map(|line| match line {
-                Line::Reply(text) => text.as_str().to_owned(),
+                Line::Reply { text, .. } => text.as_str().to_owned(),
                 Line::Said(phrase) => phrase.key().to_owned(),
                 Line::Partial => "partial".to_owned(),
+                Line::Dropped => "dropped".to_owned(),
             })
             .collect()
     }
@@ -402,6 +435,28 @@ mod tests {
         let (replies, mut watcher) = (Replies::default(), Watcher::default());
         spoken(&replies, text("code", "m1", 0, true, "```\nonly code\n```"));
         spoken(&replies, end("code", "```\nonly code\n```"));
+        assert!(tick(&mut watcher, &replies, idle).is_empty());
+    }
+
+    #[test]
+    fn a_first_reply_is_held_while_the_join_is_open_and_dropped_once_the_rest_arrives() {
+        let (replies, mut watcher) = (Replies::default(), Watcher::default());
+        let joins = replies.joins();
+        let first = joins.sending();
+        let opened = joins.open(first).unwrap();
+        joins.arrived("p1");
+        spoken(&replies, text("p1", "m1", 0, true, "First half."));
+        spoken(&replies, end("p1", "First half."));
+        assert!(tick(&mut watcher, &replies, idle).is_empty());
+        opened.continued(joins.sending());
+        joins.arrived("p2");
+        assert_eq!(tick(&mut watcher, &replies, idle), vec!["dropped"]);
+        spoken(&replies, text("p2", "m2", 0, true, "The whole answer."));
+        spoken(&replies, end("p2", "The whole answer."));
+        assert_eq!(
+            tick(&mut watcher, &replies, idle),
+            vec!["The whole answer."]
+        );
         assert!(tick(&mut watcher, &replies, idle).is_empty());
     }
 }

@@ -3,12 +3,12 @@ use super::voice::{
 };
 use super::{Cases, Verdict, cases};
 use crate::audio::speech::{
-    DOCK_ON_THIS_FLEET, OPEN_THE_ROADMAP, STOP, Speech, WHAT_ABOUT_THE_TESTS, YEAH,
+    self as speech, DOCK_ON_THIS_FLEET, OPEN_THE_ROADMAP, STOP, Speech, WHAT_ABOUT_THE_TESTS, YEAH,
 };
 use crate::audio::voice::{self, LISTENING, Mark, SPEAKING_OPEN, TalkedOver, words_match};
 use crate::inspection::Target;
 use crate::native::Native;
-use anyhow::Result;
+use anyhow::{Context as _, Result};
 use voyager_contract::inspection::Role;
 
 cases! {
@@ -18,6 +18,8 @@ cases! {
     BackchannelResumes => "backchannel-resumes-the-sentence",
     SteerReachesVoyager => "steer-reaches-voyager-as-cut-off",
     StopLeavesItStopped => "stop-leaves-it-stopped",
+    ResumeDuringTheAcknowledgement => "resume-during-the-acknowledgement-gets-one-reply",
+    BackchannelDuringTheAcknowledgement => "backchannel-during-the-acknowledgement-plays-the-reply",
 }
 
 pub const CONTROL: Case = Case::WaveIsGreen;
@@ -27,6 +29,10 @@ const CUT_OFF: &str = "[spoken] [cut off]";
 const SPOKEN: &str = "[spoken]";
 const LONG_START: &str = "Here's where things stand.";
 const LONG_LAST: &str = "Want me to walk through any of it?";
+const SPOKEN_AS: &str = "Docked on this fleet. The Fleet was already open.";
+const CONTINUED: &str = "[spoken] [continued]";
+const ACKNOWLEDGED: &str = "acknowledgement-started";
+const ROADMAP_QUESTION: &str = "question-07";
 
 fn after<'a>(marks: &'a [Mark], event: &str) -> &'a [Mark] {
     marks
@@ -265,5 +271,87 @@ fn drive_cases(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             .observed("heard", heard)?
             .observed("chatLines", lines)?
             .observed("talkedOver", talked)
+    })?;
+    cases.check(native, Case::ResumeDuringTheAcknowledgement, |native| {
+        let before = voice::terminal_text(native, &voyager)?;
+        let chat_before = voice::chat_lines(native)?;
+        let question = speech::requests()?
+            .into_iter()
+            .find(|request| request.name == ROADMAP_QUESTION)
+            .context("The synthetic requests have no roadmap question")?;
+        let rest = DOCK_ON_THIS_FLEET.samples()?.trimmed_to_onset();
+        let resumed = voice::resume_during(
+            native,
+            &question.samples,
+            Some((&rest, ACKNOWLEDGED)),
+            "resume-during-acknowledgement",
+        )?;
+        anyhow::ensure!(
+            resumed.resumed_at_ms.is_some(),
+            "Inconclusive, blame on routing: the question chose no acknowledgement, so nothing was fed during one"
+        );
+        let screen = voice::terminal_text(native, &voyager)?;
+        let added = voice::new_chat_lines(&chat_before, &voice::chat_lines(native)?);
+        let marks = &resumed.marks;
+        Verdict::new()
+            .expect(
+                "speech during the acknowledgement stops it and opens a join",
+                first(marks, "acknowledgement-cut").is_some()
+                    && first(marks, "join-opened").is_some(),
+            )
+            .expect(
+                "Voyager receives the request and then its rest as one continuation",
+                heard_lines(&screen, SPOKEN) == heard_lines(&before, SPOKEN) + 2
+                    && heard_lines(&screen, CONTINUED) == heard_lines(&before, CONTINUED) + 1
+                    && count(marks, "sent") == 2,
+            )
+            .expect(
+                "the reply to the first part is dropped",
+                first(marks, "reply-dropped").is_some(),
+            )
+            .expect(
+                "exactly one reply is spoken, the one to the whole request",
+                resumed.spoken_texts == [SPOKEN_AS],
+            )
+            .expect(
+                "the chat gains that one reply and never the reply to the first part",
+                added.anchored && added.lines == [SPOKEN_AS],
+            )
+            .observed("chatAdded", &added)?
+            .observed("standInScreen", screen)?
+            .observed("resumed", resumed)
+    })?;
+    cases.check(native, Case::BackchannelDuringTheAcknowledgement, |native| {
+        let chat_before = voice::chat_lines(native)?;
+        let yeah = YEAH.samples()?.trimmed_to_onset();
+        let resumed = voice::resume_during(
+            native,
+            &WHAT_ABOUT_THE_TESTS.samples()?,
+            Some((&yeah, ACKNOWLEDGED)),
+            "backchannel-during-acknowledgement",
+        )?;
+        anyhow::ensure!(
+            resumed.resumed_at_ms.is_some(),
+            "Inconclusive, blame on routing: the question chose no acknowledgement, so nothing was fed during one"
+        );
+        let added = voice::new_chat_lines(&chat_before, &voice::chat_lines(native)?);
+        let marks = &resumed.marks;
+        Verdict::new()
+            .expect(
+                "the backchannel stops the acknowledgement and sends nothing more",
+                first(marks, "acknowledgement-cut").is_some()
+                    && first(marks, "backchannel").is_some()
+                    && count(marks, "sent") == 1,
+            )
+            .expect(
+                "the reply to the request plays, once",
+                resumed.spoken_texts == [SPOKEN_AS] && first(marks, "reply-dropped").is_none(),
+            )
+            .expect(
+                "the chat gains that reply",
+                added.anchored && added.lines == [SPOKEN_AS],
+            )
+            .observed("chatAdded", &added)?
+            .observed("resumed", resumed)
     })
 }

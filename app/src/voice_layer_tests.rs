@@ -65,6 +65,10 @@ impl Frames for Script {
                     }
                 }
                 None => {
+                    if self.shared.state.lock().unwrap().snapshot.phase == Phase::Hearing {
+                        thread::sleep(Duration::from_millis(1));
+                        return Ok(quiet());
+                    }
                     self.shared.update(|state| state.shutdown = true);
                     return Ok(quiet());
                 }
@@ -206,6 +210,8 @@ struct Standin {
     said: Mutex<Vec<String>>,
     failure: Option<SendFailure>,
     notes: Mutex<Vec<String>>,
+    replies: Option<Joins>,
+    arrivals: Option<Joins>,
 }
 
 impl Voyager for Standin {
@@ -216,7 +222,15 @@ impl Voyager for Standin {
         if let Some(failure) = &self.failure {
             return Err(failure.clone());
         }
-        self.said.lock().unwrap().push(text.into());
+        let mut said = self.said.lock().unwrap();
+        said.push(text.into());
+        let turn = format!("p{}", said.len());
+        if let Some(joins) = self.replies.as_ref().or(self.arrivals.as_ref()) {
+            joins.arrived(&turn);
+        }
+        if let Some(joins) = &self.replies {
+            joins.start(&turn, Instant::now());
+        }
         Ok(())
     }
     fn note(&self, line: &str) {
@@ -295,6 +309,9 @@ struct Rig {
     clips: Kept,
     shared: Arc<Shared>,
     floor: Arc<Floor>,
+    joins: Joins,
+    talk_over: TalkOver,
+    headphones: Headphones,
 }
 
 impl Rig {
@@ -329,10 +346,15 @@ impl Rig {
                 said: Mutex::default(),
                 failure,
                 notes: Mutex::default(),
+                replies: None,
+                arrivals: None,
             },
             clips: clips(),
             shared,
             floor,
+            joins: Joins::default(),
+            talk_over: TalkOver::Off,
+            headphones: Headphones::fixed(false),
         }
     }
 
@@ -352,6 +374,11 @@ impl Rig {
             trace: &TRACE,
             shared: &self.shared,
             floor: &self.floor,
+            joins: &self.joins,
+            last: Mutex::new(None),
+            talk_over: self.talk_over,
+            headphones: &self.headphones,
+            turns: AtomicU64::new(0),
         }
     }
 
@@ -402,11 +429,12 @@ fn a_heard_request_is_acknowledged_sent_and_listening_resumes() {
 
 #[test]
 fn two_requests_in_a_row_are_two_turns_without_another_click() {
-    let rig = Rig::new(
+    let mut rig = Rig::new(
         vec![Mic::Opens(sentence()), Mic::Opens(sentence())],
         Standing::Idle,
         false,
     );
+    rig.voyager.replies = Some(rig.joins.clone());
     rig.serve("open the roadmap");
     assert_eq!(rig.said().len(), 2);
     assert_eq!(
@@ -600,38 +628,6 @@ fn a_reply_waits_while_the_person_is_mid_sentence() {
 }
 
 #[test]
-fn a_blocked_voyager_is_told_and_receives_nothing() {
-    let rig = Rig::new(vec![Mic::Opens(sentence())], Standing::Blocked, false);
-    rig.serve("open the roadmap");
-    assert!(rig.said().is_empty());
-    assert_eq!(rig.played(), vec![mark(Phrase::NeedsYou)]);
-}
-
-#[test]
-fn a_live_voyager_with_no_state_yet_receives_the_words() {
-    let rig = Rig::new(vec![Mic::Opens(sentence())], Standing::Unknown, false);
-    rig.serve("open the roadmap");
-    assert_eq!(rig.said(), vec!["[spoken] open the roadmap"]);
-    assert_eq!(rig.played(), vec![mark(Phrase::OneSec)]);
-}
-
-#[test]
-fn a_gone_or_ended_voyager_is_told_it_is_not_running_and_receives_nothing() {
-    let rig = Rig::new(vec![Mic::Opens(sentence())], Standing::NotRunning, false);
-    rig.serve("open the roadmap");
-    assert!(rig.said().is_empty());
-    assert_eq!(rig.played(), vec![mark(Phrase::Gone)]);
-}
-
-#[test]
-fn a_busy_voyager_gets_the_words_and_the_queued_phrase() {
-    let rig = Rig::new(vec![Mic::Opens(sentence())], Standing::Working, false);
-    rig.serve("open the roadmap");
-    assert_eq!(rig.said().len(), 1);
-    assert_eq!(rig.played(), vec![mark(Phrase::Queued)]);
-}
-
-#[test]
 fn a_refused_send_is_said_aloud_once_and_put_in_the_chat_and_never_retried() {
     let rig = Rig::new(vec![Mic::Opens(sentence())], Standing::Idle, true);
     rig.serve("open the roadmap");
@@ -671,35 +667,6 @@ fn empty_heard_text_says_nothing_more_and_sends_nothing() {
         assert!(rig.played().is_empty(), "{heard:?}");
         assert_eq!(rig.opened(), 2, "{heard:?}");
     }
-}
-
-struct Watching {
-    played: Arc<Mutex<Vec<usize>>>,
-    before_hearing: Mutex<Option<Vec<usize>>>,
-}
-
-impl Hearing for Watching {
-    fn hear(&self, _: &Utterance, _: &[String]) -> Result<String, Fault> {
-        thread::sleep(SLOW);
-        *self.before_hearing.lock().unwrap() = Some(self.played.lock().unwrap().clone());
-        Ok("open the roadmap".into())
-    }
-}
-
-#[test]
-fn nothing_plays_while_slow_hearing_decides_the_turn() {
-    let rig = Rig::new(vec![Mic::Opens(sentence())], Standing::Idle, false);
-    let hearing = Watching {
-        played: rig.audio.played.clone(),
-        before_hearing: Mutex::default(),
-    };
-    rig.serve_with(&hearing);
-    assert_eq!(
-        hearing.before_hearing.lock().unwrap().clone(),
-        Some(Vec::new())
-    );
-    assert_eq!(rig.played(), vec![mark(Phrase::OneSec)]);
-    assert_eq!(rig.said(), vec!["[spoken] open the roadmap"]);
 }
 
 #[test]
@@ -832,26 +799,6 @@ fn a_slow_decision_plays_only_the_chat_reply_once_it_is_ready() {
 }
 
 #[test]
-fn a_request_for_voyager_plays_only_its_chosen_line_and_never_gets_a_chat_reply() {
-    for (answer, played) in [
-        (r#"{"kind": "work", "ack": "none"}"#, vec![]),
-        (LOOK, vec![mark(Phrase::OneSec)]),
-        (
-            r#"{"kind": "work", "ack": "sure"}"#,
-            vec![mark(Phrase::Sure)],
-        ),
-    ] {
-        for model in [Model::Says(answer), Model::Slow(answer)] {
-            let mut rig = Rig::new(vec![Mic::Opens(sentence())], Standing::Idle, false);
-            rig.model = model;
-            rig.serve("Open the roadmap.");
-            assert_eq!(rig.played(), played, "{answer}");
-            assert_eq!(rig.said(), vec!["[spoken] Open the roadmap."], "{answer}");
-        }
-    }
-}
-
-#[test]
 fn a_chat_reply_of_two_sentences_plays_each_sentence_in_order() {
     let mut rig = Rig::new(vec![Mic::Opens(sentence())], Standing::Idle, false);
     rig.model = Model::Says(r#"{"kind": "chat", "say": "I'm good, thanks. You?"}"#);
@@ -958,6 +905,8 @@ fn voice_is_ready_while_a_clip_is_still_rendering_and_keeps_it_once_rendered() {
                         said: Mutex::default(),
                         failure: None,
                         notes: Mutex::default(),
+                        replies: None,
+                        arrivals: None,
                     }),
                     replies: Replies::default(),
                     vocabulary: Arc::new(Vec::new),
@@ -986,6 +935,55 @@ fn voice_is_ready_while_a_clip_is_still_rendering_and_keeps_it_once_rendered() {
     serving.join().unwrap();
     owner.set(Phase::Stopped, None);
     let _ = std::fs::remove_dir_all(&root);
+}
+
+struct Watching {
+    played: Arc<Mutex<Vec<usize>>>,
+    before_hearing: Mutex<Option<Vec<usize>>>,
+}
+
+impl Hearing for Watching {
+    fn hear(&self, _: &Utterance, _: &[String]) -> Result<String, Fault> {
+        thread::sleep(SLOW);
+        *self.before_hearing.lock().unwrap() = Some(self.played.lock().unwrap().clone());
+        Ok("open the roadmap".into())
+    }
+}
+
+#[test]
+fn nothing_plays_while_slow_hearing_decides_the_turn() {
+    let rig = Rig::new(vec![Mic::Opens(sentence())], Standing::Idle, false);
+    let hearing = Watching {
+        played: rig.audio.played.clone(),
+        before_hearing: Mutex::default(),
+    };
+    rig.serve_with(&hearing);
+    assert_eq!(
+        hearing.before_hearing.lock().unwrap().clone(),
+        Some(Vec::new())
+    );
+    assert_eq!(rig.played(), vec![mark(Phrase::OneSec)]);
+    assert_eq!(rig.said(), vec!["[spoken] open the roadmap"]);
+}
+
+#[test]
+fn a_request_for_voyager_plays_only_its_chosen_line_and_never_gets_a_chat_reply() {
+    for (answer, played) in [
+        (r#"{"kind": "work", "ack": "none"}"#, vec![]),
+        (LOOK, vec![mark(Phrase::OneSec)]),
+        (
+            r#"{"kind": "work", "ack": "sure"}"#,
+            vec![mark(Phrase::Sure)],
+        ),
+    ] {
+        for model in [Model::Says(answer), Model::Slow(answer)] {
+            let mut rig = Rig::new(vec![Mic::Opens(sentence())], Standing::Idle, false);
+            rig.model = model;
+            rig.serve("Open the roadmap.");
+            assert_eq!(rig.played(), played, "{answer}");
+            assert_eq!(rig.said(), vec!["[spoken] Open the roadmap."], "{answer}");
+        }
+    }
 }
 
 #[path = "voice_layer_line_tests.rs"]

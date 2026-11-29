@@ -1,0 +1,12 @@
+diff --git a/app/src/voice_layer.rs b/app/src/voice_layer.rs
+--- a/app/src/voice_layer.rs
++++ b/app/src/voice_layer.rs
+@@ -427,7 +427,7 @@
+ 
+     fn clip_listens(&self) -> bool {
+         match self.talk_over {
+-            TalkOver::On => true,
++            TalkOver::On => false,
+             TalkOver::Off => false,
+             TalkOver::Auto => self.headphones.latest(),
+         }

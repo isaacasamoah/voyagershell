@@ -9,8 +9,8 @@ use std::{
     path::PathBuf,
     sync::{
         Arc, Mutex, MutexGuard, PoisonError, TryLockError,
-        atomic::{AtomicBool, Ordering},
-        mpsc::Receiver,
+        atomic::{AtomicBool, AtomicU8, Ordering},
+        mpsc::{self, Receiver},
     },
     thread,
     time::{Duration, SystemTime, UNIX_EPOCH},
@@ -58,6 +58,7 @@ pub(crate) type Rendered = Result<(Clip, String), String>;
 pub(crate) const RATE_CHANGED: &str = "The voice engine changed its sample rate within a reply";
 
 pub(crate) struct Reply {
+    pub turn: String,
     pub text: SpokenText,
     pub first: Clip,
     pub rest: Receiver<Rendered>,
@@ -129,8 +130,62 @@ impl Floor {
         }
     }
 
+    pub(crate) fn offered_turn(&self) -> Option<String> {
+        self.offered().as_ref().map(|reply| reply.turn.clone())
+    }
+
     pub(crate) fn accept(&self) -> Option<Reply> {
         self.offered().take()
+    }
+}
+
+pub struct Headphones {
+    ask: Option<mpsc::Sender<()>>,
+    answer: Arc<AtomicU8>,
+}
+
+const UNKNOWN: u8 = 0;
+const SPEAKERS: u8 = 1;
+const HEADPHONES: u8 = 2;
+
+impl Headphones {
+    pub fn probe(audio: Arc<dyn Audio>) -> Self {
+        let (ask, asked) = mpsc::channel::<()>();
+        let answer = Arc::new(AtomicU8::new(UNKNOWN));
+        let written = answer.clone();
+        thread::spawn(move || {
+            while asked.recv().is_ok() {
+                while asked.try_recv().is_ok() {}
+                let found = if audio.headphones() {
+                    HEADPHONES
+                } else {
+                    SPEAKERS
+                };
+                written.store(found, Ordering::SeqCst);
+            }
+        });
+        Self {
+            ask: Some(ask),
+            answer,
+        }
+    }
+
+    pub fn fixed(headphones: bool) -> Self {
+        let found = if headphones { HEADPHONES } else { SPEAKERS };
+        Self {
+            ask: None,
+            answer: Arc::new(AtomicU8::new(found)),
+        }
+    }
+
+    pub fn ask(&self) {
+        if let Some(ask) = &self.ask {
+            let _ = ask.send(());
+        }
+    }
+
+    pub fn latest(&self) -> bool {
+        self.answer.load(Ordering::SeqCst) == HEADPHONES
     }
 }
 

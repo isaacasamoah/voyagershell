@@ -400,10 +400,13 @@ fn answer(
             let reply = focus(&services.call, vessel);
             if spoken && binding.names(terminal) && matches!(reply, SocketReply::Focus { .. }) {
                 match prompt {
-                    Some(prompt) => turns
-                        .lock()
-                        .unwrap_or_else(std::sync::PoisonError::into_inner)
-                        .spoken_prompt(vessel, &prompt),
+                    Some(prompt) => {
+                        turns
+                            .lock()
+                            .unwrap_or_else(std::sync::PoisonError::into_inner)
+                            .spoken_prompt(vessel, &prompt);
+                        replies.joins().arrived(&prompt);
+                    }
                     None => eprintln!(
                         "A spoken focus request carried no prompt id and was treated as typed"
                     ),

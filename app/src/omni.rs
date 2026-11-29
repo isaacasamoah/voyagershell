@@ -15,6 +15,7 @@ use std::{
     net::{Ipv4Addr, TcpListener},
     ops::ControlFlow,
     path::{Path, PathBuf},
+    sync::Arc,
     time::{Duration, Instant},
 };
 
@@ -523,6 +524,33 @@ pub fn prepare_clips(speaking: &dyn Speaking, clips: &Clips, kept: &Kept) -> Res
             .map_err(|error| Fault::Failed(format!("A clip was not kept: {error}")))?;
     }
     Ok(())
+}
+
+pub struct Engine {
+    pub client: Client,
+    pub running: Running,
+    pub files: Files,
+    pub omni: Arc<Omni>,
+}
+
+pub fn bring_up(client: &Client, settings: &Settings) -> Result<Engine, String> {
+    let files = locate(settings)?;
+    let running = launch(client, &files, settings).map_err(|fault| fault.to_string())?;
+    let omni = Arc::new(Omni::new(running.port));
+    match omni.warm() {
+        Ok(()) => Ok(Engine {
+            client: client.clone(),
+            running,
+            files,
+            omni,
+        }),
+        Err(fault) => {
+            if let Err(error) = stop(client, &running, &files) {
+                eprintln!("Voice engine stop was not confirmed: {error}");
+            }
+            Err(fault.to_string())
+        }
+    }
 }
 
 #[cfg(test)]

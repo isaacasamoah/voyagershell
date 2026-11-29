@@ -47,6 +47,7 @@ cases! {
     AcknowledgementIsPrompt => "acknowledgement-is-prompt",
     RefusalIsInTheChat => "refusal-is-in-the-chat",
     RequestsAreWrittenDown => "requests-are-written-down",
+    PausedRequestIsOneRequest => "paused-request-is-one-request",
 }
 
 pub const CONTROL: Case = Case::NoCaptureWithoutClick;
@@ -58,6 +59,7 @@ const CREW_MESSAGE: &str = "Ask the build crew to run the tests.";
 const LOOK_LINES: [&str; 4] = ["one-sec", "let-me-look", "checking", "okay-checking"];
 const SURE_LINES: [&str; 4] = ["sure", "okay", "got-it", "sure-thing"];
 const SPOKEN_AS: &str = "Docked on this fleet. The Fleet was already open.";
+const RESUMED_PAUSE_MS: u32 = 2000;
 const OTHER: &str = "Opened the roadmap on the right.";
 pub(super) const REPLY_PIECES: [&str; 2] = ["Docked on this fleet.", "The Fleet was already open."];
 const REMOVED: &[u8] = br#"{"terminal":"t-removed-9999"}"#;
@@ -1060,6 +1062,54 @@ fn drive_cases(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             .observed("wordsSpoken", words)?
             .observed("exact", exact)?
             .observed("requests", written)
+    })?;
+    cases.check(native, Case::PausedRequestIsOneRequest, |native| {
+        let first = OPEN_THE_ROADMAP.samples()?;
+        let second = DOCK_ON_THIS_FLEET.samples()?;
+        let base = first.clone().then(&second).longest_inner_quiet_ms();
+        let paused = first
+            .then(&Samples::silence(RESUMED_PAUSE_MS.saturating_sub(base)))
+            .then(&second);
+        let pause_ms = paused.longest_inner_quiet_ms();
+        let before = voice::terminal_text(native, &voyager)?;
+        let chat_before = voice::chat_lines(native)?;
+        let resumed = voice::resume_during(native, &paused, None, "paused-request")?;
+        let screen = voice::terminal_text(native, &voyager)?;
+        let chat = voice::chat_lines(native)?;
+        let marks = &resumed.marks;
+        let count = |event: &str| marks.iter().filter(|mark| mark.event == event).count();
+        let joined = marks
+            .iter()
+            .find(|mark| mark.event == "joined")
+            .and_then(|mark| mark.words.clone())
+            .unwrap_or_default();
+        let added = voice::new_chat_lines(&chat_before, &chat);
+        Verdict::new()
+            .expect(
+                "the pause ends the turn, and the speech that resumes while it is heard is held with it",
+                count("utterance-ended") == 2 && count("join-held") == 1,
+            )
+            .expect(
+                "the two parts are heard as one request and sent once",
+                words_match(&joined, PAUSED_WORDS) && count("sent") == 1,
+            )
+            .expect(
+                "Voyager receives one spoken request with both parts, never a continuation",
+                voice::spoken_lines(&screen) == voice::spoken_lines(&before) + 1
+                    && !screen.contains("[spoken] [continued]"),
+            )
+            .expect(
+                "exactly one reply is spoken, the one to the whole request",
+                resumed.spoken_texts == [SPOKEN_AS],
+            )
+            .expect(
+                "the chat gains that one reply and no reply to the first part",
+                added.anchored && added.lines == [SPOKEN_AS],
+            )
+            .observed("chatAdded", &added)?
+            .observed("pauseMs", pause_ms)?
+            .observed("joined", joined)?
+            .observed("resumed", resumed)
     })
 }
 

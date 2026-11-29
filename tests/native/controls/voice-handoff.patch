@@ -1,12 +1,12 @@
 diff --git a/app/src/voice_layer.rs b/app/src/voice_layer.rs
 --- a/app/src/voice_layer.rs
 +++ b/app/src/voice_layer.rs
-@@ -461,7 +461,7 @@ impl Exchange<'_> {
+@@ -704,7 +704,7 @@
          }
-         let text = match self.route(&heard) {
+         let text = match self.route(heard) {
              Route::Chat(text) => text,
--            Route::Voyager(ack) => return Decided::Voyager(spoken::prompt(&heard), ack),
-+            Route::Voyager(ack) => return Decided::Voyager(heard, ack),
+-            Route::Voyager(ack) => return Decided::Voyager(spoken::prompt(heard), ack),
++            Route::Voyager(ack) => return Decided::Voyager(heard.to_owned(), ack),
          };
          let clips: Result<Vec<Clip>, Fault> = text
              .pieces()

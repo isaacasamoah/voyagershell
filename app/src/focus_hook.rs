@@ -27,9 +27,10 @@ const SESSION_LINE: &str =
     "This is the app's background Voyager session, which runs with VOYAGER_BACKGROUND=1.";
 pub(crate) fn rules() -> String {
     format!(
-        "{SESSION_LINE} {} {}\n{}",
+        "{SESSION_LINE} {} {} {}\n{}",
         crate::spoken::reply_rule(),
         crate::spoken::cut_off_rule(),
+        crate::spoken::continued_rule(),
         crate::spoken::guide()
     )
 }
@@ -175,7 +176,7 @@ pub fn hook(
 mod tests {
     use super::*;
 
-    const REMINDER_BOUND: usize = 4100;
+    const REMINDER_BOUND: usize = 4290;
     use voyager_contract::Context;
 
     fn focus() -> Focus {

@@ -1,12 +1,15 @@
 use std::{
     borrow::Cow,
-    collections::{HashMap, VecDeque},
+    collections::{HashMap, HashSet, VecDeque},
+    sync::{Arc, Mutex, PoisonError},
+    time::{Duration, Instant},
 };
 use voyager_contract::VesselId;
 
 pub const MARKER: &str = "[spoken]";
 pub const REPLY_MARKER: &str = "[vy]";
 pub const CUT_OFF: &str = "[cut off]";
+pub const CONTINUED: &str = "[continued]";
 
 pub fn prompt(words: &str) -> String {
     format!("{MARKER} {words}")
@@ -20,6 +23,16 @@ pub fn cut_off_prompt(heard_last: &str, unheard: usize, words: &str) -> String {
 
 pub fn cut_off_rule() -> String {
     format!("A {CUT_OFF} prompt continues your previous answer.")
+}
+
+pub fn continued_prompt(words: &str) -> String {
+    format!("{MARKER} {CONTINUED} {words}")
+}
+
+pub fn continued_rule() -> String {
+    format!(
+        "A {CONTINUED} prompt is the rest of the previous request. Answer all of it in one reply, saying what you already did for its first part."
+    )
 }
 
 pub fn is_spoken(prompt: &str) -> bool {
@@ -104,6 +117,232 @@ impl TurnLedger {
     pub fn keep_only(&mut self, live: impl Fn(&str) -> bool) {
         self.pending.retain(|vessel, _| live(vessel));
         self.turns.retain(|vessel, _| live(vessel));
+    }
+}
+
+pub const ARRIVAL_WAIT: Duration = Duration::from_secs(3);
+const LOG_LIMIT: usize = 64;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct SendNo(u64);
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Verdict {
+    Speak,
+    Drop,
+    Wait,
+}
+
+#[derive(Debug)]
+enum Entry {
+    Sent(SendNo),
+    Arrived(String),
+}
+
+#[derive(Debug)]
+struct Join {
+    first: SendNo,
+    next: Option<SendNo>,
+    asked: Option<Instant>,
+}
+
+#[derive(Debug, Default)]
+struct Log {
+    sent: u64,
+    entries: VecDeque<Entry>,
+    joins: Vec<Join>,
+    answered: HashSet<String>,
+}
+
+impl Log {
+    fn sending(&mut self) -> SendNo {
+        self.sent += 1;
+        let no = SendNo(self.sent);
+        self.push(Entry::Sent(no));
+        no
+    }
+
+    fn push(&mut self, entry: Entry) {
+        self.entries.push_back(entry);
+        while self.entries.len() > LOG_LIMIT {
+            if let Some(Entry::Arrived(turn)) = self.entries.pop_front() {
+                self.answered.remove(&turn);
+            }
+        }
+        let entries = &self.entries;
+        self.joins.retain(|join| {
+            entries
+                .iter()
+                .any(|entry| matches!(entry, Entry::Sent(no) if *no == join.first))
+        });
+    }
+
+    fn unsent(&mut self, no: SendNo) {
+        self.entries
+            .retain(|entry| !matches!(entry, Entry::Sent(sent) if *sent == no));
+        self.joins
+            .retain(|join| join.first != no && join.next != Some(no));
+    }
+
+    fn arrived(&mut self, turn: &str) {
+        let seen = self
+            .entries
+            .iter()
+            .any(|entry| matches!(entry, Entry::Arrived(id) if id == turn));
+        if !seen {
+            self.push(Entry::Arrived(turn.into()));
+        }
+    }
+
+    fn window(&self, no: SendNo) -> Option<Vec<&str>> {
+        let at = self
+            .entries
+            .iter()
+            .position(|entry| matches!(entry, Entry::Sent(sent) if *sent == no))?;
+        Some(
+            self.entries
+                .iter()
+                .skip(at + 1)
+                .map_while(|entry| match entry {
+                    Entry::Arrived(turn) => Some(turn.as_str()),
+                    Entry::Sent(_) => None,
+                })
+                .collect(),
+        )
+    }
+
+    fn sent_before(&self, turn: &str) -> Option<SendNo> {
+        let at = self
+            .entries
+            .iter()
+            .position(|entry| matches!(entry, Entry::Arrived(id) if id == turn))?;
+        self.entries
+            .iter()
+            .take(at)
+            .rev()
+            .find_map(|entry| match entry {
+                Entry::Sent(no) => Some(*no),
+                Entry::Arrived(_) => None,
+            })
+    }
+
+    fn open(&mut self, first: SendNo) -> bool {
+        let Some(window) = self.window(first) else {
+            return false;
+        };
+        let free = !window.iter().any(|turn| self.answered.contains(*turn))
+            && !self.joins.iter().any(|join| join.first == first);
+        if free {
+            self.joins.push(Join {
+                first,
+                next: None,
+                asked: None,
+            });
+        }
+        free
+    }
+
+    fn continued(&mut self, first: SendNo, next: SendNo) {
+        if let Some(join) = self.joins.iter_mut().find(|join| join.first == first) {
+            join.next = Some(next);
+        }
+    }
+
+    fn abandon(&mut self, first: SendNo) {
+        self.joins
+            .retain(|join| join.first != first || join.next.is_some());
+    }
+
+    fn verdict(&mut self, turn: &str, now: Instant) -> Verdict {
+        let Some(first) = self.sent_before(turn) else {
+            return Verdict::Speak;
+        };
+        let Some(at) = self.joins.iter().position(|join| join.first == first) else {
+            return Verdict::Speak;
+        };
+        let Some(next) = self.joins[at].next else {
+            return Verdict::Wait;
+        };
+        let only = self.window(first).unwrap_or_default() == [turn];
+        let arrived = self.window(next).unwrap_or_default().len();
+        if only && arrived == 1 {
+            return Verdict::Drop;
+        }
+        let asked = *self.joins[at].asked.get_or_insert(now);
+        if arrived == 0 && now.saturating_duration_since(asked) < ARRIVAL_WAIT {
+            Verdict::Wait
+        } else {
+            Verdict::Speak
+        }
+    }
+
+    fn start(&mut self, turn: &str, now: Instant) -> Verdict {
+        let verdict = self.verdict(turn, now);
+        if verdict != Verdict::Wait {
+            self.answered.insert(turn.into());
+        }
+        verdict
+    }
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct Joins {
+    log: Arc<Mutex<Log>>,
+}
+
+impl Joins {
+    fn log(&self) -> std::sync::MutexGuard<'_, Log> {
+        self.log.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub fn sending(&self) -> SendNo {
+        self.log().sending()
+    }
+
+    pub fn unsent(&self, no: SendNo) {
+        self.log().unsent(no);
+    }
+
+    pub fn arrived(&self, turn: &str) {
+        self.log().arrived(turn);
+    }
+
+    pub fn open(&self, first: SendNo) -> Option<Opened> {
+        self.log().open(first).then(|| Opened {
+            joins: self.clone(),
+            first,
+            continued: false,
+        })
+    }
+
+    pub fn verdict(&self, turn: &str, now: Instant) -> Verdict {
+        self.log().verdict(turn, now)
+    }
+
+    pub fn start(&self, turn: &str, now: Instant) -> Verdict {
+        self.log().start(turn, now)
+    }
+}
+
+#[derive(Debug)]
+pub struct Opened {
+    joins: Joins,
+    first: SendNo,
+    continued: bool,
+}
+
+impl Opened {
+    pub fn continued(mut self, next: SendNo) {
+        self.joins.log().continued(self.first, next);
+        self.continued = true;
+    }
+}
+
+impl Drop for Opened {
+    fn drop(&mut self) {
+        if !self.continued {
+            self.joins.log().abandon(self.first);
+        }
     }
 }
 
@@ -323,5 +562,150 @@ mod tests {
         }
         assert_eq!(ledger.observe(&voyager, "p0"), Kind::Typed);
         assert_eq!(ledger.observe(&voyager, "p1"), Kind::Spoken);
+    }
+
+    fn later(at: Instant, millis: u64) -> Instant {
+        at + Duration::from_millis(millis)
+    }
+
+    #[test]
+    fn a_continued_prompt_is_spoken_and_says_it_continues() {
+        let prompt = continued_prompt("in the build fleet");
+        assert_eq!(prompt, "[spoken] [continued] in the build fleet");
+        assert!(is_spoken(&prompt));
+    }
+
+    #[test]
+    fn the_continued_rule_asks_for_one_reply_that_reports_the_first_part() {
+        assert_eq!(
+            continued_rule(),
+            "A [continued] prompt is the rest of the previous request. Answer all of it in one reply, saying what you already did for its first part."
+        );
+    }
+
+    #[test]
+    fn the_first_reply_is_dropped_when_its_event_arrives_after_the_onset() {
+        let (joins, now) = (Joins::default(), Instant::now());
+        let first = joins.sending();
+        let opened = joins.open(first).expect("the onset opens a join");
+        joins.arrived("p1");
+        assert_eq!(joins.verdict("p1", now), Verdict::Wait);
+        let next = joins.sending();
+        opened.continued(next);
+        assert_eq!(joins.verdict("p1", now), Verdict::Wait);
+        joins.arrived("p2");
+        assert_eq!(joins.start("p1", now), Verdict::Drop);
+        assert_eq!(joins.start("p2", now), Verdict::Speak);
+    }
+
+    #[test]
+    fn the_onset_holds_a_first_reply_that_has_not_started() {
+        let (joins, now) = (Joins::default(), Instant::now());
+        let first = joins.sending();
+        joins.arrived("p1");
+        let opened = joins.open(first).expect("the reply had not started");
+        assert_eq!(joins.start("p1", now), Verdict::Wait);
+        drop(opened);
+        assert_eq!(joins.start("p1", now), Verdict::Speak);
+    }
+
+    #[test]
+    fn a_first_reply_that_started_before_the_onset_opens_no_join() {
+        let (joins, now) = (Joins::default(), Instant::now());
+        let first = joins.sending();
+        joins.arrived("p1");
+        assert_eq!(joins.start("p1", now), Verdict::Speak);
+        assert!(joins.open(first).is_none());
+    }
+
+    #[test]
+    fn a_continuation_whose_event_never_arrives_drops_nothing() {
+        let (joins, now) = (Joins::default(), Instant::now());
+        let first = joins.sending();
+        joins.arrived("p1");
+        let opened = joins.open(first).expect("join");
+        opened.continued(joins.sending());
+        assert_eq!(joins.verdict("p1", now), Verdict::Wait);
+        assert_eq!(joins.verdict("p1", later(now, 2_900)), Verdict::Wait);
+        assert_eq!(joins.start("p1", later(now, 3_000)), Verdict::Speak);
+    }
+
+    #[test]
+    fn a_first_half_whose_event_never_arrives_drops_nothing() {
+        let (joins, now) = (Joins::default(), Instant::now());
+        let first = joins.sending();
+        let opened = joins.open(first).expect("join");
+        opened.continued(joins.sending());
+        joins.arrived("p2");
+        assert_eq!(joins.start("p1", now), Verdict::Speak);
+        assert_eq!(joins.start("p2", now), Verdict::Speak);
+    }
+
+    #[test]
+    fn a_first_half_event_that_arrives_after_the_continuation_was_sent_drops_nothing() {
+        let (joins, now) = (Joins::default(), Instant::now());
+        let first = joins.sending();
+        let opened = joins.open(first).expect("join");
+        opened.continued(joins.sending());
+        joins.arrived("p1");
+        joins.arrived("p2");
+        assert_eq!(joins.start("p1", now), Verdict::Speak);
+        assert_eq!(joins.start("p2", now), Verdict::Speak);
+    }
+
+    #[test]
+    fn a_chain_of_three_drops_the_first_two_and_speaks_the_last() {
+        let (joins, now) = (Joins::default(), Instant::now());
+        let first = joins.sending();
+        joins.arrived("p1");
+        let opened = joins.open(first).expect("first join");
+        let second = joins.sending();
+        opened.continued(second);
+        joins.arrived("p2");
+        let opened = joins.open(second).expect("second join");
+        let third = joins.sending();
+        opened.continued(third);
+        joins.arrived("p3");
+        assert_eq!(joins.start("p1", now), Verdict::Drop);
+        assert_eq!(joins.start("p2", now), Verdict::Drop);
+        assert_eq!(joins.start("p3", now), Verdict::Speak);
+    }
+
+    #[test]
+    fn two_identical_requests_are_told_apart_by_their_turns() {
+        let (joins, now) = (Joins::default(), Instant::now());
+        let first = joins.sending();
+        joins.arrived("p1");
+        assert_eq!(joins.start("p1", now), Verdict::Speak);
+        let again = joins.sending();
+        joins.arrived("p2");
+        let opened = joins
+            .open(again)
+            .expect("the second request had not started");
+        opened.continued(joins.sending());
+        joins.arrived("p3");
+        assert!(joins.open(first).is_none());
+        assert_eq!(joins.start("p2", now), Verdict::Drop);
+        assert_eq!(joins.start("p3", now), Verdict::Speak);
+    }
+
+    #[test]
+    fn a_refused_continuation_lets_the_first_reply_speak() {
+        let (joins, now) = (Joins::default(), Instant::now());
+        let first = joins.sending();
+        joins.arrived("p1");
+        let opened = joins.open(first).expect("join");
+        let next = joins.sending();
+        joins.unsent(next);
+        drop(opened);
+        assert_eq!(joins.start("p1", now), Verdict::Speak);
+    }
+
+    #[test]
+    fn a_turn_no_join_names_is_spoken() {
+        let joins = Joins::default();
+        joins.arrived("p9");
+        assert_eq!(joins.start("p9", Instant::now()), Verdict::Speak);
+        assert_eq!(joins.start("unknown", Instant::now()), Verdict::Speak);
     }
 }

@@ -710,6 +710,8 @@ mod tests {
                 "tests/native/controls/voice-backchannel.patch".to_owned(),
                 "tests/native/controls/voice-cut-off.patch".to_owned(),
                 "tests/native/controls/voice-stop.patch".to_owned(),
+                "tests/native/controls/voice-join-held.patch".to_owned(),
+                "tests/native/controls/voice-join-clip.patch".to_owned(),
                 "tests/native/controls/canvas-stack-created.patch".to_owned(),
                 "tests/native/controls/canvas-stack-folder.patch".to_owned(),
                 "tests/native/controls/canvas-stack-applied.patch".to_owned(),

@@ -1,7 +1,7 @@
 diff --git a/app/src/voice_layer.rs b/app/src/voice_layer.rs
 --- a/app/src/voice_layer.rs
 +++ b/app/src/voice_layer.rs
-@@ -340,9 +340,6 @@ impl Exchange<'_> {
+@@ -838,9 +838,6 @@
                  return;
              }
              let floor = self.floor.hold();
@@ -9,5 +9,5 @@ diff --git a/app/src/voice_layer.rs b/app/src/voice_layer.rs
 -                continue;
 -            }
              match self.listen() {
-                 Listened::Off | Listened::StepAside => {}
+                 Listened::Off | Listened::StepAside | Listened::Handled => {}
                  Listened::Shutdown => return,
