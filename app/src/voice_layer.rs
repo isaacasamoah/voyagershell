@@ -543,7 +543,7 @@ impl Exchange<'_> {
                     false => Ok(()),
                 };
                 match sent {
-                    Err(failure) if failure.refused => {
+                    Err(failure) => {
                         if let Some(playing) = sounding {
                             playing.wait();
                         }
@@ -551,8 +551,7 @@ impl Exchange<'_> {
                         notice = Some(failure.reason.clone());
                         self.refused(&failure)
                     }
-                    sent => {
-                        notice = sent.err().map(|failure| failure.reason);
+                    Ok(()) => {
                         if listening {
                             let phase = match sounding {
                                 Some(_) => Phase::SpeakingOpen,
