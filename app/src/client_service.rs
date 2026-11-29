@@ -3,6 +3,8 @@ use crate::core::{Core, Error};
 use crate::core_shapes::{RunParams, Terminal};
 use std::{collections::HashMap, path::Path, sync::mpsc::SyncSender, thread, time::Duration};
 
+const VOICE_WATCH: f64 = 1.0;
+
 pub const LABEL: &str = "voyager.service";
 pub const WAIT: Duration = Duration::from_secs(8);
 
@@ -33,6 +35,9 @@ pub enum ProgramRequest {
         terminal: String,
         text: String,
     },
+    Interrupt {
+        terminal: String,
+    },
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -42,6 +47,7 @@ pub enum ProgramReply {
     Stopped,
     Status { live: bool, state: Option<String> },
     Sent,
+    Interrupted { outcome: String },
 }
 
 fn serves(terminal: &Terminal, service: &str) -> bool {
@@ -69,6 +75,21 @@ pub(super) fn perform(
             Ok(pending) => {
                 thread::spawn(move || {
                     let _ = reply.try_send(pending.wait().map(|_| ProgramReply::Sent));
+                });
+            }
+            Err(error) => {
+                let _ = reply.try_send(Err(error));
+            }
+        }
+        return;
+    }
+    if let ProgramRequest::Interrupt { terminal } = request {
+        match core.begin_terminal_interrupt(&terminal, VOICE_WATCH) {
+            Ok(pending) => {
+                thread::spawn(move || {
+                    let _ = reply.try_send(pending.wait().map(|done| ProgramReply::Interrupted {
+                        outcome: done.outcome,
+                    }));
                 });
             }
             Err(error) => {
@@ -112,9 +133,9 @@ fn perform_now(core: &mut Core, request: ProgramRequest) -> Result<ProgramReply,
                 state,
             })
         }
-        ProgramRequest::Send { .. } => Err(Error::Rejected {
+        ProgramRequest::Send { .. } | ProgramRequest::Interrupt { .. } => Err(Error::Rejected {
             kind: "invalid_request".into(),
-            message: "A send is dispatched, never performed in place".into(),
+            message: "A send or an interrupt is dispatched, never performed in place".into(),
         }),
         ProgramRequest::Stop {
             terminal,

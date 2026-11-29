@@ -1,4 +1,4 @@
-use crate::spoken::{has_reply_marker, strip_reply_marker};
+use crate::spoken::{Joins, has_reply_marker, strip_reply_marker};
 use std::{
     collections::{BTreeMap, VecDeque},
     io::Write,
@@ -100,9 +100,14 @@ impl Unbound {
 pub struct Replies {
     state: Arc<Mutex<State>>,
     unbound: Arc<Mutex<Option<Unbound>>>,
+    joins: Joins,
 }
 
 impl Replies {
+    pub fn joins(&self) -> &Joins {
+        &self.joins
+    }
+
     pub fn set_unbound(&self, reason: Option<Unbound>) {
         *self.unbound.lock().unwrap_or_else(PoisonError::into_inner) = reason;
     }

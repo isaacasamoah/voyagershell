@@ -1,5 +1,5 @@
 use super::{Cases, Verdict, cases};
-use crate::agent::{REPLY_MARKER, TYPED_REPLY};
+use crate::agent::{BLOCKED_REPLY, QUEUED_REPLY, REPLY_MARKER, SLOW_REPLY, TYPED_REPLY};
 use crate::audio::room;
 use crate::audio::speech::{
     self as speech, DOCK_ON_THIS_FLEET, HELLO_HOW_ARE_YOU, HEY_IM_HERE, Kind, OPEN_THE_ROADMAP,
@@ -47,6 +47,12 @@ cases! {
     AcknowledgementIsPrompt => "acknowledgement-is-prompt",
     RefusalIsInTheChat => "refusal-is-in-the-chat",
     RequestsAreWrittenDown => "requests-are-written-down",
+    PausedRequestIsOneRequest => "paused-request-is-one-request",
+    RestStopsTheRunningTurn => "a-rest-while-voyager-works-stops-it-and-gets-one-reply",
+    QueuedRestGetsBothReplies => "a-rest-queued-behind-a-turn-escape-did-not-stop-gets-both-replies",
+    RestWhileBlockedSendsNothing => "a-rest-to-a-voyager-waiting-for-a-permission-sends-nothing-and-says-it-needs-you",
+    EscapeReadCatchesABlockedVoyager => "the-escape-read-catches-a-voyager-that-turned-blocked",
+    UnfinishedRequestGetsGoOn => "an-unfinished-request-gets-go-on",
 }
 
 pub const CONTROL: Case = Case::NoCaptureWithoutClick;
@@ -58,6 +64,13 @@ const CREW_MESSAGE: &str = "Ask the build crew to run the tests.";
 const LOOK_LINES: [&str; 4] = ["one-sec", "let-me-look", "checking", "okay-checking"];
 const SURE_LINES: [&str; 4] = ["sure", "okay", "got-it", "sure-thing"];
 const SPOKEN_AS: &str = "Docked on this fleet. The Fleet was already open.";
+const RESUMED_PAUSE_MS: u32 = 2000;
+const CREW_QUESTION: &str = "question-06";
+const CREW_COMMAND: &str = "command-36";
+const STOP_COMMAND: &str = "command-30";
+const FAIL_QUESTION: &str = "question-08";
+const CUT_SHARE_PERCENT: usize = 70;
+const NEEDS_YOU: &str = "needs-you";
 const OTHER: &str = "Opened the roadmap on the right.";
 pub(super) const REPLY_PIECES: [&str; 2] = ["Docked on this fleet.", "The Fleet was already open."];
 const REMOVED: &[u8] = br#"{"terminal":"t-removed-9999"}"#;
@@ -1060,6 +1073,249 @@ fn drive_cases(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             .observed("wordsSpoken", words)?
             .observed("exact", exact)?
             .observed("requests", written)
+    })?;
+    cases.check(native, Case::PausedRequestIsOneRequest, |native| {
+        let first = OPEN_THE_ROADMAP.samples()?;
+        let second = DOCK_ON_THIS_FLEET.samples()?;
+        let base = first.clone().then(&second).longest_inner_quiet_ms();
+        let paused = first
+            .then(&Samples::silence(RESUMED_PAUSE_MS.saturating_sub(base)))
+            .then(&second);
+        let pause_ms = paused.longest_inner_quiet_ms();
+        let before = voice::terminal_text(native, &voyager)?;
+        let chat_before = voice::chat_lines(native)?;
+        let resumed = voice::resume_during(native, &paused, None, "paused-request")?;
+        let screen = voice::terminal_text(native, &voyager)?;
+        let chat = voice::chat_lines(native)?;
+        let marks = &resumed.marks;
+        let count = |event: &str| marks.iter().filter(|mark| mark.event == event).count();
+        let joined = marks
+            .iter()
+            .find(|mark| mark.event == "joined")
+            .and_then(|mark| mark.words.clone())
+            .unwrap_or_default();
+        let added = voice::new_chat_lines(&chat_before, &chat);
+        Verdict::new()
+            .expect(
+                "the pause ends the turn, and the speech that resumes while it is heard is held with it",
+                count("utterance-ended") == 2 && count("join-held") == 1,
+            )
+            .expect(
+                "the two parts are heard as one request and sent once",
+                words_match(&joined, PAUSED_WORDS) && count("sent") == 1,
+            )
+            .expect(
+                "Voyager receives exactly one spoken request, and it holds both parts",
+                one_request_of(&before, &screen, PAUSED_WORDS),
+            )
+            .expect(
+                "exactly one reply is spoken, the one to the whole request",
+                resumed.spoken_texts == [SPOKEN_AS],
+            )
+            .expect(
+                "the chat gains that one reply and no reply to the first part",
+                added.anchored && added.lines == [SPOKEN_AS],
+            )
+            .observed("chatAdded", &added)?
+            .observed("pauseMs", pause_ms)?
+            .observed("joined", joined)?
+            .observed("resumed", resumed)
+    })?;
+    cases.check(native, Case::RestStopsTheRunningTurn, |native| {
+        let first = request(&[CREW_QUESTION])?;
+        let rest = rest_during(native, &voyager, &first, "rest-stops")?;
+        let count = rest.count();
+        Verdict::new()
+            .expect(
+                "the rest comes while the first turn runs, the app presses Escape once and sends the whole request",
+                count("join-opened") == 1
+                    && count("interrupted") == 1
+                    && count("sent") == 2
+                    && rest.saw("Stand-in claude was interrupted")
+                    && rest.saw("Stand-in claude heard: [spoken] [whole]"),
+            )
+            .expect(
+                "exactly one reply is spoken, the one to the whole request, and the first turn's is never spoken",
+                rest.resumed.spoken_texts == [SPOKEN_AS],
+            )
+            .expect(
+                "the chat gains that one reply",
+                rest.added.anchored && rest.added.lines == [SPOKEN_AS],
+            )
+            .observed("rest", &rest)
+    })?;
+    cases.check(native, Case::QueuedRestGetsBothReplies, |native| {
+        let first = request(&[CREW_QUESTION, CREW_COMMAND])?;
+        let rest = rest_during(native, &voyager, &first, "queued-rest")?;
+        let count = rest.count();
+        Verdict::new()
+            .expect(
+                "the Escape does not stop the first turn, and the whole request queues behind it",
+                count("join-opened") == 1
+                    && count("interrupted") == 1
+                    && count("sent") == 2
+                    && !rest.saw("Stand-in claude was interrupted")
+                    && rest.saw("Stand-in claude queued: [spoken] [whole]"),
+            )
+            .expect(
+                "both replies are spoken, the first turn's and then the queued one's, and none is dropped",
+                rest.resumed.spoken_texts == [SLOW_REPLY, QUEUED_REPLY]
+                    && count("reply-dropped") == 0,
+            )
+            .expect(
+                "the chat gains both replies in that order",
+                rest.added.anchored && rest.added.lines == [SLOW_REPLY, QUEUED_REPLY],
+            )
+            .observed("rest", &rest)
+    })?;
+    cases.check(native, Case::RestWhileBlockedSendsNothing, |native| {
+        let first = request(&[STOP_COMMAND, CREW_QUESTION])?;
+        let rest = rest_during(native, &voyager, &first, "rest-blocked")?;
+        let count = rest.count();
+        let needs_you = rest
+            .resumed
+            .marks
+            .iter()
+            .filter(|mark| matches!(mark.event.as_str(), "acknowledgement-started" | "refusal-started"))
+            .filter(|mark| mark.words.as_deref() == Some(NEEDS_YOU))
+            .count();
+        Verdict::new()
+            .expect(
+                "the rest meets a blocked Voyager: no Escape, nothing more written, and the person hears once that Voyager needs them",
+                count("join-opened") == 1
+                    && count("interrupted") == 0
+                    && count("sent") == 1
+                    && needs_you == 1
+                    && !rest.saw("[whole]"),
+            )
+            .expect(
+                "the first part's reply plays when its turn ends, as the only reply",
+                rest.resumed.spoken_texts == [BLOCKED_REPLY] && count("reply-dropped") == 0,
+            )
+            .expect(
+                "the chat gains that reply once",
+                rest.added.anchored
+                    && rest.added.lines.last().map(String::as_str) == Some(BLOCKED_REPLY)
+                    && rest.added.lines.iter().filter(|line| *line == BLOCKED_REPLY).count() == 1,
+            )
+            .observed("rest", &rest)
+    })?;
+    cases.check(native, Case::EscapeReadCatchesABlockedVoyager, |native| {
+        let first = request(&[STOP_COMMAND, CREW_QUESTION, FAIL_QUESTION])?;
+        let rest = rest_during(native, &voyager, &first, "escape-read")?;
+        let count = rest.count();
+        let refusals: Vec<_> = rest
+            .resumed
+            .marks
+            .iter()
+            .filter(|mark| mark.event == "refusal-started")
+            .filter_map(|mark| mark.words.clone())
+            .collect();
+        Verdict::new()
+            .expect(
+                "Voyager turns blocked after the rest's turn end, and the read before the Escape sees it",
+                rest.saw("Stand-in claude turned blocked at the next turn end")
+                    && count("join-opened") == 1
+                    && count("blocked-no-escape") == 1,
+            )
+            .expect(
+                "no Escape, nothing more written, and the person hears once that Voyager needs them",
+                count("interrupted") == 0
+                    && count("sent") == 1
+                    && refusals == [NEEDS_YOU]
+                    && !rest.saw("[whole]"),
+            )
+            .expect(
+                "the first part's reply plays when its turn ends, as the only reply",
+                rest.resumed.spoken_texts == [BLOCKED_REPLY] && count("reply-dropped") == 0,
+            )
+            .observed("rest", &rest)
+    })?;
+    cases.check(native, Case::UnfinishedRequestGetsGoOn, |native| {
+        let cut = RENAME_TO_HARBOR.samples()?.first_share(CUT_SHARE_PERCENT);
+        let chat_before = voice::chat_lines(native)?;
+        let resumed = voice::resume_during(native, &cut, None, "unfinished")?;
+        let screen = voice::terminal_text(native, &voyager)?;
+        let added = voice::new_chat_lines(&chat_before, &voice::chat_lines(native)?);
+        let count = |event: &str| {
+            resumed
+                .marks
+                .iter()
+                .filter(|mark| mark.event == event)
+                .count()
+        };
+        Verdict::new()
+            .expect(
+                "the cut request is sent once and Voyager answers it with only the hidden marker",
+                count("sent") == 1
+                    && squashed(&screen)
+                        .contains(&squashed("Stand-in claude heard: [spoken] Rename")),
+            )
+            .expect(
+                "the person hears only \"Go on?\", and the marker is never spoken",
+                resumed.spoken_texts == ["go-on"],
+            )
+            .expect(
+                "the chat gains nothing",
+                added.anchored && added.lines.is_empty(),
+            )
+            .observed("chatAdded", &added)?
+            .observed("standInScreen", screen)?
+            .observed("resumed", resumed)
+    })
+}
+
+fn request(names: &[&str]) -> Result<Samples> {
+    let requests = speech::requests()?;
+    let mut joined = Samples::default();
+    for name in names {
+        let found = requests
+            .iter()
+            .find(|request| request.name == *name)
+            .with_context(|| format!("The synthetic requests have no {name}"))?;
+        joined = joined.then(&found.samples);
+    }
+    Ok(joined)
+}
+
+#[derive(serde::Serialize)]
+struct Rest {
+    screen: String,
+    added: voice::ChatAdded,
+    resumed: voice::Resumed,
+}
+
+impl Rest {
+    fn count(&self) -> impl Fn(&str) -> usize + '_ {
+        |event| {
+            self.resumed
+                .marks
+                .iter()
+                .filter(|mark| mark.event == event)
+                .count()
+        }
+    }
+
+    fn saw(&self, line: &str) -> bool {
+        squashed(&self.screen).contains(&squashed(line))
+    }
+}
+
+fn rest_during(native: &mut Native, voyager: &str, first: &Samples, name: &str) -> Result<Rest> {
+    let rest = DOCK_ON_THIS_FLEET.samples()?;
+    let before = voice::terminal_text(native, voyager)?;
+    let chat_before = voice::chat_lines(native)?;
+    let resumed = voice::resume_during(native, first, Some((&rest, &["sent", "listening"])), name)?;
+    let screen = voice::terminal_text(native, voyager)?;
+    let added = voice::new_chat_lines(&chat_before, &voice::chat_lines(native)?);
+    let screen = screen
+        .strip_prefix(before.as_str())
+        .unwrap_or(&screen)
+        .to_owned();
+    Ok(Rest {
+        screen,
+        added,
+        resumed,
     })
 }
 
@@ -1112,5 +1368,48 @@ fn plays_its_choice(said: &voice::Conversation) -> bool {
         Some("look") => matched && played.is_some_and(|key| LOOK_LINES.contains(&key)),
         Some("sure") => matched && played.is_some_and(|key| SURE_LINES.contains(&key)),
         _ => false,
+    }
+}
+
+fn squashed(text: &str) -> String {
+    text.chars().filter(|c| !c.is_whitespace()).collect()
+}
+
+fn letters(text: &str) -> String {
+    text.chars()
+        .filter(|c| c.is_alphanumeric())
+        .flat_map(char::to_lowercase)
+        .collect()
+}
+
+fn one_request_of(before: &str, screen: &str, words: &str) -> bool {
+    let heard = squashed("Stand-in claude heard: [spoken]");
+    let now = squashed(screen);
+    let request = now
+        .rfind(&heard)
+        .map(|at| &now[at + heard.len()..])
+        .map(|rest| rest.split("Stand-in").next().unwrap_or_default());
+    voice::spoken_lines(screen) == voice::spoken_lines(before) + 1
+        && request.is_some_and(|request| letters(request) == letters(words))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const BEFORE: &str = "Stand-in claude heard: [spoken] Hello, how are you?";
+
+    #[test]
+    fn one_request_needs_exactly_one_more_spoken_line_holding_both_parts() {
+        let both = format!(
+            "{BEFORE}\nStand-in claude ran the Stop hook for spoken-3: exit Some(0)\nStand-in claude heard: [spoken] Open the\nroadmap. Dock on this fleet."
+        );
+        assert!(one_request_of(BEFORE, &both, PAUSED_WORDS));
+        let first_only = format!("{BEFORE}\nStand-in claude heard: [spoken] Open the roadmap.");
+        assert!(!one_request_of(BEFORE, &first_only, PAUSED_WORDS));
+        let two = format!(
+            "{first_only}\nStand-in claude heard: [spoken] [whole] Open the roadmap. Dock on this fleet."
+        );
+        assert!(!one_request_of(BEFORE, &two, PAUSED_WORDS));
     }
 }

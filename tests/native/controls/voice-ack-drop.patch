@@ -1,12 +1,12 @@
 diff --git a/app/src/voice_layer.rs b/app/src/voice_layer.rs
 --- a/app/src/voice_layer.rs
 +++ b/app/src/voice_layer.rs
-@@ -347,7 +347,7 @@
-         notice: &mut Option<String>,
+@@ -818,7 +818,7 @@
+         phrase: Phrase,
+         speaker: Option<Box<dyn Speaker>>,
      ) -> Option<Finish> {
-         let mut finish = held.phrase.and_then(|phrase| {
--            let finish = self.play(phrase, speaker);
-+            let finish: Option<Finish> = speaker.and(None);
-             if finish.is_some() {
-                 self.trace
-                     .mark_words("acknowledgement-started", phrase.key());
+-        let finish = self.play(phrase, speaker);
++        let finish: Option<Finish> = speaker.and(None);
+         if finish.is_some() {
+             self.trace
+                 .mark_words("acknowledgement-started", phrase.key());

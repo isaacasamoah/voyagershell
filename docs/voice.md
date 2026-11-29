@@ -472,13 +472,98 @@ and lets every piece finish, as it does with talk over off. The control shows
 `Phase::Speaking` for the rest of that reply, because the microphone is closed. A
 microphone stream that ends does the same and then shows "Can't hear the microphone".
 
-These limits are known. The acknowledgement and every fixed clip still pause the
-microphone. For the first 0.3 s after the microphone opens the gate is settling and
+These limits are known. The acknowledgement pauses the microphone only with talk over
+Off. With `On`, or `Auto` with headphones, it plays with the microphone open. Every
+fixed clip still pauses the microphone. For the first 0.3 s after the microphone opens the gate is settling and
 hears no onset. With `On` and loudspeakers the app hears its own reply as speech and
 cuts it. The backchannel and stop words are matched as the engine spells them, and its
 spelling of sounds such as "mm-hm" is not measured. No real voice or room has been
 tried, so how often a cough, a keyboard or another person stops a reply is not known.
 The trace marks `speech-cut` with the words of the piece cut.
+
+### A request said in two parts
+
+A pause of 1.5 s ends a turn even when the person has not finished. Speech that starts
+again after that turn ends, and before its reply starts playing, is the rest of the
+same request. Voyager gives one reply, to the whole request. `spoken::Joins` holds this
+record. `Replies` shares it with the socket thread and the reply thread.
+
+Before the request is sent, the microphone stays open while the turn is heard and
+routed. Speech that starts in that time holds the request. The resumed part is heard
+on its own only to sort it:
+
+- A cancel word alone ("stop", "never mind", "cancel", "forget it", "shush" or "sush")
+  drops the request, and nothing is sent.
+- A backchannel alone, or a sound with no words, is not added, and the held request
+  goes as it was.
+- Anything else, including "wait" or "hold on", joins it. The held audio and the
+  resumed audio are heard again as one utterance and routed once.
+
+After the request is sent, the rest is heard together with the first part's audio and
+sent as one prompt, with no routing call and no acknowledgement. The prompt puts these
+160 bytes, ending in one space, before the words:
+
+```text
+[spoken] [whole] The earlier part was cut off and may already have changed things. Make your first tool call a read that checks what already happened. Request: 
+```
+
+Voyager also reads this rule at every prompt (206 bytes):
+
+```text
+A [whole] prompt replaces your previous spoken request, which was cut short. Answer it in one reply. Before acting again, check the state of anything the earlier part started, and say what was already done.
+```
+
+If the first part's turn has not ended, the app stops it the way the person would, with
+Escape. It reads Voyager's status first. Blocked means Voyager is waiting for a
+permission. Then the app writes nothing, plays the "needs you" line, and the first part's
+reply plays when it comes, as the only reply. An unknown status is read once more, and
+then the Escape goes ahead. The Escape is Core's `terminal.interrupt` with a 1 s watch.
+It is pressed at most once for each request and is never retried.
+
+The first part's reply is dropped only once a turn for the whole request has its own
+reply. It plays if that turn fails or is lost. It waits at most 3 s
+(`spoken::ARRIVAL_WAIT`) for the whole request's prompt event. When the whole request's
+prompt event carries the first turn's id, Claude has queued it behind the running turn.
+Nothing is dropped then, and both replies play.
+
+Voyager's cut-off rule (222 bytes) also covers a request that is plainly unfinished:
+
+```text
+A [cut off] prompt continues your previous answer. If a spoken request is plainly unfinished, your whole reply is [unfinished]: never explain, ask, use a tool or act. Example: "[spoken] Can you open the" gets [unfinished].
+```
+
+A reply of only `[unfinished]` is never spoken or shown. When it arrives and the person has not started speaking again since
+their turn ended, the local voice says "Go on?". Speech after that still joins the
+request. The per-prompt rules are 4,462 bytes and must stay under 4,532
+(`focus_hook::REMINDER_BOUND`).
+
+A spoken request queued while Voyager works leaves a credit in `spoken::TurnLedger`.
+The next new turn with no prompt event of its own takes it and is spoken. The next
+prompt event of any kind discards an unused credit.
+
+The numbers were measured on the CPU engine:
+
+- Hearing a held request again as one utterance took a median of 794 ms and at most
+  1,173 ms from the turn end. One turn heard whole took a median of 440 ms and at most
+  603 ms.
+- From the whole request's send to the drop took a median of 71 ms and at most 100 ms.
+- Claude Code showed the interrupt 68 to 91 ms after the Escape.
+- "Go on?" plays when the hidden marker arrives, which was 3.2 to 5.1 s after the turn
+  ended, typically about 3.9 s.
+- Claude reports that it is blocked in the same output that draws its permission
+  dialog, 5 to 7 ms before the dialog's text.
+- On claude-sonnet-5-5 at low effort, a cut request got only the hidden marker in 3 of
+  5 runs with this cut-off rule. The other 2 said out loud that the question was cut
+  off. Neither of 2 complete requests got the marker.
+- On claude-sonnet-5-5, with the first part's rename done before the Escape, the whole
+  request's first tool call was a read in 3 of 3 runs, and none repeated the rename.
+  Without the 160 bytes before the words, 1 of 1 repeated it.
+
+These limits are known. With talk over Off, the acknowledgement pauses the microphone,
+so speech during it is not heard. With talk over On and loudspeakers, the app can hear
+its own acknowledgement and take it as the rest of the request. Core checks for a
+blocked terminal before it pastes, then waits 200 ms before Enter. A permission dialog
+that opens in that time gets the Enter and approves its default choice.
 
 ### How Voyager talks
 
@@ -509,10 +594,11 @@ Claude Code ignores the launch prompt on a resumed conversation, so the focus ho
 sends the same text after the dock line at every prompt. The background-session line
 stays beside the marker rule because it is part of the marker mechanism. It lets
 Voyager drop a personal reply prefix that the person's own instructions name. The
-hook text is 4,084 bytes, and a test holds it under 4,100, because it is sent on
+hook text is 4,462 bytes, 4,083 on main, and a test holds it under 4,532, because it is sent on
 every prompt. It adds no tool call or round trip. The bound is the text's length plus
 about 70 bytes, so any longer wording fails the test and is timed again before the
-bound moves. The cut-off rule added 52 bytes to the 4,032 that the guide alone gives. The guide grew from a 3,130-byte hook text, and the voice model and the
+bound moves. On main the cut-off rule adds 51 bytes to the 4,032 that the rest gives. Here the
+cut-off and whole-request rules add 430. The guide grew from a 3,130-byte hook text, and the voice model and the
 small-talk router read it too. On the voice journey's `acknowledgement-is-prompt`
 case, the longer guide measured a first-sound median of 236 ms against 254 ms for the
 shorter one, and a heard-to-routed median of 885.5 ms against 886 ms. The voice
@@ -521,9 +607,9 @@ you are", because the voice model has no `voyager` or `hc` commands.
 
 Three checks hold this in place. A unit test in `spoken.rs` holds the joined guide
 to the approved text byte for byte, by length and sha256, so any drift in wording
-fails. A unit test in `focus_hook.rs` holds the hook text under 4,100 bytes and
-checks that it carries the background-session line, the marker rule, the cut-off rule
-and the guide.
+fails. A unit test in `focus_hook.rs` holds the hook text under 4,532 bytes and
+checks that it carries the background-session line, the marker rule, the cut-off rule,
+the whole-request rule and the guide.
 The `adopt-by-label` journey's `focus-hook-names-dock` case reads the stand-in
 agent's scrollback and requires the docked Vessel's name to end the first line of
 the hook's context, so the dock still comes first ahead of the longer guide.

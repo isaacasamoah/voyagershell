@@ -294,16 +294,35 @@ impl Samples {
             .then(&DOCK_ON_THIS_FLEET.samples()?))
     }
 
-    pub fn longest_inner_quiet_ms(&self) -> u32 {
-        let frame = (RATE / 50) as usize;
-        let loud: Vec<bool> = self
-            .0
-            .chunks(frame)
+    fn loud_frames(&self) -> Vec<bool> {
+        self.0
+            .chunks((RATE / 50) as usize)
             .map(|chunk| {
                 let sum: f64 = chunk.iter().map(|s| f64::from(*s).powi(2)).sum();
                 (sum / chunk.len() as f64).sqrt() > QUIET_LEVEL
             })
-            .collect();
+            .collect()
+    }
+
+    pub fn trimmed_to_onset(&self) -> Self {
+        let at = self
+            .loud_frames()
+            .iter()
+            .position(|loud| *loud)
+            .unwrap_or(0);
+        Self(self.0[at * (RATE / 50) as usize..].to_vec())
+    }
+
+    pub fn first_share(&self, percent: usize) -> Self {
+        let loud = self.loud_frames();
+        let first = loud.iter().position(|loud| *loud).unwrap_or(0);
+        let last = loud.iter().rposition(|loud| *loud).unwrap_or(0);
+        let end = (first + (last - first) * percent / 100) * (RATE / 50) as usize;
+        Self(self.0[..end.min(self.0.len())].to_vec())
+    }
+
+    pub fn longest_inner_quiet_ms(&self) -> u32 {
+        let loud = self.loud_frames();
         let first = loud.iter().position(|loud| *loud).unwrap_or(0);
         let last = loud.iter().rposition(|loud| *loud).unwrap_or(0);
         let longest = loud

@@ -1,4 +1,7 @@
-use crate::speech::{Ack, Fault, SpokenText};
+use crate::{
+    speech::{Ack, Fault, SpokenText},
+    voice_parts::Trace,
+};
 
 pub const CHAT_CONFIDENCE: f64 = 0.99;
 
@@ -110,6 +113,23 @@ pub const CHAT_CLOSING: &str = "For a chat reply, this rule comes before the gui
 
 pub fn route_prompt() -> String {
     format!("{ROUTE_RULE}\n\n{}\n\n{CHAT_CLOSING}", crate::spoken::TALK)
+}
+
+pub fn route_traced(routing: &dyn Routing, trace: &Trace, heard: &str) -> Route {
+    match routing.route(heard) {
+        Ok(route) => {
+            let said = match &route {
+                Route::Chat(text) => text.as_str(),
+                Route::Voyager(_) => "",
+            };
+            trace.mark_words("routed", said);
+            route
+        }
+        Err(fault) => {
+            trace.mark_words("route-failed", &fault.to_string());
+            Route::Voyager(Ack::None)
+        }
+    }
 }
 
 #[cfg(test)]

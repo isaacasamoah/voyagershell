@@ -39,10 +39,11 @@ pub enum Phrase {
     Busy,
     Disconnected,
     NoMicrophone,
+    GoOn,
 }
 
 impl Phrase {
-    pub const ALL: [Phrase; 17] = [
+    pub const ALL: [Phrase; 18] = [
         Phrase::OneSec,
         Phrase::LetMeLook,
         Phrase::Checking,
@@ -60,6 +61,7 @@ impl Phrase {
         Phrase::Busy,
         Phrase::Disconnected,
         Phrase::NoMicrophone,
+        Phrase::GoOn,
     ];
 
     pub fn words(self) -> &'static str {
@@ -81,6 +83,7 @@ impl Phrase {
             Phrase::Busy => "Voyager can't take that right now. Try again in a moment.",
             Phrase::Disconnected => "I lost the connection to Voyager.",
             Phrase::NoMicrophone => "I can't hear your microphone.",
+            Phrase::GoOn => "Go on?",
         }
     }
 
@@ -103,6 +106,7 @@ impl Phrase {
             Phrase::Busy => "busy",
             Phrase::Disconnected => "disconnected",
             Phrase::NoMicrophone => "no-microphone",
+            Phrase::GoOn => "go-on",
         }
     }
 

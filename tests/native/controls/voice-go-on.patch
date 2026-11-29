@@ -1,0 +1,12 @@
+diff --git a/app/src/voice_reply.rs b/app/src/voice_reply.rs
+--- a/app/src/voice_reply.rs
++++ b/app/src/voice_reply.rs
+@@ -113,7 +113,7 @@
+                     }
+                     self.ended.insert(turn.id.clone());
+                     self.read.insert(turn.id.clone(), text.clone());
+-                    if is_unfinished(text) {
++                    if false && is_unfinished(text) {
+                         lines.push(Line::GoOn {
+                             turn: turn.id.clone(),
+                         });

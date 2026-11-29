@@ -61,6 +61,7 @@ fn turns_in_a_row_vary_the_chosen_line() {
         false,
     );
     rig.model = Model::Says(r#"{"kind": "work", "ack": "sure"}"#);
+    rig.voyager.replies = Some(rig.replies.joins().clone());
     rig.serve("Ask the crew to run the tests.");
     assert_eq!(
         rig.played(),
@@ -92,4 +93,36 @@ fn a_click_while_the_acknowledgement_plays_lets_it_finish_and_the_request_still_
     assert_eq!(rig.played(), vec![mark(Phrase::OneSec)]);
     assert_eq!(rig.audio.cut.lock().unwrap().clone(), vec![false]);
     assert_eq!(rig.opened(), 1);
+}
+
+#[test]
+fn a_blocked_voyager_is_told_and_receives_nothing() {
+    let rig = Rig::new(vec![Mic::Opens(sentence())], Standing::Blocked, false);
+    rig.serve("open the roadmap");
+    assert!(rig.said().is_empty());
+    assert_eq!(rig.played(), vec![mark(Phrase::NeedsYou)]);
+}
+
+#[test]
+fn a_live_voyager_with_no_state_yet_receives_the_words() {
+    let rig = Rig::new(vec![Mic::Opens(sentence())], Standing::Unknown, false);
+    rig.serve("open the roadmap");
+    assert_eq!(rig.said(), vec!["[spoken] open the roadmap"]);
+    assert_eq!(rig.played(), vec![mark(Phrase::OneSec)]);
+}
+
+#[test]
+fn a_gone_or_ended_voyager_is_told_it_is_not_running_and_receives_nothing() {
+    let rig = Rig::new(vec![Mic::Opens(sentence())], Standing::NotRunning, false);
+    rig.serve("open the roadmap");
+    assert!(rig.said().is_empty());
+    assert_eq!(rig.played(), vec![mark(Phrase::Gone)]);
+}
+
+#[test]
+fn a_busy_voyager_gets_the_words_and_the_queued_phrase() {
+    let rig = Rig::new(vec![Mic::Opens(sentence())], Standing::Working, false);
+    rig.serve("open the roadmap");
+    assert_eq!(rig.said().len(), 1);
+    assert_eq!(rig.played(), vec![mark(Phrase::Queued)]);
 }

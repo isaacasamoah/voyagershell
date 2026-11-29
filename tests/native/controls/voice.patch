@@ -1,12 +1,11 @@
 diff --git a/app/src/voice_layer.rs b/app/src/voice_layer.rs
-index 95844d20..cf401ddf 100644
 --- a/app/src/voice_layer.rs
 +++ b/app/src/voice_layer.rs
-@@ -514,6 +514,7 @@ where
+@@ -833,6 +833,7 @@
          },
      );
      owner.set(Phase::Ready, None);
 +    let _open = ready.audio.microphone();
      let floor = Arc::new(Floor::default());
-     let (status, stopped, listening) = (owner.clone(), owner.clone(), owner.clone());
-     voice_speaker::spawn(voice_speaker::Parts {
+     let replies = ready.replies.clone();
+     let headphones = match ready.talk_over {

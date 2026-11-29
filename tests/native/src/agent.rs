@@ -1,12 +1,30 @@
 use std::io::{BufRead, Write};
 use std::path::Path;
 use std::process::{Command, Stdio};
+use std::sync::mpsc::{self, RecvTimeoutError};
+use std::time::{Duration, Instant};
 
 const AGENT_NAME: &str = "claude";
 pub const REPORTS: &str = "STAND_IN_REPORTS";
 pub const REPLY_MARKER: &str = "[vy]";
 pub const SPOKEN_REPLY: &str = "Docked on this fleet.\n\nThe Fleet was already open.";
 pub const TYPED_REPLY: &str = "Typed reply must stay silent.";
+pub const SLOW_REPLY: &str = "The build crew is running the tests.";
+pub const QUEUED_REPLY: &str = "And the rest is done.";
+pub const BLOCKED_REPLY: &str = "The second program is stopped.";
+pub const UNFINISHED: &str = "[unfinished]";
+const SLOW_WORDS: [&str; 2] = ["crew", "working"];
+const BLOCKED_WORDS: [&str; 2] = ["stop", "program"];
+const ESCAPE_IGNORED_WORD: &str = "tests";
+const BLOCKED_AT_THE_NEXT_TURN_END_WORD: &str = "fail";
+const TRACE_VARIABLE: &str = "VOYAGER_VOICE_TRACE";
+const TURN_END_MARK: &str = "\"event\":\"utterance-ended\"";
+const TRACE_LOOK: Duration = Duration::from_millis(10);
+const UNFINISHED_WORDS: [&str; 2] = ["rename", "fleet"];
+const UNFINISHED_ENDS: [&str; 2] = ["to", "fleet"];
+const CUT_NAME: &str = "harbor";
+const ESCAPE: char = '\x1b';
+const SLOW_TURN: Duration = Duration::from_secs(8);
 pub const LONG_REPLY: &str = "Here's where things stand.\n\nThe canvas change is merged, and the build passed on the second try. The voice work is split into three pieces, and the first one is in review, the second is being tested right now, and the third is waiting for a build slot that should free up soon. The run changed 1,200 lines in 4 minutes, about 50% faster than yesterday, and memory peaked at 6.5 gigabytes. Two tests were slow on the last run but they passed in the end so I left them alone and nothing about them needs you to do anything at all today.\n\nWant me to walk through any of it?";
 
 pub fn invoked_as_agent() -> bool {
@@ -86,9 +104,12 @@ pub fn reply_inputs(prompt_id: &str, text: &str) -> [(&'static str, serde_json::
     ]
 }
 
-fn turn(settings: &str, prompt_id: &str, prompt: &str, words: &str) {
+fn hooks_for(settings: &str, prompt_id: &str, prompt: &str, words: &str, events: &[&str]) {
     let text = format!("{REPLY_MARKER} {words}");
     for (event, mut input) in reply_inputs(prompt_id, &text) {
+        if !events.contains(&event) {
+            continue;
+        }
         if event == "UserPromptSubmit" {
             input["prompt"] = serde_json::json!(prompt);
         }
@@ -108,6 +129,100 @@ fn turn(settings: &str, prompt_id: &str, prompt: &str, words: &str) {
     }
 }
 
+const SUBMIT: [&str; 1] = ["UserPromptSubmit"];
+const ANSWER: [&str; 2] = ["MessageDisplay", "Stop"];
+
+fn turn(settings: &str, prompt_id: &str, prompt: &str, words: &str) {
+    hooks_for(settings, prompt_id, prompt, words, &SUBMIT);
+    hooks_for(settings, prompt_id, prompt, words, &ANSWER);
+}
+
+#[derive(Debug, PartialEq)]
+enum Waited {
+    Line(String),
+    Deadline,
+    Closed,
+    Failed,
+}
+
+fn next_line(
+    lines: &mpsc::Receiver<std::io::Result<String>>,
+    until: Instant,
+    look: &mut impl FnMut() -> Option<Duration>,
+) -> Waited {
+    while let Some(left) = until.checked_duration_since(Instant::now()) {
+        let wait = look().map_or(left, |poll| left.min(poll));
+        match lines.recv_timeout(wait) {
+            Ok(Ok(line)) => return Waited::Line(line),
+            Ok(Err(_)) => return Waited::Failed,
+            Err(RecvTimeoutError::Timeout) => {}
+            Err(RecvTimeoutError::Disconnected) => return Waited::Closed,
+        }
+    }
+    Waited::Deadline
+}
+
+struct TurnEnds {
+    trace: Option<std::path::PathBuf>,
+    seen: usize,
+}
+
+impl TurnEnds {
+    fn from_now() -> Self {
+        Self::after(trace_path())
+    }
+
+    fn after(trace: Option<std::path::PathBuf>) -> Self {
+        let seen = trace.as_deref().map_or(0, turn_ends_in);
+        Self { trace, seen }
+    }
+
+    fn ended(&mut self) -> bool {
+        self.trace
+            .as_deref()
+            .is_some_and(|trace| turn_ends_in(trace) > self.seen)
+    }
+}
+
+fn turn_ends_in(trace: &Path) -> usize {
+    std::fs::read_to_string(trace).map_or(0, |text| text.matches(TURN_END_MARK).count())
+}
+
+fn trace_path() -> Option<std::path::PathBuf> {
+    if let Some(path) = std::env::var_os(TRACE_VARIABLE) {
+        return Some(path.into());
+    }
+    let wanted = format!("{TRACE_VARIABLE}=");
+    std::fs::read_dir("/proc")
+        .ok()?
+        .flatten()
+        .find_map(|entry| {
+            let environ = std::fs::read(entry.path().join("environ")).ok()?;
+            environ
+                .split(|byte| *byte == 0)
+                .filter_map(|pair| std::str::from_utf8(pair).ok())
+                .find_map(|pair| pair.strip_prefix(&wanted).map(std::path::PathBuf::from))
+        })
+}
+
+fn has_all(line: &str, wanted: &[&str]) -> bool {
+    let words = plain_words(line);
+    wanted
+        .iter()
+        .all(|wanted| words.iter().any(|word| word == wanted))
+}
+
+fn slow(line: &str) -> bool {
+    has_all(line, &SLOW_WORDS)
+}
+
+fn unfinished(line: &str) -> bool {
+    let words = plain_words(line);
+    let last = words.last().map(String::as_str).unwrap_or_default();
+    let cut = last.len() < CUT_NAME.len() && CUT_NAME.starts_with(last);
+    has_all(line, &UNFINISHED_WORDS) && (UNFINISHED_ENDS.contains(&last) || cut)
+}
+
 fn plain_words(text: &str) -> Vec<String> {
     text.to_lowercase()
         .chars()
@@ -119,6 +234,9 @@ fn plain_words(text: &str) -> Vec<String> {
 }
 
 fn spoken_reply(line: &str) -> &'static str {
+    if unfinished(line) {
+        return UNFINISHED;
+    }
     let asked = plain_words(line);
     let has = |wanted: &str| asked.iter().any(|word| word == wanted);
     let roadmap = has("roadmap") || (has("road") && has("map"));
@@ -153,13 +271,88 @@ pub fn run() -> i32 {
     if let Some(state) = first_report() {
         report(state);
     }
+    let (send, lines) = mpsc::channel();
+    std::thread::spawn(move || {
+        for line in std::io::stdin().lock().lines() {
+            if send.send(line).is_err() {
+                return;
+            }
+        }
+    });
     let mut turns = 0u32;
-    for line in std::io::stdin().lock().lines() {
+    while let Ok(line) = lines.recv() {
         match line {
             Ok(line) => {
+                let line = line.trim_start_matches(ESCAPE).to_owned();
                 let number = turns + 1;
                 turns = number;
                 report("working");
+                if line.trim_start().starts_with("[spoken]") && slow(&line) {
+                    turn(
+                        &settings,
+                        &format!("typed-{number}"),
+                        "A typed question",
+                        TYPED_REPLY,
+                    );
+                    let running = format!("spoken-{number}");
+                    hooks_for(&settings, &running, &line, SLOW_REPLY, &SUBMIT);
+                    let blocked = has_all(&line, &BLOCKED_WORDS);
+                    let stops = !has_all(&line, &[ESCAPE_IGNORED_WORD]);
+                    let mut turn_ends = (blocked
+                        && has_all(&line, &[BLOCKED_AT_THE_NEXT_TURN_END_WORD]))
+                    .then(TurnEnds::from_now);
+                    if blocked && turn_ends.is_none() {
+                        report("blocked");
+                    }
+                    let until = Instant::now() + SLOW_TURN;
+                    let mut queued = Vec::new();
+                    let mut interrupted = None;
+                    let mut look = || {
+                        if turn_ends.as_mut().is_some_and(TurnEnds::ended) {
+                            report("blocked");
+                            println!("Stand-in {AGENT_NAME} turned blocked at the next turn end");
+                            turn_ends = None;
+                        }
+                        turn_ends.is_some().then_some(TRACE_LOOK)
+                    };
+                    loop {
+                        match next_line(&lines, until, &mut look) {
+                            Waited::Line(next) if stops && next.contains(ESCAPE) => {
+                                println!("Stand-in {AGENT_NAME} was interrupted");
+                                interrupted = Some(next.replace(ESCAPE, ""));
+                                break;
+                            }
+                            Waited::Line(next) => {
+                                let next = next.replace(ESCAPE, "");
+                                hooks_for(&settings, &running, &next, QUEUED_REPLY, &SUBMIT);
+                                println!("Stand-in {AGENT_NAME} queued: {next}");
+                                queued.push(next);
+                            }
+                            Waited::Failed => return 1,
+                            Waited::Deadline | Waited::Closed => break,
+                        }
+                    }
+                    if let Some(whole) = interrupted {
+                        let id = format!("whole-{number}");
+                        turn(&settings, &id, &whole, spoken_reply(&whole));
+                        println!("Stand-in {AGENT_NAME} heard: {whole}");
+                        report("idle");
+                        continue;
+                    }
+                    if blocked {
+                        report("working");
+                    }
+                    let reply = if blocked { BLOCKED_REPLY } else { SLOW_REPLY };
+                    hooks_for(&settings, &running, &line, reply, &ANSWER);
+                    println!("Stand-in {AGENT_NAME} heard: {line}");
+                    for (at, next) in queued.iter().enumerate() {
+                        let id = format!("queued-{number}-{at}");
+                        hooks_for(&settings, &id, next, QUEUED_REPLY, &ANSWER);
+                        println!("Stand-in {AGENT_NAME} heard: {next}");
+                    }
+                    report("idle");
+                    continue;
+                }
                 if line.trim_start().starts_with("[spoken]") {
                     turn(
                         &settings,
@@ -214,6 +407,112 @@ mod tests {
         assert_eq!(display["final"], true);
         assert_eq!(display["delta"], "Done.");
         assert_eq!(stop["last_assistant_message"], "Done.");
+    }
+
+    #[test]
+    fn only_a_rename_of_the_fleet_cut_before_its_name_gets_the_unfinished_marker() {
+        for heard in [
+            "Rename this fleet to",
+            "Rename this fleet to Har",
+            "rename this fleet",
+        ] {
+            assert_eq!(
+                spoken_reply(&format!("[spoken] {heard}")),
+                UNFINISHED,
+                "{heard}"
+            );
+        }
+        for heard in [
+            crate::audio::speech::RENAME_THE_FLEET.words,
+            crate::audio::speech::RENAME_TO_HARBOR.words,
+            "Rename this fleet to Harbour.",
+            "Rename this fleet to harbor",
+        ] {
+            assert_ne!(
+                spoken_reply(&format!("[spoken] {heard}")),
+                UNFINISHED,
+                "{heard}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_short_poll_waits_until_the_deadline_and_a_closed_input_ends_the_wait() {
+        let (send, lines) = mpsc::channel::<std::io::Result<String>>();
+        let started = Instant::now();
+        let mut looks = 0;
+        let mut look = || {
+            looks += 1;
+            Some(Duration::from_millis(10))
+        };
+        let waited = next_line(&lines, started + Duration::from_millis(120), &mut look);
+        assert_eq!(waited, Waited::Deadline);
+        assert!(
+            started.elapsed() >= Duration::from_millis(120),
+            "{:?}",
+            started.elapsed()
+        );
+        assert!(looks > 5, "{looks}");
+        send.send(Ok("[spoken] the rest".into())).unwrap();
+        let waited = next_line(&lines, Instant::now() + Duration::from_secs(5), &mut || {
+            Some(Duration::from_millis(10))
+        });
+        assert_eq!(waited, Waited::Line("[spoken] the rest".into()));
+        drop(send);
+        let closing = Instant::now();
+        let waited = next_line(&lines, closing + Duration::from_secs(5), &mut || {
+            Some(Duration::from_millis(10))
+        });
+        assert_eq!(waited, Waited::Closed);
+        assert!(closing.elapsed() < Duration::from_secs(1));
+    }
+
+    #[test]
+    fn a_turn_end_counts_only_when_the_trace_gains_one_after_the_turn_started() {
+        let folder = crate::scratch::Scratch::new("turn-ends").unwrap();
+        let trace = folder.path().join("voice-trace.jsonl");
+        let line = |event: &str| format!("{{\"event\":\"{event}\",\"atMs\":1}}\n");
+        std::fs::write(&trace, line("utterance-ended") + &line("sent")).unwrap();
+        let mut ends = TurnEnds::after(Some(trace.clone()));
+        assert!(!ends.ended());
+        std::fs::write(
+            &trace,
+            line("utterance-ended") + &line("sent") + &line("listening"),
+        )
+        .unwrap();
+        assert!(!ends.ended());
+        let mut more = std::fs::read_to_string(&trace).unwrap();
+        more.push_str(&line("utterance-ended"));
+        std::fs::write(&trace, more).unwrap();
+        assert!(ends.ended());
+        assert!(!TurnEnds::after(None).ended());
+    }
+
+    #[test]
+    fn only_a_stop_request_heard_with_the_crew_question_and_a_failure_blocks_at_the_next_turn_end()
+    {
+        let late = "[spoken] Stop the program in the second terminal. What is the build crew working on? Why did the last test fail?";
+        assert!(
+            slow(late)
+                && has_all(late, &BLOCKED_WORDS)
+                && has_all(late, &[BLOCKED_AT_THE_NEXT_TURN_END_WORD])
+        );
+        let now =
+            "[spoken] Stop the program in the second terminal. What is the build crew working on?";
+        assert!(!has_all(now, &[BLOCKED_AT_THE_NEXT_TURN_END_WORD]));
+    }
+
+    #[test]
+    fn only_a_stop_request_heard_with_the_crew_question_blocks() {
+        let both =
+            "[spoken] Stop the program in the second terminal. What is the build crew working on?";
+        assert!(slow(both) && has_all(both, &BLOCKED_WORDS));
+        for alone in [
+            "[spoken] Stop the program in the second terminal.",
+            "[spoken] What is the build crew working on?",
+        ] {
+            assert!(!(slow(alone) && has_all(alone, &BLOCKED_WORDS)), "{alone}");
+        }
     }
 
     #[test]

@@ -123,10 +123,6 @@ impl Gate {
         self.since_sound >= PAUSE_FRAMES && !matches!(self.stage, Stage::Speaking { .. })
     }
 
-    pub fn utterance(self) -> Vec<i16> {
-        self.kept.into_iter().flatten().collect()
-    }
-
     pub fn take(&mut self) -> Vec<i16> {
         self.stage = Stage::Waiting { run: 0 };
         self.kept.drain(..).flatten().collect()
@@ -527,13 +523,13 @@ mod tests {
     }
 
     fn one_whole_turn(frames: Vec<Vec<i16>>, voice_from: usize, voice_to: usize) {
-        let listened = heard_by_the_model(frames);
+        let mut listened = heard_by_the_model(frames);
         assert_eq!(
             listened.heard,
             vec![Heard::Settled, Heard::Ended(End::Pause)]
         );
         let ended = listened.ended_at.unwrap();
-        let kept = listened.gate.utterance().len() / FRAME;
+        let kept = listened.gate.take().len() / FRAME;
         assert!(
             ended + 1 - kept <= voice_from,
             "kept from {} voice from {voice_from}",
@@ -555,9 +551,9 @@ mod tests {
         let speech = settled()
             .chain(spoken(20))
             .chain(std::iter::repeat_n(quiet(), PAUSE_FRAMES));
-        let (heard, gate) = run(speech);
+        let (heard, mut gate) = run(speech);
         assert_eq!(heard, vec![Heard::Settled, Heard::Ended(End::Pause)]);
-        assert_eq!(gate.utterance().len(), (20 + PAUSE_FRAMES) * FRAME);
+        assert_eq!(gate.take().len(), (20 + PAUSE_FRAMES) * FRAME);
     }
 
     #[test]
@@ -587,9 +583,9 @@ mod tests {
 
     #[test]
     fn a_silent_room_keeps_listening_and_keeps_only_the_lead_in() {
-        let (heard, gate) = run(settled().chain(std::iter::repeat_n(quiet(), 5000)));
+        let (heard, mut gate) = run(settled().chain(std::iter::repeat_n(quiet(), 5000)));
         assert_eq!(heard, vec![Heard::Settled]);
-        assert_eq!(gate.utterance().len(), LEAD_FRAMES * FRAME);
+        assert_eq!(gate.take().len(), LEAD_FRAMES * FRAME);
     }
 
     #[test]
@@ -598,8 +594,8 @@ mod tests {
             .chain(std::iter::repeat_n(quiet(), 200))
             .chain(spoken(20))
             .chain(std::iter::repeat_n(quiet(), PAUSE_FRAMES));
-        let (_, gate) = run(speech);
-        let kept = gate.utterance();
+        let (_, mut gate) = run(speech);
+        let kept = gate.take();
         let lead = LEAD_FRAMES + 1 - ONSET_FRAMES;
         assert_eq!(kept.len(), (lead + 20 + PAUSE_FRAMES) * FRAME);
         assert!(

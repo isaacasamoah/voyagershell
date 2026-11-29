@@ -1,8 +1,9 @@
 use crate::{
     replies::Replies,
-    speech::{CEILING_CUT, CUT_AT_LIMIT, Clip, Kept, Speaking},
+    speech::{CEILING_CUT, CUT_AT_LIMIT, Clip, Kept, Phrase, Speaking},
+    spoken::Verdict,
     voice_parts::{Audio, Floor, Phase, RATE_CHANGED, Rendered, Reply, Trace, Voyager},
-    voice_reply::{Line, PARTIAL, Watcher},
+    voice_reply::{Line, PARTIAL, Watcher, settle},
     voice_settings::TalkOver,
 };
 use std::{
@@ -35,34 +36,59 @@ pub(crate) fn spawn(parts: Parts) {
     let mut watcher = Watcher::starting_at(&parts.replies.snapshot().turns);
     thread::spawn(move || {
         let mut asked = Instant::now();
+        let mut deferred: Vec<Line> = Vec::new();
         while !(parts.stopped)() {
             thread::sleep(LOOK);
             let turns = parts.replies.snapshot().turns;
-            if !watcher.waiting_on_voyager(&turns) {
-                continue;
+            let mut lines = std::mem::take(&mut deferred);
+            if watcher.waiting_on_voyager(&turns) {
+                lines.extend(watcher.lines(
+                    &turns,
+                    parts.replies.joins(),
+                    Instant::now(),
+                    |urgent| {
+                        if urgent || asked.elapsed() >= STANDING_EVERY {
+                            asked = Instant::now();
+                            Some(parts.voyager.standing())
+                        } else {
+                            None
+                        }
+                    },
+                ));
             }
-            let lines = watcher.lines(&turns, |urgent| {
-                if urgent || asked.elapsed() >= STANDING_EVERY {
-                    asked = Instant::now();
-                    Some(parts.voyager.standing())
-                } else {
-                    None
-                }
-            });
             for line in lines {
                 if matches!(line, Line::Partial) {
                     eprintln!("{}", PARTIAL);
-                } else {
-                    say(&parts, line);
+                } else if matches!(line, Line::Dropped) {
+                    parts.trace.mark("reply-dropped");
+                } else if let Some(waiting) = say(&parts, line) {
+                    deferred.push(waiting);
                 }
             }
         }
     });
 }
 
+fn admit(parts: &Parts, line: &Line, start: bool) -> Verdict {
+    let (turn, answers) = match line {
+        Line::Reply { turn, .. } => (turn, true),
+        Line::GoOn { turn } => (turn, false),
+        _ => return Verdict::Speak,
+    };
+    let joins = parts.replies.joins();
+    let verdict = settle(
+        joins.verdict(turn, Instant::now()),
+        &parts.replies.snapshot().turns,
+    );
+    if start && answers && matches!(verdict, Verdict::Speak | Verdict::Drop) {
+        joins.answered(turn);
+    }
+    verdict
+}
+
 fn clip_of(parts: &Parts, line: &Line) -> Rendered {
     match line {
-        Line::Reply(text) => {
+        Line::Reply { text, .. } => {
             let piece = text
                 .pieces()
                 .next()
@@ -74,18 +100,23 @@ fn clip_of(parts: &Parts, line: &Line) -> Rendered {
             parts.trace.mark_words("piece-rendered", piece.as_str());
             Ok((clip, piece.as_str().to_owned()))
         }
-        Line::Said(phrase) => parts
-            .clips
-            .get(*phrase)
-            .map(|clip| (clip, phrase.key().to_owned()))
-            .ok_or_else(|| "The clip is not kept".to_owned()),
-        Line::Partial => Err(PARTIAL.to_owned()),
+        Line::Said(phrase) => kept(parts, *phrase),
+        Line::GoOn { .. } => kept(parts, Phrase::GoOn),
+        Line::Partial | Line::Dropped => Err(PARTIAL.to_owned()),
     }
+}
+
+fn kept(parts: &Parts, phrase: Phrase) -> Rendered {
+    parts
+        .clips
+        .get(phrase)
+        .map(|clip| (clip, phrase.key().to_owned()))
+        .ok_or_else(|| "The clip is not kept".to_owned())
 }
 
 fn rest_of(parts: &Parts, line: &Line) -> Receiver<Rendered> {
     let (send, receive) = mpsc::channel();
-    if let Line::Reply(text) = line {
+    if let Line::Reply { text, .. } = line {
         let text = text.clone();
         let speaking = parts.speaking.clone();
         let stopped = parts.stopped.clone();
@@ -112,32 +143,39 @@ fn rest_of(parts: &Parts, line: &Line) -> Receiver<Rendered> {
 }
 
 fn note_unspoken(parts: &Parts, line: &Line) {
-    if let Line::Reply(text) = line {
+    if let Line::Reply { text, .. } = line {
         parts.voyager.note(text.as_str());
     }
 }
 
 fn label_of(line: &Line, first: &str) -> String {
     match line {
-        Line::Reply(text) => text.as_str().to_owned(),
-        Line::Said(_) | Line::Partial => first.to_owned(),
+        Line::Reply { text, .. } => text.as_str().to_owned(),
+        Line::Said(_) | Line::Partial | Line::Dropped | Line::GoOn { .. } => first.to_owned(),
     }
 }
 
 fn mic_stays_open(parts: &Parts) -> bool {
-    match parts.talk_over {
-        TalkOver::On => true,
-        TalkOver::Off => false,
-        TalkOver::Auto => parts.audio.headphones(),
-    }
+    parts
+        .talk_over
+        .keeps_microphone_open(|| parts.audio.headphones())
 }
 
-fn say(parts: &Parts, line: Line) {
+fn say(parts: &Parts, line: Line) -> Option<Line> {
+    match admit(parts, &line, !(parts.on)()) {
+        Verdict::Wait | Verdict::Replaced(_) => return Some(line),
+        Verdict::Drop => {
+            admit(parts, &line, true);
+            parts.trace.mark("reply-dropped");
+            return None;
+        }
+        Verdict::Speak => {}
+    }
     if !(parts.on)() {
         note_unspoken(parts, &line);
-        return;
+        return None;
     }
-    if let Line::Reply(text) = &line {
+    if let Line::Reply { text, .. } = &line {
         if text.cut_at_ceiling() {
             eprintln!("{CEILING_CUT}");
         }
@@ -146,25 +184,32 @@ fn say(parts: &Parts, line: Line) {
         }
     }
     let (_floor, first, rest) = match (&line, clip_of(parts, &line)) {
-        (Line::Reply(text), Ok((first, words))) if mic_stays_open(parts) => {
+        (Line::Reply { turn, text }, Ok((first, words))) if mic_stays_open(parts) => {
             let reply = Reply {
+                turn: turn.clone(),
                 text: text.clone(),
                 first,
                 rest: rest_of(parts, &line),
             };
-            let Some((floor, reply)) = parts.floor.offer(reply) else {
-                return;
-            };
+            let (floor, reply) = parts.floor.offer(reply)?;
             (floor, Ok((reply.first, words)), Some(reply.rest))
         }
         (_, first) => (parts.floor.take(), first, None),
     };
     if (parts.stopped)() {
-        return;
+        return None;
+    }
+    match admit(parts, &line, true) {
+        Verdict::Wait | Verdict::Replaced(_) => return Some(line),
+        Verdict::Drop => {
+            parts.trace.mark("reply-dropped");
+            return None;
+        }
+        Verdict::Speak => {}
     }
     if !(parts.on)() {
         note_unspoken(parts, &line);
-        return;
+        return None;
     }
     (parts.status)(Phase::Speaking, None);
     let notice = match first {
@@ -180,6 +225,7 @@ fn say(parts: &Parts, line: Line) {
         Phase::Ready
     };
     (parts.status)(after, notice);
+    None
 }
 
 fn play_all(
@@ -192,7 +238,7 @@ fn play_all(
         Err(error) => return Some(format!("The speaker could not be opened: {error}")),
         Ok(speaker) => speaker,
     };
-    let reply = matches!(line, Line::Reply(_));
+    let reply = matches!(line, Line::Reply { .. });
     parts
         .trace
         .mark_words("speech-started", &label_of(line, &words));

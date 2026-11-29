@@ -982,6 +982,146 @@ pub fn turn_on(native: &Native) -> Result<u64> {
     Ok(before_ms + after_ms)
 }
 
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Resumed {
+    pub resumed_at_ms: Option<u64>,
+    pub spoken_texts: Vec<String>,
+    pub marks: Vec<Mark>,
+}
+
+pub fn resume_during(
+    native: &Native,
+    first: &Samples,
+    second: Option<(&Samples, &[&str])>,
+    name: &str,
+) -> Result<Resumed> {
+    let stack = stack(native)?;
+    let system = &native.system;
+    let trace = native.voice_trace();
+    let before = marks(&trace)?.len();
+    let fresh =
+        || -> Result<Vec<Mark>> { Ok(live_marks(&trace)?.into_iter().skip(before).collect()) };
+    turn_on(native)?;
+    let mut player = stack.start_feed(system, &format!("{name}-first"), first)?;
+    super::wait_for_exit(&mut player)?;
+    let mut resumed_at_ms = None;
+    if let Some((second, on)) = second {
+        resumed_at_ms = poll(SEND_WAIT.within(), Duration::from_millis(5), true, || {
+            Ok(in_order(&fresh()?, on))
+        })?;
+        if resumed_at_ms.is_some() {
+            let mut player = stack.start_feed(system, &format!("{name}-second"), second)?;
+            super::wait_for_exit(&mut player)?;
+        }
+    }
+    poll(LONG_REPLY_WAIT.within(), LOOK, true, || {
+        Ok(mark_of(&fresh()?, "speech-ended").map(|_| ()))
+    })?;
+    poll(QUIET_MIC.within(), LOOK, true, || Ok(None::<()>))?;
+    await_reply_settled(native, name, true)?;
+    turn_off(native)?;
+    let marks = fresh()?;
+    Ok(Resumed {
+        resumed_at_ms,
+        spoken_texts: marks
+            .iter()
+            .filter(|mark| mark.event == "speech-started")
+            .filter_map(|mark| mark.words.clone())
+            .collect(),
+        marks,
+    })
+}
+
+pub fn spoken_lines(screen: &str) -> usize {
+    let squashed = |text: &str| -> String { text.chars().filter(|c| !c.is_whitespace()).collect() };
+    squashed(screen)
+        .matches(&squashed("Stand-in claude heard: [spoken]"))
+        .count()
+}
+
+pub type ChatLine = (String, String);
+
+fn in_order(marks: &[Mark], events: &[&str]) -> Option<u64> {
+    let mut from = 0;
+    let mut at = None;
+    for event in events {
+        let found = from
+            + marks
+                .get(from..)?
+                .iter()
+                .position(|mark| mark.event == *event)?;
+        at = Some(marks[found].at_ms);
+        from = found + 1;
+    }
+    at
+}
+
+pub fn chat_lines(native: &Native) -> Result<Vec<ChatLine>> {
+    let open = |seen: &crate::native::Seen| {
+        Some(
+            seen.frame
+                .elements
+                .iter()
+                .any(|element| element.role == voyager_contract::inspection::Role::ChatMessages),
+        )
+    };
+    if !native.observe("the chat toggle drawn", open)? {
+        native.click(&Target::CHAT_TOGGLE)?;
+        native.settle("the chat open", open, |shown| *shown)?;
+    }
+    native.settle(
+        "the chat drawn",
+        |seen| {
+            Some(
+                seen.frame
+                    .elements
+                    .iter()
+                    .filter(|element| {
+                        element.role == voyager_contract::inspection::Role::ChatMessage
+                    })
+                    .map(|element| {
+                        (
+                            element.key.clone(),
+                            element.label.clone().unwrap_or_default(),
+                        )
+                    })
+                    .collect::<Vec<_>>(),
+            )
+        },
+        |_| true,
+    )
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChatAdded {
+    pub anchor: Option<String>,
+    pub anchored: bool,
+    pub before: Vec<ChatLine>,
+    pub after: Vec<ChatLine>,
+    pub lines: Vec<String>,
+}
+
+pub fn new_chat_lines(before: &[ChatLine], after: &[ChatLine]) -> ChatAdded {
+    let anchor = before.last().map(|(key, _)| key.clone());
+    let at = anchor
+        .as_ref()
+        .and_then(|anchor| after.iter().position(|(key, _)| key == anchor));
+    ChatAdded {
+        anchored: at.is_some(),
+        lines: at.map_or_else(Vec::new, |at| {
+            after[at + 1..]
+                .iter()
+                .map(|(_, label)| label.clone())
+                .collect()
+        }),
+        anchor,
+        before: before.to_vec(),
+        after: after.to_vec(),
+    }
+}
+
 pub fn feed_turn(native: &Native, name: &str, samples: &Samples) -> Result<Turn> {
     await_floor(native)?;
     let stack = stack(native)?;
