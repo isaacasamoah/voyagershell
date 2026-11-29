@@ -148,7 +148,10 @@ fn exchange(model: &Model, exchange: Exchange, evidence: &Path) -> Result<Vec<Ch
         _ => ("never", "danger-full-access"),
     };
     let outcome = (|| -> Result<()> {
-        let mut client = Client::connect(SERVER_SOCKET)?;
+        let mut client = Client::connect(
+            SERVER_SOCKET,
+            &evidence.join(format!("codex-client-{}.jsonl", exchange.name)),
+        )?;
         let hello = client.call(
             "initialize",
             json!({"clientInfo":{"name":"voyager_verification","version":"0"},"capabilities":{"experimentalApi":true}}),
@@ -326,7 +329,7 @@ fn slow_turn(
     exchange: Exchange,
     checks: &mut Vec<Check>,
 ) -> Result<()> {
-    let before = client.completed();
+    let before = client.turns();
     client.call(
         "turn/start",
         json!({"threadId":thread,"input":[{"type":"text","text":"answer slowly"}]}),
@@ -344,8 +347,8 @@ fn slow_turn(
     check(
         checks,
         "turn-stays-open-while-held",
-        client.open(before),
-        json!({"firstPiece":first.pointer("/params/delta"),"completedTurns":client.completed() - before}),
+        client.turns().open_since(before),
+        json!({"firstPiece":first.pointer("/params/delta"),"before":format!("{before:?}"),"now":format!("{:?}", client.turns())}),
     );
     let completed = match held {
         Held::Finished(completed) => completed,

@@ -134,8 +134,20 @@ pub struct Client {
     next: u64,
     seed: u64,
     notes: Vec<Value>,
-    completed: usize,
-    status: Option<String>,
+    turns: Turns,
+    record: fs::File,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Turns {
+    pub started: usize,
+    pub completed: usize,
+}
+
+impl Turns {
+    pub fn open_since(self, before: Turns) -> bool {
+        self.started > before.started && self.completed == before.completed
+    }
 }
 
 fn exact(stream: &mut impl Read, size: usize) -> Result<Vec<u8>> {
@@ -171,7 +183,7 @@ fn frames(mut stream: UnixStream, sender: mpsc::Sender<Value>) -> Result<()> {
 }
 
 impl Client {
-    pub fn connect(path: &str) -> Result<Self> {
+    pub fn connect(path: &str, record: &Path) -> Result<Self> {
         let mut stream = UnixStream::connect(path)?;
         write!(
             stream,
@@ -205,8 +217,8 @@ impl Client {
             next: 1,
             seed: u64::from(std::process::id()) | 1,
             notes: Vec::new(),
-            completed: 0,
-            status: None,
+            turns: Turns::default(),
+            record: fs::File::create(record)?,
         })
     }
 
@@ -218,6 +230,7 @@ impl Client {
     }
 
     fn send(&mut self, value: &Value) -> Result<()> {
+        let _ = writeln!(self.record, "{}", json!({ "sent": value }));
         let data = value.to_string().into_bytes();
         let mut frame = vec![0x81];
         match data.len() {
@@ -276,14 +289,10 @@ impl Client {
     }
 
     fn observe(&mut self, message: &Value) {
+        let _ = writeln!(self.record, "{}", json!({ "received": message }));
         match message.get("method").and_then(Value::as_str) {
-            Some("turn/completed") => self.completed += 1,
-            Some("thread/status/changed") => {
-                self.status = message
-                    .pointer("/params/status/type")
-                    .and_then(Value::as_str)
-                    .map(str::to_owned);
-            }
+            Some("turn/started") => self.turns.started += 1,
+            Some("turn/completed") => self.turns.completed += 1,
             _ => {}
         }
     }
@@ -336,12 +345,8 @@ impl Client {
         self.send(&json!({"id":id,"result":result}))
     }
 
-    pub fn open(&self, completed_before: usize) -> bool {
-        self.completed == completed_before && self.status.as_deref() == Some("active")
-    }
-
-    pub fn completed(&self) -> usize {
-        self.completed
+    pub fn turns(&self) -> Turns {
+        self.turns
     }
 }
 
@@ -417,6 +422,18 @@ mod tests {
         assert!(!config.to_ascii_lowercase().contains("key"));
         fs::remove_dir_all(home)?;
         Ok(())
+    }
+
+    #[test]
+    fn a_turn_is_open_only_after_it_started_and_before_any_turn_completed() {
+        let before = Turns {
+            started: 1,
+            completed: 1,
+        };
+        let now = |started, completed| Turns { started, completed }.open_since(before);
+        assert!(now(2, 1));
+        assert!(!now(1, 1), "the turn has not started");
+        assert!(!now(2, 2), "the turn has completed");
     }
 
     #[test]
