@@ -1,12 +1,12 @@
 diff --git a/app/src/voice_speaker.rs b/app/src/voice_speaker.rs
 --- a/app/src/voice_speaker.rs
 +++ b/app/src/voice_speaker.rs
-@@ -196,7 +196,7 @@
+@@ -265,7 +265,7 @@ fn play_all(
      });
      let finish = speaker.play(Box::new(std::iter::once(first).chain(next)));
      note_unspoken(parts, line);
--    finish(&|| (parts.stopped)());
-+    finish(&|| !(parts.on)());
+-    finish(&|| parts.seam.has_stopped());
++    finish(&|| !parts.seam.is_on());
      parts.trace.mark("speech-ended");
      failure
          .lock()

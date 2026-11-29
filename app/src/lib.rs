@@ -64,6 +64,7 @@ pub mod omni;
 mod silero;
 pub mod speech;
 mod voice;
+pub mod voice_adapter;
 mod voice_host;
 pub mod voice_layer;
 pub mod voice_parts;

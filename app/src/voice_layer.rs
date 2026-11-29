@@ -8,9 +8,9 @@ use crate::{
         acknowledge, heard_nothing,
     },
     spoken::{self, Opened, SendNo, Verdict},
+    voice_adapter::{Adapter, Event, Phase, Seam, Wanted},
     voice_parts::{
-        Audio, Finish, Floor, Frames, Headphones, Phase, Reply, SendFailure, Speaker, Trace,
-        Voyager,
+        Audio, Finish, Floor, Frames, Headphones, Reply, SendFailure, Speaker, Trace, Voyager,
     },
     voice_reply::settle,
     voice_route::{self, Route, Routing},
@@ -20,7 +20,7 @@ use crate::{
 };
 use std::{
     sync::{
-        Arc, Condvar, Mutex, PoisonError,
+        Arc, Mutex, PoisonError,
         atomic::{AtomicU64, Ordering},
         mpsc::{self, RecvTimeoutError},
     },
@@ -36,181 +36,6 @@ const REPLY_WAIT_FRAMES: usize = 150;
 const PLAY_OUT_LOOK: Duration = Duration::from_millis(20);
 const FRAME_TIME: Duration = Duration::from_millis(20);
 
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct Snapshot {
-    pub version: u64,
-    pub phase: Phase,
-    pub notice: Option<String>,
-    pub on: bool,
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum Wanted {
-    On,
-    Off,
-    Shutdown,
-}
-
-struct State {
-    snapshot: Snapshot,
-    shutdown: bool,
-}
-
-struct Shared {
-    state: Mutex<State>,
-    changed: Condvar,
-}
-
-impl Shared {
-    fn new(phase: Phase) -> Self {
-        Self {
-            state: Mutex::new(State {
-                snapshot: Snapshot {
-                    version: 0,
-                    phase,
-                    notice: None,
-                    on: false,
-                },
-                shutdown: false,
-            }),
-            changed: Condvar::new(),
-        }
-    }
-
-    fn update(&self, change: impl FnOnce(&mut State)) {
-        if let Ok(mut state) = self.state.lock() {
-            change(&mut state);
-            state.snapshot.version += 1;
-            self.changed.notify_all();
-        }
-    }
-
-    fn has_stopped(&self) -> bool {
-        self.state
-            .lock()
-            .map(|state| state.snapshot.phase == Phase::Stopped)
-            .unwrap_or(true)
-    }
-
-    fn set(&self, phase: Phase, notice: Option<String>) {
-        self.update(|state| {
-            state.snapshot.phase = phase;
-            state.snapshot.notice = notice;
-        });
-    }
-
-    fn phase(&self, phase: Phase) {
-        self.update(|state| state.snapshot.phase = phase);
-    }
-
-    fn wanted(&self) -> Wanted {
-        match self.state.lock() {
-            Ok(state) if state.shutdown => Wanted::Shutdown,
-            Ok(state) if state.snapshot.on => Wanted::On,
-            Ok(_) => Wanted::Off,
-            Err(_) => Wanted::Shutdown,
-        }
-    }
-
-    fn is_on(&self) -> bool {
-        self.wanted() == Wanted::On
-    }
-
-    fn shutting_down(&self) -> bool {
-        self.state.lock().map_or(true, |state| state.shutdown)
-    }
-
-    fn wait_while_off(&self) -> Wanted {
-        let Ok(state) = self.state.lock() else {
-            return Wanted::Shutdown;
-        };
-        match self
-            .changed
-            .wait_while(state, |state| !state.shutdown && !state.snapshot.on)
-        {
-            Ok(state) if state.shutdown => Wanted::Shutdown,
-            Ok(_) => Wanted::On,
-            Err(_) => Wanted::Shutdown,
-        }
-    }
-
-    fn wait_while_on(&self, within: Duration) -> Wanted {
-        let Ok(state) = self.state.lock() else {
-            return Wanted::Shutdown;
-        };
-        match self
-            .changed
-            .wait_timeout_while(state, within, |state| !state.shutdown && state.snapshot.on)
-        {
-            Ok((state, _)) if state.shutdown => Wanted::Shutdown,
-            Ok((state, _)) if state.snapshot.on => Wanted::On,
-            Ok(_) => Wanted::Off,
-            Err(_) => Wanted::Shutdown,
-        }
-    }
-}
-
-#[derive(Clone)]
-pub struct Layer {
-    shared: Arc<Shared>,
-}
-
-impl Layer {
-    pub fn snapshot(&self) -> Snapshot {
-        self.shared
-            .state
-            .lock()
-            .map(|state| state.snapshot.clone())
-            .unwrap_or(Snapshot {
-                version: 0,
-                phase: Phase::Unavailable("Voice state is unavailable".into()),
-                notice: None,
-                on: false,
-            })
-    }
-
-    pub fn wait_changed(&self, seen: u64, within: Duration) -> Snapshot {
-        let Ok(state) = self.shared.state.lock() else {
-            return self.snapshot();
-        };
-        self.shared
-            .changed
-            .wait_timeout_while(state, within, |state| state.snapshot.version == seen)
-            .map(|(state, _)| state.snapshot.clone())
-            .unwrap_or_else(|_| self.snapshot())
-    }
-
-    pub fn click(&self) {
-        self.shared.update(|state| {
-            let usable = !matches!(
-                state.snapshot.phase,
-                Phase::Starting | Phase::Unavailable(_) | Phase::Stopped
-            );
-            if usable {
-                state.snapshot.on = !state.snapshot.on;
-            }
-        });
-    }
-
-    pub fn shutdown(&self, within: Duration) {
-        self.shared.update(|state| state.shutdown = true);
-        let _ = self.wait_stopped(within);
-    }
-
-    fn wait_stopped(&self, within: Duration) -> bool {
-        let Ok(state) = self.shared.state.lock() else {
-            return false;
-        };
-        self.shared
-            .changed
-            .wait_timeout_while(state, within, |state| {
-                state.snapshot.phase != Phase::Stopped
-            })
-            .map(|(state, _)| state.snapshot.phase == Phase::Stopped)
-            .unwrap_or(false)
-    }
-}
-
 struct Exchange<'a> {
     hearing: &'a dyn Hearing,
     routing: &'a dyn Routing,
@@ -220,7 +45,7 @@ struct Exchange<'a> {
     voyager: &'a dyn Voyager,
     vocabulary: &'a Vocabulary,
     trace: &'a Trace,
-    shared: &'a Shared,
+    seam: &'a Seam,
     floor: &'a Floor,
     replies: &'a Replies,
     last: Mutex<Option<SendNo>>,
@@ -296,7 +121,7 @@ enum Talked {
 
 impl Exchange<'_> {
     fn listen(&self) -> Listened {
-        self.shared.phase(Phase::Connecting);
+        self.seam.report(Event::Phase(Phase::Connecting));
         let mut microphone = match self.audio.microphone() {
             Ok(microphone) => microphone,
             Err(error) => return Listened::NoMicrophone(error.to_string()),
@@ -313,7 +138,7 @@ impl Exchange<'_> {
         let mut joined: Option<Opened> = None;
         let mut sounding: Option<Sounding> = None;
         loop {
-            let wanted = self.shared.wanted();
+            let wanted = self.seam.wanted();
             if wanted != Wanted::On {
                 drop(joined.take());
                 if let Some(playing) = sounding.take().filter(|_| wanted == Wanted::Shutdown) {
@@ -327,7 +152,7 @@ impl Exchange<'_> {
             }
             if sounding.as_ref().is_some_and(Sounding::ended) {
                 sounding = None;
-                self.shared.phase(Phase::Listening);
+                self.seam.report(Event::Phase(Phase::Listening));
             }
             waited = if self.floor.is_wanted() {
                 waited + 1
@@ -376,7 +201,7 @@ impl Exchange<'_> {
             match gate.push(frame) {
                 Some(GateHeard::Settled) => {
                     self.trace.mark("listening");
-                    self.shared.phase(Phase::Listening);
+                    self.seam.report(Event::Phase(Phase::Listening));
                 }
                 Some(GateHeard::Ended(_)) => {
                     let standing = self.voyager.standing();
@@ -384,7 +209,7 @@ impl Exchange<'_> {
                         samples: gate.take(),
                     };
                     self.trace.mark("utterance-ended");
-                    self.shared.set(Phase::Hearing, None);
+                    self.seam.report(Event::Status(Phase::Hearing, None));
                     if self.talk_over == TalkOver::Auto {
                         self.headphones.ask();
                     }
@@ -406,7 +231,7 @@ impl Exchange<'_> {
                     ) {
                         Deciding::Resumed(words) => {
                             self.trace.mark("join-held");
-                            self.shared.phase(Phase::Listening);
+                            self.seam.report(Event::Phase(Phase::Listening));
                             held = words.map(|words| {
                                 let mut samples =
                                     prefix.map(|held| held.samples).unwrap_or_default();
@@ -443,7 +268,7 @@ impl Exchange<'_> {
                 if let Some(playing) = sounding.take() {
                     playing.stop();
                     self.trace.mark("acknowledgement-cut");
-                    self.shared.phase(Phase::Listening);
+                    self.seam.report(Event::Phase(Phase::Listening));
                 }
                 if held.is_none() && joined.is_none() {
                     joined = self.open_join();
@@ -468,7 +293,7 @@ impl Exchange<'_> {
         let Some(request) = held else {
             return otherwise;
         };
-        self.shared.set(Phase::Hearing, None);
+        self.seam.report(Event::Status(Phase::Hearing, None));
         Listened::Turn(Turn {
             standing: self.voyager.standing(),
             decided: self.choose(&request.words, Mode::Request),
@@ -500,7 +325,7 @@ impl Exchange<'_> {
                     }
                     Err(RecvTimeoutError::Timeout) => {}
                 }
-                listening &= self.shared.wanted() == Wanted::On;
+                listening &= self.seam.wanted() == Wanted::On;
                 let frame = listening.then(|| microphone.frame().ok()).flatten();
                 let Some(frame) = frame else {
                     listening = false;
@@ -518,7 +343,7 @@ impl Exchange<'_> {
     }
 
     fn sound(&self, phrase: Phrase, speaker: Option<Box<dyn Speaker>>) -> Option<Sounding> {
-        if !self.shared.is_on() {
+        if !self.seam.is_on() {
             return None;
         }
         let clip = self.clips.get(phrase)?;
@@ -540,7 +365,7 @@ impl Exchange<'_> {
         self.trace.mark("speaker-opened");
         let mut playing = Playing::start(speaker, at);
         playing.feed(held, self.trace);
-        self.shared.set(Phase::SpeakingOpen, None);
+        self.seam.report(Event::Status(Phase::SpeakingOpen, None));
         Stage::Playing(playing)
     }
 
@@ -548,9 +373,9 @@ impl Exchange<'_> {
         let Stage::Playing(mut playing) = stage else {
             return;
         };
-        self.shared.set(Phase::Speaking, None);
+        self.seam.report(Event::Status(Phase::Speaking, None));
         while !playing.ended() {
-            if self.shared.wanted() == Wanted::Shutdown {
+            if self.seam.wanted() == Wanted::Shutdown {
                 playing.cut();
                 return;
             }
@@ -562,7 +387,7 @@ impl Exchange<'_> {
 
     fn after_cut(&self, utterance: &Utterance, held: &mut Held, at: usize) -> Stage {
         self.trace.mark("utterance-ended");
-        self.shared.set(Phase::Hearing, None);
+        self.seam.report(Event::Status(Phase::Hearing, None));
         let names = (self.vocabulary)();
         let heard = match self.hearing.hear(utterance, &names) {
             Ok(heard) => heard,
@@ -586,14 +411,15 @@ impl Exchange<'_> {
         let mut held = Held::new(reply);
         self.trace.mark_words("speech-started", held.text());
         let mut stage = self.play_from(&mut held, 0);
-        self.voyager.note(held.text());
+        self.seam.report(Event::Chat(held.text().to_owned()));
         loop {
-            match (self.shared.wanted(), stage) {
+            match (self.seam.wanted(), stage) {
                 (_, Stage::Answering(decided)) => {
                     return Talked::Away(Listened::Decided(decided));
                 }
                 (_, Stage::Listening) => {
-                    self.shared.set(Phase::Listening, held.failed.take());
+                    self.seam
+                        .report(Event::Status(Phase::Listening, held.failed.take()));
                     return Talked::Through(microphone);
                 }
                 (Wanted::Shutdown, Stage::Playing(playing)) => {
@@ -620,7 +446,7 @@ impl Exchange<'_> {
                     if gate.speaking() {
                         let at = playing.cut();
                         self.trace.mark_words("speech-cut", held.piece(at));
-                        self.shared.set(Phase::Listening, None);
+                        self.seam.report(Event::Status(Phase::Listening, None));
                         Stage::Cut { at }
                     } else if playing.ended() {
                         self.trace.mark("speech-ended");
@@ -645,7 +471,7 @@ impl Exchange<'_> {
     }
 
     fn play_clips(&self, clips: Vec<Clip>, ready: Option<Box<dyn Speaker>>) -> Option<Finish> {
-        if !self.shared.is_on() {
+        if !self.seam.is_on() {
             return None;
         }
         let rate = clips.first()?.rate;
@@ -655,7 +481,7 @@ impl Exchange<'_> {
 
     fn finish(&self, finish: Option<Finish>) {
         if let Some(done) = finish {
-            done(&|| self.shared.wanted() == Wanted::Shutdown);
+            done(&|| self.seam.wanted() == Wanted::Shutdown);
         }
     }
 
@@ -666,7 +492,7 @@ impl Exchange<'_> {
     }
 
     fn refused(&self, failure: &SendFailure) -> Option<Finish> {
-        self.voyager.note(&failure.reason);
+        self.seam.report(Event::Chat(failure.reason.clone()));
         let finish = self.play(failure.phrase, None);
         self.trace
             .mark_words("refusal-started", failure.phrase.key());
@@ -683,7 +509,7 @@ impl Exchange<'_> {
         let mut notice = None;
         let finish = match decided {
             Decided::Nothing if listening => {
-                self.shared.phase(Phase::Listening);
+                self.seam.report(Event::Phase(Phase::Listening));
                 return Acted::Listening(None);
             }
             Decided::Nothing => None,
@@ -697,7 +523,7 @@ impl Exchange<'_> {
             Decided::Chat(text, clips) => {
                 let finish = self.play_clips(clips, speaker);
                 self.trace.mark_words("chat-started", text.as_str());
-                self.voyager.note(text.as_str());
+                self.seam.report(Event::Chat(text.as_str().to_owned()));
                 finish
             }
             Decided::Voyager(prompt, ack) => {
@@ -731,7 +557,7 @@ impl Exchange<'_> {
                                 Some(_) => Phase::SpeakingOpen,
                                 None => Phase::Listening,
                             };
-                            self.shared.set(phase, notice);
+                            self.seam.report(Event::Status(phase, notice));
                             return Acted::Listening(sounding);
                         }
                         finish
@@ -739,9 +565,10 @@ impl Exchange<'_> {
                 }
             }
         };
-        self.shared.set(Phase::Acknowledging, notice.clone());
+        self.seam
+            .report(Event::Status(Phase::Acknowledging, notice.clone()));
         self.finish(finish);
-        self.shared.set(Phase::Connecting, notice);
+        self.seam.report(Event::Status(Phase::Connecting, notice));
         Acted::Away
     }
 
@@ -761,16 +588,16 @@ impl Exchange<'_> {
     fn serve(&self, retry: Duration) {
         let mut said_no_microphone = false;
         loop {
-            if self.shared.wanted() == Wanted::Off {
-                self.shared.set(Phase::Ready, None);
+            if self.seam.wanted() == Wanted::Off {
+                self.seam.report(Event::Status(Phase::Ready, None));
                 said_no_microphone = false;
                 *self.last.lock().unwrap_or_else(PoisonError::into_inner) = None;
             }
-            if self.shared.wait_while_off() == Wanted::Shutdown {
+            if self.seam.wait_while_off() == Wanted::Shutdown {
                 return;
             }
             let floor = self.floor.hold();
-            if self.shared.wanted() != Wanted::On {
+            if self.seam.wanted() != Wanted::On {
                 continue;
             }
             match self.listen() {
@@ -790,16 +617,16 @@ impl Exchange<'_> {
                     self.act(self.turns.load(Ordering::SeqCst), heard, false);
                 }
                 Listened::NoMicrophone(reason) => {
-                    self.shared.set(
+                    self.seam.report(Event::Status(
                         Phase::NoMicrophone,
                         Some(format!("Can't hear the microphone: {reason}")),
-                    );
+                    ));
                     if !said_no_microphone {
                         said_no_microphone = true;
                         self.say_once(Phrase::NoMicrophone);
                     }
                     drop(floor);
-                    if self.shared.wait_while_on(retry) == Wanted::Shutdown {
+                    if self.seam.wait_while_on(retry) == Wanted::Shutdown {
                         return;
                     }
                 }
@@ -819,7 +646,7 @@ struct Ready<E> {
     talk_over: TalkOver,
 }
 
-fn serve_ready<E>(owner: &Arc<Shared>, ready: Ready<E>)
+fn serve_ready<E>(seam: &Seam, ready: Ready<E>)
 where
     E: Hearing + Routing + Speaking + Send + Sync + 'static,
 {
@@ -831,14 +658,13 @@ where
             Err(fault) => eprintln!("The voice clips were not all kept: {fault}"),
         },
     );
-    owner.set(Phase::Ready, None);
+    seam.report(Event::Status(Phase::Ready, None));
     let floor = Arc::new(Floor::default());
     let replies = ready.replies.clone();
     let headphones = match ready.talk_over {
         TalkOver::Auto => Headphones::probe(ready.audio.clone()),
         TalkOver::On | TalkOver::Off => Headphones::fixed(false),
     };
-    let (status, stopped, listening) = (owner.clone(), owner.clone(), owner.clone());
     voice_speaker::spawn(voice_speaker::Parts {
         speaking: ready.engine.clone(),
         clips: kept.clone(),
@@ -847,9 +673,7 @@ where
         replies: ready.replies,
         trace: ready.trace.clone(),
         floor: floor.clone(),
-        status: Arc::new(move |phase, notice| status.set(phase, notice)),
-        stopped: Arc::new(move || stopped.has_stopped()),
-        on: Arc::new(move || listening.is_on()),
+        seam: seam.clone(),
         talk_over: ready.talk_over,
     });
     Exchange {
@@ -861,7 +685,7 @@ where
         voyager: ready.voyager.as_ref(),
         vocabulary: &ready.vocabulary,
         trace: &ready.trace,
-        shared: owner,
+        seam,
         floor: &floor,
         replies: &replies,
         last: Mutex::new(None),
@@ -873,7 +697,7 @@ where
     .serve(MICROPHONE_RETRY);
 }
 
-pub fn start(
+pub struct Local {
     client: Client,
     settings: Settings,
     voyager: Arc<dyn Voyager>,
@@ -881,28 +705,59 @@ pub fn start(
     vocabulary: Vocabulary,
     audio: Arc<dyn Audio>,
     trace: Trace,
-) -> Layer {
-    let shared = Arc::new(Shared::new(Phase::Starting));
-    let owner = shared.clone();
-    let talk_over = TalkOver::from_environment();
-    thread::spawn(move || {
+    talk_over: TalkOver,
+}
+
+impl Local {
+    pub fn new(
+        client: Client,
+        settings: Settings,
+        voyager: Arc<dyn Voyager>,
+        replies: Replies,
+        vocabulary: Vocabulary,
+        audio: Arc<dyn Audio>,
+        trace: Trace,
+    ) -> Self {
+        Self {
+            client,
+            settings,
+            voyager,
+            replies,
+            vocabulary,
+            audio,
+            trace,
+            talk_over: TalkOver::from_environment(),
+        }
+    }
+}
+
+impl Adapter for Local {
+    fn run(self: Box<Self>, seam: Seam) {
+        let Local {
+            client,
+            settings,
+            voyager,
+            replies,
+            vocabulary,
+            audio,
+            trace,
+            talk_over,
+        } = *self;
         while !client.wait_ready(READY_POLL) {
-            if owner.shutting_down() {
-                owner.set(Phase::Stopped, None);
+            if seam.shutting_down() {
                 return;
             }
         }
         let engine = match omni::bring_up(&client, &settings) {
             Ok(engine) => engine,
             Err(reason) => {
-                owner.set(Phase::Unavailable(reason), None);
-                let _ = owner.wait_while_off();
-                owner.set(Phase::Stopped, None);
+                seam.report(Event::Status(Phase::Unavailable(reason), None));
+                let _ = seam.wait_while_off();
                 return;
             }
         };
         serve_ready(
-            &owner,
+            &seam,
             Ready {
                 engine: engine.omni.clone(),
                 store: Clips::new(&settings, &engine.files),
@@ -917,9 +772,7 @@ pub fn start(
         if let Err(error) = omni::stop(&engine.client, &engine.running, &engine.files) {
             eprintln!("Voice engine stop was not confirmed: {error:?}");
         }
-        owner.set(Phase::Stopped, None);
-    });
-    Layer { shared }
+    }
 }
 
 #[path = "voice_layer_join.rs"]

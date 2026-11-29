@@ -1,10 +1,10 @@
 diff --git a/app/src/voice_layer.rs b/app/src/voice_layer.rs
 --- a/app/src/voice_layer.rs
 +++ b/app/src/voice_layer.rs
-@@ -833,6 +833,7 @@
+@@ -660,6 +660,7 @@ where
          },
      );
-     owner.set(Phase::Ready, None);
+     seam.report(Event::Status(Phase::Ready, None));
 +    let _open = ready.audio.microphone();
      let floor = Arc::new(Floor::default());
      let replies = ready.replies.clone();

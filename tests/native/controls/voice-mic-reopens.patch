@@ -1,11 +1,11 @@
 diff --git a/app/src/voice_layer.rs b/app/src/voice_layer.rs
 --- a/app/src/voice_layer.rs
 +++ b/app/src/voice_layer.rs
-@@ -838,9 +838,6 @@
+@@ -598,9 +598,6 @@ impl Exchange<'_> {
                  return;
              }
              let floor = self.floor.hold();
--            if self.shared.wanted() != Wanted::On {
+-            if self.seam.wanted() != Wanted::On {
 -                continue;
 -            }
              match self.listen() {

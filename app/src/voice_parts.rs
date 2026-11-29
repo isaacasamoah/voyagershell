@@ -32,22 +32,6 @@ pub trait Voyager: Send + Sync {
     fn interrupt(&self) -> Option<String> {
         None
     }
-    fn note(&self, _line: &str) {}
-}
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub enum Phase {
-    Starting,
-    Ready,
-    Connecting,
-    Listening,
-    NoMicrophone,
-    Hearing,
-    Acknowledging,
-    Speaking,
-    SpeakingOpen,
-    Unavailable(String),
-    Stopped,
 }
 
 pub trait Frames {

@@ -633,6 +633,26 @@ trim but never trim out the accepted message.
 
 ## The seam
 
+`app/src/voice_adapter.rs` is the seam between the app's core and a voice adapter. The
+core keeps what the person sees and touches. That is the voice control's switch, its
+phase and notice, and the chat record. A voice adapter owns turn-taking, hearing and
+speaking. The local voice is the only adapter today. It is `voice_layer::Local`.
+
+The core gives the adapter one thing, the switch. A click flips it at once from the
+canvas thread. The adapter reads it through its `Seam` and waits on it, and converges on
+its latest value. A click is never queued.
+
+The adapter tells the core everything else through `Seam::report` and one `Event`.
+
+| Event | What the core does |
+| --- | --- |
+| `Phase` | Shows the phase and keeps the notice. |
+| `Status` | Shows the phase and the notice, or clears the notice. |
+| `Chat` | Adds the line to the chat as an assistant line, through the chat's own note, which never starts a turn. The local voice sends a chat reply, a spoken reply when its first piece starts, a refusal, and a reply that arrives while voice is off. |
+
+`voice_adapter::start` runs the adapter on its own thread. When the adapter returns,
+the core shows `Stopped`.
+
 `app/src/speech.rs` holds the traits `Hearing` and `Speaking`, the `Engine` that pairs
 them, the clip table and the speech filter. `app/src/voice_route.rs` holds `Routing`, the
 `Route` it gives and the routing prompt.
@@ -640,14 +660,13 @@ them, the clip table and the speech filter. `app/src/voice_route.rs` holds `Rout
 never reaches an engine. The filter keeps every paragraph, drops code, tables, links,
 paths and long ids, says plain numbers as words, and stops only at the safety ceiling.
 
-`app/src/voice_layer.rs` owns the exchange. A click flips the switch at once from
-the canvas thread. One listening thread converges on it, so two utterances never
-overlap. It reaches Voyager through the `Voyager`
-trait, which reports its standing and takes the words. `app/src/voice_voyager.rs`
-implements it over the application queue. It reads the terminal that the app
-wrote in its own binding file and asks Core for that terminal's reported status.
-It sends the words with Core's own send, which refuses a blocked program and
-never forces. With no
+`app/src/voice_layer.rs` owns the local exchange. One listening thread converges on the
+switch, so two utterances never overlap. It reaches Voyager through the `Voyager`
+trait, which reports its standing, takes the words and interrupts a turn.
+`app/src/voice_voyager.rs` implements it over the application queue. It reads the
+terminal that the app wrote in its own binding file and asks Core for that terminal's
+reported status. It sends the words with Core's own send, which refuses a blocked
+program and never forces. With no
 binding, or a program that Core reports ended or gone, Voyager counts as not running and
 nothing is sent. A failed read of Core, or a live program that has not reported a state
 yet, is unknown. The words are sent anyway, and Core's send refuses honestly if it must.
@@ -661,7 +680,7 @@ An unconfirmed send plays the `unconfirmed` clip, adds the same words to the cha
 Audio goes through the `Audio` trait. `System` implements it with `parec` and `paplay`, the
 PulseAudio command line tools, which PipeWire also serves. Linux is the only verified platform.
 
-A stalled engine never delays the canvas. The layer runs on its own thread, reaches
+A stalled engine never delays the canvas. The adapter runs on its own thread, reaches
 Core only through the application queue, and the canvas only reads a small snapshot.
 
 ## The Omni engine
