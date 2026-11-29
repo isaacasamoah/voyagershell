@@ -76,6 +76,7 @@ impl Model {
         let mut model = Self { layout };
         panels::normalize(&mut model.layout)?;
         model.ensure_home(cwd)?;
+        discard::drop_voyager_home_portal(&mut model.layout)?;
         if model
             .layout
             .home
@@ -159,16 +160,8 @@ impl Model {
         if self.layout.vessels.iter().any(is_voyager) {
             return Ok(false);
         }
-        let home = self
-            .layout
-            .home
-            .as_ref()
-            .map(|home| home.id.clone())
-            .ok_or("Home is missing")?;
-        let placement = PlacementId(self.id("placement")?);
-        let vessel = VesselId(VOYAGER_VESSEL.into());
         self.layout.vessels.push(Vessel {
-            id: vessel.clone(),
+            id: VesselId(VOYAGER_VESSEL.into()),
             type_id: "terminal".into(),
             cwd: cwd.into(),
             backend: None,
@@ -178,18 +171,6 @@ impl Model {
             shell_intent: None,
             adopted: false,
         });
-        self.insert(
-            &PlacementOwner::Portals { voyage: home },
-            PlacementInsertion::Empty,
-            Placement {
-                id: placement,
-                vessel,
-                name: "Voyager".into(),
-                name_origin: voyager_contract::NameOrigin::Deliberate,
-                hidden: false,
-            },
-            Caller::Person,
-        )?;
         Ok(true)
     }
 

@@ -114,9 +114,15 @@ impl Sockets {
 }
 
 fn placed_terminals(layout: &Layout) -> HashMap<String, VesselId> {
-    let placed: Vec<&VesselId> = owners(layout)
-        .into_iter()
-        .flat_map(|(_, _, placements)| placements)
+    let placed: Vec<&VesselId> = layout
+        .containers()
+        .flat_map(|voyage| {
+            voyage
+                .fleets
+                .iter()
+                .flat_map(|fleet| fleet.placements.iter())
+                .chain(voyage.portals.iter())
+        })
         .map(|placement| &placement.vessel)
         .collect();
     layout
@@ -124,7 +130,7 @@ fn placed_terminals(layout: &Layout) -> HashMap<String, VesselId> {
         .iter()
         .filter(|content| {
             voyager_contract::launch::is_terminal_backed(&content.type_id)
-                && placed.contains(&&content.id)
+                && (crate::workspace::is_voyager(content) || placed.contains(&&content.id))
         })
         .filter_map(|content| {
             content
