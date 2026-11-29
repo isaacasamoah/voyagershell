@@ -53,6 +53,7 @@ cases! {
     RestWhileBlockedSendsNothing => "a-rest-to-a-voyager-waiting-for-a-permission-sends-nothing-and-says-it-needs-you",
     EscapeReadCatchesABlockedVoyager => "the-escape-read-catches-a-voyager-that-turned-blocked",
     UnfinishedRequestGetsGoOn => "an-unfinished-request-gets-go-on",
+    SplitRequestsAreHeard => "split-requests-are-heard",
 }
 
 pub const CONTROL: Case = Case::NoCaptureWithoutClick;
@@ -71,6 +72,10 @@ const STOP_COMMAND: &str = "command-30";
 const FAIL_QUESTION: &str = "question-08";
 const CUT_SHARE_PERCENT: usize = 70;
 const NEEDS_YOU: &str = "needs-you";
+const WHOLE_PAUSE_MS: u32 = 800;
+const SPLIT_REQUESTS: usize = 12;
+const SHORT_PAUSE_REQUEST: &str = "question-11";
+const SHORT_PAUSE_MS: u32 = 1600;
 const OTHER: &str = "Opened the roadmap on the right.";
 pub(super) const REPLY_PIECES: [&str; 2] = ["Docked on this fleet.", "The Fleet was already open."];
 const REMOVED: &[u8] = br#"{"terminal":"t-removed-9999"}"#;
@@ -1262,6 +1267,32 @@ fn drive_cases(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             .observed("chatAdded", &added)?
             .observed("standInScreen", screen)?
             .observed("resumed", resumed)
+    })?;
+    cases.check(native, Case::SplitRequestsAreHeard, |native| {
+        let bound = std::fs::read(native.profile_path("voyager.json"))?;
+        native.edit_profile_file("voyager.json", REMOVED)?;
+        let split = hear_split_requests(native);
+        native.edit_profile_file("voyager.json", &bound)?;
+        let split = split?;
+        let held = split.iter().filter(|one| one.held).count();
+        let worse: Vec<&str> = split
+            .iter()
+            .filter(|one| one.joined_errors > one.whole_errors)
+            .map(|one| one.name.as_str())
+            .collect();
+        let whole_ms: Vec<u64> = split.iter().filter_map(|one| one.whole_hearing_ms).collect();
+        let joined_ms: Vec<u64> = split.iter().filter_map(|one| one.joined_hearing_ms).collect();
+        Verdict::new()
+            .expect(
+                "at least ten requests split by a pause mid-sentence were each held and heard as one",
+                split.len() >= SPLIT_REQUESTS && held == split.len(),
+            )
+            .observed("joinedHearsWorse", &worse)?
+            .observed("wholeErrors", split.iter().map(|one| one.whole_errors).sum::<usize>())?
+            .observed("joinedErrors", split.iter().map(|one| one.joined_errors).sum::<usize>())?
+            .observed("wholeHearingMs", &whole_ms)?
+            .observed("joinedHearingMs", &joined_ms)?
+            .observed("requests", split)
     })
 }
 
@@ -1317,6 +1348,34 @@ fn rest_during(native: &mut Native, voyager: &str, first: &Samples, name: &str) 
         added,
         resumed,
     })
+}
+
+fn hear_split_requests(native: &mut Native) -> Result<Vec<voice::Split>> {
+    voice::turn_on(native)?;
+    let mut split = Vec::new();
+    for request in speech::requests()? {
+        if split.len() == SPLIT_REQUESTS || request.words.split_whitespace().count() < 5 {
+            continue;
+        }
+        let Some((first, second)) = request.samples.split_at_middle_pause() else {
+            continue;
+        };
+        split.push(voice::hear_split(
+            native,
+            &request.name,
+            &request.words,
+            &first,
+            &second,
+            WHOLE_PAUSE_MS,
+            if request.name == SHORT_PAUSE_REQUEST {
+                SHORT_PAUSE_MS
+            } else {
+                RESUMED_PAUSE_MS
+            },
+        )?);
+    }
+    voice::turn_off(native)?;
+    Ok(split)
 }
 
 fn write_down(native: &mut Native) -> Result<Vec<Written>> {
