@@ -1,10 +1,10 @@
 diff --git a/app/src/voice_layer.rs b/app/src/voice_layer.rs
 --- a/app/src/voice_layer.rs
 +++ b/app/src/voice_layer.rs
-@@ -773,7 +773,7 @@
-             }
-             Decided::Voyager(prompt, ack) => {
-                 self.trace.mark_words("acknowledgement-chosen", ack.key());
+@@ -706,7 +706,7 @@
+                     (Some(_), Standing::Working) => Standing::Idle,
+                     (_, standing) => standing,
+                 };
 -                let held = acknowledge(standing, ack, turn);
 +                let held = acknowledge(standing, Ack::Look, turn);
                  let (sounding, mut finish) = match held.phrase {

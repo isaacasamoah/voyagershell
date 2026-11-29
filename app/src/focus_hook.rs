@@ -30,7 +30,7 @@ pub(crate) fn rules() -> String {
         "{SESSION_LINE} {} {} {}\n{}",
         crate::spoken::reply_rule(),
         crate::spoken::cut_off_rule(),
-        crate::spoken::continued_rule(),
+        crate::spoken::whole_rule(),
         crate::spoken::guide()
     )
 }
@@ -176,7 +176,7 @@ pub fn hook(
 mod tests {
     use super::*;
 
-    const REMINDER_BOUND: usize = 4290;
+    const REMINDER_BOUND: usize = 4532;
     use voyager_contract::Context;
 
     fn focus() -> Focus {
@@ -230,7 +230,8 @@ mod tests {
         let text = rules();
         assert!(text.starts_with(SESSION_LINE));
         assert!(text.contains(&crate::spoken::reply_rule()));
-        assert!(text.contains("A [cut off] prompt continues your previous answer."));
+        assert!(text.contains(&crate::spoken::cut_off_rule()));
+        assert!(text.contains(&crate::spoken::whole_rule()));
         assert!(text.ends_with(&crate::spoken::guide()));
         assert!(text.contains("Run voyager --skill"));
         assert!(!text.to_lowercase().contains("oru"));

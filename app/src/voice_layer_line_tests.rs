@@ -61,7 +61,7 @@ fn turns_in_a_row_vary_the_chosen_line() {
         false,
     );
     rig.model = Model::Says(r#"{"kind": "work", "ack": "sure"}"#);
-    rig.voyager.replies = Some(rig.joins.clone());
+    rig.voyager.replies = Some(rig.replies.joins().clone());
     rig.serve("Ask the crew to run the tests.");
     assert_eq!(
         rig.played(),

@@ -7,11 +7,12 @@ use crate::{
         Ack, Clip, Fault, Hearing, Kept, Phrase, Speaking, SpokenText, Standing, Utterance,
         acknowledge, heard_nothing,
     },
-    spoken::{self, Joins, Opened, SendNo, Verdict},
+    spoken::{self, Opened, SendNo, Verdict},
     voice_parts::{
         Audio, Finish, Floor, Frames, Headphones, Phase, Reply, SendFailure, Speaker, Trace,
         Voyager,
     },
+    voice_reply::settle,
     voice_route::{self, Route, Routing},
     voice_settings::TalkOver,
     voice_speaker,
@@ -221,8 +222,9 @@ struct Exchange<'a> {
     trace: &'a Trace,
     shared: &'a Shared,
     floor: &'a Floor,
-    joins: &'a Joins,
+    replies: &'a Replies,
     last: Mutex<Option<SendNo>>,
+    requests: Mutex<Requests>,
     talk_over: TalkOver,
     headphones: &'a Headphones,
     turns: AtomicU64,
@@ -253,13 +255,20 @@ struct Turn {
 }
 
 enum Deciding {
-    Decided(Decided),
+    Decided(Option<String>, Decided),
     Resumed(Option<String>),
 }
 
+#[derive(Clone)]
 struct HeldRequest {
     samples: Vec<i16>,
     words: String,
+}
+
+#[derive(Default)]
+struct Requests {
+    deciding: Option<HeldRequest>,
+    sent: Option<HeldRequest>,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -320,14 +329,21 @@ impl Exchange<'_> {
                 sounding = None;
                 self.shared.phase(Phase::Listening);
             }
-            waited = self.floor.is_wanted().then_some(waited + 1).unwrap_or(0);
+            waited = if self.floor.is_wanted() {
+                waited + 1
+            } else {
+                0
+            };
             let waited_long = waited > REPLY_WAIT_FRAMES && !gate.speaking();
             let joining = joined.is_some() || held.is_some() || sounding.is_some();
             if waited > 0 && !joining && (gate.quiet() || waited_long) {
                 match self.floor.offered_turn() {
                     None => return Listened::StepAside,
-                    Some(turn) => match self.joins.start(&turn, Instant::now()) {
-                        Verdict::Wait => {}
+                    Some(turn) => match settle(
+                        self.replies.joins().start(&turn, Instant::now()),
+                        &self.replies.snapshot().turns,
+                    ) {
+                        Verdict::Wait | Verdict::Replaced(_) => {}
                         Verdict::Drop => {
                             drop(self.floor.accept());
                             self.trace.mark("reply-dropped");
@@ -376,11 +392,15 @@ impl Exchange<'_> {
                         None => Mode::Request,
                         Some(_) => Mode::Continued,
                     };
-                    let prefix = held.take();
+                    let holding = held.is_some();
+                    let prefix = held.take().or_else(|| match mode {
+                        Mode::Continued => self.requests().sent.clone(),
+                        Mode::Request => None,
+                    });
                     match self.hear_while_listening(
                         &utterance,
                         prefix.as_ref(),
-                        mode,
+                        (mode, holding),
                         &mut microphone,
                         &mut gate,
                     ) {
@@ -394,7 +414,11 @@ impl Exchange<'_> {
                                 HeldRequest { samples, words }
                             });
                         }
-                        Deciding::Decided(decided) => {
+                        Deciding::Decided(words, decided) => {
+                            let mut samples = prefix.map(|held| held.samples).unwrap_or_default();
+                            samples.extend_from_slice(&utterance.samples);
+                            self.requests().deciding =
+                                words.map(|words| HeldRequest { samples, words });
                             let heard = Turn {
                                 standing,
                                 decided,
@@ -430,7 +454,7 @@ impl Exchange<'_> {
 
     fn open_join(&self) -> Option<Opened> {
         let last = (*self.last.lock().unwrap_or_else(PoisonError::into_inner))?;
-        let opened = self.joins.open(last)?;
+        let opened = self.replies.joins().open(last)?;
         self.trace.mark("join-opened");
         Some(opened)
     }
@@ -457,7 +481,7 @@ impl Exchange<'_> {
         &self,
         utterance: &Utterance,
         prefix: Option<&HeldRequest>,
-        mode: Mode,
+        mode: (Mode, bool),
         microphone: &mut Box<dyn Frames>,
         gate: &mut Gate,
     ) -> Deciding {
@@ -470,9 +494,9 @@ impl Exchange<'_> {
             let mut wait = FRAME_TIME;
             loop {
                 match decided.recv_timeout(wait) {
-                    Ok((_, decided)) => return Deciding::Decided(decided),
+                    Ok((words, decided)) => return Deciding::Decided(words, decided),
                     Err(RecvTimeoutError::Disconnected) => {
-                        return Deciding::Decided(Decided::Nothing);
+                        return Deciding::Decided(None, Decided::Nothing);
                     }
                     Err(RecvTimeoutError::Timeout) => {}
                 }
@@ -641,99 +665,6 @@ impl Exchange<'_> {
         self.finish(finish);
     }
 
-    fn decide(
-        &self,
-        utterance: &Utterance,
-        prefix: Option<&HeldRequest>,
-        mode: Mode,
-    ) -> (Option<String>, Decided) {
-        let names = (self.vocabulary)();
-        let heard = match (self.hearing.hear(utterance, &names), prefix) {
-            (Ok(heard), _) => Some(heard),
-            (Err(_), Some(_)) => None,
-            (Err(fault), None) => return (None, Decided::Missed(fault)),
-        };
-        if let Some(heard) = &heard {
-            self.trace.mark_words("heard", heard);
-        }
-        let words = match (prefix, heard) {
-            (None, heard) => heard.unwrap_or_default(),
-            (Some(_), Some(heard)) if cancels(&heard) => {
-                self.trace.mark("join-cancelled");
-                return (None, Decided::Nothing);
-            }
-            (Some(held), Some(heard))
-                if heard_nothing(&heard) || interjection(&heard) == Interjection::Backchannel =>
-            {
-                self.trace.mark("backchannel");
-                held.words.clone()
-            }
-            (Some(held), _) => {
-                let whole = Utterance {
-                    samples: [held.samples.as_slice(), utterance.samples.as_slice()].concat(),
-                };
-                match self.hearing.hear(&whole, &names) {
-                    Ok(words) => {
-                        self.trace.mark_words("joined", &words);
-                        words
-                    }
-                    Err(fault) => return (None, Decided::Missed(fault)),
-                }
-            }
-        };
-        let decided = self.choose(&words, mode);
-        (Some(words), decided)
-    }
-
-    fn choose(&self, heard: &str, mode: Mode) -> Decided {
-        if heard_nothing(heard) {
-            self.trace.mark("dropped");
-            return Decided::Nothing;
-        }
-        match mode {
-            Mode::Request => {}
-            Mode::Continued if interjection(heard) == Interjection::Backchannel => {
-                self.trace.mark("backchannel");
-                return Decided::Nothing;
-            }
-            Mode::Continued => {
-                return Decided::Voyager(spoken::continued_prompt(heard), Ack::None);
-            }
-        }
-        let text = match voice_route::route_traced(self.routing, self.trace, heard) {
-            Route::Chat(text) => text,
-            Route::Voyager(ack) => return Decided::Voyager(spoken::prompt(heard), ack),
-        };
-        let clips: Result<Vec<Clip>, Fault> = text
-            .pieces()
-            .map(|piece| self.speaking.speak(piece))
-            .collect();
-        match clips {
-            Ok(clips) => Decided::Chat(text, clips),
-            Err(fault) => {
-                self.trace.mark_words("chat-failed", &fault.to_string());
-                Decided::Voyager(spoken::prompt(heard), Ack::None)
-            }
-        }
-    }
-
-    fn send(&self, prompt: &str, continues: Option<Opened>) -> Result<(), SendFailure> {
-        let sending = self.joins.sending();
-        let sent = self.voyager.say(prompt);
-        if sent.as_ref().is_err_and(|failure| failure.refused) {
-            self.joins.unsent(sending);
-        } else {
-            if let Some(opened) = continues {
-                opened.continued(sending);
-            }
-            *self.last.lock().unwrap_or_else(PoisonError::into_inner) = Some(sending);
-        }
-        if sent.is_ok() {
-            self.trace.mark("sent");
-        }
-        sent
-    }
-
     fn refused(&self, failure: &SendFailure) -> Option<Finish> {
         self.voyager.note(&failure.reason);
         let finish = self.play(failure.phrase, None);
@@ -771,6 +702,10 @@ impl Exchange<'_> {
             }
             Decided::Voyager(prompt, ack) => {
                 self.trace.mark_words("acknowledgement-chosen", ack.key());
+                let standing = match (&continues, standing) {
+                    (Some(_), Standing::Working) => Standing::Idle,
+                    (_, standing) => standing,
+                };
                 let held = acknowledge(standing, ack, turn);
                 let (sounding, mut finish) = match held.phrase {
                     Some(phrase) if listening => (self.sound(phrase, speaker), None),
@@ -778,7 +713,7 @@ impl Exchange<'_> {
                     None => (None, None),
                 };
                 let sent = match held.send {
-                    true => self.send(&prompt, continues),
+                    true => self.deliver(&prompt, continues),
                     false => Ok(()),
                 };
                 match sent {
@@ -899,7 +834,7 @@ where
     );
     owner.set(Phase::Ready, None);
     let floor = Arc::new(Floor::default());
-    let joins = ready.replies.joins().clone();
+    let replies = ready.replies.clone();
     let headphones = match ready.talk_over {
         TalkOver::Auto => Headphones::probe(ready.audio.clone()),
         TalkOver::On | TalkOver::Off => Headphones::fixed(false),
@@ -929,8 +864,9 @@ where
         trace: &ready.trace,
         shared: owner,
         floor: &floor,
-        joins: &joins,
+        replies: &replies,
         last: Mutex::new(None),
+        requests: Mutex::default(),
         talk_over: ready.talk_over,
         headphones: &headphones,
         turns: AtomicU64::new(0),
@@ -986,6 +922,9 @@ pub fn start(
     });
     Layer { shared }
 }
+
+#[path = "voice_layer_join.rs"]
+mod join;
 
 #[cfg(test)]
 #[path = "voice_layer_tests.rs"]

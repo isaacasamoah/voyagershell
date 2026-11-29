@@ -1,7 +1,7 @@
 use crate::{
     replies::{Ending, Turn},
     speech::{Phrase, SpokenText, Standing},
-    spoken::{Joins, Verdict},
+    spoken::{Joins, Verdict, is_unfinished},
 };
 use std::{
     collections::{HashMap, HashSet},
@@ -14,6 +14,31 @@ pub enum Line {
     Said(Phrase),
     Partial,
     Dropped,
+    GoOn { turn: String },
+}
+
+pub fn settle(verdict: Verdict, turns: &[Turn]) -> Verdict {
+    let Verdict::Replaced(whole) = verdict else {
+        return verdict;
+    };
+    let endings: Vec<&Option<Ending>> = turns
+        .iter()
+        .filter(|turn| whole.contains(&turn.id))
+        .map(|turn| &turn.ending)
+        .collect();
+    if endings
+        .iter()
+        .any(|ending| matches!(ending, Some(Ending::Stopped { .. })))
+    {
+        Verdict::Drop
+    } else if endings
+        .iter()
+        .any(|ending| matches!(ending, Some(Ending::Failed { .. } | Ending::Lost)))
+    {
+        Verdict::Speak
+    } else {
+        Verdict::Wait
+    }
 }
 
 pub const PARTIAL: &str = "spoken reply was partial; turn reopened";
@@ -76,10 +101,10 @@ impl Watcher {
                     ) {
                         continue;
                     }
-                    match joins.verdict(&turn.id, now) {
-                        Verdict::Wait => continue,
+                    match settle(joins.verdict(&turn.id, now), turns) {
+                        Verdict::Wait | Verdict::Replaced(_) => continue,
                         Verdict::Drop => {
-                            joins.start(&turn.id, now);
+                            joins.answered(&turn.id);
                             self.ended.insert(turn.id.clone());
                             lines.push(Line::Dropped);
                             continue;
@@ -88,6 +113,12 @@ impl Watcher {
                     }
                     self.ended.insert(turn.id.clone());
                     self.read.insert(turn.id.clone(), text.clone());
+                    if is_unfinished(text) {
+                        lines.push(Line::GoOn {
+                            turn: turn.id.clone(),
+                        });
+                        continue;
+                    }
                     match SpokenText::from_reply(text) {
                         Some(reply) => lines.push(Line::Reply {
                             turn: turn.id.clone(),
@@ -105,11 +136,12 @@ impl Watcher {
                     ) {
                         continue;
                     }
-                    match joins.start(&turn.id, now) {
-                        Verdict::Wait => continue,
+                    match settle(joins.verdict(&turn.id, now), turns) {
+                        Verdict::Wait | Verdict::Replaced(_) => continue,
                         Verdict::Drop => lines.push(Line::Dropped),
                         Verdict::Speak => lines.push(Line::Said(Phrase::Failed)),
                     }
+                    joins.answered(&turn.id);
                     self.ended.insert(turn.id.clone());
                 }
                 Some(Ending::Lost) => {}
@@ -206,6 +238,7 @@ mod tests {
                 Line::Said(phrase) => phrase.key().to_owned(),
                 Line::Partial => "partial".to_owned(),
                 Line::Dropped => "dropped".to_owned(),
+                Line::GoOn { .. } => "go-on".to_owned(),
             })
             .collect()
     }
@@ -439,7 +472,8 @@ mod tests {
     }
 
     #[test]
-    fn a_first_reply_is_held_while_the_join_is_open_and_dropped_once_the_rest_arrives() {
+    fn a_first_reply_is_held_while_the_join_is_open_and_dropped_once_the_whole_request_has_its_reply()
+     {
         let (replies, mut watcher) = (Replies::default(), Watcher::default());
         let joins = replies.joins();
         let first = joins.sending();
@@ -448,14 +482,14 @@ mod tests {
         spoken(&replies, text("p1", "m1", 0, true, "First half."));
         spoken(&replies, end("p1", "First half."));
         assert!(tick(&mut watcher, &replies, idle).is_empty());
-        opened.continued(joins.sending());
+        opened.replaced(joins.sending());
         joins.arrived("p2");
-        assert_eq!(tick(&mut watcher, &replies, idle), vec!["dropped"]);
+        assert!(tick(&mut watcher, &replies, idle).is_empty());
         spoken(&replies, text("p2", "m2", 0, true, "The whole answer."));
         spoken(&replies, end("p2", "The whole answer."));
         assert_eq!(
             tick(&mut watcher, &replies, idle),
-            vec!["The whole answer."]
+            vec!["dropped", "The whole answer."]
         );
         assert!(tick(&mut watcher, &replies, idle).is_empty());
     }
@@ -467,7 +501,7 @@ mod tests {
         let first = joins.sending();
         joins.arrived("bc538cac");
         let opened = joins.open(first).unwrap();
-        opened.continued(joins.sending());
+        opened.replaced(joins.sending());
         joins.arrived("bc538cac");
         spoken(
             &replies,
@@ -490,7 +524,89 @@ mod tests {
         );
         assert_eq!(
             tick(&mut watcher, &replies, idle),
-            vec!["Notes has many lines.", "Its first heading is How you talk."]
+            vec![
+                "Notes has many lines.",
+                "Its first heading is How you talk."
+            ]
         );
+    }
+
+    fn replaced(replies: &Replies) {
+        let joins = replies.joins();
+        let first = joins.sending();
+        joins.arrived("p1");
+        joins.open(first).unwrap().replaced(joins.sending());
+        joins.arrived("p2");
+    }
+
+    #[test]
+    fn a_replaced_first_reply_waits_until_the_whole_request_has_its_own_reply_then_drops() {
+        let (replies, mut watcher) = (Replies::default(), Watcher::default());
+        replaced(&replies);
+        spoken(&replies, end("p1", "The roadmap is open."));
+        assert!(tick(&mut watcher, &replies, idle).is_empty());
+        spoken(
+            &replies,
+            end("p2", "The roadmap is open in the build fleet."),
+        );
+        assert_eq!(
+            tick(&mut watcher, &replies, idle),
+            vec!["dropped", "The roadmap is open in the build fleet."]
+        );
+    }
+
+    #[test]
+    fn a_replaced_first_reply_plays_when_the_whole_request_fails_or_is_lost() {
+        let (replies, mut watcher) = (Replies::default(), Watcher::default());
+        replaced(&replies);
+        spoken(&replies, end("p1", "The roadmap is open."));
+        spoken(
+            &replies,
+            ReplyEvent::TurnFailed {
+                turn: Some("p2".into()),
+                error: "overloaded".into(),
+            },
+        );
+        assert_eq!(
+            tick(&mut watcher, &replies, idle),
+            vec!["The roadmap is open.", Phrase::Failed.key()]
+        );
+    }
+
+    #[test]
+    fn a_whole_request_queued_under_the_first_turn_drops_nothing_in_races_two_and_three() {
+        let (replies, mut watcher) = (Replies::default(), Watcher::default());
+        let joins = replies.joins();
+        let first = joins.sending();
+        joins.arrived("p1");
+        joins.open(first).unwrap().replaced(joins.sending());
+        joins.arrived("p1");
+        spoken(&replies, end("p1", "The roadmap is open."));
+        assert_eq!(
+            tick(&mut watcher, &replies, idle),
+            vec!["The roadmap is open."]
+        );
+    }
+
+    #[test]
+    fn a_reply_of_only_the_unfinished_marker_asks_go_on_and_the_rest_still_joins_it() {
+        let (replies, mut watcher) = (Replies::default(), Watcher::default());
+        let joins = replies.joins();
+        let first = joins.sending();
+        joins.arrived("p1");
+        spoken(&replies, end("p1", "[vy] [unfinished]"));
+        assert_eq!(tick(&mut watcher, &replies, idle), vec!["go-on"]);
+        assert!(joins.open(first).is_some());
+    }
+
+    #[test]
+    fn a_go_on_line_waits_while_the_person_has_started_the_rest() {
+        let (replies, mut watcher) = (Replies::default(), Watcher::default());
+        let joins = replies.joins();
+        let first = joins.sending();
+        joins.arrived("p1");
+        let _opened = joins.open(first).unwrap();
+        spoken(&replies, end("p1", "[vy] [unfinished]"));
+        assert!(tick(&mut watcher, &replies, idle).is_empty());
     }
 }

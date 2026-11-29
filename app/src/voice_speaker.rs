@@ -1,9 +1,9 @@
 use crate::{
     replies::Replies,
-    speech::{CEILING_CUT, CUT_AT_LIMIT, Clip, Kept, Speaking},
+    speech::{CEILING_CUT, CUT_AT_LIMIT, Clip, Kept, Phrase, Speaking},
     spoken::Verdict,
     voice_parts::{Audio, Floor, Phase, RATE_CHANGED, Rendered, Reply, Trace, Voyager},
-    voice_reply::{Line, PARTIAL, Watcher},
+    voice_reply::{Line, PARTIAL, Watcher, settle},
     voice_settings::TalkOver,
 };
 use std::{
@@ -70,15 +70,20 @@ pub(crate) fn spawn(parts: Parts) {
 }
 
 fn admit(parts: &Parts, line: &Line, start: bool) -> Verdict {
-    let Line::Reply { turn, .. } = line else {
-        return Verdict::Speak;
+    let (turn, answers) = match line {
+        Line::Reply { turn, .. } => (turn, true),
+        Line::GoOn { turn } => (turn, false),
+        _ => return Verdict::Speak,
     };
     let joins = parts.replies.joins();
-    if start {
-        joins.start(turn, Instant::now())
-    } else {
-        joins.verdict(turn, Instant::now())
+    let verdict = settle(
+        joins.verdict(turn, Instant::now()),
+        &parts.replies.snapshot().turns,
+    );
+    if start && answers && matches!(verdict, Verdict::Speak | Verdict::Drop) {
+        joins.answered(turn);
     }
+    verdict
 }
 
 fn clip_of(parts: &Parts, line: &Line) -> Rendered {
@@ -95,13 +100,18 @@ fn clip_of(parts: &Parts, line: &Line) -> Rendered {
             parts.trace.mark_words("piece-rendered", piece.as_str());
             Ok((clip, piece.as_str().to_owned()))
         }
-        Line::Said(phrase) => parts
-            .clips
-            .get(*phrase)
-            .map(|clip| (clip, phrase.key().to_owned()))
-            .ok_or_else(|| "The clip is not kept".to_owned()),
+        Line::Said(phrase) => kept(parts, *phrase),
+        Line::GoOn { .. } => kept(parts, Phrase::GoOn),
         Line::Partial | Line::Dropped => Err(PARTIAL.to_owned()),
     }
+}
+
+fn kept(parts: &Parts, phrase: Phrase) -> Rendered {
+    parts
+        .clips
+        .get(phrase)
+        .map(|clip| (clip, phrase.key().to_owned()))
+        .ok_or_else(|| "The clip is not kept".to_owned())
 }
 
 fn rest_of(parts: &Parts, line: &Line) -> Receiver<Rendered> {
@@ -141,7 +151,7 @@ fn note_unspoken(parts: &Parts, line: &Line) {
 fn label_of(line: &Line, first: &str) -> String {
     match line {
         Line::Reply { text, .. } => text.as_str().to_owned(),
-        Line::Said(_) | Line::Partial | Line::Dropped => first.to_owned(),
+        Line::Said(_) | Line::Partial | Line::Dropped | Line::GoOn { .. } => first.to_owned(),
     }
 }
 
@@ -153,7 +163,7 @@ fn mic_stays_open(parts: &Parts) -> bool {
 
 fn say(parts: &Parts, line: Line) -> Option<Line> {
     match admit(parts, &line, !(parts.on)()) {
-        Verdict::Wait => return Some(line),
+        Verdict::Wait | Verdict::Replaced(_) => return Some(line),
         Verdict::Drop => {
             admit(parts, &line, true);
             parts.trace.mark("reply-dropped");
@@ -181,9 +191,7 @@ fn say(parts: &Parts, line: Line) -> Option<Line> {
                 first,
                 rest: rest_of(parts, &line),
             };
-            let Some((floor, reply)) = parts.floor.offer(reply) else {
-                return None;
-            };
+            let (floor, reply) = parts.floor.offer(reply)?;
             (floor, Ok((reply.first, words)), Some(reply.rest))
         }
         (_, first) => (parts.floor.take(), first, None),
@@ -192,7 +200,7 @@ fn say(parts: &Parts, line: Line) -> Option<Line> {
         return None;
     }
     match admit(parts, &line, true) {
-        Verdict::Wait => return Some(line),
+        Verdict::Wait | Verdict::Replaced(_) => return Some(line),
         Verdict::Drop => {
             parts.trace.mark("reply-dropped");
             return None;

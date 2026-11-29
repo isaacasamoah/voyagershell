@@ -11,6 +11,8 @@ use voyager_contract::{
     administrator::{ProcessAction, ProcessInfo, ProcessOutput, ProcessResponse},
 };
 
+const ADMINISTRATOR_WATCH: f64 = 5.0;
+
 mod lifecycle;
 pub use lifecycle::Lifecycle;
 pub(crate) use lifecycle::{close_exited, exited, prepare_reopen, prepare_voyage_reopen};
@@ -458,7 +460,7 @@ pub(crate) fn start(
                 )?;
                 Ok(Effect::Interrupt(
                     target,
-                    core.begin_terminal_interrupt(&address.0)?,
+                    core.begin_terminal_interrupt(&address.0, ADMINISTRATOR_WATCH)?,
                 ))
             }
             ProcessAction::Stop { pid, .. } => {

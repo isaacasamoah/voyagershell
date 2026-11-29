@@ -1,0 +1,12 @@
+diff --git a/app/src/voice_layer_join.rs b/app/src/voice_layer_join.rs
+--- a/app/src/voice_layer_join.rs
++++ b/app/src/voice_layer_join.rs
+@@ -137,7 +137,7 @@
+                 phrase: Phrase::NeedsYou,
+             });
+         }
+-        let outcome = self.voyager.interrupt().unwrap_or_default();
++        let outcome = String::new();
+         self.trace.mark_words("interrupted", &outcome);
+         Ok(())
+     }

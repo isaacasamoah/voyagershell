@@ -29,6 +29,9 @@ pub struct SendFailure {
 pub trait Voyager: Send + Sync {
     fn standing(&self) -> Standing;
     fn say(&self, text: &str) -> Result<(), SendFailure>;
+    fn interrupt(&self) -> Option<String> {
+        None
+    }
     fn note(&self, _line: &str) {}
 }
 

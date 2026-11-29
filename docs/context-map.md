@@ -209,6 +209,7 @@ Owns files:
 - `app/src/silero.rs`
 - `app/src/http1.rs`
 - `app/src/voice_layer.rs`
+- `app/src/voice_layer_join.rs`
 - `app/src/voice_layer_tests.rs`
 - `app/src/voice_layer_talk_over_tests.rs`
 - `app/src/voice_layer_line_tests.rs`

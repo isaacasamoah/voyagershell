@@ -9,7 +9,8 @@ use voyager_contract::VesselId;
 pub const MARKER: &str = "[spoken]";
 pub const REPLY_MARKER: &str = "[vy]";
 pub const CUT_OFF: &str = "[cut off]";
-pub const CONTINUED: &str = "[continued]";
+pub const WHOLE: &str = "[whole]";
+pub const UNFINISHED: &str = "[unfinished]";
 
 pub fn prompt(words: &str) -> String {
     format!("{MARKER} {words}")
@@ -22,17 +23,25 @@ pub fn cut_off_prompt(heard_last: &str, unheard: usize, words: &str) -> String {
 }
 
 pub fn cut_off_rule() -> String {
-    format!("A {CUT_OFF} prompt continues your previous answer.")
-}
-
-pub fn continued_prompt(words: &str) -> String {
-    format!("{MARKER} {CONTINUED} {words}")
-}
-
-pub fn continued_rule() -> String {
     format!(
-        "A {CONTINUED} prompt is the rest of the previous request. Answer all of it in one reply, saying what you already did for its first part."
+        "A {CUT_OFF} prompt continues your previous answer. If a spoken request is plainly unfinished, your whole reply is {UNFINISHED}: never explain, ask, use a tool or act. Example: \"{MARKER} Can you open the\" gets {UNFINISHED}."
     )
+}
+
+pub fn whole_prompt(words: &str) -> String {
+    format!(
+        "{MARKER} {WHOLE} The earlier part was cut off and may already have changed things. Make your first tool call a read that checks what already happened. Request: {words}"
+    )
+}
+
+pub fn whole_rule() -> String {
+    format!(
+        "A {WHOLE} prompt replaces your previous spoken request, which was cut short. Answer it in one reply. Before acting again, check the state of anything the earlier part started, and say what was already done."
+    )
+}
+
+pub fn is_unfinished(reply: &str) -> bool {
+    reply.trim() == UNFINISHED
 }
 
 pub fn is_spoken(prompt: &str) -> bool {
@@ -143,11 +152,12 @@ const LOG_LIMIT: usize = 64;
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct SendNo(u64);
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Verdict {
     Speak,
     Drop,
     Wait,
+    Replaced(Vec<String>),
 }
 
 #[derive(Debug)]
@@ -270,7 +280,7 @@ impl Log {
         free
     }
 
-    fn continued(&mut self, first: SendNo, next: SendNo) {
+    fn replaced(&mut self, first: SendNo, next: SendNo) {
         if let Some(join) = self.joins.iter_mut().find(|join| join.first == first) {
             join.next = Some(next);
         }
@@ -294,13 +304,17 @@ impl Log {
         let Some(next) = self.joins[at].next else {
             return Verdict::Wait;
         };
-        let only = self.window(first).unwrap_or_default() == [turn];
-        let arrived = self.window(next).unwrap_or_default().len();
-        if only && arrived == 1 {
-            return Verdict::Drop;
+        let whole: Vec<String> = self
+            .window(next)
+            .unwrap_or_default()
+            .into_iter()
+            .map(str::to_owned)
+            .collect();
+        if !whole.is_empty() {
+            return Verdict::Replaced(whole);
         }
         let asked = *self.joins[at].asked.get_or_insert(now);
-        if arrived == 0 && now.saturating_duration_since(asked) < ARRIVAL_WAIT {
+        if now.saturating_duration_since(asked) < ARRIVAL_WAIT {
             Verdict::Wait
         } else {
             Verdict::Speak
@@ -309,7 +323,7 @@ impl Log {
 
     fn start(&mut self, turn: &str, now: Instant) -> Verdict {
         let verdict = self.verdict(turn, now);
-        if verdict != Verdict::Wait {
+        if matches!(verdict, Verdict::Speak | Verdict::Drop) {
             self.answered.insert(turn.into());
         }
         verdict
@@ -353,6 +367,19 @@ impl Joins {
     pub fn start(&self, turn: &str, now: Instant) -> Verdict {
         self.log().start(turn, now)
     }
+
+    pub fn answered(&self, turn: &str) {
+        self.log().answered.insert(turn.into());
+    }
+
+    pub fn window_of(&self, first: SendNo) -> Vec<String> {
+        self.log()
+            .window(first)
+            .unwrap_or_default()
+            .into_iter()
+            .map(str::to_owned)
+            .collect()
+    }
 }
 
 #[derive(Debug)]
@@ -363,9 +390,13 @@ pub struct Opened {
 }
 
 impl Opened {
-    pub fn continued(mut self, next: SendNo) {
-        self.joins.log().continued(self.first, next);
+    pub fn replaced(mut self, next: SendNo) {
+        self.joins.log().replaced(self.first, next);
         self.continued = true;
+    }
+
+    pub fn first(&self) -> SendNo {
+        self.first
     }
 }
 
@@ -600,32 +631,45 @@ mod tests {
     }
 
     #[test]
-    fn a_continued_prompt_is_spoken_and_says_it_continues() {
-        let prompt = continued_prompt("in the build fleet");
-        assert_eq!(prompt, "[spoken] [continued] in the build fleet");
+    fn a_whole_prompt_is_spoken_and_says_it_replaces_the_request() {
+        let prompt = whole_prompt("open the roadmap in the build fleet");
+        assert_eq!(
+            prompt,
+            "[spoken] [whole] The earlier part was cut off and may already have changed things. Make your first tool call a read that checks what already happened. Request: open the roadmap in the build fleet"
+        );
         assert!(is_spoken(&prompt));
     }
 
     #[test]
-    fn the_continued_rule_asks_for_one_reply_that_reports_the_first_part() {
+    fn the_whole_rule_asks_for_one_reply_that_checks_before_acting_again() {
         assert_eq!(
-            continued_rule(),
-            "A [continued] prompt is the rest of the previous request. Answer all of it in one reply, saying what you already did for its first part."
+            whole_rule(),
+            "A [whole] prompt replaces your previous spoken request, which was cut short. Answer it in one reply. Before acting again, check the state of anything the earlier part started, and say what was already done."
         );
     }
 
     #[test]
-    fn the_first_reply_is_dropped_when_its_event_arrives_after_the_onset() {
+    fn the_cut_off_rule_asks_for_only_the_hidden_marker_when_a_request_is_plainly_unfinished() {
+        assert_eq!(
+            cut_off_rule(),
+            "A [cut off] prompt continues your previous answer. If a spoken request is plainly unfinished, your whole reply is [unfinished]: never explain, ask, use a tool or act. Example: \"[spoken] Can you open the\" gets [unfinished]."
+        );
+        assert!(is_unfinished(" [unfinished] "));
+        assert!(!is_unfinished("[unfinished] and more"));
+    }
+
+    #[test]
+    fn the_first_reply_is_replaced_when_its_event_arrives_after_the_onset() {
         let (joins, now) = (Joins::default(), Instant::now());
         let first = joins.sending();
         let opened = joins.open(first).expect("the onset opens a join");
         joins.arrived("p1");
         assert_eq!(joins.verdict("p1", now), Verdict::Wait);
         let next = joins.sending();
-        opened.continued(next);
+        opened.replaced(next);
         assert_eq!(joins.verdict("p1", now), Verdict::Wait);
         joins.arrived("p2");
-        assert_eq!(joins.start("p1", now), Verdict::Drop);
+        assert_eq!(joins.start("p1", now), Verdict::Replaced(vec!["p2".into()]));
         assert_eq!(joins.start("p2", now), Verdict::Speak);
     }
 
@@ -655,7 +699,7 @@ mod tests {
         let first = joins.sending();
         joins.arrived("p1");
         let opened = joins.open(first).expect("join");
-        opened.continued(joins.sending());
+        opened.replaced(joins.sending());
         assert_eq!(joins.verdict("p1", now), Verdict::Wait);
         assert_eq!(joins.verdict("p1", later(now, 2_900)), Verdict::Wait);
         assert_eq!(joins.start("p1", later(now, 3_000)), Verdict::Speak);
@@ -666,7 +710,7 @@ mod tests {
         let (joins, now) = (Joins::default(), Instant::now());
         let first = joins.sending();
         let opened = joins.open(first).expect("join");
-        opened.continued(joins.sending());
+        opened.replaced(joins.sending());
         joins.arrived("p2");
         assert_eq!(joins.start("p1", now), Verdict::Speak);
         assert_eq!(joins.start("p2", now), Verdict::Speak);
@@ -677,7 +721,7 @@ mod tests {
         let (joins, now) = (Joins::default(), Instant::now());
         let first = joins.sending();
         let opened = joins.open(first).expect("join");
-        opened.continued(joins.sending());
+        opened.replaced(joins.sending());
         joins.arrived("p1");
         joins.arrived("p2");
         assert_eq!(joins.start("p1", now), Verdict::Speak);
@@ -685,20 +729,20 @@ mod tests {
     }
 
     #[test]
-    fn a_chain_of_three_drops_the_first_two_and_speaks_the_last() {
+    fn a_chain_of_three_replaces_the_first_two_and_speaks_the_last() {
         let (joins, now) = (Joins::default(), Instant::now());
         let first = joins.sending();
         joins.arrived("p1");
         let opened = joins.open(first).expect("first join");
         let second = joins.sending();
-        opened.continued(second);
+        opened.replaced(second);
         joins.arrived("p2");
         let opened = joins.open(second).expect("second join");
         let third = joins.sending();
-        opened.continued(third);
+        opened.replaced(third);
         joins.arrived("p3");
-        assert_eq!(joins.start("p1", now), Verdict::Drop);
-        assert_eq!(joins.start("p2", now), Verdict::Drop);
+        assert_eq!(joins.start("p1", now), Verdict::Replaced(vec!["p2".into()]));
+        assert_eq!(joins.start("p2", now), Verdict::Replaced(vec!["p3".into()]));
         assert_eq!(joins.start("p3", now), Verdict::Speak);
     }
 
@@ -713,10 +757,10 @@ mod tests {
         let opened = joins
             .open(again)
             .expect("the second request had not started");
-        opened.continued(joins.sending());
+        opened.replaced(joins.sending());
         joins.arrived("p3");
         assert!(joins.open(first).is_none());
-        assert_eq!(joins.start("p2", now), Verdict::Drop);
+        assert_eq!(joins.start("p2", now), Verdict::Replaced(vec!["p3".into()]));
         assert_eq!(joins.start("p3", now), Verdict::Speak);
     }
 
@@ -810,7 +854,7 @@ mod tests {
         let first = joins.sending();
         joins.arrived("bc538cac");
         let opened = joins.open(first).expect("join");
-        opened.continued(joins.sending());
+        opened.replaced(joins.sending());
         joins.arrived("bc538cac");
         assert_eq!(joins.start("bc538cac", now), Verdict::Speak);
         assert_eq!(joins.start("9459bd70", now), Verdict::Speak);

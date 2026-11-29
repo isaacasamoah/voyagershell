@@ -30,7 +30,7 @@ const SPOKEN: &str = "[spoken]";
 const LONG_START: &str = "Here's where things stand.";
 const LONG_LAST: &str = "Want me to walk through any of it?";
 const SPOKEN_AS: &str = "Docked on this fleet. The Fleet was already open.";
-const CONTINUED: &str = "[spoken] [continued]";
+const WHOLE: &str = "[spoken] [whole]";
 const ACKNOWLEDGED: &str = "acknowledgement-started";
 const ROADMAP_QUESTION: &str = "question-07";
 
@@ -300,9 +300,9 @@ fn drive_cases(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
                     && first(marks, "join-opened").is_some(),
             )
             .expect(
-                "Voyager receives the request and then its rest as one continuation",
+                "Voyager receives the request and then the whole request once",
                 heard_lines(&screen, SPOKEN) == heard_lines(&before, SPOKEN) + 2
-                    && heard_lines(&screen, CONTINUED) == heard_lines(&before, CONTINUED) + 1
+                    && heard_lines(&screen, WHOLE) == heard_lines(&before, WHOLE) + 1
                     && count(marks, "sent") == 2,
             )
             .expect(

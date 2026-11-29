@@ -1,7 +1,7 @@
-diff --git a/app/src/voice_layer.rs b/app/src/voice_layer.rs
---- a/app/src/voice_layer.rs
-+++ b/app/src/voice_layer.rs
-@@ -702,7 +702,7 @@
+diff --git a/app/src/voice_layer_join.rs b/app/src/voice_layer_join.rs
+--- a/app/src/voice_layer_join.rs
++++ b/app/src/voice_layer_join.rs
+@@ -65,7 +65,7 @@
          }
          let text = match voice_route::route_traced(self.routing, self.trace, heard) {
              Route::Chat(text) => text,

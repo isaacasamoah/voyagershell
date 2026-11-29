@@ -2,6 +2,7 @@ use super::*;
 use crate::{
     audio_io::{FRAME, SpeechDetector},
     speech::{Piece, Standing},
+    spoken::Joins,
     voice_parts::{Clips, Frames, SendFailure},
 };
 use std::{
@@ -207,24 +208,42 @@ impl Speaking for Voiced {
 
 struct Standin {
     standing: Standing,
-    said: Mutex<Vec<String>>,
     failure: Option<SendFailure>,
     notes: Mutex<Vec<String>>,
     replies: Option<Joins>,
     arrivals: Option<Joins>,
+    readings: Mutex<VecDeque<Standing>>,
+    core_readings: Mutex<Option<VecDeque<Standing>>>,
+    writes: Mutex<Vec<String>>,
+}
+
+impl Standin {
+    fn new(standing: Standing, failure: Option<SendFailure>) -> Self {
+        Self {
+            standing,
+            failure,
+            notes: Mutex::default(),
+            replies: None,
+            arrivals: None,
+            readings: Mutex::default(),
+            core_readings: Mutex::default(),
+            writes: Mutex::default(),
+        }
+    }
 }
 
 impl Voyager for Standin {
     fn standing(&self) -> Standing {
-        self.standing
+        let next = self.readings.lock().unwrap().pop_front();
+        next.unwrap_or(self.standing)
     }
     fn say(&self, text: &str) -> Result<(), SendFailure> {
-        if let Some(failure) = &self.failure {
-            return Err(failure.clone());
+        if let Some(failure) = talk_over::refusal(self) {
+            return Err(failure);
         }
-        let mut said = self.said.lock().unwrap();
-        said.push(text.into());
-        let turn = format!("p{}", said.len());
+        let mut writes = self.writes.lock().unwrap();
+        writes.push(text.into());
+        let turn = format!("p{}", talk_over::prompts(&writes).len());
         if let Some(joins) = self.replies.as_ref().or(self.arrivals.as_ref()) {
             joins.arrived(&turn);
         }
@@ -235,6 +254,10 @@ impl Voyager for Standin {
     }
     fn note(&self, line: &str) {
         self.notes.lock().unwrap().push(line.into());
+    }
+    fn interrupt(&self) -> Option<String> {
+        self.writes.lock().unwrap().push(talk_over::ESCAPE.into());
+        Some("stopped".into())
     }
 }
 
@@ -309,7 +332,7 @@ struct Rig {
     clips: Kept,
     shared: Arc<Shared>,
     floor: Arc<Floor>,
-    joins: Joins,
+    replies: Replies,
     talk_over: TalkOver,
     headphones: Headphones,
 }
@@ -341,18 +364,11 @@ impl Rig {
                 floor: floor.clone(),
                 live: false,
             },
-            voyager: Standin {
-                standing,
-                said: Mutex::default(),
-                failure,
-                notes: Mutex::default(),
-                replies: None,
-                arrivals: None,
-            },
+            voyager: Standin::new(standing, failure),
             clips: clips(),
             shared,
             floor,
-            joins: Joins::default(),
+            replies: Replies::default(),
             talk_over: TalkOver::Off,
             headphones: Headphones::fixed(false),
         }
@@ -374,8 +390,9 @@ impl Rig {
             trace: &TRACE,
             shared: &self.shared,
             floor: &self.floor,
-            joins: &self.joins,
+            replies: &self.replies,
             last: Mutex::new(None),
+            requests: Mutex::default(),
             talk_over: self.talk_over,
             headphones: &self.headphones,
             turns: AtomicU64::new(0),
@@ -394,7 +411,7 @@ impl Rig {
     }
 
     fn said(&self) -> Vec<String> {
-        self.voyager.said.lock().unwrap().clone()
+        talk_over::prompts(&self.voyager.writes.lock().unwrap())
     }
 
     fn notes(&self) -> Vec<String> {
@@ -434,7 +451,7 @@ fn two_requests_in_a_row_are_two_turns_without_another_click() {
         Standing::Idle,
         false,
     );
-    rig.voyager.replies = Some(rig.joins.clone());
+    rig.voyager.replies = Some(rig.replies.joins().clone());
     rig.serve("open the roadmap");
     assert_eq!(rig.said().len(), 2);
     assert_eq!(
@@ -900,14 +917,7 @@ fn voice_is_ready_while_a_clip_is_still_rendering_and_keeps_it_once_rendered() {
                 Ready {
                     engine,
                     store,
-                    voyager: Arc::new(Standin {
-                        standing: Standing::Idle,
-                        said: Mutex::default(),
-                        failure: None,
-                        notes: Mutex::default(),
-                        replies: None,
-                        arrivals: None,
-                    }),
+                    voyager: Arc::new(Standin::new(Standing::Idle, None)),
                     replies: Replies::default(),
                     vocabulary: Arc::new(Vec::new),
                     audio: Arc::new(Silent),

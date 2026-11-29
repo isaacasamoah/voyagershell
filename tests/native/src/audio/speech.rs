@@ -313,6 +313,14 @@ impl Samples {
         Self(self.0[at * (RATE / 50) as usize..].to_vec())
     }
 
+    pub fn first_share(&self, percent: usize) -> Self {
+        let loud = self.loud_frames();
+        let first = loud.iter().position(|loud| *loud).unwrap_or(0);
+        let last = loud.iter().rposition(|loud| *loud).unwrap_or(0);
+        let end = (first + (last - first) * percent / 100) * (RATE / 50) as usize;
+        Self(self.0[..end.min(self.0.len())].to_vec())
+    }
+
     pub fn longest_inner_quiet_ms(&self) -> u32 {
         let loud = self.loud_frames();
         let first = loud.iter().position(|loud| *loud).unwrap_or(0);

@@ -670,19 +670,16 @@ impl Core {
         )
     }
 
-    pub fn terminal_interrupt(&mut self, terminal: &str) -> Result<InterruptResult, Error> {
-        self.begin_terminal_interrupt(terminal)?.wait()
-    }
-
     pub(crate) fn begin_terminal_interrupt(
         &mut self,
         terminal: &str,
+        watch: f64,
     ) -> Result<Pending<InterruptResult>, Error> {
         self.begin(
             "terminal.interrupt",
             InterruptParams {
                 terminal: terminal.into(),
-                timeout: Some(5.0),
+                timeout: Some(watch),
             },
         )
     }

@@ -95,6 +95,14 @@ impl Voyager for Bound {
             .map_err(|error| failure_of(&error))
     }
 
+    fn interrupt(&self) -> Option<String> {
+        let terminal = self.terminal()?;
+        match self.client.service(ProgramRequest::Interrupt { terminal }) {
+            Ok(ProgramReply::Interrupted { outcome }) => Some(outcome),
+            _ => None,
+        }
+    }
+
     fn note(&self, line: &str) {
         if let Some(notes) = &self.notes {
             notes(line);
