@@ -9,12 +9,13 @@ const GUIDE: &str = include_str!("../../../docs/voyager-command.md");
 const USAGE: &str = "Usage: voyager status
        voyager focus [--hook <agent>]
        voyager reply --hook <agent>
+       voyager skills --hook <agent>
        voyager do workspace '<request json>'
        voyager --skill
        voyager start
        voyager update [--from <build folder>]
        voyager rollback
-Run status, focus, reply and do inside a VoyagerShell Vessel. `voyager --skill` prints the agent guide.
+Run status, focus, reply, skills and do inside a VoyagerShell Vessel. `voyager --skill` prints the agent guide.
 start, update and rollback run from an installed build and need no Vessel.";
 
 fn parse(arguments: &[String]) -> Result<SocketRequest, String> {

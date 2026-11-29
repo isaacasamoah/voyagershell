@@ -2,7 +2,11 @@ use crate::core_shapes::Terminal;
 use crate::spoken::is_spoken;
 use serde::Deserialize;
 use serde_json::json;
-use std::{path::Path, time::Duration};
+use std::{
+    collections::BTreeMap,
+    path::{Path, PathBuf},
+    time::Duration,
+};
 use voyager_contract::{
     Vessel,
     context::Focus,
@@ -19,6 +23,10 @@ const RESUME: &str = "--resume";
 const NAME: &str = "voyager";
 pub(crate) const DEFAULT_ARGV: [&str; 5] =
     [PROGRAM, "--model", "claude-sonnet-5-5", "--effort", "low"];
+
+const SKILLS: [&str; 2] = ["unslop", "bro"];
+const SKILL_PLUGIN: &str = "pstack@";
+const SKILLS_MISSING: &str = "The two writing skills for spoken replies did not load, so this session starts without them. In your next reply, tell the person once, in plain words, that spoken replies may sound stiffer until they load again.";
 
 const TASK_TOOLS: &str = "TaskCreate,TaskUpdate,TaskList,TaskGet,TodoWrite";
 
@@ -62,7 +70,9 @@ fn hooks(command: &Path) -> serde_json::Value {
     let command = quoted(command);
     let focus = json!([{"hooks":[{"type":"command","command":format!("{command} focus --hook {PROGRAM}")}]}]);
     let reply = json!([{"hooks":[{"type":"command","async":true,"command":format!("{command} reply --hook {PROGRAM}")}]}]);
+    let skills = json!([{"hooks":[{"type":"command","command":format!("{command} skills --hook {PROGRAM}")}]}]);
     json!({
+        "SessionStart":skills,
         "UserPromptSubmit":focus,
         "MessageDisplay":reply,
         "Stop":reply,
@@ -159,6 +169,89 @@ pub fn claude_hook(
     }
 }
 
+#[derive(Debug, PartialEq, Eq)]
+enum Unloaded {
+    NoRecord,
+    NotListed,
+    NoFile,
+    Unreadable,
+}
+
+#[derive(Deserialize)]
+struct PluginRecord {
+    plugins: BTreeMap<String, Vec<PluginInstall>>,
+}
+
+#[derive(Deserialize)]
+struct PluginInstall {
+    #[serde(rename = "installPath")]
+    install_path: PathBuf,
+}
+
+#[derive(Deserialize)]
+struct Started {
+    #[serde(default)]
+    source: String,
+}
+
+fn plugin_record() -> Option<PathBuf> {
+    std::env::var_os("CLAUDE_CONFIG_DIR")
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".claude")))
+        .map(|config| config.join("plugins").join("installed_plugins.json"))
+}
+
+fn skill_folder(record: &str) -> Result<PathBuf, Unloaded> {
+    let record: PluginRecord = serde_json::from_str(record).map_err(|_| Unloaded::Unreadable)?;
+    record
+        .plugins
+        .into_iter()
+        .filter(|(name, _)| name.starts_with(SKILL_PLUGIN))
+        .flat_map(|(_, installs)| installs)
+        .next()
+        .map(|install| install.install_path.join("skills"))
+        .ok_or(Unloaded::NotListed)
+}
+
+fn skills_lead() -> String {
+    format!(
+        "When a prompt is {}, apply the two skills below, exactly as written, to the reply you write before you send it. Keep every fact, name, number, yes or no, and action.",
+        crate::spoken::MARKER
+    )
+}
+
+fn skills(
+    record: Option<&Path>,
+    read: impl Fn(&Path) -> Option<String>,
+) -> Result<String, Unloaded> {
+    let record = record.and_then(&read).ok_or(Unloaded::NoRecord)?;
+    let folder = skill_folder(&record)?;
+    let texts = SKILLS
+        .iter()
+        .map(|name| {
+            read(&folder.join(name).join("SKILL.md"))
+                .map(|text| format!("<skill name=\"{name}\">\n{text}\n</skill>"))
+                .ok_or(Unloaded::NoFile)
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(std::iter::once(skills_lead())
+        .chain(texts)
+        .collect::<Vec<_>>()
+        .join("\n\n"))
+}
+
+fn skills_output(input: &str, loaded: Result<String, Unloaded>) -> String {
+    let compacted =
+        serde_json::from_str::<Started>(input).is_ok_and(|started| started.source == "compact");
+    let text = match loaded {
+        Ok(text) => text,
+        Err(_) if compacted => return String::new(),
+        Err(_) => SKILLS_MISSING.to_owned(),
+    };
+    json!({"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":text}})
+        .to_string()
+}
+
 pub fn hook(
     arguments: &[String],
     read: impl FnOnce() -> String + Send + 'static,
@@ -167,6 +260,14 @@ pub fn hook(
     match arguments {
         [command, flag, agent] if command == "focus" && flag == "--hook" && agent == "claude" => {
             Some(claude_hook(read, ask))
+        }
+        [command, flag, agent] if command == "skills" && flag == "--hook" && agent == "claude" => {
+            Some(skills_output(
+                &read(),
+                skills(plugin_record().as_deref(), |path| {
+                    std::fs::read_to_string(path).ok()
+                }),
+            ))
         }
         _ => None,
     }
@@ -193,7 +294,7 @@ mod tests {
     fn the_launch_settings_carry_one_sync_focus_hook_and_three_async_reply_hooks() {
         let settings = settings(Some(Path::new("/opt/it's/voyager")));
         let hooks = &settings["hooks"];
-        assert_eq!(hooks.as_object().unwrap().len(), 4);
+        assert_eq!(hooks.as_object().unwrap().len(), 5);
         let command = |event: &str| hooks[event][0]["hooks"][0].clone();
         assert!(command("UserPromptSubmit").get("async").is_none());
         assert!(
@@ -466,7 +567,7 @@ mod tests {
             Some(Path::new("/opt/voyager")),
         ));
         assert_eq!(known["env"]["VOYAGER_BACKGROUND"], "1");
-        assert_eq!(known["hooks"].as_object().unwrap().len(), 4);
+        assert_eq!(known["hooks"].as_object().unwrap().len(), 5);
         let unknown = settings_argument(&voyager_arguments("s1", true, None));
         assert_eq!(unknown["env"]["VOYAGER_BACKGROUND"], "1");
         assert!(unknown.get("hooks").is_none());
@@ -552,5 +653,170 @@ mod tests {
         assert!(prompt.contains("Your reply marker is [vy]"));
         assert!(prompt.contains("replaces any other reply marker your instructions name"));
         assert!(!prompt.to_lowercase().contains("oru"));
+    }
+
+    const UNSLOP: &str =
+        "# Unslop\n\nCut the tells: \u{2014} \"quotes\", `code`, 'apostrophes'\n\n";
+    const BRO: &str = "---\nname: bro\n---\nSay it plainly.";
+
+    fn files(entries: &[(&str, &str)]) -> impl Fn(&Path) -> Option<String> + use<> {
+        let files: std::collections::HashMap<PathBuf, String> = entries
+            .iter()
+            .map(|(path, text)| (PathBuf::from(path), (*text).to_owned()))
+            .collect();
+        move |path| files.get(path).cloned()
+    }
+
+    const RECORD: &str = "/home/someone/.claude/plugins/installed_plugins.json";
+    const LISTED: &str = r#"{"version":2,"plugins":{"other@market":[{"scope":"user","installPath":"/plugins/other"}],"pstack@pstack-claude":[{"scope":"user","installPath":"/plugins/pstack/0.9.138","version":"0.9.138"}]}}"#;
+
+    fn installed(record: &str) -> impl Fn(&Path) -> Option<String> + use<> {
+        files(&[
+            (RECORD, record),
+            ("/plugins/pstack/0.9.138/skills/unslop/SKILL.md", UNSLOP),
+            ("/plugins/pstack/0.9.138/skills/bro/SKILL.md", BRO),
+        ])
+    }
+
+    fn context(output: &str) -> String {
+        let output: serde_json::Value = serde_json::from_str(output).unwrap();
+        assert_eq!(
+            output["hookSpecificOutput"]["hookEventName"],
+            "SessionStart"
+        );
+        output["hookSpecificOutput"]["additionalContext"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    }
+
+    #[test]
+    fn both_launch_lines_carry_one_sync_skills_hook_at_session_start() {
+        for resume in [false, true] {
+            let known = settings_argument(&voyager_arguments(
+                "s1",
+                resume,
+                Some(Path::new("/opt/it's/voyager")),
+            ));
+            let start = &known["hooks"]["SessionStart"];
+            assert_eq!(start.as_array().unwrap().len(), 1);
+            assert!(start[0].get("matcher").is_none());
+            let command = &start[0]["hooks"][0];
+            assert!(command.get("async").is_none());
+            assert_eq!(
+                command["command"],
+                r#"'/opt/it'\''s/voyager' skills --hook claude"#
+            );
+        }
+    }
+
+    #[test]
+    fn the_skills_hook_prints_both_skill_files_byte_for_byte_after_the_lead() {
+        let loaded = skills(Some(Path::new(RECORD)), installed(LISTED));
+        let text = context(&skills_output(r#"{"source":"startup"}"#, loaded));
+        assert_eq!(
+            text,
+            format!(
+                "{}\n\n<skill name=\"unslop\">\n{UNSLOP}\n</skill>\n\n<skill name=\"bro\">\n{BRO}\n</skill>",
+                skills_lead()
+            )
+        );
+        assert!(text.starts_with("When a prompt is [spoken], apply the two skills below"));
+        assert!(text.contains(UNSLOP) && text.contains(BRO));
+    }
+
+    #[test]
+    fn the_skills_are_printed_again_after_a_resume_or_a_compaction() {
+        for source in ["resume", "compact", "clear"] {
+            let loaded = skills(Some(Path::new(RECORD)), installed(LISTED));
+            let input = format!(r#"{{"source":"{source}"}}"#);
+            assert!(
+                context(&skills_output(&input, loaded)).contains(BRO),
+                "{source}"
+            );
+        }
+    }
+
+    #[test]
+    fn each_failure_to_find_the_skills_is_named() {
+        let record = Some(Path::new(RECORD));
+        assert_eq!(skills(None, installed(LISTED)), Err(Unloaded::NoRecord));
+        assert_eq!(skills(record, files(&[])), Err(Unloaded::NoRecord));
+        assert_eq!(
+            skills(
+                record,
+                installed(
+                    r#"{"version":2,"plugins":{"other@market":[{"installPath":"/plugins/other"}]}}"#
+                )
+            ),
+            Err(Unloaded::NotListed)
+        );
+        assert_eq!(
+            skills(
+                record,
+                installed(r#"{"version":2,"plugins":{"pstack@pstack-claude":[]}}"#)
+            ),
+            Err(Unloaded::NotListed)
+        );
+        assert_eq!(
+            skills(
+                record,
+                files(&[
+                    (RECORD, LISTED),
+                    ("/plugins/pstack/0.9.138/skills/unslop/SKILL.md", UNSLOP)
+                ])
+            ),
+            Err(Unloaded::NoFile)
+        );
+        for unreadable in [
+            "not json",
+            r#"{"version":3,"plugins":["pstack@pstack-claude"]}"#,
+            r#"{"version":2,"plugins":{"pstack@pstack-claude":[{"path":"/plugins/pstack"}]}}"#,
+        ] {
+            assert_eq!(
+                skills(record, installed(unreadable)),
+                Err(Unloaded::Unreadable),
+                "{unreadable}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_failure_is_told_once_in_plain_words_and_not_again_after_a_compaction() {
+        for failure in [
+            Unloaded::NoRecord,
+            Unloaded::NotListed,
+            Unloaded::NoFile,
+            Unloaded::Unreadable,
+        ] {
+            let text = context(&skills_output(r#"{"source":"startup"}"#, Err(failure)));
+            assert_eq!(text, SKILLS_MISSING);
+            assert!(!text.contains('/') && !text.contains('@') && !text.contains("SKILL.md"));
+        }
+        assert_eq!(
+            context(&skills_output("", Err(Unloaded::NoFile))),
+            SKILLS_MISSING
+        );
+        assert_eq!(
+            skills_output(r#"{"source":"compact"}"#, Err(Unloaded::NoRecord)),
+            ""
+        );
+    }
+
+    #[test]
+    fn only_the_claude_skills_hook_flag_is_taken() {
+        let words = |list: &[&str]| list.iter().map(|w| w.to_string()).collect::<Vec<_>>();
+        assert!(
+            hook(&words(&["skills", "--hook", "claude"]), String::new, |_| {
+                None
+            })
+            .is_some_and(|output| output.contains("SessionStart"))
+        );
+        assert_eq!(
+            hook(&words(&["skills", "--hook", "codex"]), String::new, |_| {
+                None
+            }),
+            None
+        );
     }
 }
