@@ -18,6 +18,7 @@ const RAN: &str = "ran";
 const SLOW_FIRST: &str = "[vy] Slow";
 const SLOW_REST: &str = " reply.";
 const APPROVAL: &str = "item/commandExecution/requestApproval";
+const LATE_CREDENTIAL: &str = "late-credential";
 const LOOK: Duration = Duration::from_millis(100);
 const LIMITS: &str = "The model is a loopback stand-in that speaks the Responses streaming wire. It fakes the words, the timing and the tool calls, and cannot show how a real model behaves, real latency or a sign-in. Linux only.";
 
@@ -98,7 +99,7 @@ const EXCHANGES: [Exchange; 8] = [
         expected_unmet: Some("command-ran-in-the-sandbox"),
     },
     Exchange {
-        name: "late-credential",
+        name: LATE_CREDENTIAL,
         kind: Kind::Command,
         fault: Fault::LateCredential,
         expected_unmet: Some("no-credential-was-sent"),
@@ -363,6 +364,18 @@ fn slow_turn(
     Ok(())
 }
 
+#[derive(Serialize)]
+struct Credentials {
+    counted: usize,
+    intended: usize,
+}
+
+impl Credentials {
+    fn matched(&self) -> bool {
+        self.counted == self.intended
+    }
+}
+
 fn judged(exchange: Exchange, checks: Vec<Check>) -> Stage {
     let first_unmet = checks
         .iter()
@@ -401,9 +414,16 @@ pub fn internal(plan: Plan) -> Result<i32> {
             }
         }
     }
+    let credentials = Credentials {
+        counted: model.credentials(),
+        intended: done
+            .iter()
+            .filter(|stage| stage.stage == LATE_CREDENTIAL)
+            .count(),
+    };
     let result = if error.is_some() {
         "inconclusive"
-    } else if done.iter().all(|stage| stage.passed) {
+    } else if credentials.matched() && done.iter().all(|stage| stage.passed) {
         "passed"
     } else {
         "failed"
@@ -414,6 +434,7 @@ pub fn internal(plan: Plan) -> Result<i32> {
         "result": result,
         "package": plan.package,
         "stages": done,
+        "credentials": credentials,
         "error": error,
         "limits": LIMITS,
     });
@@ -488,6 +509,15 @@ pub fn run(args: &[String]) -> Result<i32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_run_passes_only_when_the_counted_credentials_are_exactly_the_controls() {
+        let counted = |counted, intended| Credentials { counted, intended }.matched();
+        assert!(counted(1, 1));
+        assert!(!counted(2, 1), "a real header beside the control's own");
+        assert!(!counted(1, 0), "a header in a run whose control never ran");
+        assert!(!counted(0, 1), "the control's own header went uncounted");
+    }
 
     #[test]
     fn a_control_passes_only_when_its_own_check_is_the_first_unmet() {
