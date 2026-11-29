@@ -1143,6 +1143,60 @@ features:
           - 'test:desktop/src/speech.rs#the_wave_is_green_only_while_the_microphone_hears_the_person'
         formal: []
         journeys: [voice, voice-talk-over]
+      - id: voice-one-reply-for-one-thought
+        kind: user
+        says: 'When the person pauses mid-request and goes on before Voyager''s reply starts playing, Voyager gives one reply, to the whole request. A backchannel alone, such as "mm-hm", or a cough, is not the rest of the request. Before the request is sent, a cancel word alone drops it and nothing is sent. Once the whole request is sent, a reply to the first part is not spoken or shown. If Voyager is still working on the first part, the app stops it as the person would with Escape and asks again with the whole request, and Voyager checks what the first part already did before acting again. While Voyager is waiting for a permission, the app writes nothing to it, and the person hears that Voyager needs them. A plainly unfinished request that nothing follows gets a short spoken "Go on?", or a short question from Voyager asking for the rest, instead of an answer. When the app cannot tell for certain which reply answers the whole request, it drops nothing, and both replies play. Once a reply has started playing, talking over it works as before.'
+        owner: conversation-provider
+        guards: ['type:app/src/spoken.rs#Joins', 'type:app/src/spoken.rs#Opened', 'type:app/src/voice_talk_over.rs#cancels']
+        checks:
+          - 'journey:voice/paused-request-is-one-request'
+          - 'journey:voice/a-rest-while-voyager-works-stops-it-and-gets-one-reply'
+          - 'journey:voice/a-rest-queued-behind-a-turn-escape-did-not-stop-gets-both-replies'
+          - 'journey:voice/a-rest-to-a-voyager-waiting-for-a-permission-sends-nothing-and-says-it-needs-you'
+          - 'journey:voice/the-escape-read-catches-a-voyager-that-turned-blocked'
+          - 'journey:voice/an-unfinished-request-gets-go-on'
+          - 'journey:voice-talk-over/resume-during-the-acknowledgement-gets-one-reply'
+          - 'journey:voice-talk-over/backchannel-during-the-acknowledgement-plays-the-reply'
+          - 'test:app/src/spoken.rs#the_first_reply_is_replaced_when_its_event_arrives_after_the_onset'
+          - 'test:app/src/spoken.rs#the_onset_holds_a_first_reply_that_has_not_started'
+          - 'test:app/src/spoken.rs#a_continuation_whose_event_never_arrives_drops_nothing'
+          - 'test:app/src/spoken.rs#a_first_half_whose_event_never_arrives_drops_nothing'
+          - 'test:app/src/spoken.rs#a_chain_of_three_replaces_the_first_two_and_speaks_the_last'
+          - 'test:app/src/voice_reply.rs#a_first_reply_is_held_while_the_join_is_open_and_dropped_once_the_whole_request_has_its_reply'
+          - 'test:app/src/voice_layer_talk_over_tests.rs#speech_that_resumes_while_the_turn_is_heard_is_sent_with_it_as_one_request'
+          - 'test:app/src/voice_layer_talk_over_tests.rs#a_cancel_word_alone_before_the_send_drops_the_held_request'
+          - 'test:app/src/voice_layer_talk_over_tests.rs#wait_or_hold_on_alone_before_the_send_keeps_the_held_request'
+          - 'test:app/src/voice_layer_talk_over_tests.rs#a_stop_word_after_the_send_goes_as_the_rest_of_the_request'
+          - 'test:app/src/voice_layer_talk_over_tests.rs#speech_after_the_send_and_before_the_reply_plays_is_sent_with_it_as_the_whole_request'
+          - 'test:app/src/voice_layer_talk_over_tests.rs#a_backchannel_during_the_clip_stops_it_sends_nothing_and_the_first_reply_plays'
+          - 'test:app/src/voice_layer_talk_over_tests.rs#a_backchannel_that_goes_on_during_the_clip_goes_as_the_rest_of_the_request'
+          - 'test:app/src/voice_layer_talk_over_tests.rs#a_lone_backchannel_before_the_send_is_not_added_and_the_held_request_goes_as_it_was'
+          - 'test:app/src/voice_layer_talk_over_tests.rs#a_lone_backchannel_after_the_send_with_talk_over_off_sends_nothing_and_the_first_reply_plays'
+          - 'test:app/src/voice_layer_talk_over_tests.rs#a_resumed_part_that_is_not_a_cancel_word_or_backchannel_is_heard_again_with_the_held_audio'
+          - 'test:app/src/voice_layer_talk_over_tests.rs#a_cancel_word_alone_never_asks_for_the_joined_hearing'
+          - 'test:app/src/voice_layer_talk_over_tests.rs#a_lone_hmm_before_the_send_is_not_added_and_the_held_request_goes_as_it_was'
+          - 'test:app/src/voice_layer_talk_over_tests.rs#a_lone_hmm_over_a_reply_lets_the_reply_carry_on_from_the_piece_it_cut'
+          - 'test:app/src/voice_talk_over.rs#sush_is_a_cancel_word_and_not_a_talk_over_stop'
+          - 'test:app/src/voice_talk_over.rs#hmm_is_a_backchannel_so_a_reply_it_cuts_carries_on'
+          - 'test:app/src/spoken.rs#a_whole_prompt_is_spoken_and_says_it_replaces_the_request'
+          - 'test:app/src/spoken.rs#the_whole_rule_asks_for_one_reply_that_checks_before_acting_again'
+          - 'test:app/src/spoken.rs#the_cut_off_rule_asks_for_only_the_hidden_marker_when_a_request_is_plainly_unfinished'
+          - 'test:app/src/voice_reply.rs#a_replaced_first_reply_waits_until_the_whole_request_has_its_own_reply_then_drops'
+          - 'test:app/src/voice_reply.rs#a_replaced_first_reply_plays_when_the_whole_request_fails_or_is_lost'
+          - 'test:app/src/voice_reply.rs#a_whole_request_queued_under_the_first_turn_drops_nothing_in_races_two_and_three'
+          - 'test:app/src/voice_reply.rs#a_reply_of_only_the_unfinished_marker_asks_go_on_and_the_rest_still_joins_it'
+          - 'test:app/src/voice_reply.rs#a_go_on_line_waits_while_the_person_has_started_the_rest'
+          - 'test:app/src/voice_layer_talk_over_tests.rs#a_rest_while_the_first_part_runs_presses_escape_once_then_sends_the_whole_request'
+          - 'test:app/src/voice_layer_talk_over_tests.rs#a_rest_after_the_first_part_ended_sends_the_whole_request_without_escape'
+          - 'test:app/src/voice_layer_talk_over_tests.rs#a_rest_that_meets_a_blocked_voyager_presses_no_escape_and_the_first_reply_plays'
+          - 'test:app/src/voice_layer_talk_over_tests.rs#a_rest_to_a_voyager_waiting_for_a_permission_sends_nothing_even_after_the_permission_clears'
+          - 'test:app/src/voice_layer_talk_over_tests.rs#a_voyager_blocked_after_the_escape_gets_no_whole_request_and_the_first_reply_plays'
+          - 'test:app/src/voice_layer_talk_over_tests.rs#a_lost_read_before_the_escape_is_read_once_more_and_unknown_still_presses_it'
+          - 'test:app/src/voice_layer_talk_over_tests.rs#a_voyager_that_always_reads_unknown_still_gets_its_request'
+          - 'test:app/src/voice_layer_talk_over_tests.rs#an_offered_reply_the_whole_request_replaced_is_never_played_or_noted'
+          - 'test:app/src/focus_hook.rs#the_per_prompt_rules_carry_the_session_line_the_marker_rule_and_the_guide'
+        formal: []
+        journeys: [voice, voice-talk-over]
       - id: voice-hears-verbatim
         kind: user
         says: 'Voice hands Voyager the words the person spoke, never an answer to them.'
