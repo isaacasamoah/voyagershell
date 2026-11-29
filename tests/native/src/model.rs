@@ -1,0 +1,481 @@
+use anyhow::{Context, Result, bail, ensure};
+use serde_json::{Value, json};
+use std::fs::{File, OpenOptions};
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::{Ipv4Addr, TcpListener, TcpStream};
+use std::path::Path;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
+
+const TITLE: &str = "Stand-in title";
+const HEADER_LIMIT: usize = 64 * 1024;
+const BODY_LIMIT: usize = 16 * 1024 * 1024;
+
+type Log = Arc<Mutex<File>>;
+
+fn record(log: &Log, entry: Value) {
+    let mut file = log.lock().unwrap_or_else(PoisonError::into_inner);
+    let _ = writeln!(file, "{entry}");
+}
+
+pub struct Model {
+    port: u16,
+    requests: Receiver<Request>,
+}
+
+pub struct Request {
+    pub number: usize,
+    pub body: Value,
+    pub authorized: bool,
+    stream: TcpStream,
+    log: Log,
+}
+
+pub struct Reply {
+    number: usize,
+    stream: TcpStream,
+    log: Log,
+    text: String,
+}
+
+struct Head {
+    method: String,
+    path: String,
+    length: usize,
+    authorized: bool,
+}
+
+impl Model {
+    pub fn listen(log: &Path) -> Result<Self> {
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
+        let port = listener.local_addr()?.port();
+        let log: Log = Arc::new(Mutex::new(
+            OpenOptions::new().create_new(true).append(true).open(log)?,
+        ));
+        let (sender, requests) = mpsc::channel();
+        let numbers = Arc::new(AtomicUsize::new(1));
+        std::thread::spawn(move || {
+            for stream in listener.incoming().flatten() {
+                let (sender, log, numbers) = (sender.clone(), log.clone(), numbers.clone());
+                std::thread::spawn(move || serve(stream, &numbers, &sender, &log));
+            }
+        });
+        Ok(Self { port, requests })
+    }
+
+    pub fn base_url(&self) -> String {
+        format!("http://127.0.0.1:{}/v1", self.port)
+    }
+
+    pub fn next(&self, wait: Duration) -> Result<Request> {
+        self.requests
+            .recv_timeout(wait)
+            .context("The stand-in model received no request in time")
+    }
+}
+
+fn serve(stream: TcpStream, numbers: &AtomicUsize, sender: &Sender<Request>, log: &Log) {
+    let mut reader = match stream.try_clone() {
+        Ok(clone) => BufReader::new(clone),
+        Err(_) => return,
+    };
+    loop {
+        let number = numbers.fetch_add(1, Ordering::Relaxed);
+        let head = match read_head(&mut reader) {
+            Ok(Some(head)) => head,
+            Ok(None) => return,
+            Err(error) => {
+                record(log, json!({"number":number,"error":format!("{error:#}")}));
+                return;
+            }
+        };
+        let mut raw = vec![0; head.length];
+        if reader.read_exact(&mut raw).is_err() {
+            return;
+        }
+        let Ok(writer) = stream.try_clone() else {
+            return;
+        };
+        match (head.method.as_str(), head.path.as_str()) {
+            ("GET", path) => {
+                record(log, json!({"number":number,"method":"GET","path":path}));
+                if answer_json(writer, &json!({"object":"list","data":[],"models":[]})).is_err() {
+                    return;
+                }
+            }
+            ("POST", "/v1/responses") => {
+                let body: Value = serde_json::from_slice(&raw).unwrap_or(Value::Null);
+                record(
+                    log,
+                    json!({"number":number,"method":"POST","authorized":head.authorized,"body":body}),
+                );
+                let request = Request {
+                    number,
+                    body,
+                    authorized: head.authorized,
+                    stream: writer,
+                    log: log.clone(),
+                };
+                if request.wants_title() {
+                    let _ = request.reply(&json!({ "title": TITLE }).to_string());
+                } else {
+                    let _ = sender.send(request);
+                }
+                return;
+            }
+            (method, path) => {
+                record(
+                    log,
+                    json!({"number":number,"method":method,"path":path,"refused":true}),
+                );
+                return;
+            }
+        }
+    }
+}
+
+fn read_head(reader: &mut impl BufRead) -> Result<Option<Head>> {
+    let mut lines = Vec::new();
+    let mut size = 0;
+    loop {
+        let mut line = String::new();
+        let read = reader.read_line(&mut line)?;
+        if read == 0 {
+            ensure!(
+                lines.is_empty(),
+                "The connection closed inside a request head"
+            );
+            return Ok(None);
+        }
+        size += read;
+        ensure!(size <= HEADER_LIMIT, "The request head is too long");
+        let line = line.trim_end().to_owned();
+        if line.is_empty() {
+            break;
+        }
+        lines.push(line);
+    }
+    let mut first = lines.first().context("Empty request")?.split(' ');
+    let method = first.next().context("No method")?.to_owned();
+    let path = first.next().context("No path")?.to_owned();
+    let mut length = 0;
+    let mut authorized = false;
+    for line in &lines[1..] {
+        let Some((name, value)) = line.split_once(':') else {
+            continue;
+        };
+        match name.trim().to_ascii_lowercase().as_str() {
+            "content-length" => length = value.trim().parse()?,
+            "authorization" => authorized = !value.trim().is_empty(),
+            "transfer-encoding" | "content-encoding" => {
+                bail!("The stand-in model reads only a plain body with a length")
+            }
+            _ => {}
+        }
+    }
+    ensure!(length <= BODY_LIMIT, "The request body is too long");
+    Ok(Some(Head {
+        method,
+        path,
+        length,
+        authorized,
+    }))
+}
+
+fn answer_json(mut stream: TcpStream, body: &Value) -> Result<()> {
+    let body = body.to_string();
+    write!(
+        stream,
+        "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\n\r\n{body}",
+        body.len()
+    )?;
+    Ok(stream.flush()?)
+}
+
+fn texts(body: &Value, role: &str) -> Vec<String> {
+    body.get("input")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter(|item| item.get("role").and_then(Value::as_str) == Some(role))
+        .map(|item| {
+            item.get("content")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter_map(|part| part.get("text").and_then(Value::as_str))
+                .collect::<Vec<_>>()
+                .join("\n")
+        })
+        .collect()
+}
+
+fn event(stream: &mut TcpStream, kind: &str, mut data: Value) -> Result<()> {
+    data["type"] = json!(kind);
+    write!(stream, "event: {kind}\ndata: {data}\n\n")?;
+    Ok(stream.flush()?)
+}
+
+fn usage(output: usize) -> Value {
+    json!({"input_tokens":10,"input_tokens_details":{"cached_tokens":0},"output_tokens":output,"output_tokens_details":{"reasoning_tokens":0},"total_tokens":10 + output})
+}
+
+impl Request {
+    pub fn user_texts(&self) -> Vec<String> {
+        texts(&self.body, "user")
+    }
+
+    pub fn developer_texts(&self) -> Vec<String> {
+        texts(&self.body, "developer")
+    }
+
+    pub fn outputs(&self) -> Vec<String> {
+        self.body
+            .get("input")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter(|item| item.get("type").and_then(Value::as_str) == Some("function_call_output"))
+            .map(|item| match item.get("output") {
+                Some(Value::String(text)) => text.clone(),
+                Some(other) => other.to_string(),
+                None => String::new(),
+            })
+            .collect()
+    }
+
+    fn wants_title(&self) -> bool {
+        self.body
+            .pointer("/text/format/name")
+            .and_then(Value::as_str)
+            == Some("codex_output_schema")
+            && self
+                .user_texts()
+                .last()
+                .is_some_and(|text| text.starts_with("Generate a concise, single-line task title"))
+    }
+
+    fn open(mut self) -> Result<TcpStream> {
+        write!(
+            self.stream,
+            "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\ncache-control: no-cache\r\nconnection: close\r\n\r\n"
+        )?;
+        let id = format!("resp_{}", self.number);
+        event(
+            &mut self.stream,
+            "response.created",
+            json!({"response":{"id":id,"object":"response","status":"in_progress","output":[]}}),
+        )?;
+        Ok(self.stream)
+    }
+
+    pub fn stream(self) -> Result<Reply> {
+        let (number, log) = (self.number, self.log.clone());
+        let mut stream = self.open()?;
+        let item = format!("msg_{number}");
+        event(
+            &mut stream,
+            "response.output_item.added",
+            json!({"output_index":0,"item":{"id":item,"type":"message","role":"assistant","status":"in_progress","content":[]}}),
+        )?;
+        event(
+            &mut stream,
+            "response.content_part.added",
+            json!({"item_id":item,"output_index":0,"content_index":0,"part":{"type":"output_text","text":"","annotations":[]}}),
+        )?;
+        Ok(Reply {
+            number,
+            stream,
+            log,
+            text: String::new(),
+        })
+    }
+
+    pub fn reply(self, text: &str) -> Result<()> {
+        let mut reply = self.stream()?;
+        for (index, word) in text.split(' ').enumerate() {
+            reply.delta(&if index == 0 {
+                word.to_owned()
+            } else {
+                format!(" {word}")
+            })?;
+        }
+        reply.finish()
+    }
+
+    pub fn command(self, command: &str, escalated: bool) -> Result<()> {
+        let (number, log) = (self.number, self.log.clone());
+        let mut arguments = json!({ "cmd": command });
+        if escalated {
+            arguments["sandbox_permissions"] = json!("require_escalated");
+            arguments["justification"] = json!("The stand-in model asks for approval");
+        }
+        let call = json!({"id":format!("fc_{number}"),"type":"function_call","status":"completed","call_id":format!("call_{number}"),"name":"exec_command","arguments":arguments.to_string()});
+        let mut stream = self.open()?;
+        event(
+            &mut stream,
+            "response.output_item.added",
+            json!({"output_index":0,"item":call}),
+        )?;
+        event(
+            &mut stream,
+            "response.output_item.done",
+            json!({"output_index":0,"item":call}),
+        )?;
+        event(
+            &mut stream,
+            "response.completed",
+            json!({"response":{"id":format!("resp_{number}"),"object":"response","status":"completed","output":[call],"usage":usage(1)}}),
+        )?;
+        record(
+            &log,
+            json!({"number":number,"command":command,"escalated":escalated}),
+        );
+        Ok(())
+    }
+}
+
+impl Reply {
+    pub fn delta(&mut self, piece: &str) -> Result<()> {
+        self.text.push_str(piece);
+        event(
+            &mut self.stream,
+            "response.output_text.delta",
+            json!({"item_id":format!("msg_{}", self.number),"output_index":0,"content_index":0,"delta":piece}),
+        )
+        .inspect_err(|_| {
+            record(
+                &self.log,
+                json!({"number":self.number,"closedByClient":true,"sent":self.text}),
+            );
+        })
+    }
+
+    pub fn finish(mut self) -> Result<()> {
+        let item = format!("msg_{}", self.number);
+        let message = json!({"id":item,"type":"message","role":"assistant","status":"completed","content":[{"type":"output_text","text":self.text,"annotations":[]}]});
+        event(
+            &mut self.stream,
+            "response.output_text.done",
+            json!({"item_id":item,"output_index":0,"content_index":0,"text":self.text}),
+        )?;
+        event(
+            &mut self.stream,
+            "response.output_item.done",
+            json!({"output_index":0,"item":message}),
+        )?;
+        let words = self.text.split_whitespace().count();
+        event(
+            &mut self.stream,
+            "response.completed",
+            json!({"response":{"id":format!("resp_{}", self.number),"object":"response","status":"completed","output":[message],"usage":usage(words)}}),
+        )?;
+        record(&self.log, json!({"number":self.number,"replied":self.text}));
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn post(url: &str, body: &Value) -> Result<String> {
+        let address = url.replace("http://", "").replace("/v1", "");
+        let mut stream = TcpStream::connect(address)?;
+        let body = body.to_string();
+        write!(
+            stream,
+            "POST /v1/responses HTTP/1.1\r\nhost: x\r\ncontent-length: {}\r\n\r\n{body}",
+            body.len()
+        )?;
+        let mut answer = String::new();
+        stream.read_to_string(&mut answer)?;
+        Ok(answer)
+    }
+
+    fn turn(text: &str) -> Value {
+        json!({"input":[
+            {"type":"message","role":"developer","content":[{"type":"input_text","text":"rules"}]},
+            {"type":"message","role":"user","content":[{"type":"input_text","text":text}]},
+        ]})
+    }
+
+    #[test]
+    fn a_turn_reaches_the_journey_and_its_reply_streams_back_word_by_word() -> Result<()> {
+        let folder = std::env::temp_dir().join(format!("model-{}-reply", std::process::id()));
+        std::fs::create_dir_all(&folder)?;
+        let model = Model::listen(&folder.join("model.jsonl"))?;
+        let url = model.base_url();
+        let client = std::thread::scope(|scope| -> Result<String> {
+            let sent = scope.spawn(|| post(&url, &turn("hello")));
+            let request = model.next(Duration::from_secs(5))?;
+            assert_eq!(request.user_texts(), ["hello"]);
+            assert_eq!(request.developer_texts(), ["rules"]);
+            assert!(!request.authorized);
+            request.reply("Stand-in reply.")?;
+            sent.join()
+                .map_err(|_| anyhow::anyhow!("client panicked"))?
+        })?;
+        assert!(client.contains("\"delta\":\"Stand-in\""));
+        assert!(client.contains("\"delta\":\" reply.\""));
+        assert!(client.contains("response.completed"));
+        let log = std::fs::read_to_string(folder.join("model.jsonl"))?;
+        assert!(log.contains("\"replied\":\"Stand-in reply.\""));
+        std::fs::remove_dir_all(folder)?;
+        Ok(())
+    }
+
+    #[test]
+    fn a_title_request_is_answered_by_the_stand_in_and_never_reaches_the_journey() -> Result<()> {
+        let folder = std::env::temp_dir().join(format!("model-{}-title", std::process::id()));
+        std::fs::create_dir_all(&folder)?;
+        let model = Model::listen(&folder.join("model.jsonl"))?;
+        let url = model.base_url();
+        let mut body = turn("Generate a concise, single-line task title of at most 36 characters");
+        body["text"] = json!({"format":{"type":"json_schema","name":"codex_output_schema"}});
+        let answer = post(&url, &body)?;
+        assert!(
+            answer.contains(r#"{\"title\":\"Stand-in title\"}"#),
+            "{answer}"
+        );
+        assert!(model.next(Duration::from_millis(200)).is_err());
+        std::fs::remove_dir_all(folder)?;
+        Ok(())
+    }
+
+    #[test]
+    fn a_command_is_one_function_call_and_its_output_is_read_back() -> Result<()> {
+        let folder = std::env::temp_dir().join(format!("model-{}-command", std::process::id()));
+        std::fs::create_dir_all(&folder)?;
+        let model = Model::listen(&folder.join("model.jsonl"))?;
+        let url = model.base_url();
+        let answer = std::thread::scope(|scope| -> Result<String> {
+            let sent = scope.spawn(|| post(&url, &turn("run it")));
+            model
+                .next(Duration::from_secs(5))?
+                .command("printf ran", true)?;
+            sent.join()
+                .map_err(|_| anyhow::anyhow!("client panicked"))?
+        })?;
+        assert!(answer.contains("exec_command"));
+        assert!(answer.contains("require_escalated"));
+        let mut body = turn("run it");
+        body["input"]
+            .as_array_mut()
+            .context("input")?
+            .push(json!({"type":"function_call_output","call_id":"call_1","output":"ran"}));
+        std::thread::scope(|scope| -> Result<()> {
+            let sent = scope.spawn(|| post(&url, &body));
+            let request = model.next(Duration::from_secs(5))?;
+            assert_eq!(request.outputs(), ["ran"]);
+            request.reply("done")?;
+            sent.join()
+                .map_err(|_| anyhow::anyhow!("client panicked"))??;
+            Ok(())
+        })?;
+        std::fs::remove_dir_all(folder)?;
+        Ok(())
+    }
+}

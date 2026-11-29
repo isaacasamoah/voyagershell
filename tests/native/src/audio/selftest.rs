@@ -138,6 +138,7 @@ pub fn run(args: &[String]) -> Result<i32> {
         assets: None,
         second_assets: None,
         voice: None,
+        codex: None,
         evidence: Some(&evidence),
         command: true,
     }

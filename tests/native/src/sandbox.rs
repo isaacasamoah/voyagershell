@@ -49,6 +49,7 @@ pub struct Sandbox<'a> {
     pub assets: Option<&'a Path>,
     pub second_assets: Option<&'a Path>,
     pub voice: Option<&'a Path>,
+    pub codex: Option<&'a Path>,
     pub evidence: Option<&'a Path>,
     pub command: bool,
 }
@@ -103,6 +104,13 @@ impl Sandbox<'_> {
         .flatten()
         {
             command.extend(["--ro-bind".into(), text(path)?, text(path)?]);
+        }
+        if let Some(codex) = self.codex {
+            command.extend([
+                "--ro-bind".into(),
+                text(codex)?,
+                crate::codex::PACKAGE.into(),
+            ]);
         }
         match self.evidence {
             Some(evidence) => command.extend([
@@ -381,6 +389,7 @@ mod tests {
                 assets: exposed,
                 second_assets: None,
                 voice: None,
+                codex: None,
                 evidence,
                 command: true,
             }

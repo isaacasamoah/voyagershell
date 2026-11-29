@@ -1178,6 +1178,7 @@ pub(crate) mod tests {
             assets: given.folder(),
             second_assets: None,
             voice: None,
+            codex: None,
             evidence: None,
             command: false,
         }
