@@ -304,18 +304,6 @@ impl Samples {
             .collect()
     }
 
-    pub fn split_at_middle_pause(&self) -> Option<(Self, Self)> {
-        let loud = self.loud_frames();
-        let first = loud.iter().position(|loud| *loud)?;
-        let last = loud.iter().rposition(|loud| *loud)?;
-        let middle = (first + last) / 2;
-        let at = (first..=last)
-            .filter(|index| !loud[*index])
-            .min_by_key(|index| index.abs_diff(middle))?;
-        let cut = at * (RATE / 50) as usize;
-        Some((Self(self.0[..cut].to_vec()), Self(self.0[cut..].to_vec())))
-    }
-
     pub fn trimmed_to_onset(&self) -> Self {
         let at = self
             .loud_frames()

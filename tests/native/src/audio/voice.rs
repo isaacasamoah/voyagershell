@@ -1122,69 +1122,6 @@ pub fn new_chat_lines(before: &[ChatLine], after: &[ChatLine]) -> ChatAdded {
     }
 }
 
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Split {
-    pub name: String,
-    pub spoken: String,
-    pub whole: Vec<String>,
-    pub whole_errors: usize,
-    pub whole_hearing_ms: Option<u64>,
-    pub joined: Option<String>,
-    pub joined_errors: usize,
-    pub joined_hearing_ms: Option<u64>,
-    pub held: bool,
-    pub words: usize,
-}
-
-fn hearing_ms(marks: &[Mark]) -> Option<u64> {
-    let ended = marks
-        .iter()
-        .rposition(|mark| mark.event == "utterance-ended")?;
-    let heard = marks[ended..].iter().find(|mark| mark.event == "heard")?;
-    Some(heard.at_ms.saturating_sub(marks[ended].at_ms))
-}
-
-pub fn hear_split(
-    native: &Native,
-    name: &str,
-    words: &str,
-    first: &Samples,
-    second: &Samples,
-    whole_pause_ms: u32,
-    split_pause_ms: u32,
-) -> Result<Split> {
-    let whole_feed = first
-        .clone()
-        .then(&Samples::silence(whole_pause_ms))
-        .then(second);
-    let whole = feed_until_listening(native, &format!("{name}-whole"), &whole_feed)?;
-    let split_feed = first
-        .clone()
-        .then(&Samples::silence(split_pause_ms))
-        .then(second);
-    let split = feed_until_listening(native, &format!("{name}-split"), &split_feed)?;
-    let joined = split
-        .marks
-        .iter()
-        .find(|mark| mark.event == "joined")
-        .and_then(|mark| mark.words.clone());
-    let (whole_errors, count) = word_errors(&whole.heard.join(" "), words);
-    let (joined_errors, _) = word_errors(joined.as_deref().unwrap_or_default(), words);
-    Ok(Split {
-        name: name.to_owned(),
-        spoken: words.to_owned(),
-        whole_hearing_ms: hearing_ms(&whole.marks),
-        whole: whole.heard,
-        whole_errors,
-        joined_hearing_ms: hearing_ms(&split.marks),
-        held: split.marks.iter().any(|mark| mark.event == "join-held"),
-        joined,
-        joined_errors,
-        words: count,
-    })
-}
-
 pub fn feed_turn(native: &Native, name: &str, samples: &Samples) -> Result<Turn> {
     await_floor(native)?;
     let stack = stack(native)?;
