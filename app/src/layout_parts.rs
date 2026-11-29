@@ -126,6 +126,7 @@ fn same_workspace(before: &Layout, after: &Layout) -> bool {
         next_id: _,
         navigation: _,
         last_vessels: _,
+        migrations: _,
     } = before;
     voyages
         .iter()

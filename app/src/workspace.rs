@@ -10,7 +10,7 @@ use voyager_contract::{
 
 mod discard;
 
-pub(crate) use discard::discard_vessels;
+pub(crate) use discard::{VOYAGER_HOME_PORTAL_REMOVED, discard_vessels, drop_voyager_home_portal};
 
 pub(crate) const VOYAGER_VESSEL: &str = "voyager";
 
@@ -76,7 +76,7 @@ impl Model {
         let mut model = Self { layout };
         panels::normalize(&mut model.layout)?;
         model.ensure_home(cwd)?;
-        discard::drop_voyager_home_portal(&mut model.layout)?;
+        drop_voyager_home_portal(&mut model.layout)?;
         if model
             .layout
             .home

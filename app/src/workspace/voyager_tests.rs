@@ -98,11 +98,35 @@ fn older_layout_with_voyager_on_home() -> (Layout, PlacementId, PlacementId) {
     model
         .insert(&home, PlacementInsertion::Empty, other, Caller::Person)
         .unwrap();
+    model.layout.migrations.clear();
     (model.layout, old, kept)
 }
 
+fn add_voyager_home_portal(layout: Layout) -> (Layout, PlacementId) {
+    let mut model = Model { layout };
+    let home = PlacementOwner::Portals {
+        voyage: model.layout.home.as_ref().unwrap().id.clone(),
+    };
+    let id = PlacementId(model.id("placement").unwrap());
+    model
+        .insert(
+            &home,
+            PlacementInsertion::Empty,
+            Placement {
+                id: id.clone(),
+                vessel: VesselId(VOYAGER_VESSEL.into()),
+                name: "Voyager".into(),
+                name_origin: voyager_contract::NameOrigin::Deliberate,
+                hidden: false,
+            },
+            Caller::Person,
+        )
+        .unwrap();
+    (model.layout, id)
+}
+
 #[test]
-fn loading_an_older_layout_removes_the_voyager_home_portal_and_keeps_everything_else() {
+fn an_older_layout_loses_the_voyager_home_portal_on_first_load_and_keeps_everything_else() {
     let (older, old, kept) = older_layout_with_voyager_on_home();
     let home = older.home.as_ref().unwrap();
     assert_eq!(home.portals.len(), 2);
@@ -128,6 +152,10 @@ fn loading_an_older_layout_removes_the_voyager_home_portal_and_keeps_everything_
     assert_eq!(loaded.context, older.context);
     assert_eq!(loaded.selected_voyage, older.selected_voyage);
     assert_eq!(loaded.selected_fleet, older.selected_fleet);
+    assert_eq!(
+        loaded.migrations,
+        std::collections::BTreeSet::from([VOYAGER_HOME_PORTAL_REMOVED.to_owned()])
+    );
 }
 
 #[test]
@@ -174,21 +202,58 @@ fn a_dock_on_the_removed_voyager_portal_moves_to_home() {
 }
 
 #[test]
-fn removing_the_voyager_home_portal_is_done_once() {
+fn a_voyager_portal_added_on_purpose_after_the_upgrade_is_kept_on_every_load() {
     let (older, _, _) = older_layout_with_voyager_on_home();
-    let first = Model::prepare(older, "/tmp").unwrap();
+    let upgraded = Model::prepare(older, "/tmp").unwrap();
+    let (chosen, portal) = add_voyager_home_portal(upgraded);
+    let first = Model::prepare(chosen.clone(), "/tmp").unwrap();
     let second = Model::prepare(first.clone(), "/tmp").unwrap();
-    assert_eq!(second, first, "the second start changes nothing");
+    assert_eq!(
+        first, chosen,
+        "the next load keeps the Portal the person added"
+    );
+    assert_eq!(second, chosen, "every later load keeps it too");
+    assert!(
+        second
+            .home
+            .as_ref()
+            .unwrap()
+            .portals
+            .iter()
+            .any(|placement| placement.id == portal)
+    );
 }
 
 #[test]
-fn a_layout_without_the_voyager_portal_loads_untouched() {
-    let (older, old, _) = older_layout_with_voyager_on_home();
-    let mut without = Model { layout: older };
-    without
-        .apply(Action::RemovePlacement { id: old.clone() })
-        .unwrap();
-    crate::panels::discard(&mut without.layout, &old).unwrap();
-    let saved = Model::prepare(without.layout, "/tmp").unwrap();
-    assert_eq!(Model::prepare(saved.clone(), "/tmp").unwrap(), saved);
+fn a_fresh_profile_records_the_removal_at_its_first_load() {
+    let created = crate::families::structure::first_voyage(Layout::default(), "/tmp").unwrap();
+    assert!(created.migrations.contains(VOYAGER_HOME_PORTAL_REMOVED));
+    let prepared = Model::prepare(Layout::default(), "/tmp").unwrap();
+    assert!(prepared.migrations.contains(VOYAGER_HOME_PORTAL_REMOVED));
+    let (chosen, _) = add_voyager_home_portal(prepared);
+    assert_eq!(Model::prepare(chosen.clone(), "/tmp").unwrap(), chosen);
+}
+
+#[test]
+fn an_unknown_migration_name_is_kept_and_is_not_an_error() {
+    let (mut older, old, _) = older_layout_with_voyager_on_home();
+    older.migrations.insert("a-later-migration".to_owned());
+    let loaded = Model::prepare(older, "/tmp").unwrap();
+    assert_eq!(
+        loaded.migrations,
+        std::collections::BTreeSet::from([
+            "a-later-migration".to_owned(),
+            VOYAGER_HOME_PORTAL_REMOVED.to_owned(),
+        ])
+    );
+    assert!(
+        loaded
+            .home
+            .as_ref()
+            .unwrap()
+            .portals
+            .iter()
+            .all(|placement| placement.id != old)
+    );
+    assert_eq!(Model::prepare(loaded.clone(), "/tmp").unwrap(), loaded);
 }

@@ -914,6 +914,7 @@ fn plant_voyager_home_portal(native: &Native) -> Result<voyager_contract::Placem
         anyhow::bail!("The saved layout cannot be read for the planted Portal");
     };
     let mut layout = *layout;
+    layout.migrations.clear();
     layout.next_id += 1;
     let id = voyager_contract::PlacementId(format!("placement-{}", layout.next_id));
     let home = layout

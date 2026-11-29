@@ -237,6 +237,7 @@ pub(crate) fn first_voyage(layout: Layout, cwd: &str) -> Result<Layout, Error> {
             cwd: cwd.into(),
         })
         .map_err(refused)?;
+    crate::workspace::drop_voyager_home_portal(&mut model.layout).map_err(refused)?;
     Ok(model.layout)
 }
 

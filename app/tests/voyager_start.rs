@@ -109,7 +109,20 @@ mod linux {
                 .unwrap();
             assert_eq!(vessel.backend.as_ref().unwrap().0, original.address);
             let home = launched.layout.home.as_ref().unwrap();
-            assert!(home.portals.iter().any(|item| item.vessel == vessel.id));
+            assert!(
+                launched
+                    .layout
+                    .voyages
+                    .iter()
+                    .chain(std::iter::once(home))
+                    .flat_map(|voyage| voyage
+                        .fleets
+                        .iter()
+                        .flat_map(|fleet| fleet.placements.iter())
+                        .chain(voyage.portals.iter()))
+                    .all(|item| item.vessel != vessel.id),
+                "Voyager has no placement in any Fleet or Portal"
+            );
             wait(first.end(Lifecycle::QuitAndKeep)).unwrap();
             drop(first);
 
