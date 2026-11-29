@@ -218,6 +218,7 @@ struct Standin {
     readings: Mutex<VecDeque<Standing>>,
     core_readings: Mutex<Option<VecDeque<Standing>>>,
     writes: Mutex<Vec<String>>,
+    attempts: AtomicUsize,
 }
 
 impl Standin {
@@ -230,6 +231,7 @@ impl Standin {
             readings: Mutex::default(),
             core_readings: Mutex::default(),
             writes: Mutex::default(),
+            attempts: AtomicUsize::new(0),
         }
     }
 }
@@ -240,6 +242,7 @@ impl Voyager for Standin {
         next.unwrap_or(self.standing)
     }
     fn say(&self, text: &str) -> Result<(), SendFailure> {
+        self.attempts.fetch_add(1, Ordering::SeqCst);
         if let Some(failure) = talk_over::refusal(self) {
             return Err(failure);
         }
@@ -421,6 +424,10 @@ impl Rig {
 
     fn said(&self) -> Vec<String> {
         talk_over::prompts(&self.voyager.writes.lock().unwrap())
+    }
+
+    fn attempts(&self) -> usize {
+        self.voyager.attempts.load(Ordering::SeqCst)
     }
 
     fn notes(&self) -> Vec<String> {
@@ -668,6 +675,7 @@ fn a_refused_send_is_said_aloud_once_and_put_in_the_chat_and_never_retried() {
         rig.noted.lock().unwrap().clone(),
         vec!["Not sent. Voyager needs you on Home"]
     );
+    assert_eq!(rig.attempts(), 1);
 }
 
 #[test]
