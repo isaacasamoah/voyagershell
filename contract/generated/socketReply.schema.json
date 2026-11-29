@@ -464,6 +464,12 @@
           },
           "type": "array"
         },
+        "migrations": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
         "navigation": {
           "items": {
             "$ref": "#/definitions/LastUsed"
