@@ -9,14 +9,10 @@ use voyager_contract::{
 };
 
 mod discard;
+mod voyager;
 
-pub(crate) use discard::{discard_vessels, drop_voyager_home_portal};
-
-pub(crate) const VOYAGER_VESSEL: &str = "voyager";
-
-pub(crate) fn is_voyager(vessel: &Vessel) -> bool {
-    vessel.id.0 == VOYAGER_VESSEL
-}
+pub(crate) use discard::discard_vessels;
+pub(crate) use voyager::{VOYAGER_VESSEL, drop_voyager_home_portal, is_voyager};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum FirstVessel {

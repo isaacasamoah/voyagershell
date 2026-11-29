@@ -189,11 +189,11 @@ fn voyager_on(backend: &str) -> crate::workspace::Model {
     model
         .ensure_voyager("/tmp", crate::focus_hook::saved_launch("session-1"))
         .unwrap();
-    voyager_content(&mut model.layout).backend = Some(terminal(backend));
+    voyager_vessel_record(&mut model.layout).backend = Some(terminal(backend));
     model
 }
 
-fn voyager_content(layout: &mut Layout) -> &mut voyager_contract::Vessel {
+fn voyager_vessel_record(layout: &mut Layout) -> &mut voyager_contract::Vessel {
     layout
         .vessels
         .iter_mut()

@@ -156,6 +156,7 @@ edges:
   - {from: 'rs:voyager_app::vessel_socket', to: 'rs:voyager_app::context', from_owner: application-queue, to_owner: placement}
   - {from: 'rs:voyager_app::vessel_socket', to: 'rs:voyager_app::core_endpoint', from_owner: application-queue, to_owner: core-adapter}
   - {from: 'rs:voyager_app::vessel_socket', to: 'rs:voyager_app::panels', from_owner: application-queue, to_owner: placement}
+  - {from: 'rs:voyager_app::vessel_socket', to: 'rs:voyager_app::workspace', from_owner: application-queue, to_owner: placement}
   - {from: 'rs:voyager_app::vessel_socket', to: 'rs:voyager_contract', from_owner: application-queue, to_owner: placement}
   - {from: 'rs:voyager_app::voice_layer', to: 'rs:voyager_app', from_owner: conversation-provider, to_owner: application-queue}
   - {from: 'rs:voyager_app::voice_layer', to: 'rs:voyager_app::client', from_owner: conversation-provider, to_owner: application-queue}

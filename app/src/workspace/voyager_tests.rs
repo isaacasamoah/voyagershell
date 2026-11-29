@@ -154,7 +154,7 @@ fn an_older_layout_loses_the_voyager_home_portal_on_first_load_and_keeps_everyth
     assert_eq!(loaded.selected_fleet, older.selected_fleet);
     assert_eq!(
         loaded.migrations,
-        vec![discard::VOYAGER_HOME_PORTAL_REMOVED.to_owned()]
+        vec![voyager::VOYAGER_HOME_PORTAL_REMOVED.to_owned()]
     );
 }
 
@@ -231,7 +231,7 @@ fn a_fresh_profile_records_the_removal_at_its_first_load() {
         created
             .migrations
             .iter()
-            .any(|name| name == discard::VOYAGER_HOME_PORTAL_REMOVED)
+            .any(|name| name == voyager::VOYAGER_HOME_PORTAL_REMOVED)
     );
     let mut prepared = Model {
         layout: Model::prepare(Layout::default(), "/tmp").unwrap(),
@@ -244,7 +244,7 @@ fn a_fresh_profile_records_the_removal_at_its_first_load() {
         prepared
             .migrations
             .iter()
-            .any(|name| name == discard::VOYAGER_HOME_PORTAL_REMOVED)
+            .any(|name| name == voyager::VOYAGER_HOME_PORTAL_REMOVED)
     );
     let (chosen, _) = add_voyager_home_portal(prepared);
     assert_eq!(Model::prepare(chosen.clone(), "/tmp").unwrap(), chosen);
@@ -259,7 +259,7 @@ fn an_unknown_migration_name_is_kept_and_is_not_an_error() {
         loaded.migrations,
         vec![
             "a-later-migration".to_owned(),
-            discard::VOYAGER_HOME_PORTAL_REMOVED.to_owned(),
+            voyager::VOYAGER_HOME_PORTAL_REMOVED.to_owned(),
         ]
     );
     assert!(
