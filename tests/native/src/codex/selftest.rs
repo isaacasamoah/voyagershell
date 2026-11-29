@@ -330,10 +330,15 @@ fn slow_turn(
     checks: &mut Vec<Check>,
 ) -> Result<()> {
     let before = client.turns();
-    client.call(
+    let started = client.call(
         "turn/start",
         json!({"threadId":thread,"input":[{"type":"text","text":"answer slowly"}]}),
     )?;
+    let turn = started
+        .pointer("/turn/id")
+        .and_then(Value::as_str)
+        .context("turn/start gave no turn id")?
+        .to_owned();
     let mut reply = model.next(WAIT)?.stream()?;
     reply.delta(SLOW_FIRST)?;
     let held = if exchange.fault == Fault::Released {
@@ -343,7 +348,12 @@ fn slow_turn(
     } else {
         Held::Open(reply)
     };
-    let first = client.until("item/agentMessage/delta")?;
+    let first = loop {
+        let delta = client.until("item/agentMessage/delta")?;
+        if delta.pointer("/params/turnId").and_then(Value::as_str) == Some(turn.as_str()) {
+            break delta;
+        }
+    };
     check(
         checks,
         "turn-stays-open-while-held",
