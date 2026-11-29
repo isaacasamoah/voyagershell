@@ -12,7 +12,8 @@ use voyager_app::{
     speech::Standing,
     voice_adapter::{self, Phase},
     voice_layer::Local,
-    voice_parts::{System, Trace, Voyager},
+    voice_parts::{System, Trace},
+    voyager_adapter::{Blocked, FirstPart, Prepared, Voyager},
 };
 
 const SERVER: &str = r#"#!/usr/bin/env python3
@@ -46,6 +47,10 @@ impl Voyager for Absent {
             refused: true,
             phrase: voyager_app::speech::Phrase::Gone,
         })
+    }
+
+    fn prepare_rest(&self, _: FirstPart) -> Result<Prepared, Blocked> {
+        Ok(Prepared::Whole)
     }
 }
 

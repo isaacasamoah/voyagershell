@@ -1,12 +1,13 @@
-diff --git a/app/src/voice_layer_join.rs b/app/src/voice_layer_join.rs
---- a/app/src/voice_layer_join.rs
-+++ b/app/src/voice_layer_join.rs
-@@ -137,7 +137,7 @@
-                 phrase: Phrase::NeedsYou,
-             });
+diff --git a/app/src/voyager_adapter/claude.rs b/app/src/voyager_adapter/claude.rs
+--- a/app/src/voyager_adapter/claude.rs
++++ b/app/src/voyager_adapter/claude.rs
+@@ -24,8 +24,6 @@ impl<T: Terminal> Voyager for Claude<T> {
+         if standing == Standing::Blocked {
+             return Err(Blocked);
          }
--        let outcome = self.voyager.interrupt().unwrap_or_default();
-+        let outcome = String::new();
-         self.trace.mark_words("interrupted", &outcome);
-         Ok(())
+-        Ok(Prepared::Interrupted(
+-            self.0.interrupt().unwrap_or_default(),
+-        ))
++        Ok(Prepared::Interrupted(String::new()))
      }
+ }
