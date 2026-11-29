@@ -53,6 +53,7 @@ cases! {
     RestWhileBlockedSendsNothing => "a-rest-to-a-voyager-waiting-for-a-permission-sends-nothing-and-says-it-needs-you",
     EscapeReadCatchesABlockedVoyager => "the-escape-read-catches-a-voyager-that-turned-blocked",
     UnfinishedRequestGetsGoOn => "an-unfinished-request-gets-go-on",
+    NeverShownVoyagerSpeaks => "a-reply-is-spoken-and-noted-in-the-chat-while-voyager-is-never-shown",
 }
 
 pub const CONTROL: Case = Case::NoCaptureWithoutClick;
@@ -1262,7 +1263,61 @@ fn drive_cases(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             .observed("chatAdded", &added)?
             .observed("standInScreen", screen)?
             .observed("resumed", resumed)
+    })?;
+    cases.check(native, Case::NeverShownVoyagerSpeaks, |native| {
+        let (_, layout) = native.document()?.context("Missing saved layout")?;
+        let placed = voyager_placements(&layout);
+        let chat_before = voice::chat_lines(native)?;
+        let said = voice::converse(native, &DOCK_ON_THIS_FLEET, "never-shown")?;
+        let added = voice::new_chat_lines(&chat_before, &voice::chat_lines(native)?);
+        let screen = voice::terminal_text(native, &voyager)?;
+        let heard = squashed(&screen);
+        let last = heard
+            .rfind(&squashed("Stand-in claude heard:"))
+            .map_or("", |at| &heard[at..]);
+        Verdict::new()
+            .expect(
+                "Voyager has no placement in any Fleet or Portal",
+                placed.is_empty(),
+            )
+            .expect(
+                "the request reaches Voyager as one plain spoken request",
+                last.starts_with(&squashed("Stand-in claude heard: [spoken] Dock")),
+            )
+            .expect(
+                "the reply is spoken",
+                said.spoken_texts.iter().any(|text| text == SPOKEN_AS),
+            )
+            .expect(
+                "the spoken reply is noted in the chat",
+                added.anchored
+                    && added
+                        .lines
+                        .iter()
+                        .any(|line| line.contains(REPLY_PIECES[0])),
+            )
+            .observed("placements", &placed)?
+            .observed("chatAdded", &added)?
+            .observed("conversation", json!(said))?
+            .observed("standInScreen", screen)
     })
+}
+
+fn voyager_placements(layout: &voyager_contract::Layout) -> Vec<String> {
+    layout
+        .voyages
+        .iter()
+        .chain(layout.home.iter())
+        .flat_map(|voyage| {
+            voyage
+                .fleets
+                .iter()
+                .flat_map(|fleet| fleet.placements.iter())
+                .chain(voyage.portals.iter())
+        })
+        .filter(|placement| placement.vessel.0 == "voyager")
+        .map(|placement| placement.id.0.clone())
+        .collect()
 }
 
 fn request(names: &[&str]) -> Result<Samples> {

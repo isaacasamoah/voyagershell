@@ -997,3 +997,6 @@ fn reorder<T>(items: &mut Vec<T>, source: usize, destination: usize, before: boo
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod voyager_tests;

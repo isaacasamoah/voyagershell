@@ -558,52 +558,6 @@ fn a_fleet_voyager_makes_for_the_person_opens_a_terminal_and_names_its_program()
     );
 }
 
-#[test]
-fn voyagers_vessel_is_placed_once_as_a_portal_on_home_and_survives_a_reopen() {
-    let mut model = Model {
-        layout: Model::prepare(Layout::default(), "/tmp").unwrap(),
-    };
-    assert!(
-        model
-            .ensure_voyager("/tmp", crate::focus_hook::saved_launch("session-1"))
-            .unwrap()
-    );
-    assert!(
-        !model
-            .ensure_voyager("/tmp", crate::focus_hook::saved_launch("session-2"))
-            .unwrap()
-    );
-    let home = model.layout.home.as_ref().unwrap();
-    let [portal] = &home.portals[..] else {
-        panic!("Home holds Voyager's Portal");
-    };
-    assert_eq!(portal.name, "Voyager");
-    let vessel = model
-        .layout
-        .vessels
-        .iter()
-        .find(|item| item.id == portal.vessel)
-        .unwrap();
-    assert!(is_voyager(vessel));
-    assert_eq!(crate::focus_hook::session(vessel), Some("session-1"));
-    let saved = model.layout.clone();
-    assert_eq!(Model::prepare(saved.clone(), "/elsewhere").unwrap(), saved);
-
-    let mut ended = saved;
-    let vessel = ended
-        .vessels
-        .iter_mut()
-        .find(|item| is_voyager(item))
-        .unwrap();
-    vessel.backend = Some(CoreTerminalId("t1".into()));
-    let gone: Vec<crate::core_shapes::Terminal> = Vec::new();
-    let (ready, closed) = crate::families::terminal::prepare_reopen(&mut ended, &gone);
-    assert!(ready.is_empty() && !closed);
-    let vessel = ended.vessels.iter().find(|item| is_voyager(item)).unwrap();
-    assert_eq!(vessel.backend, Some(CoreTerminalId("t1".into())));
-    assert_eq!(crate::focus_hook::session(vessel), Some("session-1"));
-}
-
 fn create_beside(
     model: &mut Model,
     program: Option<&VesselId>,

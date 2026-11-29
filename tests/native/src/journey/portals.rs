@@ -21,6 +21,7 @@ cases! {
     AvatarClickBesideHiddenPortalsChangesNothing => "avatar-click-beside-hidden-portals-changes-nothing",
     ShowPortals => "show-portals",
     ClosePortal => "close-portal",
+    ClosedPortalKeepsTheVoyagerCommand => "closed-portal-keeps-the-voyager-command",
     ReopenPortal => "reopen-portal",
     RelaunchRestoresPortal => "relaunch-restores-portal";
     "dock-portal" needs "open-portal",
@@ -489,6 +490,14 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             .observed("avatar", drawn.avatar)
     })?;
     let before_close = at_rest(native)?.1;
+    let closed_flag = native.profile_path("closed-portal.flag");
+    shell.line(
+        native,
+        &format!(
+            "until [ -e '{}' ]; do sleep 0.1; done; voyager status >/dev/null 2>&1; echo closed-status=$?",
+            closed_flag.display()
+        ),
+    )?;
     cases.check(native, Case::ClosePortal, |native| {
         native.hover(&portal_name)?;
         native.click(&Target::close_panel(&portal))?;
@@ -516,6 +525,25 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
                 running(&shell.program(native)?),
             )
             .observed("column", column(&layout, &home))
+    })?;
+    cases.check(native, Case::ClosedPortalKeepsTheVoyagerCommand, |native| {
+        let (_, layout) = at_rest(native)?;
+        let closed = column(&layout, &home).is_some_and(|column| column.root.is_none())
+            && members(&layout, &home).contains(&portal);
+        std::fs::write(&closed_flag, b"closed")?;
+        let answered = shell.printed(native, "closed-status=0")?;
+        let screen = shell.screen(native)?;
+        std::fs::remove_file(&closed_flag)?;
+        Verdict::new()
+            .expect(
+                "the Portal is closed, out of its column and still a member of its Voyage",
+                closed,
+            )
+            .expect(
+                "voyager status from the closed Portal's shell exits 0",
+                answered,
+            )
+            .observed("screen", screen)
     })?;
     cases.check(native, Case::ReopenPortal, |native| {
         native.click(&Target::toggle_portals(&home))?;

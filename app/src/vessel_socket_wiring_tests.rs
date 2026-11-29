@@ -182,3 +182,156 @@ fn a_reply_is_refused_while_nothing_is_bound() {
     assert!(matches!(reply, SocketReply::Refused { .. }));
     assert!(wiring.replies.snapshot().turns.is_empty());
 }
+fn voyager_on(backend: &str) -> crate::workspace::Model {
+    let mut model = crate::workspace::Model {
+        layout: crate::workspace::Model::prepare(workspace(), "/tmp").unwrap(),
+    };
+    model
+        .ensure_voyager("/tmp", crate::focus_hook::saved_launch("session-1"))
+        .unwrap();
+    voyager_content(&mut model.layout).backend = Some(terminal(backend));
+    model
+}
+
+fn voyager_content(layout: &mut Layout) -> &mut voyager_contract::Vessel {
+    layout
+        .vessels
+        .iter_mut()
+        .find(|content| crate::workspace::is_voyager(content))
+        .unwrap()
+}
+
+fn give_backend(layout: &mut Layout, vessel: &VesselId, backend: &str) {
+    let content = layout
+        .vessels
+        .iter_mut()
+        .find(|content| &content.id == vessel)
+        .unwrap();
+    assert_eq!(content.type_id, "terminal");
+    content.backend = Some(terminal(backend));
+}
+
+fn first_placement(layout: &Layout) -> voyager_contract::Placement {
+    layout.voyages[0].fleets[0].placements[0].clone()
+}
+
+fn socket_for(layout: &Layout, backend: &str) -> Option<String> {
+    placed_terminals(layout)
+        .get(backend)
+        .map(|vessel| vessel.0.clone())
+}
+
+fn placements(layout: &Layout) -> Vec<voyager_contract::PlacementId> {
+    layout
+        .containers()
+        .flat_map(|voyage| {
+            voyage
+                .fleets
+                .iter()
+                .flat_map(|fleet| fleet.placements.iter())
+                .chain(voyage.portals.iter())
+        })
+        .map(|placement| placement.id.clone())
+        .collect()
+}
+
+#[test]
+fn the_bound_voyager_has_a_socket_with_no_placement_at_all() {
+    let model = voyager_on("t5");
+    let voyager = VesselId(crate::workspace::VOYAGER_VESSEL.into());
+    assert!(
+        model
+            .layout
+            .containers()
+            .flat_map(|voyage| voyage
+                .fleets
+                .iter()
+                .flat_map(|fleet| fleet.placements.iter())
+                .chain(voyage.portals.iter()))
+            .all(|placement| placement.vessel != voyager),
+        "Voyager has no placement anywhere"
+    );
+    assert_eq!(socket_for(&model.layout, "t5").as_deref(), Some("voyager"));
+}
+
+#[test]
+fn removing_any_placement_never_takes_voyagers_socket() {
+    let mut model = voyager_on("t5");
+    let placement = first_placement(&model.layout);
+    give_backend(&mut model.layout, &placement.vessel, "t6");
+    model
+        .apply(Action::CreateFleet {
+            voyage: model.layout.voyages[0].id.clone(),
+            name: "Second".into(),
+        })
+        .unwrap();
+    assert!(placements(&model.layout).len() >= 2);
+    while let Some(id) = placements(&model.layout).first().cloned() {
+        let owner = crate::panels::owner_of(&model.layout, &id).unwrap();
+        let arranged = crate::panels::group(&model.layout, &owner)
+            .unwrap()
+            .placed(&id);
+        if arranged {
+            model.apply(Action::RemovePlacement { id }).unwrap();
+        } else {
+            crate::panels::discard(&mut model.layout, &id).unwrap();
+        }
+        assert_eq!(
+            socket_for(&model.layout, "t5").as_deref(),
+            Some("voyager"),
+            "Voyager keeps its socket after a placement is closed or removed"
+        );
+    }
+    crate::workspace::discard_vessels(&mut model.layout, &[placement.vessel]).unwrap();
+    assert_eq!(socket_for(&model.layout, "t5").as_deref(), Some("voyager"));
+    assert_eq!(socket_for(&model.layout, "t6"), None);
+}
+
+#[test]
+fn the_voyager_vessel_removed_from_the_workspace_loses_its_socket() {
+    let mut model = voyager_on("t5");
+    crate::workspace::discard_vessels(
+        &mut model.layout,
+        &[VesselId(crate::workspace::VOYAGER_VESSEL.into())],
+    )
+    .unwrap();
+    assert_eq!(socket_for(&model.layout, "t5"), None);
+}
+
+#[test]
+fn a_closed_fleet_placement_keeps_its_terminal_socket() {
+    let mut model = voyager_on("t5");
+    let placement = first_placement(&model.layout);
+    give_backend(&mut model.layout, &placement.vessel, "t6");
+    assert_eq!(
+        socket_for(&model.layout, "t6"),
+        Some(placement.vessel.0.clone())
+    );
+    model
+        .apply(Action::RemovePlacement { id: placement.id })
+        .unwrap();
+    assert!(model.layout.voyages[0].fleets[0].root.is_none());
+    assert_eq!(socket_for(&model.layout, "t6"), Some(placement.vessel.0));
+}
+
+#[test]
+fn a_vessel_removed_from_the_workspace_loses_its_socket() {
+    let mut model = voyager_on("t5");
+    let placement = first_placement(&model.layout);
+    give_backend(&mut model.layout, &placement.vessel, "t6");
+    model
+        .apply(Action::RemovePlacement { id: placement.id })
+        .unwrap();
+    crate::workspace::discard_vessels(&mut model.layout, &[placement.vessel]).unwrap();
+    assert_eq!(socket_for(&model.layout, "t6"), None);
+}
+
+#[test]
+fn a_stopped_terminal_replaced_by_a_new_shell_loses_its_socket() {
+    let mut model = voyager_on("t5");
+    let placement = first_placement(&model.layout);
+    give_backend(&mut model.layout, &placement.vessel, "t6");
+    give_backend(&mut model.layout, &placement.vessel, "t7");
+    assert_eq!(socket_for(&model.layout, "t6"), None);
+    assert_eq!(socket_for(&model.layout, "t7"), Some(placement.vessel.0));
+}
