@@ -61,10 +61,30 @@ or the permissions of the private conversation.
 An entry with the id `voyager` and a program launch sets the command Voyager
 starts with, for example `{"kind":"program","argv":["claude","--model","claude-sonnet-5-5","--effort","low"]}`.
 Without one, the app uses that command. The app adds `--session-id` or
-`--resume`, `-n voyager`, its identity prompt, its focus hook and its reply hooks after the
+`--resume`, `-n voyager`, its identity prompt, its skills hook, its focus hook and its reply hooks after the
 entry's arguments. A `voyager` entry that is not a program launch refuses
 Voyager's start and says so in the status line. The content chooser never
 lists it. [Voyager's start](workspace.md#voyagers-start) describes the rest.
+
+The skills hook is a `SessionStart` hook that runs `voyager skills --hook claude`.
+It has no matcher, so Claude Code runs it on a fresh start, a resume and after a
+compaction. Each run prints pstack's `unslop` and `bro` skills verbatim as added
+context, after one lead sentence that applies them to `[spoken]` replies. The
+command first looks for the installed pstack through Claude Code's record of
+installed plugins, `plugins/installed_plugins.json` under `CLAUDE_CONFIG_DIR` or
+`~/.claude`. It takes the install folder of the first plugin whose name starts with
+`pstack@` and reads `skills/unslop/SKILL.md` and `skills/bro/SKILL.md` there. That
+record is Claude Code's own file and not a documented contract. If it is missing,
+does not list pstack or cannot be read, or if either skill file is missing, the
+command prints both skills from the copy built into the `voyager` command instead.
+It never mixes the two sources.
+
+The built-in copy is `app/skills/unslop/SKILL.md` and `app/skills/bro/SKILL.md`,
+byte for byte from pstack at revision `2044f18`, with pstack's MIT licence in
+`app/skills/LICENSE-pstack`. A unit test pins the sha256 of all three files, so an
+edit fails it. The release archive carries the licence in its `notices` folder.
+The copy can fall behind the installed pstack between releases. The printed text
+is about 6,300 characters, and Claude Code holds hook context to 10,000.
 
 ## One application and process owner
 

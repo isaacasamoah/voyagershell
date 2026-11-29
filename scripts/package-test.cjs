@@ -11,6 +11,7 @@ const NOTICES = [
   "desktop/canvas/icons-LICENSE.txt",
   "desktop/canvas/icons-NOTICE.txt",
   "app/models/LICENSE-silero-vad",
+  "app/skills/LICENSE-pstack",
   "THIRD-PARTY-NOTICES",
 ];
 

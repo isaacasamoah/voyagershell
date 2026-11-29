@@ -1197,6 +1197,21 @@ features:
           - 'test:app/src/focus_hook.rs#the_per_prompt_rules_carry_the_session_line_the_marker_rule_and_the_guide'
         formal: []
         journeys: [voice, voice-talk-over]
+      - id: voice-replies-in-plain-words
+        kind: user
+        says: 'Voyager''s standing instructions carry the unslop and bro skills for its spoken replies, word for word, at every start, every resume and after every compaction. They come from the installed pstack when it is there, and otherwise from the copy shipped with the app.'
+        owner: application-queue
+        guards: ['type:app/src/focus_hook.rs#skills']
+        checks:
+          - 'test:app/src/focus_hook.rs#both_launch_lines_carry_one_sync_skills_hook_at_session_start'
+          - 'test:app/src/focus_hook.rs#a_readable_installed_pstack_is_printed_byte_for_byte_after_the_lead'
+          - 'test:app/src/focus_hook.rs#a_missing_pstack_prints_the_copy_shipped_with_the_app'
+          - 'test:app/src/focus_hook.rs#an_installed_pstack_that_cannot_be_read_prints_the_shipped_copy_for_both_skills'
+          - 'test:app/src/focus_hook.rs#the_shipped_copy_is_pinned_to_pstack_2044f18_by_sha256'
+          - 'test:app/src/focus_hook.rs#the_skills_are_printed_again_after_a_resume_or_a_compaction'
+          - 'test:app/src/focus_hook.rs#each_failure_to_find_the_installed_skills_is_named'
+        formal: []
+        journeys: []
       - id: voice-hears-verbatim
         kind: user
         says: 'Voice hands Voyager the words the person spoke, never an answer to them.'
