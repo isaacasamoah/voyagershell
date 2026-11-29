@@ -105,6 +105,7 @@ features:
           - 'journey:portals/hide-portals'
           - 'journey:portals/portal-across-fleets'
           - 'journey:portals/close-portal'
+          - 'journey:portals/closed-portal-keeps-the-voyager-command'
           - 'journey:portals/reopen-portal'
           - 'journey:adopt-by-label/ended-away-adopted-removed-when-shown'
           - 'journey:canvas-stack/terminal-and-content-kept'
@@ -295,6 +296,7 @@ features:
           - 'journey:portals/hide-portals'
           - 'journey:portals/portal-across-fleets'
           - 'journey:portals/close-portal'
+          - 'journey:portals/closed-portal-keeps-the-voyager-command'
           - 'journey:portals/reopen-portal'
           - 'journey:adopt-by-label/ended-away-adopted-removed-when-shown'
           - 'journey:canvas-stack/terminal-and-content-kept'
@@ -322,6 +324,21 @@ features:
           - 'journey:arrangement/relaunch-keeps-arrangement'
         formal: []
         journeys: [arrangement, portals, workspace]
+      - id: voyager-is-a-hidden-vessel
+        kind: user
+        says: 'Voyager is a hidden Vessel. It runs on Core, is not shown in the app''s interface by default, and the avatar and the chat window are how the person reaches it. Hiding, closing or never showing a view does not cut Voyager off from the app.'
+        owner: application-queue
+        guards: ['type:app/src/vessel_socket.rs#placed_terminals']
+        checks:
+          - 'test:app/src/vessel_socket_wiring_tests.rs#the_bound_voyager_has_a_socket_with_no_placement_at_all'
+          - 'test:app/src/vessel_socket_wiring_tests.rs#the_voyager_vessel_removed_from_the_workspace_loses_its_socket'
+          - 'test:app/src/workspace/voyager_tests.rs#a_fresh_profile_gives_voyager_no_portal'
+          - 'test:app/src/workspace/voyager_tests.rs#an_older_layout_loses_the_voyager_home_portal_on_first_load_and_keeps_everything_else'
+          - 'test:app/src/workspace/voyager_tests.rs#a_voyager_portal_added_on_purpose_after_the_upgrade_is_kept_on_every_load'
+          - 'journey:voice/a-reply-is-spoken-and-noted-in-the-chat-while-voyager-is-never-shown'
+          - 'journey:quit-restore/a-live-voyager-is-kept-through-the-home-portal-removal'
+        formal: []
+        journeys: [quit-restore, voice]
       - id: conversation-acts-through-operations
         kind: user
         says: 'The Conversation streams its reply and shows a Provider error. Its tool calls read and change the live workspace, so a renamed Vessel is known by its new name.'
@@ -532,6 +549,7 @@ features:
           - 'journey:portals/hide-portals'
           - 'journey:portals/portal-across-fleets'
           - 'journey:portals/close-portal'
+          - 'journey:portals/closed-portal-keeps-the-voyager-command'
           - 'journey:portals/reopen-portal'
           - 'journey:adopt-by-label/ended-away-adopted-removed-when-shown'
           - 'journey:canvas-stack/terminal-and-content-kept'
@@ -587,6 +605,21 @@ features:
         checks: ['journey:portals/dock-portal', 'journey:portals/portal-stays-in-its-voyage', 'journey:portals/hide-portals', 'journey:chat/dock-takes-you-there']
         formal: []
         journeys: [chat, portals]
+      - id: voyager-is-a-hidden-vessel
+        kind: user
+        says: 'Voyager is a hidden Vessel. It runs on Core, is not shown in the app''s interface by default, and the avatar and the chat window are how the person reaches it. Hiding, closing or never showing a view does not cut Voyager off from the app.'
+        owner: application-queue
+        guards: ['type:app/src/vessel_socket.rs#placed_terminals']
+        checks:
+          - 'test:app/src/vessel_socket_wiring_tests.rs#the_bound_voyager_has_a_socket_with_no_placement_at_all'
+          - 'test:app/src/vessel_socket_wiring_tests.rs#the_voyager_vessel_removed_from_the_workspace_loses_its_socket'
+          - 'test:app/src/workspace/voyager_tests.rs#a_fresh_profile_gives_voyager_no_portal'
+          - 'test:app/src/workspace/voyager_tests.rs#an_older_layout_loses_the_voyager_home_portal_on_first_load_and_keeps_everything_else'
+          - 'test:app/src/workspace/voyager_tests.rs#a_voyager_portal_added_on_purpose_after_the_upgrade_is_kept_on_every_load'
+          - 'journey:voice/a-reply-is-spoken-and-noted-in-the-chat-while-voyager-is-never-shown'
+          - 'journey:quit-restore/a-live-voyager-is-kept-through-the-home-portal-removal'
+        formal: []
+        journeys: [quit-restore, voice]
     docs: ['.agents/skills/verify/features/portals.md', docs/content.md, docs/terminal.md, docs/workspace.md]
     sources: [app/src/content.rs, 'app/src/content/*.rs', app/src/workspace.rs, app/src/panels.rs, desktop/canvas/panels.ts, desktop/canvas/panel-view.ts]
     code:
@@ -1212,6 +1245,21 @@ features:
           - 'test:app/src/focus_hook.rs#each_failure_to_find_the_installed_skills_is_named'
         formal: []
         journeys: []
+      - id: voyager-is-a-hidden-vessel
+        kind: user
+        says: 'Voyager is a hidden Vessel. It runs on Core, is not shown in the app''s interface by default, and the avatar and the chat window are how the person reaches it. Hiding, closing or never showing a view does not cut Voyager off from the app.'
+        owner: application-queue
+        guards: ['type:app/src/vessel_socket.rs#placed_terminals']
+        checks:
+          - 'test:app/src/vessel_socket_wiring_tests.rs#the_bound_voyager_has_a_socket_with_no_placement_at_all'
+          - 'test:app/src/vessel_socket_wiring_tests.rs#the_voyager_vessel_removed_from_the_workspace_loses_its_socket'
+          - 'test:app/src/workspace/voyager_tests.rs#a_fresh_profile_gives_voyager_no_portal'
+          - 'test:app/src/workspace/voyager_tests.rs#an_older_layout_loses_the_voyager_home_portal_on_first_load_and_keeps_everything_else'
+          - 'test:app/src/workspace/voyager_tests.rs#a_voyager_portal_added_on_purpose_after_the_upgrade_is_kept_on_every_load'
+          - 'journey:voice/a-reply-is-spoken-and-noted-in-the-chat-while-voyager-is-never-shown'
+          - 'journey:quit-restore/a-live-voyager-is-kept-through-the-home-portal-removal'
+        formal: []
+        journeys: [quit-restore, voice]
       - id: voice-hears-verbatim
         kind: user
         says: 'Voice hands Voyager the words the person spoke, never an answer to them.'
@@ -1746,6 +1794,7 @@ features:
           - 'journey:portals/hide-portals'
           - 'journey:portals/portal-across-fleets'
           - 'journey:portals/close-portal'
+          - 'journey:portals/closed-portal-keeps-the-voyager-command'
           - 'journey:portals/reopen-portal'
           - 'journey:adopt-by-label/ended-away-adopted-removed-when-shown'
           - 'journey:canvas-stack/terminal-and-content-kept'
