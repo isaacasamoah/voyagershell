@@ -32,12 +32,16 @@ pub(crate) fn discard_vessels(layout: &mut Layout, vessels: &[VesselId]) -> Resu
 pub(crate) const VOYAGER_HOME_PORTAL_REMOVED: &str = "voyager-home-portal-removed";
 
 pub(crate) fn drop_voyager_home_portal(layout: &mut Layout) -> Result<(), String> {
-    if !layout
+    if layout
         .migrations
-        .insert(VOYAGER_HOME_PORTAL_REMOVED.to_owned())
+        .iter()
+        .any(|name| name == VOYAGER_HOME_PORTAL_REMOVED)
     {
         return Ok(());
     }
+    layout
+        .migrations
+        .push(VOYAGER_HOME_PORTAL_REMOVED.to_owned());
     let shown: Vec<PlacementId> = layout
         .home
         .iter()

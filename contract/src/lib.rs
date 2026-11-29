@@ -308,8 +308,8 @@ pub struct Layout {
     pub navigation: Vec<LastUsed>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub last_vessels: Vec<LastVessel>,
-    #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
-    pub migrations: std::collections::BTreeSet<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub migrations: Vec<String>,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, JsonSchema)]

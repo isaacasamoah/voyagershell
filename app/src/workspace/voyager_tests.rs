@@ -154,7 +154,7 @@ fn an_older_layout_loses_the_voyager_home_portal_on_first_load_and_keeps_everyth
     assert_eq!(loaded.selected_fleet, older.selected_fleet);
     assert_eq!(
         loaded.migrations,
-        std::collections::BTreeSet::from([discard::VOYAGER_HOME_PORTAL_REMOVED.to_owned()])
+        vec![discard::VOYAGER_HOME_PORTAL_REMOVED.to_owned()]
     );
 }
 
@@ -230,13 +230,21 @@ fn a_fresh_profile_records_the_removal_at_its_first_load() {
     assert!(
         created
             .migrations
-            .contains(discard::VOYAGER_HOME_PORTAL_REMOVED)
+            .iter()
+            .any(|name| name == discard::VOYAGER_HOME_PORTAL_REMOVED)
     );
-    let prepared = Model::prepare(Layout::default(), "/tmp").unwrap();
+    let mut prepared = Model {
+        layout: Model::prepare(Layout::default(), "/tmp").unwrap(),
+    };
+    prepared
+        .ensure_voyager("/tmp", crate::focus_hook::saved_launch("session-1"))
+        .unwrap();
+    let prepared = prepared.layout;
     assert!(
         prepared
             .migrations
-            .contains(discard::VOYAGER_HOME_PORTAL_REMOVED)
+            .iter()
+            .any(|name| name == discard::VOYAGER_HOME_PORTAL_REMOVED)
     );
     let (chosen, _) = add_voyager_home_portal(prepared);
     assert_eq!(Model::prepare(chosen.clone(), "/tmp").unwrap(), chosen);
@@ -245,14 +253,14 @@ fn a_fresh_profile_records_the_removal_at_its_first_load() {
 #[test]
 fn an_unknown_migration_name_is_kept_and_is_not_an_error() {
     let (mut older, old, _) = older_layout_with_voyager_on_home();
-    older.migrations.insert("a-later-migration".to_owned());
+    older.migrations.push("a-later-migration".to_owned());
     let loaded = Model::prepare(older, "/tmp").unwrap();
     assert_eq!(
         loaded.migrations,
-        std::collections::BTreeSet::from([
+        vec![
             "a-later-migration".to_owned(),
             discard::VOYAGER_HOME_PORTAL_REMOVED.to_owned(),
-        ])
+        ]
     );
     assert!(
         loaded

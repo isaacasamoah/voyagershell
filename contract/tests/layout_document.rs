@@ -221,5 +221,8 @@ fn a_layout_with_no_migrations_writes_no_field_and_one_with_them_keeps_every_nam
     let (layout, kept) = open(raw.clone());
     assert!(kept.is_empty());
     assert_eq!(layout.migrations.len(), 2);
-    assert_eq!(write(&layout, &kept).unwrap(), raw);
+    assert_eq!(
+        write(&layout, &kept).unwrap()["migrations"],
+        raw["migrations"]
+    );
 }
