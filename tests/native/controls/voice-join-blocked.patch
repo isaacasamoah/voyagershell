@@ -9,4 +9,4 @@ diff --git a/app/src/voice_layer_join.rs b/app/src/voice_layer_join.rs
 +        if false && standing == Standing::Blocked {
              self.trace.mark("blocked-no-escape");
              return Err(SendFailure {
-                 reason: "Not sent. Voyager is waiting for a permission.".into(),
+                 reason: crate::voice_voyager::refusal_note(Phrase::NeedsYou),
