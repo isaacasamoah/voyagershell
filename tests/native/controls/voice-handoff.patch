@@ -1,9 +1,9 @@
 diff --git a/app/src/voice_layer.rs b/app/src/voice_layer.rs
 --- a/app/src/voice_layer.rs
 +++ b/app/src/voice_layer.rs
-@@ -704,7 +704,7 @@
+@@ -702,7 +702,7 @@
          }
-         let text = match self.route(heard) {
+         let text = match voice_route::route_traced(self.routing, self.trace, heard) {
              Route::Chat(text) => text,
 -            Route::Voyager(ack) => return Decided::Voyager(spoken::prompt(heard), ack),
 +            Route::Voyager(ack) => return Decided::Voyager(heard.to_owned(), ack),

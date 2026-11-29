@@ -146,11 +146,9 @@ fn label_of(line: &Line, first: &str) -> String {
 }
 
 fn mic_stays_open(parts: &Parts) -> bool {
-    match parts.talk_over {
-        TalkOver::On => true,
-        TalkOver::Off => false,
-        TalkOver::Auto => parts.audio.headphones(),
-    }
+    parts
+        .talk_over
+        .keeps_microphone_open(|| parts.audio.headphones())
 }
 
 fn say(parts: &Parts, line: Line) -> Option<Line> {

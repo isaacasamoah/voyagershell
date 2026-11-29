@@ -11,6 +11,14 @@ pub enum TalkOver {
 }
 
 impl TalkOver {
+    pub fn keeps_microphone_open(self, headphones: impl FnOnce() -> bool) -> bool {
+        match self {
+            Self::On => true,
+            Self::Off => false,
+            Self::Auto => headphones(),
+        }
+    }
+
     pub fn from_environment() -> Self {
         let value =
             env::var_os(TALK_OVER_VARIABLE).map(|value| value.to_string_lossy().into_owned());

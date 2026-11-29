@@ -270,18 +270,49 @@ fn speech_that_resumes_while_the_turn_is_heard_is_sent_with_it_as_one_request() 
         Standing::Idle,
         false,
     );
-    let hearing = Hears::new(&["open the roadmap", "in the build fleet"], SLOW);
+    let hearing = Hears::new(
+        &[
+            "open the roadmap",
+            "in the build fleet",
+            "Open the roadmap in the build fleet.",
+        ],
+        SLOW,
+    );
     rig.serve_with(&hearing);
     assert_eq!(
         rig.said(),
-        vec!["[spoken] open the roadmap in the build fleet"]
+        vec!["[spoken] Open the roadmap in the build fleet."]
     );
-    let lengths = hearing.lengths();
-    assert_eq!(lengths.len(), 2);
-    assert!(lengths[1] <= (50 + 20 + 75) * FRAME, "{lengths:?}");
     assert_eq!(rig.played(), vec![mark(Phrase::OneSec)]);
 }
 
+#[test]
+fn a_resumed_part_that_is_not_a_cancel_word_or_backchannel_is_heard_again_with_the_held_audio() {
+    let rig = Rig::new(
+        vec![Mic::Opens(paused_then_resumed())],
+        Standing::Idle,
+        false,
+    );
+    let hearing = Hears::new(&["open the roadmap", "in the build fleet", "whole"], SLOW);
+    rig.serve_with(&hearing);
+    let lengths = hearing.lengths();
+    assert_eq!(lengths.len(), 3, "{lengths:?}");
+    assert_eq!(lengths[2], lengths[0] + lengths[1]);
+    assert_eq!(rig.said(), vec!["[spoken] whole"]);
+}
+
+#[test]
+fn a_cancel_word_alone_never_asks_for_the_joined_hearing() {
+    let rig = Rig::new(
+        vec![Mic::Opens(paused_then_resumed())],
+        Standing::Idle,
+        false,
+    );
+    let hearing = Hears::new(&["open the roadmap", "never mind"], SLOW);
+    rig.serve_with(&hearing);
+    assert_eq!(hearing.lengths().len(), 2);
+    assert!(rig.said().is_empty());
+}
 #[test]
 fn a_cancel_word_alone_before_the_send_drops_the_held_request() {
     for cancel in ["never mind", "Stop.", "cancel", "forget it", "shush"] {
@@ -298,20 +329,22 @@ fn a_cancel_word_alone_before_the_send_drops_the_held_request() {
 
 #[test]
 fn wait_or_hold_on_alone_before_the_send_keeps_the_held_request() {
-    for still in ["wait", "hold on", "hang on"] {
+    for (still, whole) in [
+        ("wait", "open the roadmap wait"),
+        ("hold on", "open the roadmap hold on"),
+        ("hang on", "open the roadmap hang on"),
+    ] {
         let rig = Rig::new(
             vec![Mic::Opens(paused_then_resumed())],
             Standing::Idle,
             false,
         );
-        rig.serve_with(&Hears::new(&["open the roadmap", still], SLOW));
-        assert_eq!(
-            rig.said(),
-            vec![format!("[spoken] open the roadmap {still}")]
-        );
+        let hearing = Hears::new(&["open the roadmap", still, whole], SLOW);
+        rig.serve_with(&hearing);
+        assert_eq!(hearing.lengths().len(), 3, "{still}");
+        assert_eq!(rig.said(), vec![format!("[spoken] {whole}")]);
     }
 }
-
 #[test]
 fn a_stop_word_after_the_send_goes_as_the_rest_of_the_request() {
     let rig = Rig::new(
