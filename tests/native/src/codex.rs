@@ -1,8 +1,7 @@
-use crate::model::Model;
-use crate::sandbox::{self, Resource, Sandbox};
-use crate::system::{self, Pinned};
+use crate::sandbox;
+use crate::system::Pinned;
 use anyhow::{Context, Result, bail, ensure};
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use serde_json::{Value, json};
 use std::fs;
 use std::io::{BufRead, BufReader, Read, Write};
@@ -13,15 +12,12 @@ use std::sync::mpsc::{self, Receiver};
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
+pub mod selftest;
+
 pub const PACKAGE: &str = "/voyager/codex";
 pub const ENTRYPOINT: &str = "/voyager/codex/bin/codex";
 pub const SERVER_SOCKET: &str = "/voyager/runtime/codex.sock";
-const CODEX_HOME: &str = "/voyager/home/.codex";
-const RULES: &str = "STAND-IN RULES: start every reply with [vy].";
-const REPLY: &str = "[vy] Stand-in reply.";
-const RAN: &str = "ran";
 const WAIT: Duration = Duration::from_secs(30);
-const LIMITS: &str = "The model is a loopback stand-in that speaks the Responses streaming wire. It fakes the words, the timing and the tool calls, and cannot show how a real model behaves, real latency or a sign-in. Linux only.";
 
 #[derive(Deserialize)]
 struct Manifest {
@@ -138,6 +134,8 @@ pub struct Client {
     next: u64,
     seed: u64,
     notes: Vec<Value>,
+    completed: usize,
+    status: Option<String>,
 }
 
 fn exact(stream: &mut impl Read, size: usize) -> Result<Vec<u8>> {
@@ -207,6 +205,8 @@ impl Client {
             next: 1,
             seed: u64::from(std::process::id()) | 1,
             notes: Vec::new(),
+            completed: 0,
+            status: None,
         })
     }
 
@@ -266,19 +266,39 @@ impl Client {
         }
     }
 
-    fn receive(&self) -> Result<Value> {
-        self.messages
+    fn receive(&mut self) -> Result<Value> {
+        let message = self
+            .messages
             .recv_timeout(WAIT)
-            .context("The Codex server sent nothing in time")
+            .context("The Codex server sent nothing in time")?;
+        self.observe(&message);
+        Ok(message)
+    }
+
+    fn observe(&mut self, message: &Value) {
+        match message.get("method").and_then(Value::as_str) {
+            Some("turn/completed") => self.completed += 1,
+            Some("thread/status/changed") => {
+                self.status = message
+                    .pointer("/params/status/type")
+                    .and_then(Value::as_str)
+                    .map(str::to_owned);
+            }
+            _ => {}
+        }
+    }
+
+    fn noted(&mut self, method: &str) -> Option<Value> {
+        let index = self
+            .notes
+            .iter()
+            .position(|note| note.get("method").and_then(Value::as_str) == Some(method))?;
+        Some(self.notes.remove(index))
     }
 
     pub fn until(&mut self, method: &str) -> Result<Value> {
-        if let Some(index) = self
-            .notes
-            .iter()
-            .position(|note| note.get("method").and_then(Value::as_str) == Some(method))
-        {
-            return Ok(self.notes.remove(index));
+        if let Some(message) = self.noted(method) {
+            return Ok(message);
         }
         loop {
             let message = self.receive()?;
@@ -288,26 +308,41 @@ impl Client {
             self.notes.push(message);
         }
     }
-}
 
-fn credential_request(model: &str) -> Result<()> {
-    let address = model
-        .strip_prefix("http://")
-        .and_then(|rest| rest.strip_suffix("/v1"))
-        .context("The stand-in model's address is not a plain loopback URL")?;
-    let mut stream = std::net::TcpStream::connect(address)?;
-    write!(
-        stream,
-        "GET /v1/models HTTP/1.1\r\nhost: stand-in\r\nauthorization: Bearer stand-in-control\r\nconnection: close\r\n\r\n"
-    )?;
-    stream.shutdown(std::net::Shutdown::Write)?;
-    let mut answer = String::new();
-    stream.read_to_string(&mut answer)?;
-    ensure!(
-        answer.starts_with("HTTP/1.1 200"),
-        "The stand-in model did not answer the control's request"
-    );
-    Ok(())
+    pub fn poll(&mut self, method: &str, wait: Duration) -> Result<Option<Value>> {
+        if let Some(message) = self.noted(method) {
+            return Ok(Some(message));
+        }
+        let message = match self.messages.recv_timeout(wait) {
+            Ok(message) => message,
+            Err(mpsc::RecvTimeoutError::Timeout) => return Ok(None),
+            Err(mpsc::RecvTimeoutError::Disconnected) => {
+                bail!("The Codex server closed the socket")
+            }
+        };
+        self.observe(&message);
+        if message.get("method").and_then(Value::as_str) == Some(method) {
+            return Ok(Some(message));
+        }
+        self.notes.push(message);
+        Ok(None)
+    }
+
+    pub fn respond(&mut self, request: &Value, result: Value) -> Result<()> {
+        let id = request
+            .get("id")
+            .cloned()
+            .context("The Codex server's request has no id")?;
+        self.send(&json!({"id":id,"result":result}))
+    }
+
+    pub fn open(&self, completed_before: usize) -> bool {
+        self.completed == completed_before && self.status.as_deref() == Some("active")
+    }
+
+    pub fn completed(&self) -> usize {
+        self.completed
+    }
 }
 
 pub fn reply_of(completed: &Value) -> Option<String> {
@@ -322,293 +357,10 @@ pub fn reply_of(completed: &Value) -> Option<String> {
         .map(str::to_owned)
 }
 
-#[derive(Clone, Copy, PartialEq)]
-enum Fault {
-    None,
-    OtherReply,
-    NoCommand,
-    LateCredential,
-}
-
-#[derive(Clone, Copy)]
-struct Exchange {
-    name: &'static str,
-    fault: Fault,
-    expected_unmet: Option<&'static str>,
-}
-
-const EXCHANGES: [Exchange; 4] = [
-    Exchange {
-        name: "turn",
-        fault: Fault::None,
-        expected_unmet: None,
-    },
-    Exchange {
-        name: "other-reply",
-        fault: Fault::OtherReply,
-        expected_unmet: Some("reply-reached-the-client"),
-    },
-    Exchange {
-        name: "no-command",
-        fault: Fault::NoCommand,
-        expected_unmet: Some("command-ran-in-the-sandbox"),
-    },
-    Exchange {
-        name: "late-credential",
-        fault: Fault::LateCredential,
-        expected_unmet: Some("no-credential-was-sent"),
-    },
-];
-
-#[derive(Serialize)]
-struct Check {
-    name: &'static str,
-    met: bool,
-    detail: Value,
-}
-
-#[derive(Serialize)]
-struct Stage {
-    stage: &'static str,
-    control: bool,
-    passed: bool,
-    checks: Vec<Check>,
-}
-
-fn check(checks: &mut Vec<Check>, name: &'static str, met: bool, detail: Value) {
-    checks.push(Check { name, met, detail });
-}
-
-fn exchange(model: &Model, exchange: Exchange, evidence: &Path) -> Result<Vec<Check>> {
-    let mut checks = Vec::new();
-    let marker = Path::new(sandbox::PROJECT).join(format!("{}-ran.txt", exchange.name));
-    let credentials = model.credentials();
-    let mut server = Server::start(&evidence.join(format!("codex-server-{}.log", exchange.name)))?;
-    let outcome = (|| -> Result<()> {
-        let mut client = Client::connect(SERVER_SOCKET)?;
-        let hello = client.call(
-            "initialize",
-            json!({"clientInfo":{"name":"voyager_verification","version":"0"},"capabilities":{"experimentalApi":true}}),
-        )?;
-        check(
-            &mut checks,
-            "codex-home-is-the-sandbox-home",
-            hello.get("codexHome").and_then(Value::as_str) == Some(CODEX_HOME),
-            hello.get("codexHome").cloned().unwrap_or(Value::Null),
-        );
-        client.notify("initialized")?;
-        let thread = client.call(
-            "thread/start",
-            json!({"cwd":sandbox::PROJECT,"approvalPolicy":"never","sandbox":"danger-full-access","developerInstructions":RULES}),
-        )?;
-        let thread = thread
-            .pointer("/thread/id")
-            .and_then(Value::as_str)
-            .context("thread/start gave no thread id")?
-            .to_owned();
-        client.call(
-            "turn/start",
-            json!({"threadId":thread,"input":[{"type":"text","text":"hello"}]}),
-        )?;
-        let request = model.next(WAIT)?;
-        check(
-            &mut checks,
-            "rules-reached-the-model",
-            request
-                .developer_texts()
-                .iter()
-                .any(|text| text.contains(RULES)),
-            json!(request.number),
-        );
-        check(
-            &mut checks,
-            "prompt-reached-the-model",
-            request.user_texts().iter().any(|text| text == "hello"),
-            json!(request.user_texts().last()),
-        );
-        request.reply(if exchange.fault == Fault::OtherReply {
-            "[vy] Other words."
-        } else {
-            REPLY
-        })?;
-        let reply = reply_of(&client.until("turn/completed")?);
-        if exchange.fault == Fault::LateCredential {
-            credential_request(&model.base_url())?;
-        }
-        check(
-            &mut checks,
-            "reply-reached-the-client",
-            reply.as_deref() == Some(REPLY),
-            json!(reply),
-        );
-        let command = format!("printf {RAN} > {}", marker.display());
-        client.call(
-            "turn/start",
-            json!({"threadId":thread,"input":[{"type":"text","text":"run the command"}]}),
-        )?;
-        let request = model.next(WAIT)?;
-        if exchange.fault == Fault::NoCommand {
-            request.reply("[vy] Nothing ran.")?;
-        } else {
-            request.command(&command, false)?;
-            let after = model.next(WAIT)?;
-            check(
-                &mut checks,
-                "command-output-reached-the-model",
-                !after.outputs().is_empty(),
-                json!(after.outputs()),
-            );
-            after.reply("[vy] Done.")?;
-        }
-        client.until("turn/completed")?;
-        let ran = fs::read_to_string(&marker).unwrap_or_default();
-        check(
-            &mut checks,
-            "command-ran-in-the-sandbox",
-            ran == RAN,
-            json!(ran),
-        );
-        let sent = model.credentials() - credentials;
-        check(
-            &mut checks,
-            "no-credential-was-sent",
-            sent == 0,
-            json!({ "requestsWithAuthorization": sent }),
-        );
-        Ok(())
-    })();
-    if let Some(error) = server.stop() {
-        bail!("The Codex server did not end: {error}");
-    }
-    outcome?;
-    Ok(checks)
-}
-
-fn judged(exchange: Exchange, checks: Vec<Check>) -> Stage {
-    let first_unmet = checks
-        .iter()
-        .find(|check| !check.met)
-        .map(|check| check.name);
-    Stage {
-        stage: exchange.name,
-        control: exchange.expected_unmet.is_some(),
-        passed: first_unmet == exchange.expected_unmet,
-        checks,
-    }
-}
-
-#[derive(Deserialize)]
-pub struct Plan {
-    evidence: PathBuf,
-    package: Value,
-    host: Vec<Resource>,
-}
-
-pub fn internal(plan: Plan) -> Result<i32> {
-    system::listen_for_cancel()?;
-    let containment = sandbox::observe(plan.host)?;
-    system::save(plan.evidence.join("containment.json"), &containment)?;
-    sandbox::sealed(&containment)?;
-    let model = Model::listen(&plan.evidence.join("model.jsonl"))?;
-    write_home(Path::new(sandbox::HOME), &model.base_url())?;
-    let mut done = Vec::new();
-    let mut error = None;
-    for exchange_plan in EXCHANGES {
-        match exchange(&model, exchange_plan, &plan.evidence) {
-            Ok(checks) => done.push(judged(exchange_plan, checks)),
-            Err(failure) => {
-                error = Some(format!("{}: {failure:#}", exchange_plan.name));
-                break;
-            }
-        }
-    }
-    let result = if error.is_some() {
-        "inconclusive"
-    } else if done.iter().all(|stage| stage.passed) {
-        "passed"
-    } else {
-        "failed"
-    };
-    let report = json!({
-        "schema": 1,
-        "selftest": "codex",
-        "result": result,
-        "package": plan.package,
-        "stages": done,
-        "error": error,
-        "limits": LIMITS,
-    });
-    system::save(plan.evidence.join("selftest.json"), &report)?;
-    println!("{}", serde_json::to_string_pretty(&report)?);
-    Ok(match result {
-        "passed" => 0,
-        "failed" => 1,
-        _ => 2,
-    })
-}
-
-pub fn run(args: &[String]) -> Result<i32> {
-    let value = |flag: &str| {
-        args.iter()
-            .position(|arg| arg == flag)
-            .and_then(|index| args.get(index + 1))
-            .with_context(|| format!("codex-selftest needs {flag}"))
-    };
-    ensure!(
-        args.len() == 6,
-        "codex-selftest takes --codex PACKAGE_FOLDER --codex-sha256 HASH --evidence NEW_ABSOLUTE_PATH"
-    );
-    let package = Package::open(Path::new(value("--codex")?), value("--codex-sha256")?)?;
-    let verifier = std::env::current_exe()?;
-    let evidence = PathBuf::from(value("--evidence")?);
-    sandbox::prepare(&evidence)?;
-    let plan = json!({
-        "evidence": evidence,
-        "package": package.evidence(),
-        "host": sandbox::host_resources()?,
-    });
-    let command = Sandbox {
-        verifier: &verifier,
-        candidate: None,
-        core: None,
-        second: None,
-        assets: None,
-        second_assets: None,
-        voice: None,
-        codex: Some(&package.folder),
-        evidence: Some(&evidence),
-        command: false,
-    }
-    .command(&[
-        &sandbox::text(&verifier)?,
-        "internal-codex",
-        &plan.to_string(),
-    ])?;
-    system::save(evidence.join("sandbox.json"), &json!({"command":command}))?;
-    system::listen_for_cancel()?;
-    let mut child = sandbox::process(&command).spawn()?;
-    let status = loop {
-        if let Some(status) = child.try_wait()? {
-            break status;
-        }
-        if system::interrupted() {
-            sandbox::end(&mut child)?;
-            bail!("Verification cancelled; the sandbox and every process in it ended");
-        }
-        sleep(Duration::from_millis(50));
-    };
-    package.entry.verify()?;
-    evidence
-        .join("selftest.json")
-        .is_file()
-        .then_some(())
-        .with_context(|| format!("The sandbox ended without a result: {status}"))?;
-    Ok(status.code().unwrap_or(2))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::system;
 
     fn package(manifest: &str) -> Result<PathBuf> {
         let folder = std::env::temp_dir().join(format!(
@@ -665,36 +417,6 @@ mod tests {
         assert!(!config.to_ascii_lowercase().contains("key"));
         fs::remove_dir_all(home)?;
         Ok(())
-    }
-
-    #[test]
-    fn a_control_passes_only_when_its_own_check_is_the_first_unmet() {
-        let checks = |unmet: &'static str| {
-            [
-                "rules-reached-the-model",
-                "reply-reached-the-client",
-                "command-ran-in-the-sandbox",
-                "no-credential-was-sent",
-            ]
-            .map(|name| Check {
-                name,
-                met: name != unmet,
-                detail: Value::Null,
-            })
-            .into()
-        };
-        assert!(judged(EXCHANGES[1], checks("reply-reached-the-client")).passed);
-        assert!(!judged(EXCHANGES[1], checks("rules-reached-the-model")).passed);
-        assert!(!judged(EXCHANGES[2], checks("reply-reached-the-client")).passed);
-        assert!(judged(EXCHANGES[2], checks("command-ran-in-the-sandbox")).passed);
-        assert!(judged(EXCHANGES[3], checks("no-credential-was-sent")).passed);
-        assert!(!judged(EXCHANGES[3], checks("reply-reached-the-client")).passed);
-        let all = ["rules-reached-the-model"].map(|name| Check {
-            name,
-            met: true,
-            detail: Value::Null,
-        });
-        assert!(judged(EXCHANGES[0], all.into()).passed);
     }
 
     #[test]

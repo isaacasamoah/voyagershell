@@ -2251,6 +2251,7 @@ features:
       - tests/native/src/audio/voice.rs
       - tests/native/src/battery.rs
       - tests/native/src/codex.rs
+      - tests/native/src/codex/selftest.rs
       - tests/native/src/core_relay.rs
       - tests/native/src/declared_invariants.rs
       - tests/native/src/diagnosis.rs
