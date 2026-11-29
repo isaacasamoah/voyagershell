@@ -38,6 +38,7 @@ const REHEARSAL_PATHS = [
   "scripts/notices-inventory.json",
   "about.toml",
   "THIRD-PARTY-NOTICES",
+  "app/skills/LICENSE-pstack",
   "scripts/release-data.cjs",
   "scripts/release-data-test.cjs",
   "scripts/install-test.cjs",

@@ -2,7 +2,11 @@ use crate::core_shapes::Terminal;
 use crate::spoken::is_spoken;
 use serde::Deserialize;
 use serde_json::json;
-use std::{path::Path, time::Duration};
+use std::{
+    collections::BTreeMap,
+    path::{Path, PathBuf},
+    time::Duration,
+};
 use voyager_contract::{
     Vessel,
     context::Focus,
@@ -19,6 +23,12 @@ const RESUME: &str = "--resume";
 const NAME: &str = "voyager";
 pub(crate) const DEFAULT_ARGV: [&str; 5] =
     [PROGRAM, "--model", "claude-sonnet-5-5", "--effort", "low"];
+
+const SKILLS: [(&str, &str); 2] = [
+    ("unslop", include_str!("../skills/unslop/SKILL.md")),
+    ("bro", include_str!("../skills/bro/SKILL.md")),
+];
+const SKILL_PLUGIN: &str = "pstack@";
 
 const TASK_TOOLS: &str = "TaskCreate,TaskUpdate,TaskList,TaskGet,TodoWrite";
 
@@ -62,7 +72,9 @@ fn hooks(command: &Path) -> serde_json::Value {
     let command = quoted(command);
     let focus = json!([{"hooks":[{"type":"command","command":format!("{command} focus --hook {PROGRAM}")}]}]);
     let reply = json!([{"hooks":[{"type":"command","async":true,"command":format!("{command} reply --hook {PROGRAM}")}]}]);
+    let skills = json!([{"hooks":[{"type":"command","command":format!("{command} skills --hook {PROGRAM}")}]}]);
     json!({
+        "SessionStart":skills,
         "UserPromptSubmit":focus,
         "MessageDisplay":reply,
         "Stop":reply,
@@ -159,6 +171,81 @@ pub fn claude_hook(
     }
 }
 
+#[derive(Debug, PartialEq, Eq)]
+enum Unloaded {
+    NoRecord,
+    NotListed,
+    NoFile,
+    Unreadable,
+}
+
+#[derive(Deserialize)]
+struct PluginRecord {
+    plugins: BTreeMap<String, Vec<PluginInstall>>,
+}
+
+#[derive(Deserialize)]
+struct PluginInstall {
+    #[serde(rename = "installPath")]
+    install_path: PathBuf,
+}
+
+fn plugin_record() -> Option<PathBuf> {
+    std::env::var_os("CLAUDE_CONFIG_DIR")
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".claude")))
+        .map(|config| config.join("plugins").join("installed_plugins.json"))
+}
+
+fn skill_folder(record: &str) -> Result<PathBuf, Unloaded> {
+    let record: PluginRecord = serde_json::from_str(record).map_err(|_| Unloaded::Unreadable)?;
+    record
+        .plugins
+        .into_iter()
+        .filter(|(name, _)| name.starts_with(SKILL_PLUGIN))
+        .flat_map(|(_, installs)| installs)
+        .next()
+        .map(|install| install.install_path.join("skills"))
+        .ok_or(Unloaded::NotListed)
+}
+
+fn skills_lead() -> String {
+    format!(
+        "When a prompt is {}, apply the two skills below, exactly as written, to the reply you write before you send it. Keep every fact, name, number, yes or no, and action.",
+        crate::spoken::MARKER
+    )
+}
+
+fn installed_skills(
+    record: Option<&Path>,
+    read: impl Fn(&Path) -> Option<String>,
+) -> Result<Vec<String>, Unloaded> {
+    let record = record.and_then(&read).ok_or(Unloaded::NoRecord)?;
+    let folder = skill_folder(&record)?;
+    SKILLS
+        .iter()
+        .map(|(name, _)| read(&folder.join(name).join("SKILL.md")).ok_or(Unloaded::NoFile))
+        .collect()
+}
+
+fn skills(record: Option<&Path>, read: impl Fn(&Path) -> Option<String>) -> String {
+    let texts = installed_skills(record, read)
+        .unwrap_or_else(|_| SKILLS.iter().map(|(_, text)| (*text).to_owned()).collect());
+    let blocks = SKILLS
+        .iter()
+        .zip(texts)
+        .map(|((name, _), text)| format!("<skill name=\"{name}\">\n{text}\n</skill>"));
+    std::iter::once(skills_lead())
+        .chain(blocks)
+        .collect::<Vec<_>>()
+        .join("\n\n")
+}
+
+fn skills_output(text: String) -> String {
+    json!({"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":text}})
+        .to_string()
+}
+
 pub fn hook(
     arguments: &[String],
     read: impl FnOnce() -> String + Send + 'static,
@@ -167,6 +254,11 @@ pub fn hook(
     match arguments {
         [command, flag, agent] if command == "focus" && flag == "--hook" && agent == "claude" => {
             Some(claude_hook(read, ask))
+        }
+        [command, flag, agent] if command == "skills" && flag == "--hook" && agent == "claude" => {
+            Some(skills_output(skills(plugin_record().as_deref(), |path| {
+                std::fs::read_to_string(path).ok()
+            })))
         }
         _ => None,
     }
@@ -193,7 +285,7 @@ mod tests {
     fn the_launch_settings_carry_one_sync_focus_hook_and_three_async_reply_hooks() {
         let settings = settings(Some(Path::new("/opt/it's/voyager")));
         let hooks = &settings["hooks"];
-        assert_eq!(hooks.as_object().unwrap().len(), 4);
+        assert_eq!(hooks.as_object().unwrap().len(), 5);
         let command = |event: &str| hooks[event][0]["hooks"][0].clone();
         assert!(command("UserPromptSubmit").get("async").is_none());
         assert!(
@@ -466,7 +558,7 @@ mod tests {
             Some(Path::new("/opt/voyager")),
         ));
         assert_eq!(known["env"]["VOYAGER_BACKGROUND"], "1");
-        assert_eq!(known["hooks"].as_object().unwrap().len(), 4);
+        assert_eq!(known["hooks"].as_object().unwrap().len(), 5);
         let unknown = settings_argument(&voyager_arguments("s1", true, None));
         assert_eq!(unknown["env"]["VOYAGER_BACKGROUND"], "1");
         assert!(unknown.get("hooks").is_none());
@@ -552,5 +644,220 @@ mod tests {
         assert!(prompt.contains("Your reply marker is [vy]"));
         assert!(prompt.contains("replaces any other reply marker your instructions name"));
         assert!(!prompt.to_lowercase().contains("oru"));
+    }
+
+    const UNSLOP: &str =
+        "# Unslop\n\nCut the tells: \u{2014} \"quotes\", `code`, 'apostrophes'\n\n";
+    const BRO: &str = "---\nname: bro\n---\nSay it plainly.";
+
+    fn files(entries: &[(&str, &str)]) -> impl Fn(&Path) -> Option<String> + use<> {
+        let files: std::collections::HashMap<PathBuf, String> = entries
+            .iter()
+            .map(|(path, text)| (PathBuf::from(path), (*text).to_owned()))
+            .collect();
+        move |path| files.get(path).cloned()
+    }
+
+    const RECORD: &str = "/home/someone/.claude/plugins/installed_plugins.json";
+    const LISTED: &str = r#"{"version":2,"plugins":{"other@market":[{"scope":"user","installPath":"/plugins/other"}],"pstack@pstack-claude":[{"scope":"user","installPath":"/plugins/pstack/0.9.138","version":"0.9.138"}]}}"#;
+
+    fn installed(record: &str) -> impl Fn(&Path) -> Option<String> + use<> {
+        files(&[
+            (RECORD, record),
+            ("/plugins/pstack/0.9.138/skills/unslop/SKILL.md", UNSLOP),
+            ("/plugins/pstack/0.9.138/skills/bro/SKILL.md", BRO),
+        ])
+    }
+
+    fn context(output: &str) -> String {
+        let output: serde_json::Value = serde_json::from_str(output).unwrap();
+        assert_eq!(
+            output["hookSpecificOutput"]["hookEventName"],
+            "SessionStart"
+        );
+        output["hookSpecificOutput"]["additionalContext"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    }
+
+    #[test]
+    fn both_launch_lines_carry_one_sync_skills_hook_at_session_start() {
+        for resume in [false, true] {
+            let known = settings_argument(&voyager_arguments(
+                "s1",
+                resume,
+                Some(Path::new("/opt/it's/voyager")),
+            ));
+            let start = &known["hooks"]["SessionStart"];
+            assert_eq!(start.as_array().unwrap().len(), 1);
+            assert!(start[0].get("matcher").is_none());
+            let command = &start[0]["hooks"][0];
+            assert!(command.get("async").is_none());
+            assert_eq!(
+                command["command"],
+                r#"'/opt/it'\''s/voyager' skills --hook claude"#
+            );
+        }
+    }
+
+    fn shipped() -> String {
+        format!(
+            "{}\n\n<skill name=\"unslop\">\n{}\n</skill>\n\n<skill name=\"bro\">\n{}\n</skill>",
+            skills_lead(),
+            SKILLS[0].1,
+            SKILLS[1].1
+        )
+    }
+
+    #[test]
+    fn a_readable_installed_pstack_is_printed_byte_for_byte_after_the_lead() {
+        let text = context(&skills_output(skills(
+            Some(Path::new(RECORD)),
+            installed(LISTED),
+        )));
+        assert_eq!(
+            text,
+            format!(
+                "{}\n\n<skill name=\"unslop\">\n{UNSLOP}\n</skill>\n\n<skill name=\"bro\">\n{BRO}\n</skill>",
+                skills_lead()
+            )
+        );
+        assert!(text.starts_with("When a prompt is [spoken], apply the two skills below"));
+    }
+
+    #[test]
+    fn a_missing_pstack_prints_the_copy_shipped_with_the_app() {
+        assert_eq!(skills(None, installed(LISTED)), shipped());
+        assert_eq!(skills(Some(Path::new(RECORD)), files(&[])), shipped());
+        assert_eq!(
+            skills(
+                Some(Path::new(RECORD)),
+                installed(
+                    r#"{"version":2,"plugins":{"other@market":[{"installPath":"/plugins/other"}]}}"#
+                )
+            ),
+            shipped()
+        );
+    }
+
+    #[test]
+    fn an_installed_pstack_that_cannot_be_read_prints_the_shipped_copy_for_both_skills() {
+        let record = Some(Path::new(RECORD));
+        assert_eq!(skills(record, installed("not json")), shipped());
+        assert_eq!(
+            skills(
+                record,
+                files(&[
+                    (RECORD, LISTED),
+                    ("/plugins/pstack/0.9.138/skills/unslop/SKILL.md", UNSLOP)
+                ])
+            ),
+            shipped()
+        );
+    }
+
+    #[test]
+    fn the_shipped_copy_is_pinned_to_pstack_2044f18_by_sha256() {
+        use sha2::{Digest, Sha256};
+        let digest = |text: &str| format!("{:x}", Sha256::digest(text.as_bytes()));
+        assert_eq!(
+            digest(SKILLS[0].1),
+            "0503149a9b85dad02bbc747a3aeb534e2ba07f53c5fd57e491ea3d1e67659aa3"
+        );
+        assert_eq!(
+            digest(SKILLS[1].1),
+            "18acb10aae040eb78058cb07f2f1e0ae607886b64c692082fc804cc6ce86f469"
+        );
+        assert_eq!(
+            digest(include_str!("../skills/LICENSE-pstack")),
+            "5b1faca8cef6b7433b49c812c5e9e04bb1eb73b67171d67729983e0b46b9bb78"
+        );
+        assert_eq!(SKILLS.map(|(name, _)| name), ["unslop", "bro"]);
+    }
+
+    #[test]
+    fn the_skills_are_printed_again_after_a_resume_or_a_compaction() {
+        let words = ["skills", "--hook", "claude"].map(String::from);
+        let printed = |source: &str| {
+            let input = format!(r#"{{"source":"{source}"}}"#);
+            hook(&words, move || input, |_| None).unwrap()
+        };
+        let fresh = printed("startup");
+        assert!(context(&fresh).starts_with(&skills_lead()));
+        for source in ["resume", "compact", "clear"] {
+            assert_eq!(printed(source), fresh, "{source}");
+        }
+    }
+
+    #[test]
+    fn each_failure_to_find_the_installed_skills_is_named() {
+        let record = Some(Path::new(RECORD));
+        assert_eq!(
+            installed_skills(None, installed(LISTED)),
+            Err(Unloaded::NoRecord)
+        );
+        assert_eq!(
+            installed_skills(record, files(&[])),
+            Err(Unloaded::NoRecord)
+        );
+        assert_eq!(
+            installed_skills(
+                record,
+                installed(
+                    r#"{"version":2,"plugins":{"other@market":[{"installPath":"/plugins/other"}]}}"#
+                )
+            ),
+            Err(Unloaded::NotListed)
+        );
+        assert_eq!(
+            installed_skills(
+                record,
+                installed(r#"{"version":2,"plugins":{"pstack@pstack-claude":[]}}"#)
+            ),
+            Err(Unloaded::NotListed)
+        );
+        assert_eq!(
+            installed_skills(
+                record,
+                files(&[
+                    (RECORD, LISTED),
+                    ("/plugins/pstack/0.9.138/skills/unslop/SKILL.md", UNSLOP)
+                ])
+            ),
+            Err(Unloaded::NoFile)
+        );
+        for unreadable in [
+            "not json",
+            r#"{"version":3,"plugins":["pstack@pstack-claude"]}"#,
+            r#"{"version":2,"plugins":{"pstack@pstack-claude":[{"path":"/plugins/pstack"}]}}"#,
+        ] {
+            assert_eq!(
+                installed_skills(record, installed(unreadable)),
+                Err(Unloaded::Unreadable),
+                "{unreadable}"
+            );
+        }
+        assert_eq!(
+            installed_skills(record, installed(LISTED)),
+            Ok(vec![UNSLOP.to_owned(), BRO.to_owned()])
+        );
+    }
+
+    #[test]
+    fn only_the_claude_skills_hook_flag_is_taken() {
+        let words = |list: &[&str]| list.iter().map(|w| w.to_string()).collect::<Vec<_>>();
+        assert!(
+            hook(&words(&["skills", "--hook", "claude"]), String::new, |_| {
+                None
+            })
+            .is_some_and(|output| output.contains("SessionStart"))
+        );
+        assert_eq!(
+            hook(&words(&["skills", "--hook", "codex"]), String::new, |_| {
+                None
+            }),
+            None
+        );
     }
 }
