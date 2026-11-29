@@ -333,12 +333,13 @@ fn slow_turn(
     )?;
     let mut reply = model.next(WAIT)?.stream()?;
     reply.delta(SLOW_FIRST)?;
-    let mut finished = None;
-    if exchange.fault == Fault::Released {
+    let held = if exchange.fault == Fault::Released {
         reply.delta(SLOW_REST)?;
         reply.finish()?;
-        finished = Some(client.until("turn/completed")?);
-    }
+        Held::Finished(client.until("turn/completed")?)
+    } else {
+        Held::Open(reply)
+    };
     let first = client.until("item/agentMessage/delta")?;
     check(
         checks,
@@ -346,9 +347,9 @@ fn slow_turn(
         client.open(before),
         json!({"firstPiece":first.pointer("/params/delta"),"completedTurns":client.completed() - before}),
     );
-    let completed = match finished {
-        Some(completed) => completed,
-        None => {
+    let completed = match held {
+        Held::Finished(completed) => completed,
+        Held::Open(mut reply) => {
             reply.delta(SLOW_REST)?;
             reply.finish()?;
             client.until("turn/completed")?
@@ -362,6 +363,11 @@ fn slow_turn(
         json!(whole),
     );
     Ok(())
+}
+
+enum Held {
+    Open(crate::model::Reply),
+    Finished(Value),
 }
 
 #[derive(Serialize)]
