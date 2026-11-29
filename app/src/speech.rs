@@ -38,12 +38,13 @@ pub enum Phrase {
     Gone,
     Busy,
     Disconnected,
+    Unconfirmed,
     NoMicrophone,
     GoOn,
 }
 
 impl Phrase {
-    pub const ALL: [Phrase; 18] = [
+    pub const ALL: [Phrase; 19] = [
         Phrase::OneSec,
         Phrase::LetMeLook,
         Phrase::Checking,
@@ -60,6 +61,7 @@ impl Phrase {
         Phrase::Gone,
         Phrase::Busy,
         Phrase::Disconnected,
+        Phrase::Unconfirmed,
         Phrase::NoMicrophone,
         Phrase::GoOn,
     ];
@@ -82,6 +84,9 @@ impl Phrase {
             Phrase::Gone => "Voyager isn't running.",
             Phrase::Busy => "Voyager can't take that right now. Try again in a moment.",
             Phrase::Disconnected => "I lost the connection to Voyager.",
+            Phrase::Unconfirmed => {
+                "I can't tell whether that reached Voyager, so I didn't send it again."
+            }
             Phrase::NoMicrophone => "I can't hear your microphone.",
             Phrase::GoOn => "Go on?",
         }
@@ -105,6 +110,7 @@ impl Phrase {
             Phrase::Gone => "gone",
             Phrase::Busy => "busy",
             Phrase::Disconnected => "disconnected",
+            Phrase::Unconfirmed => "unconfirmed",
             Phrase::NoMicrophone => "no-microphone",
             Phrase::GoOn => "go-on",
         }

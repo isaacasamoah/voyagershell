@@ -1,4 +1,5 @@
 use super::*;
+use voyager_contract::reply::ReplyEvent;
 
 fn line_marks(left_out: Option<Phrase>) -> (usize, Vec<usize>) {
     let mut rig = Rig::new(vec![Mic::Opens(sentence())], Standing::Idle, false);
@@ -125,4 +126,43 @@ fn a_busy_voyager_gets_the_words_and_the_queued_phrase() {
     rig.serve("open the roadmap");
     assert_eq!(rig.said().len(), 1);
     assert_eq!(rig.played(), vec![mark(Phrase::Queued)]);
+}
+
+#[test]
+fn an_unconfirmed_send_is_spoken_and_shown_once_never_repeated_and_its_reply_still_plays() {
+    let line = "I can't tell whether that reached Voyager, so I didn't send it again.";
+    let failure = SendFailure {
+        reason: line.into(),
+        refused: false,
+        phrase: Phrase::Unconfirmed,
+    };
+    let rig = Rig::failing(vec![Mic::Opens(sentence())], Standing::Idle, Some(failure));
+    rig.serve("open the roadmap");
+    assert_eq!(rig.snapshot().notice.unwrap(), line);
+    assert_eq!(rig.notes(), vec![line]);
+    assert_eq!(
+        rig.played(),
+        vec![mark(Phrase::OneSec), mark(Phrase::Unconfirmed)]
+    );
+    assert!(rig.said().is_empty());
+    assert!(!line.contains("Not sent"));
+    let joins = rig.replies.joins();
+    joins.arrived("p1");
+    rig.replies.accept_with(
+        ReplyEvent::TurnEnd {
+            turn: "p1".into(),
+            text: "The roadmap is open.".into(),
+        },
+        |_| true,
+    );
+    let lines = crate::voice_reply::Watcher::default().lines(
+        &rig.replies.snapshot().turns,
+        joins,
+        Instant::now(),
+        |_| Some(Standing::Idle),
+    );
+    assert!(matches!(
+        lines.as_slice(),
+        [crate::voice_reply::Line::Reply { text, .. }] if text.as_str() == "The roadmap is open."
+    ));
 }

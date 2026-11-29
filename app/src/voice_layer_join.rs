@@ -132,7 +132,7 @@ impl Exchange<'_> {
         if standing == Standing::Blocked {
             self.trace.mark("blocked-no-escape");
             return Err(SendFailure {
-                reason: "Not sent. Voyager is waiting for a permission.".into(),
+                reason: crate::voice_voyager::refusal_note(Phrase::NeedsYou),
                 refused: true,
                 phrase: Phrase::NeedsYou,
             });

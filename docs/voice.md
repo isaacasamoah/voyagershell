@@ -87,16 +87,16 @@ short hash of its words. The voice speaks as "I" and never as Voyager.
 | `sure-thing` | "Sure thing." | The same, on the fourth | Yes |
 | `queued` | "Queued for Voyager." | Voyager is working | Yes |
 | `needs-you` | "Voyager needs you on Home first." | Voyager is blocked, when the words arrive or while a spoken turn is open, or Core refuses a send with kind `blocked` | No |
-| `not-running` | "I couldn't pass that to Voyager." | Core refuses a send with a kind not listed in this table, including `conflict` | No |
+| `not-running` | "I couldn't pass that to Voyager." | Core refuses a send with a kind not listed in this table, including `conflict`, except `unavailable` | No |
 | `gone` | "Voyager isn't running." | No Voyager is bound, Core reports the program ended or gone, or Core refuses a send with kind `not_found` or `finished` | No |
 | `busy` | "Voyager can't take that right now. Try again in a moment." | Core refuses a send with kind `busy` | No |
 | `disconnected` | "I lost the connection to Voyager." | Core refuses a send with kind `disconnected` | No |
+| `unconfirmed` | "I can't tell whether that reached Voyager, so I didn't send it again." | A send ends without showing whether the words were typed, because there was no answer, a connection was lost after the request was queued, or Core answered with kind `unavailable`, `cancelled` or `internal` | No |
 | `missed` | "I didn't catch that." | Hearing failed | No |
 | `no-microphone` | "I can't hear your microphone." | The microphone cannot be opened or its stream ends, once for each outage | No |
 | `failed` | "That didn't work." | A spoken turn ends in failure | No |
 
-The words in the table never name an action or claim a result, and none points to the
-chat. When the routing call chose none and Voyager is idle, done or has no state yet,
+The words in the table never name an action or claim a result, except the unconfirmed line, which says only that the app did not send the request again, and none points to the chat. When the routing call chose none and Voyager is idle, done or has no state yet,
 nothing plays and the words are sent.
 
 ## Without the voyager command
@@ -653,10 +653,11 @@ nothing is sent. A failed read of Core, or a live program that has not reported 
 yet, is unknown. The words are sent anyway, and Core's send refuses honestly if it must.
 Speech does the opposite and waits on an unknown standing.
 A send that Core refuses after the acknowledgement is a known refusal. The app plays
-one cached clip chosen by Core's refusal kind, adds the refusal as a line in the chat,
-and shows it in the voice control's tooltip. Each clip is true for every kind mapped to
+one cached clip chosen by Core's refusal kind, adds a line to the chat that starts with
+"Not sent." and repeats the clip's words, and shows it in the voice control's tooltip.
+Core's own message never reaches either place. Each clip is true for every kind mapped to
 it, and an unknown kind keeps "I couldn't pass that to Voyager." The table above lists each kind.
-An unconfirmed send stays silent and is shown only in the tooltip. A send is never repeated.
+An unconfirmed send plays the `unconfirmed` clip, adds the same words to the chat and shows them in the tooltip, and never says "Not sent.". A refusal of kind `unavailable` counts as unconfirmed, because Core also uses it after the words were typed. A reply to an unconfirmed send still plays if the request arrived. A send is never repeated.
 Audio goes through the `Audio` trait. `System` implements it with `parec` and `paplay`, the
 PulseAudio command line tools, which PipeWire also serves. Linux is the only verified platform.
 

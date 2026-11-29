@@ -662,20 +662,6 @@ fn a_refused_send_is_said_aloud_once_and_put_in_the_chat_and_never_retried() {
 }
 
 #[test]
-fn an_unconfirmed_send_stays_silent_and_out_of_the_chat() {
-    let failure = SendFailure {
-        reason: "The send is unconfirmed and was not repeated. Core did not answer".into(),
-        refused: false,
-        phrase: Phrase::NotRunning,
-    };
-    let rig = Rig::failing(vec![Mic::Opens(sentence())], Standing::Idle, Some(failure));
-    rig.serve("open the roadmap");
-    assert!(rig.snapshot().notice.unwrap().contains("unconfirmed"));
-    assert_eq!(rig.played(), vec![mark(Phrase::OneSec)]);
-    assert!(rig.voyager.notes.lock().unwrap().is_empty());
-}
-
-#[test]
 fn empty_heard_text_says_nothing_more_and_sends_nothing() {
     for heard in ["", "  ", " ... "] {
         let rig = Rig::new(vec![Mic::Opens(sentence())], Standing::Idle, false);
