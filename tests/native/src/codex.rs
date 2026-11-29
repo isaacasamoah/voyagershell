@@ -290,6 +290,26 @@ impl Client {
     }
 }
 
+fn credential_request(model: &str) -> Result<()> {
+    let address = model
+        .strip_prefix("http://")
+        .and_then(|rest| rest.strip_suffix("/v1"))
+        .context("The stand-in model's address is not a plain loopback URL")?;
+    let mut stream = std::net::TcpStream::connect(address)?;
+    write!(
+        stream,
+        "GET /v1/models HTTP/1.1\r\nhost: stand-in\r\nauthorization: Bearer stand-in-control\r\nconnection: close\r\n\r\n"
+    )?;
+    stream.shutdown(std::net::Shutdown::Write)?;
+    let mut answer = String::new();
+    stream.read_to_string(&mut answer)?;
+    ensure!(
+        answer.starts_with("HTTP/1.1 200"),
+        "The stand-in model did not answer the control's request"
+    );
+    Ok(())
+}
+
 pub fn reply_of(completed: &Value) -> Option<String> {
     completed
         .pointer("/params/turn/items")?
@@ -307,6 +327,7 @@ enum Fault {
     None,
     OtherReply,
     NoCommand,
+    LateCredential,
 }
 
 #[derive(Clone, Copy)]
@@ -316,7 +337,7 @@ struct Exchange {
     expected_unmet: Option<&'static str>,
 }
 
-const EXCHANGES: [Exchange; 3] = [
+const EXCHANGES: [Exchange; 4] = [
     Exchange {
         name: "turn",
         fault: Fault::None,
@@ -331,6 +352,11 @@ const EXCHANGES: [Exchange; 3] = [
         name: "no-command",
         fault: Fault::NoCommand,
         expected_unmet: Some("command-ran-in-the-sandbox"),
+    },
+    Exchange {
+        name: "late-credential",
+        fault: Fault::LateCredential,
+        expected_unmet: Some("no-credential-was-sent"),
     },
 ];
 
@@ -356,6 +382,7 @@ fn check(checks: &mut Vec<Check>, name: &'static str, met: bool, detail: Value) 
 fn exchange(model: &Model, exchange: Exchange, evidence: &Path) -> Result<Vec<Check>> {
     let mut checks = Vec::new();
     let marker = Path::new(sandbox::PROJECT).join(format!("{}-ran.txt", exchange.name));
+    let credentials = model.credentials();
     let mut server = Server::start(&evidence.join(format!("codex-server-{}.log", exchange.name)))?;
     let outcome = (|| -> Result<()> {
         let mut client = Client::connect(SERVER_SOCKET)?;
@@ -399,18 +426,15 @@ fn exchange(model: &Model, exchange: Exchange, evidence: &Path) -> Result<Vec<Ch
             request.user_texts().iter().any(|text| text == "hello"),
             json!(request.user_texts().last()),
         );
-        check(
-            &mut checks,
-            "no-credential-was-sent",
-            !request.authorized,
-            json!(request.authorized),
-        );
         request.reply(if exchange.fault == Fault::OtherReply {
             "[vy] Other words."
         } else {
             REPLY
         })?;
         let reply = reply_of(&client.until("turn/completed")?);
+        if exchange.fault == Fault::LateCredential {
+            credential_request(&model.base_url())?;
+        }
         check(
             &mut checks,
             "reply-reached-the-client",
@@ -443,6 +467,13 @@ fn exchange(model: &Model, exchange: Exchange, evidence: &Path) -> Result<Vec<Ch
             "command-ran-in-the-sandbox",
             ran == RAN,
             json!(ran),
+        );
+        let sent = model.credentials() - credentials;
+        check(
+            &mut checks,
+            "no-credential-was-sent",
+            sent == 0,
+            json!({ "requestsWithAuthorization": sent }),
         );
         Ok(())
     })();
@@ -643,6 +674,7 @@ mod tests {
                 "rules-reached-the-model",
                 "reply-reached-the-client",
                 "command-ran-in-the-sandbox",
+                "no-credential-was-sent",
             ]
             .map(|name| Check {
                 name,
@@ -655,6 +687,8 @@ mod tests {
         assert!(!judged(EXCHANGES[1], checks("rules-reached-the-model")).passed);
         assert!(!judged(EXCHANGES[2], checks("reply-reached-the-client")).passed);
         assert!(judged(EXCHANGES[2], checks("command-ran-in-the-sandbox")).passed);
+        assert!(judged(EXCHANGES[3], checks("no-credential-was-sent")).passed);
+        assert!(!judged(EXCHANGES[3], checks("reply-reached-the-client")).passed);
         let all = ["rules-reached-the-model"].map(|name| Check {
             name,
             met: true,

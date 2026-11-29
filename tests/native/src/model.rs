@@ -23,12 +23,18 @@ fn record(log: &Log, entry: Value) {
 pub struct Model {
     port: u16,
     requests: Receiver<Request>,
+    counts: Arc<Counts>,
+}
+
+#[derive(Default)]
+struct Counts {
+    numbers: AtomicUsize,
+    credentials: AtomicUsize,
 }
 
 pub struct Request {
     pub number: usize,
     pub body: Value,
-    pub authorized: bool,
     stream: TcpStream,
     log: Log,
 }
@@ -55,18 +61,27 @@ impl Model {
             OpenOptions::new().create_new(true).append(true).open(log)?,
         ));
         let (sender, requests) = mpsc::channel();
-        let numbers = Arc::new(AtomicUsize::new(1));
+        let counts = Arc::new(Counts::default());
+        let shared = counts.clone();
         std::thread::spawn(move || {
             for stream in listener.incoming().flatten() {
-                let (sender, log, numbers) = (sender.clone(), log.clone(), numbers.clone());
-                std::thread::spawn(move || serve(stream, &numbers, &sender, &log));
+                let (sender, log, counts) = (sender.clone(), log.clone(), shared.clone());
+                std::thread::spawn(move || serve(stream, &counts, &sender, &log));
             }
         });
-        Ok(Self { port, requests })
+        Ok(Self {
+            port,
+            requests,
+            counts,
+        })
     }
 
     pub fn base_url(&self) -> String {
         format!("http://127.0.0.1:{}/v1", self.port)
+    }
+
+    pub fn credentials(&self) -> usize {
+        self.counts.credentials.load(Ordering::SeqCst)
     }
 
     pub fn next(&self, wait: Duration) -> Result<Request> {
@@ -76,14 +91,14 @@ impl Model {
     }
 }
 
-fn serve(stream: TcpStream, numbers: &AtomicUsize, sender: &Sender<Request>, log: &Log) {
+fn serve(stream: TcpStream, counts: &Counts, sender: &Sender<Request>, log: &Log) {
     let mut reader = match stream.try_clone() {
         Ok(clone) => BufReader::new(clone),
         Err(_) => return,
     };
     loop {
-        let number = numbers.fetch_add(1, Ordering::Relaxed);
-        let head = match read_head(&mut reader) {
+        let number = counts.numbers.fetch_add(1, Ordering::Relaxed) + 1;
+        let head = match read_head(&mut reader, counts) {
             Ok(Some(head)) => head,
             Ok(None) => return,
             Err(error) => {
@@ -100,7 +115,10 @@ fn serve(stream: TcpStream, numbers: &AtomicUsize, sender: &Sender<Request>, log
         };
         match (head.method.as_str(), head.path.as_str()) {
             ("GET", path) => {
-                record(log, json!({"number":number,"method":"GET","path":path}));
+                record(
+                    log,
+                    json!({"number":number,"method":"GET","path":path,"authorized":head.authorized}),
+                );
                 if answer_json(writer, &json!({"object":"list","data":[],"models":[]})).is_err() {
                     return;
                 }
@@ -114,7 +132,6 @@ fn serve(stream: TcpStream, numbers: &AtomicUsize, sender: &Sender<Request>, log
                 let request = Request {
                     number,
                     body,
-                    authorized: head.authorized,
                     stream: writer,
                     log: log.clone(),
                 };
@@ -136,7 +153,7 @@ fn serve(stream: TcpStream, numbers: &AtomicUsize, sender: &Sender<Request>, log
     }
 }
 
-fn read_head(reader: &mut impl BufRead) -> Result<Option<Head>> {
+fn read_head(reader: &mut impl BufRead, counts: &Counts) -> Result<Option<Head>> {
     let mut lines = Vec::new();
     let mut size = 0;
     loop {
@@ -157,18 +174,24 @@ fn read_head(reader: &mut impl BufRead) -> Result<Option<Head>> {
         }
         lines.push(line);
     }
+    let authorized = lines.iter().skip(1).any(|line| {
+        line.split_once(':').is_some_and(|(name, value)| {
+            name.trim().eq_ignore_ascii_case("authorization") && !value.trim().is_empty()
+        })
+    });
+    if authorized {
+        counts.credentials.fetch_add(1, Ordering::SeqCst);
+    }
     let mut first = lines.first().context("Empty request")?.split(' ');
     let method = first.next().context("No method")?.to_owned();
     let path = first.next().context("No path")?.to_owned();
     let mut length = 0;
-    let mut authorized = false;
     for line in &lines[1..] {
         let Some((name, value)) = line.split_once(':') else {
             continue;
         };
         match name.trim().to_ascii_lowercase().as_str() {
             "content-length" => length = value.trim().parse()?,
-            "authorization" => authorized = !value.trim().is_empty(),
             "transfer-encoding" | "content-encoding" => {
                 bail!("The stand-in model reads only a plain body with a length")
             }
@@ -413,7 +436,7 @@ mod tests {
             let request = model.next(Duration::from_secs(5))?;
             assert_eq!(request.user_texts(), ["hello"]);
             assert_eq!(request.developer_texts(), ["rules"]);
-            assert!(!request.authorized);
+            assert_eq!(model.credentials(), 0);
             request.reply("Stand-in reply.")?;
             sent.join()
                 .map_err(|_| anyhow::anyhow!("client panicked"))?
@@ -423,6 +446,38 @@ mod tests {
         assert!(client.contains("response.completed"));
         let log = std::fs::read_to_string(folder.join("model.jsonl"))?;
         assert!(log.contains("\"replied\":\"Stand-in reply.\""));
+        std::fs::remove_dir_all(folder)?;
+        Ok(())
+    }
+
+    fn get(address: &str, headers: &str) -> Result<()> {
+        let mut stream = TcpStream::connect(address)?;
+        write!(
+            stream,
+            "GET /v1/models HTTP/1.1\r\nhost: x\r\n{headers}\r\n"
+        )?;
+        stream.shutdown(std::net::Shutdown::Write)?;
+        stream.read_to_string(&mut String::new())?;
+        Ok(())
+    }
+
+    #[test]
+    fn a_credential_on_any_request_is_counted_whatever_its_method() -> Result<()> {
+        let folder = std::env::temp_dir().join(format!("model-{}-credential", std::process::id()));
+        std::fs::create_dir_all(&folder)?;
+        let model = Model::listen(&folder.join("model.jsonl"))?;
+        let address = model.base_url().replace("http://", "").replace("/v1", "");
+        get(&address, "")?;
+        assert_eq!(model.credentials(), 0);
+        get(&address, "Authorization: Bearer x\r\n")?;
+        assert_eq!(model.credentials(), 1);
+        get(
+            &address,
+            "transfer-encoding: chunked\r\nauthorization: Bearer x\r\n",
+        )?;
+        assert_eq!(model.credentials(), 2);
+        let log = std::fs::read_to_string(folder.join("model.jsonl"))?;
+        assert!(!log.contains("Bearer"));
         std::fs::remove_dir_all(folder)?;
         Ok(())
     }
