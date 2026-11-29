@@ -2250,6 +2250,8 @@ features:
       - tests/native/src/audio/speech.rs
       - tests/native/src/audio/voice.rs
       - tests/native/src/battery.rs
+      - tests/native/src/codex.rs
+      - tests/native/src/codex/selftest.rs
       - tests/native/src/core_relay.rs
       - tests/native/src/declared_invariants.rs
       - tests/native/src/diagnosis.rs
@@ -2296,6 +2298,7 @@ features:
       - tests/native/src/lint.rs
       - tests/native/src/main.rs
       - tests/native/src/manifest.rs
+      - tests/native/src/model.rs
       - tests/native/src/native.rs
       - tests/native/src/native/avatar.rs
       - tests/native/src/native/input.rs
