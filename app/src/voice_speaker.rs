@@ -2,7 +2,8 @@ use crate::{
     replies::Replies,
     speech::{CEILING_CUT, CUT_AT_LIMIT, Clip, Kept, Phrase, Speaking},
     spoken::Verdict,
-    voice_parts::{Audio, Floor, Phase, RATE_CHANGED, Rendered, Reply, Trace, Voyager},
+    voice_adapter::{Event, Phase, Seam},
+    voice_parts::{Audio, Floor, RATE_CHANGED, Rendered, Reply, Trace, Voyager},
     voice_reply::{Line, PARTIAL, Watcher, settle},
     voice_settings::TalkOver,
 };
@@ -26,9 +27,7 @@ pub(crate) struct Parts {
     pub replies: Replies,
     pub trace: Trace,
     pub floor: Arc<Floor>,
-    pub status: Arc<dyn Fn(Phase, Option<String>) + Send + Sync>,
-    pub stopped: Arc<dyn Fn() -> bool + Send + Sync>,
-    pub on: Arc<dyn Fn() -> bool + Send + Sync>,
+    pub seam: Seam,
     pub talk_over: TalkOver,
 }
 
@@ -37,7 +36,7 @@ pub(crate) fn spawn(parts: Parts) {
     thread::spawn(move || {
         let mut asked = Instant::now();
         let mut deferred: Vec<Line> = Vec::new();
-        while !(parts.stopped)() {
+        while !parts.seam.has_stopped() {
             thread::sleep(LOOK);
             let turns = parts.replies.snapshot().turns;
             let mut lines = std::mem::take(&mut deferred);
@@ -119,11 +118,11 @@ fn rest_of(parts: &Parts, line: &Line) -> Receiver<Rendered> {
     if let Line::Reply { text, .. } = line {
         let text = text.clone();
         let speaking = parts.speaking.clone();
-        let stopped = parts.stopped.clone();
+        let seam = parts.seam.clone();
         let trace = parts.trace.clone();
         thread::spawn(move || {
             for piece in text.pieces().skip(1) {
-                if stopped() {
+                if seam.has_stopped() {
                     break;
                 }
                 let rendered = speaking
@@ -144,7 +143,7 @@ fn rest_of(parts: &Parts, line: &Line) -> Receiver<Rendered> {
 
 fn note_unspoken(parts: &Parts, line: &Line) {
     if let Line::Reply { text, .. } = line {
-        parts.voyager.note(text.as_str());
+        parts.seam.report(Event::Chat(text.as_str().to_owned()));
     }
 }
 
@@ -162,7 +161,7 @@ fn mic_stays_open(parts: &Parts) -> bool {
 }
 
 fn say(parts: &Parts, line: Line) -> Option<Line> {
-    match admit(parts, &line, !(parts.on)()) {
+    match admit(parts, &line, !parts.seam.is_on()) {
         Verdict::Wait | Verdict::Replaced(_) => return Some(line),
         Verdict::Drop => {
             admit(parts, &line, true);
@@ -171,7 +170,7 @@ fn say(parts: &Parts, line: Line) -> Option<Line> {
         }
         Verdict::Speak => {}
     }
-    if !(parts.on)() {
+    if !parts.seam.is_on() {
         note_unspoken(parts, &line);
         return None;
     }
@@ -196,7 +195,7 @@ fn say(parts: &Parts, line: Line) -> Option<Line> {
         }
         (_, first) => (parts.floor.take(), first, None),
     };
-    if (parts.stopped)() {
+    if parts.seam.has_stopped() {
         return None;
     }
     match admit(parts, &line, true) {
@@ -207,11 +206,11 @@ fn say(parts: &Parts, line: Line) -> Option<Line> {
         }
         Verdict::Speak => {}
     }
-    if !(parts.on)() {
+    if !parts.seam.is_on() {
         note_unspoken(parts, &line);
         return None;
     }
-    (parts.status)(Phase::Speaking, None);
+    parts.seam.report(Event::Status(Phase::Speaking, None));
     let notice = match first {
         Err(reason) => Some(reason),
         Ok(first) => {
@@ -219,12 +218,12 @@ fn say(parts: &Parts, line: Line) -> Option<Line> {
             play_all(parts, &line, first, rest)
         }
     };
-    let after = if (parts.on)() {
+    let after = if parts.seam.is_on() {
         Phase::Connecting
     } else {
         Phase::Ready
     };
-    (parts.status)(after, notice);
+    parts.seam.report(Event::Status(after, notice));
     None
 }
 
@@ -266,7 +265,7 @@ fn play_all(
     });
     let finish = speaker.play(Box::new(std::iter::once(first).chain(next)));
     note_unspoken(parts, line);
-    finish(&|| (parts.stopped)());
+    finish(&|| parts.seam.has_stopped());
     parts.trace.mark("speech-ended");
     failure
         .lock()
@@ -279,6 +278,7 @@ mod tests {
     use super::*;
     use crate::{
         speech::{Fault, Phrase, Piece, Standing},
+        voice_adapter::Shared,
         voice_parts::{Frames, Speaker},
     };
     use std::{
@@ -370,11 +370,7 @@ mod tests {
         }
     }
 
-    struct Here(
-        Standing,
-        Arc<Mutex<Vec<usize>>>,
-        Arc<Mutex<Vec<(String, usize)>>>,
-    );
+    struct Here(Standing);
 
     impl Voyager for Here {
         fn standing(&self) -> Standing {
@@ -384,11 +380,6 @@ mod tests {
         fn say(&self, _: &str) -> Result<(), crate::voice_parts::SendFailure> {
             Ok(())
         }
-
-        fn note(&self, line: &str) {
-            let started = self.1.lock().unwrap().len();
-            self.2.lock().unwrap().push((line.to_owned(), started));
-        }
     }
 
     struct Rig {
@@ -396,9 +387,7 @@ mod tests {
         opened: Arc<AtomicUsize>,
         replies: Replies,
         floor: Arc<Floor>,
-        phases: Arc<Mutex<Vec<Phase>>>,
-        stop: Arc<AtomicBool>,
-        on: Arc<AtomicBool>,
+        shared: Arc<Shared>,
         noted: Arc<Mutex<Vec<(String, usize)>>>,
         cut: Arc<Mutex<Vec<bool>>>,
         slow: Arc<AtomicBool>,
@@ -411,19 +400,23 @@ mod tests {
         }
 
         fn talking_over(standing: Standing, talk_over: TalkOver) -> Self {
-            let played = Arc::new(Mutex::default());
+            let played: Arc<Mutex<Vec<usize>>> = Arc::default();
             let opened = Arc::new(AtomicUsize::new(0));
-            let phases: Arc<Mutex<Vec<Phase>>> = Arc::default();
-            let stop = Arc::new(AtomicBool::new(false));
             let replies = Replies::default();
             let noted: Arc<Mutex<Vec<(String, usize)>>> = Arc::default();
             let cut: Arc<Mutex<Vec<bool>>> = Arc::default();
             let slow = Arc::new(AtomicBool::new(false));
             let floor = Arc::new(Floor::default());
-            let recorded = phases.clone();
-            let halted = stop.clone();
-            let on = Arc::new(AtomicBool::new(true));
-            let listening = on.clone();
+            let shared = Arc::new(Shared::new(Phase::Ready));
+            shared.update(|state| state.snapshot.on = true);
+            let (heard, noting) = (played.clone(), noted.clone());
+            let seam = Seam {
+                shared: shared.clone(),
+                chat: Arc::new(move |line: &str| {
+                    let started = heard.lock().unwrap().len();
+                    noting.lock().unwrap().push((line.to_owned(), started));
+                }),
+            };
             let ears: Arc<Ears> = Arc::default();
             spawn(Parts {
                 speaking: Arc::new(Reader),
@@ -447,13 +440,11 @@ mod tests {
                     opened.clone(),
                     ears.clone(),
                 )),
-                voyager: Arc::new(Here(standing, played.clone(), noted.clone())),
+                voyager: Arc::new(Here(standing)),
                 replies: replies.clone(),
                 trace: Trace::off(),
                 floor: floor.clone(),
-                status: Arc::new(move |phase, _| recorded.lock().unwrap().push(phase)),
-                stopped: Arc::new(move || halted.load(Ordering::SeqCst)),
-                on: Arc::new(move || listening.load(Ordering::SeqCst)),
+                seam,
                 talk_over,
             });
             Self {
@@ -461,9 +452,7 @@ mod tests {
                 opened,
                 replies,
                 floor,
-                phases,
-                stop,
-                on,
+                shared,
                 noted,
                 cut,
                 slow,
@@ -508,7 +497,8 @@ mod tests {
 
     impl Drop for Rig {
         fn drop(&mut self) {
-            self.stop.store(true, Ordering::SeqCst);
+            self.shared
+                .update(|state| state.snapshot.phase = Phase::Stopped);
         }
     }
 
@@ -521,7 +511,7 @@ mod tests {
         assert_eq!(rig.played.lock().unwrap().clone(), heard);
         thread::sleep(Duration::from_millis(250));
         assert_eq!(
-            rig.phases.lock().unwrap().clone(),
+            rig.shared.reported.lock().unwrap().clone(),
             vec![Phase::Speaking, Phase::Connecting]
         );
     }
@@ -538,7 +528,7 @@ mod tests {
         assert_eq!(rig.played.lock().unwrap().clone(), pieces);
         assert_eq!(rig.opened.load(Ordering::SeqCst), 1);
         assert_eq!(
-            rig.phases.lock().unwrap().clone(),
+            rig.shared.reported.lock().unwrap().clone(),
             vec![Phase::Speaking, Phase::Connecting]
         );
     }
@@ -546,7 +536,7 @@ mod tests {
     #[test]
     fn a_spoken_reply_after_voice_was_clicked_off_is_noted_in_the_chat_and_not_played() {
         let rig = Rig::start(Standing::Idle);
-        rig.on.store(false, Ordering::SeqCst);
+        rig.shared.update(|state| state.snapshot.on = false);
         rig.say("p1", true, "Renamed it.");
         let until = Instant::now() + Duration::from_secs(3);
         while rig.noted.lock().unwrap().is_empty() && Instant::now() < until {
@@ -588,7 +578,7 @@ mod tests {
         rig.slow.store(true, Ordering::SeqCst);
         rig.say("p1", true, "Renamed it. Then I tidied the tabs.");
         rig.wait_for(1);
-        rig.on.store(false, Ordering::SeqCst);
+        rig.shared.update(|state| state.snapshot.on = false);
         wait_for_finish(&rig);
         assert_eq!(rig.cut.lock().unwrap().clone(), vec![false]);
         assert_eq!(
@@ -597,7 +587,10 @@ mod tests {
             "every piece of the playing reply is played after the click"
         );
         thread::sleep(Duration::from_millis(250));
-        assert_eq!(rig.phases.lock().unwrap().last(), Some(&Phase::Ready));
+        assert_eq!(
+            rig.shared.reported.lock().unwrap().last(),
+            Some(&Phase::Ready)
+        );
     }
 
     #[test]
@@ -606,7 +599,8 @@ mod tests {
         rig.slow.store(true, Ordering::SeqCst);
         rig.say("p1", true, "Renamed it. Then I tidied the tabs.");
         rig.wait_for(1);
-        rig.stop.store(true, Ordering::SeqCst);
+        rig.shared
+            .update(|state| state.snapshot.phase = Phase::Stopped);
         wait_for_finish(&rig);
         assert_eq!(rig.cut.lock().unwrap().clone(), vec![true]);
     }
@@ -748,7 +742,7 @@ mod tests {
         thread::sleep(Duration::from_millis(250));
         assert_eq!(rig.ears.asked.load(Ordering::SeqCst), 2);
         assert!(rig.played.lock().unwrap().is_empty());
-        assert!(rig.phases.lock().unwrap().is_empty());
+        assert!(rig.shared.reported.lock().unwrap().is_empty());
         drop(listening);
     }
 
@@ -784,7 +778,7 @@ mod tests {
             vec!["Renamed it.".len(), "More.".len()]
         );
         assert_eq!(
-            rig.phases.lock().unwrap().clone(),
+            rig.shared.reported.lock().unwrap().clone(),
             vec![Phase::Speaking, Phase::Connecting]
         );
     }
@@ -798,7 +792,7 @@ mod tests {
         while !rig.floor.is_wanted() && Instant::now() < until {
             thread::sleep(Duration::from_millis(10));
         }
-        rig.on.store(false, Ordering::SeqCst);
+        rig.shared.update(|state| state.snapshot.on = false);
         drop(listening);
         let until = Instant::now() + Duration::from_secs(3);
         while rig.noted.lock().unwrap().is_empty() && Instant::now() < until {

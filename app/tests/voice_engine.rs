@@ -10,8 +10,9 @@ use voyager_app::{
     core::Core,
     omni::Settings,
     speech::Standing,
-    voice_layer,
-    voice_parts::{Phase, System, Trace, Voyager},
+    voice_adapter::{self, Phase},
+    voice_layer::Local,
+    voice_parts::{System, Trace, Voyager},
 };
 
 const SERVER: &str = r#"#!/usr/bin/env python3
@@ -95,14 +96,17 @@ fn an_engine_that_cannot_warm_up_is_stopped_and_the_reason_is_shown() {
     let root = folder("voice-engine");
     let checked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         let client = Client::open(session.clone(), root.to_string_lossy().into_owned());
-        let layer = voice_layer::start(
-            client,
-            engine_folder(&root),
-            Arc::new(Absent),
-            voyager_app::replies::Replies::default(),
-            Arc::new(Vec::<String>::new),
-            Arc::new(System),
-            Trace::off(),
+        let layer = voice_adapter::start(
+            Box::new(Local::new(
+                client,
+                engine_folder(&root),
+                Arc::new(Absent),
+                voyager_app::replies::Replies::default(),
+                Arc::new(Vec::<String>::new),
+                Arc::new(System),
+                Trace::off(),
+            )),
+            Arc::new(|_: &str| {}),
         );
         let until = Instant::now() + Duration::from_secs(60);
         let mut state = layer.snapshot();

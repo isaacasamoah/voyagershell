@@ -6,26 +6,14 @@ use crate::{
 };
 use std::path::PathBuf;
 
-pub type Notes = std::sync::Arc<dyn Fn(&str) + Send + Sync>;
-
 pub struct Bound {
     client: Client,
     profile: PathBuf,
-    notes: Option<Notes>,
 }
 
 impl Bound {
     pub fn new(client: Client, profile: PathBuf) -> Self {
-        Self {
-            client,
-            profile,
-            notes: None,
-        }
-    }
-
-    pub fn with_notes(mut self, notes: Notes) -> Self {
-        self.notes = Some(notes);
-        self
+        Self { client, profile }
     }
 
     fn terminal(&self) -> Option<String> {
@@ -100,12 +88,6 @@ impl Voyager for Bound {
         match self.client.service(ProgramRequest::Interrupt { terminal }) {
             Ok(ProgramReply::Interrupted { outcome }) => Some(outcome),
             _ => None,
-        }
-    }
-
-    fn note(&self, line: &str) {
-        if let Some(notes) = &self.notes {
-            notes(line);
         }
     }
 }
