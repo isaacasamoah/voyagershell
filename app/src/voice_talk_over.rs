@@ -10,11 +10,11 @@ use std::{
     time::{Duration, Instant},
 };
 
-const BACKCHANNELS: [&str; 10] = [
-    "yeah", "mm-hm", "mm-hmm", "mhm", "uh-huh", "okay", "ok", "right", "sure", "got it",
+const BACKCHANNELS: [&str; 11] = [
+    "yeah", "mm-hm", "mm-hmm", "mhm", "hmm", "uh-huh", "okay", "ok", "right", "sure", "got it",
 ];
 const STOPS: [&str; 6] = ["stop", "wait", "hang on", "hold on", "never mind", "shush"];
-const CANCELS: [&str; 5] = ["stop", "never mind", "cancel", "forget it", "shush"];
+const CANCELS: [&str; 6] = ["stop", "never mind", "cancel", "forget it", "shush", "sush"];
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Interjection {
@@ -198,6 +198,19 @@ impl Playing {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hmm_is_a_backchannel_so_a_reply_it_cuts_carries_on() {
+        assert_eq!(interjection("Hmm."), Interjection::Backchannel);
+        assert_eq!(interjection("hmm"), Interjection::Backchannel);
+    }
+
+    #[test]
+    fn sush_is_a_cancel_word_and_not_a_talk_over_stop() {
+        assert!(cancels("Sush."));
+        assert!(cancels("Shush."));
+        assert_eq!(interjection("Sush."), Interjection::Steer);
+    }
 
     #[test]
     fn a_backchannel_or_a_stop_is_the_whole_utterance_whatever_its_case_and_punctuation() {

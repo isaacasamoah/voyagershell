@@ -111,6 +111,18 @@ fn speech_over_a_reply_stops_it_and_a_backchannel_resumes_at_the_piece_it_cut() 
 }
 
 #[test]
+fn a_lone_hmm_over_a_reply_lets_the_reply_carry_on_from_the_piece_it_cut() {
+    let (rig, seen) = talked_over("Hmm.");
+    assert_eq!(rig.played(), vec![SHORT, LONG, LONG]);
+    assert_eq!(
+        seen,
+        vec![Phase::SpeakingOpen, Phase::Listening, Phase::SpeakingOpen]
+    );
+    assert!(rig.said().is_empty());
+    assert_eq!(rig.notes(), vec![REPLY]);
+}
+
+#[test]
 fn a_resumed_reply_never_reaches_text_from_before_its_reply_tag() {
     let reply = strip_reply_marker(TAGGED);
     let (rig, seen) = talked_over_reply(&reply, "Yeah.");
@@ -315,7 +327,14 @@ fn a_cancel_word_alone_never_asks_for_the_joined_hearing() {
 }
 #[test]
 fn a_cancel_word_alone_before_the_send_drops_the_held_request() {
-    for cancel in ["never mind", "Stop.", "cancel", "forget it", "shush"] {
+    for cancel in [
+        "never mind",
+        "Stop.",
+        "cancel",
+        "forget it",
+        "shush",
+        "Sush.",
+    ] {
         let rig = Rig::new(
             vec![Mic::Opens(paused_then_resumed())],
             Standing::Idle,
@@ -363,6 +382,19 @@ fn a_stop_word_after_the_send_goes_as_the_rest_of_the_request() {
             "[spoken] [continued] never mind"
         ]
     );
+}
+
+#[test]
+fn a_lone_hmm_before_the_send_is_not_added_and_the_held_request_goes_as_it_was() {
+    let rig = Rig::new(
+        vec![Mic::Opens(paused_then_resumed())],
+        Standing::Idle,
+        false,
+    );
+    let hearing = Hears::new(&["open the roadmap", "Hmm."], SLOW);
+    rig.serve_with(&hearing);
+    assert_eq!(hearing.lengths().len(), 2);
+    assert_eq!(rig.said(), vec!["[spoken] open the roadmap"]);
 }
 
 #[test]
