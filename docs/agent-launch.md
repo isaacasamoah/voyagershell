@@ -68,19 +68,23 @@ lists it. [Voyager's start](workspace.md#voyagers-start) describes the rest.
 
 The skills hook is a `SessionStart` hook that runs `voyager skills --hook claude`.
 It has no matcher, so Claude Code runs it on a fresh start, a resume and after a
-compaction. Each run reads pstack's `unslop` and `bro` skills from disk and prints
-them verbatim as added context, after one lead sentence that applies them to
-`[spoken]` replies. The command finds them through Claude Code's record of
+compaction. Each run prints pstack's `unslop` and `bro` skills verbatim as added
+context, after one lead sentence that applies them to `[spoken]` replies. The
+command first looks for the installed pstack through Claude Code's record of
 installed plugins, `plugins/installed_plugins.json` under `CLAUDE_CONFIG_DIR` or
 `~/.claude`. It takes the install folder of the first plugin whose name starts with
 `pstack@` and reads `skills/unslop/SKILL.md` and `skills/bro/SKILL.md` there. That
 record is Claude Code's own file and not a documented contract. If it is missing,
-does not list pstack or cannot be read, or if either skill file is missing, Voyager
-starts without both skills. The hook then asks Voyager to tell the person once, in
-plain words, that the skills did not load. After a compaction it prints nothing in
-that case, so the note is not repeated. The text is about 6,300 characters. Claude
-Code holds hook context to 10,000 characters. The skills' text belongs to pstack
-and is never copied into this repository.
+does not list pstack or cannot be read, or if either skill file is missing, the
+command prints both skills from the copy built into the `voyager` command instead.
+It never mixes the two sources.
+
+The built-in copy is `app/skills/unslop/SKILL.md` and `app/skills/bro/SKILL.md`,
+byte for byte from pstack at revision `2044f18`, with pstack's MIT licence in
+`app/skills/LICENSE-pstack`. A unit test pins the sha256 of all three files, so an
+edit fails it. The release archive carries the licence in its `notices` folder.
+The copy can fall behind the installed pstack between releases. The printed text
+is about 6,300 characters, and Claude Code holds hook context to 10,000.
 
 ## One application and process owner
 

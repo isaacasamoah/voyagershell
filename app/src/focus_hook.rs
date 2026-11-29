@@ -24,9 +24,11 @@ const NAME: &str = "voyager";
 pub(crate) const DEFAULT_ARGV: [&str; 5] =
     [PROGRAM, "--model", "claude-sonnet-5-5", "--effort", "low"];
 
-const SKILLS: [&str; 2] = ["unslop", "bro"];
+const SKILLS: [(&str, &str); 2] = [
+    ("unslop", include_str!("../skills/unslop/SKILL.md")),
+    ("bro", include_str!("../skills/bro/SKILL.md")),
+];
 const SKILL_PLUGIN: &str = "pstack@";
-const SKILLS_MISSING: &str = "The two writing skills for spoken replies did not load, so this session starts without them. In your next reply, tell the person once, in plain words, that spoken replies may sound stiffer until they load again.";
 
 const TASK_TOOLS: &str = "TaskCreate,TaskUpdate,TaskList,TaskGet,TodoWrite";
 
@@ -188,12 +190,6 @@ struct PluginInstall {
     install_path: PathBuf,
 }
 
-#[derive(Deserialize)]
-struct Started {
-    #[serde(default)]
-    source: String,
-}
-
 fn plugin_record() -> Option<PathBuf> {
     std::env::var_os("CLAUDE_CONFIG_DIR")
         .map(PathBuf::from)
@@ -220,34 +216,32 @@ fn skills_lead() -> String {
     )
 }
 
-fn skills(
+fn installed_skills(
     record: Option<&Path>,
     read: impl Fn(&Path) -> Option<String>,
-) -> Result<String, Unloaded> {
+) -> Result<Vec<String>, Unloaded> {
     let record = record.and_then(&read).ok_or(Unloaded::NoRecord)?;
     let folder = skill_folder(&record)?;
-    let texts = SKILLS
+    SKILLS
         .iter()
-        .map(|name| {
-            read(&folder.join(name).join("SKILL.md"))
-                .map(|text| format!("<skill name=\"{name}\">\n{text}\n</skill>"))
-                .ok_or(Unloaded::NoFile)
-        })
-        .collect::<Result<Vec<_>, _>>()?;
-    Ok(std::iter::once(skills_lead())
-        .chain(texts)
-        .collect::<Vec<_>>()
-        .join("\n\n"))
+        .map(|(name, _)| read(&folder.join(name).join("SKILL.md")).ok_or(Unloaded::NoFile))
+        .collect()
 }
 
-fn skills_output(input: &str, loaded: Result<String, Unloaded>) -> String {
-    let compacted =
-        serde_json::from_str::<Started>(input).is_ok_and(|started| started.source == "compact");
-    let text = match loaded {
-        Ok(text) => text,
-        Err(_) if compacted => return String::new(),
-        Err(_) => SKILLS_MISSING.to_owned(),
-    };
+fn skills(record: Option<&Path>, read: impl Fn(&Path) -> Option<String>) -> String {
+    let texts = installed_skills(record, read)
+        .unwrap_or_else(|_| SKILLS.iter().map(|(_, text)| (*text).to_owned()).collect());
+    let blocks = SKILLS
+        .iter()
+        .zip(texts)
+        .map(|((name, _), text)| format!("<skill name=\"{name}\">\n{text}\n</skill>"));
+    std::iter::once(skills_lead())
+        .chain(blocks)
+        .collect::<Vec<_>>()
+        .join("\n\n")
+}
+
+fn skills_output(text: String) -> String {
     json!({"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":text}})
         .to_string()
 }
@@ -262,12 +256,9 @@ pub fn hook(
             Some(claude_hook(read, ask))
         }
         [command, flag, agent] if command == "skills" && flag == "--hook" && agent == "claude" => {
-            Some(skills_output(
-                &read(),
-                skills(plugin_record().as_deref(), |path| {
-                    std::fs::read_to_string(path).ok()
-                }),
-            ))
+            Some(skills_output(skills(plugin_record().as_deref(), |path| {
+                std::fs::read_to_string(path).ok()
+            })))
         }
         _ => None,
     }
@@ -710,10 +701,21 @@ mod tests {
         }
     }
 
+    fn shipped() -> String {
+        format!(
+            "{}\n\n<skill name=\"unslop\">\n{}\n</skill>\n\n<skill name=\"bro\">\n{}\n</skill>",
+            skills_lead(),
+            SKILLS[0].1,
+            SKILLS[1].1
+        )
+    }
+
     #[test]
-    fn the_skills_hook_prints_both_skill_files_byte_for_byte_after_the_lead() {
-        let loaded = skills(Some(Path::new(RECORD)), installed(LISTED));
-        let text = context(&skills_output(r#"{"source":"startup"}"#, loaded));
+    fn a_readable_installed_pstack_is_printed_byte_for_byte_after_the_lead() {
+        let text = context(&skills_output(skills(
+            Some(Path::new(RECORD)),
+            installed(LISTED),
+        )));
         assert_eq!(
             text,
             format!(
@@ -722,28 +724,85 @@ mod tests {
             )
         );
         assert!(text.starts_with("When a prompt is [spoken], apply the two skills below"));
-        assert!(text.contains(UNSLOP) && text.contains(BRO));
+    }
+
+    #[test]
+    fn a_missing_pstack_prints_the_copy_shipped_with_the_app() {
+        assert_eq!(skills(None, installed(LISTED)), shipped());
+        assert_eq!(skills(Some(Path::new(RECORD)), files(&[])), shipped());
+        assert_eq!(
+            skills(
+                Some(Path::new(RECORD)),
+                installed(
+                    r#"{"version":2,"plugins":{"other@market":[{"installPath":"/plugins/other"}]}}"#
+                )
+            ),
+            shipped()
+        );
+    }
+
+    #[test]
+    fn an_installed_pstack_that_cannot_be_read_prints_the_shipped_copy_for_both_skills() {
+        let record = Some(Path::new(RECORD));
+        assert_eq!(skills(record, installed("not json")), shipped());
+        assert_eq!(
+            skills(
+                record,
+                files(&[
+                    (RECORD, LISTED),
+                    ("/plugins/pstack/0.9.138/skills/unslop/SKILL.md", UNSLOP)
+                ])
+            ),
+            shipped()
+        );
+    }
+
+    #[test]
+    fn the_shipped_copy_is_pinned_to_pstack_2044f18_by_sha256() {
+        use sha2::{Digest, Sha256};
+        let digest = |text: &str| format!("{:x}", Sha256::digest(text.as_bytes()));
+        assert_eq!(
+            digest(SKILLS[0].1),
+            "0503149a9b85dad02bbc747a3aeb534e2ba07f53c5fd57e491ea3d1e67659aa3"
+        );
+        assert_eq!(
+            digest(SKILLS[1].1),
+            "18acb10aae040eb78058cb07f2f1e0ae607886b64c692082fc804cc6ce86f469"
+        );
+        assert_eq!(
+            digest(include_str!("../skills/LICENSE-pstack")),
+            "5b1faca8cef6b7433b49c812c5e9e04bb1eb73b67171d67729983e0b46b9bb78"
+        );
+        assert_eq!(SKILLS.map(|(name, _)| name), ["unslop", "bro"]);
     }
 
     #[test]
     fn the_skills_are_printed_again_after_a_resume_or_a_compaction() {
-        for source in ["resume", "compact", "clear"] {
-            let loaded = skills(Some(Path::new(RECORD)), installed(LISTED));
+        let words = ["skills", "--hook", "claude"].map(String::from);
+        let printed = |source: &str| {
             let input = format!(r#"{{"source":"{source}"}}"#);
-            assert!(
-                context(&skills_output(&input, loaded)).contains(BRO),
-                "{source}"
-            );
+            hook(&words, move || input, |_| None).unwrap()
+        };
+        let fresh = printed("startup");
+        assert!(context(&fresh).starts_with(&skills_lead()));
+        for source in ["resume", "compact", "clear"] {
+            assert_eq!(printed(source), fresh, "{source}");
         }
     }
 
     #[test]
-    fn each_failure_to_find_the_skills_is_named() {
+    fn each_failure_to_find_the_installed_skills_is_named() {
         let record = Some(Path::new(RECORD));
-        assert_eq!(skills(None, installed(LISTED)), Err(Unloaded::NoRecord));
-        assert_eq!(skills(record, files(&[])), Err(Unloaded::NoRecord));
         assert_eq!(
-            skills(
+            installed_skills(None, installed(LISTED)),
+            Err(Unloaded::NoRecord)
+        );
+        assert_eq!(
+            installed_skills(record, files(&[])),
+            Err(Unloaded::NoRecord)
+        );
+        assert_eq!(
+            installed_skills(
                 record,
                 installed(
                     r#"{"version":2,"plugins":{"other@market":[{"installPath":"/plugins/other"}]}}"#
@@ -752,14 +811,14 @@ mod tests {
             Err(Unloaded::NotListed)
         );
         assert_eq!(
-            skills(
+            installed_skills(
                 record,
                 installed(r#"{"version":2,"plugins":{"pstack@pstack-claude":[]}}"#)
             ),
             Err(Unloaded::NotListed)
         );
         assert_eq!(
-            skills(
+            installed_skills(
                 record,
                 files(&[
                     (RECORD, LISTED),
@@ -774,32 +833,14 @@ mod tests {
             r#"{"version":2,"plugins":{"pstack@pstack-claude":[{"path":"/plugins/pstack"}]}}"#,
         ] {
             assert_eq!(
-                skills(record, installed(unreadable)),
+                installed_skills(record, installed(unreadable)),
                 Err(Unloaded::Unreadable),
                 "{unreadable}"
             );
         }
-    }
-
-    #[test]
-    fn a_failure_is_told_once_in_plain_words_and_not_again_after_a_compaction() {
-        for failure in [
-            Unloaded::NoRecord,
-            Unloaded::NotListed,
-            Unloaded::NoFile,
-            Unloaded::Unreadable,
-        ] {
-            let text = context(&skills_output(r#"{"source":"startup"}"#, Err(failure)));
-            assert_eq!(text, SKILLS_MISSING);
-            assert!(!text.contains('/') && !text.contains('@') && !text.contains("SKILL.md"));
-        }
         assert_eq!(
-            context(&skills_output("", Err(Unloaded::NoFile))),
-            SKILLS_MISSING
-        );
-        assert_eq!(
-            skills_output(r#"{"source":"compact"}"#, Err(Unloaded::NoRecord)),
-            ""
+            installed_skills(record, installed(LISTED)),
+            Ok(vec![UNSLOP.to_owned(), BRO.to_owned()])
         );
     }
 
