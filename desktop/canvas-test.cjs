@@ -2908,3 +2908,108 @@ test("a switched Fleet gives the keyboard to its remembered input Vessel, else i
   );
   assert.equal(pick([{ fleet: "fleet", vessel: "left" }], []), undefined);
 });
+
+test("a Fleet selection answered after a double-click opened the name editor leaves the keyboard in the editor", async () => {
+  const fleet = {
+    id: "fleet-4",
+    name: "Fleet 1",
+    placements: [{ id: "placement-3", vessel: "content-2", name: "First" }],
+    root: { kind: "leaf", placement: "placement-3" },
+  };
+  const reply = {
+    requestId: "request-select",
+    status: "applied",
+    version: "1",
+    fresh: true,
+    createdVessels: [],
+    createdWorkspace: false,
+    layout: {
+      view: "fleet",
+      selectedVoyage: "voyage-1",
+      selectedFleet: fleet.id,
+      context: { kind: "fleet", id: fleet.id },
+      lastVessels: [],
+      vessels: [{ id: "content-2", typeId: "terminal" }],
+      voyages: [
+        { id: "voyage-1", name: "Voyager", portals: [], fleets: [fleet] },
+      ],
+    },
+  };
+  const keyboard = [];
+  let answer = null;
+  const { Canvas } = new Function(
+    "View",
+    "window",
+    "workspace_notice",
+    "invoke",
+    "NameState",
+    workspaceSource("VOYAGER_WORKSPACE_SOURCE", "const Canvas = class") +
+      "\nreturn { Canvas };",
+  )(
+    class {},
+    { has_active_dialog: () => false },
+    () => ({ revision: "0", dockRevision: "0" }),
+    () => new Promise((resolve) => (answer = resolve)),
+    {
+      new: () => ({
+        on() {},
+        focus: () => keyboard.push("name editor"),
+        release() {},
+      }),
+    },
+  );
+  const cx = {
+    spawn(callback) {
+      return callback(
+        Object.assign(Object.create(cx), {
+          notify() {},
+          sleep: () => new Promise((resolve) => setImmediate(resolve)),
+        }),
+      );
+    },
+    notify() {},
+    focus_handle: () => ({}),
+  };
+  const view = Object.assign(new Canvas(), {
+    version: "1",
+    focus: { focus: () => keyboard.push("canvas") },
+    openings: new Map([["content-2", { status: "applied" }]]),
+    pendingShortcuts: [],
+    names: new Map(),
+    terminals: new Map([
+      [
+        "content-2",
+        { focus: () => keyboard.push("terminal"), focused: () => false },
+      ],
+    ]),
+    chat: { open: true, input: { focus: () => keyboard.push("chat") } },
+  });
+  view.readContext = async () => {};
+  view.readProcesses = async () => {};
+  view.readObservation = async () => {};
+  view.prepare = async () => {};
+  view.acceptSnapshot(reply, cx);
+  const select = async (between) => {
+    keyboard.length = 0;
+    const pending = view.run({ operation: "select-fleet", id: fleet.id }, cx);
+    between();
+    answer(reply);
+    await pending;
+    for (let turn = 0; turn < 5; turn += 1)
+      await new Promise((resolve) => setImmediate(resolve));
+    return [...keyboard];
+  };
+  assert.deepEqual(
+    await select(() =>
+      view.editName({ kind: "fleet", id: fleet.id }, fleet.name, cx),
+    ),
+    ["name editor"],
+    "the selection's reply, accepted after the editor opened, leaves the keyboard in the editor",
+  );
+  view.closeName(view.editing, cx);
+  assert.deepEqual(
+    await select(() => {}),
+    ["chat"],
+    "a selection with no editor open still gives the keyboard to the open chat",
+  );
+});
