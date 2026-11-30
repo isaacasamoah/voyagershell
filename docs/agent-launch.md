@@ -87,8 +87,13 @@ The copy can fall behind the installed pstack between releases. The printed text
 is about 6,300 characters, and Claude Code holds hook context to 10,000.
 
 An entry `{"kind":"codex", ...}` makes Voyager a Codex Voyager. Its model, effort
-and permissions become the settings of the conversation the app starts. A
-program launch of `codex` is refused in the status line. Core runs two programs
+and permissions become the settings of the conversation the app starts. Codex's
+sandbox blocks a command's connection to the app's socket in `read-only`, and in
+`workspace-write` without network access. So the app refuses both in the status
+line, and never widens the setting itself. `workspace-write` with
+`"network": true` passes network access to Codex and runs, and so does `yolo`.
+`app/src/voyager_agent/codex.rs` holds the refusal. A program launch of `codex`
+is refused in the status line. Core runs two programs
 for a Codex Voyager. The first is `codex app-server` on a unix socket in the
 runtime folder, with `OPENAI_API_KEY` and `CODEX_API_KEY` removed and labelled
 `voyager-codex-server`. It is refused when Codex's `.env` names an API key. The
@@ -101,9 +106,12 @@ Voyager's record. Later starts resume that id, on a fresh server if the old one
 ended. The model's commands run on the server, so Voyager's binding names the
 server's terminal too, and its own `voyager` commands keep Voyager's authority.
 The app never types into Codex's screen. Everything it sends goes through the
-server with its own id, counts as delivered only when the server echoes that id
-on the user's message, and is refused with the needs-you line while the app's
-connection holds an approval request. The dock note goes in as a developer item
+server with its own id, and counts as delivered only when the server echoes that
+id on the user's message. The app's only message to Codex is Voyager's first
+message. While the app's connection holds an approval request that is not yet
+answered, that message is refused before it reaches the server, Voyager does not
+start, and the status line says so. The needs-you line comes with voice to a
+Codex Voyager. The dock note goes in as a developer item
 when the dock changes, and replies come from the server's events. Voice to a
 Codex Voyager says Voyager is not running for now.
 

@@ -32,6 +32,16 @@
             }
           ]
         },
+        "network": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/NetworkSetting"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "permissions": {
           "anyOf": [
             {
@@ -133,6 +143,21 @@
       },
       "required": [
         "default",
+        "flags"
+      ],
+      "type": "object"
+    },
+    "NetworkSetting": {
+      "additionalProperties": false,
+      "properties": {
+        "flags": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
         "flags"
       ],
       "type": "object"

@@ -13,6 +13,7 @@ const REMOTE: &str = "--remote";
 const SCHEME: &str = "unix://";
 pub(crate) const SERVER_LABEL: &str = "voyager-codex-server";
 const API_KEYS: [&str; 2] = ["OPENAI_API_KEY", "CODEX_API_KEY"];
+pub(crate) const SANDBOX_REFUSED: &str = "Voyager can't run on Codex in read-only or workspace-write mode without network access, because Codex would then block Voyager's own commands. Change Voyager's permissions in launches.json to workspace-write with network on, or yolo.";
 
 pub(crate) struct CodexCli;
 
@@ -21,6 +22,7 @@ pub(crate) struct Settings {
     pub(crate) model: Option<String>,
     pub(crate) effort: Option<Effort>,
     pub(crate) permissions: Option<Permissions>,
+    pub(crate) network: bool,
 }
 
 impl Settings {
@@ -31,11 +33,22 @@ impl Settings {
                 model,
                 effort,
                 permissions,
+                network,
             } if kind == PROGRAM => Some(Self {
                 model: model.clone(),
                 effort: *effort,
                 permissions: *permissions,
+                network: *network,
             }),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn refusal(&self) -> Option<&'static str> {
+        match (self.permissions, self.network) {
+            (Some(Permissions::ReadOnly), _) | (Some(Permissions::WorkspaceWrite), false) => {
+                Some(SANDBOX_REFUSED)
+            }
             _ => None,
         }
     }
@@ -56,7 +69,10 @@ impl Settings {
             params["model"] = json!(model);
         }
         if let Some(effort) = self.effort {
-            params["config"] = json!({"model_reasoning_effort": effort});
+            params["config"]["model_reasoning_effort"] = json!(effort);
+        }
+        if self.network && self.permissions == Some(Permissions::WorkspaceWrite) {
+            params["config"]["sandbox_workspace_write"] = json!({"network_access": true});
         }
         params
     }

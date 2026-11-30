@@ -2332,7 +2332,15 @@ features:
     checks: []
     native_journeys: [codex-voyager]
     python_journeys: []
-    invariants: []
+    invariants:
+      - id: voyager-keeps-one-conversation
+        kind: user
+        says: 'Voyager keeps one conversation with the person. Quitting and opening the app again, or Voyager''s agent ending and starting again, carries on the same conversation, and the app never starts a new one in its place.'
+        owner: application-queue
+        guards: ['type:app/src/voyager_agent/contract.rs#Agent']
+        checks: ['journey:codex-voyager/relaunch-resumes-the-same-conversation']
+        formal: []
+        journeys: [codex-voyager]
     docs: [docs/workspace.md, tests/native/README.md]
     sources: [app/src/voyager_agent/codex.rs, app/src/voyager_agent/codex_link.rs, app/src/voyager_agent/codex_run.rs, app/src/client_voyager.rs, app/src/voyager_binding.rs, tests/native/src/codex/voyager.rs]
     code: [app/src/client_voyager.rs, app/src/voyager_agent/codex.rs, app/src/voyager_agent/codex_link.rs, app/src/voyager_agent/codex_run.rs, app/src/voyager_binding.rs, tests/native/src/codex/voyager.rs]

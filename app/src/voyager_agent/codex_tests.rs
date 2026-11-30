@@ -124,6 +124,7 @@ fn the_setting_chooses_codex_only_for_a_codex_entry_and_maps_its_permissions() {
         model: Some("m".into()),
         effort: None,
         permissions: Some(Permissions::ReadOnly),
+        network: false,
     };
     let settings = Settings::of(&spec).unwrap();
     let thread = settings.thread("/work", "rules");
@@ -136,7 +137,8 @@ fn the_setting_chooses_codex_only_for_a_codex_entry_and_maps_its_permissions() {
             kind: "claude".into(),
             model: None,
             effort: None,
-            permissions: None
+            permissions: None,
+            network: false,
         })
         .is_none()
     );
@@ -151,4 +153,52 @@ fn a_kept_record_keeps_its_own_agent_whatever_the_setting() {
     let claude = super::super::claude::ClaudeCode.fresh("s-1");
     assert_eq!(crate::voyager_agent::of(Some(&claude)).name(), "claude");
     assert_eq!(crate::voyager_agent::of(None).name(), "claude");
+}
+
+#[test]
+fn a_codex_voyager_runs_only_with_yolo_or_workspace_write_with_network() {
+    let folder = std::env::temp_dir().join(format!("voyager-codex-sandbox-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let launches = folder.join("launches.json");
+    let chosen = |launch: &str| {
+        std::fs::write(
+            &launches,
+            format!(
+                r#"{{"default":"voyager","entries":[{{"id":"voyager","name":"Voyager","launch":{launch}}}]}}"#
+            ),
+        )
+        .unwrap();
+        crate::voyager_start::chosen(Some(&launches))
+            .map(|(agent, settings)| (agent.name(), settings.thread("/work", "rules")))
+    };
+    for refused in [
+        r#"{"kind":"codex","permissions":"read-only"}"#,
+        r#"{"kind":"codex","permissions":"read-only","network":true}"#,
+        r#"{"kind":"codex","permissions":"workspace-write"}"#,
+    ] {
+        assert_eq!(chosen(refused), Err(SANDBOX_REFUSED.into()), "{refused}");
+    }
+    let (agent, thread) =
+        chosen(r#"{"kind":"codex","permissions":"workspace-write","network":true}"#).unwrap();
+    assert_eq!(agent, "codex");
+    assert_eq!(thread["sandbox"], "workspace-write");
+    assert_eq!(
+        thread["config"]["sandbox_workspace_write"],
+        json!({"network_access": true})
+    );
+    for yolo in [
+        r#"{"kind":"codex","permissions":"yolo"}"#,
+        r#"{"kind":"codex"}"#,
+    ] {
+        let (agent, thread) = chosen(yolo).unwrap();
+        assert_eq!(agent, "codex");
+        assert_eq!(thread["sandbox"], "danger-full-access", "{yolo}");
+        assert_eq!(thread["approvalPolicy"], "never", "{yolo}");
+        assert!(thread.get("config").is_none(), "{yolo}");
+    }
+    assert_eq!(
+        chosen(r#"{"kind":"claude","network":true}"#),
+        Err("Claude takes no network setting".into())
+    );
+    std::fs::remove_dir_all(folder).unwrap();
 }

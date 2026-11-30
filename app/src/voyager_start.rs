@@ -84,6 +84,9 @@ pub(crate) fn chosen(
             .as_ref()
             .and_then(voyager_agent::Settings::of)
             .unwrap_or_default();
+        if let Some(refusal) = settings.refusal() {
+            return Err(refusal.into());
+        }
         return Ok((agent, settings));
     }
     if voyager_agent::of(Some(&Launch::Program { argv: entry.argv })).name() != agent.name() {

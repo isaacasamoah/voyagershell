@@ -54,7 +54,8 @@ pub fn spec_argv(spec: &LaunchSpec) -> Result<Vec<String>, String> {
             model,
             effort,
             permissions,
-        } => crate::agent_programs::argv(kind, model.as_deref(), *effort, *permissions),
+            network,
+        } => crate::agent_programs::argv(kind, model.as_deref(), *effort, *permissions, *network),
     }
 }
 

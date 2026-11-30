@@ -303,5 +303,6 @@ export interface LaunchRecord {
   effort?: Effort | null;
   kind: string;
   model?: string | null;
+  network?: boolean;
   permissions?: Permissions | null;
 }
