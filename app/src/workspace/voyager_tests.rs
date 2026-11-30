@@ -7,12 +7,12 @@ fn a_fresh_profile_gives_voyager_no_portal() {
     };
     assert!(
         model
-            .ensure_voyager("/tmp", crate::voyager_adapter::agent().fresh("session-1"))
+            .ensure_voyager("/tmp", crate::voyager_agent::agent().fresh("session-1"))
             .unwrap()
     );
     assert!(
         !model
-            .ensure_voyager("/tmp", crate::voyager_adapter::agent().fresh("session-2"))
+            .ensure_voyager("/tmp", crate::voyager_agent::agent().fresh("session-2"))
             .unwrap()
     );
     let home = model.layout.home.as_ref().unwrap();
@@ -35,7 +35,7 @@ fn a_fresh_profile_gives_voyager_no_portal() {
         .find(|item| is_voyager(item))
         .unwrap();
     assert_eq!(
-        crate::voyager_adapter::agent().session(vessel),
+        crate::voyager_agent::agent().session(vessel),
         Some("session-1")
     );
     let saved = model.layout.clone();
@@ -54,7 +54,7 @@ fn a_fresh_profile_gives_voyager_no_portal() {
     let vessel = ended.vessels.iter().find(|item| is_voyager(item)).unwrap();
     assert_eq!(vessel.backend, Some(CoreTerminalId("t1".into())));
     assert_eq!(
-        crate::voyager_adapter::agent().session(vessel),
+        crate::voyager_agent::agent().session(vessel),
         Some("session-1")
     );
 }
@@ -70,7 +70,7 @@ fn older_layout_with_voyager_on_home() -> (Layout, PlacementId, PlacementId) {
         })
         .unwrap();
     model
-        .ensure_voyager("/tmp", crate::voyager_adapter::agent().fresh("session-1"))
+        .ensure_voyager("/tmp", crate::voyager_agent::agent().fresh("session-1"))
         .unwrap();
     let voyager = model
         .layout
@@ -243,7 +243,7 @@ fn a_fresh_profile_records_the_removal_at_its_first_load() {
         layout: Model::prepare(Layout::default(), "/tmp").unwrap(),
     };
     prepared
-        .ensure_voyager("/tmp", crate::voyager_adapter::agent().fresh("session-1"))
+        .ensure_voyager("/tmp", crate::voyager_agent::agent().fresh("session-1"))
         .unwrap();
     let prepared = prepared.layout;
     assert!(
@@ -307,7 +307,7 @@ fn an_older_layout_showing_only_the_voyager_home_portal_loads_with_the_column_le
         })
         .unwrap();
     model
-        .ensure_voyager("/tmp", crate::voyager_adapter::agent().fresh("session-1"))
+        .ensure_voyager("/tmp", crate::voyager_agent::agent().fresh("session-1"))
         .unwrap();
     model
         .layout

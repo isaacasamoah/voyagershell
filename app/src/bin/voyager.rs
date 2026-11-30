@@ -1,5 +1,5 @@
 use std::process::ExitCode;
-use voyager_app::voyager_adapter::Hooked;
+use voyager_app::voyager_agent::Hooked;
 use voyager_contract::{
     Outcome, Reply, Request, Unapplied,
     socket::{SocketReply, SocketRequest},
@@ -234,8 +234,7 @@ fn main() -> ExitCode {
         println!("{USAGE}");
         return ExitCode::SUCCESS;
     }
-    match voyager_app::voyager_adapter::hook(&arguments, read_stdin, |request| send(&request).ok())
-    {
+    match voyager_app::voyager_agent::hook(&arguments, read_stdin, |request| send(&request).ok()) {
         Some(Hooked::Printed(output)) => {
             print!("{output}");
             return ExitCode::SUCCESS;

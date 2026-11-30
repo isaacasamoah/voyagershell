@@ -224,7 +224,7 @@ mod tests {
         assert_eq!(command, link);
         let path = path_with_command_for(&executable, "/usr/bin".into()).unwrap();
         assert_eq!(path, format!("{}:/usr/bin", root.join("current").display()));
-        let hook = crate::voyager_adapter::agent().arguments("voyager-test", false, Some(&command));
+        let hook = crate::voyager_agent::agent().arguments("voyager-test", false, Some(&command));
         let settings = &hook[hook.iter().position(|arg| arg == "--settings").unwrap() + 1];
         assert!(settings.contains(&*link.to_string_lossy()), "{settings}");
         assert!(!settings.contains("builds/a"), "{settings}");

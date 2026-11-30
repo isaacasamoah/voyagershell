@@ -14,6 +14,18 @@ use voyager_contract::{
 pub const DEADLINE: Duration = Duration::from_millis(200);
 pub const PROMPT_WAIT: Duration = Duration::from_millis(50);
 
+const SESSION_LINE: &str =
+    "This is the app's background Voyager session, which runs with VOYAGER_BACKGROUND=1.";
+pub(crate) fn rules() -> String {
+    format!(
+        "{SESSION_LINE} {} {} {}\n{}",
+        crate::spoken::reply_rule(),
+        crate::spoken::cut_off_rule(),
+        crate::spoken::whole_rule(),
+        crate::spoken::guide()
+    )
+}
+
 const SKILLS: [(&str, &str); 2] = [
     ("unslop", include_str!("../../skills/unslop/SKILL.md")),
     ("bro", include_str!("../../skills/bro/SKILL.md")),
@@ -25,7 +37,7 @@ pub fn claude_output(focus: &Focus) -> String {
     let text = format!(
         "VoyagerShell focus at this prompt: The user is docked on {}. This is the app's dock context now, so no tool call is needed to learn it.\n{record}\n{}",
         focus.path.join(" > "),
-        crate::voyager_adapter::rules()
+        rules()
     );
     json!({"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":text}})
         .to_string()
@@ -157,7 +169,6 @@ fn skills_output(text: String) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::voyager_adapter::Hooked;
 
     const REMINDER_BOUND: usize = 4532;
     use voyager_contract::Context;
@@ -180,13 +191,13 @@ mod tests {
         let text = hook["additionalContext"].as_str().unwrap();
         assert!(text.contains("Home > Crew > crew"));
         assert!(text.contains("\"revision\":\"7\""));
-        assert!(text.ends_with(&crate::voyager_adapter::rules()));
+        assert!(text.ends_with(&rules()));
     }
 
     #[test]
     fn the_per_prompt_rules_carry_the_session_line_the_marker_rule_and_the_guide() {
-        let text = crate::voyager_adapter::rules();
-        assert!(text.starts_with(crate::voyager_adapter::SESSION_LINE));
+        let text = rules();
+        assert!(text.starts_with(SESSION_LINE));
         assert!(text.contains(&crate::spoken::reply_rule()));
         assert!(text.contains(&crate::spoken::cut_off_rule()));
         assert!(text.contains(&crate::spoken::whole_rule()));
@@ -230,23 +241,6 @@ mod tests {
             Some(reply)
         });
         assert!(output.contains("UserPromptSubmit"));
-    }
-
-    #[test]
-    fn only_the_claude_hook_flag_is_taken() {
-        let words = |list: &[&str]| list.iter().map(|w| w.to_string()).collect::<Vec<_>>();
-        use crate::voyager_adapter::hook;
-        assert_eq!(
-            hook(&words(&["focus", "--hook", "claude"]), String::new, |_| {
-                None
-            }),
-            Some(Hooked::Printed(String::new()))
-        );
-        assert_eq!(
-            hook(&words(&["focus", "--hook", "other"]), String::new, |_| None),
-            None
-        );
-        assert_eq!(hook(&words(&["focus"]), String::new, |_| None), None);
     }
 
     fn submitted(prompt: &str) -> String {
@@ -429,6 +423,23 @@ mod tests {
             .to_owned()
     }
 
+    #[test]
+    fn the_skills_are_printed_again_after_a_resume_or_a_compaction() {
+        let words = ["skills", "--hook", "claude"].map(String::from);
+        let printed = |source: &str| {
+            let input = format!(r#"{{"source":"{source}"}}"#);
+            match crate::voyager_agent::hook(&words, move || input, |_| None) {
+                Some(crate::voyager_agent::Hooked::Printed(output)) => output,
+                other => panic!("the skills hook printed nothing: {other:?}"),
+            }
+        };
+        let fresh = printed("startup");
+        assert!(context(&fresh).starts_with(&skills_lead()));
+        for source in ["resume", "compact", "clear"] {
+            assert_eq!(printed(source), fresh, "{source}");
+        }
+    }
+
     fn shipped() -> String {
         format!(
             "{}\n\n<skill name=\"unslop\">\n{}\n</skill>\n\n<skill name=\"bro\">\n{}\n</skill>",
@@ -505,23 +516,6 @@ mod tests {
     }
 
     #[test]
-    fn the_skills_are_printed_again_after_a_resume_or_a_compaction() {
-        let words = ["skills", "--hook", "claude"].map(String::from);
-        let printed = |source: &str| {
-            let input = format!(r#"{{"source":"{source}"}}"#);
-            match crate::voyager_adapter::hook(&words, move || input, |_| None) {
-                Some(Hooked::Printed(output)) => output,
-                other => panic!("the skills hook printed nothing: {other:?}"),
-            }
-        };
-        let fresh = printed("startup");
-        assert!(context(&fresh).starts_with(&skills_lead()));
-        for source in ["resume", "compact", "clear"] {
-            assert_eq!(printed(source), fresh, "{source}");
-        }
-    }
-
-    #[test]
     fn each_failure_to_find_the_installed_skills_is_named() {
         let record = Some(Path::new(RECORD));
         assert_eq!(
@@ -572,24 +566,6 @@ mod tests {
         assert_eq!(
             installed_skills(record, installed(LISTED)),
             Ok(vec![UNSLOP.to_owned(), BRO.to_owned()])
-        );
-    }
-
-    #[test]
-    fn only_the_claude_skills_hook_flag_is_taken() {
-        let words = |list: &[&str]| list.iter().map(|w| w.to_string()).collect::<Vec<_>>();
-        use crate::voyager_adapter::hook;
-        assert!(matches!(
-            hook(&words(&["skills", "--hook", "claude"]), String::new, |_| {
-                None
-            }),
-            Some(Hooked::Printed(output)) if output.contains("SessionStart")
-        ));
-        assert_eq!(
-            hook(&words(&["skills", "--hook", "codex"]), String::new, |_| {
-                None
-            }),
-            None
         );
     }
 }

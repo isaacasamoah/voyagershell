@@ -38,6 +38,7 @@ pub mod vessel_overview;
 pub mod vessel_socket;
 pub mod vessel_type;
 pub mod voyager_adapter;
+pub mod voyager_agent;
 pub mod voyager_binding;
 mod voyager_start;
 pub mod workspace;

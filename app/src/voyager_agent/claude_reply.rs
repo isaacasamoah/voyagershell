@@ -224,21 +224,4 @@ mod tests {
         );
         assert!(started.elapsed() < Duration::from_secs(2));
     }
-
-    #[test]
-    fn only_the_claude_reply_flag_is_taken() {
-        let words = |list: &[&str]| list.iter().map(|w| w.to_string()).collect::<Vec<_>>();
-        use crate::voyager_adapter::hook;
-        assert_eq!(
-            hook(&words(&["reply", "--hook", "claude"]), String::new, |_| {
-                None
-            }),
-            Some(crate::voyager_adapter::Hooked::Silent)
-        );
-        assert_eq!(
-            hook(&words(&["reply", "--hook", "other"]), String::new, |_| None),
-            None
-        );
-        assert_eq!(hook(&words(&["reply"]), String::new, |_| None), None);
-    }
 }

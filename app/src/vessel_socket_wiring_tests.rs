@@ -187,7 +187,7 @@ fn voyager_on(backend: &str) -> crate::workspace::Model {
         layout: crate::workspace::Model::prepare(workspace(), "/tmp").unwrap(),
     };
     model
-        .ensure_voyager("/tmp", crate::voyager_adapter::agent().fresh("session-1"))
+        .ensure_voyager("/tmp", crate::voyager_agent::agent().fresh("session-1"))
         .unwrap();
     voyager_vessel_record(&mut model.layout).backend = Some(terminal(backend));
     model

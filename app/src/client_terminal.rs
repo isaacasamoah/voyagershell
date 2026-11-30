@@ -130,7 +130,7 @@ pub(super) fn start_terminal(
     let new_shell = target.shell_intent.is_some() && accepted.is_some();
     let voyager = crate::workspace::is_voyager(target);
     let argv = if voyager {
-        crate::voyager_adapter::agent()
+        crate::voyager_agent::agent()
             .session(target)
             .ok_or_else(|| "Voyager's saved launch lost its session".to_owned())
             .and_then(|session| crate::voyager_start::command(launches, session, new_shell, &cwd))
