@@ -31,6 +31,7 @@ cases! {
     "avatar-click-beside-hidden-portals-changes-nothing" needs "hide-portals",
     "show-portals" needs "hide-portals",
     "close-portal" needs "show-portals",
+    "closed-portal-keeps-the-voyager-command" needs "close-portal",
     "reopen-portal" needs "close-portal",
     "relaunch-restores-portal" needs "reopen-portal",
 }

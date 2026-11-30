@@ -1145,6 +1145,51 @@ mod tests {
             ),
             (
                 Journey::Portals,
+                "closed-portal-keeps-the-voyager-command",
+                &[
+                    "open-portal",
+                    "dock-portal",
+                    "portal-across-fleets",
+                    "hide-portals",
+                    "show-portals",
+                    "close-portal",
+                ],
+            ),
+            (
+                Journey::QuitRestore,
+                "relaunch-reattaches",
+                &[
+                    "voyager-starts-at-launch",
+                    "quit-and-keep",
+                    "voyager-rebinds-after-relaunch",
+                    "voyager-resumes-when-ended",
+                ],
+            ),
+            (
+                Journey::QuitRestore,
+                "relaunch-adopts-and-attaches",
+                &[
+                    "voyager-starts-at-launch",
+                    "quit-and-keep",
+                    "relaunch-reattaches",
+                    "voyager-rebinds-after-relaunch",
+                    "voyager-resumes-when-ended",
+                ],
+            ),
+            (
+                Journey::QuitRestore,
+                "a-live-voyager-is-kept-through-the-home-portal-removal",
+                &[
+                    "voyager-starts-at-launch",
+                    "quit-and-keep",
+                    "relaunch-reattaches",
+                    "relaunch-adopts-and-attaches",
+                    "voyager-rebinds-after-relaunch",
+                    "voyager-resumes-when-ended",
+                ],
+            ),
+            (
+                Journey::Portals,
                 "reopen-portal",
                 &[
                     "open-portal",

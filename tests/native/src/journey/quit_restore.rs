@@ -26,7 +26,10 @@ cases! {
     CloseButton => "close-button-keeps",
     ControlsAbsent => "controls-absent-under-server-decorations",
     ColdRestart => "cold-restart-restores",
-    StopSession => "stop-session",
+    StopSession => "stop-session";
+    "relaunch-reattaches" needs "quit-and-keep",
+    "relaunch-adopts-and-attaches" needs "relaunch-reattaches",
+    "a-live-voyager-is-kept-through-the-home-portal-removal" needs "relaunch-adopts-and-attaches",
 }
 
 pub const CONTROL: Case = Case::RelaunchReattaches;
@@ -321,16 +324,22 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
         native.close()?;
         let planted = plant_voyager_home_portal(native)?;
         native.launch()?;
-        let layout = until(
-            "the relaunched app answers Voyager's socket with its layout",
-            || Ok(voyager_inspect(native, &address).ok()),
+        let (bound, layout) = until(
+            "the relaunched app answers the socket of the Voyager that voyager.json names",
+            || {
+                Ok(bound_terminal(native).and_then(|bound| {
+                    voyager_inspect(native, &bound)
+                        .ok()
+                        .map(|layout| (bound, layout))
+                }))
+            },
         )?;
         let after = live_voyagers(native)?;
         let vessel = layout.vessels.iter().find(|item| item.id.0 == "voyager");
         let answered = matches!(
             voyager_ask(
                 native,
-                &address,
+                &bound,
                 &voyager_contract::socket::SocketRequest::Reply {
                     event: voyager_contract::reply::ReplyEvent::TurnEnd {
                         turn: "upgrade-check".into(),
@@ -358,7 +367,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             )
             .expect(
                 "voyager.json and the saved Voyager Vessel still name that terminal",
-                bound_terminal(native).as_deref() == Some(address.as_str())
+                bound == address
                     && vessel
                         .and_then(|vessel| vessel.backend.as_ref())
                         .is_some_and(|backend| backend.0 == address),
@@ -368,6 +377,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
                 answered,
             )
             .observed("planted", &planted)?
+            .observed("bound", &bound)?
             .observed("voyagers", json!({"before":before,"after":after}))
     })?;
     cases.check(native, Case::VoyagerResumesWhenEnded, |native| {
