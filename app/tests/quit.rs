@@ -284,7 +284,7 @@ mod linux {
                 item.launch = Some(voyager_contract::launch::Launch::Terminal);
             }
             assert_eq!(*restored.layout, expected);
-            assert_eq!(restored.created_vessels.len(), addresses.len());
+            assert_eq!(restored.created_vessels.len(), addresses.len() + 1);
             reopened = Some(Core::connect(&session).unwrap());
             let core = reopened.as_mut().unwrap();
             let status = core.server_status().unwrap();
@@ -299,7 +299,13 @@ mod linux {
                 let terminal = core.terminal_get(address).unwrap();
                 assert_eq!(terminal.state, "finished");
             }
-            let retained = restored.created_vessels.first().unwrap();
+            let retained = layout
+                .vessels
+                .iter()
+                .find(|item| item.backend.as_ref().map(|backend| &backend.0) == Some(&addresses[0]))
+                .map(|item| &item.id)
+                .unwrap();
+            assert!(restored.created_vessels.contains(retained));
             let _viewer = cold
                 .terminal(retained.clone(), cold.request_id(), restored.version)
                 .unwrap();

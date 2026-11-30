@@ -883,3 +883,111 @@ fn a_placement_by_the_person_or_voyager_clears_the_maximize() {
         assert!(panels::contains(&fleet.root, &new), "{caller:?} {route}");
     }
 }
+
+fn home_terminals(layout: &Layout) -> Vec<(PlacementId, VesselId)> {
+    let home = layout.home.as_ref().unwrap();
+    home.fleets
+        .iter()
+        .flat_map(|fleet| fleet.placements.iter())
+        .filter(|placement| {
+            layout
+                .vessels
+                .iter()
+                .any(|item| item.id == placement.vessel && item.type_id == "terminal")
+        })
+        .map(|placement| (placement.id.clone(), placement.vessel.clone()))
+        .collect()
+}
+
+#[test]
+fn a_fresh_profile_starts_home_with_one_placed_plain_terminal_that_is_not_voyager() {
+    let created = crate::families::structure::first_voyage(Layout::default(), "/work")
+        .unwrap()
+        .0;
+    let terminals = home_terminals(&created);
+    assert_eq!(terminals.len(), 1, "Home holds exactly one terminal Vessel");
+    let (placement, vessel) = &terminals[0];
+    let home = created.home.as_ref().unwrap();
+    assert!(
+        panels::Group::of_fleet(&home.fleets[0]).placed(placement),
+        "the terminal is shown in the Home arrangement"
+    );
+    assert!(home.portals.is_empty());
+    let content = created
+        .vessels
+        .iter()
+        .find(|item| &item.id == vessel)
+        .unwrap();
+    assert!(!is_voyager(content));
+    assert_eq!(content.cwd, "/work");
+    assert_eq!(content.launch, None, "it runs the person's usual shell");
+    assert_eq!(content.backend, None);
+    assert!(content.start_pending.is_none() && !content.adopted);
+    assert_eq!(home.fleets[0].placements.len(), 2);
+    let agents = home.fleets[0]
+        .placements
+        .iter()
+        .find(|item| item.id != *placement)
+        .unwrap();
+    assert!(
+        matches!(
+            &home.fleets[0].root,
+            Some(Split::Branch { first, second, .. })
+                if matches!(&**first, Split::Leaf { placement: id } if *id == agents.id)
+                    && matches!(&**second, Split::Leaf { placement: id } if id == placement)
+        ),
+        "the Agents page stays and the terminal sits beside it"
+    );
+    assert_eq!(
+        created
+            .vessels
+            .iter()
+            .filter(|item| is_voyager(item))
+            .count(),
+        0,
+        "no Vessel takes a Voyager binding"
+    );
+}
+
+#[test]
+fn an_existing_layout_gets_no_home_terminal_on_any_load() {
+    let existing = Model::prepare(Layout::default(), "/tmp").unwrap();
+    assert!(home_terminals(&existing).is_empty());
+    let loaded = Model::prepare(existing.clone(), "/tmp").unwrap();
+    assert_eq!(loaded, existing);
+
+    let mut without_home = existing;
+    without_home.home = None;
+    without_home.migrations.clear();
+    let loaded = Model::prepare(without_home, "/tmp").unwrap();
+    assert!(home_terminals(&loaded).is_empty());
+    assert_eq!(Model::prepare(loaded.clone(), "/tmp").unwrap(), loaded);
+
+    let mut model = Model {
+        layout: Model::prepare(Layout::default(), "/tmp").unwrap(),
+    };
+    model
+        .apply(Action::CreateVoyage {
+            name: "A".into(),
+            cwd: "/tmp".into(),
+        })
+        .unwrap();
+    model.layout.migrations.clear();
+    let loaded = Model::prepare(model.layout, "/tmp").unwrap();
+    assert!(home_terminals(&loaded).is_empty());
+}
+
+#[test]
+fn a_home_terminal_the_person_removed_is_not_made_again_on_a_later_load() {
+    let created = crate::families::structure::first_voyage(Layout::default(), "/tmp")
+        .unwrap()
+        .0;
+    let (_, vessel) = home_terminals(&created).remove(0);
+    let mut layout = created;
+    assert!(discard_vessels(&mut layout, std::slice::from_ref(&vessel)).unwrap());
+    assert!(home_terminals(&layout).is_empty());
+    let first = Model::prepare(layout, "/tmp").unwrap();
+    let second = Model::prepare(first.clone(), "/tmp").unwrap();
+    assert!(home_terminals(&first).is_empty());
+    assert_eq!(second, first);
+}

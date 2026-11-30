@@ -148,6 +148,18 @@ gap = "The linked control case, quit-restore/relaunch-reattaches, has a patch th
 confidence = "stated"
 
 [[invariant]]
+id = "fresh-profile-home-has-one-terminal"
+says = "A fresh profile's Home Fleet starts with the Agents page and one plain terminal Vessel beside it, with its shell running. It is an ordinary Vessel. The person can move, close or remove it, and it is never made again on a later start. A profile that already has a stored layout, from any version, gets no terminal added and none removed."
+kind = "user"
+owner = "placement"
+source = "Isaac, 30 Nov 2026, option A: a fresh profile's Home Fleet starts with the Agents page and one plain terminal Vessel beside it, with its shell running; this entry approved word for word"
+features = ["voyages", "adopted-vessels"]
+guard = ["type:app/src/families/structure.rs#first_voyage"]
+check = ["test:app/src/workspace/tests.rs#a_fresh_profile_starts_home_with_one_placed_plain_terminal_that_is_not_voyager", "test:app/src/workspace/tests.rs#an_existing_layout_gets_no_home_terminal_on_any_load", "test:app/src/workspace/tests.rs#a_home_terminal_the_person_removed_is_not_made_again_on_a_later_load", "journey:home-create/a-fresh-profile-starts-home-with-one-plain-terminal"]
+gap = "The journey proves the first start, the Agents page with the terminal beside it, the shell running at launch, and one relaunch with the same terminal kept and its shell still running. The removal and the existing-layout clauses are proved by unit tests only, not on the real surface. Linux X11 only, like the other native journeys."
+confidence = "stated"
+
+[[invariant]]
 id = "portal-belongs-to-voyage"
 says = "A Portal belongs to its Voyage. It stays shown with the same program on every Fleet of that Voyage, is not drawn in other Voyages, and opens as an overlay by default with make-room as the other mode."
 kind = "user"

@@ -297,7 +297,17 @@ fn stale_marker_save_refuses_before_start() {
         "stale-marker".into(),
         initial.version,
     );
-    let terminals = observer.terminal_list().unwrap();
+    let terminals: Vec<_> = observer
+        .terminal_list()
+        .unwrap()
+        .into_iter()
+        .filter(|terminal| {
+            terminal
+                .labels
+                .get("voyager-operation")
+                .is_some_and(|operation| operation == "voyager-start-stale-marker")
+        })
+        .collect();
     let stopped = observer.server_stop();
     observer.close().unwrap();
     assert!(stopped.is_ok());
@@ -517,7 +527,17 @@ fn controlled_lost_start_reply_remains_pending_after_reopen() {
     let reopened = Client::open(session.clone(), "/tmp".into());
     let refreshed = inspect(&reopened);
     let refused = reopened.terminal(content, "reopen-test".into(), refreshed.version);
-    let terminals = observer.terminal_list().unwrap();
+    let terminals: Vec<_> = observer
+        .terminal_list()
+        .unwrap()
+        .into_iter()
+        .filter(|terminal| {
+            terminal
+                .labels
+                .get("voyager-operation")
+                .is_some_and(|operation| operation == "voyager-start-proof")
+        })
+        .collect();
     let stopped = observer.server_stop();
     observer.close().unwrap();
     assert_eq!(

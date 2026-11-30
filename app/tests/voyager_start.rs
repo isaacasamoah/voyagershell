@@ -123,11 +123,43 @@ mod linux {
                     .all(|item| item.vessel != vessel.id),
                 "Voyager has no placement in any Fleet or Portal"
             );
+            let home_terminals = |core: &mut Core, layout: &voyager_contract::Layout| {
+                let home = layout.home.as_ref().unwrap();
+                let shown: Vec<_> =
+                    home.fleets
+                        .iter()
+                        .flat_map(|fleet| fleet.placements.iter())
+                        .filter_map(|placement| {
+                            layout.vessels.iter().find(|item| {
+                                item.id == placement.vessel && item.type_id == "terminal"
+                            })
+                        })
+                        .collect();
+                let live: Vec<_> = core
+                    .terminal_list()
+                    .unwrap()
+                    .into_iter()
+                    .filter(|terminal| {
+                        terminal.is_live() && !terminal.argv.iter().any(|word| word == "voyager")
+                    })
+                    .collect();
+                (shown.into_iter().cloned().collect::<Vec<_>>(), live)
+            };
+            let (shown, live) = home_terminals(&mut core, launched.layout.as_ref());
+            assert_eq!(shown.len(), 1, "a fresh profile's Home holds one terminal");
+            assert_ne!(shown[0].id.0, "voyager");
+            assert_eq!(live.len(), 1, "that one terminal runs under Core at launch");
+            assert_eq!(shown[0].backend.as_ref().unwrap().0, live[0].address);
+            let home_address = live[0].address.clone();
             wait(first.end(Lifecycle::QuitAndKeep)).unwrap();
             drop(first);
 
             let second = Client::open_with_profile(session.clone(), "/tmp".into(), profile.clone());
-            inspect(&second);
+            let reopened = inspect(&second);
+            let (shown, live) = home_terminals(&mut core, reopened.layout.as_ref());
+            assert_eq!(shown.len(), 1, "a restart adds no second Home terminal");
+            assert_eq!(live.len(), 1, "a restart starts no second Home program");
+            assert_eq!(live[0].address, home_address);
             let after = voyagers(&mut core);
             assert_eq!(after.len(), 1, "a restart starts no second Voyager");
             assert_eq!(after[0].address, original.address);

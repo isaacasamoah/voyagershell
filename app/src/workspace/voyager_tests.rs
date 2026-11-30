@@ -226,7 +226,9 @@ fn a_voyager_portal_added_on_purpose_after_the_upgrade_is_kept_on_every_load() {
 
 #[test]
 fn a_fresh_profile_records_the_removal_at_its_first_load() {
-    let created = crate::families::structure::first_voyage(Layout::default(), "/tmp").unwrap();
+    let created = crate::families::structure::first_voyage(Layout::default(), "/tmp")
+        .unwrap()
+        .0;
     assert!(
         created
             .migrations

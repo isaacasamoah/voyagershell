@@ -276,7 +276,7 @@ fn reopen_uses_live_core_identity_and_refuses_stale_or_ended_programs() {
         assert_eq!(placed[0].name, placed[1].name);
         assert_ne!(placed[0].id, placed[1].id);
         assert_eq!(core.terminal_get(&backend.0).unwrap().pid, live.pid);
-        assert_eq!(core.terminal_list().unwrap().len(), 2);
+        assert_eq!(core.terminal_list().unwrap().len(), 3);
         let closed = client
             .call(request(
                 opened.version,
@@ -293,7 +293,7 @@ fn reopen_uses_live_core_identity_and_refuses_stale_or_ended_programs() {
         assert_eq!(refused.status, Outcome::Refused);
         assert_eq!(refused.layout, closed.layout);
         assert_eq!(refused.version, closed.version);
-        assert_eq!(core.terminal_list().unwrap().len(), 2);
+        assert_eq!(core.terminal_list().unwrap().len(), 3);
         core.close().unwrap();
     });
     drop(client);
