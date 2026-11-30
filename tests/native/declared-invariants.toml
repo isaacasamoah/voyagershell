@@ -136,10 +136,10 @@ confidence = "inferred"
 
 [[invariant]]
 id = "placement-survives-relaunch"
-says = "The Voyages, Fleets, placements, Portals, names, arrangements, the canvas with the view each stack has selected, the avatar's dock and closed Voyages are the same after a relaunch. Reopening a Voyage restores its last-used Fleet, Vessel, split focus and maximize focus."
+says = "The Voyages, Fleets, placements, Portals, names, arrangements, the canvas with the view each stack has selected, the avatar's dock and closed Voyages are the same after a relaunch. Reopening a Voyage restores its last-used Fleet, Vessel, split focus and maximize focus. The one exception is a Voyager Portal on Home saved by an earlier version, which the app removes once, because Voyager is a hidden Vessel."
 kind = "user"
 owner = "placement"
-source = "AGENTS.md: 'Preserve Isaac's explicit placement, supported options and agreed interactions'; Isaac, 14 Nov 2026 (voyage-reopens-where-left); gains the closed-Voyage clause of close-voyage-confirms and merges voyage-reopens-where-left per the declared invariants design, sections 3 and 3e, agreed by Isaac 19 Nov 2026; gains the canvas and its stack selections, Isaac via Voyager, 24 Nov about 11:05"
+source = "AGENTS.md: 'Preserve Isaac's explicit placement, supported options and agreed interactions'; Isaac, 14 Nov 2026 (voyage-reopens-where-left); gains the closed-Voyage clause of close-voyage-confirms and merges voyage-reopens-where-left per the declared invariants design, sections 3 and 3e, agreed by Isaac 19 Nov 2026; gains the canvas and its stack selections, Isaac via Voyager, 24 Nov about 11:05; Isaac, 30 Nov 2026: the Voyager Home Portal exception, approved word for word"
 features = ["voyages", "fleets", "fleet-arrangement", "portals", "split-resize-maximize", "scripts-live-edit"]
 guard = []
 type_gap = "The stored Layout keeps selected_voyage, selected_fleet and each LastUsed entry as separate ids, so a selected Fleet outside the selected Voyage, or a LastUsed naming a Fleet its Voyage lacks, can be written. No planned unit removes it."
