@@ -11,7 +11,7 @@ owner = "application-queue"
 source = "AGENTS.md, User experience and proportionate safeguards; Isaac, 3 Nov 2026 owner UX note; #184 (Close button wired to Stop session would end every program)"
 features = ["close-quit-restore"]
 guard = ["type:app/src/families/terminal/lifecycle.rs#Lifecycle"]
-check = ["journey:quit-restore/quit-and-keep", "journey:quit-restore/relaunch-reattaches", "journey:quit-restore/relaunch-adopts-and-attaches", "journey:quit-restore/quit-busy-keeps-output", "journey:quit-restore/close-window-keeps", "journey:quit-restore/close-button-keeps", "journey:daily-start/update-and-restart-keeps-programs", "journey:release-update/restart-runs-the-newer-build"]
+check = ["journey:quit-restore/quit-and-keep", "journey:quit-restore/relaunch-reattaches", "journey:quit-restore/relaunch-adopts-and-attaches", "journey:quit-restore/quit-busy-keeps-output", "journey:quit-restore/close-window-keeps", "journey:quit-restore/close-button-keeps", "journey:daily-start/update-and-restart-keeps-programs", "journey:release-update/restart-runs-the-newer-build", "journey:codex-voyager/relaunch-resumes-the-same-conversation"]
 confidence = "stated"
 
 [[invariant]]
@@ -258,7 +258,7 @@ source = "AGENTS.md: 'context must remain explicit and separate from keyboard fo
 features = ["avatar", "chat", "voice", "portals"]
 guard = []
 type_gap = "Context::Vessel and Context::Portal both carry a PlacementId, so the variant can disagree with where that Placement sits in the Layout. DI16 makes one Context::Placement and renames the dock record."
-check = ["journey:portals/dock-portal", "journey:portals/portal-stays-in-its-voyage", "journey:portals/hide-portals", "journey:chat/dock-takes-you-there"]
+check = ["journey:portals/dock-portal", "journey:portals/portal-stays-in-its-voyage", "journey:portals/hide-portals", "journey:chat/dock-takes-you-there", "journey:codex-voyager/dock-note-reaches-the-next-turn"]
 gap = "The portals journey's control case, portal-across-fleets, is not linked here, so no linked case is proved to fail when the rule breaks."
 confidence = "stated"
 
@@ -470,7 +470,7 @@ features = ["voice", "vessels", "portals"]
 guard = ["type:app/src/vessel_socket.rs#placed_terminals"]
 type_gap = "Voyager is the Vessel whose id is voyager and whose terminal voyager.json names. The socket set is computed from the layout on every change, so nothing in the types stops a later change from tying Voyager's socket to a placement again. Only the tests and the journey case hold it."
 gap = "A person can still surface Voyager, because it is a Vessel, and nothing stops them. The chat window shows Voyager's spoken replies only as notes the speaker adds after playing a reply, or in place of playing it when voice is off. A reply to a typed message sent straight to Voyager's terminal is never put in the chat. Linux X11 only, like the other native journeys."
-check = ["test:app/src/vessel_socket_wiring_tests.rs#the_bound_voyager_has_a_socket_with_no_placement_at_all", "test:app/src/vessel_socket_wiring_tests.rs#the_voyager_vessel_removed_from_the_workspace_loses_its_socket", "test:app/src/workspace/voyager_tests.rs#a_fresh_profile_gives_voyager_no_portal", "test:app/src/workspace/voyager_tests.rs#an_older_layout_loses_the_voyager_home_portal_on_first_load_and_keeps_everything_else", "test:app/src/workspace/voyager_tests.rs#a_voyager_portal_added_on_purpose_after_the_upgrade_is_kept_on_every_load", "journey:voice/a-reply-is-spoken-and-noted-in-the-chat-while-voyager-is-never-shown", "journey:quit-restore/a-live-voyager-is-kept-through-the-home-portal-removal"]
+check = ["test:app/src/vessel_socket_wiring_tests.rs#the_bound_voyager_has_a_socket_with_no_placement_at_all", "test:app/src/vessel_socket_wiring_tests.rs#the_voyager_vessel_removed_from_the_workspace_loses_its_socket", "test:app/src/workspace/voyager_tests.rs#a_fresh_profile_gives_voyager_no_portal", "test:app/src/workspace/voyager_tests.rs#an_older_layout_loses_the_voyager_home_portal_on_first_load_and_keeps_everything_else", "test:app/src/workspace/voyager_tests.rs#a_voyager_portal_added_on_purpose_after_the_upgrade_is_kept_on_every_load", "journey:voice/a-reply-is-spoken-and-noted-in-the-chat-while-voyager-is-never-shown", "journey:quit-restore/a-live-voyager-is-kept-through-the-home-portal-removal", "journey:codex-voyager/server-and-screen-run-on-core"]
 confidence = "stated"
 
 [[invariant]]
@@ -579,7 +579,7 @@ owner = "application-queue"
 source = "Isaac, card 52, 21 Nov 2026: 'Let Voyager add a Vessel to the current Fleet and maximize it, as you can, for Sunday's test.' It fits his rule that the avatar always carries his authority; other programs stay refused. Isaac, 22 Nov 2026: 'we need all agents to be able to split terminals vertically or horizontally, not just add one', so create-vessel beside a placement of a Fleet is offered to any Vessel. Isaac, 22 Nov 2026: 'voyager should be able to resize vessels/splits', so resize-placement-split is offered to the bound Voyager."
 features = ["adopted-vessels"]
 guard = ["type:app/src/voyager_binding.rs#Binding"]
-check = ["journey:socket-dock/voyager-creates-and-maximizes", "journey:agent-split/voyager-resizes-a-split", "journey:agent-split/agent-resize-refused", "test:app/src/vessel_socket_authority_tests.rs#creating_a_vessel_with_no_placement_to_sit_beside_and_maximizing_one_are_offered_only_to_the_bound_terminal", "test:app/src/vessel_socket.rs#dock_is_accepted_from_the_bound_terminal_and_refused_from_any_other"]
+check = ["journey:socket-dock/voyager-creates-and-maximizes", "journey:agent-split/voyager-resizes-a-split", "journey:agent-split/agent-resize-refused", "test:app/src/vessel_socket_authority_tests.rs#creating_a_vessel_with_no_placement_to_sit_beside_and_maximizing_one_are_offered_only_to_the_bound_terminal", "test:app/src/vessel_socket.rs#dock_is_accepted_from_the_bound_terminal_and_refused_from_any_other", "journey:codex-voyager/voyager-commands-on-the-server-keep-authority"]
 gap = "The journeys drive a refused set-placement-maximized and a refused resize-placement-split only. The refusals of create-vessel without a beside insertion and of a Portal destination are covered by unit tests alone."
 confidence = "stated"
 

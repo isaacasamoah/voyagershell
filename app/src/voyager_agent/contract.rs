@@ -44,4 +44,7 @@ pub(crate) trait Agent: Sync {
     ) -> Vec<String>;
     fn runs(&self, terminal: &crate::core_shapes::Terminal, session: &str) -> bool;
     fn server(&self, vessel: &Vessel) -> Option<Server>;
+    fn ready_to_serve(&self) -> Result<(), String> {
+        Ok(())
+    }
 }

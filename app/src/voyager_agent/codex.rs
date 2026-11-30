@@ -160,6 +160,10 @@ impl Agent for CodexCli {
             && value(&terminal.argv, REMOTE).is_some()
     }
 
+    fn ready_to_serve(&self) -> Result<(), String> {
+        crate::provider_settings::codex::refuse_codex_dotenv()
+    }
+
     fn server(&self, vessel: &Vessel) -> Option<Server> {
         let socket = vessel.launch.as_ref().and_then(socket_of)?;
         let mut argv: Vec<String> = vec!["env".into()];
@@ -167,7 +171,7 @@ impl Agent for CodexCli {
             argv.extend(["-u".into(), key.into()]);
         }
         argv.extend([
-            PROGRAM.into(),
+            Self::program(),
             "app-server".into(),
             "--listen".into(),
             format!("{SCHEME}{}", socket.display()),
@@ -177,6 +181,14 @@ impl Agent for CodexCli {
             label: (SERVER_LABEL.into(), vessel.id.0.clone()),
             socket,
         })
+    }
+}
+
+impl CodexCli {
+    fn program() -> String {
+        which::which(PROGRAM)
+            .map(|path| path.to_string_lossy().into_owned())
+            .unwrap_or_else(|_| PROGRAM.into())
     }
 }
 

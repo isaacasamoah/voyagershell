@@ -87,10 +87,7 @@ pub(crate) fn chosen(
         return Ok((agent, settings));
     }
     if voyager_agent::of(Some(&Launch::Program { argv: entry.argv })).name() != agent.name() {
-        return Err(
-            "A Codex Voyager is set with {\"kind\":\"codex\"} in launches.json, not a program launch"
-                .into(),
-        );
+        return Err(voyager_agent::PROGRAM_LAUNCH_REFUSED.into());
     }
     Ok((agent, voyager_agent::Settings::default()))
 }

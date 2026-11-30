@@ -21,8 +21,14 @@ use contract::Hook;
 pub use contract::Hooked;
 
 pub(crate) use codex::{Settings, serves, with_thread};
-pub(crate) use codex_run::{CodexVoyager, Replies as CodexReplies, SOCKET_WAIT, wait_for_socket};
+pub(crate) use codex_link::Event as ServedEvent;
+pub(crate) use codex_run::{
+    CodexVoyager as Served, Replies as ServedReplies, SOCKET_WAIT, wait_for_socket,
+};
 pub(crate) use contract::Server;
+
+pub(crate) const PROGRAM_LAUNCH_REFUSED: &str =
+    "A Codex Voyager is set with {\"kind\":\"codex\"} in launches.json, not a program launch";
 
 const AGENTS: [&dyn Agent; 2] = [&claude::ClaudeCode, &codex::CodexCli];
 

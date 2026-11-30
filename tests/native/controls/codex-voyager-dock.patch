@@ -1,0 +1,14 @@
+diff --git a/app/src/client_voyager.rs b/app/src/client_voyager.rs
+index 83686b83..116228fa 100644
+--- a/app/src/client_voyager.rs
++++ b/app/src/client_voyager.rs
+@@ -252,6 +252,9 @@ impl Owner {
+     }
+ 
+     pub(super) fn dock_served(&mut self) {
++        if self.served.is_some() {
++            return;
++        }
+         let Some(voyager) = self.served.as_mut() else {
+             return;
+         };

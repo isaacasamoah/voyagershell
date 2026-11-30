@@ -3,7 +3,7 @@ use super::{Message, Owner, Start};
 use crate::core::Error;
 use crate::core_shapes::RunParams;
 use crate::layout_store::{rejected, save};
-use crate::voyager_agent::{self, Agent, CodexReplies, CodexVoyager, Server, Settings};
+use crate::voyager_agent::{self, Agent, Served, ServedReplies, Server, Settings};
 use crate::voyager_start::{self, Standing};
 use crate::workspace::Model;
 use std::collections::HashMap;
@@ -142,17 +142,17 @@ impl Owner {
         std::thread::spawn(move || {
             let result = voyager_agent::wait_for_socket(&socket, voyager_agent::SOCKET_WAIT)
                 .and_then(|()| match &thread {
-                    Some(thread) => CodexVoyager::resume(&socket, thread),
+                    Some(thread) => Served::resume(&socket, thread),
                     None => {
                         let instructions = format!(
                             "{}\n\n{}",
                             voyager_agent::rules(),
                             voyager_agent::skills_text()
                         );
-                        CodexVoyager::start(&socket, &settings, &cwd, &instructions, FIRST_MESSAGE)
+                        Served::start(&socket, &settings, &cwd, &instructions, FIRST_MESSAGE)
                     }
                 });
-            let _ = wake.try_send(Message::CodexReady {
+            let _ = wake.try_send(Message::ServerReady {
                 server: address,
                 result,
             });
@@ -161,23 +161,23 @@ impl Owner {
     }
 
     fn start_server(&mut self, server: &Server) -> Result<CoreTerminalId, Error> {
-        crate::provider_settings::codex::refuse_codex_dotenv().map_err(rejected)?;
+        voyager_agent::of(self.voyager_vessel()?.launch.as_ref())
+            .ready_to_serve()
+            .map_err(rejected)?;
         if server.socket.exists() {
             std::fs::remove_file(&server.socket)
-                .map_err(|error| rejected(format!("A stale Codex socket stayed: {error}")))?;
+                .map_err(|error| rejected(format!("A stale server socket stayed: {error}")))?;
         }
-        let mut argv = server.argv.clone();
-        if let Some(program) = argv.iter_mut().find(|word| word.as_str() == "codex")
-            && let Ok(path) = which::which("codex")
-        {
-            *program = path.to_string_lossy().into_owned();
-        }
+        let argv = server.argv.clone();
         let core = self.core.as_mut().map_err(|error| error.clone())?;
         let started = core.terminal_run_with(RunParams {
             argv,
             cwd: Some(self.cwd.clone()),
-            name: Some("voyager-codex-server".into()),
+            name: Some(server.label.0.clone()),
             labels: HashMap::from([server.label.clone()]),
+            env: crate::launch::path_with_command()
+                .map(|path| HashMap::from([("PATH".into(), path)]))
+                .unwrap_or_default(),
             no_parent: true,
             no_notify: true,
             ..Default::default()
@@ -185,11 +185,7 @@ impl Owner {
         Ok(CoreTerminalId(started.address))
     }
 
-    pub(super) fn codex_ready(
-        &mut self,
-        server: CoreTerminalId,
-        result: Result<CodexVoyager, String>,
-    ) {
+    pub(super) fn served_ready(&mut self, server: CoreTerminalId, result: Result<Served, String>) {
         let voyager = match result {
             Ok(voyager) => voyager,
             Err(error) => {
@@ -213,26 +209,26 @@ impl Owner {
                 self.save_model(|model| model.set_voyager_launch(launch, true).map(|()| true))
         {
             self.say(format!(
-                "Voyager's Codex conversation was not recorded: {error:?}"
+                "Voyager's conversation id was not recorded: {error:?}"
             ));
             return;
         }
-        self.follow_codex(&voyager);
-        self.codex = Some(voyager);
+        self.follow_served(&voyager);
+        self.served = Some(voyager);
         if let Err(error) = self.start_voyager_screen(Some(server)) {
             self.say(format!("Voyager was not started: {error:?}"));
         }
     }
 
-    fn follow_codex(&self, voyager: &CodexVoyager) {
+    fn follow_served(&self, voyager: &Served) {
         let events = voyager.link().subscribe();
         let replies = self.sockets.replies();
         let turns = self.sockets.turns();
         let vessel = VesselId(crate::workspace::VOYAGER_VESSEL.into());
         std::thread::spawn(move || {
-            let mut mapped = CodexReplies::default();
+            let mut mapped = ServedReplies::default();
             for event in events {
-                if let voyager_agent::codex_link::Event::UserMessage { turn, text, .. } = &event {
+                if let voyager_agent::ServedEvent::UserMessage { turn, text, .. } = &event {
                     let mut ledger = turns.lock().unwrap_or_else(PoisonError::into_inner);
                     if crate::spoken::is_spoken(text) {
                         ledger.spoken_prompt(&vessel, turn);
@@ -255,8 +251,8 @@ impl Owner {
         });
     }
 
-    pub(super) fn dock_codex(&mut self) {
-        let Some(voyager) = self.codex.as_mut() else {
+    pub(super) fn dock_served(&mut self) {
+        let Some(voyager) = self.served.as_mut() else {
             return;
         };
         let Ok(focus) = crate::context::focus(&self.layout, self.version.structure) else {
@@ -267,7 +263,7 @@ impl Owner {
             focus.path.join(" > ")
         );
         if let Err(error) = voyager.dock(&note) {
-            eprintln!("Voyager's Codex dock note was not added: {error}");
+            eprintln!("Voyager's dock note was not added: {error}");
         }
     }
 

@@ -511,6 +511,10 @@ fn journey_inputs(
             "it needs --audio on and a --voice-engine folder, which the battery does not supply"
                 .into(),
         ),
+        Journey::CodexVoyager => Err(
+            "it needs --codex and --codex-sha256 for the Codex package, which the battery does not supply"
+                .into(),
+        ),
         Journey::ReleaseUpdate => Err(
             "it needs a release build and a newer source build as its second, which the battery does not supply"
                 .into(),
@@ -1061,6 +1065,7 @@ mod tests {
             Journey::VoiceTalkOver,
             Journey::DailyStart,
             Journey::ReleaseUpdate,
+            Journey::CodexVoyager,
         ];
         for journey in Journey::ALL.iter().filter(|j| !seeded.contains(j)) {
             let args = journey_inputs(*journey, &base, Path::new("/nowhere")).unwrap();

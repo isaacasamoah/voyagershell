@@ -77,9 +77,9 @@ enum Message {
     Listed {
         terminals: Result<Vec<crate::core_shapes::Terminal>, Error>,
     },
-    CodexReady {
+    ServerReady {
         server: CoreTerminalId,
-        result: Result<crate::voyager_agent::CodexVoyager, String>,
+        result: Result<crate::voyager_agent::Served, String>,
     },
     WorkspaceChanges {
         after: Option<WorkspaceNotice>,
@@ -226,7 +226,7 @@ impl Message {
             Self::CloseDone { .. }
             | Self::Quit { .. }
             | Self::Listed { .. }
-            | Self::CodexReady { .. }
+            | Self::ServerReady { .. }
             | Self::WorktreeRemoveReady { .. }
             | Self::WorktreeDone { .. } => return true,
             Self::PrepareContext { .. }

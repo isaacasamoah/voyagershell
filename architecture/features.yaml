@@ -337,8 +337,9 @@ features:
           - 'test:app/src/workspace/voyager_tests.rs#a_voyager_portal_added_on_purpose_after_the_upgrade_is_kept_on_every_load'
           - 'journey:voice/a-reply-is-spoken-and-noted-in-the-chat-while-voyager-is-never-shown'
           - 'journey:quit-restore/a-live-voyager-is-kept-through-the-home-portal-removal'
+          - 'journey:codex-voyager/server-and-screen-run-on-core'
         formal: []
-        journeys: [quit-restore, voice]
+        journeys: [codex-voyager, quit-restore, voice]
       - id: conversation-acts-through-operations
         kind: user
         says: 'The Conversation streams its reply and shows a Provider error. Its tool calls read and change the live workspace, so a renamed Vessel is known by its new name.'
@@ -602,9 +603,14 @@ features:
         says: 'The context the assistant, voice and tools act in comes from where the avatar is docked, never from keyboard focus or visual selection, and hiding or switching does not change it.'
         owner: placement
         guards: []
-        checks: ['journey:portals/dock-portal', 'journey:portals/portal-stays-in-its-voyage', 'journey:portals/hide-portals', 'journey:chat/dock-takes-you-there']
+        checks:
+          - 'journey:portals/dock-portal'
+          - 'journey:portals/portal-stays-in-its-voyage'
+          - 'journey:portals/hide-portals'
+          - 'journey:chat/dock-takes-you-there'
+          - 'journey:codex-voyager/dock-note-reaches-the-next-turn'
         formal: []
-        journeys: [chat, portals]
+        journeys: [chat, codex-voyager, portals]
       - id: voyager-is-a-hidden-vessel
         kind: user
         says: 'Voyager is a hidden Vessel. It runs on Core, is not shown in the app''s interface by default, and the avatar and the chat window are how the person reaches it. Hiding, closing or never showing a view does not cut Voyager off from the app.'
@@ -618,8 +624,9 @@ features:
           - 'test:app/src/workspace/voyager_tests.rs#a_voyager_portal_added_on_purpose_after_the_upgrade_is_kept_on_every_load'
           - 'journey:voice/a-reply-is-spoken-and-noted-in-the-chat-while-voyager-is-never-shown'
           - 'journey:quit-restore/a-live-voyager-is-kept-through-the-home-portal-removal'
+          - 'journey:codex-voyager/server-and-screen-run-on-core'
         formal: []
-        journeys: [quit-restore, voice]
+        journeys: [codex-voyager, quit-restore, voice]
     docs: ['.agents/skills/verify/features/portals.md', docs/content.md, docs/terminal.md, docs/workspace.md]
     sources: [app/src/content.rs, 'app/src/content/*.rs', app/src/workspace.rs, app/src/panels.rs, desktop/canvas/panels.ts, desktop/canvas/panel-view.ts]
     code:
@@ -921,9 +928,14 @@ features:
         says: 'The context the assistant, voice and tools act in comes from where the avatar is docked, never from keyboard focus or visual selection, and hiding or switching does not change it.'
         owner: placement
         guards: []
-        checks: ['journey:portals/dock-portal', 'journey:portals/portal-stays-in-its-voyage', 'journey:portals/hide-portals', 'journey:chat/dock-takes-you-there']
+        checks:
+          - 'journey:portals/dock-portal'
+          - 'journey:portals/portal-stays-in-its-voyage'
+          - 'journey:portals/hide-portals'
+          - 'journey:chat/dock-takes-you-there'
+          - 'journey:codex-voyager/dock-note-reaches-the-next-turn'
         formal: []
-        journeys: [chat, portals]
+        journeys: [chat, codex-voyager, portals]
       - id: avatar-stays-put
         kind: user
         says: 'The avatar is still at rest and moves only when the person moves it. Switching Fleets, opening Home or switching Voyage never docks or undocks it. While the place it is docked on is off screen, it is drawn parked in the status row, and it is drawn back at that place when the place is shown again. The floating avatar stays where it was dragged.'
@@ -1023,9 +1035,14 @@ features:
         says: 'The context the assistant, voice and tools act in comes from where the avatar is docked, never from keyboard focus or visual selection, and hiding or switching does not change it.'
         owner: placement
         guards: []
-        checks: ['journey:portals/dock-portal', 'journey:portals/portal-stays-in-its-voyage', 'journey:portals/hide-portals', 'journey:chat/dock-takes-you-there']
+        checks:
+          - 'journey:portals/dock-portal'
+          - 'journey:portals/portal-stays-in-its-voyage'
+          - 'journey:portals/hide-portals'
+          - 'journey:chat/dock-takes-you-there'
+          - 'journey:codex-voyager/dock-note-reaches-the-next-turn'
         formal: []
-        journeys: [chat, portals]
+        journeys: [chat, codex-voyager, portals]
       - id: conversation-acts-through-operations
         kind: user
         says: 'The Conversation streams its reply and shows a Provider error. Its tool calls read and change the live workspace, so a renamed Vessel is known by its new name.'
@@ -1092,9 +1109,14 @@ features:
         says: 'The context the assistant, voice and tools act in comes from where the avatar is docked, never from keyboard focus or visual selection, and hiding or switching does not change it.'
         owner: placement
         guards: []
-        checks: ['journey:portals/dock-portal', 'journey:portals/portal-stays-in-its-voyage', 'journey:portals/hide-portals', 'journey:chat/dock-takes-you-there']
+        checks:
+          - 'journey:portals/dock-portal'
+          - 'journey:portals/portal-stays-in-its-voyage'
+          - 'journey:portals/hide-portals'
+          - 'journey:chat/dock-takes-you-there'
+          - 'journey:codex-voyager/dock-note-reaches-the-next-turn'
         formal: []
-        journeys: [chat, portals]
+        journeys: [chat, codex-voyager, portals]
       - id: voice-is-audible
         kind: user
         says: 'When the assistant speaks, the person hears it through the selected output.'
@@ -1279,8 +1301,9 @@ features:
           - 'test:app/src/workspace/voyager_tests.rs#a_voyager_portal_added_on_purpose_after_the_upgrade_is_kept_on_every_load'
           - 'journey:voice/a-reply-is-spoken-and-noted-in-the-chat-while-voyager-is-never-shown'
           - 'journey:quit-restore/a-live-voyager-is-kept-through-the-home-portal-removal'
+          - 'journey:codex-voyager/server-and-screen-run-on-core'
         formal: []
-        journeys: [quit-restore, voice]
+        journeys: [codex-voyager, quit-restore, voice]
       - id: voice-hears-verbatim
         kind: user
         says: 'Voice hands Voyager the words the person spoke, never an answer to them.'
@@ -1465,8 +1488,9 @@ features:
           - 'journey:quit-restore/close-button-keeps'
           - 'journey:daily-start/update-and-restart-keeps-programs'
           - 'journey:release-update/restart-runs-the-newer-build'
+          - 'journey:codex-voyager/relaunch-resumes-the-same-conversation'
         formal: []
-        journeys: [daily-start, quit-restore, release-update]
+        journeys: [codex-voyager, daily-start, quit-restore, release-update]
       - id: failed-start-touches-nothing
         kind: user
         says: 'When a build started by voyager start exits before it is ready, start returns to the previous build. The failed build started, stopped and closed no program, and the person''s Voyages reopen as they were.'
@@ -2164,8 +2188,9 @@ features:
           - 'journey:agent-split/agent-resize-refused'
           - 'test:app/src/vessel_socket_authority_tests.rs#creating_a_vessel_with_no_placement_to_sit_beside_and_maximizing_one_are_offered_only_to_the_bound_terminal'
           - 'test:app/src/vessel_socket.rs#dock_is_accepted_from_the_bound_terminal_and_refused_from_any_other'
+          - 'journey:codex-voyager/voyager-commands-on-the-server-keep-authority'
         formal: []
-        journeys: [agent-split, socket-dock]
+        journeys: [agent-split, codex-voyager, socket-dock]
       - id: any-agent-splits-a-placement
         kind: user
         says: 'Any agent Vessel can put a terminal or agent beside a named placement of a Fleet on the left, right, top or bottom through the voyager.place label, or a Vessel of any ready type there through create-vessel with a beside insertion. A bad side, a malformed label, a closed Fleet, or a placement that is not in the named Fleet places nothing. A created Vessel starts nothing that the same agent''s hc run could not start, and neither route resizes a split.'
@@ -2271,6 +2296,22 @@ features:
     docs: [docs/voice.md, docs/workspace.md]
     sources: [app/src/client_voyager.rs, app/src/launch.rs, docs/voice.md]
     code: [app/src/client_voyager.rs, app/src/launch.rs, docs/voice.md]
+  - id: codex-voyager
+    name: 'Codex Voyager'
+    summary: 'Set Voyager''s entry to Codex, start the app, and find Codex''s server and screen running on Core with Voyager''s rules in the first turn, the dock note in the next, and Voyager''s own commands keeping its authority, then relaunch and find the same conversation.'
+    group: assistant
+    owner: application-queue
+    shared_with: [verification]
+    proof: native
+    state: {behavior: covered, performance: none, visual: none, debug: covered}
+    platforms: [linux]
+    checks: []
+    native_journeys: [codex-voyager]
+    python_journeys: []
+    invariants: []
+    docs: [docs/workspace.md, tests/native/README.md]
+    sources: [app/src/voyager_agent/codex.rs, app/src/voyager_agent/codex_link.rs, app/src/voyager_agent/codex_run.rs, app/src/client_voyager.rs, app/src/voyager_binding.rs, tests/native/src/codex/voyager.rs]
+    code: [app/src/client_voyager.rs, app/src/voyager_agent/codex.rs, app/src/voyager_agent/codex_link.rs, app/src/voyager_agent/codex_run.rs, app/src/voyager_binding.rs, tests/native/src/codex/voyager.rs]
   - id: verification-environment
     name: 'Verification environment'
     summary: 'Run the verifier''s own unit tests and the journey battery and get a verdict that leaves nothing behind.'
@@ -2321,6 +2362,7 @@ features:
       - tests/native/src/battery.rs
       - tests/native/src/codex.rs
       - tests/native/src/codex/selftest.rs
+      - tests/native/src/codex/voyager.rs
       - tests/native/src/core_relay.rs
       - tests/native/src/declared_invariants.rs
       - tests/native/src/diagnosis.rs
@@ -2334,6 +2376,7 @@ features:
       - tests/native/src/journey/avatar_drag.rs
       - tests/native/src/journey/canvas_stack.rs
       - tests/native/src/journey/chat.rs
+      - tests/native/src/journey/codex_voyager.rs
       - tests/native/src/journey/core_events.rs
       - tests/native/src/journey/daily_start.rs
       - tests/native/src/journey/home_create.rs

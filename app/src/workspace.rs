@@ -170,24 +170,15 @@ impl Model {
         Ok(true)
     }
 
-    pub(crate) fn set_voyager_launch(
-        &mut self,
-        launch: Launch,
-        keep_backend: bool,
-    ) -> Result<(), String> {
-        let content = self
-            .layout
-            .vessels
-            .iter_mut()
-            .find(|item| is_voyager(item))
-            .ok_or("Voyager's Vessel is missing")?;
+    pub(crate) fn set_voyager_launch(&mut self, launch: Launch, keep: bool) -> Result<(), String> {
+        let found = self.layout.vessels.iter_mut().find(|item| is_voyager(item));
+        let content = found.ok_or("Voyager's Vessel is missing")?;
         if content.start_pending.is_some() {
             return Err("Voyager's start is unconfirmed".into());
         }
         content.launch = Some(launch);
-        if !keep_backend {
-            content.backend = None;
-            content.shell_intent = None;
+        if !keep {
+            (content.backend, content.shell_intent) = (None, None);
         }
         Ok(())
     }

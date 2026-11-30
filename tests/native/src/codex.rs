@@ -14,6 +14,7 @@ use std::thread::sleep;
 use std::time::{Duration, Instant};
 
 pub mod selftest;
+pub mod voyager;
 
 pub const PACKAGE: &str = "/voyager/codex";
 pub const ENTRYPOINT: &str = "/voyager/codex/bin/codex";

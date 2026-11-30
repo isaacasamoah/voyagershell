@@ -156,6 +156,8 @@ fn entry() -> Result<i32> {
         "--audio",
         "--voice-engine",
         "--video",
+        "--codex",
+        "--codex-sha256",
     ];
     ensure!(args.len().is_multiple_of(2), "Every option needs a value");
     for pair in args.as_chunks::<2>().0 {
@@ -220,6 +222,13 @@ fn entry() -> Result<i32> {
         }
         Err(_) => None,
     };
+    let codex = match get("--codex") {
+        Ok(path) => Some(
+            codex::Package::open(Path::new(&path), &get("--codex-sha256")?)
+                .context("Codex package")?,
+        ),
+        Err(_) => None,
+    };
     let second_assets = match &second {
         Some(second) => {
             ensure!(
@@ -271,7 +280,7 @@ fn entry() -> Result<i32> {
             assets: assets.folder(),
             second_assets: second_assets.as_ref().and_then(system::Assets::folder),
             voice: voice_engine.as_deref(),
-            codex: None,
+            codex: codex.as_ref().map(|package| package.folder.as_path()),
             evidence,
             command: with_command,
         }
@@ -341,7 +350,7 @@ fn entry() -> Result<i32> {
         std::process::id(),
         system::stamp() as u32
     );
-    let plan = json!({"journey":journey,"cases":cases,"surface":surface,"candidate":candidate,"second":second,"documents":documents,"hc":{"path":sandbox::CORE,"sha256":hc.sha256},"evidence":evidence,"session":session,"probeFrames":probe_frames,"audio":audio,"video":video,"voiceEngine":voice_engine,"host":host,"fault":get("--fault").ok().map(|text| Fault::parse(&text)).transpose()?,"coreDelay":get("--core-delay").ok().or_else(|| journey.core_delay().map(str::to_owned)).map(|text| core_relay::CoreDelay::parse(&text)).transpose()?,"role":get("--role").ok().map(|text| manifest::Role::parse(&text)).transpose()?,"providerScript":get("--provider-script").ok().map(|path| fs::read_to_string(&path).context("Provider script file").and_then(|text| provider::Script::parse(&text))).transpose()?});
+    let plan = json!({"journey":journey,"cases":cases,"surface":surface,"candidate":candidate,"second":second,"documents":documents,"hc":{"path":sandbox::CORE,"sha256":hc.sha256},"evidence":evidence,"session":session,"probeFrames":probe_frames,"audio":audio,"video":video,"voiceEngine":voice_engine,"codex":codex.is_some(),"host":host,"fault":get("--fault").ok().map(|text| Fault::parse(&text)).transpose()?,"coreDelay":get("--core-delay").ok().or_else(|| journey.core_delay().map(str::to_owned)).map(|text| core_relay::CoreDelay::parse(&text)).transpose()?,"role":get("--role").ok().map(|text| manifest::Role::parse(&text)).transpose()?,"providerScript":get("--provider-script").ok().map(|path| fs::read_to_string(&path).context("Provider script file").and_then(|text| provider::Script::parse(&text))).transpose()?});
     let command = confine(
         Some(&evidence),
         journey.beside_command(),
@@ -400,6 +409,8 @@ struct Plan {
     video: bool,
     #[serde(rename = "voiceEngine")]
     voice_engine: Option<PathBuf>,
+    #[serde(default)]
+    codex: bool,
 }
 
 fn journey(
@@ -471,6 +482,7 @@ fn drive(plan: Plan) -> Result<i32> {
     native.audio_requested = plan.audio;
     native.video = plan.video;
     native.voice_engine = plan.voice_engine;
+    native.codex = plan.codex;
     native.talk_over = plan.journey.talk_over();
     native.installs = plan.journey.installs();
     native.seed_documents(plan.documents);
@@ -608,6 +620,7 @@ const SOURCES: &[(&str, &[u8])] = &[
     ("src/battery.rs", include_bytes!("battery.rs")),
     ("src/codex.rs", include_bytes!("codex.rs")),
     ("src/codex/selftest.rs", include_bytes!("codex/selftest.rs")),
+    ("src/codex/voyager.rs", include_bytes!("codex/voyager.rs")),
     ("src/core_relay.rs", include_bytes!("core_relay.rs")),
     ("src/diagnosis.rs", include_bytes!("diagnosis.rs")),
     (
@@ -725,6 +738,10 @@ const SOURCES: &[(&str, &[u8])] = &[
     (
         "src/journey/voyager_command.rs",
         include_bytes!("journey/voyager_command.rs"),
+    ),
+    (
+        "src/journey/codex_voyager.rs",
+        include_bytes!("journey/codex_voyager.rs"),
     ),
     (
         "src/journey/workspace.rs",
