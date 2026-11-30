@@ -182,6 +182,7 @@ edges:
   - {from: 'rs:voyager_app::workspace', to: 'rs:voyager_app::vessel_type', from_owner: placement, to_owner: content}
   - {from: 'rs:voyager_app::workspace', to: 'rs:voyager_contract::caller', from_owner: placement, to_owner: application-queue}
   - {from: 'rs:voyager_app::workspace', to: 'rs:voyager_contract::launch', from_owner: placement, to_owner: application-queue}
+  - {from: 'rs:voyager_app::workspace::home', to: 'rs:voyager_contract::caller', from_owner: placement, to_owner: application-queue}
   - {from: 'rs:voyager_contract', to: 'rs:voyager_contract::launch', from_owner: placement, to_owner: application-queue}
   - {from: 'rs:voyager_contract::administrator', to: 'rs:voyager_contract', from_owner: conversation-provider, to_owner: placement}
   - {from: 'rs:voyager_contract::administrator', to: 'rs:voyager_contract::activity', from_owner: conversation-provider, to_owner: application-queue}

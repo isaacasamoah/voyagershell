@@ -31,6 +31,18 @@ features:
           - 'journey:canvas-stack/selection-after-relaunch'
         formal: []
         journeys: [arrangement, canvas-stack, portals, quit-restore, voyage-close, workspace]
+      - id: fresh-profile-home-has-one-terminal
+        kind: user
+        says: 'A fresh profile''s Home Fleet starts with the Agents page and one plain terminal Vessel beside it, with its shell running. It is an ordinary Vessel. The person can move, close or remove it, and it is never made again on a later start. A profile that already has a stored layout, from any version, gets no terminal added and none removed.'
+        owner: placement
+        guards: ['type:app/src/families/structure.rs#first_voyage']
+        checks:
+          - 'test:app/src/workspace/tests.rs#a_fresh_profile_starts_home_with_one_placed_plain_terminal_that_is_not_voyager'
+          - 'test:app/src/workspace/tests.rs#an_existing_layout_gets_no_home_terminal_on_any_load'
+          - 'test:app/src/workspace/tests.rs#a_home_terminal_the_person_removed_is_not_made_again_on_a_later_load'
+          - 'journey:home-create/a-fresh-profile-starts-home-with-one-plain-terminal'
+        formal: []
+        journeys: [home-create]
       - id: rename-and-drag-everything
         kind: user
         says: 'Every Voyage, Fleet, Vessel and Portal can be renamed in place, and Vessels can be dragged into a new arrangement that is kept.'
@@ -2098,6 +2110,18 @@ features:
           - 'journey:adopt-by-label/typed-exit-closes-vessel'
         formal: []
         journeys: [adopt-by-label, quit-restore, voyage-close]
+      - id: fresh-profile-home-has-one-terminal
+        kind: user
+        says: 'A fresh profile''s Home Fleet starts with the Agents page and one plain terminal Vessel beside it, with its shell running. It is an ordinary Vessel. The person can move, close or remove it, and it is never made again on a later start. A profile that already has a stored layout, from any version, gets no terminal added and none removed.'
+        owner: placement
+        guards: ['type:app/src/families/structure.rs#first_voyage']
+        checks:
+          - 'test:app/src/workspace/tests.rs#a_fresh_profile_starts_home_with_one_placed_plain_terminal_that_is_not_voyager'
+          - 'test:app/src/workspace/tests.rs#an_existing_layout_gets_no_home_terminal_on_any_load'
+          - 'test:app/src/workspace/tests.rs#a_home_terminal_the_person_removed_is_not_made_again_on_a_later_load'
+          - 'journey:home-create/a-fresh-profile-starts-home-with-one-plain-terminal'
+        formal: []
+        journeys: [home-create]
       - id: dock-gives-the-keyboard
         kind: user
         says: 'A dock on a Vessel, from the avatar or from Voyager''s voyager command, shows that Vessel and gives it the keyboard, unless a chat, a rename or a dialog is open. This holds for a second dock on the Vessel already shown after the user clicked another. Typed keys then reach only the docked Vessel. A dock home leaves the view and the keyboard where they were. A later layout re-read that is not a dock leaves the keyboard where the user put it.'
