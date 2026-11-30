@@ -272,6 +272,33 @@ fn framed_transport_roundtrips_and_refuses_oversize() {
     assert_eq!(reader.position(), 9);
 }
 
+fn split_home(
+    terminals: Vec<voyager_app::core_shapes::Terminal>,
+) -> (
+    Vec<voyager_app::core_shapes::Terminal>,
+    Vec<voyager_app::core_shapes::Terminal>,
+) {
+    terminals.into_iter().partition(|terminal| {
+        terminal
+            .labels
+            .get("voyager-operation")
+            .is_some_and(|operation| operation.starts_with("voyager-start-home-"))
+    })
+}
+
+fn operations(terminals: &[voyager_app::core_shapes::Terminal]) -> Vec<String> {
+    terminals
+        .iter()
+        .map(|terminal| {
+            terminal
+                .labels
+                .get("voyager-operation")
+                .cloned()
+                .unwrap_or_default()
+        })
+        .collect()
+}
+
 #[test]
 fn stale_marker_save_refuses_before_start() {
     use voyager_app::{
@@ -297,24 +324,19 @@ fn stale_marker_save_refuses_before_start() {
         "stale-marker".into(),
         initial.version,
     );
-    let terminals: Vec<_> = observer
-        .terminal_list()
-        .unwrap()
-        .into_iter()
-        .filter(|terminal| {
-            terminal
-                .labels
-                .get("voyager-operation")
-                .is_some_and(|operation| operation == "voyager-start-stale-marker")
-        })
-        .collect();
+    let (home, terminals) = split_home(observer.terminal_list().unwrap());
     let stopped = observer.server_stop();
     observer.close().unwrap();
     assert!(stopped.is_ok());
     assert!(
         matches!(result, Err(Error::Rejected { kind, message }) if kind == "conflict" && message.contains("no start was issued"))
     );
-    assert!(terminals.is_empty());
+    assert_eq!(home.len(), 1, "only the fresh profile's Home terminal runs");
+    assert!(
+        terminals.is_empty(),
+        "no other terminal was started, found {:?}",
+        operations(&terminals)
+    );
 }
 
 #[test]
@@ -527,17 +549,7 @@ fn controlled_lost_start_reply_remains_pending_after_reopen() {
     let reopened = Client::open(session.clone(), "/tmp".into());
     let refreshed = inspect(&reopened);
     let refused = reopened.terminal(content, "reopen-test".into(), refreshed.version);
-    let terminals: Vec<_> = observer
-        .terminal_list()
-        .unwrap()
-        .into_iter()
-        .filter(|terminal| {
-            terminal
-                .labels
-                .get("voyager-operation")
-                .is_some_and(|operation| operation == "voyager-start-proof")
-        })
-        .collect();
+    let (home, terminals) = split_home(observer.terminal_list().unwrap());
     let stopped = observer.server_stop();
     observer.close().unwrap();
     assert_eq!(
@@ -545,7 +557,13 @@ fn controlled_lost_start_reply_remains_pending_after_reopen() {
         Some("voyager-start-proof")
     );
     assert!(refused.is_err());
-    assert_eq!(terminals.len(), 1);
+    assert_eq!(home.len(), 1, "only the fresh profile's Home terminal runs");
+    assert_eq!(
+        terminals.len(),
+        1,
+        "no other terminal was started, found {:?}",
+        operations(&terminals)
+    );
     assert_eq!(terminals[0].address, address);
     assert_eq!(
         terminals[0].labels["voyager-operation"],
