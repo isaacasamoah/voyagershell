@@ -901,7 +901,7 @@ fn home_terminals(layout: &Layout) -> Vec<(PlacementId, VesselId)> {
 
 #[test]
 fn a_fresh_profile_starts_home_with_one_placed_plain_terminal_that_is_not_voyager() {
-    let created = crate::families::structure::first_voyage(Layout::default(), "/work")
+    let created = crate::families::structure::first_voyage(Layout::default(), "/work", "home-op")
         .unwrap()
         .0;
     let terminals = home_terminals(&created);
@@ -922,7 +922,8 @@ fn a_fresh_profile_starts_home_with_one_placed_plain_terminal_that_is_not_voyage
     assert_eq!(content.cwd, "/work");
     assert_eq!(content.launch, None, "it runs the person's usual shell");
     assert_eq!(content.backend, None);
-    assert!(content.start_pending.is_none() && !content.adopted);
+    assert!(!content.adopted);
+    assert_eq!(content.start_pending.as_deref(), Some("home-op"));
     assert_eq!(home.fleets[0].placements.len(), 2);
     let agents = home.fleets[0]
         .placements
@@ -979,7 +980,7 @@ fn an_existing_layout_gets_no_home_terminal_on_any_load() {
 
 #[test]
 fn a_home_terminal_the_person_removed_is_not_made_again_on_a_later_load() {
-    let created = crate::families::structure::first_voyage(Layout::default(), "/tmp")
+    let created = crate::families::structure::first_voyage(Layout::default(), "/tmp", "home-op")
         .unwrap()
         .0;
     let (_, vessel) = home_terminals(&created).remove(0);

@@ -229,7 +229,11 @@ fn ended(calls: &mut impl Calls, backend: &CoreTerminalId) -> bool {
     }
 }
 
-pub(crate) fn first_voyage(layout: Layout, cwd: &str) -> Result<(Layout, VesselId), Error> {
+pub(crate) fn first_voyage(
+    layout: Layout,
+    cwd: &str,
+    home_start: &str,
+) -> Result<(Layout, VesselId), Error> {
     let mut model = Model { layout };
     model
         .apply(Action::CreateVoyage {
@@ -238,7 +242,9 @@ pub(crate) fn first_voyage(layout: Layout, cwd: &str) -> Result<(Layout, VesselI
         })
         .map_err(refused)?;
     crate::workspace::drop_voyager_home_portal(&mut model.layout).map_err(refused)?;
-    let home_terminal = model.add_first_home_terminal(cwd).map_err(refused)?;
+    let home_terminal = model
+        .add_first_home_terminal(cwd, home_start)
+        .map_err(refused)?;
     Ok((model.layout, home_terminal))
 }
 

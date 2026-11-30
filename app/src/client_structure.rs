@@ -1,5 +1,7 @@
 use super::super::core_calls::{post, relist, worktree_changes};
-use super::super::terminal_start::{CreatedTerminal, Owned, require_finished, start_terminal};
+use super::super::terminal_start::{
+    CreatedTerminal, Marker, Owned, require_finished, start_operation, start_with,
+};
 use super::super::{Message, Receipt, Settled};
 use super::{Departure, Flight, Owner, Start, Step};
 use crate::core::{Core, Error};
@@ -68,9 +70,11 @@ impl Owner {
                 load(core, &self.cwd, &self.layout, self.version)?;
             let mut home_terminal = None;
             if missing {
-                let (created, terminal) = structure::first_voyage(layout, &self.cwd)?;
+                let request_id = format!("home-{}", self.client.request_id());
+                let (created, id) =
+                    structure::first_voyage(layout, &self.cwd, &start_operation(&request_id))?;
                 layout = created;
-                home_terminal = Some(terminal);
+                home_terminal = Some((id, request_id));
                 revision = save(core, &layout, revision)?;
             }
             let terminals = core.terminal_list()?;
@@ -107,7 +111,7 @@ impl Owner {
         if !matches!(self.start, Start::Created | Start::Ready) {
             return;
         }
-        let Some(id) = self.home_terminal.take() else {
+        let Some((id, request_id)) = self.home_terminal.take() else {
             return;
         };
         let Ok(core) = self.core.as_mut() else {
@@ -120,11 +124,11 @@ impl Owner {
             shell_intent: None,
         });
         let request = TerminalRequest {
-            request_id: format!("home-{}", self.client.request_id()),
+            request_id,
             vessel_id: id,
             expected_version: self.version.structure,
         };
-        let started = start_terminal(
+        let started = start_with(
             &mut Owned {
                 core,
                 layout: &mut self.layout,
@@ -135,6 +139,7 @@ impl Owner {
                 launches: self.launches.as_deref(),
             },
             &request,
+            Marker::Stored,
         );
         if let Err(error) = started
             && let Ok(mut notice) = self.client.placement_notice.lock()

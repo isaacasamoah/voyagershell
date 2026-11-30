@@ -91,7 +91,7 @@ struct Owner {
     created_vessels: Vec<CreatedTerminal>,
     live_bindings: Vec<CoreTerminalId>,
     voyager_started: bool,
-    home_terminal: Option<VesselId>,
+    home_terminal: Option<(VesselId, String)>,
     listing: Listing,
     notices: Notices,
     closing: Closing,

@@ -5,7 +5,7 @@ diff --git a/app/src/workspace.rs b/app/src/workspace.rs
          panels::normalize(&mut model.layout)?;
          model.ensure_home(cwd)?;
          drop_voyager_home_portal(&mut model.layout)?;
-+        model.add_first_home_terminal(cwd)?;
++        model.add_first_home_terminal(cwd, "voyager-start-control")?;
          if model
              .layout
              .home
