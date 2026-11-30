@@ -10,7 +10,7 @@ use std::{
     time::Duration,
 };
 use voyager_contract::administrator::{ProcessRequest, ProcessResponse};
-use voyager_contract::{Action, Context, Layout, Request, Response, VesselId};
+use voyager_contract::{Action, Context, CoreTerminalId, Layout, Request, Response, VesselId};
 
 #[path = "client_core.rs"]
 mod core_calls;
@@ -76,6 +76,10 @@ enum Message {
     },
     Listed {
         terminals: Result<Vec<crate::core_shapes::Terminal>, Error>,
+    },
+    CodexReady {
+        server: CoreTerminalId,
+        result: Result<crate::voyager_agent::CodexVoyager, String>,
     },
     WorkspaceChanges {
         after: Option<WorkspaceNotice>,
@@ -222,6 +226,7 @@ impl Message {
             Self::CloseDone { .. }
             | Self::Quit { .. }
             | Self::Listed { .. }
+            | Self::CodexReady { .. }
             | Self::WorktreeRemoveReady { .. }
             | Self::WorktreeDone { .. } => return true,
             Self::PrepareContext { .. }

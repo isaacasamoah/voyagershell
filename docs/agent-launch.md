@@ -86,6 +86,31 @@ edit fails it. The release archive carries the licence in its `notices` folder.
 The copy can fall behind the installed pstack between releases. The printed text
 is about 6,300 characters, and Claude Code holds hook context to 10,000.
 
+An entry `{"kind":"codex", ...}` makes Voyager a Codex Voyager. Its model, effort
+and permissions become the settings of the conversation the app starts. A
+program launch of `codex` is refused in the status line. Core runs two programs
+for a Codex Voyager. The first is `codex app-server` on a unix socket in the
+runtime folder, with `OPENAI_API_KEY` and `CODEX_API_KEY` removed and labelled
+`voyager-codex-server`. It is refused when Codex's `.env` names an API key. The
+second is Codex's own screen, `codex resume <conversation> --remote unix://<socket>`,
+which is the Vessel's backend and is shown only if the user places it. The app
+connects to the server itself, in `app/src/voyager_agent/codex_link.rs`. On a
+first start it begins the conversation with the rules and both skills as
+developer instructions and one first message, then saves the conversation id in
+Voyager's record. Later starts resume that id, on a fresh server if the old one
+ended. The model's commands run on the server, so Voyager's binding names the
+server's terminal too, and its own `voyager` commands keep Voyager's authority.
+The app never types into Codex's screen. Everything it sends goes through the
+server with its own id, counts as delivered only when the server echoes that id
+on the user's message, and is refused with the needs-you line while the app's
+connection holds an approval request. The dock note goes in as a developer item
+when the dock changes, and replies come from the server's events. Voice to a
+Codex Voyager says Voyager is not running for now.
+
+A kept Voyager of the other agent keeps running under its own agent. The app
+starts and stops nothing, and the chosen agent starts at Voyager's next start
+after it ends, as a new conversation.
+
 ## One application and process owner
 
 The chooser records its destination and workspace revision when it opens.

@@ -91,6 +91,7 @@ struct Owner {
     created_vessels: Vec<CreatedTerminal>,
     live_bindings: Vec<CoreTerminalId>,
     voyager_started: bool,
+    codex: Option<crate::voyager_agent::CodexVoyager>,
     listing: Listing,
     notices: Notices,
     closing: Closing,
@@ -226,6 +227,7 @@ impl Owner {
             created_vessels: Vec::new(),
             live_bindings: Vec::new(),
             voyager_started: false,
+            codex: None,
             listing: Listing::default(),
             closing: Closing::default(),
         }
@@ -320,6 +322,7 @@ impl Owner {
             self.notices.send(self.version, self.closing.revision);
         }
         self.sockets.sync(&self.layout);
+        self.dock_codex();
         if !self.door.quitting()
             && let Ok(core) = self.core.as_mut()
         {
@@ -399,6 +402,7 @@ impl Owner {
                 }
             }
             Message::Listed { terminals } => self.listed(terminals),
+            Message::CodexReady { server, result } => self.codex_ready(server, result),
             Message::WorkspaceChanges { after, reply } => {
                 let (send, receive) = async_channel::bounded(1);
                 let current = self.notices.current(self.version, self.closing.revision);
@@ -833,7 +837,7 @@ impl Owner {
             && let Some((backend, voyager)) = opened
         {
             if voyager && started {
-                self.bind_voyager(&backend);
+                self.bind_voyager(&backend, self.sockets.binding().server().as_ref());
             }
             if !self.live_bindings.contains(&backend) {
                 self.live_bindings.push(backend);

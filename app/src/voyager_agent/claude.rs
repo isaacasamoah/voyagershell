@@ -1,4 +1,4 @@
-use super::contract::{Agent, Ask, Hook, Hooked, Read};
+use super::contract::{Agent, Ask, Hook, Hooked, Read, Server};
 use super::{claude_focus, claude_reply};
 use serde_json::json;
 use std::path::Path;
@@ -50,15 +50,15 @@ impl Agent for ClaudeCode {
         PROGRAM
     }
 
-    fn hook(&self, hook: Hook, read: Read, ask: Ask) -> Hooked {
-        match hook {
+    fn hook(&self, hook: Hook, read: Read, ask: Ask) -> Option<Hooked> {
+        Some(match hook {
             Hook::Focus => Hooked::Printed(claude_focus::claude_hook(read, ask)),
             Hook::Skills => Hooked::Printed(claude_focus::skills_hook()),
             Hook::Reply => {
                 claude_reply::claude_hook(read, ask);
                 Hooked::Silent
             }
-        }
+        })
     }
 
     fn default_entry(&self) -> Vec<String> {
@@ -78,8 +78,18 @@ impl Agent for ClaudeCode {
         }
     }
 
-    fn arguments(&self, session: &str, resume: bool, command: Option<&Path>) -> Vec<String> {
-        vec![
+    fn owns(&self, launch: &Launch) -> bool {
+        matches!(launch, Launch::Program { argv } if argv.first().is_some_and(|program| program.to_ascii_lowercase().contains(PROGRAM)))
+    }
+
+    fn command(
+        &self,
+        mut entry: Vec<String>,
+        session: &str,
+        resume: bool,
+        command: Option<&Path>,
+    ) -> Vec<String> {
+        entry.extend([
             if resume { RESUME } else { FRESH }.to_owned(),
             session.to_owned(),
             "-n".into(),
@@ -90,7 +100,8 @@ impl Agent for ClaudeCode {
             settings(command).to_string(),
             "--disallowedTools".into(),
             TASK_TOOLS.into(),
-        ]
+        ]);
+        entry
     }
 
     fn runs(&self, terminal: &crate::core_shapes::Terminal, session: &str) -> bool {
@@ -101,5 +112,9 @@ impl Agent for ClaudeCode {
                 .is_some_and(|program| program.to_ascii_lowercase().contains(PROGRAM))
             && value(&terminal.argv, &[FRESH, RESUME]) == Some(session)
             && value(&terminal.argv, &["-n"]) == Some(NAME)
+    }
+
+    fn server(&self, _: &Vessel) -> Option<Server> {
+        None
     }
 }

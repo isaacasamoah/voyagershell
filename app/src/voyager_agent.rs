@@ -6,19 +6,41 @@ mod claude;
 mod claude_focus;
 #[path = "voyager_agent/claude_reply.rs"]
 mod claude_reply;
+#[path = "voyager_agent/codex.rs"]
+mod codex;
+#[path = "voyager_agent/codex_link.rs"]
+pub(crate) mod codex_link;
+#[path = "voyager_agent/codex_run.rs"]
+mod codex_run;
 #[path = "voyager_agent/contract.rs"]
 mod contract;
 
-#[cfg(test)]
-pub(crate) use claude_focus::rules;
+pub(crate) use claude_focus::{rules, skills_text};
 pub(crate) use contract::Agent;
 use contract::Hook;
 pub use contract::Hooked;
 
-const AGENTS: [&dyn Agent; 1] = [&claude::ClaudeCode];
+pub(crate) use codex::{Settings, serves, with_thread};
+pub(crate) use codex_run::{CodexVoyager, Replies as CodexReplies, SOCKET_WAIT, wait_for_socket};
+pub(crate) use contract::Server;
+
+const AGENTS: [&dyn Agent; 2] = [&claude::ClaudeCode, &codex::CodexCli];
 
 pub(crate) fn agent() -> &'static dyn Agent {
     AGENTS[0]
+}
+
+pub(crate) fn of(launch: Option<&voyager_contract::launch::Launch>) -> &'static dyn Agent {
+    launch
+        .and_then(|launch| AGENTS.into_iter().find(|agent| agent.owns(launch)))
+        .unwrap_or(AGENTS[0])
+}
+
+pub(crate) fn chosen(spec: Option<&voyager_contract::launch::LaunchSpec>) -> &'static dyn Agent {
+    match spec.and_then(Settings::of) {
+        Some(_) => AGENTS[1],
+        None => AGENTS[0],
+    }
 }
 
 pub fn hook(
@@ -36,7 +58,7 @@ pub fn hook(
         _ => return None,
     };
     let agent = AGENTS.into_iter().find(|agent| agent.name() == name)?;
-    Some(agent.hook(hook, Box::new(read), Box::new(ask)))
+    agent.hook(hook, Box::new(read), Box::new(ask))
 }
 
 #[cfg(test)]

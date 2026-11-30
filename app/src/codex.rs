@@ -49,6 +49,13 @@ fn api_key_name(line: &str) -> Option<&'static str> {
         .find(|variable| name.eq_ignore_ascii_case(variable))
 }
 
+pub(crate) fn refuse_codex_dotenv() -> Result<(), String> {
+    match codex_dotenv(std::env::var_os("CODEX_HOME"), std::env::var_os("HOME")) {
+        Some(dotenv) => refuse_dotenv_api_key(&dotenv),
+        None => Ok(()),
+    }
+}
+
 fn refuse_dotenv_api_key(dotenv: &Path) -> Result<(), String> {
     let Ok(bytes) = fs::read(dotenv) else {
         return Ok(());

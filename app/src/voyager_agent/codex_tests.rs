@@ -1,0 +1,154 @@
+use super::*;
+use serde_json::json;
+
+fn terminal(argv: &[&str], labels: Value, state: &str) -> Terminal {
+    serde_json::from_value(json!({
+        "address":"t9", "labels":labels, "argv":argv, "cwd":"/work",
+        "state":state, "created_ms":0, "screen":"exact", "cols":80, "rows":24
+    }))
+    .unwrap()
+}
+
+fn vessel(launch: Launch) -> Vessel {
+    Vessel {
+        id: voyager_contract::VesselId(crate::workspace::VOYAGER_VESSEL.into()),
+        type_id: "terminal".into(),
+        cwd: "/work".into(),
+        backend: None,
+        configuration: None,
+        start_pending: None,
+        launch: Some(launch),
+        shell_intent: None,
+        adopted: false,
+    }
+}
+
+#[test]
+fn a_fresh_record_names_the_socket_and_gains_the_thread_once_it_exists() {
+    let fresh = CodexCli.fresh("ignored");
+    assert!(CodexCli.owns(&fresh));
+    assert_eq!(CodexCli.session(&vessel(fresh.clone())), None);
+    let socket = socket_of(&fresh).unwrap();
+    assert!(socket.ends_with("voyager-codex-voyager.sock"));
+    assert!(socket.to_string_lossy().len() < 108);
+    let recorded = with_thread(&fresh, "th-1").unwrap();
+    assert_eq!(CodexCli.session(&vessel(recorded.clone())), Some("th-1"));
+    assert_eq!(socket_of(&recorded), Some(socket));
+}
+
+#[test]
+fn the_screen_resumes_the_thread_on_the_server_socket_without_the_entry_flags() {
+    let argv = CodexCli.command(
+        vec![
+            "/bin/codex".into(),
+            "--no-daemon".into(),
+            "--model".into(),
+            "m".into(),
+        ],
+        "th-1",
+        true,
+        None,
+    );
+    assert_eq!(&argv[..3], ["/bin/codex", "resume", "th-1"]);
+    assert_eq!(argv[3], "--remote");
+    assert!(argv[4].starts_with("unix://"));
+    assert!(
+        !argv
+            .iter()
+            .any(|word| word == "--no-daemon" || word == "--model")
+    );
+}
+
+#[test]
+fn only_a_live_screen_of_the_same_thread_on_a_remote_counts_as_running() {
+    let argv = CodexCli.command(vec!["/bin/codex".into()], "th-1", true, None);
+    let words: Vec<&str> = argv.iter().map(String::as_str).collect();
+    assert!(CodexCli.runs(&terminal(&words, json!({}), "live"), "th-1"));
+    assert!(!CodexCli.runs(&terminal(&words, json!({}), "finished"), "th-1"));
+    assert!(!CodexCli.runs(&terminal(&words, json!({}), "live"), "th-2"));
+    assert!(!CodexCli.runs(
+        &terminal(&["/bin/codex", "resume", "th-1"], json!({}), "live"),
+        "th-1"
+    ));
+    assert!(!CodexCli.runs(
+        &terminal(
+            &["/bin/claude", "resume", "th-1", "--remote", "unix:///x"],
+            json!({}),
+            "live"
+        ),
+        "th-1"
+    ));
+}
+
+#[test]
+fn the_server_drops_api_keys_and_is_known_by_label_argv_and_socket() {
+    let record = vessel(with_thread(&CodexCli.fresh(""), "th-1").unwrap());
+    let server = CodexCli.server(&record).unwrap();
+    assert_eq!(server.argv[0], "env");
+    for key in ["OPENAI_API_KEY", "CODEX_API_KEY"] {
+        assert!(
+            server.argv.windows(2).any(|pair| pair == ["-u", key]),
+            "{key}"
+        );
+    }
+    assert!(
+        server
+            .argv
+            .windows(3)
+            .any(|three| three[0] == "app-server" && three[1] == "--listen")
+    );
+    assert_eq!(server.label, (SERVER_LABEL.into(), "voyager".into()));
+    let argv: Vec<&str> = server.argv.iter().map(String::as_str).collect();
+    let labelled = json!({SERVER_LABEL: "voyager"});
+    assert!(serves(&terminal(&argv, labelled.clone(), "live"), &server));
+    assert!(!serves(&terminal(&argv, json!({}), "live"), &server));
+    assert!(!serves(
+        &terminal(&argv, labelled.clone(), "finished"),
+        &server
+    ));
+    let elsewhere = [
+        "env",
+        "codex",
+        "app-server",
+        "--listen",
+        "unix:///elsewhere.sock",
+    ];
+    assert!(!serves(&terminal(&elsewhere, labelled, "live"), &server));
+    assert!(super::super::claude::ClaudeCode.server(&record).is_none());
+}
+
+#[test]
+fn the_setting_chooses_codex_only_for_a_codex_entry_and_maps_its_permissions() {
+    let spec = LaunchSpec::Agent {
+        kind: "codex".into(),
+        model: Some("m".into()),
+        effort: None,
+        permissions: Some(Permissions::ReadOnly),
+    };
+    let settings = Settings::of(&spec).unwrap();
+    let thread = settings.thread("/work", "rules");
+    assert_eq!(thread["approvalPolicy"], "on-request");
+    assert_eq!(thread["sandbox"], "read-only");
+    assert_eq!(thread["model"], "m");
+    assert_eq!(thread["developerInstructions"], "rules");
+    assert!(
+        Settings::of(&LaunchSpec::Agent {
+            kind: "claude".into(),
+            model: None,
+            effort: None,
+            permissions: None
+        })
+        .is_none()
+    );
+    assert_eq!(crate::voyager_agent::chosen(Some(&spec)).name(), "codex");
+    assert_eq!(crate::voyager_agent::chosen(None).name(), "claude");
+}
+
+#[test]
+fn a_kept_record_keeps_its_own_agent_whatever_the_setting() {
+    let codex = with_thread(&CodexCli.fresh(""), "th-1").unwrap();
+    assert_eq!(crate::voyager_agent::of(Some(&codex)).name(), "codex");
+    let claude = super::super::claude::ClaudeCode.fresh("s-1");
+    assert_eq!(crate::voyager_agent::of(Some(&claude)).name(), "claude");
+    assert_eq!(crate::voyager_agent::of(None).name(), "claude");
+}

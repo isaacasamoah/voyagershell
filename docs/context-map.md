@@ -50,6 +50,12 @@ Owns files:
 - `app/src/voyager_agent/claude_reply.rs`
 - `app/src/voyager_agent/contract.rs`
 - `app/src/voyager_agent/tests.rs`
+- `app/src/voyager_agent/codex.rs`
+- `app/src/voyager_agent/codex_tests.rs`
+- `app/src/voyager_agent/codex_link.rs`
+- `app/src/voyager_agent/codex_link_tests.rs`
+- `app/src/voyager_agent/codex_run.rs`
+- `app/src/voyager_agent/codex_run_tests.rs`
 - `app/src/client_owner.rs`
 - `app/src/client_owner_tests.rs`
 - `app/src/core_session.rs`

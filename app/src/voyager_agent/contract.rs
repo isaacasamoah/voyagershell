@@ -1,4 +1,4 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use voyager_contract::{
     Vessel,
     launch::Launch,
@@ -18,15 +18,30 @@ pub enum Hooked {
     Silent,
 }
 
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Server {
+    pub argv: Vec<String>,
+    pub label: (String, String),
+    pub socket: PathBuf,
+}
+
 pub type Read = Box<dyn FnOnce() -> String + Send>;
 pub type Ask = Box<dyn FnOnce(SocketRequest) -> Option<SocketReply> + Send>;
 
 pub(crate) trait Agent: Sync {
     fn name(&self) -> &'static str;
-    fn hook(&self, hook: Hook, read: Read, ask: Ask) -> Hooked;
+    fn hook(&self, hook: Hook, read: Read, ask: Ask) -> Option<Hooked>;
     fn default_entry(&self) -> Vec<String>;
+    fn owns(&self, launch: &Launch) -> bool;
     fn fresh(&self, session: &str) -> Launch;
     fn session<'vessel>(&self, vessel: &'vessel Vessel) -> Option<&'vessel str>;
-    fn arguments(&self, session: &str, resume: bool, command: Option<&Path>) -> Vec<String>;
+    fn command(
+        &self,
+        entry: Vec<String>,
+        session: &str,
+        resume: bool,
+        command: Option<&Path>,
+    ) -> Vec<String>;
     fn runs(&self, terminal: &crate::core_shapes::Terminal, session: &str) -> bool;
+    fn server(&self, vessel: &Vessel) -> Option<Server>;
 }
