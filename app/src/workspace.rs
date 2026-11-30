@@ -9,14 +9,10 @@ use voyager_contract::{
 };
 
 mod discard;
+mod voyager;
 
 pub(crate) use discard::discard_vessels;
-
-pub(crate) const VOYAGER_VESSEL: &str = "voyager";
-
-pub(crate) fn is_voyager(vessel: &Vessel) -> bool {
-    vessel.id.0 == VOYAGER_VESSEL
-}
+pub(crate) use voyager::{VOYAGER_VESSEL, drop_voyager_home_portal, is_voyager};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum FirstVessel {
@@ -76,6 +72,7 @@ impl Model {
         let mut model = Self { layout };
         panels::normalize(&mut model.layout)?;
         model.ensure_home(cwd)?;
+        drop_voyager_home_portal(&mut model.layout)?;
         if model
             .layout
             .home
@@ -159,16 +156,8 @@ impl Model {
         if self.layout.vessels.iter().any(is_voyager) {
             return Ok(false);
         }
-        let home = self
-            .layout
-            .home
-            .as_ref()
-            .map(|home| home.id.clone())
-            .ok_or("Home is missing")?;
-        let placement = PlacementId(self.id("placement")?);
-        let vessel = VesselId(VOYAGER_VESSEL.into());
         self.layout.vessels.push(Vessel {
-            id: vessel.clone(),
+            id: VesselId(VOYAGER_VESSEL.into()),
             type_id: "terminal".into(),
             cwd: cwd.into(),
             backend: None,
@@ -178,18 +167,6 @@ impl Model {
             shell_intent: None,
             adopted: false,
         });
-        self.insert(
-            &PlacementOwner::Portals { voyage: home },
-            PlacementInsertion::Empty,
-            Placement {
-                id: placement,
-                vessel,
-                name: "Voyager".into(),
-                name_origin: voyager_contract::NameOrigin::Deliberate,
-                hidden: false,
-            },
-            Caller::Person,
-        )?;
         Ok(true)
     }
 
@@ -997,3 +974,6 @@ fn reorder<T>(items: &mut Vec<T>, source: usize, destination: usize, before: boo
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod voyager_tests;

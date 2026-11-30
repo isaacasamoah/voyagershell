@@ -1,0 +1,14 @@
+diff --git a/app/src/workspace/voyager.rs b/app/src/workspace/voyager.rs
+--- a/app/src/workspace/voyager.rs
++++ b/app/src/workspace/voyager.rs
+@@ -27,8 +27,8 @@
+         .filter(|portal| portal.vessel.0 == VOYAGER_VESSEL)
+         .map(|portal| portal.id.clone())
+         .collect();
+-    for id in &shown {
+-        panels::discard(layout, id)?;
++    if !shown.is_empty() {
++        crate::workspace::discard_vessels(layout, &[voyager_contract::VesselId(VOYAGER_VESSEL.into())])?;
+     }
+     if let (Context::Portal { id }, Some(home)) = (&layout.context, &layout.home)
+         && shown.contains(id)

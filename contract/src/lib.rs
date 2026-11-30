@@ -308,6 +308,8 @@ pub struct Layout {
     pub navigation: Vec<LastUsed>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub last_vessels: Vec<LastVessel>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub migrations: Vec<String>,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, JsonSchema)]
@@ -493,6 +495,7 @@ impl Layout {
             next_id,
             navigation: _,
             last_vessels: _,
+            migrations: _,
         } = self;
         voyages == &other.voyages
             && home == &other.home

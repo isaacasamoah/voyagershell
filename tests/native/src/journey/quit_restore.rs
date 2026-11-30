@@ -17,6 +17,7 @@ cases! {
     RelaunchReattaches => "relaunch-reattaches",
     RelaunchAdoptsAndAttaches => "relaunch-adopts-and-attaches",
     VoyagerRebindsAfterRelaunch => "voyager-rebinds-after-relaunch" setup,
+    VoyagerKeptThroughThePortalRemoval => "a-live-voyager-is-kept-through-the-home-portal-removal",
     VoyagerResumesWhenEnded => "voyager-resumes-when-ended" setup,
     QuitBusy => "quit-busy-keeps-output",
     CloseWindow => "close-window-keeps",
@@ -25,7 +26,10 @@ cases! {
     CloseButton => "close-button-keeps",
     ControlsAbsent => "controls-absent-under-server-decorations",
     ColdRestart => "cold-restart-restores",
-    StopSession => "stop-session",
+    StopSession => "stop-session";
+    "relaunch-reattaches" needs "quit-and-keep",
+    "relaunch-adopts-and-attaches" needs "relaunch-reattaches",
+    "a-live-voyager-is-kept-through-the-home-portal-removal" needs "relaunch-adopts-and-attaches",
 }
 
 pub const CONTROL: Case = Case::RelaunchReattaches;
@@ -97,11 +101,18 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             .to_owned();
         let argv = started[0]["argv"].clone();
         let vessel = layout.vessels.iter().find(|item| item.id.0 == "voyager");
-        let on_home = layout.home.as_ref().is_some_and(|home| {
-            home.portals
-                .iter()
-                .any(|portal| vessel.is_some_and(|vessel| portal.vessel == vessel.id))
-        });
+        let placed = layout
+            .voyages
+            .iter()
+            .chain(layout.home.iter())
+            .flat_map(|voyage| {
+                voyage
+                    .fleets
+                    .iter()
+                    .flat_map(|fleet| fleet.placements.iter())
+                    .chain(voyage.portals.iter())
+            })
+            .any(|placement| placement.vessel.0 == "voyager");
         Verdict::new()
             .expect(
                 "exactly one Voyager runs under Core at launch",
@@ -112,8 +123,8 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
                 bound_terminal(native).as_deref() == Some(address.as_str()),
             )
             .expect(
-                "the saved Voyager Vessel holds that terminal and is a Portal on Home",
-                on_home
+                "the saved Voyager Vessel holds that terminal and has no placement in any Fleet or Portal",
+                !placed
                     && vessel.is_some_and(|vessel| {
                         vessel.backend.as_ref().map(|backend| backend.0.as_str())
                             == Some(address.as_str())
@@ -302,6 +313,71 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             )
             .expect("the planted terminal was left running", planted)
             .observed("planted", &other)?
+            .observed("voyagers", json!({"before":before,"after":after}))
+    })?;
+    cases.check(native, Case::VoyagerKeptThroughThePortalRemoval, |native| {
+        let before = live_voyagers(native)?;
+        let [running] = before.as_slice() else {
+            anyhow::bail!("Exactly one Voyager must run before the upgrade, found {before:?}");
+        };
+        let address = running["address"].as_str().unwrap_or_default().to_owned();
+        native.close()?;
+        let planted = plant_voyager_home_portal(native)?;
+        native.launch()?;
+        let (bound, layout) = until(
+            "the relaunched app answers the socket of the Voyager that voyager.json names",
+            || {
+                Ok(bound_terminal(native).and_then(|bound| {
+                    voyager_inspect(native, &bound)
+                        .ok()
+                        .map(|layout| (bound, layout))
+                }))
+            },
+        )?;
+        let after = live_voyagers(native)?;
+        let vessel = layout.vessels.iter().find(|item| item.id.0 == "voyager");
+        let answered = matches!(
+            voyager_ask(
+                native,
+                &bound,
+                &voyager_contract::socket::SocketRequest::Reply {
+                    event: voyager_contract::reply::ReplyEvent::TurnEnd {
+                        turn: "upgrade-check".into(),
+                        text: String::new(),
+                    },
+                },
+            )?,
+            voyager_contract::socket::SocketReply::Noted
+        );
+        Verdict::new()
+            .expect(
+                "the Home Portal planted for Voyager is gone after the relaunch",
+                layout.home.as_ref().is_some_and(|home| {
+                    home.portals
+                        .iter()
+                        .all(|portal| portal.vessel.0 != "voyager")
+                }),
+            )
+            .expect(
+                "the same Voyager program runs: same terminal, same process and same launch line",
+                after.len() == 1
+                    && after[0]["address"] == running["address"]
+                    && after[0]["pid"] == running["pid"]
+                    && after[0]["argv"] == running["argv"],
+            )
+            .expect(
+                "voyager.json and the saved Voyager Vessel still name that terminal",
+                bound == address
+                    && vessel
+                        .and_then(|vessel| vessel.backend.as_ref())
+                        .is_some_and(|backend| backend.0 == address),
+            )
+            .expect(
+                "Voyager's socket accepts a reply from its terminal",
+                answered,
+            )
+            .observed("planted", &planted)?
+            .observed("bound", &bound)?
             .observed("voyagers", json!({"before":before,"after":after}))
     })?;
     cases.check(native, Case::VoyagerResumesWhenEnded, |native| {
@@ -836,4 +912,82 @@ fn sorted(keys: impl Iterator<Item = String>) -> Vec<String> {
     let mut keys: Vec<String> = keys.collect();
     keys.sort();
     keys
+}
+
+fn plant_voyager_home_portal(native: &Native) -> Result<voyager_contract::PlacementId> {
+    let (version, raw) = native
+        .core_document(voyager_contract::layout_document::DOCUMENT)?
+        .context("Missing saved layout")?;
+    let voyager_contract::layout_document::Reading::Open { layout, kept } =
+        voyager_contract::layout_document::read(raw)
+    else {
+        anyhow::bail!("The saved layout cannot be read for the planted Portal");
+    };
+    let mut layout = *layout;
+    layout.migrations.clear();
+    layout.next_id += 1;
+    let id = voyager_contract::PlacementId(format!("placement-{}", layout.next_id));
+    let home = layout
+        .home
+        .as_mut()
+        .context("The saved layout has no Home")?;
+    home.portals.push(Placement {
+        id: id.clone(),
+        vessel: voyager_contract::VesselId("voyager".into()),
+        name: "Voyager".into(),
+        name_origin: voyager_contract::NameOrigin::Deliberate,
+        hidden: false,
+    });
+    let column = home
+        .portal_layout
+        .as_mut()
+        .context("Home has no Portal column")?;
+    column.root = Some(voyager_contract::Split::Leaf {
+        placement: id.clone(),
+    });
+    column.visible = true;
+    native.system.rpc(
+        "doc.set",
+        json!({
+            "name": voyager_contract::layout_document::DOCUMENT,
+            "value": voyager_contract::layout_document::write(&layout, &kept)?,
+            "version": version,
+        }),
+    )?;
+    Ok(id)
+}
+
+fn voyager_ask(
+    native: &Native,
+    terminal: &str,
+    request: &voyager_contract::socket::SocketRequest,
+) -> Result<voyager_contract::socket::SocketReply> {
+    use std::io::{BufRead, Write};
+    let path = native
+        .system
+        .socket()
+        .with_extension("vessels")
+        .join(format!("{terminal}.sock"));
+    let mut stream = std::os::unix::net::UnixStream::connect(&path)
+        .with_context(|| format!("Voyager has no socket at {}", path.display()))?;
+    stream.write_all(format!("{}\n", serde_json::to_string(request)?).as_bytes())?;
+    let mut line = String::new();
+    std::io::BufReader::new(stream).read_line(&mut line)?;
+    Ok(serde_json::from_str(&line)?)
+}
+
+fn voyager_inspect(native: &Native, terminal: &str) -> Result<Layout> {
+    let request = voyager_contract::socket::SocketRequest::Workspace {
+        request: Box::new(voyager_contract::Request {
+            request_id: "upgrade-inspect".into(),
+            expected_version: 0,
+            action: voyager_contract::Action::Inspect,
+        }),
+    };
+    match voyager_ask(native, terminal, &request)? {
+        voyager_contract::socket::SocketReply::Workspace {
+            reply: voyager_contract::Reply::Answered(response),
+        } => Ok((*response.layout).clone()),
+        other => anyhow::bail!("Voyager's inspect was not answered: {other:?}"),
+    }
 }

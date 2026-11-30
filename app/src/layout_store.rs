@@ -138,7 +138,7 @@ fn back_up(core: &mut Core, name: &str) -> Result<(), Error> {
     Ok(())
 }
 
-fn prepared(layout: Layout, cwd: &str) -> Result<Layout, String> {
+pub(crate) fn prepared(layout: Layout, cwd: &str) -> Result<Layout, String> {
     crate::canvas::validate(&layout.canvas)?;
     Model::prepare(layout, cwd)
 }

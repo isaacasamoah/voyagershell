@@ -209,3 +209,20 @@ fn an_older_reader_opens_a_layout_with_adopted_and_keeps_the_field() {
         .collect();
     assert_eq!(unknown, vec!["adopted"]);
 }
+
+#[test]
+fn a_layout_with_no_migrations_writes_no_field_and_one_with_them_keeps_every_name() {
+    let (layout, kept) = open(baseline());
+    assert!(layout.migrations.is_empty());
+    assert!(write(&layout, &kept).unwrap().get("migrations").is_none());
+
+    let mut raw = baseline();
+    raw["migrations"] = json!(["a-later-migration", "voyager-home-portal-removed"]);
+    let (layout, kept) = open(raw.clone());
+    assert!(kept.is_empty());
+    assert_eq!(layout.migrations.len(), 2);
+    assert_eq!(
+        write(&layout, &kept).unwrap()["migrations"],
+        raw["migrations"]
+    );
+}

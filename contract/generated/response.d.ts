@@ -125,6 +125,7 @@ export interface Layout {
   context: Context;
   home?: Voyage | null;
   lastVessels?: LastVessel[];
+  migrations?: string[];
   navigation?: LastUsed[];
   nextId: string;
   selectedFleet?: string | null;

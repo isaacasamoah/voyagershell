@@ -1,0 +1,26 @@
+diff --git a/app/src/workspace.rs b/app/src/workspace.rs
+--- a/app/src/workspace.rs
++++ b/app/src/workspace.rs
+@@ -171,6 +171,22 @@
+             shell_intent: None,
+             adopted: false,
+         });
++        let home = PlacementOwner::Portals {
++            voyage: self.layout.home.as_ref().ok_or("Home is missing")?.id.clone(),
++        };
++        let placement = PlacementId(self.id("placement")?);
++        self.insert(
++            &home,
++            PlacementInsertion::Empty,
++            Placement {
++                id: placement,
++                vessel: VesselId(VOYAGER_VESSEL.into()),
++                name: "Voyager".into(),
++                name_origin: voyager_contract::NameOrigin::Deliberate,
++                hidden: false,
++            },
++            Caller::Person,
++        )?;
+         Ok(true)
+     }
+ 

@@ -10,6 +10,7 @@ use voyager_contract::{
 };
 
 cases! {
+    HomeHoldsATerminal => "home-holds-a-terminal" setup,
     CreatedWhilePreparingIsDrawn => "created-while-preparing-is-drawn",
     HomeClickThenCreateDrawsTheVessel => "created-right-after-a-home-click-is-drawn",
     CreatedDuringAvatarHomeClickIsDrawn => "created-during-avatar-home-click-is-drawn",
@@ -224,6 +225,34 @@ fn create_at_once(native: &mut Native, id: &str) -> Result<Verdict> {
 }
 
 pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
+    cases.check(native, Case::HomeHoldsATerminal, |native| {
+        let (caller, request, before) = home_request(native, "home-create-setup")?;
+        let created = send_line(native, &caller, &request)?;
+        let placed = native
+            .observe("a terminal Vessel saved in the Home Fleet", |seen| {
+                seen.document
+                    .home
+                    .iter()
+                    .flat_map(|home| &home.fleets)
+                    .flat_map(|fleet| &fleet.placements)
+                    .find(|panel| !before.contains(&panel.id))
+                    .map(|panel| panel.id.clone())
+            })
+            .ok();
+        if native.document()?.context("Missing saved layout")?.1.view == WorkspaceView::Home {
+            show_fleet(native)?;
+        }
+        Verdict::new()
+            .expect(
+                "voyager do workspace applied the create-vessel from Voyager's terminal",
+                created["reply"]["status"] == "applied",
+            )
+            .expect(
+                "the Home Fleet holds a terminal Vessel for opening Home to attach",
+                placed.is_some(),
+            )
+            .observed("placed", &placed)
+    })?;
     cases.check(native, Case::CreatedWhilePreparingIsDrawn, |native| {
         create_during(native, "home-create-while-preparing", false, |native| {
             native.click(&Target::HOME)

@@ -90,7 +90,7 @@ owner = "placement"
 source = "AGENTS.md: 'Hiding, moving, switching Fleets or uninstalling a view must not stop its backend'; Isaac, 3 Nov 2026: 'Preserve the existing distinction between removing/hiding a view and explicitly stopping its program'; shells started at 17:55 and 20:49 on finished agents' Vessels (unit CC5); merges hide-keeps-backend and showing-starts-nothing per the declared invariants design, section 3e, agreed by Isaac 19 Nov 2026"
 features = ["vessels", "portals", "fleets", "scripts-live-edit"]
 guard = ["type:contract/src/lib.rs#Placement"]
-check = ["journey:portals/hide-portals", "journey:portals/portal-across-fleets", "journey:portals/close-portal", "journey:portals/reopen-portal", "journey:adopt-by-label/ended-away-adopted-removed-when-shown", "journey:canvas-stack/terminal-and-content-kept"]
+check = ["journey:portals/hide-portals", "journey:portals/portal-across-fleets", "journey:portals/close-portal", "journey:portals/closed-portal-keeps-the-voyager-command", "journey:portals/reopen-portal", "journey:adopt-by-label/ended-away-adopted-removed-when-shown", "journey:canvas-stack/terminal-and-content-kept"]
 gap = "The linked control case, portals/portal-across-fleets, has a patch that changes portal visibility on a Fleet switch, so the clause that a view never starts or stops its Program is not proved to fail."
 confidence = "stated"
 
@@ -136,10 +136,10 @@ confidence = "inferred"
 
 [[invariant]]
 id = "placement-survives-relaunch"
-says = "The Voyages, Fleets, placements, Portals, names, arrangements, the canvas with the view each stack has selected, the avatar's dock and closed Voyages are the same after a relaunch. Reopening a Voyage restores its last-used Fleet, Vessel, split focus and maximize focus."
+says = "The Voyages, Fleets, placements, Portals, names, arrangements, the canvas with the view each stack has selected, the avatar's dock and closed Voyages are the same after a relaunch. Reopening a Voyage restores its last-used Fleet, Vessel, split focus and maximize focus. The one exception is a Voyager Portal on Home saved by an earlier version, which the app removes once, because Voyager is a hidden Vessel."
 kind = "user"
 owner = "placement"
-source = "AGENTS.md: 'Preserve Isaac's explicit placement, supported options and agreed interactions'; Isaac, 14 Nov 2026 (voyage-reopens-where-left); gains the closed-Voyage clause of close-voyage-confirms and merges voyage-reopens-where-left per the declared invariants design, sections 3 and 3e, agreed by Isaac 19 Nov 2026; gains the canvas and its stack selections, Isaac via Voyager, 24 Nov about 11:05"
+source = "AGENTS.md: 'Preserve Isaac's explicit placement, supported options and agreed interactions'; Isaac, 14 Nov 2026 (voyage-reopens-where-left); gains the closed-Voyage clause of close-voyage-confirms and merges voyage-reopens-where-left per the declared invariants design, sections 3 and 3e, agreed by Isaac 19 Nov 2026; gains the canvas and its stack selections, Isaac via Voyager, 24 Nov about 11:05; Isaac, 30 Nov 2026: the Voyager Home Portal exception, approved word for word"
 features = ["voyages", "fleets", "fleet-arrangement", "portals", "split-resize-maximize", "scripts-live-edit"]
 guard = []
 type_gap = "The stored Layout keeps selected_voyage, selected_fleet and each LastUsed entry as separate ids, so a selected Fleet outside the selected Voyage, or a LastUsed naming a Fleet its Voyage lacks, can be written. No planned unit removes it."
@@ -432,6 +432,19 @@ guard = ["type:app/src/focus_hook.rs#skills"]
 type_gap = "skills returns the whole text on every path, both skills from the installed pstack or both from the shipped copy, so the hook never prints one skill without the other or nothing at all. Nothing in the types makes Claude apply the skills once they are in its context. A Voyager launch that the app builds without the voyager command's path carries no hooks at all, so it starts without the skills."
 gap = "Claude only; Codex gets the same text through its adapter later. The installed pstack is found through Claude Code's installed-plugin record, which is not a documented contract, so a format change falls back to the shipped copy. The shipped copy is pinned at pstack 2044f18 and can drift from the installed pstack between releases. That the text is present after a compaction was shown by one real run on 29 Nov 2026 with claude 2.1.322 on claude-haiku-5-5, not a standing check. Whether replies read more human is a judgement: on 20 real requests on claude-sonnet-5-5, 0 facts changed, 5 read more human and 1 worse, one reader, with read-only tools."
 check = ["test:app/src/focus_hook.rs#both_launch_lines_carry_one_sync_skills_hook_at_session_start", "test:app/src/focus_hook.rs#a_readable_installed_pstack_is_printed_byte_for_byte_after_the_lead", "test:app/src/focus_hook.rs#a_missing_pstack_prints_the_copy_shipped_with_the_app", "test:app/src/focus_hook.rs#an_installed_pstack_that_cannot_be_read_prints_the_shipped_copy_for_both_skills", "test:app/src/focus_hook.rs#the_shipped_copy_is_pinned_to_pstack_2044f18_by_sha256", "test:app/src/focus_hook.rs#the_skills_are_printed_again_after_a_resume_or_a_compaction", "test:app/src/focus_hook.rs#each_failure_to_find_the_installed_skills_is_named"]
+confidence = "stated"
+
+[[invariant]]
+id = "voyager-is-a-hidden-vessel"
+says = "Voyager is a hidden Vessel. It runs on Core, is not shown in the app's interface by default, and the avatar and the chat window are how the person reaches it. Hiding, closing or never showing a view does not cut Voyager off from the app."
+kind = "user"
+owner = "application-queue"
+source = "Isaac, 30 Nov 2026: Voyager is a hidden Vessel, represented by the avatar and the chat window, not shown in the UI by default; this entry approved word for word"
+features = ["voice", "vessels", "portals"]
+guard = ["type:app/src/vessel_socket.rs#placed_terminals"]
+type_gap = "Voyager is the Vessel whose id is voyager and whose terminal voyager.json names. The socket set is computed from the layout on every change, so nothing in the types stops a later change from tying Voyager's socket to a placement again. Only the tests and the journey case hold it."
+gap = "A person can still surface Voyager, because it is a Vessel, and nothing stops them. The chat window shows Voyager's spoken replies only as notes the speaker adds after playing a reply, or in place of playing it when voice is off. A reply to a typed message sent straight to Voyager's terminal is never put in the chat. Linux X11 only, like the other native journeys."
+check = ["test:app/src/vessel_socket_wiring_tests.rs#the_bound_voyager_has_a_socket_with_no_placement_at_all", "test:app/src/vessel_socket_wiring_tests.rs#the_voyager_vessel_removed_from_the_workspace_loses_its_socket", "test:app/src/workspace/voyager_tests.rs#a_fresh_profile_gives_voyager_no_portal", "test:app/src/workspace/voyager_tests.rs#an_older_layout_loses_the_voyager_home_portal_on_first_load_and_keeps_everything_else", "test:app/src/workspace/voyager_tests.rs#a_voyager_portal_added_on_purpose_after_the_upgrade_is_kept_on_every_load", "journey:voice/a-reply-is-spoken-and-noted-in-the-chat-while-voyager-is-never-shown", "journey:quit-restore/a-live-voyager-is-kept-through-the-home-portal-removal"]
 confidence = "stated"
 
 [[invariant]]
