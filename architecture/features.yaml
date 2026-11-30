@@ -14,7 +14,7 @@ features:
     invariants:
       - id: placement-survives-relaunch
         kind: user
-        says: 'The Voyages, Fleets, placements, Portals, names, arrangements, the canvas with the view each stack has selected, the avatar''s dock and closed Voyages are the same after a relaunch. Reopening a Voyage restores its last-used Fleet, Vessel, split focus and maximize focus.'
+        says: 'The Voyages, Fleets, placements, Portals, names, arrangements, the canvas with the view each stack has selected, the avatar''s dock and closed Voyages are the same after a relaunch. Reopening a Voyage restores its last-used Fleet, Vessel, split focus and maximize focus. The one exception is a Voyager Portal on Home saved by an earlier version, which the app removes once, because Voyager is a hidden Vessel.'
         owner: placement
         guards: []
         checks:
@@ -113,7 +113,7 @@ features:
         journeys: [adopt-by-label, canvas-stack, portals]
       - id: placement-survives-relaunch
         kind: user
-        says: 'The Voyages, Fleets, placements, Portals, names, arrangements, the canvas with the view each stack has selected, the avatar''s dock and closed Voyages are the same after a relaunch. Reopening a Voyage restores its last-used Fleet, Vessel, split focus and maximize focus.'
+        says: 'The Voyages, Fleets, placements, Portals, names, arrangements, the canvas with the view each stack has selected, the avatar''s dock and closed Voyages are the same after a relaunch. Reopening a Voyage restores its last-used Fleet, Vessel, split focus and maximize focus. The one exception is a Voyager Portal on Home saved by an earlier version, which the app removes once, because Voyager is a hidden Vessel.'
         owner: placement
         guards: []
         checks:
@@ -211,7 +211,7 @@ features:
     invariants:
       - id: placement-survives-relaunch
         kind: user
-        says: 'The Voyages, Fleets, placements, Portals, names, arrangements, the canvas with the view each stack has selected, the avatar''s dock and closed Voyages are the same after a relaunch. Reopening a Voyage restores its last-used Fleet, Vessel, split focus and maximize focus.'
+        says: 'The Voyages, Fleets, placements, Portals, names, arrangements, the canvas with the view each stack has selected, the avatar''s dock and closed Voyages are the same after a relaunch. Reopening a Voyage restores its last-used Fleet, Vessel, split focus and maximize focus. The one exception is a Voyager Portal on Home saved by an earlier version, which the app removes once, because Voyager is a hidden Vessel.'
         owner: placement
         guards: []
         checks:
@@ -557,7 +557,7 @@ features:
         journeys: [adopt-by-label, canvas-stack, portals]
       - id: placement-survives-relaunch
         kind: user
-        says: 'The Voyages, Fleets, placements, Portals, names, arrangements, the canvas with the view each stack has selected, the avatar''s dock and closed Voyages are the same after a relaunch. Reopening a Voyage restores its last-used Fleet, Vessel, split focus and maximize focus.'
+        says: 'The Voyages, Fleets, placements, Portals, names, arrangements, the canvas with the view each stack has selected, the avatar''s dock and closed Voyages are the same after a relaunch. Reopening a Voyage restores its last-used Fleet, Vessel, split focus and maximize focus. The one exception is a Voyager Portal on Home saved by an earlier version, which the app removes once, because Voyager is a hidden Vessel.'
         owner: placement
         guards: []
         checks:
@@ -663,7 +663,7 @@ features:
     invariants:
       - id: placement-survives-relaunch
         kind: user
-        says: 'The Voyages, Fleets, placements, Portals, names, arrangements, the canvas with the view each stack has selected, the avatar''s dock and closed Voyages are the same after a relaunch. Reopening a Voyage restores its last-used Fleet, Vessel, split focus and maximize focus.'
+        says: 'The Voyages, Fleets, placements, Portals, names, arrangements, the canvas with the view each stack has selected, the avatar''s dock and closed Voyages are the same after a relaunch. Reopening a Voyage restores its last-used Fleet, Vessel, split focus and maximize focus. The one exception is a Voyager Portal on Home saved by an earlier version, which the app removes once, because Voyager is a hidden Vessel.'
         owner: placement
         guards: []
         checks:
@@ -1802,7 +1802,7 @@ features:
         journeys: [adopt-by-label, canvas-stack, portals]
       - id: placement-survives-relaunch
         kind: user
-        says: 'The Voyages, Fleets, placements, Portals, names, arrangements, the canvas with the view each stack has selected, the avatar''s dock and closed Voyages are the same after a relaunch. Reopening a Voyage restores its last-used Fleet, Vessel, split focus and maximize focus.'
+        says: 'The Voyages, Fleets, placements, Portals, names, arrangements, the canvas with the view each stack has selected, the avatar''s dock and closed Voyages are the same after a relaunch. Reopening a Voyage restores its last-used Fleet, Vessel, split focus and maximize focus. The one exception is a Voyager Portal on Home saved by an earlier version, which the app removes once, because Voyager is a hidden Vessel.'
         owner: placement
         guards: []
         checks:
