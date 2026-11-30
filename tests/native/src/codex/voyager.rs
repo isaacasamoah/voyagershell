@@ -28,7 +28,7 @@ fn launches(profile: &Path) -> Result<()> {
         "default": "terminal",
         "entries": [
             {"id": "terminal", "name": "Terminal", "launch": {"kind": "terminal"}},
-            {"id": "voyager", "name": "Voyager", "launch": {"kind": "codex", "permissions": "read-only"}}
+            {"id": "voyager", "name": "Voyager", "launch": {"kind": "codex"}}
         ]
     });
     fs::write(
