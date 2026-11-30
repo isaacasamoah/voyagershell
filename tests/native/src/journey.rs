@@ -752,6 +752,7 @@ mod tests {
                 "tests/native/controls/dock-with-no-chosen-behaviour-adds-no-model-work.patch"
                     .to_owned(),
                 "tests/native/controls/layouts-load.patch".to_owned(),
+                "tests/native/controls/rename-keeps-keyboard.patch".to_owned(),
             ]);
         for patch in patches {
             let check = Command::new("git")

@@ -1589,9 +1589,13 @@ assignment anywhere else does not compile. A move has one of three targets:
 **A switch gives the keyboard to a Vessel.** `focusSwitched` in
 `desktop/canvas/panel-view.ts` runs once the switch's reply is accepted and
 the Fleet it shows is prepared. It moves the focused placement to the keyboard
-placement and gives that terminal the keyboard, unless a rename, a layout name
-or a dialog is open. With the chat open, it gives the keyboard to the chat
-composer instead, because the tab's click has just taken it from there. Keys
+placement. While a rename, a layout name or a dialog is open, it leaves the
+keyboard where it is, with the chat open or closed. A double-click on a Fleet
+name selects that Fleet with its first click and opens the name editor with its
+second. When the selection's reply arrives after the editor took the keyboard,
+the editor keeps it. Otherwise it gives that terminal the keyboard. With the
+chat open, it gives the keyboard to the chat composer instead, because the
+tab's click has just taken it from there. Keys
 typed mid-chat therefore stay in the chat, and a switch made while a terminal
 held the keyboard with the chat open sends the keyboard to the chat, not to a
 terminal. When the Fleet has no Vessel with a terminal,

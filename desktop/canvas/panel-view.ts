@@ -193,15 +193,11 @@ export function focusSwitched(
     (panel) => panel.id === focusedPlacement(workspace),
   );
   const terminal = target && workspace.terminals.get(target.vessel);
+  if (workspace.editing || workspace.layoutName || window.has_active_dialog())
+    return;
   if (workspace.chat?.open) workspace.chat.input.focus();
   else if (!terminal) refocus(workspace, cx);
-  else if (
-    !workspace.editing &&
-    !workspace.layoutName &&
-    !window.has_active_dialog() &&
-    !terminal.focused()
-  )
-    terminal.focus();
+  else if (!terminal.focused()) terminal.focus();
 }
 
 const focusedPlacements = new WeakMap<Canvas, string | null>();
