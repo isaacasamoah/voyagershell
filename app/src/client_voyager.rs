@@ -89,26 +89,42 @@ impl Owner {
     }
 
     fn bring_up_voyager(&mut self) -> Result<(), Error> {
-        let (chosen, settings) =
-            voyager_start::chosen(self.launches.as_deref()).map_err(rejected)?;
+        if let Ok(vessel) = self.voyager_vessel() {
+            if vessel.start_pending.is_some() {
+                return self.start_voyager_screen(None);
+            }
+            let kept = voyager_agent::of(vessel.launch.as_ref());
+            if self.running(kept, &vessel)? {
+                return self.bring_up_agent(&vessel, kept, Settings::default());
+            }
+        }
+        let chosen = voyager_start::chosen(self.launches.as_deref());
+        let first = chosen
+            .as_ref()
+            .map_or(voyager_agent::agent(), |(agent, _)| *agent);
         let cwd = self.cwd.clone();
         self.save_model(|model| {
-            model.ensure_voyager(&cwd, chosen.fresh(&voyager_start::new_session()))
+            model.ensure_voyager(&cwd, first.fresh(&voyager_start::new_session()))
         })?;
-        let vessel = self.voyager_vessel()?;
-        if vessel.start_pending.is_some() {
-            return self.start_voyager_screen(None);
-        }
-        let kept = voyager_agent::of(vessel.launch.as_ref());
-        if kept.name() != chosen.name() && !self.running(kept, &vessel)? {
+        let (chosen, settings) = chosen.map_err(rejected)?;
+        if voyager_agent::of(self.voyager_vessel()?.launch.as_ref()).name() != chosen.name() {
             let fresh = chosen.fresh(&voyager_start::new_session());
             self.save_model(|model| model.set_voyager_launch(fresh, false).map(|()| true))?;
         }
         let vessel = self.voyager_vessel()?;
         let agent = voyager_agent::of(vessel.launch.as_ref());
-        match agent.server(&vessel) {
+        self.bring_up_agent(&vessel, agent, settings)
+    }
+
+    fn bring_up_agent(
+        &mut self,
+        vessel: &Vessel,
+        agent: &dyn Agent,
+        settings: Settings,
+    ) -> Result<(), Error> {
+        match agent.server(vessel) {
             None => self.start_voyager_screen(None),
-            Some(server) => self.bring_up_server(&vessel, agent, &server, settings),
+            Some(server) => self.bring_up_server(vessel, agent, &server, settings),
         }
     }
 
