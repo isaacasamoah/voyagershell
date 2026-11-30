@@ -1,0 +1,46 @@
+diff --git a/desktop/canvas/panel-view.js b/desktop/canvas/panel-view.js
+index 612779b2..f1ff225a 100644
+--- a/desktop/canvas/panel-view.js
++++ b/desktop/canvas/panel-view.js
+@@ -143,11 +143,15 @@ export function focusSwitched(workspace, action, result, cx) {
+     (panel) => panel.id === focusedPlacement(workspace),
+   );
+   const terminal = target && workspace.terminals.get(target.vessel);
+-  if (workspace.editing || workspace.layoutName || window.has_active_dialog())
+-    return;
+   if (workspace.chat?.open) workspace.chat.input.focus();
+   else if (!terminal) refocus(workspace, cx);
+-  else if (!terminal.focused()) terminal.focus();
++  else if (
++    !workspace.editing &&
++    !workspace.layoutName &&
++    !window.has_active_dialog() &&
++    !terminal.focused()
++  )
++    terminal.focus();
+ }
+ const focusedPlacements = new WeakMap();
+ export function focusedPlacement(workspace) {
+diff --git a/desktop/canvas/panel-view.ts b/desktop/canvas/panel-view.ts
+index f44a8138..92d56d76 100644
+--- a/desktop/canvas/panel-view.ts
++++ b/desktop/canvas/panel-view.ts
+@@ -193,11 +193,15 @@ export function focusSwitched(
+     (panel) => panel.id === focusedPlacement(workspace),
+   );
+   const terminal = target && workspace.terminals.get(target.vessel);
+-  if (workspace.editing || workspace.layoutName || window.has_active_dialog())
+-    return;
+   if (workspace.chat?.open) workspace.chat.input.focus();
+   else if (!terminal) refocus(workspace, cx);
+-  else if (!terminal.focused()) terminal.focus();
++  else if (
++    !workspace.editing &&
++    !workspace.layoutName &&
++    !window.has_active_dialog() &&
++    !terminal.focused()
++  )
++    terminal.focus();
+ }
+ 
+ const focusedPlacements = new WeakMap<Canvas, string | null>();

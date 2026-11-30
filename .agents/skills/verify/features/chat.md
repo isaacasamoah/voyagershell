@@ -56,6 +56,12 @@ instead of extending it. A candidate built with it must fail `streamed-reply`
 on the expectation `the second part extends the first while the reply is in
 progress`, with the reply observed as `ocean`.
 
+tests/native/controls/rename-keeps-keyboard.patch lets a Fleet selection,
+answered after the name editor opened, give the keyboard to the open chat, in
+desktop/canvas/panel-view.ts and in the compiled panel-view.js. A candidate
+built with it must fail `rename-while-provider-works`, because the editor loses
+the keyboard and the typed name goes to the chat composer.
+
 ## Gotchas
 
 This is the first cut of the design's twelve cases. Scrolling and following
