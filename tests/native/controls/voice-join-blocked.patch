@@ -1,12 +1,12 @@
-diff --git a/app/src/voice_layer_join.rs b/app/src/voice_layer_join.rs
---- a/app/src/voice_layer_join.rs
-+++ b/app/src/voice_layer_join.rs
-@@ -129,7 +129,7 @@
-             Standing::Unknown => self.voyager.standing(),
+diff --git a/app/src/voyager_adapter/claude.rs b/app/src/voyager_adapter/claude.rs
+--- a/app/src/voyager_adapter/claude.rs
++++ b/app/src/voyager_adapter/claude.rs
+@@ -21,7 +21,7 @@ impl<T: Terminal> Voyager for Claude<T> {
+             Standing::Unknown => self.0.standing(),
              standing => standing,
          };
 -        if standing == Standing::Blocked {
 +        if false && standing == Standing::Blocked {
-             self.trace.mark("blocked-no-escape");
-             return Err(SendFailure {
-                 reason: crate::voice_voyager::refusal_note(Phrase::NeedsYou),
+             return Err(Blocked);
+         }
+         Ok(Prepared::Interrupted(

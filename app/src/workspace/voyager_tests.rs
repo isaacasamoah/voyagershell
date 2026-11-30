@@ -7,12 +7,12 @@ fn a_fresh_profile_gives_voyager_no_portal() {
     };
     assert!(
         model
-            .ensure_voyager("/tmp", crate::focus_hook::saved_launch("session-1"))
+            .ensure_voyager("/tmp", crate::voyager_agent::agent().fresh("session-1"))
             .unwrap()
     );
     assert!(
         !model
-            .ensure_voyager("/tmp", crate::focus_hook::saved_launch("session-2"))
+            .ensure_voyager("/tmp", crate::voyager_agent::agent().fresh("session-2"))
             .unwrap()
     );
     let home = model.layout.home.as_ref().unwrap();
@@ -34,7 +34,10 @@ fn a_fresh_profile_gives_voyager_no_portal() {
         .iter()
         .find(|item| is_voyager(item))
         .unwrap();
-    assert_eq!(crate::focus_hook::session(vessel), Some("session-1"));
+    assert_eq!(
+        crate::voyager_agent::agent().session(vessel),
+        Some("session-1")
+    );
     let saved = model.layout.clone();
     assert_eq!(Model::prepare(saved.clone(), "/elsewhere").unwrap(), saved);
 
@@ -50,7 +53,10 @@ fn a_fresh_profile_gives_voyager_no_portal() {
     assert!(ready.is_empty() && !closed);
     let vessel = ended.vessels.iter().find(|item| is_voyager(item)).unwrap();
     assert_eq!(vessel.backend, Some(CoreTerminalId("t1".into())));
-    assert_eq!(crate::focus_hook::session(vessel), Some("session-1"));
+    assert_eq!(
+        crate::voyager_agent::agent().session(vessel),
+        Some("session-1")
+    );
 }
 
 fn older_layout_with_voyager_on_home() -> (Layout, PlacementId, PlacementId) {
@@ -64,7 +70,7 @@ fn older_layout_with_voyager_on_home() -> (Layout, PlacementId, PlacementId) {
         })
         .unwrap();
     model
-        .ensure_voyager("/tmp", crate::focus_hook::saved_launch("session-1"))
+        .ensure_voyager("/tmp", crate::voyager_agent::agent().fresh("session-1"))
         .unwrap();
     let voyager = model
         .layout
@@ -239,7 +245,7 @@ fn a_fresh_profile_records_the_removal_at_its_first_load() {
         layout: Model::prepare(Layout::default(), "/tmp").unwrap(),
     };
     prepared
-        .ensure_voyager("/tmp", crate::focus_hook::saved_launch("session-1"))
+        .ensure_voyager("/tmp", crate::voyager_agent::agent().fresh("session-1"))
         .unwrap();
     let prepared = prepared.layout;
     assert!(
@@ -303,7 +309,7 @@ fn an_older_layout_showing_only_the_voyager_home_portal_loads_with_the_column_le
         })
         .unwrap();
     model
-        .ensure_voyager("/tmp", crate::focus_hook::saved_launch("session-1"))
+        .ensure_voyager("/tmp", crate::voyager_agent::agent().fresh("session-1"))
         .unwrap();
     model
         .layout

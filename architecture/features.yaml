@@ -1239,22 +1239,43 @@ features:
           - 'test:app/src/voice_layer_talk_over_tests.rs#a_lost_read_before_the_escape_is_read_once_more_and_unknown_still_presses_it'
           - 'test:app/src/voice_layer_talk_over_tests.rs#a_voyager_that_always_reads_unknown_still_gets_its_request'
           - 'test:app/src/voice_layer_talk_over_tests.rs#an_offered_reply_the_whole_request_replaced_is_never_played_or_noted'
-          - 'test:app/src/focus_hook.rs#the_per_prompt_rules_carry_the_session_line_the_marker_rule_and_the_guide'
+          - 'test:app/src/voyager_agent/claude_focus.rs#the_per_prompt_rules_carry_the_session_line_the_marker_rule_and_the_guide'
         formal: []
         journeys: [voice, voice-talk-over]
+      - id: voice-reaches-voyager-through-its-adapter
+        kind: structure
+        says: 'Voice reaches Voyager only through the Voyager adapter, and no voice code names an agent.'
+        owner: conversation-provider
+        guards: ['type:app/src/voyager_adapter/contract.rs#Voyager', 'gate:agent-names-stay-in-adapters', 'gate:intended-edges']
+        checks: ['journey:voice/words-reach-voyager', 'test:app/src/voyager_adapter/tests.rs#a_running_first_turn_is_interrupted_once_after_one_read']
+        formal: []
+        journeys: [voice]
+      - id: approval-wait-is-never-written
+        kind: user
+        says: 'A send to a Voyager waiting for approval is refused with the needs-you line. It is never held or forced.'
+        owner: conversation-provider
+        guards: ['type:app/src/voyager_adapter/contract.rs#Blocked']
+        checks:
+          - 'test:app/src/voice_layer_line_tests.rs#a_blocked_voyager_is_told_and_receives_nothing'
+          - 'test:app/src/voyager_adapter/tests.rs#a_voyager_waiting_for_a_permission_gets_no_escape'
+          - 'test:app/src/voice_layer_talk_over_tests.rs#a_rest_to_a_voyager_waiting_for_a_permission_sends_nothing_even_after_the_permission_clears'
+          - 'journey:voice/a-rest-to-a-voyager-waiting-for-a-permission-sends-nothing-and-says-it-needs-you'
+          - 'journey:voice/the-escape-read-catches-a-voyager-that-turned-blocked'
+        formal: []
+        journeys: [voice]
       - id: voice-replies-in-plain-words
         kind: user
         says: 'Voyager''s standing instructions carry the unslop and bro skills for its spoken replies, word for word, at every start, every resume and after every compaction. They come from the installed pstack when it is there, and otherwise from the copy shipped with the app.'
         owner: application-queue
-        guards: ['type:app/src/focus_hook.rs#skills']
+        guards: ['type:app/src/voyager_agent/claude_focus.rs#skills']
         checks:
-          - 'test:app/src/focus_hook.rs#both_launch_lines_carry_one_sync_skills_hook_at_session_start'
-          - 'test:app/src/focus_hook.rs#a_readable_installed_pstack_is_printed_byte_for_byte_after_the_lead'
-          - 'test:app/src/focus_hook.rs#a_missing_pstack_prints_the_copy_shipped_with_the_app'
-          - 'test:app/src/focus_hook.rs#an_installed_pstack_that_cannot_be_read_prints_the_shipped_copy_for_both_skills'
-          - 'test:app/src/focus_hook.rs#the_shipped_copy_is_pinned_to_pstack_2044f18_by_sha256'
-          - 'test:app/src/focus_hook.rs#the_skills_are_printed_again_after_a_resume_or_a_compaction'
-          - 'test:app/src/focus_hook.rs#each_failure_to_find_the_installed_skills_is_named'
+          - 'test:app/src/voyager_agent/tests.rs#both_launch_lines_carry_one_sync_skills_hook_at_session_start'
+          - 'test:app/src/voyager_agent/claude_focus.rs#a_readable_installed_pstack_is_printed_byte_for_byte_after_the_lead'
+          - 'test:app/src/voyager_agent/claude_focus.rs#a_missing_pstack_prints_the_copy_shipped_with_the_app'
+          - 'test:app/src/voyager_agent/claude_focus.rs#an_installed_pstack_that_cannot_be_read_prints_the_shipped_copy_for_both_skills'
+          - 'test:app/src/voyager_agent/claude_focus.rs#the_shipped_copy_is_pinned_to_pstack_2044f18_by_sha256'
+          - 'test:app/src/voyager_agent/claude_focus.rs#the_skills_are_printed_again_after_a_resume_or_a_compaction'
+          - 'test:app/src/voyager_agent/claude_focus.rs#each_failure_to_find_the_installed_skills_is_named'
         formal: []
         journeys: []
       - id: voyager-is-a-hidden-vessel
@@ -1366,7 +1387,6 @@ features:
       - app/src/voice_speaker.rs
       - app/src/voice_talk_over.rs
       - app/src/voice_transcript.rs
-      - app/src/voice_voyager.rs
       - app/src/voice_wire.rs
       - desktop/src/speech.rs
       - docs/voice.md
@@ -2223,7 +2243,7 @@ features:
       - app/src/client_core.rs
       - app/src/adoption.rs
       - app/src/vessel_socket.rs
-      - app/src/focus_hook.rs
+      - app/src/voyager_agent/claude_focus.rs
       - app/src/bin/voyager.rs
       - app/src/workspace.rs
       - app/src/agent_programs.rs
@@ -2236,8 +2256,8 @@ features:
       - app/src/bin/voyager.rs
       - app/src/client_core.rs
       - app/src/client_owner.rs
-      - app/src/focus_hook.rs
       - app/src/vessel_socket.rs
+      - app/src/voyager_agent/claude_focus.rs
       - app/src/workspace.rs
       - contract/src/caller.rs
       - contract/src/place.rs

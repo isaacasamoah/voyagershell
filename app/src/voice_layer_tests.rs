@@ -5,6 +5,7 @@ use crate::{
     spoken::Joins,
     voice_adapter::{Shared, Snapshot},
     voice_parts::{Clips, Frames, SendFailure},
+    voyager_adapter::{Claude, Terminal},
 };
 use std::{
     collections::VecDeque,
@@ -236,7 +237,7 @@ impl Standin {
     }
 }
 
-impl Voyager for Standin {
+impl Terminal for Standin {
     fn standing(&self) -> Standing {
         let next = self.readings.lock().unwrap().pop_front();
         next.unwrap_or(self.standing)
@@ -330,7 +331,7 @@ struct Rig {
     model: Model,
     voiced: Voiced,
     audio: Fake,
-    voyager: Standin,
+    voyager: Claude<Standin>,
     clips: Kept,
     shared: Arc<Shared>,
     seam: Seam,
@@ -374,7 +375,7 @@ impl Rig {
                 floor: floor.clone(),
                 live: false,
             },
-            voyager: Standin::new(standing, failure),
+            voyager: Claude(Standin::new(standing, failure)),
             clips: clips(),
             shared,
             seam,
@@ -423,11 +424,11 @@ impl Rig {
     }
 
     fn said(&self) -> Vec<String> {
-        talk_over::prompts(&self.voyager.writes.lock().unwrap())
+        talk_over::prompts(&self.voyager.0.writes.lock().unwrap())
     }
 
     fn attempts(&self) -> usize {
-        self.voyager.attempts.load(Ordering::SeqCst)
+        self.voyager.0.attempts.load(Ordering::SeqCst)
     }
 
     fn notes(&self) -> Vec<String> {
@@ -467,7 +468,7 @@ fn two_requests_in_a_row_are_two_turns_without_another_click() {
         Standing::Idle,
         false,
     );
-    rig.voyager.replies = Some(rig.replies.joins().clone());
+    rig.voyager.0.replies = Some(rig.replies.joins().clone());
     rig.serve("open the roadmap");
     assert_eq!(rig.said().len(), 2);
     assert_eq!(
@@ -904,7 +905,7 @@ fn voice_is_ready_while_a_clip_is_still_rendering_and_keeps_it_once_rendered() {
                 Ready {
                     engine,
                     store,
-                    voyager: Arc::new(Standin::new(Standing::Idle, None)),
+                    voyager: Arc::new(Claude(Standin::new(Standing::Idle, None))),
                     replies: Replies::default(),
                     vocabulary: Arc::new(Vec::new),
                     audio: Arc::new(Silent),

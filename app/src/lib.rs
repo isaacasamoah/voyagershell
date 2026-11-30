@@ -18,7 +18,6 @@ mod core_session;
 pub mod core_state;
 pub mod diagnostics;
 mod families;
-pub mod focus_hook;
 pub mod folders;
 mod front_door;
 #[cfg(unix)]
@@ -32,13 +31,14 @@ pub mod profile_lock;
 #[cfg(unix)]
 pub mod release;
 pub mod replies;
-pub mod reply_hook;
 mod scope;
 mod session_name;
 pub mod spoken;
 pub mod vessel_overview;
 pub mod vessel_socket;
 pub mod vessel_type;
+pub mod voyager_adapter;
+pub mod voyager_agent;
 pub mod voyager_binding;
 mod voyager_start;
 pub mod workspace;
@@ -75,7 +75,6 @@ pub mod voice_settings;
 mod voice_speaker;
 pub mod voice_talk_over;
 mod voice_transcript;
-pub mod voice_voyager;
 mod voice_wire;
 
 use diagnostics as typing_trace;

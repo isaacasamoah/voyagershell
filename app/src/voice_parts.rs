@@ -1,7 +1,7 @@
 use crate::{
     audio_io::{Capture, Playing, SpeechDetector},
     silero::Silero,
-    speech::{Clip, Phrase, SpokenText, Standing},
+    speech::{Clip, Phrase, SpokenText},
 };
 use std::{
     fs::OpenOptions,
@@ -24,14 +24,6 @@ pub struct SendFailure {
     pub reason: String,
     pub refused: bool,
     pub phrase: Phrase,
-}
-
-pub trait Voyager: Send + Sync {
-    fn standing(&self) -> Standing;
-    fn say(&self, text: &str) -> Result<(), SendFailure>;
-    fn interrupt(&self) -> Option<String> {
-        None
-    }
 }
 
 pub trait Frames {
