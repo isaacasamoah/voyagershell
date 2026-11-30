@@ -273,3 +273,95 @@ fn an_unknown_migration_name_is_kept_and_is_not_an_error() {
     );
     assert_eq!(Model::prepare(loaded.clone(), "/tmp").unwrap(), loaded);
 }
+
+fn loaded_from_core(layout: &Layout) -> Result<Layout, String> {
+    let mut value = voyager_contract::layout_document::write(
+        layout,
+        &voyager_contract::layout_document::Kept::default(),
+    )
+    .unwrap();
+    crate::agent_programs::upgrade_stored_launches(&mut value);
+    let voyager_contract::layout_document::Reading::Open { layout, .. } =
+        voyager_contract::layout_document::read(value)
+    else {
+        panic!("the older layout document is readable");
+    };
+    crate::layout_store::prepared(*layout, "/tmp")
+}
+
+#[test]
+fn an_older_layout_showing_only_the_voyager_home_portal_loads_with_the_column_left_empty() {
+    let mut model = Model {
+        layout: Model::prepare(Layout::default(), "/tmp").unwrap(),
+    };
+    model
+        .apply(Action::CreateVoyage {
+            name: "A".into(),
+            cwd: "/tmp".into(),
+        })
+        .unwrap();
+    model
+        .ensure_voyager("/tmp", crate::focus_hook::saved_launch("session-1"))
+        .unwrap();
+    model
+        .layout
+        .vessels
+        .iter_mut()
+        .find(|item| is_voyager(item))
+        .unwrap()
+        .backend = Some(CoreTerminalId("t5".into()));
+    model.layout.migrations.clear();
+    let (older, old) = add_voyager_home_portal(model.layout);
+    let home = older.home.as_ref().unwrap();
+    assert_eq!(
+        home.portal_layout
+            .as_ref()
+            .and_then(|column| column.root.clone()),
+        Some(Split::Leaf {
+            placement: old.clone()
+        }),
+        "the older Home arrangement shows the Voyager Portal as its root"
+    );
+    let mut closed = Model {
+        layout: older.clone(),
+    };
+    closed
+        .apply(Action::RemovePlacement { id: old.clone() })
+        .unwrap();
+    let rule = closed.layout.home.as_ref().unwrap().portal_layout.clone();
+
+    let loaded = loaded_from_core(&older).expect("the older layout is not refused");
+    let after = loaded.home.as_ref().unwrap();
+    assert!(after.portals.is_empty(), "the Voyager Portal is removed");
+    assert!(
+        after
+            .portal_layout
+            .as_ref()
+            .is_some_and(|column| column.root.is_none())
+    );
+    assert_eq!(
+        after.portal_layout, rule,
+        "the column is what removing that placement leaves"
+    );
+    assert!(
+        loaded
+            .arrangements
+            .iter()
+            .all(|saved| !panels::contains(&saved.root, &old))
+    );
+    assert_eq!(loaded.vessels, older.vessels);
+    assert_eq!(loaded.voyages, older.voyages);
+    assert_eq!(after.fleets, home.fleets);
+    assert_eq!(loaded.context, older.context);
+    assert_eq!(loaded.selected_voyage, older.selected_voyage);
+    assert_eq!(loaded.selected_fleet, older.selected_fleet);
+    assert_eq!(
+        loaded.migrations,
+        vec![voyager::VOYAGER_HOME_PORTAL_REMOVED.to_owned()]
+    );
+    assert_eq!(
+        loaded_from_core(&loaded).unwrap(),
+        loaded,
+        "the next load changes nothing"
+    );
+}
