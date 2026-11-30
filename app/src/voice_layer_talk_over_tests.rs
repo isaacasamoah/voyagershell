@@ -419,7 +419,7 @@ fn a_lone_backchannel_after_the_send_with_talk_over_off_sends_nothing_and_the_fi
         Standing::Idle,
         false,
     );
-    rig.voyager.arrivals = Some(rig.replies.joins().clone());
+    rig.voyager.0.arrivals = Some(rig.replies.joins().clone());
     rig.serve_with(&Hears::new(&["open the roadmap", "mm-hm"], Duration::ZERO));
     assert_eq!(rig.said(), vec!["[spoken] open the roadmap"]);
     assert_eq!(first_reply(&rig), Verdict::Speak);
@@ -458,7 +458,7 @@ fn speech_after_the_first_reply_started_is_a_new_request() {
         Standing::Idle,
         false,
     );
-    rig.voyager.replies = Some(rig.replies.joins().clone());
+    rig.voyager.0.replies = Some(rig.replies.joins().clone());
     rig.serve_with(&Hears::new(
         &["open the roadmap", "rename the fleet"],
         Duration::ZERO,
@@ -581,15 +581,15 @@ pub(super) fn prompts(writes: &[String]) -> Vec<String> {
 
 impl Rig {
     fn writes(&self) -> Vec<String> {
-        self.voyager.writes.lock().unwrap().clone()
+        self.voyager.0.writes.lock().unwrap().clone()
     }
 
     fn reads(&self, readings: &[Standing]) {
-        *self.voyager.readings.lock().unwrap() = readings.iter().copied().collect();
+        *self.voyager.0.readings.lock().unwrap() = readings.iter().copied().collect();
     }
 
     fn core_reads(&self, readings: &[Standing]) {
-        *self.voyager.core_readings.lock().unwrap() = Some(readings.iter().copied().collect());
+        *self.voyager.0.core_readings.lock().unwrap() = Some(readings.iter().copied().collect());
     }
 }
 
@@ -602,7 +602,7 @@ fn clip_turn(words: &'static str, gap: Option<Duration>) -> Rig {
         false,
     );
     rig.talk_over = TalkOver::On;
-    rig.voyager.arrivals = Some(rig.replies.joins().clone());
+    rig.voyager.0.arrivals = Some(rig.replies.joins().clone());
     let hearing = Hears::new(&["open the roadmap", words, WHOLE_HEARD], Duration::ZERO);
     let vocabulary: Vocabulary = Arc::new(Vec::new);
     rig.shared.update(|state| state.snapshot.on = true);
@@ -684,7 +684,7 @@ fn first_then_rest_seen_by_core(
         tail,
         false,
     );
-    rig.voyager.arrivals = Some(rig.replies.joins().clone());
+    rig.voyager.0.arrivals = Some(rig.replies.joins().clone());
     rig.reads(readings);
     if let Some(core) = core {
         rig.core_reads(core);
@@ -717,7 +717,7 @@ fn a_rest_after_the_first_part_ended_sends_the_whole_request_without_escape() {
         Standing::Idle,
         false,
     );
-    rig.voyager.arrivals = Some(rig.replies.joins().clone());
+    rig.voyager.0.arrivals = Some(rig.replies.joins().clone());
     rig.replies.accept_with(
         voyager_contract::reply::ReplyEvent::TurnEnd {
             turn: "p1".into(),

@@ -65,6 +65,8 @@ rules:
       - app/src/codex_protocol.rs
       - app/src/focus_hook.rs
       - app/src/reply_hook.rs
+      - app/src/voyager_adapter.rs
+      - app/src/voyager_adapter/claude.rs
     roots: ['app/src/**', 'contract/src/**', 'desktop/src/**', 'desktop/canvas/**', 'content/**']
     exclude: ['contract/generated/*']
     tests: skip

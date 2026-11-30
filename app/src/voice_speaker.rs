@@ -3,9 +3,10 @@ use crate::{
     speech::{CEILING_CUT, CUT_AT_LIMIT, Clip, Kept, Phrase, Speaking},
     spoken::Verdict,
     voice_adapter::{Event, Phase, Seam},
-    voice_parts::{Audio, Floor, RATE_CHANGED, Rendered, Reply, Trace, Voyager},
+    voice_parts::{Audio, Floor, RATE_CHANGED, Rendered, Reply, Trace},
     voice_reply::{Line, PARTIAL, Watcher, settle},
     voice_settings::TalkOver,
+    voyager_adapter::Voyager,
 };
 use std::{
     sync::{
@@ -380,6 +381,13 @@ mod tests {
         fn say(&self, _: &str) -> Result<(), crate::voice_parts::SendFailure> {
             Ok(())
         }
+
+        fn prepare_rest(
+            &self,
+            _: crate::voyager_adapter::FirstPart,
+        ) -> Result<crate::voyager_adapter::Prepared, crate::voyager_adapter::Blocked> {
+            Ok(crate::voyager_adapter::Prepared::Whole)
+        }
     }
 
     struct Rig {
@@ -684,9 +692,9 @@ mod tests {
 
     #[test]
     fn a_stateless_answer_from_core_never_speaks() {
-        let rig = Rig::start(crate::voice_voyager::standing_of(true, None));
+        let rig = Rig::start(crate::voyager_adapter::standing_of(true, None));
         assert_eq!(
-            crate::voice_voyager::standing_of(true, None),
+            crate::voyager_adapter::standing_of(true, None),
             Standing::Unknown
         );
         rig.say("p1", true, "Done.");

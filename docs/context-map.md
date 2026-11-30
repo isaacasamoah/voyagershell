@@ -214,7 +214,10 @@ Owns files:
 - `app/src/voice_layer_tests.rs`
 - `app/src/voice_layer_talk_over_tests.rs`
 - `app/src/voice_layer_line_tests.rs`
-- `app/src/voice_voyager.rs`
+- `app/src/voyager_adapter.rs`
+- `app/src/voyager_adapter/claude.rs`
+- `app/src/voyager_adapter/contract.rs`
+- `app/src/voyager_adapter/tests.rs`
 - `app/src/voice_reply.rs`
 - `app/src/voice_route.rs`
 - `app/src/voice_parts.rs`

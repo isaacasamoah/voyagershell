@@ -422,6 +422,32 @@ check = ["journey:voice/paused-request-is-one-request", "journey:voice/a-rest-wh
 confidence = "stated"
 
 [[invariant]]
+id = "voice-reaches-voyager-through-its-adapter"
+says = "Voice reaches Voyager only through the Voyager adapter, and no voice code names an agent."
+kind = "structure"
+owner = "conversation-provider"
+source = "Isaac via Voyager, 29 Nov 2026: the adapters design, and this entry approved word for word"
+features = ["voice"]
+guard = ["type:app/src/voyager_adapter/contract.rs#Voyager", "gate:agent-names-stay-in-adapters", "gate:intended-edges"]
+type_gap = "Voice holds the adapter's Voyager trait and nothing else of Voyager's, but a new voice module could still ask the application queue for Core directly. The intended-edges gate makes such an edge a reviewed change, and the agent-names gate keeps the agents' names in the adapter's files."
+check = ["journey:voice/words-reach-voyager", "test:app/src/voyager_adapter/tests.rs#a_running_first_turn_is_interrupted_once_after_one_read"]
+gap = "The gates are their own checks, run by npm run architecture:check in CI. Claude is the only agent behind the adapter so far. Two voice files still name Codex, app/src/voice_host.rs and app/src/conversation_audio.rs. They belong to Codex's own live voice, not to the path from voice to Voyager, and the agent-names gate lists them as known exceptions until Codex live voice moves behind the voice adapter."
+confidence = "stated"
+
+[[invariant]]
+id = "approval-wait-is-never-written"
+says = "A send to a Voyager waiting for approval is refused with the needs-you line. It is never held or forced."
+kind = "user"
+owner = "conversation-provider"
+source = "Isaac via Voyager, 29 Nov 2026: the adapters design, one rule for every agent at an approval prompt, and this entry approved word for word"
+features = ["voice"]
+guard = ["type:app/src/voyager_adapter/contract.rs#Blocked"]
+type_gap = "A plain send relies on Core's send, which refuses a terminal that reports it is blocked and is never forced. Core checks before it pastes and waits 200 ms before Enter, so a permission dialog that opens in that time still gets the Enter."
+check = ["test:app/src/voice_layer_line_tests.rs#a_blocked_voyager_is_told_and_receives_nothing", "test:app/src/voyager_adapter/tests.rs#a_voyager_waiting_for_a_permission_gets_no_escape", "test:app/src/voice_layer_talk_over_tests.rs#a_rest_to_a_voyager_waiting_for_a_permission_sends_nothing_even_after_the_permission_clears", "journey:voice/a-rest-to-a-voyager-waiting-for-a-permission-sends-nothing-and-says-it-needs-you", "journey:voice/the-escape-read-catches-a-voyager-that-turned-blocked"]
+gap = "No journey sends a plain spoken request to a Voyager that is already blocked. Claude is the only agent behind the adapter so far."
+confidence = "stated"
+
+[[invariant]]
 id = "voice-replies-in-plain-words"
 says = "Voyager's standing instructions carry the unslop and bro skills for its spoken replies, word for word, at every start, every resume and after every compaction. They come from the installed pstack when it is there, and otherwise from the copy shipped with the app."
 kind = "user"

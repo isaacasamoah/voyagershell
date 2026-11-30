@@ -109,12 +109,12 @@ impl Exchange<'_> {
         continues: Option<Opened>,
     ) -> Result<(), SendFailure> {
         if let Some(opened) = &continues {
-            self.interrupt_first(opened)?;
+            self.prepare_rest(opened)?;
         }
         self.send(prompt, continues)
     }
 
-    fn interrupt_first(&self, opened: &Opened) -> Result<(), SendFailure> {
+    fn prepare_rest(&self, opened: &Opened) -> Result<(), SendFailure> {
         let first = self.replies.joins().window_of(opened.first());
         let turns = self.replies.snapshot().turns;
         let ended = |id: &String| {
@@ -122,23 +122,24 @@ impl Exchange<'_> {
                 .iter()
                 .any(|turn| &turn.id == id && turn.ending.is_some())
         };
-        if !first.is_empty() && first.iter().all(ended) {
-            return Ok(());
-        }
-        let standing = match self.voyager.standing() {
-            Standing::Unknown => self.voyager.standing(),
-            standing => standing,
+        let first = match !first.is_empty() && first.iter().all(ended) {
+            true => FirstPart::Ended,
+            false => FirstPart::Running,
         };
-        if standing == Standing::Blocked {
-            self.trace.mark("blocked-no-escape");
-            return Err(SendFailure {
-                reason: crate::voice_voyager::refusal_note(Phrase::NeedsYou),
-                refused: true,
-                phrase: Phrase::NeedsYou,
-            });
+        match self.voyager.prepare_rest(first) {
+            Ok(Prepared::Whole) => Ok(()),
+            Ok(Prepared::Interrupted(outcome)) => {
+                self.trace.mark_words("interrupted", &outcome);
+                Ok(())
+            }
+            Err(Blocked) => {
+                self.trace.mark("blocked-no-escape");
+                Err(SendFailure {
+                    reason: refusal_note(Phrase::NeedsYou),
+                    refused: true,
+                    phrase: Phrase::NeedsYou,
+                })
+            }
         }
-        let outcome = self.voyager.interrupt().unwrap_or_default();
-        self.trace.mark_words("interrupted", &outcome);
-        Ok(())
     }
 }

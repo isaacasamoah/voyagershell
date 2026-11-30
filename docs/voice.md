@@ -661,12 +661,18 @@ never reaches an engine. The filter keeps every paragraph, drops code, tables, l
 paths and long ids, says plain numbers as words, and stops only at the safety ceiling.
 
 `app/src/voice_layer.rs` owns the local exchange. One listening thread converges on the
-switch, so two utterances never overlap. It reaches Voyager through the `Voyager`
-trait, which reports its standing, takes the words and interrupts a turn.
-`app/src/voice_voyager.rs` implements it over the application queue. It reads the
-terminal that the app wrote in its own binding file and asks Core for that terminal's
-reported status. It sends the words with Core's own send, which refuses a blocked
-program and never forces. With no
+switch, so two utterances never overlap. It reaches Voyager only through the Voyager
+adapter, `app/src/voyager_adapter.rs`, and no voice code names an agent. The adapter's
+`Voyager` trait reports Voyager's standing, takes the words and prepares the rest of a
+cut request. Voice tells it whether the first part's turn has ended, and the adapter
+decides what happens to that turn before the whole request goes. It answers `Whole`,
+`Interrupted` with Core's outcome, or `Blocked`, and voice then plays the "needs you"
+line and writes nothing. For a Claude Voyager, `app/src/voyager_adapter/claude.rs` sends
+nothing extra when the turn has ended. Otherwise it reads the standing, once more when
+it is unknown, and presses Escape once unless Voyager is blocked. The adapter reaches
+Core over the application queue. It reads the terminal that the app wrote in its own
+binding file and asks Core for that terminal's reported status. It sends the words with
+Core's own send, which refuses a blocked program and never forces. With no
 binding, or a program that Core reports ended or gone, Voyager counts as not running and
 nothing is sent. A failed read of Core, or a live program that has not reported a state
 yet, is unknown. The words are sent anyway, and Core's send refuses honestly if it must.

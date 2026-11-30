@@ -9,14 +9,13 @@ use crate::{
     },
     spoken::{self, Opened, SendNo, Verdict},
     voice_adapter::{Adapter, Event, Phase, Seam, Wanted},
-    voice_parts::{
-        Audio, Finish, Floor, Frames, Headphones, Reply, SendFailure, Speaker, Trace, Voyager,
-    },
+    voice_parts::{Audio, Finish, Floor, Frames, Headphones, Reply, SendFailure, Speaker, Trace},
     voice_reply::settle,
     voice_route::{self, Route, Routing},
     voice_settings::TalkOver,
     voice_speaker,
     voice_talk_over::{Held, Interjection, Playing, Sounding, cancels, interjection},
+    voyager_adapter::{Blocked, FirstPart, Prepared, Voyager, refusal_note},
 };
 use std::{
     sync::{
