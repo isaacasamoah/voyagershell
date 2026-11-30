@@ -44,6 +44,12 @@ Its guide is [docs/workspace.md](workspace.md).
 Owns files:
 
 - `app/src/client.rs`
+- `app/src/voyager_agent.rs`
+- `app/src/voyager_agent/claude.rs`
+- `app/src/voyager_agent/claude_focus.rs`
+- `app/src/voyager_agent/claude_reply.rs`
+- `app/src/voyager_agent/contract.rs`
+- `app/src/voyager_agent/tests.rs`
 - `app/src/client_owner.rs`
 - `app/src/client_owner_tests.rs`
 - `app/src/core_session.rs`
@@ -62,8 +68,6 @@ Owns files:
 - `app/src/voyager_start.rs`
 - `app/src/client_voyager.rs`
 - `app/tests/voyager_start.rs`
-- `app/src/focus_hook.rs`
-- `app/src/reply_hook.rs`
 - `app/src/replies.rs`
 - `app/tests/voyager_reply.rs`
 - `app/tests/voyager_unbound.rs`

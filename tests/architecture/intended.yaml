@@ -124,8 +124,6 @@ edges:
   - {from: 'rs:voyager_app::families::worktree', to: 'rs:voyager_contract', from_owner: application-queue, to_owner: placement}
   - {from: 'rs:voyager_app::families::worktree', to: 'rs:voyager_contract::worktree', from_owner: application-queue, to_owner: placement}
   - {from: 'rs:voyager_app::families::worktree::git', to: 'rs:voyager_contract::worktree', from_owner: application-queue, to_owner: placement}
-  - {from: 'rs:voyager_app::focus_hook', to: 'rs:voyager_contract', from_owner: application-queue, to_owner: placement}
-  - {from: 'rs:voyager_app::focus_hook', to: 'rs:voyager_contract::context', from_owner: application-queue, to_owner: placement}
   - {from: 'rs:voyager_app::front_door', to: 'rs:voyager_app::content', from_owner: application-queue, to_owner: content}
   - {from: 'rs:voyager_app::front_door', to: 'rs:voyager_app::core', from_owner: application-queue, to_owner: core-adapter}
   - {from: 'rs:voyager_app::front_door', to: 'rs:voyager_contract', from_owner: application-queue, to_owner: placement}
@@ -149,7 +147,6 @@ edges:
   - {from: 'rs:voyager_app::provider', to: 'rs:voyager_contract', from_owner: conversation-provider, to_owner: placement}
   - {from: 'rs:voyager_app::provider', to: 'rs:voyager_contract::context', from_owner: conversation-provider, to_owner: placement}
   - {from: 'rs:voyager_app::provider_settings::codex', to: 'rs:voyager_app::content', from_owner: conversation-provider, to_owner: content}
-  - {from: 'rs:voyager_app::reply_hook', to: 'rs:voyager_contract', from_owner: application-queue, to_owner: placement}
   - {from: 'rs:voyager_app::spoken', to: 'rs:voyager_contract', from_owner: application-queue, to_owner: placement}
   - {from: 'rs:voyager_app::vessel_overview', to: 'rs:voyager_app::panels', from_owner: application-queue, to_owner: placement}
   - {from: 'rs:voyager_app::vessel_overview', to: 'rs:voyager_contract', from_owner: application-queue, to_owner: placement}
@@ -175,6 +172,11 @@ edges:
   - {from: 'rs:voyager_app::voyager_adapter', to: 'rs:voyager_app', from_owner: conversation-provider, to_owner: application-queue}
   - {from: 'rs:voyager_app::voyager_adapter', to: 'rs:voyager_app::client', from_owner: conversation-provider, to_owner: application-queue}
   - {from: 'rs:voyager_app::voyager_adapter', to: 'rs:voyager_app::voyager_binding', from_owner: conversation-provider, to_owner: application-queue}
+  - {from: 'rs:voyager_app::voyager_agent::claude', to: 'rs:voyager_contract', from_owner: application-queue, to_owner: placement}
+  - {from: 'rs:voyager_app::voyager_agent::claude_focus', to: 'rs:voyager_contract', from_owner: application-queue, to_owner: placement}
+  - {from: 'rs:voyager_app::voyager_agent::claude_focus', to: 'rs:voyager_contract::context', from_owner: application-queue, to_owner: placement}
+  - {from: 'rs:voyager_app::voyager_agent::claude_reply', to: 'rs:voyager_contract', from_owner: application-queue, to_owner: placement}
+  - {from: 'rs:voyager_app::voyager_agent::contract', to: 'rs:voyager_contract', from_owner: application-queue, to_owner: placement}
   - {from: 'rs:voyager_app::voyager_binding', to: 'rs:voyager_contract', from_owner: application-queue, to_owner: placement}
   - {from: 'rs:voyager_app::voyager_start', to: 'rs:voyager_app::core', from_owner: application-queue, to_owner: core-adapter}
   - {from: 'rs:voyager_app::workspace', to: 'rs:voyager_app::content', from_owner: placement, to_owner: content}

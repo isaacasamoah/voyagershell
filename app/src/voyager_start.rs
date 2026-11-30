@@ -1,6 +1,6 @@
 use crate::core::Error;
 use crate::core_shapes::Terminal;
-use crate::focus_hook;
+use crate::voyager_agent;
 use std::{
     collections::hash_map::RandomState,
     hash::{BuildHasher, Hasher},
@@ -47,10 +47,7 @@ fn entry_argv(launches: Option<&Path>) -> Result<Vec<String>, String> {
             .find(|entry| entry.id == crate::launch::VOYAGER_ENTRY)
     });
     match entry {
-        None => Ok(focus_hook::DEFAULT_ARGV
-            .iter()
-            .map(|word| (*word).to_owned())
-            .collect()),
+        None => Ok(voyager_agent::agent().default_entry()),
         Some(entry) => match crate::launch::spec_argv(&entry.launch)? {
             argv if argv.is_empty() => {
                 Err("The voyager entry in launches.json must be a program launch".into())
@@ -67,7 +64,7 @@ pub(crate) fn command(
     cwd: &str,
 ) -> Result<Vec<String>, String> {
     let mut argv = entry_argv(launches)?;
-    argv.extend(focus_hook::voyager_arguments(
+    argv.extend(voyager_agent::agent().arguments(
         session,
         resume,
         crate::launch::command_path().as_deref(),
@@ -90,7 +87,7 @@ pub(crate) fn standing(read: Result<Terminal, Error>, session: &str) -> Standing
                 terminal.address
             )))
         }
-        Ok(terminal) if focus_hook::runs(&terminal, session) => Standing::Running,
+        Ok(terminal) if voyager_agent::agent().runs(&terminal, session) => Standing::Running,
         Ok(_) => Standing::Absent,
         Err(Error::Rejected { kind, .. }) if kind == "not_found" => Standing::Absent,
         Err(error) => Standing::Unread(error),
@@ -129,9 +126,9 @@ mod tests {
     fn only_a_live_claude_with_the_saved_session_and_voyagers_name_counts_as_running() {
         for flag in ["--session-id", "--resume"] {
             let running = terminal("live", &voyager_argv(flag));
-            assert!(focus_hook::runs(&running, SESSION), "{flag}");
+            assert!(voyager_agent::agent().runs(&running, SESSION), "{flag}");
         }
-        let live = |argv: &[&str]| focus_hook::runs(&terminal("live", argv), SESSION);
+        let live = |argv: &[&str]| voyager_agent::agent().runs(&terminal("live", argv), SESSION);
         assert!(!live(&[
             "/bin/claude",
             "--session-id",
@@ -148,7 +145,7 @@ mod tests {
             "voyager"
         ]));
         let ended = terminal("finished", &voyager_argv("--session-id"));
-        assert!(!focus_hook::runs(&ended, SESSION));
+        assert!(!voyager_agent::agent().runs(&ended, SESSION));
     }
 
     #[test]
@@ -185,12 +182,12 @@ mod tests {
             backend: None,
             configuration: None,
             start_pending: None,
-            launch: Some(focus_hook::saved_launch(SESSION)),
+            launch: Some(voyager_agent::agent().fresh(SESSION)),
             shell_intent: None,
             adopted: false,
         };
         assert!(crate::workspace::is_voyager(&vessel));
-        assert_eq!(focus_hook::session(&vessel), Some(SESSION));
+        assert_eq!(voyager_agent::agent().session(&vessel), Some(SESSION));
     }
 
     #[test]
@@ -220,10 +217,11 @@ mod tests {
         assert!(
             resumed
                 .iter()
-                .any(|word| *word == crate::focus_hook::rules())
+                .any(|word| *word == crate::voyager_agent::rules())
         );
         assert!(
-            crate::focus_hook::rules().starts_with("This is the app's background Voyager session")
+            crate::voyager_agent::rules()
+                .starts_with("This is the app's background Voyager session")
         );
         std::fs::write(
             &launches,

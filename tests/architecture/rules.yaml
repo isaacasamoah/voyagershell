@@ -63,10 +63,12 @@ rules:
     owners:
       - app/src/codex.rs
       - app/src/codex_protocol.rs
-      - app/src/focus_hook.rs
-      - app/src/reply_hook.rs
       - app/src/voyager_adapter.rs
       - app/src/voyager_adapter/claude.rs
+      - app/src/voyager_agent.rs
+      - app/src/voyager_agent/claude.rs
+      - app/src/voyager_agent/claude_focus.rs
+      - app/src/voyager_agent/claude_reply.rs
     roots: ['app/src/**', 'contract/src/**', 'desktop/src/**', 'desktop/canvas/**', 'content/**']
     exclude: ['contract/generated/*']
     tests: skip
