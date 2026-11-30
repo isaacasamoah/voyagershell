@@ -302,6 +302,45 @@ impl Terminal {
         Ok(terminal)
     }
 
+    pub fn counting(native: &mut Native) -> Result<Self> {
+        let placement = until("exactly one placed terminal printing the count", || {
+            let Some((_, layout)) = native.document()? else {
+                return Ok(None);
+            };
+            let mut counting = Vec::new();
+            for placed in placed(&layout) {
+                let Some(address) = layout
+                    .vessels
+                    .iter()
+                    .find(|content| content.id == placed.vessel && content.type_id == "terminal")
+                    .and_then(|content| content.backend.clone())
+                else {
+                    continue;
+                };
+                let read = native
+                    .system
+                    .rpc("terminal.read", json!({"terminal":address}))?;
+                let printing = read["text"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .lines()
+                    .any(|line| line.trim().starts_with("count "));
+                if printing {
+                    counting.push(placed.id.clone());
+                }
+            }
+            ensure!(
+                counting.len() <= 1,
+                "{} placed terminals print the count, and the fixture lets exactly one shell count",
+                counting.len()
+            );
+            Ok(counting.pop())
+        })?;
+        let terminal = Self::bind(native, &placement)?;
+        native.identify_first(&terminal)?;
+        Ok(terminal)
+    }
+
     pub fn bind(native: &mut Native, placement: &PlacementId) -> Result<Self> {
         let address = until("the Vessel's bound terminal", || {
             let Some((_, layout)) = native.document()? else {

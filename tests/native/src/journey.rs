@@ -686,6 +686,7 @@ mod tests {
                 "tests/native/controls/voice-first-paragraph.patch".to_owned(),
                 "tests/native/controls/voice-reply-marker.patch".to_owned(),
                 "tests/native/controls/voyager-home-portal.patch".to_owned(),
+                "tests/native/controls/home-terminal-every-load.patch".to_owned(),
                 "tests/native/controls/vessel-socket-arranged-only.patch".to_owned(),
                 "tests/native/controls/voyager-portal-drop-rebinds.patch".to_owned(),
                 "tests/native/controls/agent-resize.patch".to_owned(),

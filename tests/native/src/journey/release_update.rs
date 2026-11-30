@@ -219,13 +219,13 @@ fn refused_update(
         )
         .expect("the running app is the same process", same_app)
         .expect(
-            "the first Vessel's terminal runs the same live program, with the same pid",
+            "the counting terminal runs the same live program, with the same pid",
             program_after.same
                 && program_after.pid == program.pid
                 && program_after.state.as_deref() == Some("live"),
         )
         .expect(
-            "the counter in the first Vessel kept climbing",
+            "the counter in the counting terminal kept climbing",
             climbing.is_some(),
         )
         .observed("manifest", &manifest)?
@@ -241,7 +241,8 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
     let second = native.install_sha256(Build::Second)?;
     let versions = native.install_versions()?;
     let terminal = cases.make(native, Case::OffersRestart, |native| {
-        let terminal = Terminal::first(native)?;
+        let terminal = Terminal::counting(native)?;
+        let shown = Terminal::first(native)?;
         let program = terminal.program(native)?;
         let staged = native.install_staged(&versions.second)?;
         let ready = format!("VoyagerShell {} is ready.", versions.second);
@@ -280,13 +281,13 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             )
             .expect("the card offers Restart and Later", buttons)
             .expect(
-                "the first Vessel's terminal runs the same live program, with the same pid",
+                "the counting terminal runs the same live program, with the same pid",
                 program_after.same
                     && program_after.pid == program.pid
                     && program_after.state.as_deref() == Some("live"),
             )
             .expect(
-                "the counter that the first Vessel's shell starts is printing",
+                "the counter that the profile's first shell starts is printing",
                 counting.is_some(),
             )
             .observed("versions", &versions)?
@@ -294,9 +295,9 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             .observed("folders", &folders)?
             .observed("offer", &offer)?
             .observed("program", json!({"before":program,"after":program_after}))?;
-        Ok((verdict, Some(terminal)))
+        Ok((verdict, Some((terminal, shown.placement().clone()))))
     })?;
-    let Some(terminal) = terminal else {
+    let Some((terminal, shown)) = terminal else {
         return Ok(());
     };
     cases.check(native, Case::CardClear, |native| {
@@ -304,7 +305,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
         let size = native.window_size()?;
         let home = placed(native, "with the avatar at home")?;
         native.keep_window("card-home")?;
-        let below = split(native, terminal.placement(), Target::split_bottom(terminal.placement()))?;
+        let below = split(native, &shown, Target::split_bottom(&shown))?;
         let corner = split(native, &below, Target::split_right(&below))?;
         let vessel = Target::name(&RenameTarget::Vessel { id: corner.clone() });
         let on_vessel = Context::Vessel { id: corner.clone() };
@@ -449,7 +450,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
         let climbing = climbed(&terminal, native, counted)?;
         Verdict::new()
             .expect(
-                "the counter in the first Vessel kept climbing across the restart",
+                "the counter in the counting terminal kept climbing across the restart",
                 climbing.is_some(),
             )
             .expect(
@@ -468,7 +469,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
                 voyage.is_some() && voyage == voyage_after,
             )
             .expect(
-                "the first Vessel's terminal runs the same live program, with the same pid",
+                "the counting terminal runs the same live program, with the same pid",
                 program_after.same
                     && program_after.pid == program.pid
                     && program_after.state.as_deref() == Some("live"),

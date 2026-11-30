@@ -5,12 +5,12 @@ use crate::inspection::Target;
 use crate::native::{Native, STATUS_AFTER_CLICK, Terminal, bound_terminal, now_millis};
 use anyhow::{Context as _, Result};
 use voyager_contract::{
-    Action, ContentDestination, Context, PlacementId, PlacementInsertion, PlacementOwner, Side,
-    WorkspaceView,
+    Action, ContentDestination, Context, Layout, PlacementId, PlacementInsertion, PlacementOwner,
+    Side, Split, VesselId, WorkspaceView, launch::Launch,
 };
 
 cases! {
-    HomeHoldsATerminal => "home-holds-a-terminal" setup,
+    FreshProfileStartsHomeWithOneTerminal => "a-fresh-profile-starts-home-with-one-plain-terminal",
     CreatedWhilePreparingIsDrawn => "created-while-preparing-is-drawn",
     HomeClickThenCreateDrawsTheVessel => "created-right-after-a-home-click-is-drawn",
     CreatedDuringAvatarHomeClickIsDrawn => "created-during-avatar-home-click-is-drawn",
@@ -49,6 +49,57 @@ fn home_ids(native: &Native) -> Result<Vec<PlacementId>> {
         .flat_map(|home| &home.fleets)
         .flat_map(|fleet| fleet.placements.iter().map(|panel| panel.id.clone()))
         .collect())
+}
+
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
+struct HomeTerminal {
+    placement: PlacementId,
+    vessel: VesselId,
+}
+
+fn home_terminals(layout: &Layout) -> Vec<HomeTerminal> {
+    layout
+        .home
+        .iter()
+        .flat_map(|home| &home.fleets)
+        .flat_map(|fleet| &fleet.placements)
+        .filter(|placement| {
+            layout
+                .vessels
+                .iter()
+                .any(|vessel| vessel.id == placement.vessel && vessel.type_id == "terminal")
+        })
+        .map(|placement| HomeTerminal {
+            placement: placement.id.clone(),
+            vessel: placement.vessel.clone(),
+        })
+        .collect()
+}
+
+fn agents_with_terminal_beside(layout: &Layout, terminal: &HomeTerminal) -> bool {
+    let Some(fleet) = layout.home.iter().flat_map(|home| &home.fleets).next() else {
+        return false;
+    };
+    let agents: Vec<_> = fleet
+        .placements
+        .iter()
+        .filter(|placement| {
+            layout
+                .vessels
+                .iter()
+                .any(|vessel| vessel.id == placement.vessel && vessel.type_id == "agents")
+        })
+        .collect();
+    let [agents] = agents.as_slice() else {
+        return false;
+    };
+    fleet.placements.len() == 2
+        && matches!(
+            &fleet.root,
+            Some(Split::Branch { first, second, .. })
+                if matches!(&**first, Split::Leaf { placement } if placement == &agents.id)
+                    && matches!(&**second, Split::Leaf { placement } if placement == &terminal.placement)
+        )
 }
 
 fn home_request(native: &mut Native, id: &str) -> Result<(String, String, Vec<PlacementId>)> {
@@ -225,33 +276,115 @@ fn create_at_once(native: &mut Native, id: &str) -> Result<Verdict> {
 }
 
 pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
-    cases.check(native, Case::HomeHoldsATerminal, |native| {
-        let (caller, request, before) = home_request(native, "home-create-setup")?;
-        let created = send_line(native, &caller, &request)?;
-        let placed = native
-            .observe("a terminal Vessel saved in the Home Fleet", |seen| {
-                seen.document
-                    .home
+    cases.check(native, Case::FreshProfileStartsHomeWithOneTerminal, |native| {
+        let (_, layout) = native.document()?.context("Missing saved layout")?;
+        let first = home_terminals(&layout);
+        let voyager_placed = layout
+            .voyages
+            .iter()
+            .chain(layout.home.iter())
+            .flat_map(|voyage| {
+                voyage
+                    .fleets
                     .iter()
-                    .flat_map(|home| &home.fleets)
-                    .flat_map(|fleet| &fleet.placements)
-                    .find(|panel| !before.contains(&panel.id))
-                    .map(|panel| panel.id.clone())
+                    .flat_map(|fleet| fleet.placements.iter())
+                    .chain(voyage.portals.iter())
             })
-            .ok();
-        if native.document()?.context("Missing saved layout")?.1.view == WorkspaceView::Home {
+            .any(|placement| placement.vessel.0 == "voyager");
+        let only = match first.as_slice() {
+            [only] => Some(only.clone()),
+            _ => None,
+        };
+        let plain = only.as_ref().is_some_and(|only| {
+            layout.vessels.iter().any(|vessel| {
+                vessel.id == only.vessel
+                    && vessel.id.0 != "voyager"
+                    && matches!(vessel.launch, None | Some(Launch::Terminal))
+            })
+        });
+        let backend = match &only {
+            Some(only) => native
+                .observe("the Home terminal bound to a Core terminal before Home is opened", |seen| {
+                    seen.document
+                        .vessels
+                        .iter()
+                        .find(|vessel| vessel.id == only.vessel)
+                        .and_then(|vessel| vessel.backend.clone())
+                })
+                .ok(),
+            None => None,
+        };
+        let live = native.live_terminals()?;
+        let drawn = match &only {
+            Some(only) => {
+                native.click(&Target::HOME)?;
+                native
+                    .observe("Home shown with its terminal drawn", |seen| {
+                        (seen.document.view == WorkspaceView::Home
+                            && seen.shows(&Target::terminal(&only.placement)))
+                        .then_some(())
+                    })
+                    .is_ok()
+            }
+            None => false,
+        };
+        show_fleet(native)?;
+        native.close()?;
+        native.launch()?;
+        let (_, relaunched) = native.document()?.context("Missing saved layout")?;
+        let after = home_terminals(&relaunched);
+        if relaunched.view == WorkspaceView::Home {
             show_fleet(native)?;
         }
+        let backend_after = match &only {
+            Some(only) => native
+                .observe("the Home terminal bound to a Core terminal after the relaunch", |seen| {
+                    seen.document
+                        .vessels
+                        .iter()
+                        .find(|vessel| vessel.id == only.vessel)
+                        .and_then(|vessel| vessel.backend.clone())
+                })
+                .ok(),
+            None => None,
+        };
+        let live_after = native.live_terminals()?;
         Verdict::new()
             .expect(
-                "voyager do workspace applied the create-vessel from Voyager's terminal",
-                created["reply"]["status"] == "applied",
+                "a fresh profile's Home Fleet holds exactly one terminal Vessel",
+                only.is_some(),
             )
             .expect(
-                "the Home Fleet holds a terminal Vessel for opening Home to attach",
-                placed.is_some(),
+                "it is a plain terminal Vessel with no Voyager binding, and Voyager has no placement anywhere",
+                plain && !voyager_placed,
             )
-            .observed("placed", &placed)
+            .expect(
+                "the Agents page stays on Home and the terminal sits beside it",
+                only.as_ref()
+                    .is_some_and(|only| agents_with_terminal_beside(&layout, only)),
+            )
+            .expect(
+                "it is shown in the Home arrangement when Home opens",
+                drawn,
+            )
+            .expect(
+                "it runs as a live Core terminal without Home having been opened",
+                backend.as_ref().is_some_and(|backend| live.contains(&backend.0)),
+            )
+            .expect(
+                "after a relaunch Home still holds that one placement and no other terminal",
+                only.as_ref().is_some_and(|only| after == vec![only.clone()]),
+            )
+            .expect(
+                "after a relaunch the same shell is still running in Core",
+                backend_after.is_some()
+                    && backend_after == backend
+                    && backend_after
+                        .as_ref()
+                        .is_some_and(|backend| live_after.contains(&backend.0)),
+            )
+            .observed("first", &first)?
+            .observed("after", &after)
     })?;
     cases.check(native, Case::CreatedWhilePreparingIsDrawn, |native| {
         create_during(native, "home-create-while-preparing", false, |native| {

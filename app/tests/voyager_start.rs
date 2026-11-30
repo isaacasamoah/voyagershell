@@ -123,11 +123,47 @@ mod linux {
                     .all(|item| item.vessel != vessel.id),
                 "Voyager has no placement in any Fleet or Portal"
             );
+            let home_terminals = |core: &mut Core, layout: &voyager_contract::Layout| {
+                let home = layout.home.as_ref().unwrap();
+                let shown: Vec<_> =
+                    home.fleets
+                        .iter()
+                        .flat_map(|fleet| fleet.placements.iter())
+                        .filter_map(|placement| {
+                            layout.vessels.iter().find(|item| {
+                                item.id == placement.vessel && item.type_id == "terminal"
+                            })
+                        })
+                        .collect();
+                let live: Vec<_> = core
+                    .terminal_list()
+                    .unwrap()
+                    .into_iter()
+                    .filter(|terminal| {
+                        terminal.is_live() && !terminal.argv.iter().any(|word| word == "voyager")
+                    })
+                    .collect();
+                (shown.into_iter().cloned().collect::<Vec<_>>(), live)
+            };
+            let (shown, live) = home_terminals(&mut core, launched.layout.as_ref());
+            assert_eq!(shown.len(), 1, "a fresh profile's Home holds one terminal");
+            assert_ne!(shown[0].id.0, "voyager");
+            assert_eq!(live.len(), 1, "that one terminal runs under Core at launch");
+            assert_eq!(shown[0].backend.as_ref().unwrap().0, live[0].address);
+            assert!(
+                shown[0].start_pending.is_none(),
+                "the start marker is cleared once the binding is stored"
+            );
+            let home_address = live[0].address.clone();
             wait(first.end(Lifecycle::QuitAndKeep)).unwrap();
             drop(first);
 
             let second = Client::open_with_profile(session.clone(), "/tmp".into(), profile.clone());
-            inspect(&second);
+            let reopened = inspect(&second);
+            let (shown, live) = home_terminals(&mut core, reopened.layout.as_ref());
+            assert_eq!(shown.len(), 1, "a restart adds no second Home terminal");
+            assert_eq!(live.len(), 1, "a restart starts no second Home program");
+            assert_eq!(live[0].address, home_address);
             let after = voyagers(&mut core);
             assert_eq!(after.len(), 1, "a restart starts no second Voyager");
             assert_eq!(after[0].address, original.address);
@@ -179,6 +215,95 @@ mod linux {
                 .unwrap();
             assert_eq!(vessel.backend.as_ref().unwrap().0, live[0].address);
             wait(resumed.end(Lifecycle::StopSession)).unwrap();
+        }));
+        let _ = core.server_stop();
+        let _ = std::fs::remove_dir_all(&profile);
+        checked.unwrap();
+    }
+
+    #[test]
+    fn a_crash_between_the_first_save_and_the_shell_run_is_not_started_again_and_stands_unconfirmed()
+     {
+        let suffix = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_millis();
+        let session = format!("voyager-home-crash-{}-{suffix}", std::process::id());
+        let profile = profile(&session);
+        let mut core = Core::connect(&session).unwrap();
+        let checked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let first = Client::open_with_profile(session.clone(), "/tmp".into(), profile.clone());
+            let launched = inspect(&first);
+            let home = launched.layout.home.as_ref().unwrap();
+            let vessel = home
+                .fleets
+                .iter()
+                .flat_map(|fleet| fleet.placements.iter())
+                .filter_map(|placement| {
+                    launched
+                        .layout
+                        .vessels
+                        .iter()
+                        .find(|item| item.id == placement.vessel && item.type_id == "terminal")
+                })
+                .next()
+                .unwrap()
+                .clone();
+            let address = vessel.backend.as_ref().unwrap().0.clone();
+            wait(first.end(Lifecycle::QuitAndKeep)).unwrap();
+            drop(first);
+            core.terminal_kill(&address).unwrap();
+            assert!(core.terminal_get(&address).unwrap().has_ended());
+
+            let mut crashed = (*launched.layout).clone();
+            let stored = crashed
+                .vessels
+                .iter_mut()
+                .find(|item| item.id == vessel.id)
+                .unwrap();
+            stored.backend = None;
+            stored.start_pending = Some("voyager-start-home-crashed".into());
+            let version = core.document_get("voyager-layout-v2").unwrap().version;
+            core.document_set("voyager-layout-v2", &crashed, version)
+                .unwrap();
+
+            let second = Client::open_with_profile(session.clone(), "/tmp".into(), profile.clone());
+            let reloaded = inspect(&second);
+            let stays = reloaded
+                .layout
+                .vessels
+                .iter()
+                .find(|item| item.id == vessel.id)
+                .unwrap();
+            assert_eq!(stays.backend, None, "the shell is not started again");
+            assert_eq!(
+                stays.start_pending.as_deref(),
+                Some("voyager-start-home-crashed")
+            );
+            let live: Vec<_> = core
+                .terminal_list()
+                .unwrap()
+                .into_iter()
+                .filter(|terminal| {
+                    terminal.is_live() && !terminal.argv.iter().any(|word| word == "voyager")
+                })
+                .collect();
+            assert!(live.is_empty(), "no Home program runs after the reload");
+            let refused = second.terminal(vessel.id.clone(), second.request_id(), reloaded.version);
+            assert!(
+                matches!(refused, Err(voyager_app::core::Error::Uncertain(_))),
+                "a start for the marked Vessel stands unconfirmed"
+            );
+            let still: Vec<_> = core
+                .terminal_list()
+                .unwrap()
+                .into_iter()
+                .filter(|terminal| {
+                    terminal.is_live() && !terminal.argv.iter().any(|word| word == "voyager")
+                })
+                .collect();
+            assert!(still.is_empty(), "the refused start ran nothing");
+            wait(second.end(Lifecycle::StopSession)).unwrap();
         }));
         let _ = core.server_stop();
         let _ = std::fs::remove_dir_all(&profile);

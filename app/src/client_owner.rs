@@ -91,6 +91,7 @@ struct Owner {
     created_vessels: Vec<CreatedTerminal>,
     live_bindings: Vec<CoreTerminalId>,
     voyager_started: bool,
+    home_terminal: Option<(VesselId, String)>,
     listing: Listing,
     notices: Notices,
     closing: Closing,
@@ -226,6 +227,7 @@ impl Owner {
             created_vessels: Vec::new(),
             live_bindings: Vec::new(),
             voyager_started: false,
+            home_terminal: None,
             listing: Listing::default(),
             closing: Closing::default(),
         }
@@ -279,6 +281,7 @@ impl Owner {
         let before = self.version;
         self.prepare();
         self.voyager();
+        self.start_home_terminal();
         let mut noticed = false;
         if !self.door.flying() && self.adoptions.waiting() {
             if self
