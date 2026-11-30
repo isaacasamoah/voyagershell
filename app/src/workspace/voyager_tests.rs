@@ -312,6 +312,28 @@ fn an_older_layout_showing_only_the_voyager_home_portal_loads_with_the_column_le
         .backend = Some(CoreTerminalId("t5".into()));
     model.layout.migrations.clear();
     let (older, old) = add_voyager_home_portal(model.layout);
+    let owner = PlacementOwner::Portals {
+        voyage: older.home.as_ref().unwrap().id.clone(),
+    };
+    let mut saving = Model { layout: older };
+    saving
+        .apply(Action::SaveArrangement {
+            owner: owner.clone(),
+            name: "Older".into(),
+        })
+        .unwrap();
+    let older = saving.layout;
+    let saved = |layout: &Layout| {
+        layout
+            .arrangements
+            .iter()
+            .find(|saved| saved.owner == owner && saved.name == "Older")
+            .map(|saved| saved.root.clone())
+    };
+    assert!(
+        saved(&older).is_some_and(|root| panels::contains(&root, &old)),
+        "the older build saved a Home arrangement naming the Voyager Portal"
+    );
     let home = older.home.as_ref().unwrap();
     assert_eq!(
         home.portal_layout
@@ -344,10 +366,8 @@ fn an_older_layout_showing_only_the_voyager_home_portal_loads_with_the_column_le
         "the column is what removing that placement leaves"
     );
     assert!(
-        loaded
-            .arrangements
-            .iter()
-            .all(|saved| !panels::contains(&saved.root, &old))
+        saved(&loaded).is_some_and(|root| !panels::contains(&root, &old)),
+        "the saved Home arrangement is kept and no longer names the Voyager Portal"
     );
     assert_eq!(loaded.vessels, older.vessels);
     assert_eq!(loaded.voyages, older.voyages);
