@@ -9,6 +9,7 @@ mod claude_reply;
 #[path = "voyager_agent/contract.rs"]
 mod contract;
 
+#[cfg(test)]
 pub(crate) use claude_focus::rules;
 pub(crate) use contract::Agent;
 use contract::Hook;
