@@ -9,6 +9,7 @@ use voyager_contract::{
 };
 
 mod discard;
+mod home;
 mod voyager;
 
 pub(crate) use discard::discard_vessels;

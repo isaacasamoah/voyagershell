@@ -96,9 +96,27 @@ pub(super) fn open_terminal(
     Ok((core.viewer(&attached)?, created))
 }
 
+#[derive(Clone, Copy, Eq, PartialEq)]
+pub(super) enum Marker {
+    Needed,
+    Stored,
+}
+
+pub(super) fn start_operation(request_id: &str) -> String {
+    format!("voyager-start-{request_id}")
+}
+
 pub(super) fn start_terminal(
     owned: &mut Owned<'_>,
     request: &TerminalRequest,
+) -> Result<(Terminal, bool), Error> {
+    start_with(owned, request, Marker::Needed)
+}
+
+pub(super) fn start_with(
+    owned: &mut Owned<'_>,
+    request: &TerminalRequest,
+    marker: Marker,
 ) -> Result<(Terminal, bool), Error> {
     let core = &mut *owned.core;
     let layout = &mut *owned.layout;
@@ -117,9 +135,14 @@ pub(super) fn start_terminal(
     if !voyager_contract::launch::is_terminal_backed(&target.type_id) {
         return Err(rejected("Content is not a terminal".into()));
     }
-    if let Some(operation) = &target.start_pending {
+    let operation = start_operation(request_id);
+    let premarked =
+        marker == Marker::Stored && target.start_pending.as_deref() == Some(operation.as_str());
+    if let Some(pending) = &target.start_pending
+        && !premarked
+    {
         return Err(Error::Uncertain(format!(
-            "Terminal start {operation} is unconfirmed. Inspect Core terminals with voyager-operation={operation}; no start was repeated"
+            "Terminal start {pending} is unconfirmed. Inspect Core terminals with voyager-operation={pending}; no start was repeated"
         )));
     }
     let cwd = target.cwd.clone();
@@ -174,32 +197,33 @@ pub(super) fn start_terminal(
     {
         core.terminal_get(&address.0)?
     } else {
-        let operation = format!("voyager-start-{request_id}");
-        let mut pending = (**layout).clone();
-        let item = pending
-            .vessels
-            .iter_mut()
-            .find(|item| &item.id == content)
-            .ok_or_else(|| rejected("Terminal content disappeared".into()))?;
-        item.start_pending = Some(operation.clone());
-        match save(core, &pending, *version) {
-            Ok(saved) => {
-                *layout = Arc::new(pending);
-                *version = saved;
-            }
-            Err(error) => {
-                *fresh = false;
-                return Err(match error {
-                    Error::Rejected { kind, message } => Error::Rejected {
-                        kind,
-                        message: format!(
-                            "Terminal start marker was refused: {message}; no start was issued"
-                        ),
-                    },
-                    Error::Uncertain(message) => Error::Uncertain(format!(
-                        "Terminal start marker was not confirmed: {message}; no start was issued"
-                    )),
-                });
+        if !premarked {
+            let mut pending = (**layout).clone();
+            let item = pending
+                .vessels
+                .iter_mut()
+                .find(|item| &item.id == content)
+                .ok_or_else(|| rejected("Terminal content disappeared".into()))?;
+            item.start_pending = Some(operation.clone());
+            match save(core, &pending, *version) {
+                Ok(saved) => {
+                    *layout = Arc::new(pending);
+                    *version = saved;
+                }
+                Err(error) => {
+                    *fresh = false;
+                    return Err(match error {
+                        Error::Rejected { kind, message } => Error::Rejected {
+                            kind,
+                            message: format!(
+                                "Terminal start marker was refused: {message}; no start was issued"
+                            ),
+                        },
+                        Error::Uncertain(message) => Error::Uncertain(format!(
+                            "Terminal start marker was not confirmed: {message}; no start was issued"
+                        )),
+                    });
+                }
             }
         }
         let run = argv.map_err(rejected).and_then(|argv| {

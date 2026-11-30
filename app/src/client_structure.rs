@@ -1,5 +1,7 @@
 use super::super::core_calls::{post, relist, worktree_changes};
-use super::super::terminal_start::{CreatedTerminal, require_finished};
+use super::super::terminal_start::{
+    CreatedTerminal, Marker, Owned, require_finished, start_operation, start_with,
+};
 use super::super::{Message, Receipt, Settled};
 use super::{Departure, Flight, Owner, Start, Step};
 use crate::core::{Core, Error};
@@ -13,7 +15,8 @@ use crate::layout_store::{
 use std::sync::{Arc, mpsc::SyncSender};
 use std::thread;
 use voyager_contract::{
-    Action, Context, CoreTerminalId, DirectorySource, Layout, Request, Response, VesselId, VoyageId,
+    Action, Context, CoreTerminalId, DirectorySource, Layout, Request, Response, TerminalRequest,
+    VesselId, VoyageId,
 };
 
 #[derive(Default)]
@@ -65,8 +68,13 @@ impl Owner {
         let prepared = (|| {
             let (mut layout, mut revision, missing) =
                 load(core, &self.cwd, &self.layout, self.version)?;
+            let mut home_terminal = None;
             if missing {
-                layout = structure::first_voyage(layout, &self.cwd)?;
+                let request_id = format!("home-{}", self.client.request_id());
+                let (created, id) =
+                    structure::first_voyage(layout, &self.cwd, &start_operation(&request_id))?;
+                layout = created;
+                home_terminal = Some((id, request_id));
                 revision = save(core, &layout, revision)?;
             }
             let terminals = core.terminal_list()?;
@@ -89,6 +97,7 @@ impl Owner {
                 .collect();
             self.layout = Arc::new(layout);
             self.version = revision;
+            self.home_terminal = home_terminal;
             Ok(missing)
         })();
         self.start = match prepared {
@@ -96,6 +105,47 @@ impl Owner {
             Ok(false) => Start::Ready,
             Err(error) => Start::Waiting(Some(error)),
         };
+    }
+
+    pub(super) fn start_home_terminal(&mut self) {
+        if !matches!(self.start, Start::Created | Start::Ready) {
+            return;
+        }
+        let Some((id, request_id)) = self.home_terminal.take() else {
+            return;
+        };
+        let Ok(core) = self.core.as_mut() else {
+            return;
+        };
+        self.created_vessels.push(CreatedTerminal {
+            id: id.clone(),
+            launch: voyager_contract::launch::Launch::Terminal,
+            backend: None,
+            shell_intent: None,
+        });
+        let request = TerminalRequest {
+            request_id,
+            vessel_id: id,
+            expected_version: self.version.structure,
+        };
+        let started = start_with(
+            &mut Owned {
+                core,
+                layout: &mut self.layout,
+                version: &mut self.version,
+                fresh: &mut self.fresh,
+                unconfirmed: &mut self.unconfirmed,
+                created_vessels: &mut self.created_vessels,
+                launches: self.launches.as_deref(),
+            },
+            &request,
+            Marker::Stored,
+        );
+        if let Err(error) = started
+            && let Ok(mut notice) = self.client.placement_notice.lock()
+        {
+            *notice = Some(format!("The Home terminal was not started: {error:?}"));
+        }
     }
 
     fn inspect(&mut self, scope: Option<&Context>, response: &mut Response) -> Result<Step, Error> {

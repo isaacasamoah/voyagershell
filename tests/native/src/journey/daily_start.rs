@@ -85,7 +85,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
         let running = runs(native, &first);
         let shown = running && native.verify().is_ok();
         let terminal = if running {
-            Some(Terminal::first(native)?)
+            Some(Terminal::counting(native)?)
         } else {
             None
         };
@@ -110,13 +110,13 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             .expect("the running app is the installed build", running)
             .expect("the app's window is shown with the session's title", shown)
             .expect(
-                "the program in the first Vessel is live under Core",
+                "the program in the counting terminal is live under Core",
                 program.as_ref().is_some_and(|program| {
                     program.same && program.state.as_deref() == Some("live")
                 }),
             )
             .expect(
-                "the counter that the first Vessel's shell starts is printing",
+                "the counter that the profile's first shell starts is printing",
                 counting.is_some(),
             )
             .observed("start", &ran)?
@@ -145,7 +145,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
         let climbing = climbed(&terminal, native, counted)?;
         Verdict::new()
             .expect(
-                "the counter in the first Vessel kept climbing across the switch",
+                "the counter in the counting terminal kept climbing across the switch",
                 climbing.is_some(),
             )
             .expect(
@@ -168,7 +168,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
                 voyage.is_some() && voyage == voyage_after,
             )
             .expect(
-                "the first Vessel's terminal runs the same live program, with the same pid",
+                "the counting terminal runs the same live program, with the same pid",
                 program_after.same
                     && program_after.pid == program.pid
                     && program_after.state.as_deref() == Some("live"),
@@ -190,7 +190,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
         let climbing = climbed(&terminal, native, counted)?;
         Verdict::new()
             .expect(
-                "the counter in the first Vessel kept climbing across the second start",
+                "the counter in the counting terminal kept climbing across the second start",
                 climbing.is_some(),
             )
             .expect("the second voyager start exited 0", ran.code == Some(0))
@@ -238,7 +238,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
         let climbing = climbed(&terminal, native, counted)?;
         Verdict::new()
             .expect(
-                "the counter in the first Vessel kept climbing across the switch",
+                "the counter in the counting terminal kept climbing across the switch",
                 climbing.is_some(),
             )
             .expect(
@@ -289,7 +289,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
         let climbing = climbed(&terminal, native, counted)?;
         Verdict::new()
             .expect(
-                "the counter in the first Vessel kept climbing across the switch",
+                "the counter in the counting terminal kept climbing across the switch",
                 climbing.is_some(),
             )
             .expect(
@@ -312,7 +312,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
                 voyage.is_some() && voyage == voyage_after,
             )
             .expect(
-                "the first Vessel's terminal runs the same live program, with the same pid",
+                "the counting terminal runs the same live program, with the same pid",
                 program_after.same
                     && program_after.pid == program.pid
                     && program_after.state.as_deref() == Some("live"),

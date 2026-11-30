@@ -258,7 +258,7 @@ fn refused_worker_keeps_its_choice_and_reopening_grants_no_start() {
             matches!(retry, Err(Error::Rejected { kind, message }) if kind == "spawn_failed" && message.contains("/no-voyager-worker-here"))
         );
         assert_eq!(client.call(request).unwrap().status, Outcome::Applied);
-        assert_eq!(inspected.layout.vessels.len(), 3);
+        assert_eq!(inspected.layout.vessels.len(), 4);
         let reopened = Client::open(session.clone(), "/tmp".into());
         let snapshot = reopened
             .call(Request {
