@@ -59,8 +59,9 @@ progress`, with the reply observed as `ocean`.
 tests/native/controls/rename-keeps-keyboard.patch lets a Fleet selection,
 answered after the name editor opened, give the keyboard to the open chat, in
 desktop/canvas/panel-view.ts and in the compiled panel-view.js. A candidate
-built with it must fail `rename-while-provider-works`, because the editor loses
-the keyboard and the typed name goes to the chat composer.
+built with it must fail `rename-while-provider-works` on the expectation `the
+Fleet's saved name is the typed name while the provider's turn is still in
+progress`, with the composer observed holding `Renamed while working`.
 
 ## Gotchas
 
