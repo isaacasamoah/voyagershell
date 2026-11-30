@@ -24,13 +24,25 @@ const SKILLS: [&str; 2] = [
     include_str!("../../../../app/skills/bro/SKILL.md"),
 ];
 
-fn binding(native: &Native) -> Option<(String, String)> {
+const SOCKET: &str = "/voyager/runtime/voyager-codex-voyager.sock";
+
+fn bound(native: &Native) -> Option<String> {
     let stored: Value =
         serde_json::from_slice(&fs::read(native.profile_path("voyager.json")).ok()?).ok()?;
-    Some((
-        stored["terminal"].as_str()?.to_owned(),
-        stored["server"].as_str()?.to_owned(),
-    ))
+    stored["terminal"].as_str().map(str::to_owned)
+}
+
+fn server_of(native: &Native) -> Result<Option<String>> {
+    let listed = native.system.rpc(
+        "terminal.list",
+        json!({"labels": {SERVER_LABEL: "voyager"}}),
+    )?;
+    Ok(listed["terminals"].as_array().and_then(|terminals| {
+        terminals
+            .iter()
+            .find(|terminal| terminal["state"] == "live")
+            .and_then(|terminal| terminal["address"].as_str().map(str::to_owned))
+    }))
 }
 
 fn terminal(native: &Native, address: &str) -> Result<Value> {
@@ -76,16 +88,30 @@ fn seen(native: &Native) -> Result<Vec<Seen>> {
 }
 
 fn ready(native: &Native) -> Result<Option<(String, String, String)>> {
-    let (Some((screen, server)), Some(thread)) = (binding(native), thread_of(native)?) else {
+    let (Some(screen), Some(thread)) = (bound(native), thread_of(native)?) else {
+        return Ok(None);
+    };
+    let Some(server) = server_of(native)? else {
         return Ok(None);
     };
     Ok(Some((screen, server, thread)))
 }
 
-fn type_into_screen(native: &Native, screen: &str, text: &str) -> Result<()> {
-    native
-        .system
-        .rpc("terminal.send", json!({"terminal": screen, "text": text}))?;
+fn ask(native: &Native, thread: &str, text: &str) -> Result<()> {
+    let record = native.system.evidence.join(format!(
+        "codex-client-{}.jsonl",
+        text.split_whitespace().last().unwrap_or("turn")
+    ));
+    let mut client = crate::codex::Client::connect(SOCKET, &record)?;
+    client.call(
+        "initialize",
+        json!({"clientInfo":{"name":"verifier","version":"0"},"capabilities":{"experimentalApi":true}}),
+    )?;
+    client.notify("initialized")?;
+    client.call(
+        "turn/start",
+        json!({"threadId": thread, "input": [{"type": "text", "text": text}]}),
+    )?;
     Ok(())
 }
 
@@ -154,7 +180,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             .observed("requests", requests.len())
     })?;
     cases.check(native, Case::Authority, |native| {
-        let (screen, _, _) = started.clone();
+        let (screen, _, thread) = started.clone();
         let (_, layout) = native.document()?.context("The app saved no layout")?;
         let voyage = voyages(&layout)
             .next()
@@ -176,7 +202,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             .context("The run has no Codex stand-in")?
             .run_next(format!("voyager do workspace '{request}'"));
         let before = seen(native)?.len();
-        type_into_screen(native, &screen, STATUS_ASK)?;
+        ask(native, &thread, STATUS_ASK)?;
         let output = native.watch(|native| {
             Ok(seen(native)?
                 .into_iter()
@@ -206,7 +232,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             .observed("output", output)
     })?;
     cases.check(native, Case::DockNote, |native| {
-        let (screen, _, _) = started.clone();
+        let (_, _, thread) = started.clone();
         let (_, layout) = native.document()?.context("The app saved no layout")?;
         let name = voyages(&layout)
             .next()
@@ -214,7 +240,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             .name
             .clone();
         let before = seen(native)?.len();
-        type_into_screen(native, &screen, "case dock note")?;
+        ask(native, &thread, "case dock note")?;
         let later = native.watch(|native| {
             Ok(seen(native)?.into_iter().skip(before).find(|request| {
                 request
