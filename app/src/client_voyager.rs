@@ -45,7 +45,7 @@ impl Owner {
         if candidate
             .ensure_voyager(
                 &self.cwd,
-                crate::focus_hook::saved_launch(&voyager_start::new_session()),
+                crate::voyager_adapter::agent().fresh(&voyager_start::new_session()),
             )
             .map_err(rejected)?
         {
@@ -64,7 +64,8 @@ impl Owner {
                 "Voyager start {operation} is unconfirmed; inspect Core terminals with voyager-operation={operation}. No start was repeated"
             )));
         }
-        let session = crate::focus_hook::session(&vessel)
+        let session = crate::voyager_adapter::agent()
+            .session(&vessel)
             .ok_or_else(|| rejected("Voyager's saved launch lost its session".into()))?
             .to_owned();
         let request_id = format!("voyager-{}", self.client.request_id());

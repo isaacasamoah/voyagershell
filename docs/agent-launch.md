@@ -62,7 +62,7 @@ An entry with the id `voyager` and a program launch sets the command Voyager
 starts with, for example `{"kind":"program","argv":["claude","--model","claude-sonnet-5-5","--effort","low"]}`.
 Without one, the app uses that command. The app adds `--session-id` or
 `--resume`, `-n voyager`, its identity prompt, its skills hook, its focus hook and its reply hooks after the
-entry's arguments. A `voyager` entry that is not a program launch refuses
+entry's arguments. The Claude adapter, `app/src/voyager_adapter/claude.rs`, builds them. A `voyager` entry that is not a program launch refuses
 Voyager's start and says so in the status line. The content chooser never
 lists it. [Voyager's start](workspace.md#voyagers-start) describes the rest.
 

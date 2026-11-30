@@ -1,4 +1,5 @@
 use std::process::ExitCode;
+use voyager_app::voyager_adapter::Hooked;
 use voyager_contract::{
     Outcome, Reply, Request, Unapplied,
     socket::{SocketReply, SocketRequest},
@@ -233,14 +234,14 @@ fn main() -> ExitCode {
         println!("{USAGE}");
         return ExitCode::SUCCESS;
     }
-    if let Some(output) =
-        voyager_app::focus_hook::hook(&arguments, read_stdin, |request| send(&request).ok())
+    match voyager_app::voyager_adapter::hook(&arguments, read_stdin, |request| send(&request).ok())
     {
-        print!("{output}");
-        return ExitCode::SUCCESS;
-    }
-    if voyager_app::reply_hook::hook(&arguments, read_stdin, |request| send(&request).ok()) {
-        return ExitCode::SUCCESS;
+        Some(Hooked::Printed(output)) => {
+            print!("{output}");
+            return ExitCode::SUCCESS;
+        }
+        Some(Hooked::Silent) => return ExitCode::SUCCESS,
+        None => {}
     }
     let request = match parse(&arguments) {
         Ok(request) => request,

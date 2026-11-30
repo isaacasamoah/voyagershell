@@ -62,8 +62,6 @@ Owns files:
 - `app/src/voyager_start.rs`
 - `app/src/client_voyager.rs`
 - `app/tests/voyager_start.rs`
-- `app/src/focus_hook.rs`
-- `app/src/reply_hook.rs`
 - `app/src/replies.rs`
 - `app/tests/voyager_reply.rs`
 - `app/tests/voyager_unbound.rs`
@@ -217,6 +215,8 @@ Owns files:
 - `app/src/voyager_adapter.rs`
 - `app/src/voyager_adapter/claude.rs`
 - `app/src/voyager_adapter/contract.rs`
+- `app/src/voyager_adapter/claude_focus.rs`
+- `app/src/voyager_adapter/claude_reply.rs`
 - `app/src/voyager_adapter/tests.rs`
 - `app/src/voice_reply.rs`
 - `app/src/voice_route.rs`

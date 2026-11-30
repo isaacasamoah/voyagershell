@@ -677,6 +677,14 @@ binding, or a program that Core reports ended or gone, Voyager counts as not run
 nothing is sent. A failed read of Core, or a live program that has not reported a state
 yet, is unknown. The words are sent anyway, and Core's send refuses honestly if it must.
 Speech does the opposite and waits on an unknown standing.
+The app's side of the agent is a second trait, `Agent`, in
+`app/src/voyager_adapter/contract.rs`. Voice never holds it. It gives Voyager's default
+command, the saved record a new Voyager starts with, the session that record keeps, the
+arguments for a fresh start or a resume, and the check that a Core terminal is that
+Voyager. It also answers the hook commands the agent runs, `voyager focus`, `voyager
+reply` and `voyager skills`, each with `--hook` and the agent's name. Those carry the
+dock note, the reply and the skills. `app/src/voyager_adapter/claude.rs` implements it for
+Claude, with the hooks in `claude_focus.rs` and `claude_reply.rs` beside it.
 A send that Core refuses after the acknowledgement is a known refusal. The app plays
 one cached clip chosen by Core's refusal kind, adds a line to the chat that starts with
 "Not sent." and repeats the clip's words, and shows it in the voice control's tooltip.

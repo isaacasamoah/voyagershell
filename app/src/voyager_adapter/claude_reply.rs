@@ -1,4 +1,4 @@
-use crate::focus_hook::DEADLINE;
+use super::claude_focus::DEADLINE;
 use serde::Deserialize;
 use voyager_contract::{
     reply::ReplyEvent,
@@ -93,20 +93,6 @@ pub fn claude_hook(
         let _ = sender.send(());
     });
     let _ = receiver.recv_timeout(DEADLINE);
-}
-
-pub fn hook(
-    arguments: &[String],
-    read: impl FnOnce() -> String + Send + 'static,
-    ask: impl FnOnce(SocketRequest) -> Option<SocketReply> + Send + 'static,
-) -> bool {
-    match arguments {
-        [command, flag, agent] if command == "reply" && flag == "--hook" && agent == "claude" => {
-            claude_hook(read, ask);
-            true
-        }
-        _ => false,
-    }
 }
 
 #[cfg(test)]
@@ -242,16 +228,17 @@ mod tests {
     #[test]
     fn only_the_claude_reply_flag_is_taken() {
         let words = |list: &[&str]| list.iter().map(|w| w.to_string()).collect::<Vec<_>>();
-        assert!(hook(
-            &words(&["reply", "--hook", "claude"]),
-            String::new,
-            |_| None
-        ));
-        assert!(!hook(
-            &words(&["reply", "--hook", "other"]),
-            String::new,
-            |_| None
-        ));
-        assert!(!hook(&words(&["reply"]), String::new, |_| None));
+        use crate::voyager_adapter::hook;
+        assert_eq!(
+            hook(&words(&["reply", "--hook", "claude"]), String::new, |_| {
+                None
+            }),
+            Some(crate::voyager_adapter::Hooked::Silent)
+        );
+        assert_eq!(
+            hook(&words(&["reply", "--hook", "other"]), String::new, |_| None),
+            None
+        );
+        assert_eq!(hook(&words(&["reply"]), String::new, |_| None), None);
     }
 }

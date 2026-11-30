@@ -18,7 +18,6 @@ mod core_session;
 pub mod core_state;
 pub mod diagnostics;
 mod families;
-pub mod focus_hook;
 pub mod folders;
 mod front_door;
 #[cfg(unix)]
@@ -32,7 +31,6 @@ pub mod profile_lock;
 #[cfg(unix)]
 pub mod release;
 pub mod replies;
-pub mod reply_hook;
 mod scope;
 mod session_name;
 pub mod spoken;
