@@ -1276,6 +1276,14 @@ mod tests {
                 "layout-save-load-then-home",
                 &["split-below"],
             ),
+            (
+                Journey::CodexVoyager,
+                "dock-note-reaches-the-next-turn",
+                &[
+                    "rules-and-skills-reach-the-first-turn",
+                    "voyager-commands-on-the-server-keep-authority",
+                ],
+            ),
         ];
         for (journey, later, earlier) in table {
             let selection = picked(*journey, &[*later])?;

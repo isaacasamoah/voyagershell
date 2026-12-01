@@ -15,7 +15,8 @@ cases! {
     DockNote => "dock-note-reaches-the-next-turn",
     SpokenReachesVoyager => "spoken-words-reach-the-codex-voyager-and-its-reply-is-spoken",
     RestJoinsTheRunningTurn => "the-rest-of-a-cut-request-joins-the-running-turn",
-    Relaunch => "relaunch-resumes-the-same-conversation",
+    Relaunch => "relaunch-resumes-the-same-conversation";
+    "dock-note-reaches-the-next-turn" needs "voyager-commands-on-the-server-keep-authority",
 }
 
 pub const CONTROL: Case = Case::Authority;
@@ -280,7 +281,22 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
     cases.check(native, Case::SpokenReachesVoyager, |native| {
         super::voice::needs_the_engine(native)?;
         let before = seen(native)?.len();
-        let said = voice::converse(native, &DOCK_ON_THIS_FLEET, "codex-spoken")?;
+        let traced = voice::marks(&native.voice_trace())?.len();
+        let said = match voice::converse(native, &DOCK_ON_THIS_FLEET, "codex-spoken") {
+            Ok(said) => said,
+            Err(error) => {
+                let marks = voice::marks(&native.voice_trace())?;
+                let fresh = marks.get(traced..).unwrap_or_default();
+                let heard = fresh.iter().any(|mark| mark.event == "heard");
+                if !heard || fresh.iter().any(|mark| mark.event == "sent") {
+                    return Err(error);
+                }
+                return Verdict::new()
+                    .expect("the app reports that it sent the words", false)
+                    .observed("conversation error", format!("{error:#}"))?
+                    .observed("trace", fresh);
+            }
+        };
         let heard = said.heard.clone().unwrap_or_default();
         let prompt = format!("[spoken] {heard}");
         let reached = native.watch(|native| {
