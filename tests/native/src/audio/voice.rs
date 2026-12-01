@@ -591,7 +591,7 @@ fn converse_within(
     let clicked = now_millis();
     turn_on(native)?;
     let mut player = stack.start_feed(system, name, samples)?;
-    super::wait_for_exit(&mut player)?;
+    super::wait_for_feed(&mut player, samples)?;
     until("the turn to be decided", || {
         let now = live_marks(&trace)?;
         Ok(now
@@ -1004,15 +1004,18 @@ pub fn resume_during(
         || -> Result<Vec<Mark>> { Ok(live_marks(&trace)?.into_iter().skip(before).collect()) };
     turn_on(native)?;
     let mut player = stack.start_feed(system, &format!("{name}-first"), first)?;
-    super::wait_for_exit(&mut player)?;
+    super::wait_for_feed(&mut player, first)?;
     let mut resumed_at_ms = None;
     if let Some((second, on)) = second {
-        resumed_at_ms = poll(SEND_WAIT.within(), Duration::from_millis(5), true, || {
-            Ok(in_order(&fresh()?, on))
-        })?;
+        resumed_at_ms = poll(
+            SEND_WAIT.within() + first.duration(),
+            Duration::from_millis(5),
+            true,
+            || Ok(in_order(&fresh()?, on)),
+        )?;
         if resumed_at_ms.is_some() {
             let mut player = stack.start_feed(system, &format!("{name}-second"), second)?;
-            super::wait_for_exit(&mut player)?;
+            super::wait_for_feed(&mut player, second)?;
         }
     }
     poll(LONG_REPLY_WAIT.within(), LOOK, true, || {
@@ -1127,7 +1130,7 @@ pub fn feed_turn(native: &Native, name: &str, samples: &Samples) -> Result<Turn>
     let stack = stack(native)?;
     let before = marks(&native.voice_trace())?.len();
     let mut player = stack.start_feed(&native.system, name, samples)?;
-    super::wait_for_exit(&mut player)?;
+    super::wait_for_feed(&mut player, samples)?;
     let fed_until_ms = now_millis();
     turn_since(native, before, fed_until_ms, "heard")
 }
@@ -1137,7 +1140,7 @@ pub fn feed_until_listening(native: &Native, name: &str, samples: &Samples) -> R
     let stack = stack(native)?;
     let before = marks(&native.voice_trace())?.len();
     let mut player = stack.start_feed(&native.system, name, samples)?;
-    super::wait_for_exit(&mut player)?;
+    super::wait_for_feed(&mut player, samples)?;
     let fed_until_ms = now_millis();
     turn_since(native, before, fed_until_ms, "listening")
 }

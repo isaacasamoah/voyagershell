@@ -1240,6 +1240,7 @@ features:
           - 'journey:voice/a-rest-to-a-voyager-waiting-for-a-permission-sends-nothing-and-says-it-needs-you'
           - 'journey:voice/the-escape-read-catches-a-voyager-that-turned-blocked'
           - 'journey:voice/an-unfinished-request-gets-go-on'
+          - 'journey:voice/a-long-rest-to-a-long-request-reaches-voyager-whole'
           - 'journey:voice-talk-over/resume-during-the-acknowledgement-gets-one-reply'
           - 'journey:voice-talk-over/backchannel-during-the-acknowledgement-plays-the-reply'
           - 'test:app/src/spoken.rs#the_first_reply_is_replaced_when_its_event_arrives_after_the_onset'

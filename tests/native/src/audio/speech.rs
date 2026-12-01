@@ -3,6 +3,7 @@ use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 pub const RATE: u32 = 48_000;
 
@@ -263,6 +264,10 @@ impl Samples {
             wav.extend_from_slice(&sample.to_le_bytes());
         }
         wav
+    }
+
+    pub fn duration(&self) -> Duration {
+        Duration::from_millis(self.0.len() as u64 * 1000 / u64::from(RATE))
     }
 
     pub fn silence(millis: u32) -> Self {

@@ -53,6 +53,7 @@ cases! {
     RestWhileBlockedSendsNothing => "a-rest-to-a-voyager-waiting-for-a-permission-sends-nothing-and-says-it-needs-you",
     EscapeReadCatchesABlockedVoyager => "the-escape-read-catches-a-voyager-that-turned-blocked",
     UnfinishedRequestGetsGoOn => "an-unfinished-request-gets-go-on",
+    LongRestReachesVoyagerWhole => "a-long-rest-to-a-long-request-reaches-voyager-whole",
     NeverShownVoyagerSpeaks => "a-reply-is-spoken-and-noted-in-the-chat-while-voyager-is-never-shown",
 }
 
@@ -69,6 +70,28 @@ const RESUMED_PAUSE_MS: u32 = 2000;
 const CREW_QUESTION: &str = "question-06";
 const CREW_COMMAND: &str = "command-36";
 const STOP_COMMAND: &str = "command-30";
+const LONG_FIRST: [&str; 9] = [
+    "question-06",
+    "question-01",
+    "question-03",
+    "question-04",
+    "question-10",
+    "question-12",
+    "question-13",
+    "question-19",
+    "question-15",
+];
+const LONG_REST: [&str; 9] = [
+    "question-18",
+    "question-20",
+    "command-21",
+    "command-26",
+    "command-28",
+    "command-35",
+    "command-37",
+    "question-14",
+    "question-17",
+];
 const FAIL_QUESTION: &str = "question-08";
 const CUT_SHARE_PERCENT: usize = 70;
 const NEEDS_YOU: &str = "needs-you";
@@ -1264,6 +1287,43 @@ fn drive_cases(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             .observed("standInScreen", screen)?
             .observed("resumed", resumed)
     })?;
+    cases.check(native, Case::LongRestReachesVoyagerWhole, |native| {
+        let first = request(&LONG_FIRST)?;
+        let rest = request(&LONG_REST)?.then(&DOCK_ON_THIS_FLEET.samples()?);
+        let said = words_of(&LONG_FIRST)?;
+        let added = format!("{} {}", words_of(&LONG_REST)?, DOCK_ON_THIS_FLEET.words);
+        let long = rest_of(native, &voyager, &first, &rest, "long-rest")?;
+        let count = long.count();
+        let joined = long
+            .resumed
+            .marks
+            .iter()
+            .find(|mark| mark.event == "joined")
+            .and_then(|mark| mark.words.clone())
+            .unwrap_or_default();
+        let ends = letters(&joined).ends_with(&letters(DOCK_ON_THIS_FLEET.words));
+        Verdict::new()
+            .expect(
+                "the rest comes while the first turn runs, and the whole request is sent once",
+                count("join-opened") == 1 && count("sent") == 2,
+            )
+            .expect(
+                "the joined request holds both parts and ends with the last words spoken",
+                most_words_heard(&joined, &said) && most_words_heard(&joined, &added) && ends,
+            )
+            .expect(
+                "Voyager receives that whole request",
+                long.saw("Stand-in claude heard: [spoken] [whole]")
+                    && letters(&long.screen).contains(&letters(DOCK_ON_THIS_FLEET.words)),
+            )
+            .observed(
+                "spokenWords",
+                format!("{said} {added}").split_whitespace().count(),
+            )?
+            .observed("joinedWords", joined.split_whitespace().count())?
+            .observed("joined", &joined)?
+            .observed("rest", &long)
+    })?;
     cases.check(native, Case::NeverShownVoyagerSpeaks, |native| {
         let (_, layout) = native.document()?.context("Missing saved layout")?;
         let placed = voyager_placements(&layout);
@@ -1320,15 +1380,18 @@ fn voyager_placements(layout: &voyager_contract::Layout) -> Vec<String> {
         .collect()
 }
 
+fn named<'a>(requests: &'a [speech::Request], name: &str) -> Result<&'a speech::Request> {
+    requests
+        .iter()
+        .find(|request| request.name == name)
+        .with_context(|| format!("The synthetic requests have no {name}"))
+}
+
 fn request(names: &[&str]) -> Result<Samples> {
     let requests = speech::requests()?;
     let mut joined = Samples::default();
     for name in names {
-        let found = requests
-            .iter()
-            .find(|request| request.name == *name)
-            .with_context(|| format!("The synthetic requests have no {name}"))?;
-        joined = joined.then(&found.samples);
+        joined = joined.then(&named(&requests, name)?.samples);
     }
     Ok(joined)
 }
@@ -1356,11 +1419,29 @@ impl Rest {
     }
 }
 
+fn words_of(names: &[&str]) -> Result<String> {
+    let requests = speech::requests()?;
+    let words: Result<Vec<&str>> = names
+        .iter()
+        .map(|name| Ok(named(&requests, name)?.words.as_str()))
+        .collect();
+    Ok(words?.join(" "))
+}
+
 fn rest_during(native: &mut Native, voyager: &str, first: &Samples, name: &str) -> Result<Rest> {
-    let rest = DOCK_ON_THIS_FLEET.samples()?;
+    rest_of(native, voyager, first, &DOCK_ON_THIS_FLEET.samples()?, name)
+}
+
+fn rest_of(
+    native: &mut Native,
+    voyager: &str,
+    first: &Samples,
+    rest: &Samples,
+    name: &str,
+) -> Result<Rest> {
     let before = voice::terminal_text(native, voyager)?;
     let chat_before = voice::chat_lines(native)?;
-    let resumed = voice::resume_during(native, first, Some((&rest, &["sent", "listening"])), name)?;
+    let resumed = voice::resume_during(native, first, Some((rest, &["sent", "listening"])), name)?;
     let screen = voice::terminal_text(native, voyager)?;
     let added = voice::new_chat_lines(&chat_before, &voice::chat_lines(native)?);
     let screen = screen
