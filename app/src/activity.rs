@@ -12,6 +12,7 @@ pub(crate) const EARLY_LIMIT: usize = 256 * 1024;
 const TERMINAL_LIMIT: usize = 256;
 const REPORT_LIMIT: usize = 1024;
 const ENDED: &str = "Program observation ended or was lost";
+const ABSENT: &str = "Terminal absent from Core snapshot";
 const GAP: &str = "Activity sequence gap";
 
 #[derive(Deserialize)]
@@ -266,7 +267,7 @@ impl Activity {
                 self.unavailable = None;
                 self.changed();
                 for entry in self.entries.values_mut() {
-                    entry.fact = unknown("Terminal absent from Core snapshot");
+                    entry.fact = unknown(ABSENT);
                     entry.revision = self.revision;
                 }
                 let mut exited = Vec::new();
@@ -313,6 +314,14 @@ impl Activity {
             .get(address)
             .map(|entry| entry.fact.clone())
             .unwrap_or_else(|| unknown("Terminal observation limit or unbound address"))
+    }
+
+    pub(crate) fn running(&self, address: &str) -> Option<bool> {
+        let fact = &self.entries.get(address)?.fact;
+        match fact.reason.as_deref() {
+            Some(ENDED | ABSENT) => Some(false),
+            _ => fact.observed_ms.is_some().then_some(true),
+        }
     }
 
     pub(crate) fn inspect(value: Value) -> ReportedActivity {

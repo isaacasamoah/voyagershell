@@ -110,19 +110,19 @@ ended. The model's commands run on the server, so Voyager's binding names the
 server's terminal too, and its own `voyager` commands keep Voyager's authority.
 The app never types into Codex's screen. Everything it sends goes through the
 server. A message carries its own id, and counts as delivered only when the
-server echoes that id on the user's message. The app's only message to Codex is
-Voyager's first message. While the app's connection holds an approval request that is not yet
-answered, that message is refused before it reaches the server, Voyager does not
-start, and the status line says so. The needs-you line comes with voice to a
-Codex Voyager. The dock note goes in as a developer item when the dock changes.
+server echoes that id on the user's message. The app sends Codex Voyager's first
+message and the person's spoken requests. While the app's connection holds an
+approval request that is not yet answered, the app refuses a message before it
+reaches the server. For the first message, Voyager does not start, and the status
+line says so. For a spoken request, voice plays the needs-you line. The dock note goes in as a developer item when the dock changes.
 The app adds it on a thread of its own, so a slow or silent server never holds
 the app. The note counts as added only on the server's result. A refused note
 waits for the next dock change, which sends that change's own note. A note the
 server does not answer stays uncertain and is not sent again. A read cannot
 settle it, because Codex 0.167.0's `thread/read` does not list items added by
 `thread/inject_items`, as a proof with a stand-in model showed. Replies come
-from the server's events. Voice to a
-Codex Voyager says Voyager is not running for now.
+from the server's events. Voice reaches a Codex Voyager through
+`app/src/voyager_adapter/codex.rs`, as [the voice guide](voice.md#the-seam) describes.
 
 A kept Voyager of the other agent keeps running under its own agent. The app
 starts and stops nothing, and the chosen agent starts at Voyager's next start

@@ -2,6 +2,7 @@ use crate::{
     client::{Client, ProgramError, ProgramReply, ProgramRequest},
     speech::{Phrase, Standing},
     voice_parts::SendFailure,
+    voyager_agent::Served,
     voyager_binding::Binding,
 };
 use std::path::PathBuf;
@@ -9,20 +10,70 @@ use std::sync::Arc;
 
 #[path = "voyager_adapter/claude.rs"]
 mod claude;
+#[path = "voyager_adapter/codex.rs"]
+mod codex;
 #[path = "voyager_adapter/contract.rs"]
 mod contract;
 
 #[cfg(test)]
 pub(crate) use claude::Claude;
-pub use contract::{Blocked, FirstPart, Prepared, Terminal, Voyager};
+pub use contract::{
+    Blocked, Continuation, FirstPart, Note, Prepared, Terminal, Voyager, refusal_note,
+};
 
-pub fn bound(client: Client, profile: PathBuf) -> Arc<dyn Voyager> {
-    Arc::new(claude::Claude(Bound { client, profile }))
+pub fn bound(client: Client, profile: PathBuf, note: Note) -> Arc<dyn Voyager> {
+    let bound = Bound {
+        client,
+        profile,
+        note,
+    };
+    Arc::new(Chosen {
+        claude: claude::Claude(bound.clone()),
+        codex: codex::Codex(bound),
+    })
 }
 
+struct Chosen {
+    claude: claude::Claude<Bound>,
+    codex: codex::Codex<Bound>,
+}
+
+impl Chosen {
+    fn arm(&self) -> &dyn Voyager {
+        match Binding::load(&self.claude.0.profile).server() {
+            Some(_) => &self.codex,
+            None => &self.claude,
+        }
+    }
+}
+
+impl Voyager for Chosen {
+    fn standing(&self) -> Standing {
+        self.arm().standing()
+    }
+
+    fn say(&self, prompt: &str) -> Result<(), SendFailure> {
+        self.arm().say(prompt)
+    }
+
+    fn prepare_rest(&self, first: FirstPart) -> Result<Prepared, Blocked> {
+        self.arm().prepare_rest(first)
+    }
+
+    fn say_rest(&self, prompt: &str, prepared: Prepared) -> Result<(), SendFailure> {
+        self.arm().say_rest(prompt, prepared)
+    }
+
+    fn interrupt(&self) -> Option<String> {
+        self.arm().interrupt()
+    }
+}
+
+#[derive(Clone)]
 struct Bound {
     client: Client,
     profile: PathBuf,
+    note: Note,
 }
 
 impl Bound {
@@ -32,6 +83,21 @@ impl Bound {
             return None;
         }
         binding.terminal().map(|terminal| terminal.0)
+    }
+}
+
+impl contract::Server for Bound {
+    fn running(&self) -> Option<bool> {
+        let terminal = Binding::load(&self.profile).terminal()?;
+        self.client.program_running(&terminal.0)
+    }
+
+    fn served(&self) -> Option<Served> {
+        self.client.served()
+    }
+
+    fn note(&self, line: &str) {
+        (self.note)(line);
     }
 }
 
@@ -50,10 +116,6 @@ fn standing_from(read: Result<ProgramReply, ProgramError>) -> Standing {
         Ok(ProgramReply::Status { live, state }) => standing_of(live, state.as_deref()),
         _ => Standing::Unknown,
     }
-}
-
-pub fn refusal_note(phrase: Phrase) -> String {
-    format!("Not sent. {}", phrase.words())
 }
 
 fn nothing_written(error: &ProgramError) -> Option<&str> {
@@ -113,3 +175,7 @@ impl Terminal for Bound {
 #[cfg(test)]
 #[path = "voyager_adapter/tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "voyager_adapter/codex_tests.rs"]
+mod codex_tests;

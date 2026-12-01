@@ -80,9 +80,16 @@ impl Exchange<'_> {
         }
     }
 
-    pub(super) fn send(&self, prompt: &str, continues: Option<Opened>) -> Result<(), SendFailure> {
+    pub(super) fn send(
+        &self,
+        prompt: &str,
+        continues: Option<(Opened, Prepared)>,
+    ) -> Result<(), SendFailure> {
         let sending = self.replies.joins().sending();
-        let sent = self.voyager.say(prompt);
+        let (sent, continues) = match continues {
+            Some((opened, prepared)) => (self.voyager.say_rest(prompt, prepared), Some(opened)),
+            None => (self.voyager.say(prompt), None),
+        };
         if sent.as_ref().is_err_and(|failure| failure.refused) {
             self.replies.joins().unsent(sending);
         } else {
@@ -108,13 +115,17 @@ impl Exchange<'_> {
         prompt: &str,
         continues: Option<Opened>,
     ) -> Result<(), SendFailure> {
-        if let Some(opened) = &continues {
-            self.prepare_rest(opened)?;
-        }
+        let continues = match continues {
+            Some(opened) => {
+                let prepared = self.prepare_rest(&opened)?;
+                Some((opened, prepared))
+            }
+            None => None,
+        };
         self.send(prompt, continues)
     }
 
-    fn prepare_rest(&self, opened: &Opened) -> Result<(), SendFailure> {
+    fn prepare_rest(&self, opened: &Opened) -> Result<Prepared, SendFailure> {
         let first = self.replies.joins().window_of(opened.first());
         let turns = self.replies.snapshot().turns;
         let ended = |id: &String| {
@@ -127,11 +138,11 @@ impl Exchange<'_> {
             false => FirstPart::Running,
         };
         match self.voyager.prepare_rest(first) {
-            Ok(Prepared::Whole) => Ok(()),
             Ok(Prepared::Interrupted(outcome)) => {
                 self.trace.mark_words("interrupted", &outcome);
-                Ok(())
+                Ok(Prepared::Interrupted(outcome))
             }
+            Ok(prepared) => Ok(prepared),
             Err(Blocked) => {
                 self.trace.mark("blocked-no-escape");
                 Err(SendFailure {

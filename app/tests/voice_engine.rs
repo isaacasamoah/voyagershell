@@ -52,6 +52,18 @@ impl Voyager for Absent {
     fn prepare_rest(&self, _: FirstPart) -> Result<Prepared, Blocked> {
         Ok(Prepared::Whole)
     }
+
+    fn say_rest(
+        &self,
+        prompt: &str,
+        _: Prepared,
+    ) -> Result<(), voyager_app::voice_parts::SendFailure> {
+        self.say(prompt)
+    }
+
+    fn interrupt(&self) -> Option<String> {
+        None
+    }
 }
 
 fn folder(name: &str) -> PathBuf {

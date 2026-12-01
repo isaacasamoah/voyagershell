@@ -314,6 +314,7 @@ pub struct Client {
     placement_notice: Arc<Mutex<Option<String>>>,
     workspace_words: Arc<Mutex<Vec<String>>>,
     replies: crate::replies::Replies,
+    served: Arc<Mutex<Option<crate::voyager_agent::Served>>>,
     readiness: Arc<ready::Readiness>,
 }
 
@@ -365,6 +366,20 @@ impl Client {
         receive.recv_timeout(service::WAIT).map_err(|_| {
             Error::Uncertain("The workspace owner did not answer the program request".into())
         })?
+    }
+
+    pub(crate) fn served(&self) -> Option<crate::voyager_agent::Served> {
+        self.served.lock().ok().and_then(|served| served.clone())
+    }
+
+    pub(crate) fn serve(&self, voyager: crate::voyager_agent::Served) {
+        if let Ok(mut served) = self.served.lock() {
+            *served = Some(voyager);
+        }
+    }
+
+    pub(crate) fn program_running(&self, terminal: &str) -> Option<bool> {
+        self.activity.lock().ok()?.running(terminal)
     }
 
     pub fn reported_activity(&self) -> voyager_contract::activity::Projection {

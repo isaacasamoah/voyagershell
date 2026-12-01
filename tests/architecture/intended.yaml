@@ -173,6 +173,9 @@ edges:
   - {from: 'rs:voyager_app::voyager_adapter', to: 'rs:voyager_app', from_owner: conversation-provider, to_owner: application-queue}
   - {from: 'rs:voyager_app::voyager_adapter', to: 'rs:voyager_app::client', from_owner: conversation-provider, to_owner: application-queue}
   - {from: 'rs:voyager_app::voyager_adapter', to: 'rs:voyager_app::voyager_binding', from_owner: conversation-provider, to_owner: application-queue}
+  - {from: 'rs:voyager_app::voyager_adapter', to: 'rs:voyager_app::voyager_agent', from_owner: conversation-provider, to_owner: application-queue}
+  - {from: 'rs:voyager_app::voyager_adapter::codex', to: 'rs:voyager_app::voyager_agent', from_owner: conversation-provider, to_owner: application-queue}
+  - {from: 'rs:voyager_app::voyager_adapter::contract', to: 'rs:voyager_app::voyager_agent', from_owner: conversation-provider, to_owner: application-queue}
   - {from: 'rs:voyager_app::voyager_agent::claude', to: 'rs:voyager_contract', from_owner: application-queue, to_owner: placement}
   - {from: 'rs:voyager_app::voyager_agent::claude_focus', to: 'rs:voyager_contract', from_owner: application-queue, to_owner: placement}
   - {from: 'rs:voyager_app::voyager_agent::claude_focus', to: 'rs:voyager_contract::context', from_owner: application-queue, to_owner: placement}

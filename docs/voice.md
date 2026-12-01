@@ -513,8 +513,10 @@ Voyager also reads this rule at every prompt (206 bytes):
 A [whole] prompt replaces your previous spoken request, which was cut short. Answer it in one reply. Before acting again, check the state of anything the earlier part started, and say what was already done.
 ```
 
-If the first part's turn has not ended, the app stops it the way the person would, with
-Escape. It reads Voyager's status first. Blocked means Voyager is waiting for a
+If the first part's turn has not ended, what happens depends on the agent. A Codex
+Voyager's running turn takes the whole request as a continuation, so nothing is
+stopped. [The seam](#the-seam) describes it. For a Claude Voyager, the app stops the
+turn the way the person would, with Escape. It reads Voyager's status first. Blocked means Voyager is waiting for a
 permission. Then the app writes nothing, plays the "needs you" line, and the first part's
 reply plays when it comes, as the only reply. An unknown status is read once more, and
 then the Escape goes ahead. The Escape is Core's `terminal.interrupt` with a 1 s watch.
@@ -524,7 +526,9 @@ The first part's reply is dropped only once a turn for the whole request has its
 reply. It plays if that turn fails or is lost. It waits at most 3 s
 (`spoken::ARRIVAL_WAIT`) for the whole request's prompt event. When the whole request's
 prompt event carries the first turn's id, Claude has queued it behind the running turn.
-Nothing is dropped then, and both replies play.
+Nothing is dropped then, and both replies play. A Codex Voyager's continuation also
+comes back under the first turn's id. That turn ends once, with one reply to the whole
+request, and that reply plays.
 
 Voyager's cut-off rule (222 bytes) also covers a request that is plainly unfinished:
 
@@ -663,11 +667,14 @@ paths and long ids, says plain numbers as words, and stops only at the safety ce
 `app/src/voice_layer.rs` owns the local exchange. One listening thread converges on the
 switch, so two utterances never overlap. It reaches Voyager only through the Voyager
 adapter, `app/src/voyager_adapter.rs`, and no voice code names an agent. The adapter's
-`Voyager` trait reports Voyager's standing, takes the words and prepares the rest of a
-cut request. Voice tells it whether the first part's turn has ended, and the adapter
-decides what happens to that turn before the whole request goes. It answers `Whole`,
-`Interrupted` with Core's outcome, or `Blocked`, and voice then plays the "needs you"
-line and writes nothing. For a Claude Voyager, `app/src/voyager_adapter/claude.rs` sends
+`Voyager` trait reports Voyager's standing, takes the words, prepares the rest of a
+cut request, sends that rest, and interrupts a running turn. Voice tells it whether the
+first part's turn has ended, and the adapter decides what happens to that turn before
+the whole request goes. It answers `Whole`, `Interrupted` with Core's outcome,
+`Continues`, or `Blocked`, and voice then plays the "needs you" line and writes nothing.
+Voice hands the answer back unread with the whole request. The adapter picks the agent's
+side at each call from Voyager's binding file. A binding that names a Codex server
+goes to the Codex side, and any other binding goes to the Claude side. For a Claude Voyager, `app/src/voyager_adapter/claude.rs` sends
 nothing extra when the turn has ended. Otherwise it reads the standing, once more when
 it is unknown, and presses Escape once unless Voyager is blocked. The adapter reaches
 Core over the application queue. It reads the terminal that the app wrote in its own
@@ -677,6 +684,29 @@ binding, or a program that Core reports ended or gone, Voyager counts as not run
 nothing is sent. A failed read of Core, or a live program that has not reported a state
 yet, is unknown. The words are sent anyway, and Core's send refuses honestly if it must.
 Speech does the opposite and waits on an unknown standing.
+For a Codex Voyager, `app/src/voyager_adapter/codex.rs` talks to the app's own
+connection to the Codex server. It never goes through Core. The application queue
+shares that connection when Voyager starts. Core's record of the Vessel's program,
+which the app keeps from Core's notices, says whether Voyager is running. When Core
+reports the program ended, Voyager counts as not running. The connection gives the
+rest. A closed connection is unknown, because it does not prove the program ended, and
+a send on it says the connection to Voyager was lost. An approval request that is not
+yet answered means blocked. A running turn, or a request waiting for one, means
+working, and otherwise Voyager is idle. A new request goes as its own `turn/start`
+when no turn runs. While a turn runs, the app holds the request and sends it as its own
+turn when that turn ends, in the order the requests came. One reply comes for each
+request, as with Claude, so the "Queued for Voyager." line stays true. If the
+connection closes or an approval opens first, the app sends nothing later, and the chat
+says the request was not sent. The rest of a cut request goes as `turn/steer` into the
+running turn, with no interrupt. If the first part is still held, the whole request
+takes its place, and only the whole request is sent. A steer the server refuses, because
+the turn already ended, wrote nothing. The app then sends the whole request as a new
+turn, and the join drops the first turn's reply once the new turn has its own reply. A
+request counts as delivered only when the server echoes its id. A turn that ends
+without the echo reads "Not sent.", and the words are never sent again. An interrupt
+goes as `turn/interrupt` for the running turn, and only while the connection reads one.
+Codex 0.167.0 did not answer an interrupt for a turn that had already ended. A run of
+its server with a stand-in model on 1 Dec 2026 showed it.
 The app's side of the agent is a second trait, `Agent`, in
 `app/src/voyager_agent/contract.rs`. Voice never holds it. It gives Voyager's default
 command, the saved record a new Voyager starts with, the session that record keeps, the
