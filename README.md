@@ -43,7 +43,8 @@ VoyagerShell runs on Linux. You need these tools:
 
 Voyager and voice need more. Shells need none of these.
 
-- Claude Code, for Voyager.
+- Claude Code, for Voyager. If you choose a Codex Voyager instead, you need
+  Codex.
 - Codex, for typing in the chat window.
 - For voice, `llama-server`, the Omni model files, and `parec` and `paplay`
   from the `pulseaudio-utils` package. [Set up local voice](#set-up-local-voice)
@@ -142,8 +143,10 @@ already on its way.
 
 ## Talk to Voyager
 
-Voyager is a Claude Code session that the app starts in Herdr Core when it
-opens. It is a hidden Vessel. It runs in the background and has no panel on
+Voyager is an agent session that the app starts in Herdr Core when it opens.
+It runs on Claude Code unless you choose Codex, as
+[Choose Voyager's agent](#choose-voyagers-agent) describes. It is a hidden
+Vessel. It runs in the background and has no panel on
 screen. You reach it through the avatar.
 
 1. Click the voice control on the avatar. It turns green when it is listening.
@@ -160,8 +163,8 @@ request you make while Voyager is working waits its turn.
 
 ### What Voyager can do
 
-Voyager looks after your workspace. With every request, it is told where the
-avatar is docked. It acts through two commands, `voyager` for the workspace and
+Voyager looks after your workspace. The app tells it where the avatar is
+docked. It acts through two commands, `voyager` for the workspace and
 `hc` for programs. It can do these things:
 
 - Find things across your Voyages, Fleets and Vessels.
@@ -170,9 +173,22 @@ avatar is docked. It acts through two commands, `voyager` for the workspace and
 - Check on agents and hand work to them.
 
 Voyager's built-in instructions leave code and file changes to coding agents
-in their own Vessels. The app has no settings screen for Voyager yet. Its
-command comes from the `voyager` entry in `launches.json` in your profile, and
-[Agent launch](docs/agent-launch.md) describes that entry.
+in their own Vessels.
+
+### Choose Voyager's agent
+
+The `voyager` entry in `launches.json` in your profile sets Voyager's agent.
+Without that entry, Voyager runs on Claude Code. An entry of kind `codex` makes
+Voyager a Codex Voyager. Its `permissions` decide whether it starts.
+
+- `yolo` runs.
+- `workspace-write` runs only with `"network": true`.
+- `read-only`, and `workspace-write` without network, are refused. The status
+  line says why. Codex would block Voyager's own commands in those modes.
+
+A Voyager that is already running keeps its agent. A changed entry takes effect
+at Voyager's next start after the running one ends, as a new conversation.
+[Agent launch](docs/agent-launch.md) describes the entry in full.
 
 ### Use the chat window
 
@@ -187,15 +203,16 @@ the place where the avatar is docked. It doesn't edit your code. To change its
 model, effort or prompt, write a `conversation.json` in your profile, as
 [Private conversation](docs/conversation.md) describes.
 
-Coming next are a Codex Voyager, a settings screen and a way to restart
-Voyager. None of them is available yet.
+Voice reaches only a Claude Code Voyager. With a Codex Voyager, the voice says
+Voyager isn't running. Coming next are voice and typing to a Codex Voyager, a
+settings screen and a way to restart Voyager. None of them is available yet.
 
 ## Set up local voice
 
 Voice runs on LiquidAI's LFM3 Omni model, through llama.cpp's `llama-server`,
 on your own computer. It listens only after you click the control. Your audio
 stays in memory on your computer and is never sent to a cloud service. Only the
-words it heard go on to Voyager, which is a Claude Code session.
+words it heard go on to Voyager.
 
 In 0.1 you install the voice files by hand. The model is under the LFM Open
 License v1.0, which is on the model's Hugging Face page. Read the licence
@@ -338,7 +355,7 @@ supported.
 flowchart LR
 	UI["Interface scripts<br/>TypeScript"] -->|"typed operations"| App["VoyagerShell<br/>Rust"]
 	Chat["Chat<br/>Codex"] -->|"docked tool calls"| App
-	Voyager["Voyager<br/>Claude Code, hidden Vessel"] -->|"voyager command"| App
+	Voyager["Voyager<br/>Claude Code or Codex, hidden Vessel"] -->|"voyager command"| App
 	Voice["Local voice<br/>Omni"] -->|"heard words"| Voyager
 	App -->|"workspace document and programs"| Core["Herdr Core"]
 	App -->|"layout and terminal output"| View["Native views<br/>GPUI and libghostty"]
