@@ -29,6 +29,7 @@ module.exports = function workspaceSource(
           "process-icons.js",
           "panels.js",
           "terminal-open.js",
+          "observation.js",
           "agents.js",
           "panel-view.js",
           "navigation-view.js",

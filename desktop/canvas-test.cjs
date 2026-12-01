@@ -2130,6 +2130,7 @@ test("dock snapshots retain only identity-matched display labels", async () => {
     worktrees: { available: () => true, inspect: (id) => inspected.push(id) },
     observedPanels: [panel],
     observation: { panels: [panel] },
+    branch: { active: "panel", label: "main" },
     observationRead: 0,
   });
   const cx = {
@@ -2158,6 +2159,11 @@ test("dock snapshots retain only identity-matched display labels", async () => {
     "Grouping observes every open Voyage without visiting it",
   );
   assert.equal(view.observation, null, "Effects require a fresh observation");
+  assert.deepEqual(
+    view.branch,
+    { active: "panel", label: "main" },
+    "The footer keeps the Vessel's last branch while its read is pending",
+  );
   assert.equal(view.panelLabel(placement), "bash · work");
   placement.nameOrigin = "deliberate";
   placement.name = "My shell";

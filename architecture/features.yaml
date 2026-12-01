@@ -391,6 +391,7 @@ features:
     docs: [docs/terminal.md, docs/workspace.md]
     sources:
       - 'desktop/canvas/main.*'
+      - 'desktop/canvas/observation.*'
       - 'desktop/canvas/panel-view.*'
       - 'desktop/canvas/creation.*'
       - app/src/workspace.rs
@@ -408,6 +409,8 @@ features:
       - desktop/canvas/creation.ts
       - desktop/canvas/main.js
       - desktop/canvas/main.ts
+      - desktop/canvas/observation.js
+      - desktop/canvas/observation.ts
       - desktop/canvas/panel-view.js
       - desktop/canvas/panel-view.ts
   - id: agent-vessels

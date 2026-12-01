@@ -8,6 +8,7 @@ import { client_decorated, quit } from "voyager_workspace";
 import { voyageColour } from "./voyage-colours.js";
 import { stopSession } from "./stop-session.js";
 import { noticed, unboundLine } from "./status.js";
+import { branchLabel } from "./observation.js";
 export function renderNameEditor(workspace, state, id) {
   return div()
     .min_w(60)
@@ -634,15 +635,10 @@ export function renderContext(workspace, layout, voyage, fleet) {
     workspace.compactPortalContext() ||
     dock_target_visible(JSON.stringify(context));
   const facts = workspace.contextFacts;
-  const observed = workspace.observation;
-  const branch =
-    observed === "reading"
-      ? "Reading branch"
-      : observed?.branch.kind === "named"
-        ? observed.branch.name
-        : observed?.branch.kind === "detached"
-          ? "Detached HEAD"
-          : "Branch unavailable";
+  const branch = branchLabel(
+    workspace.branch,
+    workspace.activePlacement()?.id || null,
+  );
   const row = div()
     .flex()
     .items_center()

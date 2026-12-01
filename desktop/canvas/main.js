@@ -4,7 +4,6 @@ import { projection } from "voyager_theme";
 import { Layer, Target, PortalArea } from "voyager_avatar";
 import { take_animation_notice, window_epoch } from "voyager_avatar";
 import {
-  workspaceObservation as validateObservation,
   contextFacts as validateFacts,
   reportedActivity as validateReportedActivity,
 } from "./validate.js";
@@ -24,6 +23,7 @@ import { Chat } from "./chat.js";
 import { errorMessage, outcome, startingNotice, statusLine } from "./status.js";
 import { composeRegions } from "./regions.js";
 import { inspectProcesses } from "./processes.js";
+import { observed, shownBranch } from "./observation.js";
 import { agentsShown } from "./agents.js";
 import {
   openOrRetry,
@@ -81,7 +81,8 @@ export default class Canvas extends View {
     this.chat = new Chat(cx);
     this.version = "0";
     this.contextFacts = null;
-    this.observation = "reading";
+    this.observation = null;
+    this.branch = null;
     this.observedPanels = [];
     this.observationRead = 0;
     this.fleetChoice = null;
@@ -141,31 +142,11 @@ export default class Canvas extends View {
     const version = this.version;
     const active = this.activePlacement()?.id || null;
     const read = ++this.observationRead;
-    const shown = this.observation;
-    if (shown && shown !== "reading" && shown.active !== active) {
-      this.observation = "reading";
-      cx.notify();
-    }
     let result = null;
     try {
-      const value = JSON.parse(await workspace_observation(version, active));
-      if (!validateObservation(value))
-        throw Error("Invalid workspace observation");
-      if (BigInt(value.version) > BigInt(version)) return null;
-      if (value.version !== version || value.active !== active)
-        throw Error("Workspace observation changed");
-      if (
-        value.panels.some(
-          (panel) =>
-            !this.layout?.vessels.some(
-              (content) =>
-                content.id === panel.vesselId &&
-                (content.backend || null) === panel.backend,
-            ),
-        )
-      )
-        throw Error("Workspace observation belongs to different content");
-      result = value;
+      const raw = await workspace_observation(version, active);
+      result = observed(raw, version, active, this.layout);
+      if (!result) return null;
     } catch (_) {
       result = null;
     }
@@ -175,12 +156,15 @@ export default class Canvas extends View {
     )
       return read === this.observationRead ? this.readObservation(cx) : null;
     if (read === this.observationRead) {
+      const branch = shownBranch(result, active);
       const changed =
-        JSON.stringify(result) !== JSON.stringify(this.observation) ||
+        JSON.stringify([result, branch]) !==
+          JSON.stringify([this.observation, this.branch]) ||
         JSON.stringify(result?.panels || []) !==
           JSON.stringify(this.observedPanels);
       this.observation = result;
       this.observedPanels = result?.panels || [];
+      this.branch = branch;
       if (changed) cx.notify();
     }
     return result;
@@ -662,6 +646,7 @@ export default class Canvas extends View {
       ),
     );
     task.spawn((cx) => this.readProcesses(cx));
+    this.observation = null;
     task.spawn((cx) => this.readObservation(cx));
     this.sidebar = !result.layout.canvas?.sidebarCollapsed;
     if (

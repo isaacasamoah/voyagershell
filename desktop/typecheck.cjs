@@ -24,6 +24,7 @@ const entries = [
   "desktop/canvas/menu.ts",
   "desktop/canvas/panels.ts",
   "desktop/canvas/terminal-open.ts",
+  "desktop/canvas/observation.ts",
   "desktop/canvas/panel-view.ts",
   "desktop/canvas/navigation-view.ts",
   "contract/generated/workspace.ts",

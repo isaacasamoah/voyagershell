@@ -865,6 +865,11 @@ before the canvas gets that layout. A read at the older version then comes back
 at the app's newer version. The canvas keeps what it shows, and the newer
 layout starts the next read when it arrives.
 
+Only the footer keeps the last branch. A layout change clears the canvas's
+observation, so an action that needs the folder, such as creating a Voyage from
+it, waits for a fresh read. `desktop/canvas/observation.ts` checks each reply
+against the read that asked for it and picks the footer's label.
+
 The native workspace creates, selects and renames Voyages and Fleets, splits a
 placement and sets explicit dock context. Voyage-wide Portals use the same
 placement/content interface and remain present across Fleet selection. Herdr Core
