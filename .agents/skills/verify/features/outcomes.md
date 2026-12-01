@@ -13,11 +13,11 @@ and nothing is done twice. A start that a read cannot settle stays uncertain.
 ## How to get to it (user POV)
 
 Open the isolated fixture app. Rename a Fleet to a name of 129 bytes and press
-Enter. Open the chat, send a message, and let the assistant rename the Fleet to
-an empty name. Then rename the Fleet while Core is stopped for longer than the
+Enter. Let Voyager rename the Fleet to an empty name with `voyager do
+workspace`. Then rename the Fleet while Core is stopped for longer than the
 canvas waits, and rename it again while Core never receives the save. Next,
-open the close dialog for the Voyage, let the assistant rename the Fleet behind
-it, and confirm. Then close the Voyage while Core never receives the program
+open the close dialog for the Voyage, let Voyager rename the Fleet behind it,
+and confirm. Then close the Voyage while Core never receives the program
 stop, reopen it, and close it while Core's reply to the stop is held. Last,
 reopen the Voyage and create two Fleets with a terminal, the first while Core's
 reply to the program start is late and the second while the start is held up
@@ -41,10 +41,10 @@ deadline, so a run takes about four minutes.
   status line must start with `Refused.` and hold the owner's reason, `A name
   must contain 1 to 128 bytes`. Escape then closes the editor and the Fleet
   must keep its saved name. The run keeps `refused-*.png`.
-- `tool-refusal-carries-reason` plays a scripted inspect and then a scripted
-  rename to an empty name through the stand-in provider. The tool result that
-  the provider receives must hold `"status":"refused"` and the same reason, and
-  the Fleet must keep its saved name. `provider.jsonl` holds the frames.
+- `tool-refusal-carries-reason` runs an inspect and then a rename to an empty
+  name from Voyager's terminal with `voyager do workspace`. The reply must hold
+  `"status":"refused"` and the same reason, the command must exit 1, and the
+  Fleet must keep its saved name. `refused` records the reply.
 - `rename-stalled-applied` types a new Fleet name, stops Core with SIGSTOP,
   presses Enter and keeps Core stopped for 24 seconds. That is past Core's
   20-second deadline and the canvas's 22-second wait, so the owner settles the
@@ -67,7 +67,7 @@ deadline, so a run takes about four minutes.
   start afterwards. The owner must keep the start's marker, the status line
   must say the start was not repeated, and Core must hold exactly one terminal
   with that label.
-- `close-refused-says-why` opens the close dialog and plays a scripted rename
+- `close-refused-says-why` opens the close dialog and sends Voyager's rename
   behind it, so the dialog's plan is out of date. Close Voyage must then show a
   message that starts with `Refused.` and holds the owner's reason, `Layout
   changed`. The Voyage must stay open, every program must still run, and the

@@ -1,8 +1,8 @@
-use super::chat::{ask, conclude, inspect_script, returned_text, saved_name};
+use super::chat::saved_name;
+use super::voyager_do::Voyager;
 use super::{Cases, Verdict, cases};
 use crate::inspection::Target;
-use crate::native::{Native, fleets, now_millis};
-use crate::provider::{Provider, Script};
+use crate::native::{Native, fleets};
 use anyhow::{Context as _, Result, ensure};
 use serde_json::{Value, json};
 use std::fs;
@@ -19,12 +19,7 @@ pub const HOLD: &str = "doc.set=1500";
 const METHOD: &str = "doc.set";
 const LEAST_HOLD_MS: u64 = 1000;
 const LEDGER: &str = "core-relay.jsonl";
-const WORKSPACE: &str = "voyager_workspace";
 const RENAMED: &str = "Renamed During Save";
-const INSPECT: &str = "Inspect during a slow save";
-const INSPECT_ITEM: &str = "stand-in-slow-inspect";
-const EFFECT: &str = "Rename during a slow save";
-const EFFECT_ITEM: &str = "stand-in-slow-effect";
 
 struct Held {
     line: Value,
@@ -40,31 +35,19 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
         hold >= LEAST_HOLD_MS,
         "The slow-save journey needs Core's {METHOD} replies held for at least {LEAST_HOLD_MS} ms, and this run holds them for {hold} ms"
     );
-    let provider = Provider::listen(&native.system.evidence)?;
-    native
-        .system
-        .record(json!({"event":"stand-in","ledger":provider.ledger()}))?;
-    native.click(&Target::CHAT_TOGGLE)?;
-    native.settle(
-        "the chat composer drawn",
-        |seen| Some(seen.shows(&Target::CHAT_COMPOSER)),
-        |shown| *shown,
-    )?;
+    let voyager = Voyager::bound(native, "slow-save")?;
     let inspected = cases.make(native, Case::InspectDuringSave, |native| {
-        let turn = ask(native, &provider, INSPECT)?;
         let before = fleet_count(native)?;
         let born = create_fleet(native)?;
-        let asked = now_millis();
-        let played = provider.play(&turn, &inspect_script())?;
-        let answered = now_millis();
-        conclude(native, &provider, &turn, INSPECT_ITEM)?;
+        let inspect = voyager.inspect(native)?;
+        let asked = inspect.sent_at_ms;
+        let answered = asked + inspect.round_trip_ms;
         rest(native, &born)?;
         let held = held_save(native, asked)?;
-        let text = played.first().and_then(|call| returned_text(&call.result));
         let verdict = Verdict::new()
             .expect(
-                "one scripted inspect reached the app's workspace tool and returned Applied",
-                played.len() == 1 && text.as_ref().is_some_and(|text| text["status"] == "applied"),
+                "one inspect from Voyager's voyager command returned Applied",
+                inspect.applied(),
             )
             .expect(
                 "the inspect was answered before Core's held reply to the Fleet's save was released",
@@ -72,15 +55,13 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             )
             .expect(
                 "the inspect's round trip is under a quarter of the hold",
-                played
-                    .first()
-                    .is_some_and(|call| call.round_trip_ms * 4 < hold),
+                inspect.round_trip_ms * 4 < hold,
             )
             .expect(
                 "Core holds exactly one new Fleet",
                 fleet_count(native)? == before + 1,
             )
-            .observed("played", &played)?
+            .observed("inspect", &inspect)?
             .observed("heldSave", &held.line)?
             .observed("askedAtMs", asked)?
             .observed("answeredAtMs", answered)?;
@@ -90,36 +71,31 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
         return Ok(());
     }
     cases.check(native, Case::EffectAfterSave, |native| {
-        let turn = ask(native, &provider, EFFECT)?;
-        let first = provider.play(&turn, &inspect_script())?;
-        let seen = first
-            .first()
-            .and_then(|call| returned_text(&call.result))
-            .context("The inspect before the rename returned no layout")?;
-        let fleet = FleetId(
-            seen["layout"]["selectedFleet"]
-                .as_str()
-                .context("The inspected layout has no selected Fleet")?
-                .into(),
-        );
+        let seen = voyager.inspect(native)?;
+        let fleet = seen
+            .layout()?
+            .selected_fleet
+            .context("The inspected layout has no selected Fleet")?;
         let named = saved_name(native, &fleet)?;
         let before = fleet_count(native)?;
         let born = create_fleet(native)?;
-        let asked = now_millis();
-        let played = provider.play(&turn, &rename_script(&seen["version"], &fleet)?)?;
-        let answered = now_millis();
-        conclude(native, &provider, &turn, EFFECT_ITEM)?;
+        let renamed = voyager.workspace(
+            native,
+            seen.version(),
+            json!({"operation":"rename","target":{"kind":"fleet","id":fleet.0},"name":RENAMED}),
+        )?;
+        let asked = renamed.sent_at_ms;
+        let answered = asked + renamed.round_trip_ms;
         rest(native, &born)?;
         let held = held_save(native, asked)?;
-        let text = played.first().and_then(|call| returned_text(&call.result));
         Verdict::new()
             .expect(
-                "the scripted rename was answered only after Core's held reply to the Fleet's save was released",
-                played.len() == 1 && answered >= held.released,
+                "Voyager's rename was answered only after Core's held reply to the Fleet's save was released",
+                answered >= held.released,
             )
             .expect(
                 "the rename of the inspected Fleet applied, because the new Fleet changed only its Voyage",
-                text.as_ref().is_some_and(|text| text["status"] == "applied"),
+                renamed.applied(),
             )
             .expect(
                 "Core holds the inspected Fleet under the scripted name and exactly one new Fleet",
@@ -127,7 +103,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
                     && fleet_count(native)? == before + 1,
             )
             .observed("named", &named)?
-            .observed("played", &played)?
+            .observed("renamed", &renamed)?
             .observed("heldSave", &held.line)?
             .observed("askedAtMs", asked)?
             .observed("answeredAtMs", answered)
@@ -203,20 +179,13 @@ fn held_save(native: &Native, asked: u64) -> Result<Held> {
                     .is_some_and(|requested| requested <= asked)
         })
         .max_by_key(|line| line["requestedAtMs"].as_u64())
-        .context("The Core relay held no save before the scripted call")?;
+        .context("The Core relay held no save before Voyager's call")?;
     let released = line["releasedAtMs"]
         .as_u64()
         .context("The held save has no release time")?;
     ensure!(
         asked < released,
-        "The verifier sent its scripted call after the held save was released, so the two never overlapped"
+        "The verifier sent Voyager's call after the held save was released, so the two never overlapped"
     );
     Ok(Held { line, released })
-}
-
-fn rename_script(version: &Value, fleet: &FleetId) -> Result<Script> {
-    Script::parse(
-        &json!({"calls":[{"tool":WORKSPACE,"arguments":{"expectedVersion":version,"action":{"operation":"rename","target":{"kind":"fleet","id":fleet.0},"name":RENAMED}}}]})
-            .to_string(),
-    )
 }
