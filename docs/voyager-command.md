@@ -131,8 +131,7 @@ looks.
 ## If you are Voyager
 
 Voyager is the assistant that the app starts as a hidden Vessel, with no
-placement. Its launch
-gives it rules that no other Vessel has. [Voyager's
+placement. Its launch gives it rules that no other Vessel has. [Voyager's
 start](workspace.md#voyagers-start) describes the launch.
 
 - A prompt that starts with the marker `[spoken]` came by voice. The marker

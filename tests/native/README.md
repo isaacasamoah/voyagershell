@@ -1111,8 +1111,10 @@ checked again after the run.
 
 `Model::listen` in `src/model.rs` is the stand-in model. It listens on loopback inside
 the sandbox and speaks the Responses streaming wire on `POST /v1/responses`. It answers
-`GET` with an empty model list. Every request is a line of `model.jsonl` in the evidence
-folder, and so is every reply or call the stand-in streams back. A `GET` or `POST` line
+`GET` with an empty model list. Every request it reads in full is a line of `model.jsonl`
+in the evidence folder, and so is every reply or call the stand-in streams back. A head it
+cannot read is logged as an error line, and a request whose body never arrives is not
+logged. A `GET` or `POST` line
 records whether the request carried an `Authorization` header, never its value.
 `Model::credentials` counts every request whose head carried one, whatever its method,
 including a request the stand-in refuses. Codex's own side request for a conversation
@@ -1159,7 +1161,8 @@ The checks run in this order:
    the call carries its output, and `command-ran-in-the-sandbox`, which means the file
    holds `ran`.
 6. For an approval turn, `approval-request-reached-the-client`, which means
-   `item/commandExecution/requestApproval` reached the client and names the command, and
+   `item/commandExecution/requestApproval` reached the client and its command contains
+   `ran`, the word the stand-in's command prints, and
    `declined-command-did-not-run`, which means the file does not exist.
 7. For a slow turn, `turn-stays-open-while-held`, which means the first piece reached the
    client after that turn's `turn/started` and before that turn's `turn/completed`, and
@@ -2212,7 +2215,7 @@ The sandbox root is an empty tmpfs. It holds only these paths:
 | `/voyager/bin/codex` | The verifier binary itself, read-only. Under that name it runs as the stand-in provider's relay, so the app's private conversation never reaches a real model. It does nothing until the app starts a conversation. Under any first argument other than `app-server` it runs as a stand-in agent that prints its arguments. |
 | `/voyager/bin/claude` | The verifier binary itself, read-only. Under that name it runs as a stand-in agent. It prints the task it was given and echoes each line it reads, so a journey can start a known agent program with no model. |
 | `/voyager/bin/voyager` | The candidate's sibling `voyager` command, read-only, when the candidate's folder holds one. Its hash is not pinned. |
-| `/voyager/codex` | The Codex package that `--codex` names, read-only, for `codex-selftest` and for a `run` given `--codex`. Its entrypoint is pinned by `--codex-sha256`. Such a run puts the package's `bin` folder on the app's `PATH` ahead of `/voyager/bin`. Without `--codex` nothing is bound here, so the app's private conversation reaches the stand-in provider. |
+| `/voyager/codex` | The Codex package that `--codex` names, read-only, for `codex-selftest` and for a `run` given `--codex`. Its entrypoint must match `--codex-sha256` when the package opens. The self-test checks the hash again after its run, and a `run` does not. Such a run puts the package's `bin` folder on the app's `PATH` ahead of `/voyager/bin`. Without `--codex` nothing is bound here, so the app's private conversation reaches the stand-in provider. |
 | `/voyager/bin/hc-delay` | The verifier binary itself, read-only. Under that name it runs as the Core reply relay. It does nothing unless `--core-delay` names it as the app's Core bridge. |
 | `/voyager/home` | `home/` in the evidence directory. It is `HOME`. |
 | `/voyager/home/project` | The fixture project. It is the app's working directory, so it becomes the Voyage. |

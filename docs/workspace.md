@@ -611,8 +611,8 @@ column. Home is one retained internal Voyage/Fleet with its own Portal column,
 kept outside the ordinary Voyage list. Entering Home preserves the selected
 ordinary Voyage/Fleet and explicit dock context. A previously absent Home starts
 with an ordinary Agents 1 panel and, on a profile with no stored layout, one
-plain terminal beside it, started once at the first start. Every stored Home, including an empty or
-customized arrangement, remains unchanged. Closing that panel does not seed it
+plain terminal beside it, added only at that first start. Every stored Home,
+including an empty or customized arrangement, remains unchanged. Closing that panel does not seed it
 again. New ordinary Voyages and Fleets keep their initial plain shell.
 
 `create-vessel` names the chosen Vessel type and a placement destination. Insertion
