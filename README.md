@@ -164,16 +164,22 @@ request you make while Voyager is working waits its turn.
 ### What Voyager can do
 
 Voyager looks after your workspace. The app tells it where the avatar is
-docked. It acts through two commands, `voyager` for the workspace and
-`hc` for programs. It can do these things:
+docked, and Voyager works there unless your request names another place. It
+acts through two commands, `voyager` for the workspace and `hc` for programs.
+It can do these things:
 
 - Find things across your Voyages, Fleets and Vessels.
-- Add, rename, move, dock, resize and maximize Vessels and Fleets.
+- Look at one part of the workspace without moving your view.
+- Add, rename, move, dock, resize, maximize, hide and reveal Vessels.
+- Create, rename, move, close and reopen Voyages and Fleets.
+- Read a Vessel's content and run the actions its type declares.
+- List, create, open and remove Git worktrees.
 - Start programs, read their output and type into them.
 - Check on agents and hand work to them.
 
-Voyager's built-in instructions leave code and file changes to coding agents
-in their own Vessels.
+Confirming or cancelling a Voyage close stays yours, and Voyager can't do it
+for you. Voyager's built-in instructions leave code and file changes to coding
+agents in their own Vessels.
 
 ### Choose Voyager's agent
 
@@ -300,6 +306,8 @@ Right-click a Voyage in the sidebar to work with Git worktrees.
 - **Remove worktree** deletes the worktree folder and keeps its branch. It
   refuses while the folder has uncommitted changes or a program is still
   running in it.
+
+You can also ask Voyager to list, create, open or remove a worktree.
 
 ## Let agents arrange the workspace
 
