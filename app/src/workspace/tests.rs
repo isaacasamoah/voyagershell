@@ -594,6 +594,7 @@ fn codex(permissions: Option<voyager_contract::launch::Permissions>) -> Option<L
         model: None,
         effort: None,
         permissions,
+        network: false,
     })
 }
 
@@ -619,7 +620,7 @@ fn plain_defaults_start_an_agent_plain_unless_it_names_permissions_and_table_def
         ),
         Ok(program(&["codex"]))
     );
-    let table = crate::agent_programs::argv("codex", None, None, None).unwrap();
+    let table = crate::agent_programs::argv("codex", None, None, None, false).unwrap();
     assert!(table.len() > 1);
     for (program, caller) in [(Some(&voyager), Caller::Voyager), (None, Caller::Person)] {
         let created = create_beside(&mut model, program, caller, "agent", codex(None))
@@ -628,7 +629,8 @@ fn plain_defaults_start_an_agent_plain_unless_it_names_permissions_and_table_def
         assert_eq!(crate::launch::argv(&created).unwrap(), table, "{caller:?}");
     }
     let listed =
-        crate::agent_programs::argv("codex", None, None, Some(Permissions::ReadOnly)).unwrap();
+        crate::agent_programs::argv("codex", None, None, Some(Permissions::ReadOnly), false)
+            .unwrap();
     assert_eq!(
         create_beside(
             &mut model,

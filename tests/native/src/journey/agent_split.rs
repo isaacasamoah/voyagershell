@@ -322,6 +322,7 @@ fn start_agent(
                 model: None,
                 effort: None,
                 permissions,
+                network: false,
             }),
         ),
     )?;

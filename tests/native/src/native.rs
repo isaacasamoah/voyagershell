@@ -263,6 +263,8 @@ pub struct Native {
     recorder: Option<Owned>,
     pub audio: Option<Stack>,
     pub voice_engine: Option<PathBuf>,
+    pub codex: bool,
+    pub codex_model: Option<crate::codex::voyager::Model>,
     pub talk_over: Option<TalkOver>,
     pub installs: Option<InstallLayout>,
     install: Option<install::Install>,
@@ -325,6 +327,8 @@ impl Native {
             recorder: None,
             audio: None,
             voice_engine: None,
+            codex: false,
+            codex_model: None,
             talk_over: None,
             installs: None,
             install: None,
@@ -762,6 +766,12 @@ impl Native {
                 self.voice_trace().to_string_lossy().into_owned(),
             ));
         }
+        if self.codex {
+            env.push((
+                "PATH".into(),
+                format!("{}/bin:/voyager/bin:/usr/bin", crate::codex::PACKAGE),
+            ));
+        }
         if let Some(talk_over) = self.talk_over {
             env.push((TalkOver::VARIABLE.into(), talk_over.value().into()));
         }
@@ -783,6 +793,12 @@ impl Native {
     fn start_from(&mut self, program: &Path) -> Result<()> {
         self.ready_to_launch()?;
         self.record_build()?;
+        if self.codex && self.codex_model.is_none() {
+            self.codex_model = Some(crate::codex::voyager::Model::begin(
+                &self.system.evidence,
+                &self.profile(),
+            )?);
+        }
         if let (Some(folder), 1) = (&self.voice_engine, self.launches) {
             crate::audio::voice::plant_run_on_clip(&self.system.evidence.join("home"), folder)?;
         }

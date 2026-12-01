@@ -309,4 +309,90 @@ mod linux {
         let _ = std::fs::remove_dir_all(&profile);
         checked.unwrap();
     }
+
+    fn bound_terminal(profile: &Path) -> Option<String> {
+        let stored: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(profile.join("voyager.json")).ok()?).ok()?;
+        stored["terminal"].as_str().map(str::to_owned)
+    }
+
+    #[test]
+    fn a_kept_live_voyager_is_rebound_without_reading_a_bad_launches_json() {
+        let suffix = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_millis();
+        let session = format!("voyager-kept-bad-launches-{}-{suffix}", std::process::id());
+        let profile = profile(&session);
+        let mut core = Core::connect(&session).unwrap();
+        let checked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let first = Client::open_with_profile(session.clone(), "/tmp".into(), profile.clone());
+            inspect(&first);
+            let started = voyagers(&mut core);
+            assert_eq!(started.len(), 1, "one Voyager starts at launch");
+            let original = started[0].address.clone();
+            wait(first.end(Lifecycle::QuitAndKeep)).unwrap();
+            drop(first);
+            let terminal_entry = json!({"default":"terminal","entries":[
+                {"id":"terminal","name":"Terminal","launch":{"kind":"terminal"}},
+                {"id":"voyager","name":"Voyager","launch":{"kind":"terminal"}}
+            ]})
+            .to_string();
+            for (bad, launches) in [
+                ("bad JSON", "{".to_owned()),
+                ("a terminal entry", terminal_entry),
+            ] {
+                std::fs::remove_file(profile.join("voyager.json")).unwrap();
+                std::fs::write(profile.join("launches.json"), launches).unwrap();
+                let reopened =
+                    Client::open_with_profile(session.clone(), "/tmp".into(), profile.clone());
+                inspect(&reopened);
+                let after = voyagers(&mut core);
+                assert_eq!(after.len(), 1, "{bad} starts no second Voyager");
+                assert_eq!(after[0].address, original);
+                assert_eq!(
+                    bound_terminal(&profile).as_deref(),
+                    Some(original.as_str()),
+                    "with {bad}, the kept, live Voyager is bound again from its saved record"
+                );
+                wait(reopened.end(Lifecycle::QuitAndKeep)).unwrap();
+            }
+        }));
+        let _ = core.server_stop();
+        let _ = std::fs::remove_dir_all(&profile);
+        checked.unwrap();
+    }
+
+    #[test]
+    fn a_fresh_profile_with_a_bad_launches_json_still_saves_the_voyager_vessel() {
+        let suffix = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_millis();
+        let session = format!("voyager-fresh-bad-launches-{}-{suffix}", std::process::id());
+        let profile = profile(&session);
+        std::fs::write(profile.join("launches.json"), "{").unwrap();
+        let mut core = Core::connect(&session).unwrap();
+        let checked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let client = Client::open_with_profile(session.clone(), "/tmp".into(), profile.clone());
+            let launched = inspect(&client);
+            let vessel = launched
+                .layout
+                .vessels
+                .iter()
+                .find(|item| item.id.0 == "voyager")
+                .expect("the Voyager Vessel is saved on a fresh profile");
+            assert_eq!(vessel.backend, None, "nothing runs for it");
+            assert!(
+                voyagers(&mut core)
+                    .iter()
+                    .all(|terminal| !terminal.is_live()),
+                "no Voyager runs with a bad launches.json"
+            );
+            wait(client.end(Lifecycle::StopSession)).unwrap();
+        }));
+        let _ = core.server_stop();
+        let _ = std::fs::remove_dir_all(&profile);
+        checked.unwrap();
+    }
 }

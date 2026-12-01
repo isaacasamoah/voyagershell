@@ -31,6 +31,9 @@
             "--ask-for-approval",
             "on-request"
           ]
+        },
+        "network": {
+          "flags": ["-c", "sandbox_workspace_write.network_access=true"]
         }
       }
     },

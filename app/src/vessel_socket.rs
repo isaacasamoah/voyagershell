@@ -52,6 +52,7 @@ pub(crate) struct Sockets {
     services: Services,
     binding: Binding,
     synced: Option<Arc<Layout>>,
+    synced_server: Option<CoreTerminalId>,
     open: HashMap<String, Listener>,
     turns: Arc<Mutex<TurnLedger>>,
     replies: Replies,
@@ -60,6 +61,14 @@ pub(crate) struct Sockets {
 impl Sockets {
     pub(crate) fn binding(&self) -> &Binding {
         &self.binding
+    }
+
+    pub(crate) fn turns(&self) -> Arc<Mutex<TurnLedger>> {
+        self.turns.clone()
+    }
+
+    pub(crate) fn replies(&self) -> Replies {
+        self.replies.clone()
     }
 
     pub(crate) fn new(
@@ -73,6 +82,7 @@ impl Sockets {
             services,
             binding,
             synced: None,
+            synced_server: None,
             open: HashMap::new(),
             turns: Arc::default(),
             replies,
@@ -80,15 +90,23 @@ impl Sockets {
     }
 
     pub(crate) fn sync(&mut self, layout: &Arc<Layout>) {
+        let server = self.binding.server();
         if self
             .synced
             .as_ref()
             .is_some_and(|synced| Arc::ptr_eq(synced, layout))
+            && self.synced_server == server
         {
             return;
         }
         self.synced = Some(layout.clone());
-        let wanted = placed_terminals(layout);
+        self.synced_server = server.clone();
+        let mut wanted = placed_terminals(layout);
+        if let Some(server) = server
+            && layout.vessels.iter().any(crate::workspace::is_voyager)
+        {
+            wanted.insert(server.0, VesselId(crate::workspace::VOYAGER_VESSEL.into()));
+        }
         self.open
             .retain(|terminal, listener| wanted.get(terminal) == Some(&listener.vessel));
         self.turns
