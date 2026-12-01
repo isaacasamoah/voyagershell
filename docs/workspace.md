@@ -144,8 +144,10 @@ actions. `voyager --skill` prints its guide,
 [voyager-command.md](voyager-command.md). Core keeps processes, terminals and
 their output, so the command offers none of them.
 
-Each placed terminal Vessel has its own Unix socket, opened and closed by
-`app/src/vessel_socket.rs` as the layout changes. The path is
+Voyager's terminal and each terminal Vessel that has a placement, shown or
+closed, have their own Unix socket, opened and closed by
+`app/src/vessel_socket.rs` as the layout changes. Removing a Vessel closes its
+socket. The path is
 `<Core socket directory>/<session>.vessels/<terminal>.sock`, from
 `app/src/vessel_socket.rs`. The command computes the same path from
 `HC_SESSION` and `HC_TERMINAL_ID`, which Core already sets in every terminal.
@@ -256,8 +258,9 @@ a restart is unproved, and the next binding write replaces the old one.
 
 The app starts Voyager when it launches, once the workspace is prepared and
 before any chat opens, so the agent's own start-up time passes in Core and not
-on the first request. Voyager is the terminal Vessel with the id `voyager`,
-placed as a Portal named Voyager on Home. Its saved launch is `claude` with
+on the first request. Voyager is the terminal Vessel with the id `voyager`.
+The app gives it no placement, so it runs hidden in Core with no panel on
+screen. Its saved launch is `claude` with
 `--session-id` and a session id the app chose. That pair is the only record of
 the session, and reopening a Voyage never converts this Vessel to a shell.
 
@@ -270,9 +273,10 @@ entry of `launches.json`, or `claude --model claude-sonnet-5-5 --effort low`
 when the profile has none, followed by `--session-id` or `--resume`, `-n
 voyager`, a short identity prompt and a `--settings` value. The value always
 sets `env.VOYAGER_BACKGROUND` to `1`, which lets the user's own agent
-instructions skip a personal reply prefix, and it adds the `voyager focus --hook
-claude` hook and the three `voyager reply --hook claude` hooks described in
-Voyager's replies when the app knows the path of the `voyager` command. The
+instructions skip a personal reply prefix, and it adds the `voyager skills --hook
+claude` session-start hook, the `voyager focus --hook claude` hook and the three
+`voyager reply --hook claude` hooks described in Voyager's replies when the app
+knows the path of the `voyager` command. The
 environment value stays out of argv, so the terminal still matches the test
 below. The identity prompt sends Voyager to `voyager --skill` and asks it to
 start every reply with the reply marker `[vy]`. The launch also passes
@@ -606,7 +610,8 @@ The current owner contract uses `PlacementOwner`, which is a Fleet ID or a Voyag
 column. Home is one retained internal Voyage/Fleet with its own Portal column,
 kept outside the ordinary Voyage list. Entering Home preserves the selected
 ordinary Voyage/Fleet and explicit dock context. A previously absent Home starts
-with an ordinary Agents 1 panel. Every stored Home, including an empty or
+with an ordinary Agents 1 panel and, on a profile with no stored layout, one
+plain terminal beside it, started once at the first start. Every stored Home, including an empty or
 customized arrangement, remains unchanged. Closing that panel does not seed it
 again. New ordinary Voyages and Fleets keep their initial plain shell.
 

@@ -115,9 +115,23 @@ other Vessel. An input from a subagent is ignored. [Voyager's
 replies](workspace.md#voyagers-replies) describes how the app orders and closes
 a turn.
 
+## Load the plain-words skills
+
+```sh
+voyager skills --hook claude
+```
+
+This form is for Claude Code's `SessionStart` hook, which VoyagerShell passes
+to Voyager at launch with `--settings`. It prints pstack's `unslop` and `bro`
+skills as added context for spoken replies. It reads them from the installed
+pstack when it can, and otherwise from the copy built into the command. It
+always exits 0. [Voyager's entry](agent-launch.md#voyagers-entry) says where it
+looks.
+
 ## If you are Voyager
 
-Voyager is the assistant that the app starts in a Portal on Home. Its launch
+Voyager is the assistant that the app starts as a hidden Vessel, with no
+placement. Its launch
 gives it rules that no other Vessel has. [Voyager's
 start](workspace.md#voyagers-start) describes the launch.
 
@@ -389,5 +403,7 @@ length is seen.
 Your Vessel's socket tells VoyagerShell which Vessel is calling. That identity
 is advisory. Nothing is enforced. The command acts with the person's
 authority, and any program of the same user can reach the socket. The socket
-exists only while the Vessel is placed. It is a Unix socket. Linux is the
+exists while the Vessel has a placement, shown or closed, and Voyager's socket
+exists whether or not it is shown anywhere. Removing the Vessel closes it. It
+is a Unix socket. Linux is the
 verified platform, and Windows has no socket yet.
