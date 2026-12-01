@@ -51,12 +51,17 @@ silent room, the end of a turn, a reply and a fault all leave it on.
    catch that." follows and nothing is sent. No filter over the heard words drops
    a request, because such a filter drops real requests it did not foresee.
 6. Small talk is answered by the voice itself and goes no further, as
-   [Small talk](#small-talk) describes. Every other request goes to Voyager as `[spoken] <words>`, built by `spoken::prompt`, through the
-   app's send to Voyager's Core terminal. Text typed in the chat box goes to the separate Codex
-   conversation instead. The focus hook reads the marker and tells the app that
-   the turn is spoken.
-7. Listening resumes when the last sound of the turn ends. A new request while Voyager works queues
-   for it.
+   [Small talk](#small-talk) describes. Every other request goes to Voyager as `[spoken] <words>`, built by `spoken::prompt`.
+   Text typed in the chat box goes to the separate Codex conversation instead. A
+   Claude Voyager gets the request through the app's send to its Core terminal, and
+   its focus hook reads the marker and tells the app that the turn is spoken. A Codex
+   Voyager gets it through the app's own connection to the Codex server. The server
+   echoes the person's message back with its turn id, and the app marks that turn
+   spoken when the echoed text starts with the marker (`follow_served` in
+   `app/src/client_voyager.rs`).
+7. Listening resumes when the last sound of the turn ends. A new request while Voyager works waits
+   for it. Claude Code queues it, and for a Codex Voyager the app holds it until the
+   running turn ends.
 
 The microphone is closed whenever the app's own audio plays, so the app never hears
 its own voice as a turn. The one exception is a reply played with talk over on, which
@@ -102,17 +107,20 @@ nothing plays and the words are sent.
 
 ## Without the voyager command
 
-Voyager's replies reach the app through hooks that run the `voyager` command
-beside the app's executable. When that command is missing, the app does not
-start the background Voyager and binds none. The owner holds that reason, and
+A Claude Voyager's replies reach the app through hooks that run the `voyager`
+command beside the app's executable. A Codex Voyager's replies come from the app's
+own connection to the Codex server, but it still runs Voyager's own commands
+through that `voyager` command. When that command is missing, the app does not
+start the background Voyager, whichever agent it runs, and binds none. The owner holds that reason, and
 the canvas reads it through `voyager_unbound` on every render. Whenever no
 outcome line is showing, the canvas status line says that Voyager cannot reply
 because the command is missing. A later change to the layout does not remove
 that line. The line stays for the whole run of the app, because the
 app looks for the command only when it starts. Starting the app again with the
 command beside it clears the line and starts Voyager. The app does not search
-for the command elsewhere, retry or start Voyager without hooks, because a
-Voyager without hooks drops every reply and says nothing.
+for the command elsewhere, retry or start Voyager without it. A Claude Voyager
+without its hooks drops every reply and says nothing, and a Codex Voyager without
+it can't run Voyager's own commands.
 
 ## Small talk
 
@@ -261,8 +269,10 @@ of the development laptop, mixing included.
 
 ## Speaking the reply
 
-Only a turn that the app's ledger marked spoken is ever read aloud. The ledger
-marks a turn when the focus hook sees the `[spoken]` marker on its own prompt id, so a
+Only a turn that the app's ledger marked spoken is ever read aloud. For a Claude
+Voyager, the ledger marks a turn when the focus hook sees the `[spoken]` marker on its
+own prompt id. For a Codex Voyager, it marks the turn whose id the server echoes with
+the person's message, when that message starts with the marker. Either way, a
 reply is never judged spoken by guessing which prompt came last. The voice layer reads
 the same store of Voyager's replies that the chat reads, `app/src/replies.rs`, on its
 own thread, off the canvas path. A typed turn, a Core note and a turn of any other
@@ -457,7 +467,7 @@ builds its prompt in this shape.
 
 `[spoken] [cut off] You were saying: "<the piece cut>". Not heard: <n> more sentences. They say: <the words>`
 
-The count is of the pieces after the one cut. The rules Voyager reads at every prompt
+The count is of the pieces after the one cut. The rules Voyager reads
 carry `spoken::cut_off_rule`, which says that such a prompt continues its previous
 answer. The whole reply is added to the chat when its first piece starts, as with talk
 over off, so the part that was not spoken is in the chat after a cut.
@@ -508,7 +518,8 @@ sent as one prompt, with no routing call and no acknowledgement. The prompt puts
 [spoken] [whole] The earlier part was cut off and may already have changed things. Make your first tool call a read that checks what already happened. Request: 
 ```
 
-Voyager also reads this rule at every prompt (206 bytes):
+Voyager also reads this rule (206 bytes). A Claude Voyager reads it at every prompt.
+A Codex Voyager gets it once, in its developer instructions, which a resume keeps:
 
 ```text
 A [whole] prompt replaces your previous spoken request, which was cut short. Answer it in one reply. Before acting again, check the state of anything the earlier part started, and say what was already done.
@@ -539,12 +550,18 @@ A [cut off] prompt continues your previous answer. If a spoken request is plainl
 
 A reply of only `[unfinished]` is never spoken or shown. When it arrives and the person has not started speaking again since
 their turn ended, the local voice says "Go on?". Speech after that still joins the
-request. The per-prompt rules are 4,462 bytes and must stay under 4,532
-(`REMINDER_BOUND` in `app/src/voyager_agent/claude_focus.rs`).
+request. A Claude Voyager gets these rules at every prompt. They are 4,462 bytes and
+must stay under 4,532 (`REMINDER_BOUND` in `app/src/voyager_agent/claude_focus.rs`). A
+Codex Voyager gets the same rules once, in its developer instructions.
 
-A spoken request queued while Voyager works leaves a credit in `spoken::TurnLedger`.
-The next new turn with no prompt event of its own takes it and is spoken. The next
-prompt event of any kind discards an unused credit.
+A spoken request that Claude Code queues while Voyager works leaves a credit in
+`spoken::TurnLedger`. The next new turn with no prompt event of its own takes it and
+is spoken. The next prompt event of any kind discards an unused credit. A Codex
+Voyager never needs the credit for a request the app held. The app sends it later as
+its own turn, and the server's echo of that message marks the new turn spoken by its
+own id. The rest of a cut request that joins Codex's running turn echoes under that
+turn's id, so it leaves a credit. Every Codex turn has an echo of its own, which is a
+prompt event, so the next one discards that credit.
 
 The numbers were measured on the CPU engine:
 
@@ -596,7 +613,8 @@ The background Voyager reads the guide in two places. Its launch prompt is the
 background-session line, the reply-marker rule `spoken::reply_rule`, the cut-off rule
 `spoken::cut_off_rule` and the guide.
 Claude Code ignores the launch prompt on a resumed conversation, so the focus hook
-sends the same text after the dock line at every prompt. The background-session line
+sends the same text after the dock line at every prompt. A Codex Voyager gets the
+same text once, as its developer instructions, which a resume keeps. The background-session line
 stays beside the marker rule because it is part of the marker mechanism. It lets
 Voyager drop a personal reply prefix that the person's own instructions name. The
 hook text is 4,462 bytes, 4,083 on main, and a test holds it under 4,532, because it is sent on
