@@ -89,9 +89,10 @@ is about 6,300 characters, and Claude Code holds hook context to 10,000.
 An entry `{"kind":"codex", ...}` makes Voyager a Codex Voyager. Its model, effort
 and permissions become the settings of the conversation the app starts. In
 stand-in runs with Codex 0.167.0, Codex's sandbox blocked a command's connection
-to the app's socket in `read-only`, and in `workspace-write` without network
-access. No app test proves that. The app refuses both in the status line, and
-never widens the setting itself. `workspace-write` with
+to the app's socket in `workspace-write` without network access, and allowed it
+with network access on. No app test proves that. The app refuses `read-only`,
+and `workspace-write` without network, in the status line, and never widens the
+setting itself. `workspace-write` with
 `"network": true` passes network access to Codex and runs, and so does `yolo`.
 `app/src/voyager_agent/codex.rs` holds the refusal. A program launch of `codex`
 is refused in the status line. Core runs two programs
