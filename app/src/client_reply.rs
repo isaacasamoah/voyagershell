@@ -1,8 +1,12 @@
 use super::{CallError, Client};
 use crate::families::voyage_close::Calls;
+use crate::vessel_socket::Tools;
 use std::sync::Arc;
 use voyager_contract::administrator::{ProcessInput, ProcessRequest, ProcessResponse};
-use voyager_contract::{Action, Context, Request, Response, Unanswered, VesselId};
+use voyager_contract::{
+    Action, Context, Request, Response, Unanswered, VesselId, content, socket::VesselRequest,
+    worktree,
+};
 
 impl Client {
     pub fn replies(&self) -> crate::replies::Replies {
@@ -32,24 +36,46 @@ impl Client {
     }
 
     pub fn call(&self, request: Request) -> Result<Response, Unanswered> {
-        self.answer(None, request)
+        self.answer(None, None, request)
     }
 
     pub(crate) fn program_call(
         &self,
         vessel: VesselId,
+        scope: Option<Context>,
         request: Request,
     ) -> Result<Response, Unanswered> {
-        self.answer(Some(vessel), request)
+        self.answer(scope, Some(vessel), request)
     }
 
-    fn answer(&self, program: Option<VesselId>, request: Request) -> Result<Response, Unanswered> {
+    fn answer(
+        &self,
+        scope: Option<Context>,
+        program: Option<VesselId>,
+        request: Request,
+    ) -> Result<Response, Unanswered> {
         let id = request.request_id.clone();
-        self.ask(None, program, request)
+        self.ask(scope, program, request)
             .map_err(|error| match error {
                 CallError::Rejected(message) => Unanswered::refused(id, message),
                 CallError::Unconfirmed(message) => Unanswered::uncertain(id, message),
             })
+    }
+}
+
+impl Tools for Client {
+    fn vessel(&self, request: VesselRequest) -> Result<Arc<content::Response>, CallError> {
+        self.content(
+            crate::content::Access::Agent {
+                scope: Context::Workspace,
+                expected_version: request.expected_version,
+            },
+            request.action.into_request(request.request_id),
+        )
+    }
+
+    fn worktree(&self, request: worktree::Request) -> Result<Arc<worktree::Response>, CallError> {
+        Client::worktree(self, Some(Context::Workspace), request)
     }
 }
 

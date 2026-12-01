@@ -144,8 +144,10 @@ actions. `voyager --skill` prints its guide,
 [voyager-command.md](voyager-command.md). Core keeps processes, terminals and
 their output, so the command offers none of them.
 
-Each placed terminal Vessel has its own Unix socket, opened and closed by
-`app/src/vessel_socket.rs` as the layout changes. The path is
+Voyager's terminal and each terminal Vessel that has a placement, shown or
+closed, have their own Unix socket, opened and closed by
+`app/src/vessel_socket.rs` as the layout changes. Removing a Vessel closes its
+socket. The path is
 `<Core socket directory>/<session>.vessels/<terminal>.sock`, from
 `app/src/vessel_socket.rs`. The command computes the same path from
 `HC_SESSION` and `HC_TERMINAL_ID`, which Core already sets in every terminal.
@@ -215,13 +217,19 @@ It is not a Core label or a Core document, because a Vessel program can write
 both. It is not part of the layout either, so the layout and its wire format do
 not change.
 
-A Vessel socket offers `dock`, `create-fleet-with-vessel`,
-`set-placement-maximized` and `resize-placement-split` only when its own terminal equals that field. Any
-other socket refuses each with "<operation> is offered only to Voyager; nothing
-was queued" and queues nothing. `create-vessel` with a `beside` insertion in a
-Fleet is offered to every Vessel socket. Any other `create-vessel` is offered
-only to Voyager, which must name a Fleet as its destination, and a Portal
-destination is refused. The field stands in
+A Vessel socket whose own terminal equals that field is Voyager's. It offers
+every workspace operation except `focus-vessel`, `confirm-voyage-close` and
+`cancel-voyage-close`, and `peek`, `vessel` and `worktree`. `offered` and
+`refusal` in `app/src/vessel_socket.rs` hold the lists. Confirming or
+cancelling a Voyage close is the person's, so every socket refuses both and
+queues nothing. Voyager's requests go to the owner at whole-workspace scope, so
+the owner's scope check applies as it does to any agent. `native` in
+`app/src/families/structure.rs` refuses both to any scoped caller too. Any other socket is offered
+`inspect`, `create-fleet`, `rename`, `move-voyage`, `move-fleet`,
+`move-placement`, `remove-placement`, `select-voyage`, `select-fleet` and
+`create-vessel` with a `beside` insertion in a Fleet. It refuses everything
+else with its reason, such as "dock is offered only to Voyager; nothing was
+queued", and queues nothing. Its requests carry no scope. The field stands in
 for the rank record that Release 0.2 adds.
 
 `Binding::caller` in `app/src/voyager_binding.rs` asks the same record who sent
@@ -256,8 +264,9 @@ a restart is unproved, and the next binding write replaces the old one.
 
 The app starts Voyager when it launches, once the workspace is prepared and
 before any chat opens, so the agent's own start-up time passes in Core and not
-on the first request. Voyager is the terminal Vessel with the id `voyager`,
-placed as a Portal named Voyager on Home. Its saved launch is `claude` with
+on the first request. Voyager is the terminal Vessel with the id `voyager`.
+The app gives it no placement, so it runs hidden in Core with no panel on
+screen. Its saved launch is `claude` with
 `--session-id` and a session id the app chose. That pair is the only record of
 the session, and reopening a Voyage never converts this Vessel to a shell.
 
@@ -270,9 +279,10 @@ entry of `launches.json`, or `claude --model claude-sonnet-5-5 --effort low`
 when the profile has none, followed by `--session-id` or `--resume`, `-n
 voyager`, a short identity prompt and a `--settings` value. The value always
 sets `env.VOYAGER_BACKGROUND` to `1`, which lets the user's own agent
-instructions skip a personal reply prefix, and it adds the `voyager focus --hook
-claude` hook and the three `voyager reply --hook claude` hooks described in
-Voyager's replies when the app knows the path of the `voyager` command. The
+instructions skip a personal reply prefix, and it adds the `voyager skills --hook
+claude` session-start hook, the `voyager focus --hook claude` hook and the three
+`voyager reply --hook claude` hooks described in Voyager's replies when the app
+knows the path of the `voyager` command. The
 environment value stays out of argv, so the terminal still matches the test
 below. The identity prompt sends Voyager to `voyager --skill` and asks it to
 start every reply with the reply marker `[vy]`. The launch also passes
@@ -606,8 +616,9 @@ The current owner contract uses `PlacementOwner`, which is a Fleet ID or a Voyag
 column. Home is one retained internal Voyage/Fleet with its own Portal column,
 kept outside the ordinary Voyage list. Entering Home preserves the selected
 ordinary Voyage/Fleet and explicit dock context. A previously absent Home starts
-with an ordinary Agents 1 panel. Every stored Home, including an empty or
-customized arrangement, remains unchanged. Closing that panel does not seed it
+with an ordinary Agents 1 panel and, on a profile with no stored layout, one
+plain terminal beside it, added only at that first start. Every stored Home,
+including an empty or customized arrangement, remains unchanged. Closing that panel does not seed it
 again. New ordinary Voyages and Fleets keep their initial plain shell.
 
 `create-vessel` names the chosen Vessel type and a placement destination. Insertion
@@ -1556,8 +1567,9 @@ before the canvas existed.
 **Agents look without moving the user.** `focus-vessel` is a canvas click
 operation. It is absent from the `voyager_workspace` tool schema, which the
 exporter builds from the same `Action` type, and the tool refuses it if sent.
-The `voyager` command already refuses it. `voyager_peek` takes a Voyage, Fleet,
-Vessel, Portal or the whole workspace and returns the inspect read for that
+The `voyager` command refuses it too, even from Voyager. `voyager_peek`, and
+Voyager's `voyager do peek`, take a Voyage, Fleet,
+Vessel, Portal or the whole workspace and return the inspect read for that
 target in one call. It runs a scoped inspect, so it changes no navigation, no
 dock and no structure. It reads layout only. Reading a terminal's text stays
 with `voyager_process` under the captured dock context.

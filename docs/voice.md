@@ -52,7 +52,8 @@ silent room, the end of a turn, a reply and a fault all leave it on.
    a request, because such a filter drops real requests it did not foresee.
 6. Small talk is answered by the voice itself and goes no further, as
    [Small talk](#small-talk) describes. Every other request goes to Voyager as `[spoken] <words>`, built by `spoken::prompt`, through the
-   same send the chat box uses. The focus hook reads the marker and tells the app that
+   app's send to Voyager's Core terminal. Text typed in the chat box goes to the separate Codex
+   conversation instead. The focus hook reads the marker and tells the app that
    the turn is spoken.
 7. Listening resumes when the last sound of the turn ends. A new request while Voyager works queues
    for it.
@@ -539,7 +540,7 @@ A [cut off] prompt continues your previous answer. If a spoken request is plainl
 A reply of only `[unfinished]` is never spoken or shown. When it arrives and the person has not started speaking again since
 their turn ended, the local voice says "Go on?". Speech after that still joins the
 request. The per-prompt rules are 4,462 bytes and must stay under 4,532
-(`focus_hook::REMINDER_BOUND`).
+(`REMINDER_BOUND` in `app/src/voyager_agent/claude_focus.rs`).
 
 A spoken request queued while Voyager works leaves a credit in `spoken::TurnLedger`.
 The next new turn with no prompt event of its own takes it and is spoken. The next
@@ -611,7 +612,7 @@ you are", because the voice model has no `voyager` or `hc` commands.
 
 Three checks hold this in place. A unit test in `spoken.rs` holds the joined guide
 to the approved text byte for byte, by length and sha256, so any drift in wording
-fails. A unit test in `focus_hook.rs` holds the hook text under 4,532 bytes and
+fails. A unit test in `app/src/voyager_agent/claude_focus.rs` holds the hook text under 4,532 bytes and
 checks that it carries the background-session line, the marker rule, the cut-off rule,
 the whole-request rule and the guide.
 The `adopt-by-label` journey's `focus-hook-names-dock` case reads the stand-in

@@ -29,6 +29,7 @@ mod voice;
 mod voice_talk_over;
 mod voyage_close;
 mod voyager_command;
+mod voyager_do;
 mod workspace;
 mod worktrees;
 
