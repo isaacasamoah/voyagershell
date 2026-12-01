@@ -13,7 +13,7 @@ comes back.
 VoyagerShell 0.1 is an early release for a small group of people. You build it
 from source.
 
-<!-- Demo video goes here. -->
+![A project opens as a Voyage. A second Fleet gets two Claude Vessels and a Portal terminal. The avatar is dragged onto a Claude Vessel to dock it. The Agents page then shows one Claude Vessel working and one idle.](docs/media/voyager-basics.gif)
 
 ## How your work is laid out
 
