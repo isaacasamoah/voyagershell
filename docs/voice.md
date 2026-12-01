@@ -93,11 +93,11 @@ short hash of its words. The voice speaks as "I" and never as Voyager.
 | `sure-thing` | "Sure thing." | The same, on the fourth | Yes |
 | `queued` | "Queued for Voyager." | Voyager is working | Yes |
 | `needs-you` | "Voyager needs you on Home first." | Voyager is blocked, when the words arrive or while a spoken turn is open, or Core refuses a send with kind `blocked` | No |
-| `not-running` | "I couldn't pass that to Voyager." | Core refuses a send with a kind not listed in this table, including `conflict`, except `unavailable` | No |
-| `gone` | "Voyager isn't running." | No Voyager is bound, Core reports the program ended or gone, or Core refuses a send with kind `not_found` or `finished` | No |
+| `not-running` | "I couldn't pass that to Voyager." | Core refuses a send with a kind not listed in this table, including `conflict`, except `unavailable`. For a Codex Voyager, the server refuses the request, or the request's turn ends without the server echoing it | No |
+| `gone` | "Voyager isn't running." | No Voyager is bound, Core reports the program ended or gone, or Core refuses a send with kind `not_found` or `finished`. For a Codex Voyager, the app also holds no connection to its server yet | No |
 | `busy` | "Voyager can't take that right now. Try again in a moment." | Core refuses a send with kind `busy` | No |
-| `disconnected` | "I lost the connection to Voyager." | Core refuses a send with kind `disconnected` | No |
-| `unconfirmed` | "I can't tell whether that reached Voyager, so I didn't send it again." | A send ends without showing whether the words were typed, because there was no answer, a connection was lost after the request was queued, or Core answered with kind `unavailable`, `cancelled` or `internal` | No |
+| `disconnected` | "I lost the connection to Voyager." | Core refuses a send with kind `disconnected`, or a send to a Codex Voyager meets a closed connection to its server | No |
+| `unconfirmed` | "I can't tell whether that reached Voyager, so I didn't send it again." | A send ends without showing whether the words were typed, because there was no answer, a connection was lost after the request was queued, or Core answered with kind `unavailable`, `cancelled` or `internal`. For a Codex Voyager, the server didn't answer, closed before it echoed the request, or didn't echo it in time | No |
 | `missed` | "I didn't catch that." | Hearing failed | No |
 | `no-microphone` | "I can't hear your microphone." | The microphone cannot be opened or its stream ends, once for each outage | No |
 | `failed` | "That didn't work." | A spoken turn ends in failure | No |
@@ -282,23 +282,28 @@ the filter below nor the chat note holds them. The reply is only what follows th
 first marker. That text alone is spoken and shown, and the marker never is.
 
 A spoken turn is read aloud once. The rule is `voice_reply::Watcher`. A turn is a
-candidate when its final `Stop` is recorded and Core answers that Voyager is not
-working. Only an answered "idle", "done" or "error" counts. A failed read of
-Core counts as unknown. So does an answer for a live program that carries no
-state word, and a state word the app cannot read. The rule waits on an unknown
-standing and never speaks. Then the speech filter takes the final message. It
+candidate when its end is recorded and Voyager's standing, which the watcher reads
+through the adapter, says Voyager is not working. For a Claude Voyager, the end is
+its final `Stop` and the standing is Core's answer. Only an answered "idle", "done"
+or "error" counts. A failed read of Core counts as unknown. So does an answer for a
+live program that carries no state word, and a state word the app cannot read. A
+Codex Voyager has no `Stop` hook. Its end is the server's turn end on the app's own
+connection, and the standing comes from that connection too. A running turn or a
+request the app holds counts as working, and a closed or missing connection counts as
+unknown. The rule waits on an unknown standing and never speaks. Then the speech filter takes the final message. It
 drops code, tables, paths, hex runs of seven or more characters with a digit,
 and letter-digit identifiers such as `t8s`, `w1:t3`, `fleet-25` and
 `terminal-34`. It gives each list item, heading and paragraph a sentence end. It
 says plain numbers as words, and the engine reads what is left one piece at a time, as
 [One piece at a time](#one-piece-at-a-time) describes.
-The turn is marked done, so a repeated `Stop`, a late chunk of the same message and a
-later reopen never speak it again. A failed turn plays one fixed clip, "That didn't
+The turn is marked done, so a repeated `Stop` or turn end, a late chunk of the same
+message and a later reopen never speak it again. A failed turn plays one fixed clip, "That didn't
 work.". Once the audio has started, the same words are added to the private chat as an
 assistant line through `Client::note`, which never starts a turn. That add never delays
 speech. A spoken reply that arrives after a click-off is not played, and the same words are still added to the chat. While a spoken
-turn is open and Core reports Voyager blocked, one fixed clip, "Voyager needs you on Home first.",
-plays once.
+turn is open and Voyager's standing reads blocked, one fixed clip, "Voyager needs you on Home first.",
+plays once. For a Claude Voyager, Core reports it blocked. For a Codex Voyager, the
+app's connection holds an approval request that is not yet answered.
 
 There is no fixed hold before speech. Claude can continue a turn after `Stop` when
 a `Stop` hook in the person's own setup asks it to, so the store can settle one turn
@@ -307,7 +312,7 @@ Claude Code 2.1.322 under Core, each with a `Stop` hook that continued the turn 
 Core reported the program working from before the first `Stop` to 42 to 66 ms after the
 last one, a gap of 0.9 to 1.0 s between the two `Stop` events with no change of
 status. Three runs without a continuation gave 52 to 69 ms from `Stop` to Core's
-`done`. The rule therefore waits on Core and not on a timer. The first `Stop` of a
+`done`. For a Claude Voyager, the rule therefore waits on Core and not on a timer. The first `Stop` of a
 continued turn is not read aloud, because Core still says working, and the final one
 is read within about 0.1 to 0.2 s of Core's change. The residual case is a continuation
 that starts after Core already reports Voyager not working. It was not seen. If it
@@ -583,9 +588,13 @@ The numbers were measured on the CPU engine:
 
 These limits are known. With talk over Off, the acknowledgement pauses the microphone,
 so speech during it is not heard. With talk over On and loudspeakers, the app can hear
-its own acknowledgement and take it as the rest of the request. Core checks for a
-blocked terminal before it pastes, then waits 200 ms before Enter. A permission dialog
-that opens in that time gets the Enter and approves its default choice.
+its own acknowledgement and take it as the rest of the request. For a Claude Voyager,
+Core checks for a blocked terminal before it pastes, then waits 200 ms before Enter. A
+permission dialog that opens in that time gets the Enter and approves its default
+choice. For a Codex Voyager, the app checks its own connection for an approval request
+that is not yet answered. A request that reaches the server at the instant it asks for
+approval is held by Codex, which adds it to the turn once the person approves or
+declines.
 
 ### How Voyager talks
 
@@ -734,11 +743,19 @@ Voyager. It also answers the hook commands the agent runs, `voyager focus`, `voy
 reply` and `voyager skills`, each with `--hook` and the agent's name. Those carry the
 dock note, the reply and the skills. `app/src/voyager_agent/claude.rs` implements it for
 Claude, with the hooks in `claude_focus.rs` and `claude_reply.rs` beside it.
-A send that Core refuses after the acknowledgement is a known refusal. The app plays
-one cached clip chosen by Core's refusal kind, adds a line to the chat that starts with
-"Not sent." and repeats the clip's words, and shows it in the voice control's tooltip.
-Core's own message never reaches either place. Each clip is true for every kind mapped to
-it, and an unknown kind keeps "I couldn't pass that to Voyager." The table above lists each kind.
+`app/src/voyager_agent/codex.rs` implements it for Codex. It answers no hook. A Codex
+Voyager gets its rules and skills in its developer instructions, its dock note as a
+developer item, and its replies from the server, and the agent names the server that
+Core runs beside Voyager's screen.
+A send refused after the acknowledgement is a known refusal. For a Claude Voyager,
+Core refuses it. For a Codex Voyager, the server or the app's connection to it does.
+The app plays one cached clip chosen by the refusal, adds a line to the chat that
+starts with "Not sent." and repeats the clip's words, and shows it in the voice
+control's tooltip. Neither Core's own message nor the Codex server's reaches either
+place. Each clip is true for every refusal mapped to it, and an unknown Core kind keeps
+"I couldn't pass that to Voyager." The table above lists each one. A request the app
+held for a Codex Voyager and dropped later, because the connection closed or an
+approval opened first, plays no clip. Its "Not sent." line goes to the chat only.
 An unconfirmed send plays the `unconfirmed` clip, adds the same words to the chat and shows them in the tooltip, and never says "Not sent.". A refusal of kind `unavailable` counts as unconfirmed, because Core also uses it after the words were typed. A reply to an unconfirmed send still plays if the request arrived. A send is never repeated.
 Audio goes through the `Audio` trait. `System` implements it with `parec` and `paplay`, the
 PulseAudio command line tools, which PipeWire also serves. Linux is the only verified platform.
