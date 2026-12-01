@@ -893,6 +893,11 @@ mod tests {
     #[test]
     fn a_case_that_uses_the_state_of_earlier_cases_pulls_them_in_when_picked_alone() -> Result<()> {
         let table: &[(Journey, &str, &[&str])] = &[
+            (
+                Journey::Workspace,
+                "new-vessel-shows-folder-at-once",
+                &["split-vessel"],
+            ),
             (Journey::Workspace, "dock-vessel", &["split-vessel"]),
             (
                 Journey::Workspace,

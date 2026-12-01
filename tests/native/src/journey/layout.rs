@@ -9,9 +9,21 @@ pub fn split_right(
     before: &Layout,
     vessel: &PlacementId,
 ) -> Result<(Layout, Rect, Vec<Rect>)> {
+    open_split(native, vessel)?;
+    drawn_split(native, before, vessel)
+}
+
+pub fn open_split(native: &Native, vessel: &PlacementId) -> Result<()> {
     native.hover(&Target::name(&RenameTarget::Vessel { id: vessel.clone() }))?;
     native.click(&Target::split_right(vessel))?;
-    native.click(&Target::worker("terminal"))?;
+    native.click(&Target::worker("terminal"))
+}
+
+pub fn drawn_split(
+    native: &Native,
+    before: &Layout,
+    vessel: &PlacementId,
+) -> Result<(Layout, Rect, Vec<Rect>)> {
     native.settle(
         "the first Vessel's terminal and a new Vessel's terminal drawn",
         |seen| {

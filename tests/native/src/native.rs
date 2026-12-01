@@ -12,11 +12,11 @@ pub use input::{Held, Moved, Wheel};
 pub use install::{Build, InstallLayout, Linked, STAND_IN_LINE, Site};
 pub use settle::{
     AGENTS_ROW, CANVAS_REFRESH, CLIPS_KEPT, CORE_DEADLINE, CORE_SILENT, DOCK_FOLLOW_MARGIN,
-    DRAG_REST, ENGINE_START, Elapsed, FLOAT_SPACING, FLOOR_WAIT, GRAB_AFTER_SWITCH, KEY_SPACING,
-    LONG_REPLY_WAIT, LONG_SILENCE, Owed, PAST_CORE_DEADLINE, POPOVER_AFTER_HOVER, PRINT_AT_REST,
-    PROBE_AFTER_DOCK, PROBE_LATEST, QUIET_MIC, REPLY_WAIT, ROOM_FEED, SEND_WAIT,
-    STATUS_AFTER_CLICK, STRIPS_AT_REST, Stopwatch, VESSEL_CLOSED, after_entry, clock, epoch_millis,
-    hold, now_millis,
+    DRAG_REST, ENGINE_START, Elapsed, FLOAT_SPACING, FLOOR_WAIT, FOLDER_SHOWN, GRAB_AFTER_SWITCH,
+    KEY_SPACING, LONG_REPLY_WAIT, LONG_SILENCE, Owed, PAST_CANVAS_REFRESH, PAST_CORE_DEADLINE,
+    POPOVER_AFTER_HOVER, PRINT_AT_REST, PROBE_AFTER_DOCK, PROBE_LATEST, QUIET_MIC, REPLY_WAIT,
+    ROOM_FEED, SEND_WAIT, STATUS_AFTER_CLICK, STRIPS_AT_REST, Stopwatch, VESSEL_CLOSED,
+    after_entry, clock, epoch_millis, hold, now_millis,
 };
 pub use settle::{MODEL_WORK_WAIT, PAST_FIRST_CHECK};
 pub use terminal::{EXPECTATION, LOOK, Lines, Patch, Program, Terminal, boxes, changed, repainted};
@@ -1100,21 +1100,36 @@ impl Native {
     }
 
     pub fn drawn_labels(&self, target: &Target, during: Owed) -> Result<Vec<String>> {
-        let x11 = self.x11()?;
-        let path = self.inspection();
         let mut seen: Vec<String> = Vec::new();
-        poll(during.within(), Duration::from_millis(10), true, || {
-            let window = x11.geometry(self.window)?;
-            if let Some(label) = inspection::read(&path)?
-                .filter(|frame| drawn_for(frame, window))
-                .and_then(|frame| {
-                    target
-                        .find(&frame)
-                        .and_then(|element| element.label.clone())
-                })
+        for (_, label) in self.drawn_trace(Stopwatch::start(), during, |frame| {
+            target.find(frame).and_then(|element| element.label.clone())
+        })? {
+            if let Some(label) = label
                 && seen.last() != Some(&label)
             {
                 seen.push(label);
+            }
+        }
+        Ok(seen)
+    }
+
+    pub fn drawn_trace<T: PartialEq>(
+        &self,
+        since: Stopwatch,
+        during: Owed,
+        mut read: impl FnMut(&Frame) -> T,
+    ) -> Result<Vec<(Elapsed, T)>> {
+        let x11 = self.x11()?;
+        let path = self.inspection();
+        let mut seen: Vec<(Elapsed, T)> = Vec::new();
+        poll(during.within(), Duration::from_millis(10), true, || {
+            let window = x11.geometry(self.window)?;
+            if let Some(value) = inspection::read(&path)?
+                .filter(|frame| drawn_for(frame, window))
+                .map(|frame| read(&frame))
+                && seen.last().is_none_or(|(_, last)| *last != value)
+            {
+                seen.push((since.lap(), value));
             }
             Ok(None::<()>)
         })?;
