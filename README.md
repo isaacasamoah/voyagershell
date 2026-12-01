@@ -1,9 +1,10 @@
-# VoyagerShell
+VoyagerShell is a canvas for humans and agents to collaborate.
 
-VoyagerShell is a Linux desktop app for running terminals and coding agents
-side by side. You arrange them in spaces and tabs, and an assistant called
-Voyager helps you find, arrange and check your work. You talk to Voyager out
-loud. The voice model runs on your own computer.
+You run terminals and coding agents side by side and arrange them in spaces
+and tabs. An assistant called Voyager helps you find, arrange and check your
+work. You talk to Voyager out loud. The voice model runs on your own computer.
+
+VoyagerShell is built first for Linux. Mac and Windows support is planned.
 
 Your programs run in [Herdr Core](https://github.com/herdrdev/herdr-core), not
 in the app. Quit the app and they keep running. Open it again and your layout
