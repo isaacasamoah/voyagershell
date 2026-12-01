@@ -2360,6 +2360,7 @@ features:
           - 'test:app/src/voyager_adapter/codex_tests.rs#a_request_while_a_turn_runs_waits_and_gets_its_own_turn_and_reply'
           - 'test:app/src/voyager_adapter/codex_tests.rs#two_held_requests_go_in_order_each_after_the_turn_before_it_ends'
           - 'test:app/src/voyager_adapter/codex_tests.rs#a_held_request_is_never_sent_after_the_connection_closes_and_the_chat_says_so'
+          - 'test:app/src/voyager_adapter/codex_tests.rs#a_held_request_is_dropped_when_an_approval_opens_and_the_chat_says_voyager_needs_you'
         formal: []
         journeys: []
       - id: voyager-keeps-one-conversation
