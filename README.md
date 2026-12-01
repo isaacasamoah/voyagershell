@@ -71,9 +71,10 @@ holds your settings, theme and interface scripts. `--session` names your Herdr
 Core session. The name starts with `voyager-` and uses lowercase letters,
 digits and hyphens.
 
-The first time you start with a new profile, the app opens a Voyage named
-Voyager in the current folder. Home gets the Agents page and a terminal beside
-it.
+The app saves your layout in the Herdr Core session. When you start with a new
+session name, the app opens a Voyage named Voyager in the current folder. Home
+gets the Agents page and a terminal beside it. When you start with a session
+you used before, the app reopens that session's saved layout.
 
 To learn the app by using it, follow the tutorial
 [Learn VoyagerShell by running it](docs/README.md).
@@ -320,12 +321,14 @@ These three actions stop different things.
   program it started in the session. A program that detached from its terminal
   may keep running.
 
-After a reboot, your layout comes back and each terminal opens as a new shell.
+After a reboot, your layout comes back. A terminal you opened runs a new plain
+shell in place of the program that ended. A Vessel that an agent added with
+`hc run` closes instead. The app never resumes an agent by itself.
 
 ## Which platforms are supported
 
 VoyagerShell runs on Linux. The native checks drive the real app on X11 only.
-The app is built with Wayland support, but nothing has tested it there. Release
+The app is built with Wayland support, but no check covers it there. Release
 builds are for x86_64 and are built on Ubuntu 22.04. macOS and Windows are not
 supported.
 
