@@ -753,6 +753,147 @@
         }
       ]
     },
+    "Action2": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "operation": {
+              "const": "describe",
+              "type": "string"
+            },
+            "vesselId": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "operation",
+            "vesselId"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "operation": {
+              "const": "inspect",
+              "type": "string"
+            },
+            "vesselId": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "operation",
+            "vesselId"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "action": {
+              "type": "string"
+            },
+            "args": true,
+            "expectedRevision": {
+              "type": "string"
+            },
+            "operation": {
+              "const": "invoke",
+              "type": "string"
+            },
+            "vesselId": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "operation",
+            "vesselId",
+            "action",
+            "args",
+            "expectedRevision"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "Action3": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "operation": {
+              "const": "list",
+              "type": "string"
+            }
+          },
+          "required": [
+            "operation"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "base": {
+              "type": "string"
+            },
+            "branch": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "operation": {
+              "const": "create",
+              "type": "string"
+            }
+          },
+          "required": [
+            "operation",
+            "name",
+            "branch",
+            "base"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "operation": {
+              "const": "open",
+              "type": "string"
+            },
+            "path": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "operation",
+            "path"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "operation": {
+              "const": "remove",
+              "type": "string"
+            },
+            "path": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "operation",
+            "path"
+          ],
+          "type": "object"
+        }
+      ]
+    },
     "Canvas": {
       "additionalProperties": false,
       "properties": {
@@ -1451,6 +1592,30 @@
       ],
       "type": "object"
     },
+    "Request2": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "$ref": "#/definitions/Action3"
+        },
+        "expectedVersion": {
+          "type": "string"
+        },
+        "requestId": {
+          "type": "string"
+        },
+        "voyage": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "requestId",
+        "expectedVersion",
+        "voyage",
+        "action"
+      ],
+      "type": "object"
+    },
     "Side": {
       "enum": [
         "left",
@@ -1520,6 +1685,26 @@
       "maximum": 9999,
       "minimum": 1,
       "type": "integer"
+    },
+    "VesselRequest": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "$ref": "#/definitions/Action2"
+        },
+        "expectedVersion": {
+          "type": "string"
+        },
+        "requestId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "requestId",
+        "expectedVersion",
+        "action"
+      ],
+      "type": "object"
     }
   },
   "oneOf": [
@@ -1597,6 +1782,57 @@
         },
         "request": {
           "$ref": "#/definitions/Request"
+        }
+      },
+      "required": [
+        "command",
+        "request"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "properties": {
+        "command": {
+          "const": "peek",
+          "type": "string"
+        },
+        "target": {
+          "$ref": "#/definitions/Context"
+        }
+      },
+      "required": [
+        "command",
+        "target"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "properties": {
+        "command": {
+          "const": "vessel",
+          "type": "string"
+        },
+        "request": {
+          "$ref": "#/definitions/VesselRequest"
+        }
+      },
+      "required": [
+        "command",
+        "request"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "properties": {
+        "command": {
+          "const": "worktree",
+          "type": "string"
+        },
+        "request": {
+          "$ref": "#/definitions/Request2"
         }
       },
       "required": [

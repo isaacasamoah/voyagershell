@@ -528,7 +528,7 @@ one fault for the next request of one method, as
 `features/outcomes.md` lists the cases and what each failure means.
 
 - `refused-shows-reason` and `tool-refusal-carries-reason` show a refusal's
-  reason in the status line and in the tool result.
+  reason in the status line and in the reply to Voyager's `voyager` command.
 - `rename-stalled-applied` stops Core for 24 s across a Fleet rename, past Core's
   20 s deadline and the canvas's 22 s wait. `rename-dropped-retried` drops the
   rename's `doc.set`. Both pass when the status line never says `Uncertain.`, the
@@ -873,20 +873,20 @@ good manifest on a broken edit.
 
 ### Canvas stack
 
-The `canvas-stack` journey changes the canvas the way Voyager does, through workspace
-tool calls that the stand-in provider plays in Voyager's own chat. The per-Vessel socket
-refuses `update-canvas`, so this is the administrator path. It runs on the same profile
-fixture as `manifest-vessel`, because its content Vessel is a `flag` Vessel.
+The `canvas-stack` journey changes the canvas the way Voyager does, with
+`voyager do workspace` from Voyager's own terminal. Voyager's socket offers
+`create-voyage` and `update-canvas`, which every other Vessel's socket refuses. It runs
+on the same profile fixture as `manifest-vessel`, because its content Vessel is a
+`flag` Vessel.
 
 ```sh
 tests/native/target/debug/voyager-verification run --journey canvas-stack --binary "$candidate" --sha256 "$expected" --profile-fixture tests/native/fixtures/manifest-vessel --hc-sha256 "$core" --assets "$PWD/desktop/assets" --evidence "$run_parent/canvas-stack"
 ```
 
-The journey first docks the avatar home, so the chat acts on the whole workspace. Every
-change below is one chat turn, which plays an inspect and then one workspace call that
-carries the inspected version.
+Every change below is an inspect and then one `voyager do workspace` call from Voyager's
+terminal that carries the inspected version.
 
-- `voyager-creates-a-voyage-and-vessel` plays `create-voyage` for a Voyage named
+- `voyager-creates-a-voyage-and-vessel` sends `create-voyage` for a Voyage named
   "Stack trial" in the sandbox's second project folder, then `create-vessel` for a
   `flag` Vessel beside that Voyage's terminal. Both calls must return Applied. Core
   must hold the new Voyage saved in that folder with its terminal started, and its
@@ -919,8 +919,9 @@ second is a copy whose sidebar is 280 pixels wide.
   pid and start time, and Core must still hold the marker printed before the updates.
   The flag Vessel's saved data must have the same bytes, and the same Core must serve
   the app.
-- `conversation-stops-on-quit` reads Voyager's private conversation process, the
-  stand-in provider the app started, then quits with Ctrl+Q. That process must end,
+- `conversation-stops-on-quit` opens the chat and sends one message, so the app
+  starts its private conversation process, the stand-in provider. It reads that
+  process, then quits with Ctrl+Q. That process must end,
   while Core and its programs carry on. The run's sandbox outlives each launch of the
   app, so a provider the app leaves running would still be there.
 - `selection-after-relaunch` launches again. Core must hold the same canvas, with the
@@ -934,8 +935,8 @@ second is a copy whose sidebar is 280 pixels wide.
 
 Each case has its own control. Two cases check two things, so each has a second control.
 
-- `tests/native/controls/canvas-stack-created.patch` makes the chat's workspace tool
-  answer `create-voyage` with an inspect, so `voyager-creates-a-voyage-and-vessel`
+- `tests/native/controls/canvas-stack-created.patch` makes the app answer a Vessel
+  program's `create-voyage` with an inspect, so `voyager-creates-a-voyage-and-vessel`
   fails.
 - `tests/native/controls/canvas-stack-folder.patch` starts every new shell in `/`, so
   `new-shell-starts-in-its-folder` fails.
@@ -1357,44 +1358,43 @@ on the command line replaces it. `slow-save` declares `doc.set=1500`, `outcomes`
 `home-create` declares `arm` and `avatar-drag` declares `watch:doc.set`.
 
 The `slow-save` journey proves what the app answers while Core's reply to a
-layout save is held. It opens the chat and starts a turn, so the stand-in can
-play tool calls. Each case then creates a Fleet from the canvas and reads Core's
+layout save is held. Each case creates a Fleet from the canvas and reads Core's
 document directly until Core holds the new Fleet. At that moment Core has done
 the save and the relay still holds the reply, so the app's save is in flight.
 
-- `inspect-answered-during-held-save` plays one scripted workspace inspect. It
-  passes when the app returned Applied, the driver had the reply before the
+- `inspect-answered-during-held-save` runs one inspect from Voyager's terminal
+  with `voyager do workspace`. It passes when the app returned Applied, the driver had the reply before the
   relay's `releasedAtMs` for that save, and the round trip was under a quarter
   of the hold.
 - `effect-answered-after-held-save` inspects first, then creates the Fleet, then
-  plays a scripted rename that carries the version from that inspect. It passes
-  when the driver had the reply at or after `releasedAtMs`, the app refused the
-  rename because the layout changed, and the Fleet kept its saved name. A
-  rename that ran during the flight would reach Core at the old version and
-  come back as a Core conflict instead.
+  sends Voyager's rename that carries the version from that inspect. It passes
+  when the driver had the reply at or after `releasedAtMs`, the rename applied,
+  because the new Fleet changed only its Voyage, and Core holds the Fleet under
+  the new name and exactly one new Fleet. A rename that ran during the flight
+  would reach Core at the old version and come back as a Core conflict
+  instead.
 
 Each case reads its save from `core-relay.jsonl` as the last `doc.set` that was
-requested before the scripted call was sent. The journey ends the run
+requested before Voyager's call was sent. The journey ends the run
 `inconclusive`, blamed on the verifier, when the run holds `doc.set` for under
 1000 ms, or when the driver sent its call after that save was released, because
 then the two never overlapped and the app was not tested. The round trip in
-`played` is the measured latency of a request with no effect during a held
-save. It includes the stand-in, the conversation owner and the tool dispatch.
+`inspect` is the measured latency of a request with no effect during a held
+save. It includes starting the `voyager` command and its socket connection.
 
 Limits. The journey holds only the layout save of a canvas Fleet create. It
 does not hold the saves that open the new Fleet's terminal, which still block
-the app's owner, so each case waits for that terminal before it ends. It plays
-one scripted call during each held save, so it does not fill the app's list of
+the app's owner, so each case waits for that terminal before it ends. It sends
+one call from Voyager during each held save, so it does not fill the app's list of
 waiting effects and does not reach the busy refusal. It does not quit during a
 held save.
 
 The `slow-list` journey proves what the app does while Core's reply to a
-terminal list is held. It opens the chat, starts a turn and shows an Agents
-Vessel beside the first terminal, so the canvas asks the app for the process
+terminal list is held. It shows an Agents Vessel beside the first terminal, so the canvas asks the app for the process
 list every few seconds and each of Core's replies is held.
 
-- `inspect-answered-during-held-list` plays 16 scripted workspace inspects,
-  500 ms apart. It passes when every one returned Applied and every round trip
+- `inspect-answered-during-held-list` runs 16 inspects from Voyager's terminal
+  with `voyager do workspace`, 500 ms apart. It passes when every one returned Applied and every round trip
   was under a quarter of the hold. It reads `core-relay.jsonl` and ends the run
   `inconclusive`, blamed on the verifier, when no inspect was sent while a
   `terminal.list` reply was held.
@@ -1403,7 +1403,7 @@ list every few seconds and each of Core's replies is held.
 
 Limits. Both the Agents list's process read and the canvas's workspace
 observation are `terminal.list`, so the ledger cannot tell them apart. The
-script spans 8 s, which is longer than one canvas loop under the hold, so an
+inspects span 8 s, which is longer than one canvas loop under the hold, so an
 inspect is sent during a process read. That is inferred from the loop's timing.
 The journey does not hold a process Read, the list before a worktree removal,
 the plan of a Voyage close or a create from a live directory.

@@ -186,7 +186,8 @@ impl Owner {
         let mut subscription = Subscription::default();
         subscription.begin(&mut core, false, &sender);
         let caller = client.clone();
-        let call: Call = Arc::new(move |vessel, request| caller.program_call(vessel, request));
+        let call: Call =
+            Arc::new(move |vessel, scope, request| caller.program_call(vessel, scope, request));
         let observer = client.clone();
         let activities: crate::vessel_socket::Activities =
             Arc::new(move || observer.reported_activity().terminals);
@@ -205,7 +206,11 @@ impl Owner {
             adoptions: Adoptions::new(client.placement_notice.clone()),
             sockets: Sockets::new(
                 &session,
-                crate::vessel_socket::Services { call, activities },
+                crate::vessel_socket::Services {
+                    call,
+                    activities,
+                    tools: Arc::new(client.clone()),
+                },
                 binding,
                 client.replies(),
             ),

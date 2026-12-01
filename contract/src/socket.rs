@@ -2,7 +2,8 @@ use crate::activity::ActivityState;
 use crate::context::Focus;
 use crate::reply::ReplyEvent;
 use crate::{
-    CoreTerminalId, FleetId, PlacementId, PlacementOwner, Reply, Request, VesselId, VoyageId,
+    Context, CoreTerminalId, FleetId, PlacementId, PlacementOwner, Reply, Request, VesselId,
+    VoyageId, content, worktree,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -24,6 +25,25 @@ pub enum SocketRequest {
     Workspace {
         request: Box<Request>,
     },
+    Peek {
+        target: Context,
+    },
+    Vessel {
+        request: Box<VesselRequest>,
+    },
+    Worktree {
+        request: Box<worktree::Request>,
+    },
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct VesselRequest {
+    pub request_id: String,
+    #[serde(with = "crate::decimal")]
+    #[schemars(with = "String")]
+    pub expected_version: u64,
+    pub action: content::Action,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, JsonSchema)]
@@ -102,5 +122,8 @@ pub enum SocketReply {
     Focus { focus: Focus },
     Noted,
     Workspace { reply: Reply },
+    Vessel { response: Box<content::Response> },
+    Worktree { response: Box<worktree::Response> },
     Refused { message: String },
+    Uncertain { message: String },
 }

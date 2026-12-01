@@ -1,9 +1,8 @@
-use super::chat::{ask, conclude, returned_text};
+use super::voyager_do::{Called, Voyager};
 use super::{Cases, Verdict, cases};
 use crate::core_relay::{Arm, Fault};
 use crate::inspection::Target;
 use crate::native::{CORE_DEADLINE, CORE_SILENT, Native, PAST_CORE_DEADLINE, fleets, voyages};
-use crate::provider::{Provider, Script};
 use crate::x11::Key;
 use anyhow::{Context as _, Result};
 use serde_json::{Value, json};
@@ -38,9 +37,7 @@ const REFUSED: &str = "Refused.";
 const UNCERTAIN: &str = "Uncertain.";
 const REASON: &str = "A name must contain 1 to 128 bytes";
 const CHANGED: &str = "Layout changed";
-const ASK_BEHIND: &str = "Rename the Fleet while I look at the close dialog";
 const BEHIND: &str = "Renamed Behind";
-const BEHIND_ITEM: &str = "stand-in-behind";
 const STALLED: &str = "Held Fleet";
 const DECLINED: &str = "Name change not confirmed";
 const INSPECT: &str = "Voyage remains open. Inspect before another close";
@@ -49,9 +46,6 @@ const SILENT_NAME: &str = "Silent Fleet";
 const NOT_REPEATED: &str = "so it was not repeated";
 const DROPPED: &str = "Retried Fleet";
 const TOO_LONG: usize = 129;
-const WORKSPACE: &str = "voyager_workspace";
-const ASK: &str = "Rename the Fleet to nothing";
-const ITEM: &str = "stand-in-refused";
 
 pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
     let start = saved(native)?;
@@ -103,40 +97,23 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             .observed("savedName", &after)
     })?;
 
-    let provider = Provider::listen(&native.system.evidence)?;
-    native
-        .system
-        .record(json!({"event":"stand-in","ledger":provider.ledger()}))?;
-    native.click(&Target::CHAT_TOGGLE)?;
-    native.settle(
-        "the chat composer drawn",
-        |seen| Some(seen.shows(&Target::CHAT_COMPOSER)),
-        |shown| *shown,
-    )?;
+    let voyager = Voyager::bound(native, "outcomes")?;
 
     cases.check(native, Case::ToolRefused, |native| {
         let before = fleet_name(&saved(native)?, &fleet);
-        let turn = ask(native, &provider, ASK)?;
-        let played = provider.play(&turn, &rename("")?)?;
-        conclude(native, &provider, &turn, ITEM)?;
+        let refused = rename(native, &voyager, "")?;
         native.keep_window("tool-refused")?;
-        let returned = played.get(1).and_then(|call| returned_text(&call.result));
         let after = fleet_name(&saved(native)?, &fleet);
         Verdict::new()
             .expect(
-                "the scripted rename to an empty name came back refused with the owner's reason",
-                returned.as_ref().is_some_and(|text| {
-                    text["status"] == "refused"
-                        && text["message"]
-                            .as_str()
-                            .is_some_and(|message| message.contains(REASON))
-                }),
+                "Voyager's rename to an empty name came back refused with the owner's reason and exit code 1",
+                refused.refused_because(REASON),
             )
             .expect(
                 "the Fleet keeps its saved name",
                 before.is_some() && after == before,
             )
-            .observed("played", &played)
+            .observed("refused", &refused)
     })?;
 
     cases.check(native, Case::SaveStalled, |native| {
@@ -192,24 +169,9 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
 
     let message = Target::voyage_close_status(&voyage);
     cases.check(native, Case::CloseRefused, |native| {
-        let turn = ask(native, &provider, ASK_BEHIND)?;
-        native.settle(
-            "the started turn and its message drawn in the chat",
-            |seen| {
-                let asked = seen.frame.elements.iter().any(|element| {
-                    element.role == Role::ChatMessage
-                        && element
-                            .label
-                            .as_deref()
-                            .is_some_and(|label| label.contains(ASK_BEHIND))
-                });
-                Some(seen.shows(&Target::CHAT_STATUS) && asked)
-            },
-            |drawn| *drawn,
-        )?;
         open_dialog(native, &voyage)?;
         let live = native.live_terminals()?;
-        let played = provider.play(&turn, &rename(BEHIND)?)?;
+        let behind = rename(native, &voyager, BEHIND)?;
         let changed = native.watch(|native| {
             Ok((fleet_name(&saved(native)?, &fleet).as_deref() == Some(BEHIND)).then_some(()))
         })?;
@@ -224,7 +186,6 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
         native.observe("the close dialog dismissed", |seen| {
             (!seen.shows(&Target::voyage_close_cancel(&voyage))).then_some(())
         })?;
-        conclude(native, &provider, &turn, BEHIND_ITEM)?;
         Verdict::new()
             .expect(
                 "the layout changed behind the open dialog",
@@ -244,7 +205,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
                     .is_some_and(|kept| kept.starts_with(REFUSED)),
             )
             .observed("status", &status)?
-            .observed("played", &played)?
+            .observed("behind", &behind)?
             .observed("liveTerminals", json!({"before":live,"after":still_live}))?
             .observed("atRest", json!({"open":open,"message":kept}))
     })?;
@@ -679,12 +640,15 @@ fn is_open(layout: &Layout, id: &VoyageId) -> bool {
     voyages(layout).any(|voyage| &voyage.id == id && !voyage.closed)
 }
 
-fn rename(name: &str) -> Result<Script> {
-    Script::parse(
-        &json!({"calls":[
-            {"tool":WORKSPACE,"arguments":{"expectedVersion":"0","action":{"operation":"inspect"}}},
-            {"atMs":100,"tool":WORKSPACE,"arguments":{"expectedVersion":{"$result":[0,"/version"]},"action":{"operation":"rename","target":{"kind":"fleet","id":{"$result":[0,"/layout/selectedFleet"]}},"name":name}}}
-        ]})
-        .to_string(),
+fn rename(native: &Native, voyager: &Voyager, name: &str) -> Result<Called> {
+    let inspected = voyager.inspect(native)?;
+    let fleet = inspected
+        .layout()?
+        .selected_fleet
+        .context("Voyager's inspect names no selected Fleet")?;
+    voyager.workspace(
+        native,
+        inspected.version(),
+        json!({"operation":"rename","target":{"kind":"fleet","id":fleet.0},"name":name}),
     )
 }

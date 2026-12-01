@@ -172,11 +172,17 @@ features:
         journeys: [workspace]
       - id: user-placement-is-kept
         kind: user
-        says: 'Agents never rearrange what the user placed and never move the user''s view. Agents'' Vessels go in the grid, and Voyager looks without moving the user.'
+        says: 'Agents other than Voyager never rearrange what the user placed and never move the user''s view, and their Vessels go in the grid. Voyager acts with the user''s authority, so when the user asks, it may rearrange the workspace and move the view. Voyager never moves the user''s remembered Vessel except through a dock the user asked for. It is never offered focus-vessel, and its peek looks without moving the view, the dock or any remembered Vessel.'
         guards: []
-        checks: ['journey:chat/peek-stays-here']
+        checks:
+          - 'journey:chat/peek-stays-here'
+          - 'test:app/src/vessel_socket_authority_tests.rs#peek_is_an_inspect_of_its_target_offered_only_to_voyager'
+          - 'test:app/src/vessel_socket_authority_tests.rs#focus_vessel_is_refused_even_to_voyager_and_points_to_peek'
+          - 'test:app/src/vessel_socket_authority_tests.rs#the_bound_voyager_is_offered_every_action_but_focus_and_the_persons_confirmations_at_whole_workspace_scope'
+          - 'journey:socket-dock/voyager-creates-and-maximizes'
+          - 'journey:socket-dock/socket-dock-takes-keyboard'
         formal: []
-        journeys: [chat]
+        journeys: [chat, socket-dock]
       - id: fleets-stay-readable
         kind: user
         says: 'No Vessel is shown narrower than a measured readable width. Past that point the Fleet becomes a grid.'
@@ -278,11 +284,17 @@ features:
         journeys: [workspace]
       - id: user-placement-is-kept
         kind: user
-        says: 'Agents never rearrange what the user placed and never move the user''s view. Agents'' Vessels go in the grid, and Voyager looks without moving the user.'
+        says: 'Agents other than Voyager never rearrange what the user placed and never move the user''s view, and their Vessels go in the grid. Voyager acts with the user''s authority, so when the user asks, it may rearrange the workspace and move the view. Voyager never moves the user''s remembered Vessel except through a dock the user asked for. It is never offered focus-vessel, and its peek looks without moving the view, the dock or any remembered Vessel.'
         guards: []
-        checks: ['journey:chat/peek-stays-here']
+        checks:
+          - 'journey:chat/peek-stays-here'
+          - 'test:app/src/vessel_socket_authority_tests.rs#peek_is_an_inspect_of_its_target_offered_only_to_voyager'
+          - 'test:app/src/vessel_socket_authority_tests.rs#focus_vessel_is_refused_even_to_voyager_and_points_to_peek'
+          - 'test:app/src/vessel_socket_authority_tests.rs#the_bound_voyager_is_offered_every_action_but_focus_and_the_persons_confirmations_at_whole_workspace_scope'
+          - 'journey:socket-dock/voyager-creates-and-maximizes'
+          - 'journey:socket-dock/socket-dock-takes-keyboard'
         formal: []
-        journeys: [chat]
+        journeys: [chat, socket-dock]
     docs: [docs/arrangement.md, docs/terminal.md, docs/workspace.md]
     sources: [app/src/panels.rs, desktop/src/arrangement.rs, docs/arrangement.md, 'desktop/canvas/panel-view.*']
     code: [app/src/panels.rs, desktop/canvas/panel-view.js, desktop/canvas/panel-view.ts, desktop/src/arrangement.rs, docs/arrangement.md]
@@ -422,11 +434,17 @@ features:
         journeys: [adopt-by-label, quit-restore, voyage-close]
       - id: user-placement-is-kept
         kind: user
-        says: 'Agents never rearrange what the user placed and never move the user''s view. Agents'' Vessels go in the grid, and Voyager looks without moving the user.'
+        says: 'Agents other than Voyager never rearrange what the user placed and never move the user''s view, and their Vessels go in the grid. Voyager acts with the user''s authority, so when the user asks, it may rearrange the workspace and move the view. Voyager never moves the user''s remembered Vessel except through a dock the user asked for. It is never offered focus-vessel, and its peek looks without moving the view, the dock or any remembered Vessel.'
         guards: []
-        checks: ['journey:chat/peek-stays-here']
+        checks:
+          - 'journey:chat/peek-stays-here'
+          - 'test:app/src/vessel_socket_authority_tests.rs#peek_is_an_inspect_of_its_target_offered_only_to_voyager'
+          - 'test:app/src/vessel_socket_authority_tests.rs#focus_vessel_is_refused_even_to_voyager_and_points_to_peek'
+          - 'test:app/src/vessel_socket_authority_tests.rs#the_bound_voyager_is_offered_every_action_but_focus_and_the_persons_confirmations_at_whole_workspace_scope'
+          - 'journey:socket-dock/voyager-creates-and-maximizes'
+          - 'journey:socket-dock/socket-dock-takes-keyboard'
         formal: []
-        journeys: [chat]
+        journeys: [chat, socket-dock]
       - id: adopted-agents-follow-their-label
         kind: user
         says: 'An agent Program started through voyager appears in the Fleet or Portal its label names and can be docked. Its Vessel closes when its Program ends, and closing the agent removes its Vessel.'
@@ -2203,7 +2221,7 @@ features:
         journeys: [adopt-by-label]
       - id: only-the-bound-voyager-is-offered-voyager-only-operations
         kind: user
-        says: 'Only the bound Voyager is offered dock, create-fleet-with-vessel, set-placement-maximized, resize-placement-split and create-vessel without a beside insertion in a Fleet through its Vessel socket. Any other Vessel''s call to one of them is refused with nothing queued, and the workspace stays as it was.'
+        says: 'The bound Voyager is offered every workspace operation through its Vessel socket except focus-vessel and the user''s own confirmations, confirm-voyage-close and cancel-voyage-close, and it is offered peek, vessel and worktree as well. Any other Vessel is offered only inspect, create-fleet, rename, move-voyage, move-fleet, move-placement, remove-placement, select-voyage, select-fleet and create-vessel beside a placement of a Fleet. A call outside what the caller is offered is refused with nothing queued, and the workspace stays as it was.'
         owner: application-queue
         guards: ['type:app/src/voyager_binding.rs#Binding']
         checks:
@@ -2213,6 +2231,12 @@ features:
           - 'test:app/src/vessel_socket_authority_tests.rs#creating_a_vessel_with_no_placement_to_sit_beside_and_maximizing_one_are_offered_only_to_the_bound_terminal'
           - 'test:app/src/vessel_socket.rs#dock_is_accepted_from_the_bound_terminal_and_refused_from_any_other'
           - 'journey:codex-voyager/voyager-commands-on-the-server-keep-authority'
+          - 'test:app/src/vessel_socket_authority_tests.rs#the_bound_voyager_is_offered_every_action_but_focus_and_the_persons_confirmations_at_whole_workspace_scope'
+          - 'test:app/src/vessel_socket_authority_tests.rs#focus_vessel_is_refused_even_to_voyager_and_points_to_peek'
+          - 'test:app/src/vessel_socket_authority_tests.rs#confirming_or_cancelling_a_voyage_close_is_refused_to_voyager_and_every_vessel_with_nothing_queued'
+          - 'test:app/src/vessel_socket_authority_tests.rs#peek_is_an_inspect_of_its_target_offered_only_to_voyager'
+          - 'test:app/src/vessel_socket_authority_tests.rs#vessel_and_worktree_reach_the_owner_only_from_voyager'
+          - 'test:app/src/vessel_socket_authority_tests.rs#another_vessels_workspace_calls_keep_no_scope'
         formal: []
         journeys: [agent-split, codex-voyager, socket-dock]
       - id: any-agent-splits-a-placement
@@ -2433,6 +2457,7 @@ features:
       - tests/native/src/journey/voice_talk_over.rs
       - tests/native/src/journey/voyage_close.rs
       - tests/native/src/journey/voyager_command.rs
+      - tests/native/src/journey/voyager_do.rs
       - tests/native/src/journey/workspace.rs
       - tests/native/src/journey/workspace/avatar.rs
       - tests/native/src/journey/workspace/model.rs

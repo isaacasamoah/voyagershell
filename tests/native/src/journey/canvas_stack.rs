@@ -1,9 +1,10 @@
-use super::chat::{ask, conclude, inspect_script, returned_text};
+use super::chat::{ask, conclude};
 use super::manifest_vessel::TYPE;
+use super::voyager_do::{Called, Voyager};
 use super::{Cases, Verdict, cases};
 use crate::inspection::Target;
 use crate::native::{Native, Terminal, fleets, voyages};
-use crate::provider::{Played, Provider, Script, Turn};
+use crate::provider::Provider;
 use crate::sandbox::SECOND_PROJECT;
 use crate::system::{Identity, until};
 use anyhow::{Context as _, Result};
@@ -11,8 +12,8 @@ use serde_json::{Value, json};
 use std::fs;
 use voyager_contract::canvas::{Canvas, Node, Size};
 use voyager_contract::{
-    Action, ContentDestination, Context, CoreTerminalId, FleetId, Layout, PlacementId,
-    PlacementInsertion, PlacementOwner, Side, VesselId,
+    Action, ContentDestination, CoreTerminalId, FleetId, Layout, PlacementId, PlacementInsertion,
+    PlacementOwner, Side, VesselId,
 };
 
 cases! {
@@ -28,7 +29,7 @@ cases! {
 
 pub const CONTROL: Case = Case::Refused;
 
-const WORKSPACE: &str = "voyager_workspace";
+const QUIT_ITEM: &str = "stand-in-before-quit";
 const VOYAGE: &str = "Stack trial";
 const MARKER: &str = "STACK-$((6*7))";
 const PRINTED: &str = "STACK-42";
@@ -54,13 +55,12 @@ struct Setup {
 
 struct Update {
     inspected: Value,
-    played: Vec<Played>,
-    returned: Option<Value>,
+    called: Called,
 }
 
 pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
-    let provider = open_chat(native)?;
-    let setup = cases.make(native, Case::Created, |native| create(native, &provider))?;
+    let voyager = Voyager::bound(native, "canvas-stack")?;
+    let setup = cases.make(native, Case::Created, |native| create(native, &voyager))?;
     let Some(setup) = setup else {
         return Ok(());
     };
@@ -85,7 +85,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
     let applied = cases.make(native, Case::Applied, |native| {
         let proposed = selecting(&stack, 1);
         let earlier = document(native)?.1;
-        let update = update(native, &provider, "stack-selected", &proposed)?;
+        let update = update(native, &voyager, &proposed)?;
         let current = document(native)?.1;
         let saved = current.canvas.clone();
         let rest = Layout {
@@ -97,7 +97,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             Verdict::new()
                 .expect(
                     "the update to a stack showing its second view returned Applied",
-                    status(&update) == Some("applied"),
+                    update.called.status() == Some("applied"),
                 )
                 .expect(
                     "Core holds the canvas exactly as proposed, with the second view selected",
@@ -109,7 +109,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
                 )
                 .observed("proposed", &proposed)?
                 .observed("saved", &saved)?
-                .observed("played", &update.played)?,
+                .observed("called", &update.called)?,
             Some(proposed),
         ))
     })?;
@@ -118,19 +118,14 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
     };
     cases.check(native, Case::Refused, |native| {
         let (version, prior) = document(native)?;
-        let update = update(native, &provider, "stack-refused", &selecting(&stack, 2))?;
+        let update = update(native, &voyager, &selecting(&stack, 2))?;
         let (after, current) = document(native)?;
         native.keep_window("stack-refused")?;
-        let message = update
-            .returned
-            .as_ref()
-            .and_then(|text| text["message"].as_str())
-            .unwrap_or_default()
-            .to_owned();
+        let message = update.called.message().to_owned();
         Verdict::new()
             .expect(
                 "the update selecting a third view of a two-view stack was refused because that view does not exist",
-                status(&update) == Some("refused") && message.contains(OUT_OF_RANGE),
+                update.called.status() == Some("refused") && message.contains(OUT_OF_RANGE),
             )
             .expect(
                 "the canvas, Vessels, Voyages, context and selected Voyage and Fleet are unchanged",
@@ -139,30 +134,22 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             .expect("the layout's version did not move", after == version)
             .observed("message", &message)?
             .observed("version", json!({"before":version,"after":after}))?
-            .observed("played", &update.played)
+            .observed("called", &update.called)
     })?;
     let reopened = cases.make(native, Case::Inspected, |native| {
         let proposed = selecting(&stacked(&document(native)?.1.canvas, RESIZED), 1);
-        let fresh = update(native, &provider, "stack-resized", &proposed)?;
+        let fresh = update(native, &voyager, &proposed)?;
         let (version, prior) = document(native)?;
         let conflicting = stacked(&prior.canvas, ALTERNATE);
-        let stale = replay(native, &provider, "stack-stale", &fresh.inspected, &conflicting)?;
+        let stale = replay(native, &voyager, &fresh.inspected, &conflicting)?;
         let (after, current) = document(native)?;
         native.keep_window("stack-stale")?;
-        let message = stale
-            .returned
-            .as_ref()
-            .and_then(|text| text["message"].as_str())
-            .unwrap_or_default()
-            .to_owned();
-        let carried = fresh
-            .played
-            .last()
-            .map(|call| call.arguments["expectedVersion"].clone());
+        let message = stale.called.message().to_owned();
+        let carried = Some(fresh.called.request["expectedVersion"].clone());
         let verdict = Verdict::new()
             .expect(
                 "the update carried the version its inspect saw and returned Applied",
-                carried.as_ref() == Some(&fresh.inspected) && status(&fresh) == Some("applied"),
+                carried.as_ref() == Some(&fresh.inspected) && fresh.called.status() == Some("applied"),
             )
             .expect(
                 "Core holds that update's canvas",
@@ -170,7 +157,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             )
             .expect(
                 "the same update sent again with the version from before it was refused because the layout changed",
-                status(&stale) == Some("refused") && message.contains(CHANGED),
+                stale.called.status() == Some("refused") && message.contains(CHANGED),
             )
             .expect(
                 "the refused update changed nothing and the layout's version did not move",
@@ -180,7 +167,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             .observed("carried", &carried)?
             .observed("message", &message)?
             .observed("version", json!({"before":version,"after":after}))?
-            .observed("played", json!({"fresh":fresh.played,"stale":stale.played}))?;
+            .observed("called", json!({"fresh":fresh.called,"stale":stale.called}))?;
         Ok((verdict, Some(proposed)))
     })?;
     let selected = reopened.unwrap_or(applied);
@@ -217,6 +204,19 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
     })?;
     let quit = cases.make(native, Case::Quit, |native| {
         let before = document(native)?;
+        let provider = open_chat(native)?;
+        let turn = ask(
+            native,
+            &provider,
+            "Start the private conversation before Quit",
+        )?;
+        conclude(native, &provider, &turn, QUIT_ITEM)?;
+        native.click(&Target::CHAT_TOGGLE)?;
+        native.settle(
+            "the chat closed again",
+            |seen| Some(!seen.shows(&Target::CHAT_COMPOSER)),
+            |closed| *closed,
+        )?;
         let conversation = provider.relay_pid().map(Identity::read).transpose()?;
         native.close()?;
         let ended = conversation.as_ref().map(|identity| {
@@ -276,14 +276,6 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
 }
 
 fn open_chat(native: &mut Native) -> Result<Provider> {
-    if document(native)?.1.context != Context::Workspace {
-        native.drag(&Target::AVATAR, &Target::WORKSPACE_DOCK)?;
-        native.settle(
-            "the avatar docked home",
-            |seen| Some(seen.document.context == Context::Workspace),
-            |home| *home,
-        )?;
-    }
     let provider = Provider::listen(&native.system.evidence)?;
     native
         .system
@@ -297,13 +289,13 @@ fn open_chat(native: &mut Native) -> Result<Provider> {
     Ok(provider)
 }
 
-fn create(native: &mut Native, provider: &Provider) -> Result<(Verdict, Option<Setup>)> {
+fn create(native: &mut Native, voyager: &Voyager) -> Result<(Verdict, Option<Setup>)> {
     let (_, before) = document(native)?;
     let action = Action::CreateVoyage {
         name: VOYAGE.into(),
         cwd: SECOND_PROJECT.into(),
     };
-    let (voyage_played, voyage_returned) = act(native, provider, "stack-voyage", &action)?;
+    let voyage_called = act(native, voyager, &action)?;
     let made = native
         .settle(
             "the new Voyage with its terminal started",
@@ -342,10 +334,10 @@ fn create(native: &mut Native, provider: &Provider) -> Result<(Verdict, Option<S
     };
     native.keep_window("stack-voyage")?;
     let content = match &trial {
-        Some(trial) => Some(create_content(native, provider, trial)?),
+        Some(trial) => Some(create_content(native, voyager, trial)?),
         None => None,
     };
-    let drawn = content.as_ref().and_then(|(_, _, drawn)| drawn.clone());
+    let drawn = content.as_ref().and_then(|(_, drawn)| drawn.clone());
     let (_, now) = document(native)?;
     let voyages_made = voyages(&now)
         .filter(|voyage| {
@@ -360,12 +352,10 @@ fn create(native: &mut Native, provider: &Provider) -> Result<(Verdict, Option<S
         })
         .count();
     let requests = [
-        voyage_returned
-            .as_ref()
-            .map(|text| text["requestId"].clone()),
+        Some(voyage_called.answer()["requestId"].clone()),
         content
             .as_ref()
-            .and_then(|(_, returned, _)| returned.as_ref().map(|text| text["requestId"].clone())),
+            .map(|(called, _)| called.answer()["requestId"].clone()),
     ];
     let own_requests = matches!(
         &requests,
@@ -374,18 +364,16 @@ fn create(native: &mut Native, provider: &Provider) -> Result<(Verdict, Option<S
     );
     let verdict = Verdict::new()
         .expect(
-            "Voyager's create-voyage call through its chat tool returned Applied",
-            applied(voyage_returned.as_ref()),
+            "Voyager's create-voyage call through its voyager command returned Applied",
+            voyage_called.applied(),
         )
         .expect(
             "Core holds one new Voyage saved in the folder Voyager named, with its terminal started",
             saved.as_deref() == Some(SECOND_PROJECT) && trial.is_some(),
         )
         .expect(
-            "Voyager's create-vessel call through its chat tool returned Applied",
-            content
-                .as_ref()
-                .is_some_and(|(_, returned, _)| applied(returned.as_ref())),
+            "Voyager's create-vessel call through its voyager command returned Applied",
+            content.as_ref().is_some_and(|(called, _)| called.applied()),
         )
         .expect(
             "the new Fleet holds its terminal and the new flag Vessel, and the window draws the flag",
@@ -402,8 +390,8 @@ fn create(native: &mut Native, provider: &Provider) -> Result<(Verdict, Option<S
             json!({"voyagesMade":voyages_made,"flagsMade":flags_made,"ownRequests":own_requests}),
         )?
         .observed(
-            "played",
-            json!({"voyage":voyage_played,"vessel":content.as_ref().map(|(played, _, _)| played)}),
+            "called",
+            json!({"voyage":voyage_called,"vessel":content.as_ref().map(|(called, _)| called)}),
         )?;
     let (Some(trial), Some((content, _))) = (trial, drawn) else {
         return Ok((verdict, None));
@@ -412,9 +400,9 @@ fn create(native: &mut Native, provider: &Provider) -> Result<(Verdict, Option<S
     Ok((verdict, Some(setup)))
 }
 
-type Made = (Vec<Played>, Option<Value>, Option<(VesselId, usize)>);
+type Made = (Called, Option<(VesselId, usize)>);
 
-fn create_content(native: &mut Native, provider: &Provider, trial: &Trial) -> Result<Made> {
+fn create_content(native: &mut Native, voyager: &Voyager, trial: &Trial) -> Result<Made> {
     let (_, before) = document(native)?;
     let action = Action::CreateVessel {
         type_id: TYPE.into(),
@@ -429,7 +417,7 @@ fn create_content(native: &mut Native, provider: &Provider, trial: &Trial) -> Re
         },
         launch: None,
     };
-    let (played, returned) = act(native, provider, "stack-content", &action)?;
+    let called = act(native, voyager, &action)?;
     let drawn = native
         .observe("the new flag Vessel drawn in the trial Fleet", |seen| {
             let fleet = fleets(seen.document).find(|fleet| fleet.id == trial.fleet)?;
@@ -445,7 +433,7 @@ fn create_content(native: &mut Native, provider: &Provider, trial: &Trial) -> Re
         })
         .ok();
     native.keep_window("stack-content")?;
-    Ok((played, returned, drawn))
+    Ok((called, drawn))
 }
 
 fn finish(native: &mut Native, trial: Trial, content: VesselId) -> Result<Setup> {
@@ -469,31 +457,9 @@ fn finish(native: &mut Native, trial: Trial, content: VesselId) -> Result<Setup>
     })
 }
 
-fn applied(returned: Option<&Value>) -> bool {
-    returned.is_some_and(|text| text["status"] == "applied")
-}
-
-fn act(
-    native: &Native,
-    provider: &Provider,
-    item: &str,
-    action: &Action,
-) -> Result<(Vec<Played>, Option<Value>)> {
-    let turn = ask(native, provider, &format!("Set up the trial: {item}"))?;
-    let inspected = inspect(provider, &turn)?;
-    let played = provider.play(&turn, &script(&inspected, action)?)?;
-    conclude(native, provider, &turn, item)?;
-    let returned = played.first().and_then(|call| returned_text(&call.result));
-    Ok((played, returned))
-}
-
-fn inspect(provider: &Provider, turn: &Turn) -> Result<Value> {
-    let seen = provider
-        .play(turn, &inspect_script())?
-        .first()
-        .and_then(|call| returned_text(&call.result))
-        .context("The scripted inspect returned nothing")?;
-    Ok(seen["version"].clone())
+fn act(native: &Native, voyager: &Voyager, action: &Action) -> Result<Called> {
+    let inspected = voyager.inspect(native)?;
+    voyager.workspace(native, inspected.version(), serde_json::to_value(action)?)
 }
 
 fn stacked(canvas: &Canvas, pixels: u16) -> Canvas {
@@ -544,59 +510,23 @@ fn selecting(canvas: &Canvas, view: u16) -> Canvas {
     chosen
 }
 
-fn update(native: &Native, provider: &Provider, item: &str, canvas: &Canvas) -> Result<Update> {
-    let turn = ask(native, provider, &format!("Update the canvas: {item}"))?;
-    let inspected = inspect(provider, &turn)?;
-    let played = provider.play(&turn, &canvas_script(&inspected, canvas)?)?;
-    conclude(native, provider, &turn, item)?;
-    let returned = played.first().and_then(|call| returned_text(&call.result));
-    Ok(Update {
-        inspected,
-        played,
-        returned,
-    })
+fn update(native: &Native, voyager: &Voyager, canvas: &Canvas) -> Result<Update> {
+    let inspected = voyager.inspect(native)?.version().clone();
+    replay(native, voyager, &inspected, canvas)
 }
 
-fn replay(
-    native: &Native,
-    provider: &Provider,
-    item: &str,
-    version: &Value,
-    canvas: &Canvas,
-) -> Result<Update> {
-    let turn = ask(
+fn replay(native: &Native, voyager: &Voyager, version: &Value, canvas: &Canvas) -> Result<Update> {
+    let called = voyager.workspace(
         native,
-        provider,
-        &format!("Update the canvas again: {item}"),
+        version,
+        serde_json::to_value(Action::UpdateCanvas {
+            canvas: canvas.clone(),
+        })?,
     )?;
-    let played = provider.play(&turn, &canvas_script(version, canvas)?)?;
-    conclude(native, provider, &turn, item)?;
-    let returned = played.first().and_then(|call| returned_text(&call.result));
     Ok(Update {
         inspected: version.clone(),
-        played,
-        returned,
+        called,
     })
-}
-
-fn canvas_script(version: &Value, canvas: &Canvas) -> Result<Script> {
-    script(
-        version,
-        &Action::UpdateCanvas {
-            canvas: canvas.clone(),
-        },
-    )
-}
-
-fn script(version: &Value, action: &Action) -> Result<Script> {
-    Script::parse(
-        &json!({"calls":[{"tool":WORKSPACE,"arguments":{"expectedVersion":version,"action":action}}]})
-            .to_string(),
-    )
-}
-
-fn status(update: &Update) -> Option<&str> {
-    update.returned.as_ref()?["status"].as_str()
 }
 
 fn unchanged(prior: &Layout, current: &Layout) -> bool {
