@@ -163,7 +163,10 @@ fn a_held_request_is_dropped_when_an_approval_opens_and_the_chat_says_voyager_ne
         notes(&voyager),
         ["Not sent. Voyager needs you on Home first."]
     );
+    turns.resolve();
+    settles(&mut turns, &voyager, Standing::Working);
     turns.complete();
+    settles(&mut turns, &voyager, Standing::Idle);
     std::thread::sleep(std::time::Duration::from_millis(50));
     assert_eq!(texts(&mut turns, "turn/start"), ["first"]);
 }
