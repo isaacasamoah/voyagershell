@@ -215,13 +215,19 @@ It is not a Core label or a Core document, because a Vessel program can write
 both. It is not part of the layout either, so the layout and its wire format do
 not change.
 
-A Vessel socket offers `dock`, `create-fleet-with-vessel`,
-`set-placement-maximized` and `resize-placement-split` only when its own terminal equals that field. Any
-other socket refuses each with "<operation> is offered only to Voyager; nothing
-was queued" and queues nothing. `create-vessel` with a `beside` insertion in a
-Fleet is offered to every Vessel socket. Any other `create-vessel` is offered
-only to Voyager, which must name a Fleet as its destination, and a Portal
-destination is refused. The field stands in
+A Vessel socket whose own terminal equals that field is Voyager's. It offers
+every workspace operation except `focus-vessel`, `confirm-voyage-close` and
+`cancel-voyage-close`, and `peek`, `vessel` and `worktree`. `offered` and
+`refusal` in `app/src/vessel_socket.rs` hold the lists. Confirming or
+cancelling a Voyage close is the person's, so every socket refuses both and
+queues nothing. Voyager's requests go to the owner at whole-workspace scope, so
+the owner's scope check applies as it does to any agent. `native` in
+`app/src/families/structure.rs` refuses both to any scoped caller too. Any other socket is offered
+`inspect`, `create-fleet`, `rename`, `move-voyage`, `move-fleet`,
+`move-placement`, `remove-placement`, `select-voyage`, `select-fleet` and
+`create-vessel` with a `beside` insertion in a Fleet. It refuses everything
+else with its reason, such as "dock is offered only to Voyager; nothing was
+queued", and queues nothing. Its requests carry no scope. The field stands in
 for the rank record that Release 0.2 adds.
 
 `Binding::caller` in `app/src/voyager_binding.rs` asks the same record who sent
@@ -1556,8 +1562,9 @@ before the canvas existed.
 **Agents look without moving the user.** `focus-vessel` is a canvas click
 operation. It is absent from the `voyager_workspace` tool schema, which the
 exporter builds from the same `Action` type, and the tool refuses it if sent.
-The `voyager` command already refuses it. `voyager_peek` takes a Voyage, Fleet,
-Vessel, Portal or the whole workspace and returns the inspect read for that
+The `voyager` command refuses it too, even from Voyager. `voyager_peek`, and
+Voyager's `voyager do peek`, take a Voyage, Fleet,
+Vessel, Portal or the whole workspace and return the inspect read for that
 target in one call. It runs a scoped inspect, so it changes no navigation, no
 dock and no structure. It reads layout only. Reading a terminal's text stays
 with `voyager_process` under the captured dock context.

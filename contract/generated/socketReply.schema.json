@@ -69,6 +69,47 @@
       ],
       "type": "object"
     },
+    "Checkout": {
+      "additionalProperties": false,
+      "properties": {
+        "branch": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "commonDir": {
+          "type": "string"
+        },
+        "dirty": {
+          "default": null,
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "locked": {
+          "type": "boolean"
+        },
+        "main": {
+          "type": "boolean"
+        },
+        "path": {
+          "type": "string"
+        },
+        "prunable": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "path",
+        "commonDir",
+        "main",
+        "locked",
+        "prunable"
+      ],
+      "type": "object"
+    },
     "Context": {
       "oneOf": [
         {
@@ -986,6 +1027,234 @@
       ],
       "type": "object"
     },
+    "Response2": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "message": {
+              "type": "string"
+            },
+            "requestId": {
+              "type": "string"
+            },
+            "revision": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "status": {
+              "const": "limited",
+              "type": "string"
+            },
+            "version": {
+              "$ref": "#/definitions/Version"
+            },
+            "vesselId": {
+              "type": "string"
+            },
+            "warningPresent": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "status",
+            "version",
+            "requestId",
+            "vesselId",
+            "warningPresent",
+            "message"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "requestId": {
+              "type": "string"
+            },
+            "schemaDeclared": {
+              "type": "boolean"
+            },
+            "stateSchema": true,
+            "status": {
+              "const": "described",
+              "type": "string"
+            },
+            "version": {
+              "$ref": "#/definitions/Version"
+            },
+            "vesselId": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "status",
+            "version",
+            "requestId",
+            "vesselId",
+            "schemaDeclared"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "requestId": {
+              "type": "string"
+            },
+            "snapshot": {
+              "$ref": "#/definitions/StateSnapshot"
+            },
+            "status": {
+              "const": "state",
+              "type": "string"
+            },
+            "version": {
+              "$ref": "#/definitions/Version"
+            },
+            "vesselId": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "status",
+            "version",
+            "requestId",
+            "vesselId",
+            "snapshot"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "requestId": {
+              "type": "string"
+            },
+            "snapshot": {
+              "$ref": "#/definitions/StateSnapshot"
+            },
+            "status": {
+              "const": "invoked",
+              "type": "string"
+            },
+            "version": {
+              "$ref": "#/definitions/Version"
+            },
+            "vesselId": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "status",
+            "version",
+            "requestId",
+            "vesselId",
+            "snapshot"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "expectedRevision": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "message": {
+              "type": "string"
+            },
+            "requestId": {
+              "type": "string"
+            },
+            "status": {
+              "const": "rejected",
+              "type": "string"
+            },
+            "version": {
+              "$ref": "#/definitions/Version"
+            },
+            "vesselId": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "status",
+            "version",
+            "requestId",
+            "vesselId",
+            "message"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "expectedRevision": {
+              "type": "string"
+            },
+            "message": {
+              "type": "string"
+            },
+            "requestId": {
+              "type": "string"
+            },
+            "status": {
+              "const": "uncertain",
+              "type": "string"
+            },
+            "version": {
+              "$ref": "#/definitions/Version"
+            },
+            "vesselId": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "status",
+            "version",
+            "requestId",
+            "vesselId",
+            "expectedRevision",
+            "message"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "Response3": {
+      "additionalProperties": false,
+      "properties": {
+        "checkouts": {
+          "items": {
+            "$ref": "#/definitions/Checkout"
+          },
+          "type": "array"
+        },
+        "message": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "requestId": {
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/definitions/Status"
+        }
+      },
+      "required": [
+        "requestId",
+        "status",
+        "checkouts"
+      ],
+      "type": "object"
+    },
     "Size": {
       "oneOf": [
         {
@@ -1094,6 +1363,32 @@
       "minimum": 1,
       "type": "integer"
     },
+    "StateSnapshot": {
+      "additionalProperties": false,
+      "properties": {
+        "revision": {
+          "type": "string"
+        },
+        "state": true,
+        "vesselId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "vesselId",
+        "revision",
+        "state"
+      ],
+      "type": "object"
+    },
+    "Status": {
+      "enum": [
+        "applied",
+        "rejected",
+        "uncertain"
+      ],
+      "type": "string"
+    },
     "Unanswered": {
       "additionalProperties": false,
       "properties": {
@@ -1118,6 +1413,12 @@
       "enum": [
         "refused",
         "uncertain"
+      ],
+      "type": "string"
+    },
+    "Version": {
+      "enum": [
+        "1"
       ],
       "type": "string"
     },
@@ -1422,7 +1723,58 @@
       "additionalProperties": false,
       "properties": {
         "kind": {
+          "const": "vessel",
+          "type": "string"
+        },
+        "response": {
+          "$ref": "#/definitions/Response2"
+        }
+      },
+      "required": [
+        "kind",
+        "response"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "worktree",
+          "type": "string"
+        },
+        "response": {
+          "$ref": "#/definitions/Response3"
+        }
+      },
+      "required": [
+        "kind",
+        "response"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
           "const": "refused",
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "message"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "uncertain",
           "type": "string"
         },
         "message": {

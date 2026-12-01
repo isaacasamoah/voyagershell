@@ -17,6 +17,18 @@ export type SocketRequest =
   | {
       command: "workspace";
       request: Request;
+    }
+  | {
+      command: "peek";
+      target: Context;
+    }
+  | {
+      command: "vessel";
+      request: VesselRequest;
+    }
+  | {
+      command: "worktree";
+      request: Request2;
     };
 export type ReplyEvent =
   | {
@@ -336,6 +348,40 @@ export type Context =
       id: string;
       kind: "portal";
     };
+export type Action2 =
+  | {
+      operation: "describe";
+      vesselId: string;
+    }
+  | {
+      operation: "inspect";
+      vesselId: string;
+    }
+  | {
+      action: string;
+      args: unknown;
+      expectedRevision: string;
+      operation: "invoke";
+      vesselId: string;
+    };
+export type Action3 =
+  | {
+      operation: "list";
+    }
+  | {
+      base: string;
+      branch: string;
+      name: string;
+      operation: "create";
+    }
+  | {
+      operation: "open";
+      path: string;
+    }
+  | {
+      operation: "remove";
+      path: string;
+    };
 
 export interface Request {
   action: Action;
@@ -354,4 +400,15 @@ export interface LaunchRecord {
   model?: string | null;
   network?: boolean;
   permissions?: Permissions | null;
+}
+export interface VesselRequest {
+  action: Action2;
+  expectedVersion: string;
+  requestId: string;
+}
+export interface Request2 {
+  action: Action3;
+  expectedVersion: string;
+  requestId: string;
+  voyage: string;
 }
