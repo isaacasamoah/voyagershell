@@ -1,81 +1,52 @@
 # VoyagerShell
 
-VoyagerShell is a canvas where people and agents work together. It is a Linux
-desktop app. A panel can hold a terminal, a coding agent or content of a type
-that you declare in a JSON file. Drag the Voyager avatar onto a panel, a tab or a
-whole space, and that is what it can see and change.
+VoyagerShell is a Linux desktop app for running terminals and coding agents
+side by side. You arrange them in spaces and tabs, and an assistant called
+Voyager helps you find, arrange and check your work. You talk to Voyager out
+loud. The voice model runs on your own computer.
 
-VoyagerShell 0.1 is an early release for a small group of users. Build it from
-source.
+Your programs run in [Herdr Core](https://github.com/herdrdev/herdr-core), not
+in the app. Quit the app and they keep running. Open it again and your layout
+comes back.
 
-## Docking
+VoyagerShell 0.1 is an early release for a small group of people. You build it
+from source.
 
-The workspace has four kinds of place. A **Voyage** is a space for one project.
-A **Fleet** is a tab in a Voyage. A **Vessel** is one piece of content, such as a
-terminal or a coding agent, of a Vessel type. A Vessel sits in a Fleet. A
-**Portal** is a Vessel that stays on screen across every Fleet in its Voyage.
+<!-- Demo video goes here. -->
 
-The **Voyager avatar** is the assistant you dock. Drag it onto any of those
-places to dock it there. The status bar shows the dock, such as **Voyager / Terminal 1** for
-a Portal in the Voyage named Voyager. **Overwatch** means the whole workspace.
-For example, dock on the terminal where a test failed and ask why it failed.
+## How your work is laid out
 
-Docking sets what the Voyager avatar can see and change. It never moves your
-keyboard focus or limits your own clicks. A request keeps the context it was
-sent with, so docking somewhere else never changes a request already sent.
+The app has four kinds of place.
 
-## What you can do
+- A **Voyage** is a space for one project. It opens in that project's folder.
+- A **Fleet** is a tab in a Voyage.
+- A **Vessel** is one piece of content in a Fleet, such as a terminal or a
+  coding agent. Each Vessel has a Vessel type.
+- A **Portal** is a Vessel that stays on screen across every Fleet in its
+  Voyage.
 
-- **Run terminals and coding agents in panels.** Shells, Codex, Claude Code and
-  other agent programs run in [Herdr Core](https://github.com/herdrdev/herdr-core),
-  so they keep running after you quit the app.
-- **Arrange your work.** Add Voyages, Fleets, Vessels and Portals. Split,
-  resize and maximize any panel.
-- **Talk to Voyager.** Click the avatar's voice control and speak. Voyager is a
-  Claude Code session that the app starts in a Portal on Home. It reads where
-  the avatar is docked with every prompt, acts through the `voyager` command
-  and its reply is read aloud. Speech is heard and spoken by a local model, so
-  no audio goes to a cloud service. Another click turns voice off.
-- **Chat with the avatar.** The chat panel is a private Codex conversation. It
-  can arrange panels, read and type into terminals and create Git worktrees,
-  only where you dock it. It does not edit your code. Coding agents in panels
-  do that.
-- **Make your own Vessel type.** Write a JSON manifest in your profile that
-  declares the type's state and actions. No build or restart is needed. The app checks it while it runs and
-  lists every problem it finds. A broken edit keeps the last version that
-  worked. [Make a Vessel type](docs/voyager-command.md#make-a-vessel-type)
-  shows how.
-- **Let agents arrange the workspace.** An agent in a Vessel runs the
-  `voyager` command to read the workspace, add Fleets and Vessels and move
-  them. `voyager --skill` prints its guide.
-- **Change the interface while it runs.** The interface is TypeScript compiled
-  to JavaScript. The app copies that JavaScript into your profile. Edit a file
-  there and the view reloads. A broken edit shows its error and keeps the last
-  working view.
-- **Quit and pick up where you left off.** Your programs keep running in Herdr
-  Core after **Ctrl+Q**. Reopen the app and your layout and live terminals come
-  back. After a reboot, terminals reopen as new shells.
+**Home** is a Voyage of its own. It holds the Agents page and a terminal.
+
+You can split, resize and maximize any panel. Hiding a panel, moving it or
+switching Fleets never stops the program inside it.
 
 ## Build and run
 
-VoyagerShell runs on Linux. It is tested on X11 and also builds for Wayland.
-macOS and Windows are not supported.
+VoyagerShell runs on Linux. You need these tools:
 
-You need Git, Python 3, Node.js 24, Rust, Zig 0.17, a working Vulkan driver,
-and the GPUI native libraries for X11 or Wayland. Install
-[Herdr Core](https://github.com/herdrdev/herdr-core) so that `hc` is on
-`PATH`. VoyagerShell's Core API is generated from Core 0.1.18, the oldest release
-it supports, and CI tests against Core 0.1.21.
+- Git, Python 3, Node.js 24, Rust and Zig 0.17.
+- A working Vulkan driver and the GPUI native libraries for X11 or Wayland.
+- [Herdr Core](https://github.com/herdrdev/herdr-core), with `hc` on your
+  `PATH`. VoyagerShell supports Core 0.1.18 and newer. CI tests it against
+  Core 0.1.21.
 
-The assistant and voice need more:
+Voyager and voice need more. Shells need none of these.
 
-- Claude Code for Voyager, which the app starts on launch.
-- Codex for the chat panel.
-- For voice, `llama-server`, the local Omni model files, and `parec` and
-  `paplay` from the `pulseaudio-utils` package. [Set up voice](#set-up-voice)
+- Claude Code, for Voyager.
+- Codex, for typing in the chat window.
+- For voice, `llama-server`, the Omni model files, and `parec` and `paplay`
+  from the `pulseaudio-utils` package. [Set up local voice](#set-up-local-voice)
   shows how to install them.
-
-Shells need none of these.
 
 Build from the repository root:
 
@@ -85,8 +56,7 @@ npm ci --ignore-scripts
 cargo build --release --locked -p voyager-desktop -p voyager-app --bin voyager-shell --bin voyager
 ```
 
-Start the app from the project you want to work in. The first Voyage and its
-terminals open in that directory:
+Start the app from the project you want to work in:
 
 ```sh
 cd ~/your-project
@@ -95,123 +65,150 @@ cd ~/your-project
 	--session voyager-main
 ```
 
-Both flags are required. `--profile` is an absolute path to the folder that
-holds your interface scripts, theme and settings. `--session` names your Herdr
-Core session. It starts with `voyager-` and uses lowercase letters, digits and
-hyphens.
+Both flags are required. `--profile` is the absolute path of the folder that
+holds your settings, theme and interface scripts. `--session` names your Herdr
+Core session. The name starts with `voyager-` and uses lowercase letters,
+digits and hyphens.
 
-Quit with **Ctrl+Q**. The window's close button quits the same way. Both keep
-your programs running in Herdr Core.
+The first time you start with a new profile, the app opens a Voyage named
+Voyager in the current folder. Home gets the Agents page and a terminal beside
+it.
 
-### Daily start from an install
+To learn the app by using it, follow the tutorial
+[Learn VoyagerShell by running it](docs/README.md).
 
-An install keeps each build in `builds/` beside `current`, `previous` and
-`next` links and a `start.json` that names the profile and session:
+### Start each day from an install
+
+An install keeps each build in `builds/`, with `current`, `previous` and
+`next` links beside them. A `start.json` names the profile and the session:
 
 ```json
 {"profile": "/home/you/.local/share/voyagershell-profile", "session": "voyager-daily"}
 ```
 
-Run these commands with the `voyager` from the install:
+Run these commands with the `voyager` command from the install:
 
-- `voyager start` raises the running window, or starts the current build and
-  waits until it is ready. A staged build becomes current first. If it exits
-  before it is ready, start goes back to the previous build and prints the
-  failed build's log.
+- `voyager start` raises the open window. If the app isn't running, it starts
+  the current build and waits until the build is ready. A staged build becomes
+  current first. If that build exits before it is ready, `voyager start` goes
+  back to the previous build and prints the failed build's log.
 - `voyager update --from ~/voyagershell/target/release` copies a local build
   into the install, checks it and stages it for the next start.
-- `voyager update` downloads the latest release, checks its sha256 and that it
-  runs, and stages it for the next start. It stages nothing when the current
-  build is that release or a newer one.
-
-A release build checks for a newer release a little after it opens and then
-hourly. It downloads and checks the new build quietly, then offers Restart. Restart
-quits, keeps your programs running and opens the new build. If you choose Later,
-the new build starts the next time you open VoyagerShell.
+- `voyager update` downloads the latest release, checks its sha256 and checks
+  that it runs, then stages it for the next start. It stages nothing when the
+  current build is that release or newer.
 - `voyager rollback` stages the previous build for the next start.
 
-None of these restarts or updates Herdr Core, and none stops a program.
+None of these commands restarts or updates Herdr Core, and none of them stops
+a program.
 
-To learn the app by using it, follow the tutorial,
-[Learn VoyagerShell by running it](docs/README.md). It walks through every
-part of the workspace and traces one click through the code.
+A release build looks for a newer release 10 seconds after it opens and then
+every hour. It downloads and checks the new build in the background, then
+offers **Restart**. Restart quits, keeps your programs running and opens the
+new build. If you choose **Later**, the new build starts the next time you open
+VoyagerShell.
 
-## Install a release
+### Install a release
 
-Releases are Linux x86_64 builds on GitHub Releases. They run on Ubuntu 22.04
-and newer. Install one with:
+No release is published yet. Build from source until one is. Releases will be
+Linux x86_64 builds on GitHub Releases, built on Ubuntu 22.04. This command
+installs the latest one:
 
 ```sh
 curl -fsSL https://github.com/isaacasamoah/voyagershell/releases/latest/download/install.sh | sh
 ```
 
-The installer reads `latest.json`, checks the archive's sha256 and that the
-build runs, then lays out the install described in
-[Daily start from an install](#daily-start-from-an-install). It writes
-`start.json` only when none exists and adds a launcher entry. It installs
-Herdr Core with Core's own installer only when no Core is found. It leaves an
-older Core alone and tells you.
+The installer reads `latest.json`, checks the archive's sha256 and checks that
+the build runs. It then sets up the folders that
+[Start each day from an install](#start-each-day-from-an-install) describes.
+It writes `start.json` only when none exists, and it adds a launcher entry. It
+installs Herdr Core with Core's own installer only when it finds no Core. It
+leaves an older Core alone and tells you.
 
-## Releasing
+## Dock the avatar
 
-Releasing takes two words from the owner. `scripts/release publish` is the
-first. Approving the `release` environment in GitHub is the second.
+The avatar is the astronaut that stands for Voyager. Drag it onto a Vessel, a
+Portal, a Fleet or a Voyage to dock it there. Drop it on **Overwatch** to dock
+it on the whole workspace. The status bar names the dock, such as
+**Voyager / Fleet 1 / Terminal 1**.
 
-1. Add the version's entry to `CHANGELOG.md` as `## [x.y.z] - YYYY-MM-DD` in
-   plain words. When a release changes the shape of stored data, say so,
-   because `voyager rollback` does not convert it.
-2. Run `scripts/release prepare x.y.z`. It checks that the version is plain
-   semver, that the entry exists, that the tree is clean and equal to
-   `origin/main` and that no such tag exists. It sets the crate versions,
-   refreshes the generated files, commits `Release x.y.z` on
-   `release/x.y.z`, runs `npm run ci:local`, prints the commits since the last
-   tag and opens a pull request. It never tags. When the crates already read
-   `x.y.z`, as for the first release, it says so and stops. Run it under your
-   load control, for example `heavy`, because `ci:local` builds.
-3. Merge that pull request through the normal path.
-4. Run `scripts/release publish x.y.z` from a clean checkout of `origin/main`.
-   It waits for the `checks` run on that exact commit. On red it prints
-   `nothing published` and tags nothing. On green it tags `vx.y.z` and pushes
-   the tag.
-5. The `release` workflow waits for `checks` on the tagged commit, builds on
-   Ubuntu 22.04 with `VOYAGER_RELEASE=1`, checks that the build reports the
-   tag's version, packs `voyagershell-linux-x86_64.tar.gz` and waits for the
-   environment's required reviewer. After approval it creates the release from
-   the changelog entry, uploads the archive and `install.sh`, and uploads
-   `latest.json` last.
+The dock tells Voyager what you mean by "this" and "here". For example, dock on
+the terminal where a test failed and ask why it failed. Docking never moves your
+keyboard focus and never limits your own clicks. A request keeps the dock it
+was sent with, so docking somewhere else never changes a request that is
+already on its way.
 
-Set this up once in GitHub, in the repository's settings, before the first
-release. Create the environment `release` and add yourself as its required
-reviewer. The repository names no account. The workflow reads with a read-only
-token and only its publish job may write release contents. Anyone who may push
-tags can start the workflow, but nothing publishes until the required reviewer
-approves that run.
+## Talk to Voyager
 
-A pull request that changes the release files, and a hand-run of the
-`release` workflow from the Actions tab, rehearse a release. They build the
-archive and write `latest.json` as a workflow artifact named
-`voyagershell-dist`, and publish nothing. Neither reaches the `release`
-environment. Check that the archive's sha256 matches the manifest's.
+Voyager is a Claude Code session that the app starts in Herdr Core when it
+opens. It is a hidden Vessel. It runs in the background and has no panel on
+screen. You reach it through the avatar.
 
-## Set up voice
+1. Click the voice control on the avatar. It turns green when it is listening.
+2. Speak your request.
+3. Voyager answers out loud. Its answer also appears in the chat window.
 
-Voice runs on LiquidAI's LFM3 Omni model through llama.cpp's `llama-server`, on
-your own computer. In 0.1 you install both by hand. Codex voice isn't available
-in 0.1. The model is under the LFM Open License v1.0, which is on the model's
-Hugging Face page. Read it before you download. Its commercial use rights depend
-on revenue. The licence sets a threshold of "annual revenue of 10 million United
-States dollars ($10,000,000) or more". It says that commercial use by a company
-or other legal entity that exceeds the threshold "is not licensed under this
-Agreement".
+Voice stays on until you click the control again. A silent room, the end of a
+reply or a fault leaves it on. Hold the pointer over the control to see what it
+is doing.
 
-The app looks for voice files in `~/.cache/voyager/voice/omni/`, the voice
+The voice answers small talk itself. Every other request goes to Voyager as
+text, and the voice may say a short acknowledgement while Voyager works. A
+request you make while Voyager is working waits its turn.
+
+### What Voyager can do
+
+Voyager looks after your workspace. With every request, it is told where the
+avatar is docked. It acts through two commands, `voyager` for the workspace and
+`hc` for programs. It can do these things:
+
+- Find things across your Voyages, Fleets and Vessels.
+- Add, rename, move, dock, resize and maximize Vessels and Fleets.
+- Start programs, read their output and type into them.
+- Check on agents and hand work to them.
+
+Voyager's built-in instructions leave code and file changes to coding agents
+in their own Vessels. The app has no settings screen for Voyager yet. Its
+command comes from the `voyager` entry in `launches.json` in your profile, and
+[Agent launch](docs/agent-launch.md) describes that entry.
+
+### Use the chat window
+
+Click the chat button to open the chat window. It shows Voyager's spoken
+replies and the voice's own small talk. It also shows any spoken request that
+was refused before it reached Voyager.
+
+When you type in the chat window, your message goes to a separate, private
+Codex conversation, not to the Voyager session. That conversation can arrange
+panels, read and type into terminals and create Git worktrees, but only inside
+the place where the avatar is docked. It doesn't edit your code. To change its
+model, effort or prompt, write a `conversation.json` in your profile, as
+[Private conversation](docs/conversation.md) describes.
+
+Coming next are a Codex Voyager, a settings screen and a way to restart
+Voyager. None of them is available in 0.1.
+
+## Set up local voice
+
+Voice runs on LiquidAI's LFM3 Omni model, through llama.cpp's `llama-server`,
+on your own computer. It listens only after you click the control. Your audio
+stays in memory on your computer and is never sent to a cloud service. Only the
+words it heard go on to Voyager, which is a Claude Code session.
+
+In 0.1 you install the voice files by hand. The model is under the LFM Open
+License v1.0, which is on the model's Hugging Face page. Read the licence
+before you download. Its commercial use rights depend on revenue. The licence
+sets a threshold of "annual revenue of 10 million United States dollars
+($10,000,000) or more". It says that commercial use by a company or other legal
+entity that exceeds the threshold "is not licensed under this Agreement".
+
+The app looks for the voice files in `~/.cache/voyager/voice/omni/`, the voice
 folder. If `XDG_CACHE_HOME` is set to an absolute path, the voice folder is
-`$XDG_CACHE_HOME/voyager/voice/omni/` instead. Voice also needs `parec` and
-`paplay` from the `pulseaudio-utils` package.
+`$XDG_CACHE_HOME/voyager/voice/omni/` instead.
 
 1. Get `llama-server` from llama.cpp, build b12242 or newer. Pick the kind of
 	build by where you want the model to run. A CPU-only build always runs the
-	model on the processor, and the graphics card setting in step 3 does
+	model on the processor, and the graphics card setting in step 4 does
 	nothing with it. To use a graphics card, get a GPU build.
 	- For an NVIDIA graphics card, get a CUDA build, from the llama.cpp release
 		page or built from source. A CUDA build from the release page also needs
@@ -237,7 +234,8 @@ folder. If `XDG_CACHE_HOME` is set to an absolute path, the voice folder is
 	on Hugging Face. Put both files in the voice folder. The app also finds them
 	in the Hugging Face cache, so files that the Hugging Face command-line tool
 	downloaded can stay where they are.
-3. To run the model on your graphics card with a GPU build from step 1, start
+3. Install `parec` and `paplay`. The `pulseaudio-utils` package has both.
+4. To run the model on your graphics card with a GPU build from step 1, start
 	the app with `VOYAGER_OMNI_GPU_LAYERS=999` set. The default, 0, runs the
 	model on the processor.
 
@@ -247,22 +245,97 @@ folder. If `XDG_CACHE_HOME` is set to an absolute path, the voice folder is
 		--session voyager-main
 	```
 
-4. Start the app and click the avatar's voice control. The app looks for the
-	voice files once, when it starts. If a file is missing, the voice control
-	stays off. Hold the pointer over it to see "Local voice is not installed"
-	and the missing parts. Add the missing files, then restart the app.
+5. Start the app and click the avatar's voice control. The app looks for the
+	voice files once, when it starts. If a file is missing, the control stays
+	off. Hold the pointer over it to see "Local voice is not installed" and the
+	missing parts. Add the missing files, then restart the app.
 
-[Local voice](docs/voice.md) explains how hearing and speaking work. [Where the
-files are found](docs/voice.md#where-the-files-are-found) lists every voice
-setting.
+By default you can talk over Voyager's reply only when you wear headphones.
+Set `VOYAGER_VOICE_TALK_OVER` to `on` or `off` to choose for yourself.
+
+[Local voice](docs/voice.md) explains how hearing and speaking work.
+[Where the files are found](docs/voice.md#where-the-files-are-found) lists
+every voice setting.
+
+## Watch your agents from Home
+
+Home opens with an Agents page called **Agents 1**. It lists the Vessels in
+each open Voyage. Agents that report their state are grouped as
+**Needs attention**, **Working**, **Done** or **Idle**. Click a row to go to
+that Vessel.
+
+To add another Agents page, split a panel and choose **Agents**. The same
+chooser offers **Terminal**, and **Codex** and **Claude** when they are
+installed.
+
+## Work in Git worktrees
+
+Right-click a Voyage in the sidebar to work with Git worktrees.
+
+- **New worktree** creates a branch and checks it out in the project's
+  `.worktrees` folder. The worktree opens as its own Voyage, indented under
+  the project's Voyage.
+- **Open worktree** lists the project's worktrees so you can open one.
+- **Remove worktree** deletes the worktree folder and keeps its branch. It
+  refuses while the folder has uncommitted changes or a program is still
+  running in it.
+
+## Let agents arrange the workspace
+
+An agent in a Vessel can run the `voyager` command to see the workspace, add
+Fleets and Vessels, and move them. `voyager --skill` prints its guide. A program
+that you start with `hc run` and a `voyager.place` label appears as a Vessel
+in the place that the label names.
+
+## Make your own Vessel type
+
+A Vessel type is one JSON manifest in your profile. It declares the type's
+state and its actions. You need no build and no restart. The app checks the
+manifest while it runs and lists every problem it finds. A broken edit keeps
+the last version that worked.
+[Make a Vessel type](docs/voyager-command.md#make-a-vessel-type) shows how.
+
+## Change the interface while it runs
+
+The interface is TypeScript compiled to JavaScript. The app copies that
+JavaScript into your profile. Edit a file there and the view reloads. A broken
+edit shows its error and keeps the last working view.
+
+When a new build ships a newer version of a file you edited, the app keeps
+your version. It shows a notice and writes the difference to the profile's
+`updates` folder.
+
+## Quit, close a Voyage or stop the session
+
+These three actions stop different things.
+
+- **Quit** with **Ctrl+Q** or the window's close button. The app closes, and
+  your programs keep running in Herdr Core. Open the app again and your layout
+  and live terminals come back.
+- **Close a Voyage** from its right-click menu. The app asks you to confirm,
+  then stops that Voyage's programs. Other Voyages stay open.
+- **Stop the session** by right-clicking **Home** and choosing
+  **Stop session…**. After you confirm, the app closes and Core stops every
+  program it started in the session. A program that detached from its terminal
+  may keep running.
+
+After a reboot, your layout comes back and each terminal opens as a new shell.
+
+## Which platforms are supported
+
+VoyagerShell runs on Linux. The native checks drive the real app on X11 only.
+The app is built with Wayland support, but nothing has tested it there. Release
+builds are for x86_64 and are built on Ubuntu 22.04. macOS and Windows are not
+supported.
 
 ## How it works
 
 ```mermaid
 flowchart LR
 	UI["Interface scripts<br/>TypeScript"] -->|"typed operations"| App["VoyagerShell<br/>Rust"]
-	Agent["Chat<br/>Codex"] -->|"docked tool calls"| App
-	Voyager["Voyager<br/>Claude Code in a Vessel"] -->|"voyager command"| App
+	Chat["Chat<br/>Codex"] -->|"docked tool calls"| App
+	Voyager["Voyager<br/>Claude Code, hidden Vessel"] -->|"voyager command"| App
+	Voice["Local voice<br/>Omni"] -->|"heard words"| Voyager
 	App -->|"workspace document and programs"| Core["Herdr Core"]
 	App -->|"layout and terminal output"| View["Native views<br/>GPUI and libghostty"]
 	UI --> View
@@ -271,10 +344,9 @@ flowchart LR
 Herdr Core owns programs, terminals and the saved workspace document.
 VoyagerShell's Rust application owns placement, content and the dock. Your
 clicks, the chat's tool calls and the `voyager` command run the same Rust
-operations. The app also checks each chat tool call against where the avatar
-is docked. One contract,
-written in Rust, generates the TypeScript types and validators that the
-interface uses.
+operations. The app checks each chat tool call against where the avatar is
+docked. One contract, written in Rust, generates the TypeScript types and
+validators that the interface uses.
 
 | Directory              | Contents                                                                  |
 | ---------------------- | ------------------------------------------------------------------------- |
@@ -292,14 +364,15 @@ interface uses.
 - [Glossary](docs/glossary.md) defines Voyage, Fleet, Vessel, Portal and the
   other words the app uses.
 
-Design notes for contributors:
+These design notes are for contributors:
 
-- [Workspace](docs/workspace.md) covers placement, layouts and script
-  authoring.
+- [Workspace](docs/workspace.md) covers placement, layouts, worktrees and
+  script authoring.
 - [Terminal](docs/terminal.md) covers input, scrolling and program lifetime.
-- [Agent launch](docs/agent-launch.md) covers `launches.json`, which adds
-  agents beyond Codex and Claude Code.
-- [Vessel types and content](docs/content.md) covers Vessel types and their data.
+- [Agent launch](docs/agent-launch.md) covers `launches.json`, which sets
+  Voyager's command and adds agents beyond Codex and Claude Code.
+- [Vessel types and content](docs/content.md) covers Vessel types, their data
+  and profile file updates.
 - [Local voice](docs/voice.md) covers hearing, speaking and the local model.
 - [Private conversation](docs/conversation.md) covers the chat and its tools.
 - [Avatar](docs/avatar.md) covers docking and motion.
@@ -307,6 +380,45 @@ Design notes for contributors:
   controls are on screen.
 - [Feature map](docs/features.md) lists each feature and the checks that
   prove it.
+
+## Release a version
+
+Releasing takes two approvals from the owner. Running
+`scripts/release publish` is the first. Approving the `release` environment in
+GitHub is the second.
+
+1. Add the version's entry to `CHANGELOG.md` as `## [x.y.z] - YYYY-MM-DD`, in
+   plain words. If the release changes the shape of stored data, say so,
+   because `voyager rollback` does not convert it.
+2. Run `scripts/release prepare x.y.z`. It checks that the version has a
+   changelog entry, that the tree is clean and equal to `origin/main`, and
+   that no such tag exists. It sets the crate versions, refreshes the
+   generated files, commits `Release x.y.z` on `release/x.y.z`, runs
+   `npm run ci:local`, prints the commits since the last tag and opens a pull
+   request. It never tags. If the crates already read `x.y.z`, it says so and
+   stops. Run it under your load control, for example `heavy`, because
+   `ci:local` builds.
+3. Merge that pull request through the normal path.
+4. Run `scripts/release publish x.y.z` from a clean checkout of `origin/main`.
+   It waits for the `checks` run on that exact commit. If the run fails, it
+   prints `nothing published` and tags nothing. If the run passes, it tags
+   `vx.y.z` and pushes the tag.
+5. The `release` workflow builds on Ubuntu 22.04, checks that the build
+   reports the tag's version, packs `voyagershell-linux-x86_64.tar.gz` and
+   waits for the environment's required reviewer. After approval, it creates
+   the release from the changelog entry, uploads the archive and `install.sh`,
+   and uploads `latest.json` last.
+
+Set up GitHub once, in the repository's settings, before the first release.
+Create the environment `release` and add yourself as its required reviewer.
+The repository names no account. Anyone who may push tags can start the
+workflow, but nothing publishes until the required reviewer approves that run.
+
+A pull request that changes the release files rehearses a release, and so does
+a hand-run of the `release` workflow from the Actions tab. A rehearsal builds
+the archive and writes `latest.json` as a workflow artifact named
+`voyagershell-dist`. It publishes nothing and never reaches the `release`
+environment. Check that the archive's sha256 matches the one in `latest.json`.
 
 ## Contributing
 
