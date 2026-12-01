@@ -347,6 +347,16 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             let saved = native.document()?.and_then(|(_, document)| last_used(&document));
             changed.push((saved.as_ref() == Some(placement), trace));
         }
+        let mut kept = Vec::new();
+        for maximized in [Some(shell.placement()), None] {
+            native.hover(&Target::name(&vessel(shell.placement())))?;
+            native.click(&Target::maximize_panel(shell.placement()))?;
+            let trace = native.drawn_trace(Stopwatch::start(), CANVAS_REFRESH, Shown::of)?;
+            let saved = native.document()?.and_then(|(_, document)| {
+                fleet(&document, &start.fleet).map(|fleet| fleet.maximized_placement.clone())
+            });
+            kept.push((saved == Some(maximized.cloned()), trace));
+        }
         Verdict::new()
             .expect(
                 "the new Vessel's header shows its folder and the footer its branch within a second of the click",
@@ -371,9 +381,22 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
                         && trace.last().is_some_and(|(_, shown)| shown.branch.as_deref() == Some(BRANCH))
                 }),
             )
+            .expect(
+                "maximizing and restoring the new Vessel each saved a layout change",
+                kept.iter().all(|(saved, _)| *saved),
+            )
+            .expect(
+                "a layout change that keeps the same Vessel shows neither unavailable nor Reading branch, only its branch",
+                kept.iter().all(|(_, trace)| {
+                    trace.iter().all(|(_, shown)| {
+                        !shown.unavailable() && shown.branch.as_deref() == Some(BRANCH)
+                    })
+                }),
+            )
             .observed("shown at", shown_at)?
             .observed("opening", &opening)?
-            .observed("layout changes", &changed)
+            .observed("layout changes", &changed)?
+            .observed("same Vessel layout changes", &kept)
     })?;
 
     cases.check(native, Case::DockVessel, |native| {
