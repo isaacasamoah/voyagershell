@@ -308,6 +308,8 @@ Right-click a Voyage in the sidebar to work with Git worktrees.
   running in it.
 
 You can also ask Voyager to list, create, open or remove a worktree.
+Voyager won't remove the main checkout, a worktree with a program running, or
+one with uncommitted changes.
 
 ## Let agents arrange the workspace
 
