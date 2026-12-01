@@ -230,7 +230,8 @@ fn a_send_while_the_server_holds_an_approval_is_refused_and_never_reaches_the_se
         voyager.send("open it", Duration::from_millis(200), false),
         Sent::NeedsYou
     );
-    voyager.dock("after the refusal").unwrap();
+    voyager.dock("after the refusal");
+    assert_eq!(settled(&voyager, "after the refusal"), Docked::Added);
     let methods: Vec<String> = methods.try_iter().collect();
     let _ = std::fs::remove_dir_all(&folder);
     assert!(methods.iter().any(|method| method == "thread/inject_items"));
@@ -240,4 +241,141 @@ fn a_send_while_the_server_holds_an_approval_is_refused_and_never_reaches_the_se
             .all(|method| method != "turn/start" && method != "turn/steer"),
         "the refused send reached the server: {methods:?}"
     );
+}
+
+#[derive(Clone, Copy)]
+enum Inject {
+    Silent,
+    RefuseFirst,
+}
+
+fn docking_server(listener: UnixListener, seen: Sender<Value>, inject: Inject) {
+    let (mut stream, _) = listener.accept().unwrap();
+    let mut request = BufReader::new(stream.try_clone().unwrap());
+    loop {
+        let mut line = String::new();
+        if request.read_line(&mut line).unwrap_or(0) == 0 || line == "\r\n" {
+            break;
+        }
+    }
+    stream
+        .write_all(b"HTTP/1.1 101 Switching Protocols\r\n\r\n")
+        .unwrap();
+    let mut injects = 0;
+    while let Some(message) = read_frame(&mut stream) {
+        let _ = seen.send(message.clone());
+        let Some(id) = message.get("id").cloned() else {
+            continue;
+        };
+        let answer = match (message["method"].as_str(), inject) {
+            (Some("thread/inject_items"), Inject::Silent) => continue,
+            (Some("thread/inject_items"), Inject::RefuseFirst) => {
+                injects += 1;
+                if injects == 1 {
+                    json!({"id":id,"error":{"code":-32600,"message":"not now"}})
+                } else {
+                    json!({"id":id,"result":{}})
+                }
+            }
+            _ => json!({"id":id,"result":{}}),
+        };
+        write_frame(&mut stream, &answer);
+    }
+}
+
+fn docking_voyager(name: &str, inject: Inject) -> (CodexVoyager, mpsc::Receiver<Value>) {
+    let folder = std::env::temp_dir().join(format!("codex-run-{name}-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let socket = folder.join("server.sock");
+    let _ = std::fs::remove_file(&socket);
+    let listener = UnixListener::bind(&socket).unwrap();
+    let (seen, messages) = mpsc::channel();
+    std::thread::spawn(move || docking_server(listener, seen, inject));
+    let voyager = CodexVoyager::resume(&socket, "th").unwrap();
+    let _ = std::fs::remove_dir_all(&folder);
+    (voyager, messages)
+}
+
+impl CodexVoyager {
+    fn docked(&self) -> Option<(String, Docked)> {
+        locked(&self.dock).settled.clone()
+    }
+}
+
+fn settled(voyager: &CodexVoyager, note: &str) -> Docked {
+    let deadline = Instant::now() + Duration::from_secs(15);
+    loop {
+        if let Some((settled, docked)) = voyager.docked()
+            && settled == note
+        {
+            return docked;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "the dock note {note} never settled"
+        );
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+fn injected(messages: &mpsc::Receiver<Value>) -> Vec<String> {
+    messages
+        .try_iter()
+        .filter(|message| message["method"] == "thread/inject_items")
+        .map(|message| {
+            message
+                .pointer("/params/items/0/content/0/text")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_owned()
+        })
+        .collect()
+}
+
+#[test]
+fn a_silent_server_holds_no_owner_step_while_the_dock_note_waits() {
+    let (voyager, _messages) = docking_voyager("silent-step", Inject::Silent);
+    let started = Instant::now();
+    voyager.dock("docked on Home");
+    voyager.dock("docked on Home");
+    assert!(
+        started.elapsed() < Duration::from_millis(500),
+        "two owner steps took {:?}",
+        started.elapsed()
+    );
+}
+
+#[test]
+fn an_unanswered_dock_note_stays_uncertain_and_is_never_sent_again() {
+    let (mut voyager, messages) = docking_voyager("silent-note", Inject::Silent);
+    voyager.dock_wait = Duration::from_millis(200);
+    voyager.dock("docked on Home");
+    assert!(matches!(
+        settled(&voyager, "docked on Home"),
+        Docked::Uncertain(_)
+    ));
+    for _ in 0..3 {
+        voyager.dock("docked on Home");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(injected(&messages), ["docked on Home"]);
+}
+
+#[test]
+fn a_refused_dock_note_is_retried_only_by_the_next_dock_change() {
+    let (voyager, messages) = docking_voyager("refused-note", Inject::RefuseFirst);
+    voyager.dock("docked on Home");
+    assert_eq!(
+        settled(&voyager, "docked on Home"),
+        Docked::Refused("not now".into())
+    );
+    for _ in 0..3 {
+        voyager.dock("docked on Home");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    voyager.dock("docked on Work");
+    assert_eq!(settled(&voyager, "docked on Work"), Docked::Added);
+    std::thread::sleep(Duration::from_millis(100));
+    assert_eq!(injected(&messages), ["docked on Home", "docked on Work"]);
 }

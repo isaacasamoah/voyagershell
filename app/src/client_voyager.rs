@@ -268,7 +268,7 @@ impl Owner {
     }
 
     pub(super) fn dock_served(&mut self) {
-        let Some(voyager) = self.served.as_mut() else {
+        let Some(voyager) = self.served.as_ref() else {
             return;
         };
         let Ok(focus) = crate::context::focus(&self.layout, self.version.structure) else {
@@ -278,9 +278,7 @@ impl Owner {
             "VoyagerShell focus: the user is docked on {}. This is the app's dock context now, so no tool call is needed to learn it.",
             focus.path.join(" > ")
         );
-        if let Err(error) = voyager.dock(&note) {
-            eprintln!("Voyager's dock note was not added: {error}");
-        }
+        voyager.dock(&note);
     }
 
     fn start_voyager_screen(&mut self, server: Option<CoreTerminalId>) -> Result<(), Error> {

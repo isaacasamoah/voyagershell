@@ -1,9 +1,10 @@
 use super::codex::Settings;
-use super::codex_link::{Answer, Event, Link};
+use super::codex_link::{ANSWER_WAIT, Answer, Event, Link};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::mpsc::Receiver;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 use voyager_contract::reply::ReplyEvent;
 
@@ -86,11 +87,68 @@ fn dock_item(note: &str) -> Value {
     json!({"type":"message","role":"developer","content":[{"type":"input_text","text":note}]})
 }
 
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) enum Docked {
+    Added,
+    Refused(String),
+    Uncertain(String),
+}
+
+#[derive(Default)]
+struct Dock {
+    wanted: Option<String>,
+    sending: bool,
+    settled: Option<(String, Docked)>,
+}
+
+impl Dock {
+    fn settles(&self, note: &str) -> bool {
+        matches!(&self.settled, Some((settled, _)) if settled == note)
+    }
+}
+
+fn locked(dock: &Mutex<Dock>) -> MutexGuard<'_, Dock> {
+    dock.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn docking(link: &Link, thread: &str, dock: &Mutex<Dock>, wait: Duration) {
+    loop {
+        let note = {
+            let mut state = locked(dock);
+            match state.wanted.clone() {
+                Some(note) if !state.settles(&note) => note,
+                _ => {
+                    state.sending = false;
+                    return;
+                }
+            }
+        };
+        let docked = match link.call_within(
+            "thread/inject_items",
+            json!({"threadId":thread,"items":[dock_item(&note)]}),
+            wait,
+        ) {
+            Answer::Result(_) => Docked::Added,
+            Answer::Refused(error) => Docked::Refused(error),
+            Answer::Unanswered(error) => Docked::Uncertain(error),
+        };
+        match &docked {
+            Docked::Added => {}
+            Docked::Refused(error) => eprintln!("Voyager's dock note was refused: {error}"),
+            Docked::Uncertain(error) => {
+                eprintln!("Voyager's dock note is uncertain and is not sent again: {error}")
+            }
+        }
+        locked(dock).settled = Some((note, docked));
+    }
+}
+
 pub(crate) struct CodexVoyager {
     link: Link,
     thread: String,
     sends: u64,
-    docked: Option<String>,
+    dock: Arc<Mutex<Dock>>,
+    dock_wait: Duration,
 }
 
 impl CodexVoyager {
@@ -109,7 +167,8 @@ impl CodexVoyager {
                 link,
                 thread: thread.into(),
                 sends: 0,
-                docked: None,
+                dock: Arc::default(),
+                dock_wait: ANSWER_WAIT,
             }),
             Answer::Refused(error) | Answer::Unanswered(error) => Err(format!(
                 "Voyager's Codex conversation {thread} did not resume: {error}"
@@ -141,7 +200,8 @@ impl CodexVoyager {
             link,
             thread,
             sends: 0,
-            docked: None,
+            dock: Arc::default(),
+            dock_wait: ANSWER_WAIT,
         };
         match voyager.send(first, FIRST_TURN_WAIT, true) {
             Sent::Delivered { .. } => Ok(voyager),
@@ -177,20 +237,21 @@ impl CodexVoyager {
         settle(&events, &client, &turn, wait, to_the_end)
     }
 
-    pub(crate) fn dock(&mut self, note: &str) -> Result<(), String> {
-        if self.docked.as_deref() == Some(note) {
-            return Ok(());
+    pub(crate) fn dock(&self, note: &str) {
+        let mut state = locked(&self.dock);
+        state.wanted = Some(note.into());
+        if state.sending || state.settles(note) {
+            return;
         }
-        match self.link.call(
-            "thread/inject_items",
-            json!({"threadId":self.thread,"items":[dock_item(note)]}),
-        ) {
-            Answer::Result(_) => {
-                self.docked = Some(note.into());
-                Ok(())
-            }
-            Answer::Refused(error) | Answer::Unanswered(error) => Err(error),
-        }
+        state.sending = true;
+        drop(state);
+        let (link, thread, dock, wait) = (
+            self.link.clone(),
+            self.thread.clone(),
+            Arc::clone(&self.dock),
+            self.dock_wait,
+        );
+        std::thread::spawn(move || docking(&link, &thread, &dock, wait));
     }
 }
 

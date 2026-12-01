@@ -305,6 +305,10 @@ impl Link {
     }
 
     pub(crate) fn call(&self, method: &str, params: Value) -> Answer {
+        self.call_within(method, params, ANSWER_WAIT)
+    }
+
+    pub(crate) fn call_within(&self, method: &str, params: Value, wait: Duration) -> Answer {
         if self.closed() {
             return Answer::Refused("The Codex server connection is closed".into());
         }
@@ -319,7 +323,7 @@ impl Link {
             lock(&self.0.waiting).remove(&id);
             return Answer::Refused(error);
         }
-        match receiver.recv_timeout(ANSWER_WAIT) {
+        match receiver.recv_timeout(wait) {
             Ok(message) => match (message.get("result"), message.pointer("/error/message")) {
                 (Some(result), _) => Answer::Result(result.clone()),
                 (None, Some(error)) => Answer::Refused(error.as_str().unwrap_or_default().into()),
