@@ -1,0 +1,335 @@
+use super::*;
+
+#[test]
+fn a_vessel_socket_sits_beside_its_core_session_and_names_one_local_terminal() {
+    let socket = path("voyager-test", "t7").unwrap();
+    assert_eq!(socket.file_name().unwrap(), "t7.sock");
+    assert_eq!(
+        socket.parent().unwrap(),
+        crate::core_endpoint::endpoint("voyager-test").with_file_name("voyager-test.vessels")
+    );
+    assert!(path("voyager-test", "machine/t7").is_none());
+    assert!(path("voyager-test", "../t7").is_none());
+    assert!(path("voyager-test", "").is_none());
+    assert!(path("default", "t7").is_none());
+}
+
+#[test]
+fn the_command_offers_only_workspace_arrangement_removal_and_focus() {
+    let fleet = voyager_contract::FleetId("fleet-2".into());
+    assert!(offered(
+        &Action::CreateFleet {
+            voyage: voyager_contract::VoyageId("voyage-1".into()),
+            name: "Crew".into(),
+        },
+        false
+    ));
+    assert!(offered(&Action::SelectFleet { id: fleet.clone() }, false));
+    assert!(!offered(&Action::CloseFleet { id: fleet }, false));
+    assert!(offered(
+        &Action::RemovePlacement {
+            id: voyager_contract::PlacementId("placement-3".into()),
+        },
+        false
+    ));
+    assert!(!offered(
+        &Action::SetPlacementHidden {
+            id: voyager_contract::PlacementId("placement-3".into()),
+            hidden: true,
+        },
+        false
+    ));
+}
+
+pub(super) fn recorded() -> (Call, Arc<std::sync::Mutex<Vec<Action>>>) {
+    let seen = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let log = seen.clone();
+    let call: Call = Arc::new(move |_, _, request: Request| {
+        log.lock().unwrap().push(request.action.clone());
+        Ok(Response {
+            request_id: request.request_id,
+            status: voyager_contract::Outcome::Applied,
+            version: 2,
+            layout: Arc::new(Layout::default()),
+            fresh: false,
+            created_workspace: false,
+            created_vessels: Vec::new(),
+            message: None,
+            close_plan: None,
+        })
+    });
+    (call, seen)
+}
+
+pub(super) fn dock_line() -> String {
+    serde_json::to_string(&SocketRequest::Workspace {
+        request: Box::new(Request {
+            request_id: "dock-1".into(),
+            expected_version: 1,
+            action: Action::Dock {
+                context: voyager_contract::Context::Workspace,
+            },
+        }),
+    })
+    .unwrap()
+}
+
+pub(super) struct Refusing;
+
+impl Tools for Refusing {
+    fn vessel(&self, _: VesselRequest) -> Result<Arc<content::Response>, CallError> {
+        Err(CallError::Rejected("stand-in".into()))
+    }
+
+    fn worktree(&self, _: worktree::Request) -> Result<Arc<worktree::Response>, CallError> {
+        Err(CallError::Rejected("stand-in".into()))
+    }
+}
+
+pub(super) fn services(call: &Call) -> Services {
+    Services {
+        call: call.clone(),
+        activities: Arc::new(Default::default),
+        tools: Arc::new(Refusing),
+    }
+}
+
+pub(super) fn terminal(id: &str) -> CoreTerminalId {
+    CoreTerminalId(id.into())
+}
+
+#[test]
+fn dock_is_refused_from_every_terminal_while_nothing_is_bound() {
+    let (call, seen) = recorded();
+    let binding = Binding::unbound();
+    let vessel = VesselId("vessel-1".into());
+    for id in ["t8", "t9"] {
+        let reply = answer(
+            &services(&call),
+            &binding,
+            &Mutex::default(),
+            &Replies::default(),
+            &vessel,
+            &terminal(id),
+            &dock_line(),
+        );
+        assert!(matches!(reply, SocketReply::Refused { .. }), "{id}");
+    }
+    assert!(seen.lock().unwrap().is_empty());
+}
+
+#[test]
+fn rebinding_withdraws_the_dock_from_the_previous_terminal() {
+    let (call, seen) = recorded();
+    let binding = Binding::unbound();
+    binding.bind(terminal("t8")).unwrap();
+    binding.bind(terminal("t12")).unwrap();
+    let reply = answer(
+        &services(&call),
+        &binding,
+        &Mutex::default(),
+        &Replies::default(),
+        &VesselId("vessel-1".into()),
+        &terminal("t8"),
+        &dock_line(),
+    );
+    assert!(matches!(reply, SocketReply::Refused { .. }));
+    assert!(seen.lock().unwrap().is_empty());
+}
+
+#[test]
+fn a_fleet_with_a_first_vessel_is_offered_only_to_the_bound_terminal() {
+    let (call, seen) = recorded();
+    let binding = Binding::unbound();
+    binding.bind(terminal("t8")).unwrap();
+    let line = serde_json::to_string(&SocketRequest::Workspace {
+        request: Box::new(Request {
+            request_id: "fleet-1".into(),
+            expected_version: 1,
+            action: Action::CreateFleetWithVessel {
+                voyage: voyager_contract::VoyageId("voyage-1".into()),
+                name: "Review".into(),
+                source: voyager_contract::DirectorySource::Voyage {
+                    voyage_id: voyager_contract::VoyageId("voyage-1".into()),
+                    cwd: "/tmp".into(),
+                },
+                type_id: "terminal".into(),
+                launch: None,
+            },
+        }),
+    })
+    .unwrap();
+    let vessel = VesselId("vessel-1".into());
+    let refused = answer(
+        &services(&call),
+        &binding,
+        &Mutex::default(),
+        &Replies::default(),
+        &vessel,
+        &terminal("t9"),
+        &line,
+    );
+    assert_eq!(
+        refused,
+        SocketReply::Refused {
+            message: FLEET_WITH_VESSEL_NOT_OFFERED.into()
+        }
+    );
+    assert!(seen.lock().unwrap().is_empty());
+    let accepted = answer(
+        &services(&call),
+        &binding,
+        &Mutex::default(),
+        &Replies::default(),
+        &vessel,
+        &terminal("t8"),
+        &line,
+    );
+    assert!(matches!(accepted, SocketReply::Workspace { .. }));
+    assert!(matches!(
+        seen.lock().unwrap().as_slice(),
+        [Action::CreateFleetWithVessel { .. }]
+    ));
+}
+
+#[test]
+fn the_other_offered_operations_do_not_depend_on_the_binding() {
+    let (call, seen) = recorded();
+    let line = serde_json::to_string(&SocketRequest::Workspace {
+        request: Box::new(Request {
+            request_id: "inspect-1".into(),
+            expected_version: 0,
+            action: Action::Inspect,
+        }),
+    })
+    .unwrap();
+    let reply = answer(
+        &services(&call),
+        &Binding::unbound(),
+        &Mutex::default(),
+        &Replies::default(),
+        &VesselId("vessel-1".into()),
+        &terminal("t9"),
+        &line,
+    );
+    assert!(matches!(reply, SocketReply::Workspace { .. }));
+    assert_eq!(seen.lock().unwrap().len(), 1);
+}
+
+pub(super) fn answering(layout: Layout) -> Call {
+    let layout = Arc::new(layout);
+    Arc::new(move |_, _, request| {
+        Ok(Response {
+            request_id: request.request_id,
+            status: voyager_contract::Outcome::Applied,
+            version: 1,
+            layout: layout.clone(),
+            fresh: true,
+            created_workspace: false,
+            created_vessels: Vec::new(),
+            message: None,
+            close_plan: None,
+        })
+    })
+}
+
+pub(super) fn workspace() -> Layout {
+    let mut model = crate::workspace::Model::default();
+    model
+        .apply(Action::CreateVoyage {
+            name: "Alpha".into(),
+            cwd: "/alpha".into(),
+        })
+        .unwrap();
+    model.layout
+}
+
+fn ask(call: &Call, turns: &Mutex<TurnLedger>, vessel: &VesselId, line: &str) -> SocketReply {
+    let binding = Binding::unbound();
+    binding.bind(CoreTerminalId("t1".into())).unwrap();
+    answer(
+        &services(call),
+        &binding,
+        turns,
+        &Replies::default(),
+        vessel,
+        &CoreTerminalId("t1".into()),
+        line,
+    )
+}
+
+#[test]
+fn the_turn_after_a_spoken_focus_read_is_spoken_and_typed_ones_are_not() {
+    use crate::spoken::Kind;
+    let call = answering(workspace());
+    let turns = Mutex::new(TurnLedger::default());
+    let voyager = VesselId("voyager".into());
+
+    ask(&call, &turns, &voyager, r#"{"command":"focus"}"#);
+    assert_eq!(
+        turns.lock().unwrap().observe(&voyager, "typed-1"),
+        Kind::Typed
+    );
+
+    let reply = ask(
+        &call,
+        &turns,
+        &voyager,
+        r#"{"command":"focus","spoken":true,"prompt":"spoken-1"}"#,
+    );
+    assert!(matches!(reply, SocketReply::Focus { .. }));
+    assert_eq!(
+        turns.lock().unwrap().observe(&voyager, "spoken-1"),
+        Kind::Spoken
+    );
+
+    ask(&call, &turns, &voyager, r#"{"command":"focus"}"#);
+    assert_eq!(
+        turns.lock().unwrap().observe(&voyager, "note-1"),
+        Kind::Typed
+    );
+    assert_eq!(
+        turns.lock().unwrap().observe(&voyager, "spoken-1"),
+        Kind::Spoken
+    );
+}
+
+#[test]
+fn a_refused_spoken_focus_read_marks_nothing() {
+    use crate::spoken::Kind;
+    let refused: Call =
+        Arc::new(|_, _, request| Err(Unanswered::refused(request.request_id, "no".into())));
+    let turns = Mutex::new(TurnLedger::default());
+    let voyager = VesselId("voyager".into());
+    let reply = ask(
+        &refused,
+        &turns,
+        &voyager,
+        r#"{"command":"focus","spoken":true,"prompt":"turn-1"}"#,
+    );
+    assert!(matches!(reply, SocketReply::Workspace { .. }));
+    assert_eq!(
+        turns.lock().unwrap().observe(&voyager, "turn-1"),
+        Kind::Typed
+    );
+}
+
+#[test]
+fn a_spoken_mark_from_one_vessel_never_marks_another_vessels_turn() {
+    use crate::spoken::Kind;
+    let call = answering(workspace());
+    let turns = Mutex::new(TurnLedger::default());
+    ask(
+        &call,
+        &turns,
+        &VesselId("crew".into()),
+        r#"{"command":"focus","spoken":true,"prompt":"turn-1"}"#,
+    );
+    assert_eq!(
+        turns
+            .lock()
+            .unwrap()
+            .observe(&VesselId("voyager".into()), "turn-1"),
+        Kind::Typed
+    );
+}

@@ -1,18 +1,12 @@
-use super::super::chat::{ask, conclude, inspect_script, returned_text};
+use super::super::voyager_do::{Called, Voyager};
 use super::super::{Cases, Verdict};
 use super::Case;
 use crate::inspection::Target;
 use crate::native::{Native, fleets, vessels, voyages};
-use crate::provider::{Provider, Script};
 use anyhow::{Context as _, Result};
 use serde_json::{Value, json};
 use voyager_contract::{FleetId, Layout, PlacementId, RenameTarget, VoyageId};
 
-const WORKSPACE: &str = "voyager_workspace";
-const PLAN: &str = "Rename a Vessel while I work";
-const PLAN_ITEM: &str = "stand-in-plan";
-const STALE: &str = "Rename it again from the old inspect";
-const STALE_ITEM: &str = "stand-in-stale";
 const PLANNED: &str = "Planned Vessel";
 const STALE_NAME: &str = "Stale Vessel";
 const CHANGED: &str = "Layout changed";
@@ -25,19 +19,9 @@ struct Plan {
 }
 
 pub(super) fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
-    let provider = Provider::listen(&native.system.evidence)?;
-    native
-        .system
-        .record(json!({"event":"stand-in","ledger":provider.ledger()}))?;
-    native.click(&Target::CHAT_TOGGLE)?;
-    native.settle(
-        "the chat composer drawn",
-        |seen| Some(seen.shows(&Target::CHAT_COMPOSER)),
-        |shown| *shown,
-    )?;
+    let voyager = Voyager::bound(native, "workspace-plan")?;
     let planned = cases.make(native, Case::AgentPlanSurvivesClick, |native| {
-        let turn = ask(native, &provider, PLAN)?;
-        let plan = inspect(native, &provider, &turn)?;
+        let plan = inspect(native, &voyager)?;
         native.keep_window("plan-inspected")?;
         let known: Vec<FleetId> = fleets(&document(native)?.1).map(|fleet| fleet.id.clone()).collect();
         native.click(&Target::create_fleet(&plan.voyage))?;
@@ -86,9 +70,7 @@ pub(super) fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> 
             |back| *back,
         )?;
         native.keep_window("plan-fleet-clicked")?;
-        let played = provider.play(&turn, &rename_script(&plan, PLANNED)?)?;
-        conclude(native, &provider, &turn, PLAN_ITEM)?;
-        let text = played.first().and_then(|call| returned_text(&call.result));
+        let renamed = rename(native, &voyager, &plan, PLANNED)?;
         let drawn = native.settle(
             "the planned Vessel under its new name",
             |seen| {
@@ -120,8 +102,8 @@ pub(super) fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> 
                 back,
             )
             .expect(
-                "the scripted rename that carried the inspected version returned Applied",
-                text.as_ref().is_some_and(|text| text["status"] == "applied"),
+                "Voyager's rename through the voyager command, carrying the inspected version, returned Applied",
+                renamed.applied(),
             )
             .expect(
                 "Core holds the Vessel under the planned name and the window draws it",
@@ -133,7 +115,7 @@ pub(super) fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> 
             )
             .observed("inspectedVersion", &plan.version)?
             .observed("created", &created)?
-            .observed("played", &played)?
+            .observed("renamed", &renamed)?
             .observed("drawn", &drawn)?;
         Ok((verdict, Some(plan)))
     })?;
@@ -141,19 +123,12 @@ pub(super) fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> 
         return Ok(());
     };
     cases.check(native, Case::StaleAgentEditRefused, |native| {
-        let turn = ask(native, &provider, STALE)?;
-        let played = provider.play(&turn, &rename_script(&plan, STALE_NAME)?)?;
-        conclude(native, &provider, &turn, STALE_ITEM)?;
+        let stale = rename(native, &voyager, &plan, STALE_NAME)?;
         native.keep_window("stale-agent-edit-refused")?;
-        let text = played.first().and_then(|call| returned_text(&call.result));
-        let returned = text.as_ref().and_then(|text| {
-            serde_json::from_value::<Layout>(text["layout"].clone())
-                .ok()
-                .and_then(|layout| {
-                    vessels(&layout)
-                        .find(|vessel| vessel.id == plan.vessel)
-                        .map(|vessel| vessel.name.clone())
-                })
+        let returned = stale.layout().ok().and_then(|layout| {
+            vessels(&layout)
+                .find(|vessel| vessel.id == plan.vessel)
+                .map(|vessel| vessel.name.clone())
         });
         let saved = vessels(&document(native)?.1)
             .find(|vessel| vessel.id == plan.vessel)
@@ -161,12 +136,7 @@ pub(super) fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> 
         Verdict::new()
             .expect(
                 "a second rename of the same Vessel from the old inspect was refused because the layout changed",
-                text.as_ref().is_some_and(|text| {
-                    text["status"] == "refused"
-                        && text["message"]
-                            .as_str()
-                            .is_some_and(|message| message.contains(CHANGED))
-                }),
+                stale.refused_because(CHANGED),
             )
             .expect(
                 "the refusal returned the Vessel's current name",
@@ -176,19 +146,14 @@ pub(super) fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> 
                 "Core still holds the Vessel under the planned name",
                 saved.as_deref() == Some(PLANNED),
             )
-            .observed("played", &played)?
+            .observed("stale", &stale)?
             .observed("saved", &saved)
     })
 }
 
-fn inspect(native: &Native, provider: &Provider, turn: &crate::provider::Turn) -> Result<Plan> {
-    let played = provider.play(turn, &inspect_script())?;
-    let seen = played
-        .first()
-        .and_then(|call| returned_text(&call.result))
-        .context("The scripted inspect returned no layout")?;
-    let inspected: Layout = serde_json::from_value(seen["layout"].clone())
-        .context("The scripted inspect returned no contract Layout")?;
+fn inspect(native: &Native, voyager: &Voyager) -> Result<Plan> {
+    let seen = voyager.inspect(native)?;
+    let inspected = seen.layout()?;
     let fleet = inspected
         .voyages
         .iter()
@@ -200,7 +165,7 @@ fn inspect(native: &Native, provider: &Provider, turn: &crate::provider::Turn) -
         .find(|voyage| voyage.fleets.iter().any(|item| item.id == fleet.id))
         .context("Core holds no Voyage for the inspected Fleet")?;
     Ok(Plan {
-        version: seen["version"].clone(),
+        version: seen.version().clone(),
         voyage: voyage.id.clone(),
         fleet: fleet.id.clone(),
         vessel: fleet.placements[0].id.clone(),
@@ -211,9 +176,10 @@ fn document(native: &Native) -> Result<(u64, Layout)> {
     native.document()?.context("The layout document is missing")
 }
 
-fn rename_script(plan: &Plan, name: &str) -> Result<Script> {
-    Script::parse(
-        &json!({"calls":[{"tool":WORKSPACE,"arguments":{"expectedVersion":plan.version,"action":{"operation":"rename","target":{"kind":"vessel","id":plan.vessel.0},"name":name}}}]})
-            .to_string(),
+fn rename(native: &Native, voyager: &Voyager, plan: &Plan, name: &str) -> Result<Called> {
+    voyager.workspace(
+        native,
+        &plan.version,
+        json!({"operation":"rename","target":{"kind":"vessel","id":plan.vessel.0},"name":name}),
     )
 }

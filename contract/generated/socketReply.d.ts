@@ -19,7 +19,19 @@ export type SocketReply =
       reply: Reply;
     }
   | {
+      kind: "vessel";
+      response: Response2;
+    }
+  | {
+      kind: "worktree";
+      response: Response3;
+    }
+  | {
       kind: "refused";
+      message: string;
+    }
+  | {
+      kind: "uncertain";
       message: string;
     };
 export type PlacementOwner =
@@ -115,6 +127,56 @@ export type Launch =
 export type WorkspaceView = "home" | "fleet";
 export type Outcome = "applied" | "refused" | "uncertain";
 export type Unapplied = "refused" | "uncertain";
+export type Response2 =
+  | {
+      message: string;
+      requestId: string;
+      revision?: string | null;
+      status: "limited";
+      version: Version;
+      vesselId: string;
+      warningPresent: boolean;
+    }
+  | {
+      requestId: string;
+      schemaDeclared: boolean;
+      stateSchema?: unknown;
+      status: "described";
+      version: Version;
+      vesselId: string;
+    }
+  | {
+      requestId: string;
+      snapshot: StateSnapshot;
+      status: "state";
+      version: Version;
+      vesselId: string;
+    }
+  | {
+      requestId: string;
+      snapshot: StateSnapshot;
+      status: "invoked";
+      version: Version;
+      vesselId: string;
+    }
+  | {
+      expectedRevision?: string | null;
+      message: string;
+      requestId: string;
+      status: "rejected";
+      version: Version;
+      vesselId: string;
+    }
+  | {
+      expectedRevision: string;
+      message: string;
+      requestId: string;
+      status: "uncertain";
+      version: Version;
+      vesselId: string;
+    };
+export type Version = "1";
+export type Status = "applied" | "rejected" | "uncertain";
 
 export interface VesselStatus {
   placements: VesselPlacement[];
@@ -277,4 +339,24 @@ export interface Unanswered {
   message: string;
   requestId: string;
   status: Unapplied;
+}
+export interface StateSnapshot {
+  revision: string;
+  state: unknown;
+  vesselId: string;
+}
+export interface Response3 {
+  checkouts: Checkout[];
+  message?: string | null;
+  requestId: string;
+  status: Status;
+}
+export interface Checkout {
+  branch?: string | null;
+  commonDir: string;
+  dirty?: boolean | null;
+  locked: boolean;
+  main: boolean;
+  path: string;
+  prunable: boolean;
 }

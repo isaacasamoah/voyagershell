@@ -766,7 +766,11 @@ fn each_applied_dock_moves_the_dock_notice_and_only_a_vessel_programs_dock_moves
         assert_eq!(after_canvas.dock_revision, before.dock_revision + 1);
         let fleet_dock = dock(canvas.version, Context::Fleet { id: fleet.id });
         let program = client
-            .program_call(placement.vessel.clone(), fleet_dock.clone())
+            .program_call(
+                placement.vessel.clone(),
+                Some(Context::Workspace),
+                fleet_dock.clone(),
+            )
             .unwrap();
         assert_eq!(program.status, Outcome::Applied, "{:?}", program.message);
         assert_eq!(
@@ -781,7 +785,11 @@ fn each_applied_dock_moves_the_dock_notice_and_only_a_vessel_programs_dock_moves
         );
         assert_eq!(after_program.dock_revision, before.dock_revision + 2);
         let repeated = client
-            .program_call(placement.vessel.clone(), fleet_dock)
+            .program_call(
+                placement.vessel.clone(),
+                Some(Context::Workspace),
+                fleet_dock,
+            )
             .unwrap();
         assert_eq!(repeated.status, Outcome::Applied, "{:?}", repeated.message);
         assert_eq!(
@@ -792,6 +800,7 @@ fn each_applied_dock_moves_the_dock_notice_and_only_a_vessel_programs_dock_moves
         let again = client
             .program_call(
                 placement.vessel.clone(),
+                Some(Context::Workspace),
                 dock(program.version, program.layout.context.clone()),
             )
             .unwrap();

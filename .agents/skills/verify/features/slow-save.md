@@ -9,10 +9,9 @@ layout.
 
 ## How to get to it (user POV)
 
-Open the isolated fixture app with Core's `doc.set` replies held. Open the chat
-and send a message, so the assistant has a turn. Create a Fleet from the Fleet
-strip. While the app waits for Core, the assistant inspects the workspace, or
-renames a Fleet.
+Open the isolated fixture app with Core's `doc.set` replies held. Create a
+Fleet from the Fleet strip. While the app waits for Core, Voyager inspects the
+workspace, or renames a Fleet, with `voyager do workspace`.
 
 ## Driving it with the maintained fixture
 
@@ -25,15 +24,16 @@ app/src/front_door.rs and sends the save from the owner in app/src/client_struct
 
 - `inspect-answered-during-held-save` creates a Fleet from the canvas and reads
   Core directly until Core holds it. The relay still holds Core's reply, so the
-  app's save is in flight. The stand-in then plays one scripted workspace
-  inspect. The app must return Applied, and the driver must have that reply
-  before the relay's `releasedAtMs` for the save and in under a quarter of the
-  hold. `played` records the round trip.
+  app's save is in flight. The journey then runs one inspect from Voyager's
+  terminal with `voyager do workspace`. The app must return Applied, and the
+  driver must have that reply before the relay's `releasedAtMs` for the save
+  and in under a quarter of the hold. `inspect` records the round trip.
 - `effect-answered-after-held-save` inspects first, creates a second Fleet the
-  same way, then plays a scripted rename with the version from that inspect.
-  The driver must have the reply at or after `releasedAtMs`. The app must
-  refuse the rename because the layout changed, with no Core conflict, and the
-  Fleet must keep its saved name.
+  same way, then sends Voyager's rename of the inspected Fleet with the version
+  from that inspect. The driver must have the reply at or after
+  `releasedAtMs`. The rename must apply, because the new Fleet changed only its
+  Voyage, and Core must hold the Fleet under the new name and exactly one new
+  Fleet.
 
 ## What a failure means
 
@@ -42,13 +42,13 @@ before it took the inspect. A product failure in the second case means that a
 change ran during the save, or ran against a layout the app had not saved yet.
 
 The run ends `inconclusive`, blamed on the verifier, when `doc.set` is held for
-under 1000 ms, or when the driver sent its scripted call after the save was
+under 1000 ms, or when the driver sent Voyager's call after the save was
 released. In both the two never overlapped, so the app was not tested.
 
 ## Known gaps
 
 - Only the layout save of a canvas Fleet create is held in flight. The saves
   that open the new Fleet's terminal still block the app's owner.
-- One scripted call is played during each held save. The app's list of waiting
+- One call from Voyager is sent during each held save. The app's list of waiting
   changes is never filled, so the busy refusal is not reached.
 - Quit during a held save is not driven.

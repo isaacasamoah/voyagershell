@@ -38,8 +38,10 @@ For example, a Codex entry can contain:
 The outer object has `default` and `entries`. The default entry is listed first
 in the chooser. It never makes inspecting, creating a Fleet or reopening start an
 agent. A new profile's default is `terminal`. Permissions are `yolo`,
-`workspace-write` or `read-only`. The last two ask for approval on request. The
-file is limited to 8 KiB. Entry ids must be unique, and `default` must name one
+`workspace-write` or `read-only`. The last two ask for approval on request. An
+agent entry may add `"network": true`, which is off when absent. It adds the
+network flags of the agent's table row, and an agent whose row has none refuses
+it. The file is limited to 8 KiB. Entry ids must be unique, and `default` must name one
 of them.
 
 An entry's `launch` has one of three kinds:
@@ -173,9 +175,10 @@ checks run on Linux only.
 an `id`, a display `name`, the `programs` that identify it by executable name,
 an optional `icon` file, `seeded` and a `launch` template. `seeded` rows start
 as entries of a new profile's `launches.json`. The template gives the base
-`argv` and, for each setting the program takes, a default and the flags it adds:
-`model` and `effort` carry `{model}` and `{effort}`, and `permissions` carries
-one list of flags for each of `yolo`, `workspaceWrite` and `readOnly`. A row
+`argv` and, for each setting the program takes, a default and the flags it adds.
+`model` and `effort` carry `{model}` and `{effort}`, `permissions` carries one
+list of flags for each of `yolo`, `workspaceWrite` and `readOnly`, and an
+optional `network` carries the flags an entry with network adds. A row
 without a template launches its first program name.
 
 `app/src/agent_programs.rs` reads the table. The launch list, recognising an

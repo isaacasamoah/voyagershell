@@ -1,3 +1,4 @@
+use crate::core::CallError;
 use crate::replies::Replies;
 use crate::spoken::{Kind, TurnLedger};
 use crate::voyager_binding::Binding;
@@ -7,26 +8,35 @@ use std::{
     sync::{Arc, Mutex},
 };
 use voyager_contract::{
-    Action, ContentDestination, CoreTerminalId, Layout, PlacementInsertion, PlacementOwner, Reply,
-    Request, Response, Unanswered, VesselId,
+    Action, ContentDestination, Context, CoreTerminalId, Layout, PlacementInsertion,
+    PlacementOwner, Reply, Request, Response, Unanswered, VesselId,
     activity::ReportedActivity,
+    content,
     reply::ReplyEvent,
-    socket::{Overview, SocketReply, SocketRequest, VesselPlacement, VesselStatus},
+    socket::{Overview, SocketReply, SocketRequest, VesselPlacement, VesselRequest, VesselStatus},
+    worktree,
 };
 
 const ADDRESS_LIMIT: usize = 128;
 
 static STATUS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
-pub(crate) type Call = Arc<dyn Fn(VesselId, Request) -> Result<Response, Unanswered> + Send + Sync>;
+pub(crate) type Call =
+    Arc<dyn Fn(VesselId, Option<Context>, Request) -> Result<Response, Unanswered> + Send + Sync>;
 
 pub(crate) type Activities =
     Arc<dyn Fn() -> std::collections::BTreeMap<String, ReportedActivity> + Send + Sync>;
+
+pub(crate) trait Tools: Send + Sync {
+    fn vessel(&self, request: VesselRequest) -> Result<Arc<content::Response>, CallError>;
+    fn worktree(&self, request: worktree::Request) -> Result<Arc<worktree::Response>, CallError>;
+}
 
 #[derive(Clone)]
 pub(crate) struct Services {
     pub(crate) call: Call,
     pub(crate) activities: Activities,
+    pub(crate) tools: Arc<dyn Tools>,
 }
 
 pub fn directory(session: &str) -> Option<PathBuf> {
@@ -197,16 +207,6 @@ fn owners(
     result
 }
 
-fn in_fleet(destination: &ContentDestination) -> bool {
-    matches!(
-        destination,
-        ContentDestination::Placement {
-            owner: PlacementOwner::Fleet { .. },
-            ..
-        }
-    )
-}
-
 fn beside_in_fleet(destination: &ContentDestination) -> bool {
     matches!(
         destination,
@@ -219,6 +219,10 @@ fn beside_in_fleet(destination: &ContentDestination) -> bool {
 
 fn offered(action: &Action, bound: bool) -> bool {
     match action {
+        Action::FocusVessel { .. }
+        | Action::ConfirmVoyageClose { .. }
+        | Action::CancelVoyageClose { .. } => false,
+        _ if bound => true,
         Action::Inspect
         | Action::CreateFleet { .. }
         | Action::Rename { .. }
@@ -228,39 +232,18 @@ fn offered(action: &Action, bound: bool) -> bool {
         | Action::RemovePlacement { .. }
         | Action::SelectVoyage { .. }
         | Action::SelectFleet { .. } => true,
-        Action::Dock { .. }
-        | Action::CreateFleetWithVessel { .. }
-        | Action::SetPlacementMaximized { .. }
-        | Action::ResizePlacementSplit { .. } => bound,
-        Action::CreateVessel { destination, .. } => {
-            beside_in_fleet(destination) || (bound && in_fleet(destination))
-        }
-        Action::Home
-        | Action::UpdateCanvas { .. }
-        | Action::SetSidebar { .. }
-        | Action::SaveArrangement { .. }
-        | Action::LoadArrangement { .. }
-        | Action::CreateVoyage { .. }
-        | Action::CreateVoyageFromSource { .. }
-        | Action::StartNewShell { .. }
-        | Action::RemoveVesselPackage { .. }
-        | Action::RestoreVesselPackage { .. }
-        | Action::CloseVoyage { .. }
-        | Action::ConfirmVoyageClose { .. }
-        | Action::CancelVoyageClose { .. }
-        | Action::ReopenVoyage { .. }
-        | Action::CloseFleet { .. }
-        | Action::ReopenFleet { .. }
-        | Action::RevealPlacement { .. }
-        | Action::ReopenPlacement { .. }
-        | Action::SetPlacementHidden { .. }
-        | Action::RemoveArrangement { .. }
-        | Action::FocusVessel { .. }
-        | Action::SetPortalPresentation { .. } => false,
+        Action::CreateVessel { destination, .. } => beside_in_fleet(destination),
+        _ => false,
     }
 }
 
-const NOT_OFFERED: &str = "The voyager command offers only inspect, create-fleet, rename, move-voyage, move-fleet, move-placement, remove-placement, select-voyage and select-fleet, and create-vessel beside a placement; nothing was queued";
+const NOT_OFFERED: &str = "A Vessel other than Voyager is offered only inspect, create-fleet, rename, move-voyage, move-fleet, move-placement, remove-placement, select-voyage and select-fleet, and create-vessel beside a placement; nothing was queued";
+
+const PEEK_NOT_OFFERED: &str = "peek is offered only to Voyager; nothing was read";
+
+const VESSEL_TOOL_NOT_OFFERED: &str = "vessel is offered only to Voyager; nothing was queued";
+
+const WORKTREE_NOT_OFFERED: &str = "worktree is offered only to Voyager; nothing was queued";
 
 const DOCK_NOT_OFFERED: &str = "dock is offered only to Voyager; nothing was queued";
 
@@ -271,8 +254,9 @@ const FLEET_WITH_VESSEL_NOT_OFFERED: &str =
 
 const VESSEL_NOT_OFFERED: &str = "create-vessel from a Vessel other than Voyager must place beside a placement of a Fleet; nothing was queued";
 
-const VESSEL_NOT_IN_FLEET: &str =
-    "create-vessel places a Vessel in a Fleet only; nothing was queued";
+const CLOSE_IS_THE_PERSONS: &str = "Confirming or cancelling a Voyage close is the person's own choice and is not offered through the voyager command; nothing was queued";
+
+const FOCUS_NOT_OFFERED: &str = "focus-vessel moves the person's view and is not offered to agents. Use voyager do peek to look without moving them; nothing was queued";
 
 const MAXIMIZE_NOT_OFFERED: &str =
     "set-placement-maximized is offered only to Voyager; nothing was queued";
@@ -282,29 +266,26 @@ const RESIZE_NOT_OFFERED: &str =
 
 fn refusal(action: &Action, bound: bool) -> Option<&'static str> {
     if offered(action, bound) {
-        None
-    } else if matches!(action, Action::Dock { .. }) {
-        Some(DOCK_NOT_OFFERED)
-    } else if matches!(action, Action::CreateFleetWithVessel { .. }) {
-        Some(FLEET_WITH_VESSEL_NOT_OFFERED)
-    } else if matches!(action, Action::SetPlacementMaximized { .. }) {
-        Some(MAXIMIZE_NOT_OFFERED)
-    } else if matches!(action, Action::ResizePlacementSplit { .. }) {
-        Some(RESIZE_NOT_OFFERED)
-    } else if matches!(action, Action::CreateVessel { .. }) {
-        Some(if bound {
-            VESSEL_NOT_IN_FLEET
-        } else {
-            VESSEL_NOT_OFFERED
-        })
-    } else {
-        Some(NOT_OFFERED)
+        return None;
     }
+    Some(match action {
+        Action::FocusVessel { .. } => FOCUS_NOT_OFFERED,
+        Action::ConfirmVoyageClose { .. } | Action::CancelVoyageClose { .. } => {
+            CLOSE_IS_THE_PERSONS
+        }
+        Action::Dock { .. } => DOCK_NOT_OFFERED,
+        Action::CreateFleetWithVessel { .. } => FLEET_WITH_VESSEL_NOT_OFFERED,
+        Action::SetPlacementMaximized { .. } => MAXIMIZE_NOT_OFFERED,
+        Action::ResizePlacementSplit { .. } => RESIZE_NOT_OFFERED,
+        Action::CreateVessel { .. } => VESSEL_NOT_OFFERED,
+        _ => NOT_OFFERED,
+    })
 }
 
 fn status(call: &Call, vessel: &VesselId, terminal: &CoreTerminalId) -> SocketReply {
     let inspected = call(
         vessel.clone(),
+        None,
         Request {
             request_id: format!(
                 "voyager-status-{}-{}",
@@ -354,6 +335,7 @@ fn vessel_status(
 fn overview(services: &Services, vessel: &VesselId, terminal: &CoreTerminalId) -> SocketReply {
     let inspected = (services.call)(
         vessel.clone(),
+        None,
         Request {
             request_id: format!(
                 "voyager-overview-{}-{}",
@@ -381,9 +363,39 @@ fn overview(services: &Services, vessel: &VesselId, terminal: &CoreTerminalId) -
     }
 }
 
+fn peek(services: &Services, vessel: &VesselId, target: Context) -> SocketReply {
+    let request = Request {
+        request_id: format!(
+            "voyager-peek-{}-{}",
+            std::process::id(),
+            STATUS.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+        ),
+        expected_version: 0,
+        action: Action::Inspect,
+    };
+    SocketReply::Workspace {
+        reply: (services.call)(vessel.clone(), Some(target), request).into(),
+    }
+}
+
+fn settled<T>(
+    result: Result<Arc<T>, CallError>,
+    reply: impl FnOnce(Box<T>) -> SocketReply,
+) -> SocketReply
+where
+    T: Clone,
+{
+    match result {
+        Ok(response) => reply(Box::new(Arc::unwrap_or_clone(response))),
+        Err(CallError::Rejected(message)) => SocketReply::Refused { message },
+        Err(CallError::Unconfirmed(message)) => SocketReply::Uncertain { message },
+    }
+}
+
 fn focus(call: &Call, vessel: &VesselId) -> SocketReply {
     let inspected = call(
         vessel.clone(),
+        None,
         Request {
             request_id: format!(
                 "voyager-focus-{}-{}",
@@ -461,13 +473,39 @@ fn answer(
         Ok(SocketRequest::Reply { .. }) => SocketReply::Refused {
             message: REPLY_NOT_OFFERED.into(),
         },
+        Ok(SocketRequest::Peek { .. }) if !binding.names(terminal) => SocketReply::Refused {
+            message: PEEK_NOT_OFFERED.into(),
+        },
+        Ok(SocketRequest::Peek { target }) => peek(services, vessel, target),
+        Ok(SocketRequest::Vessel { .. }) if !binding.names(terminal) => SocketReply::Refused {
+            message: VESSEL_TOOL_NOT_OFFERED.into(),
+        },
+        Ok(SocketRequest::Vessel { request }) => {
+            settled(services.tools.vessel(*request), |response| {
+                SocketReply::Vessel { response }
+            })
+        }
+        Ok(SocketRequest::Worktree { .. }) if !binding.names(terminal) => SocketReply::Refused {
+            message: WORKTREE_NOT_OFFERED.into(),
+        },
+        Ok(SocketRequest::Worktree { request }) => {
+            settled(services.tools.worktree(*request), |response| {
+                SocketReply::Worktree { response }
+            })
+        }
         Ok(SocketRequest::Workspace { request }) => {
-            match refusal(&request.action, binding.names(terminal)) {
+            let bound = binding.names(terminal);
+            match refusal(&request.action, bound) {
                 Some(message) => SocketReply::Refused {
                     message: message.into(),
                 },
                 None => SocketReply::Workspace {
-                    reply: (services.call)(vessel.clone(), *request).into(),
+                    reply: (services.call)(
+                        vessel.clone(),
+                        bound.then_some(Context::Workspace),
+                        *request,
+                    )
+                    .into(),
                 },
             }
         }
@@ -597,93 +635,13 @@ impl Listener {
 }
 
 #[cfg(test)]
-mod tests {
+#[path = "vessel_socket_tests.rs"]
+mod tests;
+
+#[cfg(test)]
+mod dock_tests {
+    use super::tests::{dock_line, recorded, services, terminal};
     use super::*;
-
-    #[test]
-    fn a_vessel_socket_sits_beside_its_core_session_and_names_one_local_terminal() {
-        let socket = path("voyager-test", "t7").unwrap();
-        assert_eq!(socket.file_name().unwrap(), "t7.sock");
-        assert_eq!(
-            socket.parent().unwrap(),
-            crate::core_endpoint::endpoint("voyager-test").with_file_name("voyager-test.vessels")
-        );
-        assert!(path("voyager-test", "machine/t7").is_none());
-        assert!(path("voyager-test", "../t7").is_none());
-        assert!(path("voyager-test", "").is_none());
-        assert!(path("default", "t7").is_none());
-    }
-
-    #[test]
-    fn the_command_offers_only_workspace_arrangement_removal_and_focus() {
-        let fleet = voyager_contract::FleetId("fleet-2".into());
-        assert!(offered(
-            &Action::CreateFleet {
-                voyage: voyager_contract::VoyageId("voyage-1".into()),
-                name: "Crew".into(),
-            },
-            false
-        ));
-        assert!(offered(&Action::SelectFleet { id: fleet.clone() }, false));
-        assert!(!offered(&Action::CloseFleet { id: fleet }, false));
-        assert!(offered(
-            &Action::RemovePlacement {
-                id: voyager_contract::PlacementId("placement-3".into()),
-            },
-            false
-        ));
-        assert!(!offered(
-            &Action::SetPlacementHidden {
-                id: voyager_contract::PlacementId("placement-3".into()),
-                hidden: true,
-            },
-            false
-        ));
-    }
-
-    pub(super) fn recorded() -> (Call, Arc<std::sync::Mutex<Vec<Action>>>) {
-        let seen = Arc::new(std::sync::Mutex::new(Vec::new()));
-        let log = seen.clone();
-        let call: Call = Arc::new(move |_, request: Request| {
-            log.lock().unwrap().push(request.action.clone());
-            Ok(Response {
-                request_id: request.request_id,
-                status: voyager_contract::Outcome::Applied,
-                version: 2,
-                layout: Arc::new(Layout::default()),
-                fresh: false,
-                created_workspace: false,
-                created_vessels: Vec::new(),
-                message: None,
-                close_plan: None,
-            })
-        });
-        (call, seen)
-    }
-
-    fn dock_line() -> String {
-        serde_json::to_string(&SocketRequest::Workspace {
-            request: Box::new(Request {
-                request_id: "dock-1".into(),
-                expected_version: 1,
-                action: Action::Dock {
-                    context: voyager_contract::Context::Workspace,
-                },
-            }),
-        })
-        .unwrap()
-    }
-
-    pub(super) fn services(call: &Call) -> Services {
-        Services {
-            call: call.clone(),
-            activities: Arc::new(Default::default),
-        }
-    }
-
-    pub(super) fn terminal(id: &str) -> CoreTerminalId {
-        CoreTerminalId(id.into())
-    }
 
     #[test]
     fn dock_is_accepted_from_the_bound_terminal_and_refused_from_any_other() {
@@ -728,242 +686,6 @@ mod tests {
             seen.lock().unwrap().as_slice(),
             [Action::Dock { .. }]
         ));
-    }
-
-    #[test]
-    fn dock_is_refused_from_every_terminal_while_nothing_is_bound() {
-        let (call, seen) = recorded();
-        let binding = Binding::unbound();
-        let vessel = VesselId("vessel-1".into());
-        for id in ["t8", "t9"] {
-            let reply = answer(
-                &services(&call),
-                &binding,
-                &Mutex::default(),
-                &Replies::default(),
-                &vessel,
-                &terminal(id),
-                &dock_line(),
-            );
-            assert!(matches!(reply, SocketReply::Refused { .. }), "{id}");
-        }
-        assert!(seen.lock().unwrap().is_empty());
-    }
-
-    #[test]
-    fn rebinding_withdraws_the_dock_from_the_previous_terminal() {
-        let (call, seen) = recorded();
-        let binding = Binding::unbound();
-        binding.bind(terminal("t8")).unwrap();
-        binding.bind(terminal("t12")).unwrap();
-        let reply = answer(
-            &services(&call),
-            &binding,
-            &Mutex::default(),
-            &Replies::default(),
-            &VesselId("vessel-1".into()),
-            &terminal("t8"),
-            &dock_line(),
-        );
-        assert!(matches!(reply, SocketReply::Refused { .. }));
-        assert!(seen.lock().unwrap().is_empty());
-    }
-
-    #[test]
-    fn a_fleet_with_a_first_vessel_is_offered_only_to_the_bound_terminal() {
-        let (call, seen) = recorded();
-        let binding = Binding::unbound();
-        binding.bind(terminal("t8")).unwrap();
-        let line = serde_json::to_string(&SocketRequest::Workspace {
-            request: Box::new(Request {
-                request_id: "fleet-1".into(),
-                expected_version: 1,
-                action: Action::CreateFleetWithVessel {
-                    voyage: voyager_contract::VoyageId("voyage-1".into()),
-                    name: "Review".into(),
-                    source: voyager_contract::DirectorySource::Voyage {
-                        voyage_id: voyager_contract::VoyageId("voyage-1".into()),
-                        cwd: "/tmp".into(),
-                    },
-                    type_id: "terminal".into(),
-                    launch: None,
-                },
-            }),
-        })
-        .unwrap();
-        let vessel = VesselId("vessel-1".into());
-        let refused = answer(
-            &services(&call),
-            &binding,
-            &Mutex::default(),
-            &Replies::default(),
-            &vessel,
-            &terminal("t9"),
-            &line,
-        );
-        assert_eq!(
-            refused,
-            SocketReply::Refused {
-                message: FLEET_WITH_VESSEL_NOT_OFFERED.into()
-            }
-        );
-        assert!(seen.lock().unwrap().is_empty());
-        let accepted = answer(
-            &services(&call),
-            &binding,
-            &Mutex::default(),
-            &Replies::default(),
-            &vessel,
-            &terminal("t8"),
-            &line,
-        );
-        assert!(matches!(accepted, SocketReply::Workspace { .. }));
-        assert!(matches!(
-            seen.lock().unwrap().as_slice(),
-            [Action::CreateFleetWithVessel { .. }]
-        ));
-    }
-
-    #[test]
-    fn the_other_offered_operations_do_not_depend_on_the_binding() {
-        let (call, seen) = recorded();
-        let line = serde_json::to_string(&SocketRequest::Workspace {
-            request: Box::new(Request {
-                request_id: "inspect-1".into(),
-                expected_version: 0,
-                action: Action::Inspect,
-            }),
-        })
-        .unwrap();
-        let reply = answer(
-            &services(&call),
-            &Binding::unbound(),
-            &Mutex::default(),
-            &Replies::default(),
-            &VesselId("vessel-1".into()),
-            &terminal("t9"),
-            &line,
-        );
-        assert!(matches!(reply, SocketReply::Workspace { .. }));
-        assert_eq!(seen.lock().unwrap().len(), 1);
-    }
-
-    pub(super) fn answering(layout: Layout) -> Call {
-        let layout = Arc::new(layout);
-        Arc::new(move |_, request| {
-            Ok(Response {
-                request_id: request.request_id,
-                status: voyager_contract::Outcome::Applied,
-                version: 1,
-                layout: layout.clone(),
-                fresh: true,
-                created_workspace: false,
-                created_vessels: Vec::new(),
-                message: None,
-                close_plan: None,
-            })
-        })
-    }
-
-    pub(super) fn workspace() -> Layout {
-        let mut model = crate::workspace::Model::default();
-        model
-            .apply(Action::CreateVoyage {
-                name: "Alpha".into(),
-                cwd: "/alpha".into(),
-            })
-            .unwrap();
-        model.layout
-    }
-
-    fn ask(call: &Call, turns: &Mutex<TurnLedger>, vessel: &VesselId, line: &str) -> SocketReply {
-        let binding = Binding::unbound();
-        binding.bind(CoreTerminalId("t1".into())).unwrap();
-        answer(
-            &services(call),
-            &binding,
-            turns,
-            &Replies::default(),
-            vessel,
-            &CoreTerminalId("t1".into()),
-            line,
-        )
-    }
-
-    #[test]
-    fn the_turn_after_a_spoken_focus_read_is_spoken_and_typed_ones_are_not() {
-        use crate::spoken::Kind;
-        let call = answering(workspace());
-        let turns = Mutex::new(TurnLedger::default());
-        let voyager = VesselId("voyager".into());
-
-        ask(&call, &turns, &voyager, r#"{"command":"focus"}"#);
-        assert_eq!(
-            turns.lock().unwrap().observe(&voyager, "typed-1"),
-            Kind::Typed
-        );
-
-        let reply = ask(
-            &call,
-            &turns,
-            &voyager,
-            r#"{"command":"focus","spoken":true,"prompt":"spoken-1"}"#,
-        );
-        assert!(matches!(reply, SocketReply::Focus { .. }));
-        assert_eq!(
-            turns.lock().unwrap().observe(&voyager, "spoken-1"),
-            Kind::Spoken
-        );
-
-        ask(&call, &turns, &voyager, r#"{"command":"focus"}"#);
-        assert_eq!(
-            turns.lock().unwrap().observe(&voyager, "note-1"),
-            Kind::Typed
-        );
-        assert_eq!(
-            turns.lock().unwrap().observe(&voyager, "spoken-1"),
-            Kind::Spoken
-        );
-    }
-
-    #[test]
-    fn a_refused_spoken_focus_read_marks_nothing() {
-        use crate::spoken::Kind;
-        let refused: Call =
-            Arc::new(|_, request| Err(Unanswered::refused(request.request_id, "no".into())));
-        let turns = Mutex::new(TurnLedger::default());
-        let voyager = VesselId("voyager".into());
-        let reply = ask(
-            &refused,
-            &turns,
-            &voyager,
-            r#"{"command":"focus","spoken":true,"prompt":"turn-1"}"#,
-        );
-        assert!(matches!(reply, SocketReply::Workspace { .. }));
-        assert_eq!(
-            turns.lock().unwrap().observe(&voyager, "turn-1"),
-            Kind::Typed
-        );
-    }
-
-    #[test]
-    fn a_spoken_mark_from_one_vessel_never_marks_another_vessels_turn() {
-        use crate::spoken::Kind;
-        let call = answering(workspace());
-        let turns = Mutex::new(TurnLedger::default());
-        ask(
-            &call,
-            &turns,
-            &VesselId("crew".into()),
-            r#"{"command":"focus","spoken":true,"prompt":"turn-1"}"#,
-        );
-        assert_eq!(
-            turns
-                .lock()
-                .unwrap()
-                .observe(&VesselId("voyager".into()), "turn-1"),
-            Kind::Typed
-        );
     }
 }
 

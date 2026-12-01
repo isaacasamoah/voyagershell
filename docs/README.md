@@ -329,9 +329,9 @@ An agent uses content through the same owners as a person:
 - **Discover.** The content catalogue, the `contentCatalog` contract, lists
   each Vessel type with its state schema and actions.
 - **Create.** `create-vessel` adds a Vessel of a named type to a Fleet.
-- **Inspect and act.** The chat's `voyager_vessel` tool describes a Vessel,
-  reads its state and revision, and invokes a declared action with that
-  revision.
+- **Inspect and act.** The chat's `voyager_vessel` tool, and Voyager's
+  `voyager do vessel`, describe a Vessel, read its state and revision, and
+  invoke a declared action with that revision.
 - **Edit live.** A Vessel type's manifest is checked while the app runs. A
   broken edit keeps the last version that passed.
 - **Remove and restore.** Removing a Vessel package keeps its data, and

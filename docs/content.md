@@ -59,8 +59,9 @@ that view the type's manifest, or the reason it has none.
 ## Package removal and restore
 
 The `remove-vessel-package` and `restore-vessel-package` workspace actions take
-a type ID. Native administration and an administrator captured at whole
-Workspace scope use the existing Client queue and request receipts. Narrower
+a type ID. Native administration, an administrator captured at whole
+Workspace scope and Voyager through its Vessel socket use the existing Client
+queue and request receipts. Narrower
 captured scopes refuse. Before changing files, the owner reads the actual Core
 document and checks the expected revision and caller again. It moves the
 complete package folder between `vessels/<folder>` and

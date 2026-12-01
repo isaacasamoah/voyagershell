@@ -1,8 +1,9 @@
 use std::process::ExitCode;
 use voyager_app::voyager_agent::Hooked;
 use voyager_contract::{
-    Outcome, Reply, Request, Unapplied,
-    socket::{SocketReply, SocketRequest},
+    Context, Outcome, Reply, Request, Unapplied, content,
+    socket::{SocketReply, SocketRequest, VesselRequest},
+    worktree,
 };
 
 const GUIDE: &str = include_str!("../../../docs/voyager-command.md");
@@ -12,6 +13,9 @@ const USAGE: &str = "Usage: voyager status
        voyager reply --hook <agent>
        voyager skills --hook <agent>
        voyager do workspace '<request json>'
+       voyager do peek '<context json>'
+       voyager do vessel '<request json>'
+       voyager do worktree '<request json>'
        voyager --skill
        voyager start
        voyager update [--from <build folder>]
@@ -26,13 +30,27 @@ fn parse(arguments: &[String]) -> Result<SocketRequest, String> {
             spoken: false,
             prompt: None,
         }),
-        [verb, family, request] if verb == "do" && family == "workspace" => {
-            serde_json::from_str::<Request>(request)
+        [verb, family, request] if verb == "do" => match family.as_str() {
+            "workspace" => serde_json::from_str::<Request>(request)
                 .map(|request| SocketRequest::Workspace {
                     request: Box::new(request),
                 })
-                .map_err(|error| format!("Invalid workspace request: {error}"))
-        }
+                .map_err(|error| format!("Invalid workspace request: {error}")),
+            "peek" => serde_json::from_str::<Context>(request)
+                .map(|target| SocketRequest::Peek { target })
+                .map_err(|error| format!("Invalid peek target: {error}")),
+            "vessel" => serde_json::from_str::<VesselRequest>(request)
+                .map(|request| SocketRequest::Vessel {
+                    request: Box::new(request),
+                })
+                .map_err(|error| format!("Invalid vessel request: {error}")),
+            "worktree" => serde_json::from_str::<worktree::Request>(request)
+                .map(|request| SocketRequest::Worktree {
+                    request: Box::new(request),
+                })
+                .map_err(|error| format!("Invalid worktree request: {error}")),
+            _ => Err(USAGE.into()),
+        },
         _ => Err(USAGE.into()),
     }
 }
@@ -95,6 +113,21 @@ fn code(reply: &SocketReply) -> ExitCode {
         | SocketReply::Focus { .. }
         | SocketReply::Noted => Outcome::Applied,
         SocketReply::Refused { .. } => Outcome::Refused,
+        SocketReply::Uncertain { .. } => Outcome::Uncertain,
+        SocketReply::Vessel { response } => match **response {
+            content::Response::Described { .. }
+            | content::Response::State { .. }
+            | content::Response::Invoked { .. } => Outcome::Applied,
+            content::Response::Rejected { .. } | content::Response::Limited { .. } => {
+                Outcome::Refused
+            }
+            content::Response::Uncertain { .. } => Outcome::Uncertain,
+        },
+        SocketReply::Worktree { response } => match response.status {
+            worktree::Status::Applied => Outcome::Applied,
+            worktree::Status::Rejected => Outcome::Refused,
+            worktree::Status::Uncertain => Outcome::Uncertain,
+        },
         SocketReply::Workspace {
             reply: Reply::Answered(response),
         } => response.status.clone(),
