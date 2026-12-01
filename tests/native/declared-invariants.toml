@@ -894,6 +894,17 @@ features = ["scripts-live-edit", "worktrees"]
 guard = ["type:app/src/client_terminal.rs#start_terminal"]
 check = ["journey:canvas-stack/new-shell-starts-in-its-folder", "journey:worktrees/new-worktree-creates-checkout-and-voyage"]
 confidence = "stated"
+
+[[invariant]]
+id = "new-vessel-shows-its-folder"
+says = "A new Vessel's header shows its folder and the footer its branch within a second of it opening. While a value is still being read the app shows a neutral loading label, and it says unavailable only for a folder or branch that can't be read."
+kind = "user"
+owner = "desktop-presentation"
+source = "Isaac via Voyager, 1 Dec 2026: a new Vessel shows its folder and branch at once, and a neutral loading label while they are still read; this entry approved word for word"
+features = ["vessels"]
+guard = ["type:app/src/observation.rs#directory"]
+check = ["journey:workspace/new-vessel-shows-folder-at-once", "test:app/src/observation.rs#live_terminal_before_its_first_foreground_sample_shows_its_start_folder"]
+confidence = "stated"
 [[invariant]]
 id = "status-is-reported-or-unknown"
 says = "A Program's status is Core's latest report or unknown. Silence, or a turn that ended while the agent's work continues, is never shown as idle or finished."

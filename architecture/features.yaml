@@ -380,6 +380,14 @@ features:
         checks: ['test:app/tests/viewer_streams.rs#ended_terminals_do_not_exhaust_viewers']
         formal: ['core-viewers:BridgeStaysUp', 'core-viewers:SlotsWithinLimit', 'core-viewers:EveryOccupiedSlotHasAViewer', 'core-viewers:BufferAccounting']
         journeys: []
+      - id: new-vessel-shows-its-folder
+        kind: user
+        says: 'A new Vessel''s header shows its folder and the footer its branch within a second of it opening. While a value is still being read the app shows a neutral loading label, and it says unavailable only for a folder or branch that can''t be read.'
+        owner: desktop-presentation
+        guards: ['type:app/src/observation.rs#directory']
+        checks: ['journey:workspace/new-vessel-shows-folder-at-once', 'test:app/src/observation.rs#live_terminal_before_its_first_foreground_sample_shows_its_start_folder']
+        formal: []
+        journeys: [workspace]
     docs: [docs/terminal.md, docs/workspace.md]
     sources:
       - 'desktop/canvas/main.*'
