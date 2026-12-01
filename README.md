@@ -323,7 +323,7 @@ These three actions stop different things.
 
 After a reboot, your layout comes back. A terminal you opened runs a new plain
 shell in place of the program that ended. A Vessel that an agent added with
-`hc run` closes instead. The app never resumes an agent by itself.
+`hc run` closes instead. The app resumes only Voyager, which carries on its earlier conversation. It never resumes any other agent by itself.
 
 ## Which platforms are supported
 
