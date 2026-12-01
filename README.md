@@ -186,7 +186,7 @@ model, effort or prompt, write a `conversation.json` in your profile, as
 [Private conversation](docs/conversation.md) describes.
 
 Coming next are a Codex Voyager, a settings screen and a way to restart
-Voyager. None of them is available in 0.1.
+Voyager. None of them is available yet.
 
 ## Set up local voice
 
