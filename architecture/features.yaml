@@ -1283,8 +1283,23 @@ features:
           - 'test:app/src/voice_layer_talk_over_tests.rs#a_rest_to_a_voyager_waiting_for_a_permission_sends_nothing_even_after_the_permission_clears'
           - 'journey:voice/a-rest-to-a-voyager-waiting-for-a-permission-sends-nothing-and-says-it-needs-you'
           - 'journey:voice/the-escape-read-catches-a-voyager-that-turned-blocked'
+          - 'test:app/src/voyager_adapter/codex_tests.rs#a_request_while_an_approval_is_open_gets_the_needs_you_line_and_nothing_reaches_the_server'
         formal: []
         journeys: [voice]
+      - id: the-rest-of-a-cut-request-goes-the-agents-way
+        kind: user
+        says: 'For each agent, the Voyager adapter decides how the rest of a cut request is sent. A Claude Voyager''s turn is interrupted and replaced. A Codex Voyager''s running turn takes the rest as a continuation.'
+        owner: conversation-provider
+        guards: ['type:app/src/voyager_adapter/contract.rs#Prepared', 'type:app/src/voyager_adapter/contract.rs#Continuation']
+        checks:
+          - 'journey:voice/a-rest-while-voyager-works-stops-it-and-gets-one-reply'
+          - 'journey:codex-voyager/the-rest-of-a-cut-request-joins-the-running-turn'
+          - 'test:app/src/voyager_adapter/tests.rs#a_running_first_turn_is_interrupted_once_after_one_read'
+          - 'test:app/src/voyager_adapter/codex_tests.rs#the_rest_while_the_first_turn_runs_joins_it_with_no_interrupt'
+          - 'test:app/src/voyager_adapter/codex_tests.rs#a_steer_refused_because_the_turn_ended_sends_the_whole_request_as_a_new_turn'
+          - 'test:app/src/voyager_adapter/codex_tests.rs#the_rest_of_a_held_request_replaces_it_and_only_the_whole_request_is_sent'
+        formal: []
+        journeys: [codex-voyager, voice]
       - id: voice-replies-in-plain-words
         kind: user
         says: 'Voyager''s standing instructions carry the unslop and bro skills for its spoken replies, word for word, at every start, every resume and after every compaction. They come from the installed pstack when it is there, and otherwise from the copy shipped with the app.'
@@ -2322,10 +2337,10 @@ features:
     code: [app/src/client_voyager.rs, app/src/launch.rs, docs/voice.md]
   - id: codex-voyager
     name: 'Codex Voyager'
-    summary: 'Set Voyager''s entry to Codex, start the app, and find Codex''s server and screen running on Core with Voyager''s rules in the first turn, the dock note in the next, and Voyager''s own commands keeping its authority, then relaunch and find the same conversation.'
+    summary: 'Set Voyager''s entry to Codex, start the app, and find Codex''s server and screen running on Core with Voyager''s rules in the first turn, the dock note in the next, and Voyager''s own commands keeping its authority. Speak a request and hear Codex''s reply, then pause mid-request while Codex works and hear one reply to the whole request. Relaunch and find the same conversation.'
     group: assistant
     owner: application-queue
-    shared_with: [verification]
+    shared_with: [conversation-provider, verification]
     proof: native
     state: {behavior: covered, performance: none, visual: none, debug: covered}
     platforms: [linux]
@@ -2341,9 +2356,25 @@ features:
         checks: ['journey:codex-voyager/relaunch-resumes-the-same-conversation']
         formal: []
         journeys: [codex-voyager]
-    docs: [docs/workspace.md, tests/native/README.md]
-    sources: [app/src/voyager_agent/codex.rs, app/src/voyager_agent/codex_link.rs, app/src/voyager_agent/codex_run.rs, app/src/client_voyager.rs, app/src/voyager_binding.rs, tests/native/src/codex/voyager.rs]
-    code: [app/src/client_voyager.rs, app/src/voyager_agent/codex.rs, app/src/voyager_agent/codex_link.rs, app/src/voyager_agent/codex_run.rs, app/src/voyager_binding.rs, tests/native/src/codex/voyager.rs]
+    docs: [docs/conversation.md, docs/workspace.md, tests/native/README.md]
+    sources:
+      - app/src/voyager_agent/codex.rs
+      - app/src/voyager_agent/codex_link.rs
+      - app/src/voyager_agent/codex_run.rs
+      - app/src/voyager_adapter.rs
+      - app/src/voyager_adapter/codex.rs
+      - app/src/client_voyager.rs
+      - app/src/voyager_binding.rs
+      - tests/native/src/codex/voyager.rs
+    code:
+      - app/src/client_voyager.rs
+      - app/src/voyager_adapter.rs
+      - app/src/voyager_adapter/codex.rs
+      - app/src/voyager_agent/codex.rs
+      - app/src/voyager_agent/codex_link.rs
+      - app/src/voyager_agent/codex_run.rs
+      - app/src/voyager_binding.rs
+      - tests/native/src/codex/voyager.rs
   - id: verification-environment
     name: 'Verification environment'
     summary: 'Run the verifier''s own unit tests and the journey battery and get a verdict that leaves nothing behind.'

@@ -443,7 +443,7 @@ features = ["voice"]
 guard = ["type:app/src/voyager_adapter/contract.rs#Voyager", "gate:agent-names-stay-in-adapters", "gate:intended-edges"]
 type_gap = "Voice holds the adapter's Voyager trait and nothing else of Voyager's, but a new voice module could still ask the application queue for Core directly. The intended-edges gate makes such an edge a reviewed change, and the agent-names gate keeps the agents' names in the adapter's files."
 check = ["journey:voice/words-reach-voyager", "test:app/src/voyager_adapter/tests.rs#a_running_first_turn_is_interrupted_once_after_one_read"]
-gap = "The gates are their own checks, run by npm run architecture:check in CI. Claude is the only agent behind the adapter so far. Two voice files still name Codex, app/src/voice_host.rs and app/src/conversation_audio.rs. They belong to Codex's own live voice, not to the path from voice to Voyager, and the agent-names gate lists them as known exceptions until Codex live voice moves behind the voice adapter."
+gap = "The gates are their own checks, run by npm run architecture:check in CI. Two voice files still name Codex, app/src/voice_host.rs and app/src/conversation_audio.rs. They belong to Codex's own live voice, not to the path from voice to Voyager, and the agent-names gate lists them as known exceptions until Codex live voice moves behind the voice adapter."
 confidence = "stated"
 
 [[invariant]]
@@ -455,8 +455,21 @@ source = "Isaac via Voyager, 29 Nov 2026: the adapters design, one rule for ever
 features = ["voice"]
 guard = ["type:app/src/voyager_adapter/contract.rs#Blocked"]
 type_gap = "A plain send relies on Core's send, which refuses a terminal that reports it is blocked and is never forced. Core checks before it pastes and waits 200 ms before Enter, so a permission dialog that opens in that time still gets the Enter. A Codex Voyager's send goes through the Codex server, which takes a request even while an approval is open, so the app refuses while its own connection holds an approval request that is not yet answered."
-check = ["test:app/src/voice_layer_line_tests.rs#a_blocked_voyager_is_told_and_receives_nothing", "test:app/src/voyager_adapter/tests.rs#a_voyager_waiting_for_a_permission_gets_no_escape", "test:app/src/voice_layer_talk_over_tests.rs#a_rest_to_a_voyager_waiting_for_a_permission_sends_nothing_even_after_the_permission_clears", "journey:voice/a-rest-to-a-voyager-waiting-for-a-permission-sends-nothing-and-says-it-needs-you", "journey:voice/the-escape-read-catches-a-voyager-that-turned-blocked"]
-gap = "No journey sends a plain spoken request to a Voyager that is already blocked. Claude is the only agent behind the adapter so far."
+check = ["test:app/src/voice_layer_line_tests.rs#a_blocked_voyager_is_told_and_receives_nothing", "test:app/src/voyager_adapter/tests.rs#a_voyager_waiting_for_a_permission_gets_no_escape", "test:app/src/voice_layer_talk_over_tests.rs#a_rest_to_a_voyager_waiting_for_a_permission_sends_nothing_even_after_the_permission_clears", "journey:voice/a-rest-to-a-voyager-waiting-for-a-permission-sends-nothing-and-says-it-needs-you", "journey:voice/the-escape-read-catches-a-voyager-that-turned-blocked", "test:app/src/voyager_adapter/codex_tests.rs#a_request_while_an_approval_is_open_gets_the_needs_you_line_and_nothing_reaches_the_server"]
+gap = "No journey sends a plain spoken request to a Voyager that is already blocked. A request that reaches a Codex Voyager at the instant it asks for approval is held by Codex, not by the app, and Codex adds it to the turn once the user approves or declines. If the user cancels instead, Codex drops it and the chat says the request was not sent."
+confidence = "stated"
+
+[[invariant]]
+id = "the-rest-of-a-cut-request-goes-the-agents-way"
+says = "For each agent, the Voyager adapter decides how the rest of a cut request is sent. A Claude Voyager's turn is interrupted and replaced. A Codex Voyager's running turn takes the rest as a continuation."
+kind = "user"
+owner = "conversation-provider"
+source = "Isaac via Voyager, 29 Nov 2026: the adapters design, a Codex Voyager takes the rest as a continuation, and this entry approved word for word"
+features = ["voice"]
+guard = ["type:app/src/voyager_adapter/contract.rs#Prepared", "type:app/src/voyager_adapter/contract.rs#Continuation"]
+type_gap = "Voice gets a Prepared from the adapter and hands it back with the send. Only the adapter can read the Continuation inside it, so voice cannot tell the agents apart. Nothing in the types stops an arm from ignoring the Continuation and sending the rest as a new request."
+check = ["journey:voice/a-rest-while-voyager-works-stops-it-and-gets-one-reply", "journey:codex-voyager/the-rest-of-a-cut-request-joins-the-running-turn", "test:app/src/voyager_adapter/tests.rs#a_running_first_turn_is_interrupted_once_after_one_read", "test:app/src/voyager_adapter/codex_tests.rs#the_rest_while_the_first_turn_runs_joins_it_with_no_interrupt", "test:app/src/voyager_adapter/codex_tests.rs#a_steer_refused_because_the_turn_ended_sends_the_whole_request_as_a_new_turn", "test:app/src/voyager_adapter/codex_tests.rs#the_rest_of_a_held_request_replaces_it_and_only_the_whole_request_is_sent"]
+gap = "The Codex unit tests use a stand-in server written from one run of the real Codex 0.167.0 server with a stand-in model, on 1 Dec 2026. In that run, a turn/steer while a turn ran came back under the same turn id, and there was one turn end and one reply. A turn/steer after the turn ended was refused with \"no active turn to steer\", and nothing was written. When the turn ends before the rest arrives, the adapter sends the whole request as a new turn, and the join log drops the first turn's reply once the new turn has its own reply, as it does for Claude. When the first part is still held behind a running turn, the rest replaces it in the hold and only the whole request is sent. The codex-voyager journey needs --codex, --audio on and --voice-engine, and the battery supplies none of them, so it runs by hand. codex-voyager-steer.patch, which sends the rest as a new turn, fails codex-voyager/the-rest-of-a-cut-request-joins-the-running-turn."
 confidence = "stated"
 
 [[invariant]]

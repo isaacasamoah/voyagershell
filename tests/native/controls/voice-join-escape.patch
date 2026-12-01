@@ -1,7 +1,7 @@
 diff --git a/app/src/voyager_adapter/claude.rs b/app/src/voyager_adapter/claude.rs
 --- a/app/src/voyager_adapter/claude.rs
 +++ b/app/src/voyager_adapter/claude.rs
-@@ -24,8 +24,6 @@ impl<T: Terminal> Voyager for Claude<T> {
+@@ -24,9 +24,7 @@ impl<T: Terminal> Voyager for Claude<T> {
          if standing == Standing::Blocked {
              return Err(Blocked);
          }
@@ -10,4 +10,5 @@ diff --git a/app/src/voyager_adapter/claude.rs b/app/src/voyager_adapter/claude.
 -        ))
 +        Ok(Prepared::Interrupted(String::new()))
      }
- }
+ 
+     fn say_rest(&self, prompt: &str, _: Prepared) -> Result<(), SendFailure> {

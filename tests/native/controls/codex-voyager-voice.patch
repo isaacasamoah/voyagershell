@@ -1,0 +1,15 @@
+diff --git a/app/src/voyager_adapter.rs b/app/src/voyager_adapter.rs
+--- a/app/src/voyager_adapter.rs
++++ b/app/src/voyager_adapter.rs
+@@ -42,10 +42,7 @@ struct Chosen {
+ 
+ impl Chosen {
+     fn arm(&self) -> &dyn Voyager {
+-        match Binding::load(&self.claude.0.profile).server() {
+-            Some(_) => &self.codex,
+-            None => &self.claude,
+-        }
++        &self.claude
+     }
+ }
+ 

@@ -1,5 +1,7 @@
 use super::{Cases, Verdict, cases};
-use crate::codex::voyager::{FIRST_REPLY, STATUS_ASK, Seen};
+use crate::audio::speech::{DOCK_ON_THIS_FLEET, OPEN_THE_ROADMAP};
+use crate::audio::voice;
+use crate::codex::voyager::{FIRST_REPLY, SPOKEN_REPLY, STATUS_ASK, Seen, WHOLE_REPLY};
 use crate::native::{Native, voyages};
 use anyhow::{Context as _, Result, ensure};
 use serde_json::{Value, json};
@@ -11,6 +13,8 @@ cases! {
     RulesFirst => "rules-and-skills-reach-the-first-turn" setup,
     Authority => "voyager-commands-on-the-server-keep-authority",
     DockNote => "dock-note-reaches-the-next-turn",
+    SpokenReachesVoyager => "spoken-words-reach-the-codex-voyager-and-its-reply-is-spoken",
+    RestJoinsTheRunningTurn => "the-rest-of-a-cut-request-joins-the-running-turn",
     Relaunch => "relaunch-resumes-the-same-conversation",
 }
 
@@ -113,6 +117,17 @@ fn ask(native: &Native, thread: &str, text: &str) -> Result<()> {
         json!({"threadId": thread, "input": [{"type": "text", "text": text}]}),
     )?;
     Ok(())
+}
+
+fn said_as(reply: &str) -> String {
+    reply.trim_start_matches("[vy]").trim().to_owned()
+}
+
+fn model(native: &Native) -> Result<&crate::codex::voyager::Model> {
+    native
+        .codex_model
+        .as_ref()
+        .context("The run has no Codex stand-in; pass --codex and --codex-sha256")
 }
 
 pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
@@ -261,6 +276,87 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
                 }),
             )
             .observed("developer items", later.map(|request| request.developers))
+    })?;
+    cases.check(native, Case::SpokenReachesVoyager, |native| {
+        super::voice::needs_the_engine(native)?;
+        let before = seen(native)?.len();
+        let said = voice::converse(native, &DOCK_ON_THIS_FLEET, "codex-spoken")?;
+        let heard = said.heard.clone().unwrap_or_default();
+        let prompt = format!("[spoken] {heard}");
+        let reached = native.watch(|native| {
+            Ok(seen(native)?
+                .into_iter()
+                .skip(before)
+                .find(|request| request.users.iter().any(|text| text == &prompt)))
+        })?;
+        Verdict::new()
+            .expect("the app reports that it sent the words", said.sent)
+            .expect(
+                "the Codex Voyager's model received the spoken marker and the words heard",
+                !heard.is_empty() && reached.is_some(),
+            )
+            .expect(
+                "exactly one reply is spoken, the Codex Voyager's own",
+                said.spoken_texts == [said_as(SPOKEN_REPLY)],
+            )
+            .observed("conversation", json!(said))
+    })?;
+    cases.check(native, Case::RestJoinsTheRunningTurn, |native| {
+        super::voice::needs_the_engine(native)?;
+        let answered = model(native)?.first_parts_answered();
+        let before = seen(native)?.len();
+        let chat_before = voice::chat_lines(native)?;
+        let resumed = voice::resume_during(
+            native,
+            &OPEN_THE_ROADMAP.samples()?,
+            Some((&DOCK_ON_THIS_FLEET.samples()?, &["sent", "listening"])),
+            "codex-rest",
+        )?;
+        let added = voice::new_chat_lines(&chat_before, &voice::chat_lines(native)?);
+        let count = |event: &str| {
+            resumed
+                .marks
+                .iter()
+                .filter(|mark| mark.event == event)
+                .count()
+        };
+        let whole = seen(native)?.into_iter().skip(before).find(|request| {
+            request
+                .users
+                .last()
+                .is_some_and(|text| text.starts_with("[spoken] [whole]"))
+        });
+        let first_kept = whole.as_ref().is_some_and(|request| {
+            request.users.iter().any(|text| {
+                text.starts_with("[spoken]")
+                    && !text.contains("[whole]")
+                    && text.to_lowercase().contains("roadmap")
+            })
+        });
+        Verdict::new()
+            .expect(
+                "the rest comes while the first part runs, and the app sends the whole request once with no Escape",
+                count("join-opened") == 1 && count("interrupted") == 0 && count("sent") == 2,
+            )
+            .expect(
+                "the whole request joined the running turn, so the model never answered the first part on its own",
+                whole.is_some() && model(native)?.first_parts_answered() == answered,
+            )
+            .expect(
+                "the model's request for the whole request still holds the first part",
+                first_kept,
+            )
+            .expect(
+                "exactly one reply is spoken, the one to the whole request",
+                resumed.spoken_texts == [said_as(WHOLE_REPLY)],
+            )
+            .expect(
+                "the chat gains that one reply and no reply to the first part",
+                added.anchored && added.lines == [said_as(WHOLE_REPLY)],
+            )
+            .observed("chatAdded", &added)?
+            .observed("whole", whole.map(|request| request.users))?
+            .observed("resumed", resumed)
     })?;
     cases.check(native, Case::Relaunch, |native| {
         let (screen, server, thread) = started.clone();
