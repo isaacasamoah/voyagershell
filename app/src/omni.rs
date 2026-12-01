@@ -3,7 +3,8 @@ use crate::{
     client::{Client, ProgramReply, ProgramRequest, ProgramSpec},
     http1,
     speech::{
-        Clip, Fault, Hearing, Kept, Phrase, Piece, Speaking, Utterance, clean_heard, hearing_prompt,
+        Clip, Fault, Hearing, Kept, Phrase, Piece, SAMPLE_RATE, Speaking, Utterance, clean_heard,
+        hearing_prompt,
     },
     voice_route::{Example, ROUTE_EXAMPLES, Route, Routing, route_prompt},
 };
@@ -30,6 +31,8 @@ const SNAPSHOTS: &str = "models--LiquidAI--LFM3-Omni-2B-GGUF/snapshots";
 const VOICE: &str = "female";
 const READY_WITHIN: Duration = Duration::from_secs(120);
 const REQUEST_WITHIN: Duration = Duration::from_secs(30);
+const HEARING_TOKENS_AT_LEAST: usize = 120;
+const HEARING_TOKENS_PER_SECOND: usize = 8;
 const ROUTE_WITHIN: Duration = Duration::from_secs(3);
 const HEALTH_WITHIN: Duration = Duration::from_millis(800);
 const WARM_SAMPLES: usize = 8_000;
@@ -294,18 +297,7 @@ impl Omni {
 
 impl Hearing for Omni {
     fn hear(&self, utterance: &Utterance, vocabulary: &[String]) -> Result<String, Fault> {
-        let body = json!({
-            "temperature": 0,
-            "max_tokens": 120,
-            "messages": [
-                {"role": "system", "content": hearing_prompt(vocabulary)},
-                {"role": "user", "content": [{
-                    "type": "input_audio",
-                    "input_audio": {"data": base64(&samples_wav(&utterance.samples)), "format": "wav"}
-                }]}
-            ]
-        })
-        .to_string();
+        let body = hearing_body(utterance, vocabulary).to_string();
         let response = http1::request(
             self.port,
             "POST",
@@ -329,6 +321,26 @@ impl Hearing for Omni {
             })?;
         Ok(clean_heard(text))
     }
+}
+
+fn hearing_tokens(utterance: &Utterance) -> usize {
+    (HEARING_TOKENS_PER_SECOND * utterance.samples.len())
+        .div_ceil(SAMPLE_RATE as usize)
+        .max(HEARING_TOKENS_AT_LEAST)
+}
+
+fn hearing_body(utterance: &Utterance, vocabulary: &[String]) -> Value {
+    json!({
+        "temperature": 0,
+        "max_tokens": hearing_tokens(utterance),
+        "messages": [
+            {"role": "system", "content": hearing_prompt(vocabulary)},
+            {"role": "user", "content": [{
+                "type": "input_audio",
+                "input_audio": {"data": base64(&samples_wav(&utterance.samples)), "format": "wav"}
+            }]}
+        ]
+    })
 }
 
 fn answer_text(example: Example) -> String {

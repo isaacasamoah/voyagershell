@@ -80,6 +80,18 @@ fn the_model_writes_the_kind_before_the_acknowledgement() {
 }
 
 #[test]
+fn a_minute_of_joined_speech_may_be_written_down_in_more_than_the_short_turn_allowance() {
+    let seconds = |count: usize| Utterance {
+        samples: vec![0; count * SAMPLE_RATE as usize],
+    };
+    let allowance = |count| hearing_body(&seconds(count), &[])["max_tokens"].as_u64();
+    assert_eq!(allowance(2), Some(120));
+    assert_eq!(allowance(15), Some(120));
+    assert_eq!(allowance(51), Some(408));
+    assert_eq!(allowance(60), Some(480));
+}
+
+#[test]
 fn the_route_request_is_the_prompt_then_the_examples_then_the_words() {
     let messages = route_messages("Hello.");
     let list = messages.as_array().unwrap();
