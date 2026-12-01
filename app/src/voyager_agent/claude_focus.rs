@@ -155,6 +155,12 @@ fn skills(record: Option<&Path>, read: impl Fn(&Path) -> Option<String>) -> Stri
         .join("\n\n")
 }
 
+pub(crate) fn skills_text() -> String {
+    skills(plugin_record().as_deref(), |path| {
+        std::fs::read_to_string(path).ok()
+    })
+}
+
 pub(super) fn skills_hook() -> String {
     skills_output(skills(plugin_record().as_deref(), |path| {
         std::fs::read_to_string(path).ok()

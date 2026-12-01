@@ -16,6 +16,7 @@ export interface AgentLaunch {
   argv?: string[];
   effort?: EffortSetting | null;
   model?: ModelSetting | null;
+  network?: NetworkSetting | null;
   permissions?: PermissionSetting | null;
 }
 export interface EffortSetting {
@@ -24,6 +25,9 @@ export interface EffortSetting {
 }
 export interface ModelSetting {
   default: string;
+  flags: string[];
+}
+export interface NetworkSetting {
   flags: string[];
 }
 export interface PermissionSetting {

@@ -15,12 +15,20 @@ const LIMIT: u64 = 1024;
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Stored {
     terminal: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    server: Option<String>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+struct Bound {
+    terminal: CoreTerminalId,
+    server: Option<CoreTerminalId>,
 }
 
 #[derive(Clone, Debug, Default)]
 pub struct Binding {
     path: Option<PathBuf>,
-    terminal: Arc<Mutex<Option<CoreTerminalId>>>,
+    terminal: Arc<Mutex<Option<Bound>>>,
 }
 
 impl Binding {
@@ -44,7 +52,17 @@ impl Binding {
     }
 
     pub fn terminal(&self) -> Option<CoreTerminalId> {
-        self.terminal.lock().ok().and_then(|bound| bound.clone())
+        self.terminal
+            .lock()
+            .ok()
+            .and_then(|bound| bound.as_ref().map(|bound| bound.terminal.clone()))
+    }
+
+    pub fn server(&self) -> Option<CoreTerminalId> {
+        self.terminal
+            .lock()
+            .ok()
+            .and_then(|bound| bound.as_ref().and_then(|bound| bound.server.clone()))
     }
 
     pub(crate) fn caller(&self, layout: &Layout, program: Option<&VesselId>) -> Caller {
@@ -65,9 +83,11 @@ impl Binding {
     }
 
     pub fn names(&self, terminal: &CoreTerminalId) -> bool {
-        self.terminal
-            .lock()
-            .is_ok_and(|bound| bound.as_ref() == Some(terminal))
+        self.terminal.lock().is_ok_and(|bound| {
+            bound.as_ref().is_some_and(|bound| {
+                &bound.terminal == terminal || bound.server.as_ref() == Some(terminal)
+            })
+        })
     }
 
     pub fn forget(&self) {
@@ -77,6 +97,14 @@ impl Binding {
     }
 
     pub fn bind(&self, terminal: CoreTerminalId) -> io::Result<()> {
+        self.bind_with(terminal, None)
+    }
+
+    pub fn bind_with(
+        &self,
+        terminal: CoreTerminalId,
+        server: Option<CoreTerminalId>,
+    ) -> io::Result<()> {
         let mut bound = self
             .terminal
             .lock()
@@ -84,18 +112,19 @@ impl Binding {
         if let Some(path) = &self.path {
             let stored = serde_json::to_vec(&Stored {
                 terminal: terminal.0.clone(),
+                server: server.as_ref().map(|server| server.0.clone()),
             })
             .map_err(io::Error::other)?;
             let staged = path.with_extension("json.tmp");
             fs::write(&staged, stored)?;
             fs::rename(&staged, path)?;
         }
-        *bound = Some(terminal);
+        *bound = Some(Bound { terminal, server });
         Ok(())
     }
 }
 
-fn read(path: &Path) -> Result<Option<CoreTerminalId>, String> {
+fn read(path: &Path) -> Result<Option<Bound>, String> {
     let mut source = Vec::new();
     match fs::File::open(path).and_then(|file| file.take(LIMIT + 1).read_to_end(&mut source)) {
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
@@ -109,7 +138,13 @@ fn read(path: &Path) -> Result<Option<CoreTerminalId>, String> {
     if stored.terminal.is_empty() {
         return Err("names no terminal".into());
     }
-    Ok(Some(CoreTerminalId(stored.terminal)))
+    Ok(Some(Bound {
+        terminal: CoreTerminalId(stored.terminal),
+        server: stored
+            .server
+            .filter(|server| !server.is_empty())
+            .map(CoreTerminalId),
+    }))
 }
 
 #[cfg(test)]
@@ -131,6 +166,22 @@ mod tests {
         ));
         fs::create_dir_all(&path).unwrap();
         path
+    }
+
+    #[test]
+    fn a_codex_binding_names_its_screen_and_its_server_and_survives_a_reload() {
+        let profile = profile("server");
+        let binding = Binding::load(&profile);
+        binding
+            .bind_with(terminal("t2"), Some(terminal("t3")))
+            .unwrap();
+        let reloaded = Binding::load(&profile);
+        assert_eq!(reloaded.terminal(), Some(terminal("t2")));
+        assert_eq!(reloaded.server(), Some(terminal("t3")));
+        assert!(reloaded.names(&terminal("t2")) && reloaded.names(&terminal("t3")));
+        assert!(!reloaded.names(&terminal("t4")));
+        binding.bind(terminal("t5")).unwrap();
+        assert_eq!(Binding::load(&profile).server(), None);
     }
 
     #[test]

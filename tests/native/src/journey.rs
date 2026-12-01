@@ -4,6 +4,7 @@ mod arrangement;
 mod avatar_drag;
 mod canvas_stack;
 mod chat;
+mod codex_voyager;
 mod core_events;
 mod daily_start;
 mod home_create;
@@ -172,6 +173,7 @@ journeys! {
     CanvasStack => "canvas-stack" in canvas_stack, sidebar: Some(Sidebar::Open), window: Some((1180, 1000));
     Voice => "voice" in voice, sidebar: Some(Sidebar::Open), window: Some((1180, 1000));
     VoyagerCommand => "voyager-command" in voyager_command, sidebar: None, window: None;
+    CodexVoyager => "codex-voyager" in codex_voyager, sidebar: None, window: None;
     AvatarDrag => "avatar-drag" in avatar_drag, sidebar: Some(Sidebar::Open), window: Some((1800, 1000));
     VoiceTalkOver => "voice-talk-over" in voice_talk_over, sidebar: Some(Sidebar::Open), window: Some((1180, 1000));
     DailyStart => "daily-start" in daily_start, sidebar: None, window: None;
@@ -752,6 +754,7 @@ mod tests {
                 "tests/native/controls/dock-with-no-chosen-behaviour-adds-no-model-work.patch"
                     .to_owned(),
                 "tests/native/controls/layouts-load.patch".to_owned(),
+                "tests/native/controls/codex-voyager-dock.patch".to_owned(),
                 "tests/native/controls/rename-keeps-keyboard.patch".to_owned(),
             ]);
         for patch in patches {

@@ -7,7 +7,7 @@ use std::{
     path::Path,
     time::{SystemTime, UNIX_EPOCH},
 };
-use voyager_contract::launch::{Launch, LaunchSettings};
+use voyager_contract::launch::{Launch, LaunchSettings, LaunchSpec};
 
 pub(crate) fn new_session() -> String {
     let nanos = SystemTime::now()
@@ -35,7 +35,12 @@ pub(crate) fn new_session() -> String {
     )
 }
 
-fn entry_argv(launches: Option<&Path>) -> Result<Vec<String>, String> {
+struct Entry {
+    argv: Vec<String>,
+    spec: Option<LaunchSpec>,
+}
+
+fn entry(launches: Option<&Path>) -> Result<Entry, String> {
     let settings: Option<LaunchSettings> = match launches {
         Some(path) if path.exists() => Some(crate::launch::load(path)?),
         _ => None,
@@ -47,28 +52,68 @@ fn entry_argv(launches: Option<&Path>) -> Result<Vec<String>, String> {
             .find(|entry| entry.id == crate::launch::VOYAGER_ENTRY)
     });
     match entry {
-        None => Ok(voyager_agent::agent().default_entry()),
+        None => Ok(Entry {
+            argv: voyager_agent::agent().default_entry(),
+            spec: None,
+        }),
         Some(entry) => match crate::launch::spec_argv(&entry.launch)? {
             argv if argv.is_empty() => {
                 Err("The voyager entry in launches.json must be a program launch".into())
             }
-            argv => Ok(argv),
+            argv => Ok(Entry {
+                argv,
+                spec: Some(entry.launch),
+            }),
         },
     }
 }
 
+#[cfg(test)]
+fn entry_argv(launches: Option<&Path>) -> Result<Vec<String>, String> {
+    entry(launches).map(|entry| entry.argv)
+}
+
+pub(crate) fn chosen(
+    launches: Option<&Path>,
+) -> Result<(&'static dyn voyager_agent::Agent, voyager_agent::Settings), String> {
+    let entry = entry(launches)?;
+    let agent = voyager_agent::chosen(entry.spec.as_ref());
+    if agent.name() != voyager_agent::agent().name() {
+        let settings = entry
+            .spec
+            .as_ref()
+            .and_then(voyager_agent::Settings::of)
+            .unwrap_or_default();
+        if let Some(refusal) = settings.refusal() {
+            return Err(refusal.into());
+        }
+        return Ok((agent, settings));
+    }
+    if voyager_agent::of(Some(&Launch::Program { argv: entry.argv })).name() != agent.name() {
+        return Err(voyager_agent::PROGRAM_LAUNCH_REFUSED.into());
+    }
+    Ok((agent, voyager_agent::Settings::default()))
+}
+
 pub(crate) fn command(
     launches: Option<&Path>,
+    record: Option<&Launch>,
     session: &str,
     resume: bool,
     cwd: &str,
 ) -> Result<Vec<String>, String> {
-    let mut argv = entry_argv(launches)?;
-    argv.extend(voyager_agent::agent().arguments(
+    let agent = voyager_agent::of(record);
+    let entry = entry(launches)?;
+    let base = match voyager_agent::chosen(entry.spec.as_ref()).name() == agent.name() {
+        true => entry.argv,
+        false => agent.default_entry(),
+    };
+    let argv = agent.command(
+        base,
         session,
         resume,
         crate::launch::command_path().as_deref(),
-    ));
+    );
     crate::launch::command(&Launch::Program { argv }, cwd)
 }
 
@@ -79,7 +124,11 @@ pub(crate) enum Standing {
     Unread(Error),
 }
 
-pub(crate) fn standing(read: Result<Terminal, Error>, session: &str) -> Standing {
+pub(crate) fn standing(
+    agent: &dyn voyager_agent::Agent,
+    read: Result<Terminal, Error>,
+    session: &str,
+) -> Standing {
     match read {
         Ok(terminal) if terminal.lifecycle().is_unknown() || terminal.start_unconfirmed() => {
             Standing::Unread(Error::Uncertain(format!(
@@ -87,7 +136,7 @@ pub(crate) fn standing(read: Result<Terminal, Error>, session: &str) -> Standing
                 terminal.address
             )))
         }
-        Ok(terminal) if voyager_agent::agent().runs(&terminal, session) => Standing::Running,
+        Ok(terminal) if agent.runs(&terminal, session) => Standing::Running,
         Ok(_) => Standing::Absent,
         Err(Error::Rejected { kind, .. }) if kind == "not_found" => Standing::Absent,
         Err(error) => Standing::Unread(error),
@@ -151,24 +200,36 @@ mod tests {
     #[test]
     fn a_read_settles_as_running_absent_or_unread() {
         let running = terminal("live", &voyager_argv("--session-id"));
-        assert!(matches!(standing(Ok(running), SESSION), Standing::Running));
+        assert!(matches!(
+            standing(voyager_agent::agent(), Ok(running), SESSION),
+            Standing::Running
+        ));
         let ended = terminal("finished", &voyager_argv("--session-id"));
-        assert!(matches!(standing(Ok(ended), SESSION), Standing::Absent));
+        assert!(matches!(
+            standing(voyager_agent::agent(), Ok(ended), SESSION),
+            Standing::Absent
+        ));
         let foreign = terminal("live", &["/bin/bash"]);
-        assert!(matches!(standing(Ok(foreign), SESSION), Standing::Absent));
+        assert!(matches!(
+            standing(voyager_agent::agent(), Ok(foreign), SESSION),
+            Standing::Absent
+        ));
         let gone = Error::Rejected {
             kind: "not_found".into(),
             message: "no such terminal".into(),
         };
-        assert!(matches!(standing(Err(gone), SESSION), Standing::Absent));
+        assert!(matches!(
+            standing(voyager_agent::agent(), Err(gone), SESSION),
+            Standing::Absent
+        ));
         let unclear = Error::Uncertain("socket closed".into());
         assert!(matches!(
-            standing(Err(unclear), SESSION),
+            standing(voyager_agent::agent(), Err(unclear), SESSION),
             Standing::Unread(_)
         ));
         let strange = terminal("mystery", &voyager_argv("--session-id"));
         assert!(matches!(
-            standing(Ok(strange), SESSION),
+            standing(voyager_agent::agent(), Ok(strange), SESSION),
             Standing::Unread(_)
         ));
     }
@@ -210,9 +271,9 @@ mod tests {
             ),
         )
         .unwrap();
-        let fresh = command(Some(&launches), SESSION, false, "/").unwrap();
+        let fresh = command(Some(&launches), None, SESSION, false, "/").unwrap();
         assert_eq!(&fresh[1..5], ["--model", "sonnet", "--session-id", SESSION]);
-        let resumed = command(Some(&launches), SESSION, true, "/").unwrap();
+        let resumed = command(Some(&launches), None, SESSION, true, "/").unwrap();
         assert_eq!(&resumed[3..5], ["--resume", SESSION]);
         assert!(
             resumed
@@ -228,7 +289,7 @@ mod tests {
             r#"{"default":"voyager","entries":[{"id":"voyager","name":"Voyager","launch":{"kind":"terminal"}}]}"#,
         )
         .unwrap();
-        assert!(command(Some(&launches), SESSION, false, "/").is_err());
+        assert!(command(Some(&launches), None, SESSION, false, "/").is_err());
         std::fs::remove_dir_all(directory).unwrap();
     }
 
