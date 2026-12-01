@@ -152,7 +152,7 @@ operation except `focus-vessel`, `confirm-voyage-close` and
 `cancel-voyage-close`. Any other request is refused and nothing is queued.
 
 Every operation acts on the target its request names, so a request reaches
-anywhere in the workspace. Where the avatar is docked is the default: the dock
+anywhere in the workspace. Where the avatar is docked is the default. The dock
 note at each prompt says where the person is, so act there unless the request
 names somewhere else. Confirming or cancelling a Voyage close stays the
 person's. The command refuses both, from Voyager too, and queues nothing.
@@ -403,8 +403,8 @@ length is seen.
 ## Look without moving the person
 
 Voyager reads one part of the workspace with `peek`. It takes the same
-`Context` as `dock`: a Voyage, Fleet, Vessel, Portal, or `{"kind":"workspace"}`
-for everything.
+`Context` as `dock`, which names a Voyage, Fleet, Vessel, Portal, or
+`{"kind":"workspace"}` for everything.
 
 ```sh
 voyager do peek '{"kind":"fleet","id":"<fleet id>"}'

@@ -2433,6 +2433,7 @@ features:
       - tests/native/src/journey/voice_talk_over.rs
       - tests/native/src/journey/voyage_close.rs
       - tests/native/src/journey/voyager_command.rs
+      - tests/native/src/journey/voyager_do.rs
       - tests/native/src/journey/workspace.rs
       - tests/native/src/journey/workspace/avatar.rs
       - tests/native/src/journey/workspace/model.rs
