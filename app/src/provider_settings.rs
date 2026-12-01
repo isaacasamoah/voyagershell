@@ -1,5 +1,5 @@
 #[path = "codex.rs"]
-mod codex;
+pub(crate) mod codex;
 use crate::provider::{Event, Provider};
 #[cfg(test)]
 pub(crate) use codex::{

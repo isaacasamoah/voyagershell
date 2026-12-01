@@ -1180,6 +1180,9 @@
             "null"
           ]
         },
+        "network": {
+          "type": "boolean"
+        },
         "permissions": {
           "anyOf": [
             {

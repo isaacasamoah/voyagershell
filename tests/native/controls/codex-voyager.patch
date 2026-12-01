@@ -1,0 +1,22 @@
+diff --git a/app/src/client_voyager.rs b/app/src/client_voyager.rs
+index 83686b83..c3958a1d 100644
+--- a/app/src/client_voyager.rs
++++ b/app/src/client_voyager.rs
+@@ -298,7 +298,7 @@ impl Owner {
+                 match voyager_start::standing(agent, core.terminal_get(&backend.0), &session) {
+                     Standing::Running => {
+                         let backend = backend.clone();
+-                        self.bind_voyager(&backend, server.as_ref());
++                        self.bind_voyager(&backend, None);
+                         self.live_bindings.push(backend);
+                         return Ok(());
+                     }
+@@ -340,7 +340,7 @@ impl Owner {
+             &request,
+         )?;
+         let started = CoreTerminalId(terminal.address);
+-        self.bind_voyager(&started, server.as_ref());
++        self.bind_voyager(&started, None);
+         self.live_bindings.push(started);
+         Ok(())
+     }

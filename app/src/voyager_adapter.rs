@@ -27,9 +27,11 @@ struct Bound {
 
 impl Bound {
     fn terminal(&self) -> Option<String> {
-        Binding::load(&self.profile)
-            .terminal()
-            .map(|terminal| terminal.0)
+        let binding = Binding::load(&self.profile);
+        if binding.server().is_some() {
+            return None;
+        }
+        binding.terminal().map(|terminal| terminal.0)
     }
 }
 

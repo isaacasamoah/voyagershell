@@ -62,6 +62,7 @@ pub fn default_settings() -> LaunchSettings {
                         .permissions
                         .as_ref()
                         .map(|permissions| permissions.default),
+                    network: false,
                 },
             }),
     );
@@ -84,8 +85,9 @@ pub fn argv(
     model: Option<&str>,
     effort: Option<Effort>,
     permissions: Option<Permissions>,
+    network: bool,
 ) -> Result<Vec<String>, String> {
-    argv_with(kind, model, effort, permissions, Defaults::Table)
+    argv_with(kind, model, effort, permissions, network, Defaults::Table)
 }
 
 fn argv_with(
@@ -93,6 +95,7 @@ fn argv_with(
     model: Option<&str>,
     effort: Option<Effort>,
     permissions: Option<Permissions>,
+    network: bool,
     defaults: Defaults,
 ) -> Result<Vec<String>, String> {
     let agent = find(kind).ok_or_else(|| format!("Unknown agent program {kind}"))?;
@@ -145,6 +148,11 @@ fn argv_with(
         (None, Some(_)) => return Err(format!("{} takes no permissions setting", agent.name)),
         (None, None) => {}
     }
+    match (&launch.network, network) {
+        (_, false) => {}
+        (Some(setting), true) => args.extend(setting.flags.iter().cloned()),
+        (None, true) => return Err(format!("{} takes no network setting", agent.name)),
+    }
     Ok(args)
 }
 
@@ -157,8 +165,16 @@ pub fn resolve(spec: &LaunchSpec, defaults: Defaults) -> Result<Launch, String> 
             model,
             effort,
             permissions,
-        } => argv_with(kind, model.as_deref(), *effort, *permissions, defaults)
-            .map(|argv| Launch::Program { argv }),
+            network,
+        } => argv_with(
+            kind,
+            model.as_deref(),
+            *effort,
+            *permissions,
+            *network,
+            defaults,
+        )
+        .map(|argv| Launch::Program { argv }),
     }
 }
 
@@ -198,7 +214,7 @@ mod tests {
                 assert!(programs.insert(program), "{program} repeats a program");
             }
             assert!(
-                argv(&agent.id, None, None, None).is_ok(),
+                argv(&agent.id, None, None, None, false).is_ok(),
                 "{} has no argv",
                 agent.id
             );
@@ -212,6 +228,7 @@ mod tests {
             Some("gpt-6.1-sol"),
             Some(Effort::High),
             Some(Permissions::ReadOnly),
+            false,
         )
         .unwrap();
         assert_eq!(
@@ -229,10 +246,35 @@ mod tests {
                 "on-request"
             ]
         );
-        assert_eq!(argv("codex", None, None, None).unwrap()[3], "gpt-6.1-sol");
-        assert!(argv("codex", Some(" "), None, None).is_err());
-        assert!(argv("claude", Some("model"), None, None).is_err());
-        assert!(argv("unlisted", None, None, None).is_err());
+        assert_eq!(
+            argv("codex", None, None, None, false).unwrap()[3],
+            "gpt-6.1-sol"
+        );
+        assert!(argv("codex", Some(" "), None, None, false).is_err());
+        assert!(argv("claude", Some("model"), None, None, false).is_err());
+        assert!(argv("unlisted", None, None, None, false).is_err());
+    }
+
+    #[test]
+    fn network_adds_the_table_flags_for_codex_and_is_refused_for_claude() {
+        let plain = argv(
+            "codex",
+            None,
+            None,
+            Some(Permissions::WorkspaceWrite),
+            false,
+        )
+        .unwrap();
+        let networked = argv("codex", None, None, Some(Permissions::WorkspaceWrite), true).unwrap();
+        assert_eq!(networked[..plain.len()], plain[..]);
+        assert_eq!(
+            networked[plain.len()..],
+            ["-c", "sandbox_workspace_write.network_access=true"]
+        );
+        assert_eq!(
+            argv("claude", None, None, None, true),
+            Err("Claude takes no network setting".into())
+        );
     }
 
     #[test]
@@ -304,7 +346,7 @@ mod tests {
         );
         assert_eq!(
             crate::launch::argv(vessel.launch.as_ref().unwrap()).unwrap(),
-            argv("codex", None, None, None).unwrap()
+            argv("codex", None, None, None, false).unwrap()
         );
     }
 }

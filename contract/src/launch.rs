@@ -25,6 +25,7 @@ pub enum LaunchSpec {
         model: Option<String>,
         effort: Option<Effort>,
         permissions: Option<Permissions>,
+        network: bool,
     },
 }
 
@@ -40,6 +41,8 @@ pub struct LaunchRecord {
     pub effort: Option<Effort>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub permissions: Option<Permissions>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub network: bool,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -68,20 +71,25 @@ impl TryFrom<LaunchRecord> for LaunchSpec {
             model,
             effort,
             permissions,
+            network,
         } = record;
         match kind.as_str() {
             TERMINAL_KIND
                 if argv.is_none()
                     && model.is_none()
                     && effort.is_none()
-                    && permissions.is_none() =>
+                    && permissions.is_none()
+                    && !network =>
             {
                 Ok(Self::Terminal)
             }
             TERMINAL_KIND => Err("A terminal launch takes no settings".into()),
-            PROGRAM_KIND if model.is_none() && effort.is_none() && permissions.is_none() => argv
-                .map(|argv| Self::Program { argv })
-                .ok_or_else(|| "A program launch needs an argv".into()),
+            PROGRAM_KIND
+                if model.is_none() && effort.is_none() && permissions.is_none() && !network =>
+            {
+                argv.map(|argv| Self::Program { argv })
+                    .ok_or_else(|| "A program launch needs an argv".into())
+            }
             PROGRAM_KIND => Err("A program launch takes only an argv".into()),
             _ if argv.is_some() => Err("An agent launch takes no argv".into()),
             _ if kind.trim().is_empty() => Err("An agent launch needs a kind".into()),
@@ -90,6 +98,7 @@ impl TryFrom<LaunchRecord> for LaunchSpec {
                 model,
                 effort,
                 permissions,
+                network,
             }),
         }
     }
@@ -103,6 +112,7 @@ impl From<LaunchSpec> for LaunchRecord {
             model: None,
             effort: None,
             permissions: None,
+            network: false,
         };
         match spec {
             LaunchSpec::Terminal => empty(TERMINAL_KIND),
@@ -115,10 +125,12 @@ impl From<LaunchSpec> for LaunchRecord {
                 model,
                 effort,
                 permissions,
+                network,
             } => Self {
                 model,
                 effort,
                 permissions,
+                network,
                 ..empty(&kind)
             },
         }
@@ -201,6 +213,8 @@ pub struct AgentLaunch {
     pub effort: Option<EffortSetting>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub permissions: Option<PermissionSetting>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub network: Option<NetworkSetting>,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, JsonSchema)]
@@ -214,6 +228,12 @@ pub struct ModelSetting {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct EffortSetting {
     pub default: Effort,
+    pub flags: Vec<String>,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct NetworkSetting {
     pub flags: Vec<String>,
 }
 
