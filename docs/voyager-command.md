@@ -261,7 +261,7 @@ with exit code 1 and nothing queued, and the message says who may use it.
 | Take the user to a Vessel | `dock` | Voyager only |
 | Add a Vessel to a Portal column | `create-vessel` with a `portals` owner | Voyager only |
 | Hide or reveal a placement | `set-placement-hidden`, `reveal-placement` | Voyager only |
-| Create, close or reopen a Voyage or Fleet, change the canvas, save or load an arrangement | the matching operation | Voyager only |
+| Create a Voyage, close or reopen a Voyage or Fleet, change the canvas, save or load an arrangement | `create-voyage`, `close-voyage`, `reopen-voyage`, `close-fleet`, `reopen-fleet`, `update-canvas`, `save-arrangement`, `load-arrangement` | Voyager only |
 | Look at a part of the workspace without moving the person | `voyager do peek` | Voyager only |
 | Read or act on a Vessel's content | `voyager do vessel` | Voyager only |
 | List, create, open or remove a Git worktree | `voyager do worktree` | Voyager only |
@@ -448,7 +448,7 @@ voyager do worktree '{"requestId":"worktree-2","expectedVersion":"<version>","vo
 ```
 
 - `list` names each checkout.
-- `create` makes a checkout under `.worktree` with `name`, `branch` and `base`.
+- `create` makes a checkout in the main checkout's `.worktrees` folder, with `name`, `branch` and `base`.
   `create` and `open` (`path`) select the matching Voyage, or create it.
 - `remove` (`path`) never forces, deletes a branch or stops a program. A
   checkout that a live program uses is refused.
