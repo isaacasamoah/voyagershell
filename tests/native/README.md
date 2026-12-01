@@ -98,7 +98,7 @@ The environment is not yet accepted as a complete implementation of that design.
 | Portal, provider, content and authority journeys | The `portals` and `chat` journeys are native. Content and authority coverage stays in the retained Python drivers; Rust migration and parity incomplete. |
 | Client decorations and window-manager requests (move, resize, minimise, maximise) | Implemented as `--decorations client` and the observer. `quit-restore` asserts the window buttons, the corner grip and the close button, and `workspace` asserts the drag, the double-click and the tab drag. See Client decorations and window requests below. |
 | Speech in and speech out on Linux | Implemented by `audio-selftest` and `run --audio on`. Samples only, no microphone or speaker. See Audio below. |
-| The real Codex program against a stand-in model | Implemented by `codex-selftest`. No journey binds it yet. See Codex stand-in below. |
+| The real Codex program against a stand-in model | Implemented by `codex-selftest`, and by a `run` given `--codex`, which the `codex-voyager` journey needs. See Codex stand-in below. |
 | Window-manager behavior, IME, other OS and performance | Not established by this pilot. Coordinate existing repair and input ownership. |
 | Configurable architecture YAML and typed Jev review | Separate later work. |
 
@@ -946,7 +946,8 @@ Each case has its own control. Two cases check two things, so each has a second 
 - `tests/native/controls/canvas-stack-inspected.patch` drops the version check, so the
   stale replay applies and `update-carries-inspected-version` fails.
 - `tests/native/controls/canvas-stack-kept.patch` clears every terminal Vessel's Core
-  terminal when the canvas changes, so `terminal-and-content-kept` fails.
+  terminal when the canvas changes, so `applied-equals-proposal` fails first on the
+  changed Vessels, and the drive does not reach `terminal-and-content-kept`.
 - `tests/native/controls/canvas-stack-quit.patch` makes the provider's shutdown return
   without stopping it, so `conversation-stops-on-quit` fails.
 - `tests/native/controls/canvas-stack-reopened.patch` resets a stack's selection to its
@@ -2211,7 +2212,7 @@ The sandbox root is an empty tmpfs. It holds only these paths:
 | `/voyager/bin/codex` | The verifier binary itself, read-only. Under that name it runs as the stand-in provider's relay, so the app's private conversation never reaches a real model. It does nothing until the app starts a conversation. Under any first argument other than `app-server` it runs as a stand-in agent that prints its arguments. |
 | `/voyager/bin/claude` | The verifier binary itself, read-only. Under that name it runs as a stand-in agent. It prints the task it was given and echoes each line it reads, so a journey can start a known agent program with no model. |
 | `/voyager/bin/voyager` | The candidate's sibling `voyager` command, read-only, when the candidate's folder holds one. Its hash is not pinned. |
-| `/voyager/codex` | The Codex package that `--codex` names, read-only, for `codex-selftest` only. Its entrypoint is pinned by `--codex-sha256`. It is not on `PATH`, so the app's private conversation still reaches the stand-in provider. |
+| `/voyager/codex` | The Codex package that `--codex` names, read-only, for `codex-selftest` and for a `run` given `--codex`. Its entrypoint is pinned by `--codex-sha256`. Such a run puts the package's `bin` folder on the app's `PATH` ahead of `/voyager/bin`. Without `--codex` nothing is bound here, so the app's private conversation reaches the stand-in provider. |
 | `/voyager/bin/hc-delay` | The verifier binary itself, read-only. Under that name it runs as the Core reply relay. It does nothing unless `--core-delay` names it as the app's Core bridge. |
 | `/voyager/home` | `home/` in the evidence directory. It is `HOME`. |
 | `/voyager/home/project` | The fixture project. It is the app's working directory, so it becomes the Voyage. |
