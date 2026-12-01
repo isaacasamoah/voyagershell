@@ -1212,7 +1212,7 @@ features:
         journeys: [voice, voice-talk-over]
       - id: voice-one-reply-for-one-thought
         kind: user
-        says: 'When the person pauses mid-request and goes on before Voyager''s reply starts playing, Voyager gives one reply, to the whole request. A backchannel alone, such as "mm-hm", or a cough, is not the rest of the request. Before the request is sent, a cancel word alone drops it and nothing is sent. Once the whole request is sent, a reply to the first part is not spoken or shown. If Voyager is still working on the first part, the app stops it as the person would with Escape and asks again with the whole request, and Voyager checks what the first part already did before acting again. While Voyager is waiting for a permission, the app writes nothing to it, and the person hears that Voyager needs them. A plainly unfinished request that nothing follows gets a short spoken "Go on?", or a short question from Voyager asking for the rest, instead of an answer. When the app cannot tell for certain which reply answers the whole request, it drops nothing, and both replies play. Once a reply has started playing, talking over it works as before.'
+        says: 'When the person pauses mid-request and goes on before Voyager''s reply starts playing, Voyager gives one reply, to the whole request. A backchannel alone, such as "mm-hm", or a cough, is not the rest of the request. Before the request is sent, a cancel word alone drops it and nothing is sent. Once the whole request is sent, a reply to the first part is not spoken or shown. If a Claude Voyager is still working on the first part, the app stops it as the person would with Escape and asks again with the whole request, and Voyager checks what the first part already did before acting again. A Codex Voyager''s running turn takes the rest instead. While Voyager is waiting for a permission, the app writes nothing to it, and the person hears that Voyager needs them. A plainly unfinished request that nothing follows gets a short spoken "Go on?", or a short question from Voyager asking for the rest, instead of an answer. When the app cannot tell for certain which reply answers the whole request, it drops nothing, and both replies play. Once a reply has started playing, talking over it works as before.'
         owner: conversation-provider
         guards: ['type:app/src/spoken.rs#Joins', 'type:app/src/spoken.rs#Opened', 'type:app/src/voice_talk_over.rs#cancels']
         checks:
@@ -2351,6 +2351,17 @@ features:
     native_journeys: [codex-voyager]
     python_journeys: []
     invariants:
+      - id: a-new-request-to-a-working-codex-voyager-waits-its-turn
+        kind: user
+        says: 'A new request to a Codex Voyager that is working waits in the app until its turn ends, then goes as its own turn, in the order it was asked. If the connection closes or an approval opens first, it is not sent, and the chat says so.'
+        owner: conversation-provider
+        guards: ['type:app/src/voyager_agent/codex_run.rs#Said']
+        checks:
+          - 'test:app/src/voyager_adapter/codex_tests.rs#a_request_while_a_turn_runs_waits_and_gets_its_own_turn_and_reply'
+          - 'test:app/src/voyager_adapter/codex_tests.rs#two_held_requests_go_in_order_each_after_the_turn_before_it_ends'
+          - 'test:app/src/voyager_adapter/codex_tests.rs#a_held_request_is_never_sent_after_the_connection_closes_and_the_chat_says_so'
+        formal: []
+        journeys: []
       - id: voyager-keeps-one-conversation
         kind: user
         says: 'Voyager keeps one conversation with the person. Quitting and opening the app again, or Voyager''s agent ending and starting again, carries on the same conversation, and the app never starts a new one in its place.'
