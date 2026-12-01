@@ -230,7 +230,7 @@ impl Owner {
             return;
         }
         self.follow_served(&voyager);
-        self.served = Some(voyager);
+        self.client.serve(voyager);
         if let Err(error) = self.start_voyager_screen(Some(server)) {
             self.say(format!("Voyager was not started: {error:?}"));
         }
@@ -268,7 +268,7 @@ impl Owner {
     }
 
     pub(super) fn dock_served(&mut self) {
-        let Some(voyager) = self.served.as_ref() else {
+        let Some(voyager) = self.client.served() else {
             return;
         };
         let Ok(focus) = crate::context::focus(&self.layout, self.version.structure) else {

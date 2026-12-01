@@ -388,6 +388,18 @@ mod tests {
         ) -> Result<crate::voyager_adapter::Prepared, crate::voyager_adapter::Blocked> {
             Ok(crate::voyager_adapter::Prepared::Whole)
         }
+
+        fn say_rest(
+            &self,
+            _: &str,
+            _: crate::voyager_adapter::Prepared,
+        ) -> Result<(), crate::voice_parts::SendFailure> {
+            Ok(())
+        }
+
+        fn interrupt(&self) -> Option<String> {
+            None
+        }
     }
 
     struct Rig {

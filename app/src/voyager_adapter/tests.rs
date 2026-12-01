@@ -254,3 +254,21 @@ fn no_chat_note_carries_a_terminal_address_or_core_text() {
     assert!(names_a_terminal("Not sent. t1 is blocked"));
     assert!(!names_a_terminal("Voyager can't take that right now."));
 }
+
+#[test]
+fn interrupting_a_terminal_voyager_presses_escape_once_and_gives_its_outcome() {
+    let voyager = Recorded::reading(&[]);
+    assert_eq!(voyager.interrupt(), Some("stopped".into()));
+    assert_eq!(*voyager.0.written.lock().unwrap(), ["escape"]);
+}
+
+#[test]
+fn the_rest_to_a_terminal_voyager_is_said_like_any_request() {
+    let voyager = Recorded::reading(&[Standing::Working]);
+    let prepared = voyager.prepare_rest(FirstPart::Running).unwrap();
+    assert_eq!(voyager.say_rest("[spoken] [whole] rest", prepared), Ok(()));
+    assert_eq!(
+        *voyager.0.written.lock().unwrap(),
+        ["read", "escape", "say"]
+    );
+}

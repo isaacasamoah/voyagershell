@@ -1,6 +1,7 @@
 use super::*;
-use std::io::{BufRead, BufReader, Read, Write};
-use std::os::unix::net::{UnixListener, UnixStream};
+use crate::voyager_agent::codex_standin::{read_frame, write_frame};
+use std::io::{BufRead, BufReader, Write};
+use std::os::unix::net::UnixListener;
 use std::sync::mpsc::{self, Sender};
 
 fn delta(turn: &str, item: &str, text: &str) -> Event {
@@ -109,10 +110,7 @@ fn a_send_counts_as_delivered_only_when_its_own_client_id_comes_back() {
         Sent::Delivered { turn: "t".into() }
     );
     let dropped = feed(vec![user("t", Some("other")), ended("t")]);
-    assert_eq!(
-        settle(&dropped, "mine", "t", wait, false),
-        Sent::Refused("The request ended without reaching Codex".into())
-    );
+    assert_eq!(settle(&dropped, "mine", "t", wait, false), Sent::Dropped);
     let gone = feed(vec![Event::Closed]);
     assert!(matches!(
         settle(&gone, "mine", "t", wait, false),
@@ -138,40 +136,6 @@ fn a_first_turn_waits_for_its_end_after_the_echo() {
         settle(&unfinished, "mine", "t", wait, true),
         Sent::Uncertain(_)
     ));
-}
-
-fn read_frame(stream: &mut UnixStream) -> Option<Value> {
-    let mut head = [0u8; 2];
-    stream.read_exact(&mut head).ok()?;
-    let size = match head[1] & 0x7f {
-        126 => {
-            let mut size = [0u8; 2];
-            stream.read_exact(&mut size).ok()?;
-            usize::from(u16::from_be_bytes(size))
-        }
-        127 => {
-            let mut size = [0u8; 8];
-            stream.read_exact(&mut size).ok()?;
-            usize::try_from(u64::from_be_bytes(size)).ok()?
-        }
-        size => usize::from(size),
-    };
-    let mut mask = [0u8; 4];
-    stream.read_exact(&mut mask).ok()?;
-    let mut payload = vec![0u8; size];
-    stream.read_exact(&mut payload).ok()?;
-    for (index, byte) in payload.iter_mut().enumerate() {
-        *byte ^= mask[index % 4];
-    }
-    serde_json::from_slice(&payload).ok()
-}
-
-fn write_frame(stream: &mut UnixStream, message: &Value) {
-    let bytes = serde_json::to_vec(message).unwrap();
-    let mut out = vec![0x81, 126];
-    out.extend(u16::try_from(bytes.len()).unwrap().to_be_bytes());
-    out.extend(bytes);
-    stream.write_all(&out).unwrap();
 }
 
 fn holding_an_approval(listener: UnixListener, seen: Sender<String>) {
@@ -217,7 +181,7 @@ fn a_send_while_the_server_holds_an_approval_is_refused_and_never_reaches_the_se
     let listener = UnixListener::bind(&socket).unwrap();
     let (seen, methods) = mpsc::channel();
     std::thread::spawn(move || holding_an_approval(listener, seen));
-    let mut voyager = CodexVoyager::resume(&socket, "th").unwrap();
+    let voyager = CodexVoyager::resume(&socket, "th").unwrap();
     let deadline = Instant::now() + Duration::from_secs(5);
     while !voyager.link.approval_pending() {
         assert!(

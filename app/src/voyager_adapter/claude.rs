@@ -28,4 +28,12 @@ impl<T: Terminal> Voyager for Claude<T> {
             self.0.interrupt().unwrap_or_default(),
         ))
     }
+
+    fn say_rest(&self, prompt: &str, _: Prepared) -> Result<(), SendFailure> {
+        self.0.say(prompt)
+    }
+
+    fn interrupt(&self) -> Option<String> {
+        self.0.interrupt()
+    }
 }

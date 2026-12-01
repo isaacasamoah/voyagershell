@@ -15,6 +15,7 @@ pub(super) fn detached(sender: async_channel::Sender<Message>, identity: &str) -
         placement_notice: Arc::default(),
         workspace_words: Arc::default(),
         replies: crate::replies::Replies::default(),
+        served: Arc::default(),
         package_revision: Arc::new(AtomicU64::new(0)),
         readiness: Arc::new(super::ready::Readiness::open()),
     }

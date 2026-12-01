@@ -56,6 +56,7 @@ Owns files:
 - `app/src/voyager_agent/codex_link_tests.rs`
 - `app/src/voyager_agent/codex_run.rs`
 - `app/src/voyager_agent/codex_run_tests.rs`
+- `app/src/voyager_agent/codex_standin.rs`
 - `app/src/client_owner.rs`
 - `app/src/client_owner_tests.rs`
 - `app/src/core_session.rs`
@@ -227,6 +228,8 @@ Owns files:
 - `app/src/voice_layer_line_tests.rs`
 - `app/src/voyager_adapter.rs`
 - `app/src/voyager_adapter/claude.rs`
+- `app/src/voyager_adapter/codex.rs`
+- `app/src/voyager_adapter/codex_tests.rs`
 - `app/src/voyager_adapter/contract.rs`
 - `app/src/voyager_adapter/tests.rs`
 - `app/src/voice_reply.rs`

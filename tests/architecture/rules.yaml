@@ -65,6 +65,7 @@ rules:
       - app/src/codex_protocol.rs
       - app/src/voyager_adapter.rs
       - app/src/voyager_adapter/claude.rs
+      - app/src/voyager_adapter/codex.rs
       - app/src/voyager_agent.rs
       - app/src/voyager_agent/claude.rs
       - app/src/voyager_agent/claude_focus.rs
@@ -72,6 +73,7 @@ rules:
       - app/src/voyager_agent/codex.rs
       - app/src/voyager_agent/codex_link.rs
       - app/src/voyager_agent/codex_run.rs
+      - app/src/voyager_agent/codex_standin.rs
     roots: ['app/src/**', 'contract/src/**', 'desktop/src/**', 'desktop/canvas/**', 'content/**']
     exclude: ['contract/generated/*']
     tests: skip

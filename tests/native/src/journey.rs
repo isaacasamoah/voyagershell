@@ -756,6 +756,8 @@ mod tests {
                     .to_owned(),
                 "tests/native/controls/layouts-load.patch".to_owned(),
                 "tests/native/controls/codex-voyager-dock.patch".to_owned(),
+                "tests/native/controls/codex-voyager-voice.patch".to_owned(),
+                "tests/native/controls/codex-voyager-steer.patch".to_owned(),
                 "tests/native/controls/rename-keeps-keyboard.patch".to_owned(),
             ]);
         for patch in patches {
@@ -1273,6 +1275,14 @@ mod tests {
                 Journey::Arrangement,
                 "layout-save-load-then-home",
                 &["split-below"],
+            ),
+            (
+                Journey::CodexVoyager,
+                "dock-note-reaches-the-next-turn",
+                &[
+                    "rules-and-skills-reach-the-first-turn",
+                    "voyager-commands-on-the-server-keep-authority",
+                ],
             ),
         ];
         for (journey, later, earlier) in table {

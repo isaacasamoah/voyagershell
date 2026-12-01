@@ -91,7 +91,6 @@ struct Owner {
     created_vessels: Vec<CreatedTerminal>,
     live_bindings: Vec<CoreTerminalId>,
     voyager_started: bool,
-    served: Option<crate::voyager_agent::Served>,
     home_terminal: Option<(VesselId, String)>,
     listing: Listing,
     notices: Notices,
@@ -136,6 +135,7 @@ impl Client {
             placement_notice: Arc::default(),
             workspace_words: Arc::default(),
             replies: crate::replies::Replies::default(),
+            served: Arc::default(),
             readiness: Arc::new(readiness),
             identity: format!(
                 "{}-{}",
@@ -233,7 +233,6 @@ impl Owner {
             created_vessels: Vec::new(),
             live_bindings: Vec::new(),
             voyager_started: false,
-            served: None,
             home_terminal: None,
             listing: Listing::default(),
             closing: Closing::default(),

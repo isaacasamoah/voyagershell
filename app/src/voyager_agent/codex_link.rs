@@ -54,6 +54,7 @@ struct Shared {
     writer: Mutex<UnixStream>,
     waiting: Mutex<HashMap<u64, Sender<Value>>>,
     pending: Mutex<HashSet<String>>,
+    running: Mutex<Option<String>>,
     next: Mutex<u64>,
     closed: Mutex<bool>,
     listeners: Mutex<Vec<Sender<Event>>>,
@@ -223,6 +224,7 @@ impl Link {
             writer: Mutex::new(stream),
             waiting: Mutex::default(),
             pending: Mutex::default(),
+            running: Mutex::default(),
             next: Mutex::new(1),
             closed: Mutex::new(false),
             listeners: Mutex::default(),
@@ -275,7 +277,14 @@ impl Link {
                     Event::ApprovalSettled { request } => {
                         lock(&self.0.pending).remove(request);
                     }
-                    Event::TurnCompleted { .. } => lock(&self.0.pending).clear(),
+                    Event::TurnStarted { turn } => *lock(&self.0.running) = Some(turn.clone()),
+                    Event::TurnCompleted { turn, .. } => {
+                        lock(&self.0.pending).clear();
+                        let mut running = lock(&self.0.running);
+                        if running.as_ref() == Some(turn) {
+                            *running = None;
+                        }
+                    }
                     _ => {}
                 }
                 self.tell(&event);
@@ -284,6 +293,7 @@ impl Link {
         *lock(&self.0.closed) = true;
         lock(&self.0.waiting).clear();
         lock(&self.0.pending).clear();
+        *lock(&self.0.running) = None;
         self.tell(&Event::Closed);
     }
 
@@ -302,6 +312,10 @@ impl Link {
 
     pub(crate) fn approval_pending(&self) -> bool {
         !lock(&self.0.pending).is_empty()
+    }
+
+    pub(crate) fn running(&self) -> Option<String> {
+        lock(&self.0.running).clone()
     }
 
     pub(crate) fn call(&self, method: &str, params: Value) -> Answer {

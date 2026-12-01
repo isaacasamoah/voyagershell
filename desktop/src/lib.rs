@@ -163,11 +163,19 @@ pub fn run(profile: PathBuf, session: String, inspect: Option<PathBuf>) -> Resul
         client.clone(),
         platform::audio_environment(),
     );
+    let note: voyager_app::voyager_adapter::Note = {
+        let conversation = conversation.clone();
+        std::sync::Arc::new(move |line: &str| {
+            if let Err(error) = conversation.note(line) {
+                eprintln!("The refusal was not added to the chat: {error}");
+            }
+        })
+    };
     let voice = voyager_app::voice_adapter::start(
         Box::new(voyager_app::voice_layer::Local::new(
             client.clone(),
             voyager_app::omni::Settings::from_environment(),
-            voyager_app::voyager_adapter::bound(client.clone(), profile.clone()),
+            voyager_app::voyager_adapter::bound(client.clone(), profile.clone(), note.clone()),
             client.replies(),
             {
                 let client = client.clone();
@@ -176,14 +184,7 @@ pub fn run(profile: PathBuf, session: String, inspect: Option<PathBuf>) -> Resul
             std::sync::Arc::new(voyager_app::voice_parts::System),
             voyager_app::voice_parts::Trace::from_environment(),
         )),
-        {
-            let conversation = conversation.clone();
-            std::sync::Arc::new(move |line: &str| {
-                if let Err(error) = conversation.note(line) {
-                    eprintln!("The refusal was not added to the chat: {error}");
-                }
-            })
-        },
+        note,
     );
     gpui_platform::application()
         .with_assets(assets)
