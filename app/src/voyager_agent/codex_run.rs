@@ -1,8 +1,9 @@
 use super::codex::Settings;
 use super::codex_link::{ANSWER_WAIT, Answer, Event, Link};
 use serde_json::{Value, json};
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::Receiver;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
@@ -11,10 +12,11 @@ use voyager_contract::reply::ReplyEvent;
 pub(crate) const SOCKET_WAIT: Duration = Duration::from_secs(20);
 const FIRST_TURN_WAIT: Duration = Duration::from_secs(120);
 
-#[derive(Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) enum Sent {
     Delivered { turn: String },
     Refused(String),
+    Dropped,
     NeedsYou,
     Uncertain(String),
 }
@@ -143,12 +145,57 @@ fn docking(link: &Link, thread: &str, dock: &Mutex<Dock>, wait: Duration) {
     }
 }
 
+pub(crate) type Settled = Box<dyn FnOnce(Sent) + Send>;
+
+struct Held {
+    text: String,
+    settled: Settled,
+}
+
+#[derive(Debug, Eq, PartialEq)]
+pub(crate) enum Said {
+    Now(Sent),
+    Held,
+}
+
+#[derive(Clone)]
 pub(crate) struct CodexVoyager {
     link: Link,
     thread: String,
-    sends: u64,
+    sends: Arc<AtomicU64>,
+    held: Arc<Mutex<VecDeque<Held>>>,
     dock: Arc<Mutex<Dock>>,
     dock_wait: Duration,
+}
+
+fn dispatch(voyager: &CodexVoyager, events: &Receiver<Event>) {
+    for event in events {
+        let dropped = match event {
+            Event::Closed => Sent::Refused("The Codex server connection closed".into()),
+            Event::ApprovalAsked { .. } => Sent::NeedsYou,
+            Event::TurnCompleted { .. } => {
+                let mut held = voyager.queue();
+                if voyager.link.running().is_some() {
+                    continue;
+                }
+                let Some(next) = held.pop_front() else {
+                    continue;
+                };
+                let sent = voyager.send(&next.text, ANSWER_WAIT, false);
+                drop(held);
+                (next.settled)(sent);
+                continue;
+            }
+            _ => continue,
+        };
+        let held: Vec<Held> = voyager.queue().drain(..).collect();
+        for request in held {
+            (request.settled)(dropped.clone());
+        }
+        if voyager.link.closed() {
+            return;
+        }
+    }
 }
 
 impl CodexVoyager {
@@ -160,16 +207,29 @@ impl CodexVoyager {
         &self.thread
     }
 
+    fn over(link: Link, thread: String) -> Self {
+        let voyager = Self {
+            link,
+            thread,
+            sends: Arc::default(),
+            held: Arc::default(),
+            dock: Arc::default(),
+            dock_wait: ANSWER_WAIT,
+        };
+        let events = voyager.link.subscribe();
+        let dispatching = voyager.clone();
+        std::thread::spawn(move || dispatch(&dispatching, &events));
+        voyager
+    }
+
+    fn queue(&self) -> MutexGuard<'_, VecDeque<Held>> {
+        self.held.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
     pub(crate) fn resume(socket: &Path, thread: &str) -> Result<Self, String> {
         let link = Link::connect(socket)?;
         match link.call("thread/resume", json!({"threadId":thread})) {
-            Answer::Result(_) => Ok(Self {
-                link,
-                thread: thread.into(),
-                sends: 0,
-                dock: Arc::default(),
-                dock_wait: ANSWER_WAIT,
-            }),
+            Answer::Result(_) => Ok(Self::over(link, thread.into())),
             Answer::Refused(error) | Answer::Unanswered(error) => Err(format!(
                 "Voyager's Codex conversation {thread} did not resume: {error}"
             )),
@@ -196,38 +256,50 @@ impl CodexVoyager {
                 ));
             }
         };
-        let mut voyager = Self {
-            link,
-            thread,
-            sends: 0,
-            dock: Arc::default(),
-            dock_wait: ANSWER_WAIT,
-        };
+        let voyager = Self::over(link, thread);
         match voyager.send(first, FIRST_TURN_WAIT, true) {
             Sent::Delivered { .. } => Ok(voyager),
             Sent::Refused(error) | Sent::Uncertain(error) => Err(format!(
                 "Voyager's first Codex message did not land: {error}"
             )),
+            Sent::Dropped => {
+                Err("Voyager's first Codex message ended without reaching Codex".into())
+            }
             Sent::NeedsYou => Err("Voyager's first Codex message met an approval".into()),
         }
     }
 
-    pub(crate) fn send(&mut self, text: &str, wait: Duration, to_the_end: bool) -> Sent {
+    pub(crate) fn send(&self, text: &str, wait: Duration, to_the_end: bool) -> Sent {
+        self.request("turn/start", json!({}), text, wait, to_the_end)
+    }
+
+    fn request(
+        &self,
+        method: &str,
+        mut params: Value,
+        text: &str,
+        wait: Duration,
+        to_the_end: bool,
+    ) -> Sent {
         if self.link.closed() {
             return Sent::Refused("The Codex server is not running".into());
         }
         if self.link.approval_pending() {
             return Sent::NeedsYou;
         }
-        self.sends += 1;
-        let client = format!("voyager-app-{}-{}", std::process::id(), self.sends);
+        let client = format!(
+            "voyager-app-{}-{}",
+            std::process::id(),
+            self.sends.fetch_add(1, Ordering::Relaxed) + 1
+        );
+        params["threadId"] = json!(self.thread);
+        params["clientUserMessageId"] = json!(client);
+        params["input"] = json!([{"type":"text","text":text}]);
         let events = self.link.subscribe();
-        let turn = match self.link.call(
-            "turn/start",
-            json!({"threadId":self.thread,"clientUserMessageId":client,"input":[{"type":"text","text":text}]}),
-        ) {
+        let turn = match self.link.call(method, params) {
             Answer::Result(result) => result
                 .pointer("/turn/id")
+                .or_else(|| result.get("turnId"))
                 .and_then(Value::as_str)
                 .unwrap_or_default()
                 .to_owned(),
@@ -235,6 +307,63 @@ impl CodexVoyager {
             Answer::Unanswered(error) => return Sent::Uncertain(error),
         };
         settle(&events, &client, &turn, wait, to_the_end)
+    }
+
+    fn send_or_hold(&self, held: &mut VecDeque<Held>, text: &str, settled: Settled) -> Said {
+        if self.link.closed() || self.link.approval_pending() {
+            return Said::Now(self.send(text, ANSWER_WAIT, false));
+        }
+        if self.link.running().is_some() || !held.is_empty() {
+            held.push_back(Held {
+                text: text.into(),
+                settled,
+            });
+            return Said::Held;
+        }
+        Said::Now(self.send(text, ANSWER_WAIT, false))
+    }
+
+    pub(crate) fn say(&self, text: &str, settled: Settled) -> Said {
+        let mut held = self.queue();
+        self.send_or_hold(&mut held, text, settled)
+    }
+
+    pub(crate) fn holds(&self) -> bool {
+        !self.queue().is_empty()
+    }
+
+    pub(crate) fn say_rest(&self, text: &str, turn: Option<&str>, settled: Settled) -> Said {
+        let mut held = self.queue();
+        if let Some(last) = held.back_mut() {
+            last.text = text.into();
+            return Said::Held;
+        }
+        let Some(turn) = turn else {
+            return self.send_or_hold(&mut held, text, settled);
+        };
+        match self.request(
+            "turn/steer",
+            json!({"expectedTurnId":turn}),
+            text,
+            ANSWER_WAIT,
+            false,
+        ) {
+            Sent::Refused(_) if !self.link.closed() && !self.link.approval_pending() => {
+                self.send_or_hold(&mut held, text, settled)
+            }
+            sent => Said::Now(sent),
+        }
+    }
+
+    pub(crate) fn interrupt(&self) -> Option<String> {
+        let turn = self.link.running()?;
+        match self.link.call(
+            "turn/interrupt",
+            json!({"threadId":self.thread,"turnId":turn}),
+        ) {
+            Answer::Result(_) => Some("interrupted".into()),
+            Answer::Refused(_) | Answer::Unanswered(_) => None,
+        }
     }
 
     pub(crate) fn dock(&self, note: &str) {
@@ -277,7 +406,7 @@ pub(crate) fn settle(
             Ok(Event::TurnCompleted { turn: ended, .. }) if ended == turn => {
                 return match echoed {
                     true => Sent::Delivered { turn: turn.into() },
-                    false => Sent::Refused("The request ended without reaching Codex".into()),
+                    false => Sent::Dropped,
                 };
             }
             Ok(Event::Closed) => {

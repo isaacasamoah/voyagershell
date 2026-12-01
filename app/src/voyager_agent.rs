@@ -12,6 +12,9 @@ mod codex;
 pub(crate) mod codex_link;
 #[path = "voyager_agent/codex_run.rs"]
 mod codex_run;
+#[cfg(test)]
+#[path = "voyager_agent/codex_standin.rs"]
+pub(crate) mod codex_standin;
 #[path = "voyager_agent/contract.rs"]
 mod contract;
 
@@ -23,7 +26,8 @@ pub use contract::Hooked;
 pub(crate) use codex::{Settings, serves, with_thread};
 pub(crate) use codex_link::Event as ServedEvent;
 pub(crate) use codex_run::{
-    CodexVoyager as Served, Replies as ServedReplies, SOCKET_WAIT, wait_for_socket,
+    CodexVoyager as Served, Replies as ServedReplies, SOCKET_WAIT, Said, Sent, Settled,
+    wait_for_socket,
 };
 pub(crate) use contract::Server;
 
