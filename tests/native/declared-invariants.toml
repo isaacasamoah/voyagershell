@@ -442,7 +442,7 @@ source = "Isaac via Voyager, 29 Nov 2026: the adapters design, and this entry ap
 features = ["voice"]
 guard = ["type:app/src/voyager_adapter/contract.rs#Voyager", "gate:agent-names-stay-in-adapters", "gate:intended-edges"]
 type_gap = "Voice holds the adapter's Voyager trait and nothing else of Voyager's, but a new voice module could still ask the application queue for Core directly. The intended-edges gate makes such an edge a reviewed change, and the agent-names gate keeps the agents' names in the adapter's files."
-check = ["journey:voice/words-reach-voyager", "test:app/src/voyager_adapter/tests.rs#a_running_first_turn_is_interrupted_once_after_one_read"]
+check = ["journey:voice/words-reach-voyager", "test:app/src/voyager_adapter/tests.rs#a_running_first_turn_is_interrupted_once_after_one_read", "journey:codex-voyager/spoken-words-reach-the-codex-voyager-and-its-reply-is-spoken"]
 gap = "The gates are their own checks, run by npm run architecture:check in CI. Two voice files still name Codex, app/src/voice_host.rs and app/src/conversation_audio.rs. They belong to Codex's own live voice, not to the path from voice to Voyager, and the agent-names gate lists them as known exceptions until Codex live voice moves behind the voice adapter."
 confidence = "stated"
 

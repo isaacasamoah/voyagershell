@@ -1269,9 +1269,12 @@ features:
         says: 'Voice reaches Voyager only through the Voyager adapter, and no voice code names an agent.'
         owner: conversation-provider
         guards: ['type:app/src/voyager_adapter/contract.rs#Voyager', 'gate:agent-names-stay-in-adapters', 'gate:intended-edges']
-        checks: ['journey:voice/words-reach-voyager', 'test:app/src/voyager_adapter/tests.rs#a_running_first_turn_is_interrupted_once_after_one_read']
+        checks:
+          - 'journey:voice/words-reach-voyager'
+          - 'test:app/src/voyager_adapter/tests.rs#a_running_first_turn_is_interrupted_once_after_one_read'
+          - 'journey:codex-voyager/spoken-words-reach-the-codex-voyager-and-its-reply-is-spoken'
         formal: []
-        journeys: [voice]
+        journeys: [codex-voyager, voice]
       - id: approval-wait-is-never-written
         kind: user
         says: 'A send to a Voyager waiting for approval is refused with the needs-you line. It is never held or forced.'
