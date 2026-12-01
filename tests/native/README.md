@@ -1989,6 +1989,12 @@ bounds and pixels`. It is the control for that case only.
 `Native::window_bounds` reads the candidate window's position and size, which
 `rests-where-put` records before and after its drop on the Fleet tab bar.
 
+The `folder-at-once` patch makes a live terminal that Core has not sampled yet
+report no folder, as the app did before. `workspace/new-vessel-shows-folder-at-once`
+then fails on the expectation `no header or footer says unavailable while the
+new Vessel opens`, because the new Vessel's header says `Folder unavailable`
+until the canvas reads again. It is the control for that case only.
+
 The `views-leave-avatar-put` patch makes the Home button dock the avatar on the
 Home Voyage instead of only opening Home. `workspace/views-leave-avatar-put`
 then fails on the expectation `switching Fleet, opening Home and switching

@@ -688,12 +688,15 @@ export function renderContext(
     workspace.compactPortalContext() ||
     dock_target_visible(JSON.stringify(context));
   const facts = workspace.contextFacts;
+  const observed = workspace.observation;
   const branch =
-    workspace.observation?.branch.kind === "named"
-      ? workspace.observation.branch.name
-      : workspace.observation?.branch.kind === "detached"
-        ? "Detached HEAD"
-        : "Branch unavailable";
+    observed === "reading"
+      ? "Reading branch"
+      : observed?.branch.kind === "named"
+        ? observed.branch.name
+        : observed?.branch.kind === "detached"
+          ? "Detached HEAD"
+          : "Branch unavailable";
   const row = div()
     .flex()
     .items_center()

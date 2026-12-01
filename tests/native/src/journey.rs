@@ -759,6 +759,7 @@ mod tests {
                 "tests/native/controls/codex-voyager-voice.patch".to_owned(),
                 "tests/native/controls/codex-voyager-steer.patch".to_owned(),
                 "tests/native/controls/rename-keeps-keyboard.patch".to_owned(),
+                "tests/native/controls/folder-at-once.patch".to_owned(),
             ]);
         for patch in patches {
             let check = Command::new("git")

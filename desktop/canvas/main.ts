@@ -139,7 +139,7 @@ export default class Canvas extends View {
   declare version: Response["version"];
   declare contextFacts: Facts | null;
   declare contextRead: number;
-  declare observation: WorkspaceObservation | null;
+  declare observation: WorkspaceObservation | "reading" | null;
   declare observedPanels: WorkspaceObservation["panels"];
   declare observationRead: number;
   declare fleetChoice: {
@@ -200,7 +200,7 @@ export default class Canvas extends View {
     this.chat = new Chat(cx);
     this.version = "0";
     this.contextFacts = null;
-    this.observation = null;
+    this.observation = "reading";
     this.observedPanels = [];
     this.observationRead = 0;
     this.fleetChoice = null;
@@ -266,6 +266,11 @@ export default class Canvas extends View {
     const version = this.version;
     const active = this.activePlacement()?.id || null;
     const read = ++this.observationRead;
+    const shown = this.observation;
+    if (shown && shown !== "reading" && shown.active !== active) {
+      this.observation = "reading";
+      cx.notify();
+    }
     let result: WorkspaceObservation | null = null;
     try {
       const value: unknown = JSON.parse(
@@ -273,6 +278,7 @@ export default class Canvas extends View {
       );
       if (!validateObservation(value))
         throw Error("Invalid workspace observation");
+      if (BigInt(value.version) > BigInt(version)) return null;
       if (value.version !== version || value.active !== active)
         throw Error("Workspace observation changed");
       if (
@@ -294,7 +300,7 @@ export default class Canvas extends View {
       version !== this.version ||
       active !== (this.activePlacement()?.id || null)
     )
-      return null;
+      return read === this.observationRead ? this.readObservation(cx) : null;
     if (read === this.observationRead) {
       const changed =
         JSON.stringify(result) !== JSON.stringify(this.observation) ||
@@ -798,7 +804,6 @@ export default class Canvas extends View {
       ),
     );
     task.spawn((cx) => this.readProcesses(cx));
-    this.observation = null;
     task.spawn((cx) => this.readObservation(cx));
     this.sidebar = !result.layout.canvas?.sidebarCollapsed;
     if (

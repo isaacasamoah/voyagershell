@@ -1,0 +1,28 @@
+diff --git a/app/src/observation.rs b/app/src/observation.rs
+index 6d2a8de5..ae6f998a 100644
+--- a/app/src/observation.rs
++++ b/app/src/observation.rs
+@@ -94,18 +94,12 @@ pub(crate) fn voyage_names(
+ 
+ pub(crate) fn directory(content: &Vessel, terminal: Option<&Terminal>) -> Directory {
+     if voyager_contract::launch::is_terminal_backed(&content.type_id) && content.backend.is_some() {
+-        let Some(terminal) = terminal else {
+-            return Directory::Unavailable;
+-        };
+-        match &terminal.foreground {
+-            Some(process) if !process.cwd.is_empty() => Directory::Live {
++        terminal
++            .and_then(|terminal| terminal.foreground.as_ref())
++            .filter(|process| !process.cwd.is_empty())
++            .map_or(Directory::Unavailable, |process| Directory::Live {
+                 path: process.cwd.clone(),
+-            },
+-            None if terminal.is_live() && !terminal.cwd.is_empty() => Directory::Starting {
+-                path: terminal.cwd.clone(),
+-            },
+-            _ => Directory::Unavailable,
+-        }
++            })
+     } else {
+         Directory::Starting {
+             path: content.cwd.clone(),

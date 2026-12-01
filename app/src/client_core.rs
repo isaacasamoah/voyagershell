@@ -343,16 +343,13 @@ impl Observer {
         fresh: bool,
         terminals: Option<&[Terminal]>,
     ) {
-        let result = if fresh && self.version == version.structure {
-            crate::observation::capture(
-                layout,
-                version.structure,
-                &self.scope,
-                self.active,
-                terminals,
-            )
-        } else {
-            Err("Workspace changed; observe it again".into())
+        let observe = |active| {
+            crate::observation::capture(layout, version.structure, &self.scope, active, terminals)
+        };
+        let result = match (fresh, self.version.cmp(&version.structure)) {
+            (true, std::cmp::Ordering::Equal) => observe(self.active),
+            (true, std::cmp::Ordering::Less) => observe(None),
+            _ => Err("Workspace changed; observe it again".into()),
         };
         let _ = self.reply.try_send(result);
     }
@@ -564,5 +561,30 @@ mod activity_notice_tests {
         assert!(answered.try_recv().is_err());
         listing.answer(Some(2), Ok(Some(&[])), &layout, version, true);
         assert!(answered.try_recv().is_ok());
+    }
+
+    #[test]
+    fn an_observation_of_an_older_version_is_answered_at_the_current_version() {
+        let (reply, answered) = async_channel::bounded(1);
+        let mut listing = Listing::default();
+        listing.observe(Observer {
+            scope: Context::Workspace,
+            version: 1,
+            active: Some(PlacementId("gone".into())),
+            reply,
+        });
+        let version = LayoutRevision {
+            document: 3,
+            structure: 2,
+        };
+        listing.answer(
+            Some(2),
+            Ok(Some(&[])),
+            &Arc::new(Layout::default()),
+            version,
+            true,
+        );
+        let observed = answered.try_recv().unwrap().unwrap();
+        assert_eq!((observed.version, observed.active), (2, None));
     }
 }

@@ -502,9 +502,10 @@ read work this way.
 
 - **Workspace observations** share one `terminal.list`. At most one is in
   flight, and observations that arrive meanwhile wait for it. The owner answers
-  each observation against the current workspace version. A changed workspace
-  answers "observe it again", and an observation of a version newer than the
-  list waits for the next list. Voyage renames and live bindings change only
+  each observation against the current workspace version. An observation of
+  an older version gets the current version's observation with no active
+  Vessel, so the caller can see it is behind. An observation of a version newer
+  than the list waits for the next list. Voyage renames and live bindings change only
   when the list began at the current version. A Vessel whose program the list
   shows exited closes either way, because an exit is final.
 - **Process List and Read**, from the administrator, the Agents list and the

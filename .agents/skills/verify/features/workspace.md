@@ -213,6 +213,11 @@ same 38 px size. The case then fails on the
 expectation `while the second Fleet is shown, the avatar is drawn at the parked
 size with its centre inside the status row`.
 
+tests/native/controls/folder-at-once.patch makes app/src/observation.rs report
+no folder for a live terminal that Core has not sampled yet, as it did before.
+`new-vessel-shows-folder-at-once` then fails on the expectation `no header or
+footer says unavailable while the new Vessel opens`.
+
 ## Gaps
 
 Three checks are not driven.
