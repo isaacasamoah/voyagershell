@@ -612,6 +612,7 @@ const SOURCES: &[(&str, &[u8])] = &[
     ("src/agent.rs", include_bytes!("agent.rs")),
     ("src/audio.rs", include_bytes!("audio.rs")),
     ("src/audio/exchange.rs", include_bytes!("audio/exchange.rs")),
+    ("src/audio/freeze.rs", include_bytes!("audio/freeze.rs")),
     ("src/audio/judge.rs", include_bytes!("audio/judge.rs")),
     ("src/audio/room.rs", include_bytes!("audio/room.rs")),
     ("src/audio/selftest.rs", include_bytes!("audio/selftest.rs")),

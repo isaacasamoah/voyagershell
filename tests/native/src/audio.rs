@@ -1,4 +1,5 @@
 pub mod exchange;
+pub mod freeze;
 pub mod judge;
 pub mod room;
 pub mod selftest;

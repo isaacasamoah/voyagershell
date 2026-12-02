@@ -1874,7 +1874,7 @@ pub fn keep_engine_log(native: &Native) -> Result<()> {
         .with_context(|| format!("The engine log was not kept at {}", path.display()))
 }
 
-fn engine_screen(native: &Native) -> Result<String> {
+fn engine_terminal(native: &Native) -> Result<Value> {
     let listed = native.system.watch("terminal.list", json!({}))?;
     let terminals = listed["terminals"]
         .as_array()
@@ -1885,6 +1885,19 @@ fn engine_screen(native: &Native) -> Result<String> {
     else {
         bail!("Core lists no voice engine program");
     };
+    Ok(engine.clone())
+}
+
+pub fn engine_pid(native: &Native) -> Result<u32> {
+    let engine = engine_terminal(native)?;
+    let pid = engine["pid"]
+        .as_u64()
+        .context("Core reports no pid for the voice engine")?;
+    Ok(u32::try_from(pid)?)
+}
+
+fn engine_screen(native: &Native) -> Result<String> {
+    let engine = engine_terminal(native)?;
     let address = engine["address"]
         .as_str()
         .context("The engine terminal has no address")?;
