@@ -11,14 +11,17 @@ use crate::audio::voice::{
     self, CONNECTING, LISTENING, READY, Turn, median, word_errors, words_contain, words_match,
 };
 use crate::inspection::Target;
-use crate::native::{ENGINE_START, LONG_SILENCE, Native, QUIET_MIC, SEND_WAIT};
+use crate::native::{
+    CLICK_INTO_SPEECH, ENGINE_START, Elapsed, LONG_SILENCE, Native, PIECE_LOOK, QUIET_MIC,
+    SEND_WAIT, Stopwatch, UNHEARD_PIECE_MARKED,
+};
 use crate::system::{poll, until};
 use anyhow::{Context as _, Result, anyhow};
 use serde_json::json;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 use voyager_contract::inspection::Role;
 
 cases! {
@@ -137,10 +140,7 @@ const FLAT_GROWTH_MB: u64 = 43;
 const SENTENCE_GAP_MS: u32 = 300;
 const MARKED_SENTENCES: usize = 10;
 const CLICKED_SENTENCES: std::ops::Range<usize> = 10..18;
-const CLICK_AFTER: Duration = Duration::from_secs(30);
 const SPOKEN_BEFORE_CLICK_MS: u64 = 1000;
-const ENGINE_FROZEN_AT_MOST: Duration = Duration::from_secs(75);
-const TRACE_LOOK: Duration = Duration::from_millis(5);
 const SCREEN_ANCHOR: usize = 400;
 const MISSED: &str = "missed";
 const NOT_HEARD: &str = "[not heard:";
@@ -1544,7 +1544,7 @@ fn drive_cases(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
         let sentences = &sentences[CLICKED_SENTENCES];
         let clip = sentences_clip(sentences);
         let before = voice::terminal_text(native, &voyager)?;
-        let clicked = voice::click_mid_speech(native, &clip, CLICK_AFTER, "click-mid-piece")?;
+        let clicked = voice::click_mid_speech(native, &clip, CLICK_INTO_SPEECH.within(), "click-mid-piece")?;
         let delivered = until("Voyager to show the request", || {
             let screen = voice::terminal_text(native, &voyager)?;
             let delivered = delivered_since(&before, &screen);
@@ -1666,7 +1666,7 @@ impl Around {
 struct PieceFreeze {
     engine_pid: Option<u32>,
     host_pid: Option<u32>,
-    frozen_ms: Option<u128>,
+    frozen_ms: Option<Elapsed>,
     settled_by: Option<&'static str>,
 }
 
@@ -1681,7 +1681,7 @@ fn freeze_the_second_piece(
     let fresh = || -> Result<Vec<voice::Mark>> {
         Ok(voice::marks(trace)?.into_iter().skip(from).collect())
     };
-    let second = poll(within, TRACE_LOOK, true, || {
+    let second = poll(within, PIECE_LOOK.within(), true, || {
         if done.load(Ordering::SeqCst) {
             return Ok(Some(false));
         }
@@ -1691,8 +1691,8 @@ fn freeze_the_second_piece(
         return Ok(PieceFreeze::default());
     }
     let frozen = sandboxed.freeze(engine)?;
-    let started = Instant::now();
-    let settled_by = poll(ENGINE_FROZEN_AT_MOST, TRACE_LOOK, true, || {
+    let started = Stopwatch::start();
+    let settled_by = poll(UNHEARD_PIECE_MARKED.within(), PIECE_LOOK.within(), true, || {
         if done.load(Ordering::SeqCst) {
             return Ok(Some(None));
         }
@@ -1705,7 +1705,7 @@ fn freeze_the_second_piece(
     Ok(PieceFreeze {
         engine_pid: Some(engine),
         host_pid: Some(host_pid),
-        frozen_ms: Some(started.elapsed().as_millis()),
+        frozen_ms: Some(started.lap()),
         settled_by,
     })
 }
