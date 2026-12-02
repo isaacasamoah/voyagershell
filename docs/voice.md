@@ -509,8 +509,8 @@ is left to hear. Then the words of every piece go to Voyager once, in the order 
 
 These figures come from synthetic speech on the CPU stand-in engine, and real voices
 haven't been measured. One hearing of a long clip silently dropped a stretch from the
-middle. Two of those measurements: a 62 s clip was heard whole, and a 91 s clip lost
-words. Pieces of 15 to 20 s, cut at 0.3 s pauses, lost no word over 1, 10 and 30
+middle. These are two of the measurements. A 62 s clip was heard whole. A 91 s clip
+lost words. Pieces of 15 to 20 s, cut at 0.3 s pauses, lost no word over 1, 10 and 30
 minutes of speech, 7,124 words in all. A piece took at most 1.52 s to hear. After the
 turn ended, hearing the last piece took 0.8 to 1.3 s however long the person talked.
 The person also waits through the 1.5 s of quiet that ends a turn, and then for
