@@ -19,6 +19,7 @@ import type {
 import { voyageColour } from "./voyage-colours.js";
 import { stopSession } from "./stop-session.js";
 import { noticed, unboundLine } from "./status.js";
+import { branchLabel } from "./observation.js";
 
 export function renderNameEditor(
   workspace: Canvas,
@@ -688,12 +689,10 @@ export function renderContext(
     workspace.compactPortalContext() ||
     dock_target_visible(JSON.stringify(context));
   const facts = workspace.contextFacts;
-  const branch =
-    workspace.observation?.branch.kind === "named"
-      ? workspace.observation.branch.name
-      : workspace.observation?.branch.kind === "detached"
-        ? "Detached HEAD"
-        : "Branch unavailable";
+  const branch = branchLabel(
+    workspace.branches,
+    workspace.activePlacement()?.id || null,
+  );
   const row = div()
     .flex()
     .items_center()
@@ -728,7 +727,7 @@ export function renderContext(
       ),
   );
   if (facts) row.child(div().child(facts.path.join(" / ")));
-  row.child(Marker.new("status-row"));
+  row.child(Marker.new("status-row", "", branch));
   const region = div().flex().flex_col().child(row);
   if (noticed(workspace) || workspace.worktrees?.status || unboundLine())
     region.child(workspace.statusView());

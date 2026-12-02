@@ -760,6 +760,7 @@ mod tests {
                 "tests/native/controls/codex-voyager-voice.patch".to_owned(),
                 "tests/native/controls/codex-voyager-steer.patch".to_owned(),
                 "tests/native/controls/rename-keeps-keyboard.patch".to_owned(),
+                "tests/native/controls/folder-at-once.patch".to_owned(),
             ]);
         for patch in patches {
             let check = Command::new("git")
@@ -894,6 +895,11 @@ mod tests {
     #[test]
     fn a_case_that_uses_the_state_of_earlier_cases_pulls_them_in_when_picked_alone() -> Result<()> {
         let table: &[(Journey, &str, &[&str])] = &[
+            (
+                Journey::Workspace,
+                "new-vessel-shows-folder-at-once",
+                &["split-vessel"],
+            ),
             (Journey::Workspace, "dock-vessel", &["split-vessel"]),
             (
                 Journey::Workspace,

@@ -44,6 +44,7 @@ the next case needs.
 | Case | Input | Passes when |
 | --- | --- | --- |
 | `split-vessel` | Hover the Vessel's name, click `split-right`, click `create-worker` `terminal`, type `echo SPLIT-$((6*7))` into the new terminal | Exactly one Vessel is new, and the Fleet holds the first Vessel unchanged and the new Vessel. The Fleet's saved arrangement is one horizontal split with the first Vessel first and the new Vessel second. The frame draws the new Vessel's terminal to the right of the first Vessel's terminal, in the same row. The new Vessel's shell prints `SPLIT-42` |
+| `new-vessel-shows-folder-at-once` | Before `split-vessel`, the journey makes the project folder a Git repository on branch `folder-check` and waits until the `status-row` label is `folder-check`. `split-vessel` records the drawn `vessel-name` and `status-row` labels for 4 s from its click. This case then clicks the first Vessel's terminal and the new Vessel's terminal, then maximizes and restores the new Vessel with its `maximize-panel` button, and records the same labels for 3 s after each click | Within 1 s of the split's click, the new Vessel's `vessel-name` label ends in the folder name and the `status-row` label is `folder-check`, and both stay that way for the rest of the 4 s. No `vessel-name` or `status-row` label says unavailable while the Vessel opens. Each click saves its Vessel as the Fleet's last used one, which is a layout change. After each terminal click every `status-row` label is `folder-check`, because both Vessels were read before, so the switch shows no `Reading branch` and no label says unavailable. The maximize and the restore each save the Fleet's maximized Vessel, and after them every `status-row` label is `folder-check` and no label says unavailable, so the footer never shows `Reading branch` for a Vessel that stays active |
 | `dock-vessel` | Drag `avatar` onto the new Vessel's name | The document's context and the frame's `dock` are the new Vessel, and the frame draws the avatar wholly inside that Vessel's terminal |
 | `avatar-sharp` | Move the pointer off the avatar, wait until the avatar's pixels hold still, capture the avatar's region | The opaque interior of the drawn 94 pixel avatar is within the case's tolerance of the shipped artwork reduced to its device size with Lanczos3 in premultiplied alpha, and nearer that reference than a bilinear reduction of the same artwork. The case takes the best fit over a few device pixels around the nominal position |
 | `avatar-float` | Drag `avatar` onto the first Fleet's name, then capture five frames at 90 ms intervals | The dock is the Fleet. Each frame's opaque interior is within the tolerance of the 38 pixel Lanczos reference and nearer it than a bilinear reduction, at a vertical offset within the float's reach. The offset is not the same in every frame, which shows that the float was running |
@@ -211,6 +212,11 @@ avatar at the top left of the workspace instead of in the status row, at the
 same 38 px size. The case then fails on the
 expectation `while the second Fleet is shown, the avatar is drawn at the parked
 size with its centre inside the status row`.
+
+tests/native/controls/folder-at-once.patch makes app/src/observation.rs report
+no folder for a live terminal that Core has not sampled yet, as it did before.
+`new-vessel-shows-folder-at-once` then fails on the expectation `no header or
+footer says unavailable while the new Vessel opens`.
 
 ## Gaps
 

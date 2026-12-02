@@ -94,12 +94,18 @@ pub(crate) fn voyage_names(
 
 pub(crate) fn directory(content: &Vessel, terminal: Option<&Terminal>) -> Directory {
     if voyager_contract::launch::is_terminal_backed(&content.type_id) && content.backend.is_some() {
-        terminal
-            .and_then(|terminal| terminal.foreground.as_ref())
-            .filter(|process| !process.cwd.is_empty())
-            .map_or(Directory::Unavailable, |process| Directory::Live {
+        let Some(terminal) = terminal else {
+            return Directory::Unavailable;
+        };
+        match &terminal.foreground {
+            Some(process) if !process.cwd.is_empty() => Directory::Live {
                 path: process.cwd.clone(),
-            })
+            },
+            None if terminal.is_live() && !terminal.cwd.is_empty() => Directory::Starting {
+                path: terminal.cwd.clone(),
+            },
+            _ => Directory::Unavailable,
+        }
     } else {
         Directory::Starting {
             path: content.cwd.clone(),
@@ -424,6 +430,64 @@ mod tests {
                 None
             )
             .is_err()
+        );
+    }
+
+    #[test]
+    fn live_terminal_before_its_first_foreground_sample_shows_its_start_folder() {
+        let mut model = Model::default();
+        model
+            .apply(Action::CreateVoyage {
+                name: "Project".into(),
+                cwd: "/tmp".into(),
+            })
+            .unwrap();
+        let placement = model.layout.voyages[0].fleets[0].placements[0].clone();
+        model
+            .layout
+            .vessels
+            .iter_mut()
+            .find(|content| content.id == placement.vessel)
+            .unwrap()
+            .backend = Some(CoreTerminalId("t1".into()));
+        let layout = Arc::new(model.layout);
+        let terminal = |foreground: serde_json::Value| -> Terminal {
+            serde_json::from_value(serde_json::json!({
+                "address": "t1", "labels": {}, "argv": ["bash"], "cwd": "/tmp/project", "state": "live",
+                "created_ms": 1, "screen": "exact", "cols": 80, "rows": 24, "foreground": foreground
+            }))
+            .unwrap()
+        };
+        let observe = |terminal: Terminal| {
+            capture(
+                &layout,
+                7,
+                &Context::Workspace,
+                Some(placement.id.clone()),
+                Some(&[terminal]),
+            )
+            .unwrap()
+        };
+        let unsampled = observe(terminal(serde_json::Value::Null));
+        assert_eq!(
+            unsampled.directory,
+            Directory::Starting {
+                path: "/tmp/project".into()
+            }
+        );
+        assert_eq!(unsampled.panels[0].effective_name, "project");
+        let sampled = observe(terminal(serde_json::json!({
+            "pid": 1, "name": "bash", "argv": ["bash"], "cwd": "/tmp/project"
+        })));
+        assert_eq!(
+            sampled.directory,
+            Directory::Live {
+                path: "/tmp/project".into()
+            }
+        );
+        assert_eq!(
+            sampled.panels[0].effective_name,
+            unsampled.panels[0].effective_name
         );
     }
 

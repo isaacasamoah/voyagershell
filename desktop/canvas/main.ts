@@ -4,7 +4,6 @@ import { projection } from "voyager_theme";
 import { Layer, Target, PortalArea } from "voyager_avatar";
 import { take_animation_notice, window_epoch } from "voyager_avatar";
 import {
-  workspaceObservation as validateObservation,
   contextFacts as validateFacts,
   reportedActivity as validateReportedActivity,
 } from "./validate.js";
@@ -24,6 +23,8 @@ import { Chat } from "./chat.js";
 import { errorMessage, outcome, startingNotice, statusLine } from "./status.js";
 import { composeRegions } from "./regions.js";
 import { inspectProcesses } from "./processes.js";
+import { observed, branchText } from "./observation.js";
+import type { ShownBranches } from "./observation.js";
 import { agentsShown } from "./agents.js";
 import {
   openOrRetry,
@@ -140,6 +141,7 @@ export default class Canvas extends View {
   declare contextFacts: Facts | null;
   declare contextRead: number;
   declare observation: WorkspaceObservation | null;
+  declare branches: ShownBranches;
   declare observedPanels: WorkspaceObservation["panels"];
   declare observationRead: number;
   declare fleetChoice: {
@@ -201,6 +203,7 @@ export default class Canvas extends View {
     this.version = "0";
     this.contextFacts = null;
     this.observation = null;
+    this.branches = new Map();
     this.observedPanels = [];
     this.observationRead = 0;
     this.fleetChoice = null;
@@ -268,25 +271,9 @@ export default class Canvas extends View {
     const read = ++this.observationRead;
     let result: WorkspaceObservation | null = null;
     try {
-      const value: unknown = JSON.parse(
-        await workspace_observation(version, active),
-      );
-      if (!validateObservation(value))
-        throw Error("Invalid workspace observation");
-      if (value.version !== version || value.active !== active)
-        throw Error("Workspace observation changed");
-      if (
-        value.panels.some(
-          (panel) =>
-            !this.layout?.vessels.some(
-              (content) =>
-                content.id === panel.vesselId &&
-                (content.backend || null) === panel.backend,
-            ),
-        )
-      )
-        throw Error("Workspace observation belongs to different content");
-      result = value;
+      const raw = await workspace_observation(version, active);
+      result = observed(raw, version, active, this.layout);
+      if (!result) return null;
     } catch (_) {
       result = null;
     }
@@ -294,14 +281,17 @@ export default class Canvas extends View {
       version !== this.version ||
       active !== (this.activePlacement()?.id || null)
     )
-      return null;
+      return read === this.observationRead ? this.readObservation(cx) : null;
     if (read === this.observationRead) {
+      const branch = branchText(result);
       const changed =
         JSON.stringify(result) !== JSON.stringify(this.observation) ||
+        branch !== this.branches.get(active) ||
         JSON.stringify(result?.panels || []) !==
           JSON.stringify(this.observedPanels);
       this.observation = result;
       this.observedPanels = result?.panels || [];
+      this.branches.set(active, branch);
       if (changed) cx.notify();
     }
     return result;

@@ -1262,6 +1262,7 @@ test("Home presents the retained out-of-view avatar without docking or starting 
     },
     focus: { focus() {} },
     names: new Map(),
+    branches: new Map(),
     terminals: new Map(),
     openings: new Map(),
     created: new Set(),

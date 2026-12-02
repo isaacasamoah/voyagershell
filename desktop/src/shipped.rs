@@ -45,6 +45,10 @@ const FILES: &[(&str, &[u8])] = &[
         include_bytes!("../canvas/terminal-open.js").as_slice(),
     ),
     (
+        "canvas/observation.js",
+        include_bytes!("../canvas/observation.js").as_slice(),
+    ),
+    (
         "canvas/menu.js",
         include_bytes!("../canvas/menu.js").as_slice(),
     ),

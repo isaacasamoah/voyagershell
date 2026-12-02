@@ -846,6 +846,31 @@ The canvas receives this read through `voyager_workspace.context_facts`. Late
 metadata is bound to the captured workspace revision and scope. This read does
 not change the document, publish an effect or query Core terminal state.
 
+A Vessel's header and the branch at the foot of the workspace come from a
+different read, `voyager_workspace.workspace_observation`. It lists Core's
+terminals and gives each placement a folder. A terminal Vessel's folder is the
+folder of the program running in it, which Core samples about twice a second.
+A new terminal has no sample yet, so until the first one lands the folder is the
+one Core started the terminal in. The header shows that folder's name, the same
+name the first sample gives unless the program already moved. "Folder
+unavailable" means Core no longer lists the terminal, the terminal ended, or the
+list failed. The branch comes from the active Vessel's folder. The footer keeps
+the last branch it read for each Vessel. A switch to a Vessel it read before
+shows that branch at once, until the fresh read lands. The footer says "Reading
+branch" only for a Vessel it has never read, and "Branch unavailable" only when
+a read finds no branch or fails. A read can land after
+the layout changed or another Vessel became active. The canvas drops that read
+and reads again at once, so the header and footer don't wait for the 3 s loop.
+The app can also be ahead of the canvas. It saves a new terminal's binding
+before the canvas gets that layout. A read at the older version then comes back
+at the app's newer version. The canvas keeps what it shows, and the newer
+layout starts the next read when it arrives.
+
+Only the footer keeps branches. A layout change clears the canvas's
+observation, so an action that needs the folder, such as creating a Voyage from
+it, waits for a fresh read. `desktop/canvas/observation.ts` checks each reply
+against the read that asked for it and picks the footer's label.
+
 The native workspace creates, selects and renames Voyages and Fleets, splits a
 placement and sets explicit dock context. Voyage-wide Portals use the same
 placement/content interface and remain present across Fleet selection. Herdr Core

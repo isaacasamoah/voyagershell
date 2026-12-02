@@ -2,20 +2,25 @@ mod avatar;
 mod model;
 mod plan;
 
-use super::layout::{avatar_bounds, avatar_on_dock, born, right_of, split_right};
+use super::layout::{
+    avatar_bounds, avatar_on_dock, born, drawn_split, open_split, right_of, split_right,
+};
 use super::{Cases, Verdict, cases};
 use crate::inspection::{Target, region};
 use crate::native::{
-    AVATAR_AT_REST, Decorations, Native, Seen, Sharpness, Terminal, fleets, hold, vessels, voyages,
+    AVATAR_AT_REST, CANVAS_REFRESH, Decorations, Elapsed, FOLDER_SHOWN, Native,
+    PAST_CANVAS_REFRESH, Seen, Sharpness, Stopwatch, Terminal, fleets, hold, vessels, voyages,
 };
 use crate::sandbox;
 use crate::x11::{Key, Observed, Pixels, Request};
-use anyhow::Result;
+use anyhow::{Context as _, Result, ensure};
 use avatar::Avatar;
 use model::{Model, Row, Tab};
 use serde::Serialize;
+use serde_json::json;
 use std::path::Path;
-use voyager_contract::inspection::{Rect, Role};
+use std::process::Command;
+use voyager_contract::inspection::{Frame, Rect, Role};
 use voyager_contract::{
     Axis, Context, Fleet, FleetId, Layout, Placement, PlacementId, RenameTarget, Split, Voyage,
     VoyageId, WorkspaceView,
@@ -23,6 +28,7 @@ use voyager_contract::{
 
 cases! {
     SplitVessel => "split-vessel",
+    FolderAtOnce => "new-vessel-shows-folder-at-once",
     DockVessel => "dock-vessel",
     AvatarSharp => "avatar-sharp",
     AvatarFloat => "avatar-float",
@@ -57,6 +63,7 @@ cases! {
     FleetTabKeepsChatKeyboard => "fleet-tab-keeps-chat-keyboard",
     AgentPlanSurvivesClick => "agent-plan-survives-click",
     StaleAgentEditRefused => "stale-agent-edit-refused";
+    "new-vessel-shows-folder-at-once" needs "split-vessel",
     "dock-vessel" needs "split-vessel",
     "avatar-float" needs "dock-vessel",
     "avatar-small" needs "avatar-float",
@@ -85,6 +92,7 @@ const VESSEL_NAME: &str = "+";
 const FILLER_GAP: f32 = 10.0;
 const MODELLED: &str = "the saved and drawn workspace match the journey's model";
 const CHAT_KEPT: &str = "KEPT-42";
+const BRANCH: &str = "folder-check";
 
 #[derive(PartialEq)]
 struct Start {
@@ -258,10 +266,19 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
         .observe("one Voyage with one Fleet and one Vessel", |seen| {
             start(seen.document).zip(Model::start(seen.document))
         })?;
+    repository(native)?;
+    native.drawn_label(
+        &Target::STATUS_ROW,
+        "the project folder's branch drawn in the status row",
+        |label| label == BRANCH,
+    )?;
 
+    let mut opening = None;
     let split = cases.make(native, Case::SplitVessel, |native| {
         let before = at_rest(native)?.document;
-        let (after, old, new) = split_right(native, &before, &start.vessel.id)?;
+        open_split(native, &start.vessel.id)?;
+        opening = Some(native.drawn_trace(Stopwatch::start(), PAST_CANVAS_REFRESH, Shown::of)?);
+        let (after, old, new) = drawn_split(native, &before, &start.vessel.id)?;
         let born = born(vessels(&before), vessels(&after), |vessel| &vessel.id);
         let split = fleet(&after, &start.fleet);
         let beside = split
@@ -311,6 +328,84 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
     let docked = Context::Vessel {
         id: shell.placement().clone(),
     };
+
+    cases.check(native, Case::FolderAtOnce, |native| {
+        let opening = opening.context("The split recorded no frames")?;
+        let folder = Path::new(sandbox::PROJECT)
+            .file_name()
+            .and_then(|name| name.to_str())
+            .context("The project folder has no name")?;
+        let opened = |shown: &Shown| shown.opened(shell.placement(), folder);
+        let shown = opening.iter().position(|(_, shown)| opened(shown));
+        let shown_at = shown.map(|index| opening[index].0);
+        let stayed = shown.is_some_and(|index| opening[index..].iter().all(|(_, shown)| opened(shown)));
+        let unavailable = |trace: &[(Elapsed, Shown)]| trace.iter().any(|(_, shown)| shown.unavailable());
+        let mut changed = Vec::new();
+        for placement in [&start.vessel.id, shell.placement()] {
+            native.click(&Target::terminal(placement))?;
+            let trace = native.drawn_trace(Stopwatch::start(), CANVAS_REFRESH, Shown::of)?;
+            let saved = native.document()?.and_then(|(_, document)| last_used(&document));
+            changed.push((saved.as_ref() == Some(placement), trace));
+        }
+        let mut kept = Vec::new();
+        for maximized in [Some(shell.placement()), None] {
+            native.hover(&Target::name(&vessel(shell.placement())))?;
+            native.click(&Target::maximize_panel(shell.placement()))?;
+            let trace = native.drawn_trace(Stopwatch::start(), CANVAS_REFRESH, Shown::of)?;
+            let saved = native.document()?.and_then(|(_, document)| {
+                fleet(&document, &start.fleet).map(|fleet| fleet.maximized_placement.clone())
+            });
+            kept.push((saved == Some(maximized.cloned()), trace));
+        }
+        Verdict::new()
+            .expect(
+                "the new Vessel's header shows its folder and the footer its branch within a second of the click",
+                shown_at.is_some_and(|at| at.within(FOLDER_SHOWN)),
+            )
+            .expect(
+                "once shown, the folder and branch stay shown while the canvas reads them again",
+                stayed,
+            )
+            .expect(
+                "no header or footer says unavailable while the new Vessel opens",
+                !unavailable(&opening),
+            )
+            .expect(
+                "each click saved its Vessel as the Fleet's last used one, a layout change",
+                changed.iter().all(|(saved, _)| *saved),
+            )
+            .expect(
+                "no header or footer says unavailable after a layout change, and the footer ends on the branch",
+                changed.iter().all(|(_, trace)| {
+                    !unavailable(trace)
+                        && trace.last().is_some_and(|(_, shown)| shown.branch.as_deref() == Some(BRANCH))
+                }),
+            )
+            .expect(
+                "a switch to a Vessel read before shows its branch at once, with no Reading branch",
+                changed.iter().all(|(_, trace)| {
+                    trace
+                        .iter()
+                        .all(|(_, shown)| shown.branch.as_deref() == Some(BRANCH))
+                }),
+            )
+            .expect(
+                "maximizing and restoring the new Vessel each saved a layout change",
+                kept.iter().all(|(saved, _)| *saved),
+            )
+            .expect(
+                "a layout change that keeps the same Vessel shows neither unavailable nor Reading branch, only its branch",
+                kept.iter().all(|(_, trace)| {
+                    trace.iter().all(|(_, shown)| {
+                        !shown.unavailable() && shown.branch.as_deref() == Some(BRANCH)
+                    })
+                }),
+            )
+            .observed("shown at", shown_at)?
+            .observed("opening", &opening)?
+            .observed("layout changes", &changed)?
+            .observed("same Vessel layout changes", &kept)
+    })?;
 
     cases.check(native, Case::DockVessel, |native| {
         let before = at_rest(native)?.document.context;
@@ -1938,6 +2033,62 @@ fn start(layout: &Layout) -> Option<Start> {
         fleet: fleet.id.clone(),
         vessel: vessel.clone(),
     })
+}
+
+#[derive(PartialEq, Serialize)]
+struct Shown {
+    names: Vec<(String, String)>,
+    branch: Option<String>,
+}
+
+impl Shown {
+    fn of(frame: &Frame) -> Self {
+        Self {
+            names: frame
+                .elements
+                .iter()
+                .filter(|element| element.role == Role::VesselName)
+                .filter_map(|element| Some((element.key.clone(), element.label.clone()?)))
+                .collect(),
+            branch: Target::STATUS_ROW
+                .find(frame)
+                .and_then(|element| element.label.clone()),
+        }
+    }
+
+    fn opened(&self, placement: &PlacementId, folder: &str) -> bool {
+        self.branch.as_deref() == Some(BRANCH)
+            && self.names.iter().any(|(key, label)| {
+                key == &placement.0 && label.rsplit(" · ").next() == Some(folder)
+            })
+    }
+
+    fn unavailable(&self) -> bool {
+        self.names
+            .iter()
+            .map(|(_, label)| label)
+            .chain(&self.branch)
+            .any(|label| label.to_lowercase().contains("unavailable"))
+    }
+}
+
+fn repository(native: &Native) -> Result<()> {
+    let args = ["init", "-q", "-b", BRANCH];
+    let output = Command::new("git")
+        .arg("-C")
+        .arg(sandbox::PROJECT)
+        .args(args)
+        .output()
+        .context("git init could not run in the project folder")?;
+    native.system.record(
+        json!({"event":"fixture","git":args,"status":output.status.code(),"stderr":String::from_utf8_lossy(&output.stderr)}),
+    )?;
+    ensure!(
+        output.status.success(),
+        "git init failed in {}",
+        sandbox::PROJECT
+    );
+    Ok(())
 }
 
 fn remembered(seen: &Seen) -> Focus {
