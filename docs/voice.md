@@ -22,8 +22,8 @@ silent room, the end of a turn, a reply and a fault all leave it on.
    detector, which gives the probability that the frame holds speech. A turn starts
    after 0.1 s of frames at or above 0.3, so a click, a thump as the microphone
    opens, a fan, typing or a door is never a turn. It ends after 1.5 s of frames
-   below 0.15. A turn also ends at 30 s of speech, and voice stays on. A silent room
-   is never a turn and never turns voice off. The utterance keeps the 1 s before
+   below 0.15. A turn has no length limit. A silent room is never a turn and
+   never turns voice off. The utterance keeps the 1 s before
    speech started, so its first word is not cut. The plain level of the whole
    band only tells a waiting reply whether the room has been quiet. It is
    compared against three times the quietest frame of the last 2 s, and never
@@ -67,8 +67,9 @@ The microphone is closed whenever the app's own audio plays, so the app never he
 its own voice as a turn. The one exception is a reply played with talk over on, which
 [Talking over Voyager](#talking-over-voyager) describes.
 
-A click turns voice off in any state. It stops listening at once and drops a sentence
-that the person was still speaking. Audio that is already playing, the acknowledgement or
+A click turns voice off in any state. It stops listening at once and sends what the
+person said up to the click, the piece still being spoken included. That piece is heard
+at once. Audio that is already playing, the acknowledgement or
 a reply, finishes, and then voice is off. Only the app quitting cuts audio. A turn that
 had already ended is still sent, Voyager's work is not cancelled, and its reply lands in
 the chat without being spoken.
@@ -327,7 +328,7 @@ same silence that ends a turn. So a reply never cuts in on a person who has star
 speak, even between their first words, and plays at the next quiet moment. If the room
 is never quiet but the listener does not take the sound as speech, a reply waits 3 s and
 then plays. If the listener takes the sound as speech, such as a steady loud sound, the
-reply waits until that turn ends, which can be as late as the 30 s cap. The 3 s is a
+reply waits until that turn ends, or until the person clicks voice off. The 3 s is a
 target. It has not been measured in a real room.
 The listener checks the switch again once it holds the floor, so a click-off while a reply plays never opens the microphone again. Listening resumes when it ends. With
 talk over off, the reply thread plays the reply and the floor lock keeps the microphone
@@ -497,6 +498,51 @@ spelling of sounds such as "mm-hm" is not measured. No real voice or room has be
 tried, so how often a cough, a keyboard or another person stops a reply is not known.
 The trace marks `speech-cut` with the words of the piece cut.
 
+### A long request
+
+A turn has no length limit. While the person talks, the gate cuts the turn into pieces,
+and the turn goes on. Once a piece holds 15 s of speech, the first 0.3 s under the speech
+probability closes it. A piece with no such pause is cut at 60 s. A hearing thread hears
+each piece as it closes, in order, so the microphone never waits on a hearing (`Record`
+and `Hearer` in `app/src/voice_pieces.rs`). When the person stops, only the last piece
+is left to hear. Then the words of every piece go to Voyager once, in the order spoken.
+
+These figures come from synthetic speech on the CPU stand-in engine, and real voices
+haven't been measured. One hearing of a long clip silently dropped a stretch from the
+middle. Clips were whole up to 62 s, and lost words from 91 s. Pieces of 15 to 20 s,
+cut at 0.3 s pauses, lost no word over 1, 10 and 30 minutes of speech, 7,124 words in
+all. A piece took at most 1.52 s to hear, so the wait after the last word was 0.8 to
+1.3 s however long the person talked. A piece cut at a short gap inside a sentence can
+lose its first words. That happened at 1 boundary in 36 when pieces were cut at gaps of
+about 60 ms, and is why a piece waits for a 0.3 s pause. The 60 s cut protects hearing
+quality and never limits how long the person talks.
+
+A piece with no speech in it is never sent to the engine. Given silence, the engine
+writes back its own list of hint words.
+
+A piece whose hearing fails is heard once more at once. Hearing changes nothing, so the
+second try can't double anything. If that fails too, the piece reaches Voyager as a
+marker in its place, with its length, its position and the words on each side:
+
+```text
+[not heard: about 18 s, part 3 of 7, between "…read it while I work" and "Open the calendar…"; ask the person for this part before you answer]
+```
+
+The marker carries the request to ask for the missing part, so it reaches both agents
+in the prompt itself and survives a resume. Claude's per-prompt rules have 70 bytes left
+under their 4,532-byte bound, and a resumed Claude doesn't read its start instructions
+again. Whether Voyager then asks is up to the model, and no check proves it. The person
+hears "I didn't catch that." only when no piece of the turn was heard.
+
+One send to Voyager holds at most 65,536 bytes (`core::MAX_INPUT_BYTES`), about 70
+minutes of speech at 9.2 KB per 10 minutes. Past that, the adapter writes the whole
+request in order to a file in the profile's `voyager/spoken/` folder and sends one short
+`[spoken]` prompt that names it. This works the same for both agents. At a later
+handoff, while Voyager's status reads idle, the adapter deletes the spoken files older
+than the five newest. Voyager reads a spoken file only inside a turn, so it never loses
+a file it is reading. While Voyager works, nothing is deleted. The rule keeps the
+folder from growing without end.
+
 ### A request said in two parts
 
 A pause of 1.5 s ends a turn even when the person has not finished. Speech that starts
@@ -512,16 +558,10 @@ on its own only to sort it:
   drops the request, and nothing is sent.
 - A backchannel alone, or a sound with no words, is not added, and the held request
   goes as it was.
-- Anything else, including "wait" or "hold on", joins it. The held audio and the
-  resumed audio are heard again as one utterance and routed once.
+- Anything else, including "wait" or "hold on", joins it. Its words are added to the
+  held words, and the whole request is routed once. No audio is heard twice.
 
-Every hearing lets the engine write up to 8 tokens for each second of audio, and never
-fewer than 120, so a long joined request is written down whole and not cut off partway.
-A joined hearing can still fail if it takes longer than the 30 s hearing limit or
-passes the engine's context. Then the person hears "I didn't catch that." and nothing
-is sent to Voyager.
-
-After the request is sent, the rest is heard together with the first part's audio and
+After the request is sent, the rest's words are added to the first part's words and
 sent as one prompt, with no routing call and no acknowledgement. The prompt puts these
 160 bytes, ending in one space, before the words:
 
