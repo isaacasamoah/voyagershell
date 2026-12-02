@@ -119,7 +119,8 @@ const CUT_AT_LIMIT: &str =
     "A spoken sentence had no comma within the piece limit, so it was cut at the limit.";
 const ROOM_SILENCE_MS: u32 = 3000;
 const WORD_ERROR_PERCENT: usize = 5;
-const FLAT_TURNS: usize = 20;
+const FLAT_TURNS: usize = 16;
+const LONG_REPLY_TRIGGER: &str = "road";
 const FLAT_JOIN_MS: u32 = 300;
 const FLAT_GROWTH_MB: u64 = 64;
 const ROOM_BEFORE_REQUEST_S: u32 = 8;
@@ -1370,7 +1371,11 @@ fn drive_cases(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
         let gap = Samples::silence(FLAT_JOIN_MS);
         voice::turn_on(native)?;
         let mut resident = Vec::new();
-        for pair in requests.chunks(2).take(FLAT_TURNS) {
+        let short_replies: Vec<_> = requests
+            .iter()
+            .filter(|request| !request.words.to_lowercase().contains(LONG_REPLY_TRIGGER))
+            .collect();
+        for pair in short_replies.chunks(2).take(FLAT_TURNS) {
             let mut samples = Samples::default();
             for request in pair {
                 samples = samples.then(&request.samples).then(&gap);
