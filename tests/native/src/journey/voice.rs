@@ -1454,15 +1454,16 @@ fn drive_cases(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             let resumed = voice::resume_during(native, &clip, None, "pauses-between-sentences")?;
             let screen = voice::terminal_text(native, &voyager)?;
             let delivered = delivered_since(&before, &screen);
-            let found = delivered
-                .first()
-                .map(|request| sentences_found(request, &said))
-                .unwrap_or_default();
+            let request = last_heard(native)?;
+            let found = sentences_found(&request, &said);
             let count = |event: &str| events(&resumed.marks, event);
             Verdict::new()
                 .expect(
-                    "Voyager receives exactly one spoken request for the whole turn",
-                    delivered.len() == 1 && count("sent") == 1,
+                    "Voyager receives exactly one spoken request for the whole turn, the words the app wrote down",
+                    delivered.len() == 1
+                        && count("sent") == 1
+                        && !request.is_empty()
+                        && letters(&delivered[0]).contains(&letters(&request)),
                 )
                 .expect(
                     "the request holds most words of every sentence, in the order they were spoken",
@@ -1471,6 +1472,7 @@ fn drive_cases(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
                 .observed("clipMs", clip.duration().as_millis())?
                 .observed("piecesClosed", count("piece-closed"))?
                 .observed("sentencesFound", &found)?
+                .observed("request", &request)?
                 .observed("delivered", &delivered)?
                 .observed("resumed", &resumed)
         },
@@ -1552,7 +1554,8 @@ fn drive_cases(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
         })?;
         let spoken_ms = clicked.clicked_ms.saturating_sub(clicked.fed_ms);
         let ended = ended_before(sentences, spoken_ms);
-        let found = sentences_found(&delivered[0], &ended);
+        let request = last_heard(native)?;
+        let found = sentences_found(&request, &ended);
         let marks = &clicked.marks;
         Verdict::new()
             .expect(
@@ -1562,8 +1565,11 @@ fn drive_cases(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
                     && events(marks, "utterance-ended") == 0,
             )
             .expect(
-                "Voyager receives exactly one spoken request",
-                delivered.len() == 1 && events(marks, "sent") == 1,
+                "Voyager receives exactly one spoken request, the words the app wrote down",
+                delivered.len() == 1
+                    && events(marks, "sent") == 1
+                    && !request.is_empty()
+                    && letters(&delivered[0]).contains(&letters(&request)),
             )
             .expect(
                 "the request holds most words of every sentence spoken before the click, in order",
@@ -1573,6 +1579,7 @@ fn drive_cases(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             .observed("sentencesBeforeClick", ended.len())?
             .observed("piecesClosed", events(marks, "piece-closed"))?
             .observed("sentencesFound", &found)?
+            .observed("request", &request)?
             .observed("delivered", &delivered)?
             .observed("clicked", &clicked)
     })
@@ -1598,6 +1605,16 @@ fn ended_before(sentences: &[speech::Request], spoken_ms: u64) -> Vec<&str> {
         ended.push(sentence.words.as_str());
     }
     ended
+}
+
+fn last_heard(native: &Native) -> Result<String> {
+    let marks = voice::marks(&native.voice_trace())?;
+    Ok(marks
+        .iter()
+        .rev()
+        .find(|mark| mark.event == "heard")
+        .and_then(|mark| mark.words.clone())
+        .unwrap_or_default())
 }
 
 fn events(marks: &[voice::Mark], event: &str) -> usize {
