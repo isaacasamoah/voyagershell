@@ -534,6 +534,15 @@ under their 4,532-byte bound, and a resumed Claude doesn't read its start instru
 again. Whether Voyager then asks is up to the model, and no check proves it. The person
 hears "I didn't catch that." only when no piece of the turn was heard.
 
+Speech over a reply is heard in the same pieces, so no single hearing passes 60 s there
+either.
+
+When the app quits, it hears the current piece once, with no retry, and waits at most
+5 s for it (`PROMPT_QUIT_HEARING`). The slowest piece measured took 1.52 s, so 5 s leaves
+about three times that. The wait keeps quitting prompt. If the hearing fails or runs out
+of time, the words so far go to Voyager with a marker for that piece. A click that only
+turns voice off still hears the current piece with its retry.
+
 One send to Voyager holds at most 65,536 bytes (`core::MAX_INPUT_BYTES`), about 70
 minutes of speech at 9.2 KB per 10 minutes. Past that, the adapter writes the whole
 request in order to a file in the profile's `voyager/spoken/` folder and sends one short
