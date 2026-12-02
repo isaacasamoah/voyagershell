@@ -1692,13 +1692,18 @@ fn freeze_the_second_piece(
     }
     let frozen = sandboxed.freeze(engine)?;
     let started = Stopwatch::start();
-    let settled_by = poll(UNHEARD_PIECE_MARKED.within(), PIECE_LOOK.within(), true, || {
-        if done.load(Ordering::SeqCst) {
-            return Ok(Some(None));
-        }
-        let missing = said_with(&fresh()?, "piece-missing", "2") > 0;
-        Ok(missing.then_some(Some("piece-missing")))
-    })?
+    let settled_by = poll(
+        UNHEARD_PIECE_MARKED.within(),
+        PIECE_LOOK.within(),
+        true,
+        || {
+            if done.load(Ordering::SeqCst) {
+                return Ok(Some(None));
+            }
+            let missing = said_with(&fresh()?, "piece-missing", "2") > 0;
+            Ok(missing.then_some(Some("piece-missing")))
+        },
+    )?
     .flatten();
     let host_pid = frozen.identity().pid;
     drop(frozen);

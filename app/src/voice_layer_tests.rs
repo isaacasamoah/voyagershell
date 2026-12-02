@@ -682,13 +682,20 @@ impl Hangs {
 
 impl Hearing for Hangs {
     fn hear(&self, utterance: &Utterance, _: &[String]) -> Result<String, Fault> {
-        self.heard.lock().unwrap().push(utterance.samples.len() / FRAME);
+        self.heard
+            .lock()
+            .unwrap()
+            .push(utterance.samples.len() / FRAME);
         let answer = self.words.lock().unwrap().pop_front();
         if let Some(words) = answer {
             return Ok(words.into());
         }
         let released = self.released.lock().unwrap();
-        drop(self.freed.wait_while(released, |released| !*released).unwrap());
+        drop(
+            self.freed
+                .wait_while(released, |released| !*released)
+                .unwrap(),
+        );
         Err(down())
     }
 }
@@ -714,7 +721,10 @@ fn a_quit_with_a_silent_engine_sends_the_words_so_far_and_a_marker_within_the_bo
                   ask the person for this part before you answer]";
     assert_eq!(rig.said(), vec![marked]);
     assert_eq!(hearing.heard(), vec![5 + PIECE_SPEECH + 15, 5 + 40 + 1]);
-    assert!(took < PROMPT_QUIT_HEARING + QUIT_MARGIN, "quit took {took:?}");
+    assert!(
+        took < PROMPT_QUIT_HEARING + QUIT_MARGIN,
+        "quit took {took:?}"
+    );
 }
 
 #[test]

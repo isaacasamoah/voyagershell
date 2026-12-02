@@ -315,7 +315,10 @@ fn speech_that_resumes_while_the_turn_is_heard_is_sent_with_it_as_one_request() 
         Standing::Idle,
         false,
     );
-    let hearing = Arc::new(Hears::new(&["open the roadmap", "in the build fleet"], SLOW));
+    let hearing = Arc::new(Hears::new(
+        &["open the roadmap", "in the build fleet"],
+        SLOW,
+    ));
     rig.serve_with(&hearing);
     assert_eq!(rig.said(), vec![format!("[spoken] {JOINED}")]);
     assert_eq!(rig.played(), vec![mark(Phrase::OneSec)]);
@@ -328,7 +331,10 @@ fn a_resumed_part_adds_its_words_to_the_held_words_and_no_audio_is_heard_twice()
         Standing::Idle,
         false,
     );
-    let hearing = Arc::new(Hears::new(&["open the roadmap", "in the build fleet"], SLOW));
+    let hearing = Arc::new(Hears::new(
+        &["open the roadmap", "in the build fleet"],
+        SLOW,
+    ));
     rig.serve_with(&hearing);
     let lengths = hearing.lengths();
     assert_eq!(lengths.len(), 2, "{lengths:?}");
