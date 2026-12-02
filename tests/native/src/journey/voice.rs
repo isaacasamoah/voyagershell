@@ -67,6 +67,7 @@ cases! {
     PausesBetweenSentencesReachVoyagerWhole => "a-request-with-pauses-only-between-sentences-reaches-voyager-whole",
     UnheardPieceIsMarked => "an-unheard-piece-is-marked-and-the-rest-arrives",
     ClickMidPieceSendsEveryWord => "a-click-mid-piece-sends-every-word",
+    BackstopPieceIsWrittenWhole => "a-run-on-request-past-sixty-seconds-is-written-down-whole",
 }
 
 pub const CONTROL: Case = Case::NoCaptureWithoutClick;
@@ -138,6 +139,8 @@ const FLAT_CLIP_MOST_MS: u128 = 20_000;
 const FLAT_STRIDES: [usize; 3] = [1, 7, 13];
 const FLAT_GROWTH_MB: u64 = 43;
 const SENTENCE_GAP_MS: u32 = 300;
+const BACKSTOP_MS: u64 = 60_000;
+const BACKSTOP_MARGIN_MS: u64 = 2_000;
 const MARKED_SENTENCES: usize = 10;
 const CLICKED_SENTENCES: std::ops::Range<usize> = 10..18;
 const SPOKEN_BEFORE_CLICK_MS: u64 = 1000;
@@ -1582,6 +1585,65 @@ fn drive_cases(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             .observed("request", &request)?
             .observed("delivered", &delivered)?
             .observed("clicked", &clicked)
+    })?;
+    cases.check(native, Case::BackstopPieceIsWrittenWhole, |native| {
+        let sentences = speech::runon_requests()?;
+        let mut clip = Samples::default();
+        for sentence in &sentences {
+            clip = clip.then(&sentence.samples);
+        }
+        let before = voice::terminal_text(native, &voyager)?;
+        let resumed = voice::resume_during(native, &clip, None, "run-on")?;
+        let screen = voice::terminal_text(native, &voyager)?;
+        let delivered = delivered_since(&before, &screen);
+        let request = last_heard(native)?;
+        let marks = &resumed.marks;
+        let listening = marks
+            .iter()
+            .find(|mark| mark.event == "listening")
+            .map(|mark| mark.at_ms);
+        let first_cut = marks
+            .iter()
+            .find(|mark| mark.event == "piece-closed")
+            .map(|mark| mark.at_ms);
+        let cut_after_ms = listening
+            .zip(first_cut)
+            .map(|(listening, cut)| cut.saturating_sub(listening));
+        let mut ended_ms = 0;
+        let mut within: Vec<&str> = Vec::new();
+        for sentence in &sentences {
+            ended_ms += sentence.samples.duration().as_millis() as u64;
+            if ended_ms + BACKSTOP_MARGIN_MS > BACKSTOP_MS {
+                break;
+            }
+            within.push(sentence.words.as_str());
+        }
+        let first_piece = piece_words(marks, 1).unwrap_or_default();
+        let found = sentences_found(&first_piece, &within);
+        Verdict::new()
+            .expect(
+                "the speech has no 0.3 s pause, so the first piece is cut at the 60 s backstop and the turn goes on",
+                cut_after_ms.is_some_and(|after| after + BACKSTOP_MARGIN_MS >= BACKSTOP_MS)
+                    && events(marks, "piece-closed") >= 2,
+            )
+            .expect(
+                "the 60 s piece is written down whole: most words of every sentence in it, in order",
+                within.len() > 1 && every_sentence_mostly(&found),
+            )
+            .expect(
+                "Voyager receives one spoken request, the words the app wrote down",
+                delivered.len() == 1
+                    && !request.is_empty()
+                    && letters(&delivered[0]).contains(&letters(&request)),
+            )
+            .observed("clipMs", clip.duration().as_millis())?
+            .observed("firstCutAfterMs", cut_after_ms)?
+            .observed("sentencesInFirstPiece", within.len())?
+            .observed("firstPiece", &first_piece)?
+            .observed("sentencesFound", &found)?
+            .observed("request", &request)?
+            .observed("delivered", &delivered)?
+            .observed("resumed", &resumed)
     })
 }
 

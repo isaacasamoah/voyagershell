@@ -103,6 +103,9 @@ const REQUESTS_SHA256: &str = "6e6ed751c6f762bb5fff4a12ffec4d2d1711c4bc37702d291
 const LONG_TABLE: &str = include_str!("../../fixtures/hearing/long.tsv");
 const LONG_PCM: &[u8] = include_bytes!("../../fixtures/hearing/long.s16");
 const LONG_SHA256: &str = "04791a7cbed2fe6f42de1715056c607e2fa60d3491b64dd9b398825e8532cec9";
+const RUNON_TABLE: &str = include_str!("../../fixtures/hearing/runon.tsv");
+const RUNON_PCM: &[u8] = include_bytes!("../../fixtures/hearing/runon.s16");
+const RUNON_SHA256: &str = "94a90471997997be0da3e1adf663aa20947702c9a9fde78e8866f2bcf8935c1f";
 pub const REQUESTS_RATE: u32 = 16_000;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
@@ -141,6 +144,11 @@ pub fn narrow_requests() -> Result<Vec<Request<Narrow>>> {
 
 pub fn long_requests() -> Result<Vec<Request>> {
     let requests = requests_from(LONG_TABLE, LONG_PCM, LONG_SHA256)?;
+    Ok(requests.into_iter().map(Request::widened).collect())
+}
+
+pub fn runon_requests() -> Result<Vec<Request>> {
+    let requests = requests_from(RUNON_TABLE, RUNON_PCM, RUNON_SHA256)?;
     Ok(requests.into_iter().map(Request::widened).collect())
 }
 
