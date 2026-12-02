@@ -55,6 +55,7 @@ cases! {
     UnfinishedRequestGetsGoOn => "an-unfinished-request-gets-go-on",
     LongRestReachesVoyagerWhole => "a-long-rest-to-a-long-request-reaches-voyager-whole",
     NeverShownVoyagerSpeaks => "a-reply-is-spoken-and-noted-in-the-chat-while-voyager-is-never-shown",
+    EngineMemoryStaysFlat => "engine-memory-stays-flat-across-requests",
 }
 
 pub const CONTROL: Case = Case::NoCaptureWithoutClick;
@@ -118,6 +119,9 @@ const CUT_AT_LIMIT: &str =
     "A spoken sentence had no comma within the piece limit, so it was cut at the limit.";
 const ROOM_SILENCE_MS: u32 = 3000;
 const WORD_ERROR_PERCENT: usize = 5;
+const FLAT_TURNS: usize = 20;
+const FLAT_JOIN_MS: u32 = 300;
+const FLAT_GROWTH_MB: u64 = 64;
 const ROOM_BEFORE_REQUEST_S: u32 = 8;
 const ROOM_AFTER_REQUEST_S: u32 = 4;
 const QUIET_VOICE_AROUND_S: u32 = 3;
@@ -1360,6 +1364,43 @@ fn drive_cases(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             .observed("chatAdded", &added)?
             .observed("conversation", json!(said))?
             .observed("standInScreen", screen)
+    })?;
+    cases.check(native, Case::EngineMemoryStaysFlat, |native| {
+        let requests = speech::requests()?;
+        let gap = Samples::silence(FLAT_JOIN_MS);
+        voice::turn_on(native)?;
+        let mut resident = Vec::new();
+        for pair in requests.chunks(2).take(FLAT_TURNS) {
+            let mut samples = Samples::default();
+            for request in pair {
+                samples = samples.then(&request.samples).then(&gap);
+            }
+            let name = pair
+                .iter()
+                .map(|request| request.name.as_str())
+                .collect::<Vec<_>>()
+                .join("+");
+            voice::feed_until_listening(native, &name, &samples)?;
+            resident.push(voice::memory().engine_mb);
+        }
+        voice::turn_off(native)?;
+        let late = &resident[resident.len() / 2..];
+        let growth = match (late.first().copied().flatten(), late.last().copied().flatten()) {
+            (Some(first), Some(last)) => Some(last.saturating_sub(first)),
+            _ => None,
+        };
+        Verdict::new()
+            .expect(
+                "every turn's distinct request reaches the engine, and its memory is read after each",
+                resident.len() == FLAT_TURNS && resident.iter().all(Option::is_some),
+            )
+            .expect(
+                "over the last half of the turns the engine's resident memory grows by less than the bound",
+                growth.is_some_and(|grown| grown < FLAT_GROWTH_MB),
+            )
+            .observed("residentMb", &resident)?
+            .observed("lateGrowthMb", growth)?
+            .observed("boundMb", FLAT_GROWTH_MB)
     })
 }
 
