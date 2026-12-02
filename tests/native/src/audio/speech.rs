@@ -100,7 +100,7 @@ pub const ALL: [&Speech; 10] = [
 const REQUESTS_TABLE: &str = include_str!("../../fixtures/hearing/hearing.tsv");
 const REQUESTS_PCM: &[u8] = include_bytes!("../../fixtures/hearing/hearing.s16");
 const REQUESTS_SHA256: &str = "6e6ed751c6f762bb5fff4a12ffec4d2d1711c4bc37702d2919a2b5f728a444b6";
-const REQUESTS_RATE: u32 = 16_000;
+pub const REQUESTS_RATE: u32 = 16_000;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -109,18 +109,34 @@ pub enum Kind {
     Command,
 }
 
-pub struct Request {
+pub struct Request<S = Samples> {
     pub name: String,
     pub kind: Kind,
     pub words: String,
-    pub samples: Samples,
+    pub samples: S,
+}
+
+impl Request<Narrow> {
+    fn widened(self) -> Request {
+        Request {
+            samples: self.samples.widened(),
+            name: self.name,
+            kind: self.kind,
+            words: self.words,
+        }
+    }
 }
 
 pub fn requests() -> Result<Vec<Request>> {
+    let requests = narrow_requests()?;
+    Ok(requests.into_iter().map(Request::widened).collect())
+}
+
+pub fn narrow_requests() -> Result<Vec<Request<Narrow>>> {
     requests_from(REQUESTS_TABLE, REQUESTS_PCM)
 }
 
-fn requests_from(table: &str, pcm: &[u8]) -> Result<Vec<Request>> {
+fn requests_from(table: &str, pcm: &[u8]) -> Result<Vec<Request<Narrow>>> {
     let found = format!(
         "{:x}",
         Sha256::new()
@@ -152,7 +168,7 @@ fn requests_from(table: &str, pcm: &[u8]) -> Result<Vec<Request>> {
             name: name.to_owned(),
             kind,
             words: words.to_owned(),
-            samples: narrow.widened(),
+            samples: Narrow(narrow.0),
         });
         at = end;
     }
@@ -340,7 +356,33 @@ impl Samples {
         u32::try_from(longest * 20).unwrap_or(u32::MAX)
     }
 
-    fn widened(&self) -> Self {
+    pub fn peak(&self) -> i16 {
+        self.0
+            .iter()
+            .map(|sample| sample.saturating_abs())
+            .max()
+            .unwrap_or(0)
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Narrow(pub Vec<i16>);
+
+impl Narrow {
+    pub fn silence(millis: u32) -> Self {
+        Self(vec![0; (REQUESTS_RATE / 1000 * millis) as usize])
+    }
+
+    pub fn then(mut self, next: &Narrow) -> Self {
+        self.0.extend_from_slice(&next.0);
+        self
+    }
+
+    pub fn duration(&self) -> Duration {
+        Duration::from_millis(self.0.len() as u64 * 1000 / u64::from(REQUESTS_RATE))
+    }
+
+    fn widened(&self) -> Samples {
         let step = (RATE / REQUESTS_RATE) as i32;
         let mut wide = Vec::with_capacity(self.0.len() * step as usize);
         for (index, sample) in self.0.iter().enumerate() {
@@ -350,15 +392,7 @@ impl Samples {
                 wide.push((from + (to - from) * part / step) as i16);
             }
         }
-        Self(wide)
-    }
-
-    pub fn peak(&self) -> i16 {
-        self.0
-            .iter()
-            .map(|sample| sample.saturating_abs())
-            .max()
-            .unwrap_or(0)
+        Samples(wide)
     }
 }
 
@@ -391,6 +425,28 @@ mod tests {
         for request in &requests {
             assert!(request.samples.0.len() > RATE as usize, "{}", request.name);
             assert!(request.samples.peak() > 4000, "{}", request.name);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn the_committed_rate_requests_last_as_long_as_the_feed_ones() -> Result<()> {
+        let narrow = narrow_requests()?;
+        let wide = requests()?;
+        assert_eq!(narrow.len(), wide.len());
+        for (committed, fed) in narrow.iter().zip(&wide) {
+            assert_eq!(committed.name, fed.name);
+            assert_eq!(
+                committed.samples.duration(),
+                fed.samples.duration(),
+                "{}",
+                committed.name
+            );
+            assert!(
+                committed.samples.0.len() > REQUESTS_RATE as usize,
+                "{}",
+                committed.name
+            );
         }
         Ok(())
     }
