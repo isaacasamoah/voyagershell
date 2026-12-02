@@ -1,12 +1,20 @@
 use crate::{
     client::{Client, ProgramError, ProgramReply, ProgramRequest},
+    core::MAX_INPUT_BYTES,
     speech::{Phrase, Standing},
+    spoken,
     voice_parts::SendFailure,
     voyager_agent::Served,
     voyager_binding::Binding,
 };
-use std::path::PathBuf;
-use std::sync::Arc;
+use std::{
+    borrow::Cow,
+    fs::{self, OpenOptions},
+    io::{self, Write},
+    path::{Path, PathBuf},
+    sync::Arc,
+    time::{SystemTime, UNIX_EPOCH},
+};
 
 #[path = "voyager_adapter/claude.rs"]
 mod claude;
@@ -21,16 +29,103 @@ pub use contract::{
     Blocked, Continuation, FirstPart, Note, Prepared, Terminal, Voyager, refusal_note,
 };
 
+const SPOKEN_FOLDER: &str = "voyager/spoken";
+const SPOKEN_KEPT: usize = 5;
+
 pub fn bound(client: Client, profile: PathBuf, note: Note) -> Arc<dyn Voyager> {
+    let spoken = profile.join(SPOKEN_FOLDER);
     let bound = Bound {
         client,
         profile,
         note,
     };
-    Arc::new(Chosen {
-        claude: claude::Claude(bound.clone()),
-        codex: codex::Codex(bound),
+    Arc::new(Handed {
+        voyager: Chosen {
+            claude: claude::Claude(bound.clone()),
+            codex: codex::Codex(bound),
+        },
+        spoken,
     })
+}
+
+struct Handed<V> {
+    voyager: V,
+    spoken: PathBuf,
+}
+
+impl<V: Voyager> Handed<V> {
+    fn handed<'p>(&self, prompt: &'p str) -> Result<Cow<'p, str>, SendFailure> {
+        if prompt.len() <= MAX_INPUT_BYTES {
+            return Ok(Cow::Borrowed(prompt));
+        }
+        let Ok(file) = write_spoken(&self.spoken, prompt) else {
+            return Err(SendFailure {
+                reason: refusal_note(Phrase::NotRunning),
+                refused: true,
+                phrase: Phrase::NotRunning,
+            });
+        };
+        if self.voyager.standing() == Standing::Idle {
+            keep_latest_spoken(&self.spoken);
+        }
+        Ok(Cow::Owned(spoken::handoff_prompt(&file)))
+    }
+}
+
+impl<V: Voyager> Voyager for Handed<V> {
+    fn standing(&self) -> Standing {
+        self.voyager.standing()
+    }
+
+    fn say(&self, prompt: &str) -> Result<(), SendFailure> {
+        self.voyager.say(&self.handed(prompt)?)
+    }
+
+    fn prepare_rest(&self, first: FirstPart) -> Result<Prepared, Blocked> {
+        self.voyager.prepare_rest(first)
+    }
+
+    fn say_rest(&self, prompt: &str, prepared: Prepared) -> Result<(), SendFailure> {
+        self.voyager.say_rest(&self.handed(prompt)?, prepared)
+    }
+
+    fn interrupt(&self) -> Option<String> {
+        self.voyager.interrupt()
+    }
+}
+
+fn write_spoken(folder: &Path, prompt: &str) -> io::Result<PathBuf> {
+    fs::create_dir_all(folder)?;
+    let mut at = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_millis());
+    loop {
+        let path = folder.join(format!("{at:020}.txt"));
+        match OpenOptions::new().write(true).create_new(true).open(&path) {
+            Ok(mut file) => {
+                file.write_all(prompt.as_bytes())?;
+                return Ok(path);
+            }
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => at += 1,
+            Err(error) => return Err(error),
+        }
+    }
+}
+
+fn keep_latest_spoken(folder: &Path) {
+    let Ok(listed) = fs::read_dir(folder) else {
+        return;
+    };
+    let mut files: Vec<PathBuf> = listed
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| path.extension().is_some_and(|kind| kind == "txt"))
+        .collect();
+    files.sort();
+    let older = files.len().saturating_sub(SPOKEN_KEPT);
+    for file in &files[..older] {
+        let _ = fs::remove_file(file);
+    }
 }
 
 struct Chosen {

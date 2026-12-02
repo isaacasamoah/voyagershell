@@ -180,6 +180,8 @@ edges:
   - {from: 'rs:voyager_app::voice_speaker', to: 'rs:voyager_app::spoken', from_owner: conversation-provider, to_owner: application-queue}
   - {from: 'rs:voyager_app::voyager_adapter', to: 'rs:voyager_app', from_owner: conversation-provider, to_owner: application-queue}
   - {from: 'rs:voyager_app::voyager_adapter', to: 'rs:voyager_app::client', from_owner: conversation-provider, to_owner: application-queue}
+  - {from: 'rs:voyager_app::voyager_adapter', to: 'rs:voyager_app::core', from_owner: conversation-provider, to_owner: core-adapter}
+  - {from: 'rs:voyager_app::voyager_adapter', to: 'rs:voyager_app::spoken', from_owner: conversation-provider, to_owner: application-queue}
   - {from: 'rs:voyager_app::voyager_adapter', to: 'rs:voyager_app::voyager_agent', from_owner: conversation-provider, to_owner: application-queue}
   - {from: 'rs:voyager_app::voyager_adapter', to: 'rs:voyager_app::voyager_binding', from_owner: conversation-provider, to_owner: application-queue}
   - {from: 'rs:voyager_app::voyager_adapter::codex', to: 'rs:voyager_app::voyager_agent', from_owner: conversation-provider, to_owner: application-queue}
