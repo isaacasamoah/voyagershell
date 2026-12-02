@@ -10,7 +10,7 @@ use crate::{
     spoken::{self, Opened, SendNo, Verdict},
     voice_adapter::{Adapter, Event, Phase, Seam, Wanted},
     voice_parts::{Audio, Finish, Floor, Frames, Headphones, Reply, SendFailure, Speaker, Trace},
-    voice_pieces::{Ear, Hearer},
+    voice_pieces::{Ear, Hearer, Tries},
     voice_reply::settle,
     voice_route::{self, Route, Routing},
     voice_settings::TalkOver,
@@ -35,9 +35,10 @@ const MICROPHONE_RETRY: Duration = Duration::from_secs(3);
 const REPLY_WAIT_FRAMES: usize = 150;
 const PLAY_OUT_LOOK: Duration = Duration::from_millis(20);
 const FRAME_TIME: Duration = Duration::from_millis(20);
+const PROMPT_QUIT_HEARING: Duration = Duration::from_secs(5);
 
 struct Exchange<'a> {
-    hearing: &'a dyn Hearing,
+    hearing: Arc<dyn Hearing>,
     routing: &'a dyn Routing,
     speaking: &'a dyn Speaking,
     clips: &'a Kept,
@@ -121,11 +122,11 @@ enum Talked {
 impl Exchange<'_> {
     fn listen(&self) -> Listened {
         let ear = Ear {
-            hearing: self.hearing,
-            vocabulary: self.vocabulary,
-            trace: self.trace,
+            hearing: self.hearing.clone(),
+            vocabulary: self.vocabulary.clone(),
+            trace: self.trace.clone(),
         };
-        thread::scope(|scope| self.listen_with(&mut Hearer::start(scope, ear)))
+        self.listen_with(&mut Hearer::start(ear))
     }
 
     fn listen_with(&self, hearer: &mut Hearer) -> Listened {
@@ -213,12 +214,12 @@ impl Exchange<'_> {
                 }
                 Some(GateHeard::Piece) => {
                     let speech = gate.holds_speech();
-                    self.close(hearer, speech, gate.take_piece());
+                    self.close(hearer, speech, gate.take_piece(), Tries::Twice);
                 }
                 Some(GateHeard::Ended) => {
                     let standing = self.voyager.standing();
                     let speech = gate.holds_speech();
-                    self.close(hearer, speech, gate.take());
+                    self.close(hearer, speech, gate.take(), Tries::Twice);
                     self.trace.mark("utterance-ended");
                     self.seam.report(Event::Status(Phase::Hearing, None));
                     if self.talk_over == TalkOver::Auto {
@@ -280,9 +281,9 @@ impl Exchange<'_> {
         }
     }
 
-    fn close(&self, hearer: &mut Hearer, speech: bool, samples: Vec<i16>) {
+    fn close(&self, hearer: &mut Hearer, speech: bool, samples: Vec<i16>, tries: Tries) {
         if speech {
-            hearer.close(samples);
+            hearer.close(samples, tries);
             self.trace.mark("piece-closed");
         }
     }
@@ -303,8 +304,17 @@ impl Exchange<'_> {
         otherwise: Listened,
     ) -> Listened {
         let speech = gate.holds_speech();
-        self.close(hearer, speech, gate.take());
-        let record = hearer.record();
+        let record = match self.seam.wanted() {
+            Wanted::Shutdown => {
+                let quit_by = Instant::now() + PROMPT_QUIT_HEARING;
+                self.close(hearer, speech, gate.take(), Tries::Once);
+                hearer.record_by(quit_by)
+            }
+            Wanted::On | Wanted::Off => {
+                self.close(hearer, speech, gate.take(), Tries::Twice);
+                hearer.record()
+            }
+        };
         let decided = match (record.is_empty(), &held) {
             (true, None) => return otherwise,
             (true, Some(request)) => self.choose(&request.words, Mode::Request),
@@ -697,7 +707,7 @@ where
         talk_over: ready.talk_over,
     });
     Exchange {
-        hearing: ready.engine.as_ref(),
+        hearing: ready.engine.clone(),
         routing: ready.engine.as_ref(),
         speaking: ready.engine.as_ref(),
         clips: &kept,

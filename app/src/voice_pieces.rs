@@ -4,11 +4,16 @@ use crate::{
     voice_parts::Trace,
 };
 use std::{
-    sync::mpsc::{self, Receiver, Sender},
-    thread::Scope,
+    sync::{
+        Arc,
+        mpsc::{self, Receiver, Sender},
+    },
+    thread,
+    time::Instant,
 };
 
 const AROUND_WORDS: usize = 6;
+const UNANSWERED: &str = "The voice engine did not answer";
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Heard {
@@ -54,6 +59,10 @@ impl Record {
 
     pub fn is_empty(&self) -> bool {
         self.entries.is_empty()
+    }
+
+    fn holds(&self, part: usize) -> bool {
+        self.entries.iter().any(|entry| entry.part == part)
     }
 
     pub fn unheard(&self) -> Option<Fault> {
@@ -110,19 +119,25 @@ fn missing(entry: &Entry, parts: usize, before: &[&str], after: &[&str]) -> Stri
     )
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Tries {
+    Twice,
+    Once,
+}
+
 struct Part {
     number: usize,
     samples: Vec<i16>,
+    tries: Tries,
 }
 
-#[derive(Clone, Copy)]
-pub struct Ear<'a> {
-    pub hearing: &'a dyn Hearing,
-    pub vocabulary: &'a Vocabulary,
-    pub trace: &'a Trace,
+pub struct Ear {
+    pub hearing: Arc<dyn Hearing>,
+    pub vocabulary: Vocabulary,
+    pub trace: Trace,
 }
 
-impl Ear<'_> {
+impl Ear {
     fn attempt(&self, utterance: &Utterance) -> Result<String, Fault> {
         self.hearing.hear(utterance, &(self.vocabulary)())
     }
@@ -133,23 +148,22 @@ impl Ear<'_> {
         let utterance = Utterance {
             samples: part.samples,
         };
-        let heard = match self.attempt(&utterance) {
-            Ok(words) => Heard::Words(words),
-            Err(_) => {
-                self.trace.mark_words("piece-retry", &number);
-                match self.attempt(&utterance) {
-                    Ok(words) => Heard::Words(words),
-                    Err(fault) => {
-                        self.trace.mark_words("piece-missing", &number);
-                        Heard::Missing(fault)
-                    }
-                }
+        let mut attempt = self.attempt(&utterance);
+        if attempt.is_err() && part.tries == Tries::Twice {
+            self.trace.mark_words("piece-retry", &number);
+            attempt = self.attempt(&utterance);
+        }
+        let heard = match attempt {
+            Ok(words) => {
+                self.trace
+                    .mark_words("piece-heard", &format!("{number}: {words}"));
+                Heard::Words(words)
+            }
+            Err(fault) => {
+                self.trace.mark_words("piece-missing", &number);
+                Heard::Missing(fault)
             }
         };
-        if let Heard::Words(words) = &heard {
-            self.trace
-                .mark_words("piece-heard", &format!("{number}: {words}"));
-        }
         Entry::new(part.number, samples, heard)
     }
 }
@@ -157,14 +171,14 @@ impl Ear<'_> {
 pub struct Hearer {
     parts: Sender<Part>,
     entries: Receiver<Entry>,
-    closed: usize,
+    closed: Vec<usize>,
 }
 
 impl Hearer {
-    pub fn start<'scope, 'env: 'scope>(scope: &'scope Scope<'scope, 'env>, ear: Ear<'env>) -> Self {
+    pub fn start(ear: Ear) -> Self {
         let (parts, waiting) = mpsc::channel::<Part>();
         let (heard, entries) = mpsc::channel();
-        scope.spawn(move || {
+        thread::spawn(move || {
             for part in waiting {
                 if heard.send(ear.hear(part)).is_err() {
                     return;
@@ -174,24 +188,47 @@ impl Hearer {
         Self {
             parts,
             entries,
-            closed: 0,
+            closed: Vec::new(),
         }
     }
 
-    pub fn close(&mut self, samples: Vec<i16>) {
-        self.closed += 1;
+    pub fn close(&mut self, samples: Vec<i16>, tries: Tries) {
+        self.closed.push(samples.len());
         let _ = self.parts.send(Part {
-            number: self.closed,
+            number: self.closed.len(),
             samples,
+            tries,
         });
     }
 
     pub fn record(&mut self) -> Record {
+        self.settle(None)
+    }
+
+    pub fn record_by(&mut self, deadline: Instant) -> Record {
+        self.settle(Some(deadline))
+    }
+
+    fn settle(&mut self, deadline: Option<Instant>) -> Record {
+        let closed = std::mem::take(&mut self.closed);
         let mut record = Record::default();
-        for _ in 0..std::mem::take(&mut self.closed) {
-            match self.entries.recv() {
-                Ok(entry) => record.settle(entry),
-                Err(_) => break,
+        for _ in 0..closed.len() {
+            let entry = match deadline {
+                None => self.entries.recv().ok(),
+                Some(deadline) => {
+                    let left = deadline.saturating_duration_since(Instant::now());
+                    self.entries.recv_timeout(left).ok()
+                }
+            };
+            let Some(entry) = entry else {
+                break;
+            };
+            record.settle(entry);
+        }
+        for (part, samples) in (1..).zip(closed) {
+            if !record.holds(part) {
+                let unanswered = Heard::Missing(Fault::Failed(UNANSWERED.into()));
+                record.settle(Entry::new(part, samples, unanswered));
             }
         }
         record
@@ -201,11 +238,7 @@ impl Hearer {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::{
-        collections::VecDeque,
-        sync::{Arc, Mutex},
-        thread,
-    };
+    use std::{collections::VecDeque, sync::Mutex};
 
     const SECOND: usize = SAMPLE_RATE as usize;
 
@@ -317,27 +350,32 @@ mod tests {
         }
     }
 
-    fn heard_through(engine: &Engine, pieces: &[usize]) -> String {
+    fn hearer_for(engine: &Arc<Engine>) -> Hearer {
         let vocabulary: Vocabulary = Arc::new(Vec::new);
-        let trace = Trace::off();
-        thread::scope(|scope| {
-            let ear = Ear {
-                hearing: engine,
-                vocabulary: &vocabulary,
-                trace: &trace,
-            };
-            let mut hearer = Hearer::start(scope, ear);
-            for seconds in pieces {
-                hearer.close(vec![0; seconds * SECOND]);
-            }
-            hearer.record().text("")
+        Hearer::start(Ear {
+            hearing: engine.clone(),
+            vocabulary,
+            trace: Trace::off(),
         })
+    }
+
+    fn heard_through(engine: &Arc<Engine>, pieces: &[usize]) -> String {
+        let mut hearer = hearer_for(engine);
+        for seconds in pieces {
+            hearer.close(vec![0; seconds * SECOND], Tries::Twice);
+        }
+        hearer.record().text("")
     }
 
     #[test]
     fn a_failed_hearing_is_tried_once_more_at_once_and_its_words_keep_their_place() {
         let failed = Err(Fault::Failed("busy".into()));
-        let engine = Engine::answering(vec![Ok("One."), failed, Ok("Two."), Ok("Three.")]);
+        let engine = Arc::new(Engine::answering(vec![
+            Ok("One."),
+            failed,
+            Ok("Two."),
+            Ok("Three."),
+        ]));
         assert_eq!(heard_through(&engine, &[16, 17, 2]), "One. Two. Three.");
         let lengths = engine.heard.lock().unwrap().clone();
         assert_eq!(lengths, [16, 17, 17, 2].map(|seconds| seconds * SECOND));
@@ -346,12 +384,32 @@ mod tests {
     #[test]
     fn a_piece_that_fails_twice_is_marked_and_never_tried_a_third_time() {
         let failed = || Err(Fault::Failed("busy".into()));
-        let engine = Engine::answering(vec![Ok("One."), failed(), failed(), Ok("Three.")]);
+        let engine = Arc::new(Engine::answering(vec![
+            Ok("One."),
+            failed(),
+            failed(),
+            Ok("Three."),
+        ]));
         assert_eq!(
             heard_through(&engine, &[16, 17, 2]),
             "One. [not heard: about 17 s, part 2 of 3, between \"…One.\" and \"Three.…\"; \
              ask the person for this part before you answer] Three."
         );
         assert_eq!(engine.heard.lock().unwrap().len(), 4);
+    }
+
+    #[test]
+    fn a_piece_heard_once_is_marked_after_one_failed_attempt_and_never_tried_again() {
+        let failed = Err(Fault::Failed("busy".into()));
+        let engine = Arc::new(Engine::answering(vec![Ok("One."), failed]));
+        let mut hearer = hearer_for(&engine);
+        hearer.close(vec![0; 16 * SECOND], Tries::Twice);
+        hearer.close(vec![0; 2 * SECOND], Tries::Once);
+        assert_eq!(
+            hearer.record().text(""),
+            "One. [not heard: about 2 s, part 2 of 2, between \"…One.\" and the end; \
+             ask the person for this part before you answer]"
+        );
+        assert_eq!(engine.heard.lock().unwrap().len(), 2);
     }
 }

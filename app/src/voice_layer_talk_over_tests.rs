@@ -180,7 +180,7 @@ fn words_over_a_reply_that_cannot_be_heard_leave_it_stopped_and_say_so() {
     let (reply, _rendering) = reply_of(&[SHORT, LONG]);
     let mut rig = Rig::new(spoken_over(reply, &Arc::default()), Standing::Idle, false);
     rig.audio.live = true;
-    rig.serve_with(&Down);
+    rig.serve_with(&Arc::new(Down));
     assert_eq!(rig.played(), vec![SHORT, LONG, mark(Phrase::Missed)]);
     assert!(rig.said().is_empty());
 }
@@ -215,7 +215,7 @@ fn a_click_off_while_a_reply_plays_with_the_microphone_open_lets_every_piece_fin
     rig.audio.live = true;
     rig.shared.update(|state| state.snapshot.on = true);
     thread::scope(|scope| {
-        scope.spawn(|| rig.serve_with(&Heard("open the roadmap")));
+        scope.spawn(|| rig.serve_with(&Arc::new(Heard("open the roadmap"))));
         let paused = reaches(|| {
             let snapshot = rig.snapshot();
             !snapshot.on && snapshot.phase == Phase::Speaking && rig.played().len() == 2
@@ -282,7 +282,7 @@ fn speech_that_resumes_while_the_turn_is_heard_is_sent_with_it_as_one_request() 
         Standing::Idle,
         false,
     );
-    let hearing = Hears::new(&["open the roadmap", "in the build fleet"], SLOW);
+    let hearing = Arc::new(Hears::new(&["open the roadmap", "in the build fleet"], SLOW));
     rig.serve_with(&hearing);
     assert_eq!(rig.said(), vec![format!("[spoken] {JOINED}")]);
     assert_eq!(rig.played(), vec![mark(Phrase::OneSec)]);
@@ -295,7 +295,7 @@ fn a_resumed_part_adds_its_words_to_the_held_words_and_no_audio_is_heard_twice()
         Standing::Idle,
         false,
     );
-    let hearing = Hears::new(&["open the roadmap", "in the build fleet"], SLOW);
+    let hearing = Arc::new(Hears::new(&["open the roadmap", "in the build fleet"], SLOW));
     rig.serve_with(&hearing);
     let lengths = hearing.lengths();
     assert_eq!(lengths.len(), 2, "{lengths:?}");
@@ -309,7 +309,7 @@ fn a_cancel_word_alone_never_asks_for_the_joined_hearing() {
         Standing::Idle,
         false,
     );
-    let hearing = Hears::new(&["open the roadmap", "never mind"], SLOW);
+    let hearing = Arc::new(Hears::new(&["open the roadmap", "never mind"], SLOW));
     rig.serve_with(&hearing);
     assert_eq!(hearing.lengths().len(), 2);
     assert!(rig.said().is_empty());
@@ -329,7 +329,7 @@ fn a_cancel_word_alone_before_the_send_drops_the_held_request() {
             Standing::Idle,
             false,
         );
-        rig.serve_with(&Hears::new(&["open the roadmap", cancel], SLOW));
+        rig.serve_with(&Arc::new(Hears::new(&["open the roadmap", cancel], SLOW)));
         assert!(rig.said().is_empty(), "{cancel}");
         assert!(rig.played().is_empty(), "{cancel}");
     }
@@ -347,7 +347,7 @@ fn wait_or_hold_on_alone_before_the_send_keeps_the_held_request() {
             Standing::Idle,
             false,
         );
-        let hearing = Hears::new(&["open the roadmap", still], SLOW);
+        let hearing = Arc::new(Hears::new(&["open the roadmap", still], SLOW));
         rig.serve_with(&hearing);
         assert_eq!(hearing.lengths().len(), 2, "{still}");
         assert_eq!(rig.said(), vec![format!("[spoken] {whole}")]);
@@ -360,10 +360,10 @@ fn a_stop_word_after_the_send_goes_as_the_rest_of_the_request() {
         Standing::Idle,
         false,
     );
-    rig.serve_with(&Hears::new(
+    rig.serve_with(&Arc::new(Hears::new(
         &["open the roadmap", "never mind"],
         Duration::ZERO,
-    ));
+    )));
     assert_eq!(
         rig.said(),
         vec![
@@ -380,7 +380,7 @@ fn a_lone_hmm_before_the_send_is_not_added_and_the_held_request_goes_as_it_was()
         Standing::Idle,
         false,
     );
-    let hearing = Hears::new(&["open the roadmap", "Hmm."], SLOW);
+    let hearing = Arc::new(Hears::new(&["open the roadmap", "Hmm."], SLOW));
     rig.serve_with(&hearing);
     assert_eq!(hearing.lengths().len(), 2);
     assert_eq!(rig.said(), vec!["[spoken] open the roadmap"]);
@@ -393,7 +393,7 @@ fn a_lone_backchannel_before_the_send_is_not_added_and_the_held_request_goes_as_
         Standing::Idle,
         false,
     );
-    rig.serve_with(&Hears::new(&["open the roadmap", "mm-hm"], SLOW));
+    rig.serve_with(&Arc::new(Hears::new(&["open the roadmap", "mm-hm"], SLOW)));
     assert_eq!(rig.said(), vec!["[spoken] open the roadmap"]);
 }
 
@@ -405,7 +405,10 @@ fn a_lone_backchannel_after_the_send_with_talk_over_off_sends_nothing_and_the_fi
         false,
     );
     rig.voyager.0.arrivals = Some(rig.replies.joins().clone());
-    rig.serve_with(&Hears::new(&["open the roadmap", "mm-hm"], Duration::ZERO));
+    rig.serve_with(&Arc::new(Hears::new(
+        &["open the roadmap", "mm-hm"],
+        Duration::ZERO,
+    )));
     assert_eq!(rig.said(), vec!["[spoken] open the roadmap"]);
     assert_eq!(first_reply(&rig), Verdict::Speak);
 }
@@ -417,7 +420,10 @@ fn speech_after_the_send_and_before_the_reply_plays_is_sent_with_it_as_the_whole
         Standing::Idle,
         false,
     );
-    let hearing = Hears::new(&["open the roadmap", "in the build fleet"], Duration::ZERO);
+    let hearing = Arc::new(Hears::new(
+        &["open the roadmap", "in the build fleet"],
+        Duration::ZERO,
+    ));
     rig.serve_with(&hearing);
     assert_eq!(
         rig.said(),
@@ -437,10 +443,10 @@ fn speech_after_the_first_reply_started_is_a_new_request() {
         false,
     );
     rig.voyager.0.replies = Some(rig.replies.joins().clone());
-    rig.serve_with(&Hears::new(
+    rig.serve_with(&Arc::new(Hears::new(
         &["open the roadmap", "rename the fleet"],
         Duration::ZERO,
-    ));
+    )));
     assert_eq!(
         rig.said(),
         vec!["[spoken] open the roadmap", "[spoken] rename the fleet"]
@@ -581,13 +587,13 @@ fn clip_turn(words: &'static str, gap: Option<Duration>) -> Rig {
     );
     rig.talk_over = TalkOver::On;
     rig.voyager.0.arrivals = Some(rig.replies.joins().clone());
-    let hearing = Hears::new(&["open the roadmap", words], Duration::ZERO);
+    let hearing = Arc::new(Hears::new(&["open the roadmap", words], Duration::ZERO));
     let vocabulary: Vocabulary = Arc::new(Vec::new);
     rig.shared.update(|state| state.snapshot.on = true);
     let lasting = Lasting(&rig.audio);
     Exchange {
         audio: &lasting,
-        ..rig.exchange(&hearing, &vocabulary)
+        ..rig.exchange(hearing, &vocabulary)
     }
     .serve(Duration::from_millis(5));
     rig
@@ -667,10 +673,10 @@ fn first_then_rest_seen_by_core(
     if let Some(core) = core {
         rig.core_reads(core);
     }
-    rig.serve_with(&Hears::new(
+    rig.serve_with(&Arc::new(Hears::new(
         &["open the roadmap", "in the build fleet"],
         Duration::ZERO,
-    ));
+    )));
     rig
 }
 
@@ -703,10 +709,10 @@ fn a_rest_after_the_first_part_ended_sends_the_whole_request_without_escape() {
         },
         |_| true,
     );
-    rig.serve_with(&Hears::new(
+    rig.serve_with(&Arc::new(Hears::new(
         &["open the roadmap", "in the build fleet"],
         Duration::ZERO,
-    ));
+    )));
     assert_eq!(
         rig.writes(),
         vec![
