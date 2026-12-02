@@ -305,6 +305,7 @@ impl Exchange<'_> {
         otherwise: Listened,
     ) -> Listened {
         let speech = gate.holds_speech();
+        let quitting = self.seam.wanted() == Wanted::Shutdown;
         let record = match self.seam.wanted() {
             Wanted::Shutdown => {
                 let quit_by = Instant::now() + PROMPT_QUIT_HEARING;
@@ -319,6 +320,9 @@ impl Exchange<'_> {
         let decided = match (record.is_empty(), &held) {
             (true, None) => return otherwise,
             (true, Some(request)) => self.choose(&request.words, Mode::Request),
+            (false, None) if quitting && record.unheard().is_some() => {
+                Decided::Voyager(spoken::prompt(&record.text("")), Ack::None)
+            }
             (false, _) => {
                 let mode = (Mode::Request, held.is_some());
                 self.decide(record, held.as_ref(), mode).1

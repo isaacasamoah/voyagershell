@@ -543,16 +543,18 @@ about three times that. The wait keeps quitting prompt. If the hearing fails or 
 of time, the words so far go to Voyager with a marker for that piece. A click that only
 turns voice off still hears the current piece with its retry.
 
-Four quit cases are not covered by that 5 s wait:
+If the only piece of the turn is still unheard when the app quits, Voyager gets the
+marker alone, so it can ask what was said when the person is back. A click that only
+turns voice off plays "I didn't catch that." instead, because the person is still there
+to hear it.
+
+Three quit cases are not covered by that 5 s wait:
 
 - If the app quits while a turn that already ended is still being heard or routed, the
   quit waits with the normal limits: 30 s for each hearing attempt, and a retry.
 - Speech over a reply that is still going on when the app quits is dropped, as before.
 - After the 5 s wait, the words still go to the engine for routing. That can add up to
   about 3 s, inside the 10 s the app gives itself to quit.
-- If the only piece of the turn is still unheard when the app quits, the turn counts as
-  not caught. The "I didn't catch that." notice goes away with the app, and nothing
-  reaches Voyager. The person sees the app close and no sign of what they said.
 
 One send to Voyager holds at most 65,536 bytes (`core::MAX_INPUT_BYTES`), about 70
 minutes of speech at 9.2 KB per 10 minutes. Past that, the adapter writes the whole

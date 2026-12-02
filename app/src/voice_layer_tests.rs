@@ -728,6 +728,23 @@ fn a_quit_with_a_silent_engine_sends_the_words_so_far_and_a_marker_within_the_bo
 }
 
 #[test]
+fn a_quit_whose_only_piece_is_unheard_sends_voyager_the_marker_alone() {
+    let mut steps = frames(quiet, 20);
+    steps.extend(spoken(40));
+    steps.push(Step::Quit);
+    steps.extend(frames(quiet, 80));
+    let rig = Rig::new(vec![Mic::Opens(steps)], Standing::Idle, false);
+    let hearing = Arc::new(Hangs::after(&[]));
+    rig.serve_with(&hearing);
+    hearing.release();
+    let marked = "[spoken] [not heard: about 1 s, part 1 of 1, \
+                  between the start and the end; \
+                  ask the person for this part before you answer]";
+    assert_eq!(rig.said(), vec![marked]);
+    assert!(rig.played().is_empty());
+}
+
+#[test]
 fn a_quit_mid_piece_with_a_working_engine_sends_every_word() {
     let rig = Rig::new(vec![Mic::Opens(quit_mid_piece())], Standing::Idle, false);
     let hearing = Arc::new(Pieces::answering(vec![
