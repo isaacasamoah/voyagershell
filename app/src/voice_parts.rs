@@ -16,6 +16,8 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
+pub type Vocabulary = Arc<dyn Fn() -> Vec<String> + Send + Sync>;
+
 pub const TRACE_VARIABLE: &str = "VOYAGER_VOICE_TRACE";
 const FLOOR_LOOK: Duration = Duration::from_millis(10);
 

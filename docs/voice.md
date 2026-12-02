@@ -551,7 +551,8 @@ to hear it.
 Three quit cases are not covered by that 5 s wait:
 
 - If the app quits while a turn that already ended is still being heard or routed, the
-  quit waits with the normal limits: 30 s for each hearing attempt, and a retry.
+  quit waits with the normal limits. Each hearing attempt has 30 s, and a failed one is
+  tried again.
 - Speech over a reply that is still going on when the app quits is dropped, as before.
 - After the 5 s wait, the words still go to the engine for routing. That can add up to
   about 3 s, inside the 10 s the app gives itself to quit.

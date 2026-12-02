@@ -1,7 +1,6 @@
 use crate::{
     speech::{Fault, Hearing, SAMPLE_RATE, Utterance},
-    voice_layer::Vocabulary,
-    voice_parts::Trace,
+    voice_parts::{Trace, Vocabulary},
 };
 use std::{
     sync::{

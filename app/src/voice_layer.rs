@@ -28,7 +28,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-pub type Vocabulary = Arc<dyn Fn() -> Vec<String> + Send + Sync>;
+pub use crate::voice_parts::Vocabulary;
 
 const READY_POLL: Duration = Duration::from_millis(100);
 const MICROPHONE_RETRY: Duration = Duration::from_secs(3);
