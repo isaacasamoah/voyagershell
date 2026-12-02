@@ -123,8 +123,8 @@ const WORD_ERROR_PERCENT: usize = 5;
 const FLAT_HEARINGS: usize = 60;
 const FLAT_LATE: usize = 20;
 const FLAT_JOIN_MS: u32 = 300;
-const FLAT_CLIP_LEAST: std::time::Duration = std::time::Duration::from_secs(15);
-const FLAT_CLIP_MOST: std::time::Duration = std::time::Duration::from_secs(20);
+const FLAT_CLIP_LEAST_MS: u128 = 15_000;
+const FLAT_CLIP_MOST_MS: u128 = 20_000;
 const FLAT_STRIDES: [usize; 3] = [1, 7, 13];
 const FLAT_GROWTH_MB: u64 = 43;
 const ROOM_BEFORE_REQUEST_S: u32 = 8;
@@ -1452,7 +1452,7 @@ fn flat_clips() -> Result<Vec<FlatClip>> {
         let mut at = index % requests.len();
         let mut names = Vec::new();
         let mut samples = speech::Narrow::default();
-        while samples.duration() < FLAT_CLIP_LEAST {
+        while samples.duration().as_millis() < FLAT_CLIP_LEAST_MS {
             if !names.is_empty() {
                 samples = samples.then(&gap);
             }
@@ -1461,8 +1461,8 @@ fn flat_clips() -> Result<Vec<FlatClip>> {
             at = (at + stride) % requests.len();
         }
         anyhow::ensure!(
-            samples.duration() <= FLAT_CLIP_MOST,
-            "Clip {index} lasts {:?}, past {FLAT_CLIP_MOST:?}",
+            samples.duration().as_millis() <= FLAT_CLIP_MOST_MS,
+            "Clip {index} lasts {:?}, past {FLAT_CLIP_MOST_MS} ms",
             samples.duration()
         );
         anyhow::ensure!(
