@@ -828,6 +828,16 @@ or, in place, from the Hugging Face cache snapshot of the Omni model. If a part
 is missing, the control says "Local voice is not installed" and names what is
 missing. Typing keeps working.
 
+The app starts the server with `--cache-ram 0`. By default llama-server keeps a copy
+of each request it has seen in memory, up to 8 GiB, and the voice sends a new request
+every turn, so the engine kept growing. On the CPU stand-in engine, 99 pieces of
+distinct speech took it from 1.75 GB to 3.19 GB, and with the flag it stayed at about
+2.0 GB. Routing still reuses its shared opening from the engine's own slots, so the
+flag cost no time there. Over 40 turns, routing took a median of 0.500 s with it and
+0.498 s without. The acknowledgement medians stayed within their run-to-run spread. The
+`engine-memory-stays-flat-across-requests` voice case checks that the engine's memory
+stops growing.
+
 This lookup is interim. The shipping choice is the Vulkan or CPU build, downloaded
 on first use after a consent panel, with files pinned by size and checksum. The
 voice setting and download step replaces the lookup. The server and layer-count

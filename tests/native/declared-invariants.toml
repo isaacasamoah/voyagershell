@@ -384,6 +384,19 @@ check = ["journey:voice/long-reply-waits-only-for-rendering", "test:app/src/voic
 confidence = "stated"
 
 [[invariant]]
+id = "voice-engine-memory-stays-flat"
+says = "The voice engine's memory stops growing after its first turns, however many different things the person says, so talking for a long time never makes the engine use more and more memory."
+kind = "user"
+owner = "conversation-provider"
+source = "Isaac via Voyager, 2 Dec 2026: the voice engine keeps no prompt cache, so its memory stays flat however much the person says; this entry approved word for word"
+features = ["voice"]
+guard = ["type:app/src/omni.rs#arguments"]
+type_gap = "Nothing in the types keeps --cache-ram 0 in the engine's arguments; a unit test and a voice case check it."
+check = ["journey:voice/engine-memory-stays-flat-across-requests", "test:app/src/omni_tests.rs#the_engine_keeps_no_prompt_cache_in_memory_so_distinct_requests_never_grow_it"]
+gap = "Measured on the CPU stand-in engine with synthetic speech; the GPU engine is not measured. The bound is set from the head and control runs. voice-engine-cache.patch fails voice/engine-memory-stays-flat-across-requests."
+confidence = "stated"
+
+[[invariant]]
 id = "voice-is-click-to-talk"
 says = "Voice listens only after the user clicks, stays on until the user clicks again, and never adds per-use API charges. A click while audio is playing lets that audio finish, and then voice is off."
 kind = "user"

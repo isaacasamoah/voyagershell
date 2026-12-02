@@ -6,7 +6,7 @@ use crate::native::{
     CLIPS_KEPT, Defect, FLOOR_WAIT, LONG_REPLY_WAIT, Native, Owed, QUIET_MIC, REPLY_WAIT,
     ROOM_FEED, SEND_WAIT, now_millis,
 };
-use crate::system::{PATIENCE, poll, settle, until};
+use crate::system::{Identity, PATIENCE, poll, settle, until};
 use anyhow::{Context, Result, bail, ensure};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -32,6 +32,11 @@ const AFTER_FEED_MS: u64 = 2500;
 const CUT_QUIET_MS: u64 = 1000;
 const DRAIN_CEILING: Duration = Duration::from_millis(500);
 const WINDOW_MS: u64 = 20;
+const HEARING_PROMPT: &str = "Perform ASR in English. Words you may hear: dock, Fleet, Vessel, Voyage, Voyager, voyagershell, rename, maximize, Portal, Core.";
+const HEARING_TOKENS_AT_LEAST: usize = 120;
+const HEARING_TOKENS_PER_SECOND: usize = 8;
+const HEARING_WITHIN: Duration = Duration::from_secs(30);
+pub const HEARING_MIRRORS: &str = "hearing_body in app/src/omni.rs, with hearing_prompt in app/src/speech.rs for an empty vocabulary";
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -426,15 +431,39 @@ fn resident_mb(program: &str) -> Option<u64> {
                 .file_name()
                 .is_some_and(|file| file == program);
             let status = fs::read_to_string(entry.path().join("status")).ok()?;
-            let kilobytes: u64 = status
-                .lines()
-                .find_map(|line| line.strip_prefix("VmRSS:"))?
-                .split_whitespace()
-                .next()?
-                .parse()
-                .ok()?;
-            matches.then_some(kilobytes / 1024)
+            resident_in(&status).filter(|_| matches)
         })
+}
+
+fn resident_in(status: &str) -> Option<u64> {
+    let kilobytes: u64 = status
+        .lines()
+        .find_map(|line| line.strip_prefix("VmRSS:"))?
+        .split_whitespace()
+        .next()?
+        .parse()
+        .ok()?;
+    Some(kilobytes / 1024)
+}
+
+pub fn resident_mb_of(engine: &Identity) -> Result<u64> {
+    engine.verify()?;
+    let status = fs::read_to_string(format!("/proc/{}/status", engine.pid))?;
+    resident_in(&status)
+        .with_context(|| format!("Process {} reports no resident memory", engine.pid))
+}
+
+pub fn port_of(engine: &Identity) -> Result<u16> {
+    engine.verify()?;
+    let command = fs::read(format!("/proc/{}/cmdline", engine.pid))?;
+    let words: Vec<&[u8]> = command.split(|byte| *byte == 0).collect();
+    words
+        .iter()
+        .position(|word| *word == b"--port".as_slice())
+        .and_then(|at| words.get(at + 1))
+        .and_then(|port| std::str::from_utf8(port).ok())
+        .and_then(|port| port.parse::<u16>().ok())
+        .with_context(|| format!("Process {} was started with no --port", engine.pid))
 }
 
 pub fn memory() -> Memory {
@@ -1479,11 +1508,26 @@ fn engine_port(native: &Native) -> Result<u16> {
 }
 
 fn data_of(response: &[u8]) -> Result<(u32, Vec<u8>)> {
+    let (_, body) = parsed(response)?;
+    let at = body
+        .windows(4)
+        .position(|window| window == b"data")
+        .context("The engine's speech holds no data chunk")?;
+    let rate = u32::from_le_bytes(body.get(24..28).context("Short header")?.try_into()?);
+    Ok((rate, body[at + 8..].to_vec()))
+}
+
+fn parsed(response: &[u8]) -> Result<(u16, Vec<u8>)> {
     let split = response
         .windows(4)
         .position(|window| window == b"\r\n\r\n")
         .context("The engine sent no header")?;
     let head = String::from_utf8_lossy(&response[..split]).to_ascii_lowercase();
+    let status: u16 = head
+        .split_whitespace()
+        .nth(1)
+        .and_then(|code| code.parse().ok())
+        .context("The engine sent no status")?;
     let mut body = response[split + 4..].to_vec();
     if head.contains("transfer-encoding: chunked") {
         let mut whole = Vec::new();
@@ -1502,17 +1546,16 @@ fn data_of(response: &[u8]) -> Result<(u32, Vec<u8>)> {
         }
         body = whole;
     }
-    let at = body
-        .windows(4)
-        .position(|window| window == b"data")
-        .context("The engine's speech holds no data chunk")?;
-    let rate = u32::from_le_bytes(body.get(24..28).context("Short header")?.try_into()?);
-    Ok((rate, body[at + 8..].to_vec()))
+    Ok((status, body))
 }
 
 fn post(native: &Native, path: &str, body: &str) -> Result<Vec<u8>> {
-    let port = engine_port(native)?;
+    post_to(engine_port(native)?, path, body, None)
+}
+
+fn post_to(port: u16, path: &str, body: &str, within: Option<Duration>) -> Result<Vec<u8>> {
     let mut socket = TcpStream::connect(("127.0.0.1", port))?;
+    socket.set_read_timeout(within)?;
     let head = [
         format!("POST {path} HTTP/1.1"),
         "Host: 127.0.0.1".to_owned(),
@@ -1573,6 +1616,41 @@ fn wav(rate: u32, narrow: &[i16]) -> Vec<u8> {
         wav.extend_from_slice(&sample.to_le_bytes());
     }
     wav
+}
+
+#[derive(Debug, Serialize)]
+pub struct Heard {
+    pub status: u16,
+    pub words: String,
+}
+
+pub fn hear_directly(port: u16, clip: &super::speech::Narrow) -> Result<Heard> {
+    let rate = super::speech::REQUESTS_RATE;
+    let tokens = (HEARING_TOKENS_PER_SECOND * clip.0.len())
+        .div_ceil(rate as usize)
+        .max(HEARING_TOKENS_AT_LEAST);
+    let body = json!({
+        "temperature": 0,
+        "max_tokens": tokens,
+        "messages": [
+            {"role": "system", "content": HEARING_PROMPT},
+            {"role": "user", "content": [{
+                "type": "input_audio",
+                "input_audio": {"data": base64(&wav(rate, &clip.0)), "format": "wav"}
+            }]}
+        ]
+    })
+    .to_string();
+    let response = post_to(port, "/v1/chat/completions", &body, Some(HEARING_WITHIN))?;
+    let (status, body) = parsed(&response)?;
+    let reply: Option<Value> = serde_json::from_slice(&body).ok();
+    let words = reply
+        .as_ref()
+        .and_then(|reply| reply["choices"][0]["message"]["content"].as_str())
+        .unwrap_or_default()
+        .trim()
+        .to_owned();
+    Ok(Heard { status, words })
 }
 
 fn hear_16k(native: &Native, narrow: &[i16]) -> Result<String> {
@@ -1874,7 +1952,7 @@ pub fn keep_engine_log(native: &Native) -> Result<()> {
         .with_context(|| format!("The engine log was not kept at {}", path.display()))
 }
 
-fn engine_screen(native: &Native) -> Result<String> {
+fn engine_terminal(native: &Native) -> Result<Value> {
     let listed = native.system.watch("terminal.list", json!({}))?;
     let terminals = listed["terminals"]
         .as_array()
@@ -1885,6 +1963,19 @@ fn engine_screen(native: &Native) -> Result<String> {
     else {
         bail!("Core lists no voice engine program");
     };
+    Ok(engine.clone())
+}
+
+pub fn engine_pid(native: &Native) -> Result<u32> {
+    let engine = engine_terminal(native)?;
+    let pid = engine["pid"]
+        .as_u64()
+        .context("Core reports no pid for the voice engine")?;
+    Ok(u32::try_from(pid)?)
+}
+
+fn engine_screen(native: &Native) -> Result<String> {
+    let engine = engine_terminal(native)?;
     let address = engine["address"]
         .as_str()
         .context("The engine terminal has no address")?;

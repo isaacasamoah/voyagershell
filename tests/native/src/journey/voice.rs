@@ -1,5 +1,6 @@
 use super::{Cases, Verdict, cases};
 use crate::agent::{BLOCKED_REPLY, QUEUED_REPLY, REPLY_MARKER, SLOW_REPLY, TYPED_REPLY};
+use crate::audio::engine::Sandboxed;
 use crate::audio::room;
 use crate::audio::speech::{
     self as speech, DOCK_ON_THIS_FLEET, HELLO_HOW_ARE_YOU, HEY_IM_HERE, Kind, OPEN_THE_ROADMAP,
@@ -55,6 +56,7 @@ cases! {
     UnfinishedRequestGetsGoOn => "an-unfinished-request-gets-go-on",
     LongRestReachesVoyagerWhole => "a-long-rest-to-a-long-request-reaches-voyager-whole",
     NeverShownVoyagerSpeaks => "a-reply-is-spoken-and-noted-in-the-chat-while-voyager-is-never-shown",
+    EngineMemoryStaysFlat => "engine-memory-stays-flat-across-requests",
 }
 
 pub const CONTROL: Case = Case::NoCaptureWithoutClick;
@@ -118,6 +120,13 @@ const CUT_AT_LIMIT: &str =
     "A spoken sentence had no comma within the piece limit, so it was cut at the limit.";
 const ROOM_SILENCE_MS: u32 = 3000;
 const WORD_ERROR_PERCENT: usize = 5;
+const FLAT_HEARINGS: usize = 60;
+const FLAT_LATE: usize = 20;
+const FLAT_JOIN_MS: u32 = 300;
+const FLAT_CLIP_LEAST_MS: u128 = 15_000;
+const FLAT_CLIP_MOST_MS: u128 = 20_000;
+const FLAT_STRIDES: [usize; 3] = [1, 7, 13];
+const FLAT_GROWTH_MB: u64 = 43;
 const ROOM_BEFORE_REQUEST_S: u32 = 8;
 const ROOM_AFTER_REQUEST_S: u32 = 4;
 const QUIET_VOICE_AROUND_S: u32 = 3;
@@ -1360,7 +1369,109 @@ fn drive_cases(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             .observed("chatAdded", &added)?
             .observed("conversation", json!(said))?
             .observed("standInScreen", screen)
+    })?;
+    cases.check(native, Case::EngineMemoryStaysFlat, |native| {
+        let folder = native
+            .voice_engine
+            .as_deref()
+            .context("The voice journeys need --voice-engine")?;
+        let sandboxed = Sandboxed::inside(folder)?;
+        let engine = sandboxed.admit(voice::engine_pid(native)?)?;
+        let port = voice::port_of(&engine)?;
+        let clips = flat_clips()?;
+        let microphone_before = voice::recorders(native)?;
+        let mut hearings = Vec::new();
+        for clip in clips {
+            let heard = voice::hear_directly(port, &clip.samples)?;
+            hearings.push(FlatHearing {
+                names: clip.names,
+                clip_ms: clip.samples.duration().as_millis(),
+                status: heard.status,
+                words: heard.words,
+                resident_mb: voice::resident_mb_of(&engine)?,
+            });
+        }
+        let microphone_after = voice::recorders(native)?;
+        let resident: Vec<u64> = hearings.iter().map(|heard| heard.resident_mb).collect();
+        let baseline = resident.get(FLAT_HEARINGS - FLAT_LATE - 1);
+        let growth = match (baseline, resident.last()) {
+            (Some(first), Some(last)) => Some(last.saturating_sub(*first)),
+            _ => None,
+        };
+        Verdict::new()
+            .expect(
+                "the requests bypass the microphone and go straight to the engine the app started, with the app's hearing request shape",
+                microphone_before.is_empty()
+                    && microphone_after.is_empty()
+                    && hearings.len() == FLAT_HEARINGS,
+            )
+            .expect(
+                "every request is answered with status 200 and some written words",
+                hearings
+                    .iter()
+                    .all(|hearing| hearing.status == 200 && !hearing.words.is_empty()),
+            )
+            .expect(
+                "over the last 20 requests the engine's resident memory grows by less than the bound",
+                growth.is_some_and(|grown| grown < FLAT_GROWTH_MB),
+            )
+            .observed("enginePid", engine.pid)?
+            .observed("enginePort", port)?
+            .observed("mirrors", voice::HEARING_MIRRORS)?
+            .observed("microphoneBefore", &microphone_before)?
+            .observed("microphoneAfter", &microphone_after)?
+            .observed("residentMb", &resident)?
+            .observed("lateGrowthMb", growth)?
+            .observed("boundMb", FLAT_GROWTH_MB)?
+            .observed("hearings", &hearings)
     })
+}
+
+struct FlatClip {
+    names: Vec<String>,
+    samples: speech::Narrow,
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct FlatHearing {
+    names: Vec<String>,
+    clip_ms: u128,
+    status: u16,
+    words: String,
+    resident_mb: u64,
+}
+
+fn flat_clips() -> Result<Vec<FlatClip>> {
+    let requests = speech::narrow_requests()?;
+    anyhow::ensure!(!requests.is_empty(), "The synthetic requests are empty");
+    let gap = speech::Narrow::silence(FLAT_JOIN_MS);
+    let mut clips: Vec<FlatClip> = Vec::new();
+    for index in 0..FLAT_HEARINGS {
+        let stride = FLAT_STRIDES[index % FLAT_STRIDES.len()];
+        let mut at = index % requests.len();
+        let mut names = Vec::new();
+        let mut samples = speech::Narrow::default();
+        while samples.duration().as_millis() < FLAT_CLIP_LEAST_MS {
+            if !names.is_empty() {
+                samples = samples.then(&gap);
+            }
+            samples = samples.then(&requests[at].samples);
+            names.push(requests[at].name.clone());
+            at = (at + stride) % requests.len();
+        }
+        anyhow::ensure!(
+            samples.duration().as_millis() <= FLAT_CLIP_MOST_MS,
+            "Clip {index} lasts {:?}, past {FLAT_CLIP_MOST_MS} ms",
+            samples.duration()
+        );
+        anyhow::ensure!(
+            clips.iter().all(|clip| clip.samples != samples),
+            "Clip {index} repeats an earlier clip's audio"
+        );
+        clips.push(FlatClip { names, samples });
+    }
+    Ok(clips)
 }
 
 fn voyager_placements(layout: &voyager_contract::Layout) -> Vec<String> {

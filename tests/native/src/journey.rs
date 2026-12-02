@@ -724,6 +724,7 @@ mod tests {
                 "tests/native/controls/voice-join-blocked.patch".to_owned(),
                 "tests/native/controls/voice-go-on.patch".to_owned(),
                 "tests/native/controls/voice-hearing-cap.patch".to_owned(),
+                "tests/native/controls/voice-engine-cache.patch".to_owned(),
                 "tests/native/controls/canvas-stack-created.patch".to_owned(),
                 "tests/native/controls/canvas-stack-folder.patch".to_owned(),
                 "tests/native/controls/canvas-stack-applied.patch".to_owned(),
