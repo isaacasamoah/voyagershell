@@ -509,10 +509,12 @@ is left to hear. Then the words of every piece go to Voyager once, in the order 
 
 These figures come from synthetic speech on the CPU stand-in engine, and real voices
 haven't been measured. One hearing of a long clip silently dropped a stretch from the
-middle. Clips were whole up to 62 s, and lost words from 91 s. Pieces of 15 to 20 s,
-cut at 0.3 s pauses, lost no word over 1, 10 and 30 minutes of speech, 7,124 words in
-all. A piece took at most 1.52 s to hear, so the wait after the last word was 0.8 to
-1.3 s however long the person talked. A piece cut at a short gap inside a sentence can
+middle. Two of those measurements: a 62 s clip was heard whole, and a 91 s clip lost
+words. Pieces of 15 to 20 s, cut at 0.3 s pauses, lost no word over 1, 10 and 30
+minutes of speech, 7,124 words in all. A piece took at most 1.52 s to hear. After the
+turn ended, hearing the last piece took 0.8 to 1.3 s however long the person talked.
+The person also waits through the 1.5 s of quiet that ends a turn, and then for
+routing. A piece cut at a short gap inside a sentence can
 lose its first words. That happened at 1 boundary in 36 when pieces were cut at gaps of
 about 60 ms, and is why a piece waits for a 0.3 s pause. The 60 s cut protects hearing
 quality and never limits how long the person talks.
@@ -639,9 +641,7 @@ prompt event, so the next one discards that credit.
 
 The numbers were measured on the CPU engine:
 
-- Hearing a held request again as one utterance took a median of 794 ms and at most
-  1,173 ms from the turn end. One turn heard whole took a median of 440 ms and at most
-  603 ms.
+- One turn heard whole took a median of 440 ms and at most 603 ms from the turn end.
 - From the whole request's send to the drop took a median of 71 ms and at most 100 ms.
 - Claude Code showed the interrupt 68 to 91 ms after the Escape.
 - "Go on?" plays when the hidden marker arrives, which was 3.2 to 5.1 s after the turn
