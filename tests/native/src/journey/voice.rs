@@ -11,10 +11,14 @@ use crate::audio::voice::{
     self, CONNECTING, LISTENING, READY, Turn, median, word_errors, words_contain, words_match,
 };
 use crate::inspection::Target;
-use crate::native::{ENGINE_START, LONG_SILENCE, Native, QUIET_MIC};
-use crate::system::until;
-use anyhow::{Context as _, Result};
+use crate::native::{ENGINE_START, LONG_SILENCE, Native, QUIET_MIC, SEND_WAIT};
+use crate::system::{poll, until};
+use anyhow::{Context as _, Result, anyhow};
 use serde_json::json;
+use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::thread;
+use std::time::{Duration, Instant};
 use voyager_contract::inspection::Role;
 
 cases! {
@@ -57,6 +61,9 @@ cases! {
     LongRestReachesVoyagerWhole => "a-long-rest-to-a-long-request-reaches-voyager-whole",
     NeverShownVoyagerSpeaks => "a-reply-is-spoken-and-noted-in-the-chat-while-voyager-is-never-shown",
     EngineMemoryStaysFlat => "engine-memory-stays-flat-across-requests",
+    PausesBetweenSentencesReachVoyagerWhole => "a-request-with-pauses-only-between-sentences-reaches-voyager-whole",
+    UnheardPieceIsMarked => "an-unheard-piece-is-marked-and-the-rest-arrives",
+    ClickMidPieceSendsEveryWord => "a-click-mid-piece-sends-every-word",
 }
 
 pub const CONTROL: Case = Case::NoCaptureWithoutClick;
@@ -127,6 +134,16 @@ const FLAT_CLIP_LEAST_MS: u128 = 15_000;
 const FLAT_CLIP_MOST_MS: u128 = 20_000;
 const FLAT_STRIDES: [usize; 3] = [1, 7, 13];
 const FLAT_GROWTH_MB: u64 = 43;
+const SENTENCE_GAP_MS: u32 = 300;
+const MARKED_SENTENCES: usize = 10;
+const CLICKED_SENTENCES: std::ops::Range<usize> = 10..18;
+const CLICK_AFTER: Duration = Duration::from_secs(30);
+const SPOKEN_BEFORE_CLICK_MS: u64 = 1000;
+const ENGINE_FROZEN_AT_MOST: Duration = Duration::from_secs(75);
+const TRACE_LOOK: Duration = Duration::from_millis(5);
+const SCREEN_ANCHOR: usize = 400;
+const MISSED: &str = "missed";
+const NOT_HEARD: &str = "[not heard:";
 const ROOM_BEFORE_REQUEST_S: u32 = 8;
 const ROOM_AFTER_REQUEST_S: u32 = 4;
 const QUIET_VOICE_AROUND_S: u32 = 3;
@@ -167,15 +184,16 @@ impl Written {
     }
 }
 
+fn plain_words(text: &str) -> Vec<String> {
+    text.split(|c: char| !c.is_alphanumeric() && c != '\'')
+        .filter(|word| !word.is_empty())
+        .map(str::to_lowercase)
+        .collect()
+}
+
 fn most_words_heard(heard: &str, said: &str) -> bool {
-    let plain = |text: &str| -> Vec<String> {
-        text.split(|c: char| !c.is_alphanumeric() && c != '\'')
-            .filter(|word| !word.is_empty())
-            .map(str::to_lowercase)
-            .collect()
-    };
-    let heard = plain(heard);
-    let said = plain(said);
+    let heard = plain_words(heard);
+    let said = plain_words(said);
     let found = said.iter().filter(|word| heard.contains(word)).count();
     !said.is_empty() && found * 2 >= said.len()
 }
@@ -1424,7 +1442,354 @@ fn drive_cases(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             .observed("lateGrowthMb", growth)?
             .observed("boundMb", FLAT_GROWTH_MB)?
             .observed("hearings", &hearings)
+    })?;
+    cases.check(
+        native,
+        Case::PausesBetweenSentencesReachVoyagerWhole,
+        |native| {
+            let sentences = speech::long_requests()?;
+            let clip = sentences_clip(&sentences);
+            let said: Vec<&str> = sentences.iter().map(|said| said.words.as_str()).collect();
+            let before = voice::terminal_text(native, &voyager)?;
+            let resumed = voice::resume_during(native, &clip, None, "pauses-between-sentences")?;
+            let screen = voice::terminal_text(native, &voyager)?;
+            let delivered = delivered_since(&before, &screen);
+            let found = delivered
+                .first()
+                .map(|request| sentences_found(request, &said))
+                .unwrap_or_default();
+            let count = |event: &str| events(&resumed.marks, event);
+            Verdict::new()
+                .expect(
+                    "Voyager receives exactly one spoken request for the whole turn",
+                    delivered.len() == 1 && count("sent") == 1,
+                )
+                .expect(
+                    "the request holds most words of every sentence, in the order they were spoken",
+                    every_sentence_mostly(&found),
+                )
+                .observed("clipMs", clip.duration().as_millis())?
+                .observed("piecesClosed", count("piece-closed"))?
+                .observed("sentencesFound", &found)?
+                .observed("delivered", &delivered)?
+                .observed("resumed", &resumed)
+        },
+    )?;
+    cases.check(native, Case::UnheardPieceIsMarked, |native| {
+        let sentences = speech::long_requests()?;
+        let clip = sentences_clip(&sentences[..MARKED_SENTENCES]);
+        let folder = native
+            .voice_engine
+            .clone()
+            .context("The voice journeys need --voice-engine")?;
+        let sandboxed = Sandboxed::inside(&folder)?;
+        let engine = voice::engine_pid(native)?;
+        let trace = native.voice_trace();
+        let from = voice::marks(&trace)?.len();
+        let within = clip.duration() + SEND_WAIT.within();
+        let before = voice::terminal_text(native, &voyager)?;
+        let done = AtomicBool::new(false);
+        let (resumed, frozen) = thread::scope(|scope| {
+            let watcher = scope.spawn(|| {
+                freeze_the_second_piece(&sandboxed, engine, &trace, from, within, &done)
+            });
+            let resumed = voice::resume_during(native, &clip, None, "unheard-piece");
+            done.store(true, Ordering::SeqCst);
+            let frozen = watcher
+                .join()
+                .map_err(|_| anyhow!("The engine freeze watcher panicked"))?;
+            Ok::<_, anyhow::Error>((resumed?, frozen?))
+        })?;
+        let screen = voice::terminal_text(native, &voyager)?;
+        let marks = &resumed.marks;
+        let delivered = delivered_since(&before, &screen);
+        let first = piece_words(marks, 1).unwrap_or_default();
+        let third = piece_words(marks, 3).unwrap_or_default();
+        let around = delivered
+            .first()
+            .map(String::as_str)
+            .and_then(Around::read);
+        let placed = around
+            .as_ref()
+            .is_some_and(|around| around.between(&first, &third));
+        Verdict::new()
+            .expect(
+                "the engine is frozen from the second piece's hearing until that piece is marked, then resumed",
+                frozen.engine_pid.is_some() && frozen.settled_by == Some("piece-missing"),
+            )
+            .expect(
+                "the second piece is tried twice and then marked, and no other piece is lost",
+                said_with(marks, "piece-retry", "2") == 1
+                    && said_with(marks, "piece-missing", "2") == 1
+                    && events(marks, "piece-missing") == 1,
+            )
+            .expect(
+                "the person never hears that the app did not catch it",
+                said_with(marks, "acknowledgement-started", MISSED) == 0,
+            )
+            .expect(
+                "Voyager receives one request with the first piece's words, a marker naming part 2 with the words around it, then the third piece's words",
+                delivered.len() == 1 && placed,
+            )
+            .observed("frozen", &frozen)?
+            .observed("sandbox", &sandboxed)?
+            .observed("around", &around)?
+            .observed("firstPiece", &first)?
+            .observed("thirdPiece", &third)?
+            .observed("delivered", &delivered)?
+            .observed("resumed", &resumed)
+    })?;
+    cases.check(native, Case::ClickMidPieceSendsEveryWord, |native| {
+        let sentences = speech::long_requests()?;
+        let sentences = &sentences[CLICKED_SENTENCES];
+        let clip = sentences_clip(sentences);
+        let before = voice::terminal_text(native, &voyager)?;
+        let clicked = voice::click_mid_speech(native, &clip, CLICK_AFTER, "click-mid-piece")?;
+        let delivered = until("Voyager to show the request", || {
+            let screen = voice::terminal_text(native, &voyager)?;
+            let delivered = delivered_since(&before, &screen);
+            Ok((!delivered.is_empty()).then_some(delivered))
+        })?;
+        let spoken_ms = clicked.clicked_ms.saturating_sub(clicked.fed_ms);
+        let ended = ended_before(sentences, spoken_ms);
+        let found = sentences_found(&delivered[0], &ended);
+        let marks = &clicked.marks;
+        Verdict::new()
+            .expect(
+                "the click turns voice off while the person is still speaking, before any long pause ends the turn",
+                clicked.label_after_click == READY
+                    && spoken_ms < clip.duration().as_millis() as u64
+                    && events(marks, "utterance-ended") == 0,
+            )
+            .expect(
+                "Voyager receives exactly one spoken request",
+                delivered.len() == 1 && events(marks, "sent") == 1,
+            )
+            .expect(
+                "the request holds most words of every sentence spoken before the click, in order",
+                ended.len() > 1 && every_sentence_mostly(&found),
+            )
+            .observed("spokenBeforeClickMs", spoken_ms)?
+            .observed("sentencesBeforeClick", ended.len())?
+            .observed("piecesClosed", events(marks, "piece-closed"))?
+            .observed("sentencesFound", &found)?
+            .observed("delivered", &delivered)?
+            .observed("clicked", &clicked)
     })
+}
+
+fn sentences_clip(sentences: &[speech::Request]) -> Samples {
+    let gap = Samples::silence(SENTENCE_GAP_MS);
+    let mut clip = Samples::default();
+    for sentence in sentences {
+        clip = clip.then(&sentence.samples).then(&gap);
+    }
+    clip
+}
+
+fn ended_before(sentences: &[speech::Request], spoken_ms: u64) -> Vec<&str> {
+    let mut ended_ms = 0;
+    let mut ended = Vec::new();
+    for sentence in sentences {
+        ended_ms += sentence.samples.duration().as_millis() as u64 + u64::from(SENTENCE_GAP_MS);
+        if ended_ms + SPOKEN_BEFORE_CLICK_MS > spoken_ms {
+            break;
+        }
+        ended.push(sentence.words.as_str());
+    }
+    ended
+}
+
+fn events(marks: &[voice::Mark], event: &str) -> usize {
+    marks.iter().filter(|mark| mark.event == event).count()
+}
+
+fn said_with(marks: &[voice::Mark], event: &str, words: &str) -> usize {
+    marks
+        .iter()
+        .filter(|mark| mark.event == event && mark.words.as_deref() == Some(words))
+        .count()
+}
+
+fn piece_words(marks: &[voice::Mark], part: usize) -> Option<String> {
+    let prefix = format!("{part}: ");
+    let heard = marks.iter().filter(|mark| mark.event == "piece-heard");
+    heard
+        .filter_map(|mark| mark.words.as_deref())
+        .find_map(|words| words.strip_prefix(&prefix))
+        .map(str::to_owned)
+}
+
+#[derive(Debug, PartialEq, serde::Serialize)]
+struct Around {
+    before: String,
+    marker: String,
+    after: String,
+}
+
+impl Around {
+    fn read(request: &str) -> Option<Self> {
+        let start = request.find(&squashed(NOT_HEARD))?;
+        let end = start + request[start..].find(']')? + 1;
+        let rest = &request[end..];
+        if rest.contains(&squashed(NOT_HEARD)) {
+            return None;
+        }
+        Some(Self {
+            before: request[..start].to_owned(),
+            marker: request[start..end].to_owned(),
+            after: rest.to_owned(),
+        })
+    }
+
+    fn between(&self, first: &str, third: &str) -> bool {
+        let quoted: Vec<&str> = self.marker.split('"').collect();
+        let [_, said_before, _, said_after, _] = quoted[..] else {
+            return false;
+        };
+        let (first, third) = (letters(first), letters(third));
+        let (said_before, said_after) = (letters(said_before), letters(said_after));
+        self.marker.contains("part2of")
+            && !first.is_empty()
+            && !third.is_empty()
+            && letters(&self.before) == first
+            && letters(&self.after).starts_with(&third)
+            && !said_before.is_empty()
+            && first.ends_with(&said_before)
+            && !said_after.is_empty()
+            && third.starts_with(&said_after)
+    }
+}
+
+#[derive(Debug, Default, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PieceFreeze {
+    engine_pid: Option<u32>,
+    host_pid: Option<u32>,
+    frozen_ms: Option<u128>,
+    settled_by: Option<&'static str>,
+}
+
+fn freeze_the_second_piece(
+    sandboxed: &Sandboxed,
+    engine: u32,
+    trace: &Path,
+    from: usize,
+    within: Duration,
+    done: &AtomicBool,
+) -> Result<PieceFreeze> {
+    let fresh = || -> Result<Vec<voice::Mark>> {
+        Ok(voice::marks(trace)?.into_iter().skip(from).collect())
+    };
+    let second = poll(within, TRACE_LOOK, true, || {
+        if done.load(Ordering::SeqCst) {
+            return Ok(Some(false));
+        }
+        Ok((events(&fresh()?, "piece-closed") >= 2).then_some(true))
+    })?;
+    if second != Some(true) {
+        return Ok(PieceFreeze::default());
+    }
+    let frozen = sandboxed.freeze(engine)?;
+    let started = Instant::now();
+    let settled_by = poll(ENGINE_FROZEN_AT_MOST, TRACE_LOOK, true, || {
+        if done.load(Ordering::SeqCst) {
+            return Ok(Some(None));
+        }
+        let missing = said_with(&fresh()?, "piece-missing", "2") > 0;
+        Ok(missing.then_some(Some("piece-missing")))
+    })?
+    .flatten();
+    let host_pid = frozen.identity().pid;
+    drop(frozen);
+    Ok(PieceFreeze {
+        engine_pid: Some(engine),
+        host_pid: Some(host_pid),
+        frozen_ms: Some(started.elapsed().as_millis()),
+        settled_by,
+    })
+}
+
+fn sentences_found(heard: &str, sentences: &[&str]) -> Vec<(usize, usize)> {
+    let heard = plain_words(heard);
+    let spoken: Vec<(usize, String)> = sentences
+        .iter()
+        .enumerate()
+        .flat_map(|(index, sentence)| {
+            plain_words(sentence)
+                .into_iter()
+                .map(move |word| (index, word))
+        })
+        .collect();
+    let mut longest = vec![vec![0usize; heard.len() + 1]; spoken.len() + 1];
+    for at in (0..spoken.len()).rev() {
+        for to in (0..heard.len()).rev() {
+            longest[at][to] = if spoken[at].1 == heard[to] {
+                longest[at + 1][to + 1] + 1
+            } else {
+                longest[at + 1][to].max(longest[at][to + 1])
+            };
+        }
+    }
+    let mut found = vec![0; sentences.len()];
+    let (mut at, mut to) = (0, 0);
+    while at < spoken.len() && to < heard.len() {
+        if spoken[at].1 == heard[to] {
+            found[spoken[at].0] += 1;
+            at += 1;
+            to += 1;
+        } else if longest[at + 1][to] >= longest[at][to + 1] {
+            at += 1;
+        } else {
+            to += 1;
+        }
+    }
+    sentences
+        .iter()
+        .zip(found)
+        .map(|(sentence, found)| (found, plain_words(sentence).len()))
+        .collect()
+}
+
+fn every_sentence_mostly(found: &[(usize, usize)]) -> bool {
+    !found.is_empty()
+        && found
+            .iter()
+            .all(|(found, words)| *words > 0 && found * 2 > *words)
+}
+
+fn delivered_since(before: &str, screen: &str) -> Vec<String> {
+    new_since(before, screen)
+        .as_deref()
+        .map(requests_in)
+        .unwrap_or_default()
+}
+
+fn new_since(before: &str, screen: &str) -> Option<String> {
+    let before = squashed(before);
+    let screen = squashed(screen);
+    let start = before
+        .char_indices()
+        .rev()
+        .nth(SCREEN_ANCHOR - 1)
+        .map_or(0, |(at, _)| at);
+    let anchor = &before[start..];
+    if anchor.is_empty() {
+        return Some(screen);
+    }
+    screen
+        .rfind(anchor)
+        .map(|at| screen[at + anchor.len()..].to_owned())
+}
+
+fn requests_in(screen: &str) -> Vec<String> {
+    let heard = squashed("Stand-in claude heard: [spoken]");
+    screen
+        .split(&heard)
+        .skip(1)
+        .filter_map(|request| request.split("Stand-in").next())
+        .map(str::to_owned)
+        .collect()
 }
 
 struct FlatClip {
@@ -1645,6 +2010,78 @@ mod tests {
     use super::*;
 
     const BEFORE: &str = "Stand-in claude heard: [spoken] Hello, how are you?";
+
+    #[test]
+    fn every_sentence_must_be_mostly_heard_and_in_the_order_spoken() {
+        let sentences = [
+            "Open the roadmap on the left.",
+            "Close the build log at the bottom.",
+            "Pin the chat panel in a new portal.",
+        ];
+        let check = |heard: &str| every_sentence_mostly(&sentences_found(heard, &sentences));
+        assert!(check(
+            "Open the roadmap on the left. Close the build log at the bottom. Pin the chat panel in a new portal."
+        ));
+        assert!(check(
+            "open the road map on the left close the build log at bottom pin the chat panel in a portal"
+        ));
+        assert!(!check(
+            "Open the roadmap on the left. Pin the chat panel in a new portal."
+        ));
+        assert!(!check(
+            "Pin the chat panel in a new portal. Close the build log at the bottom. Open the roadmap on the left."
+        ));
+        assert!(!check(""));
+    }
+
+    #[test]
+    fn only_requests_after_the_screen_before_are_new() {
+        let later = format!(
+            "{BEFORE}\nStand-in claude ran the Stop hook for spoken-4: exit Some(0)\nStand-in claude heard: [spoken] Dock\non this fleet."
+        );
+        assert_eq!(
+            delivered_since(BEFORE, &later),
+            [squashed("Dock on this fleet.")]
+        );
+        let long: String = (0..40)
+            .map(|turn| format!("Stand-in claude ran the Stop hook for spoken-{turn}\n"))
+            .collect();
+        let scrolled = format!("{}Stand-in claude heard: [spoken] Again.", &long[600..]);
+        assert_eq!(delivered_since(&long, &scrolled), ["Again."]);
+        let other = "Stand-in claude heard: [spoken] Other.";
+        assert!(delivered_since(&long, other).is_empty());
+    }
+
+    const MARKED: &str = "Restart the error list. Move the roadmap \
+        [not heard: about 19 s, part 2 of 3, between \"…the error list. Move the roadmap\" \
+        and \"Close the budget sheet…\"; ask the person for this part before you answer] \
+        Close the budget sheet next to the editor.";
+
+    #[test]
+    fn a_marker_is_read_with_the_words_on_each_side_of_it() {
+        let around = Around::read(&squashed(MARKED)).unwrap();
+        assert!(around.between(
+            "Restart the error list. Move the roadmap",
+            "Close the budget sheet next to the editor."
+        ));
+        assert!(!around.between(
+            "Restart the error list.",
+            "Close the budget sheet next to the editor."
+        ));
+        assert!(!around.between(
+            "Restart the error list. Move the roadmap",
+            "Open the calendar."
+        ));
+        let elsewhere = MARKED.replace("part 2 of 3", "part 3 of 3");
+        let elsewhere = Around::read(&squashed(&elsewhere)).unwrap();
+        assert!(!elsewhere.between(
+            "Restart the error list. Move the roadmap",
+            "Close the budget sheet next to the editor."
+        ));
+        let twice = format!("{MARKED} {MARKED}");
+        assert_eq!(Around::read(&squashed(&twice)), None);
+        assert_eq!(Around::read(&squashed("Close the budget sheet.")), None);
+    }
 
     #[test]
     fn one_request_needs_exactly_one_more_spoken_line_holding_both_parts() {
