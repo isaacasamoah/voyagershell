@@ -1,0 +1,923 @@
+[[section]]
+doc = "README.md"
+sources = []
+
+[[section]]
+doc = "README.md#how-your-work-is-laid-out"
+sources = ["app/src/workspace.rs", "app/src/workspace/home.rs", "app/src/panels.rs", "desktop/src/split.rs"]
+
+[[section]]
+doc = "README.md#build-and-run"
+sources = ["desktop/prepare-sdk.py", "distribution/core-version", "app/src/core_hello.rs", "desktop/src/main.rs", "app/src/session_name.rs", "app/src/app_start.rs", "app/src/workspace.rs", "app/src/layout_store.rs", ".github/workflows/checks.yml"]
+
+[[section]]
+doc = "README.md#start-each-day-from-an-install"
+sources = ["app/src/bin/voyager.rs", "app/src/app_start.rs", "app/src/install.rs", "app/src/release.rs", "desktop/src/banner.rs", "desktop/src/quit.rs"]
+
+[[section]]
+doc = "README.md#install-a-release"
+sources = ["distribution/install.sh", "scripts/release-data.cjs"]
+
+[[section]]
+doc = "README.md#dock-the-avatar"
+sources = ["desktop/src/avatar.rs", "app/src/context.rs", "app/src/scope.rs"]
+
+[[section]]
+doc = "README.md#talk-to-voyager"
+sources = ["app/src/voice_layer.rs", "app/src/voice_layer_join.rs", "app/src/voice_route.rs", "desktop/src/speech.rs", "app/src/voyager_start.rs", "app/src/workspace/voyager.rs", "app/src/voyager_adapter/**"]
+
+[[section]]
+doc = "README.md#what-voyager-can-do"
+sources = ["app/src/voyager_agent/claude.rs", "app/src/voyager_agent/codex.rs"]
+
+[[section]]
+doc = "README.md#choose-voyagers-agent"
+sources = ["app/src/voyager_agent/codex.rs", "app/src/voyager_agent.rs", "app/src/voyager_start.rs", "app/src/launch.rs", "app/src/agent_programs.rs"]
+
+[[section]]
+doc = "README.md#use-the-chat-window"
+sources = ["desktop/canvas/chat.ts", "app/src/conversation_client.rs", "app/src/provider_settings.rs", "app/src/voyager_adapter/**", "app/src/voyager_agent/codex.rs", "app/src/voyager_agent/codex_link.rs", "app/src/voyager_agent/codex_run.rs", "app/src/voyager_agent/codex_standin.rs", "app/src/voice_speaker.rs"]
+
+[[section]]
+doc = "README.md#set-up-local-voice"
+sources = ["app/src/omni.rs", "app/src/audio_io.rs", "app/src/voice_settings.rs", "app/src/folders.rs"]
+
+[[section]]
+doc = "README.md#watch-your-agents-from-home"
+sources = ["desktop/canvas/agents.ts", "desktop/canvas/creation.ts", "app/src/agent_programs.rs", "app/src/workspace.rs", "desktop/canvas/processes.ts"]
+
+[[section]]
+doc = "README.md#work-in-git-worktrees"
+sources = ["app/src/families/worktree.rs", "app/src/families/worktree/**", "app/src/client_worktree.rs", "desktop/canvas/worktrees.ts"]
+
+[[section]]
+doc = "README.md#let-agents-arrange-the-workspace"
+sources = ["app/src/bin/voyager.rs", "app/src/adoption.rs"]
+
+[[section]]
+doc = "README.md#make-your-own-vessel-type"
+sources = ["app/src/content/manifest.rs", "app/src/content/manifest/**"]
+
+[[section]]
+doc = "README.md#change-the-interface-while-it-runs"
+sources = ["desktop/src/shipped.rs", "desktop/src/source_snapshot.rs", "desktop/src/notice_listener.rs", "app/src/content/install.rs", "app/src/content/install/diff.rs"]
+
+[[section]]
+doc = "README.md#quit-close-a-voyage-or-stop-the-session"
+sources = ["desktop/src/quit.rs", "desktop/src/lifecycle.rs", "app/src/families/voyage_close.rs", "app/src/families/terminal/lifecycle.rs", "desktop/canvas/stop-session.ts", "desktop/canvas/voyage-close.ts", "app/src/layout_store.rs", "app/src/voyager_start.rs", "app/src/workspace/discard.rs"]
+
+[[section]]
+doc = "README.md#which-platforms-are-supported"
+sources = [".github/workflows/release.yml"]
+
+[[section]]
+doc = "README.md#how-it-works"
+sources = ["contract/build.cjs", "app/src/administrator.rs", "content/ui.js"]
+
+[[section]]
+doc = "README.md#documentation"
+sources = []
+
+[[section]]
+doc = "README.md#release-a-version"
+sources = ["scripts/release", "scripts/release-data.cjs", "scripts/package", "scripts/ci-steps-local.cjs", ".github/workflows/release.yml"]
+
+[[section]]
+doc = "README.md#contributing"
+sources = []
+
+[[section]]
+doc = "README.md#license"
+sources = []
+
+[[section]]
+doc = "tests/native/README.md"
+sources = []
+
+[[section]]
+doc = "tests/native/README.md#how-a-change-is-verified"
+sources = ["tests/native/src/declared_invariants.rs", "tests/native/src/features.rs", "tests/architecture/features.cjs", "tests/architecture/gate.cjs", "tests/architecture/vocabulary.cjs", "scripts/ci-steps-local.cjs"]
+
+[[section]]
+doc = "tests/native/README.md#environment-scope-and-maintenance"
+sources = ["tests/native/src/lifecycle.rs"]
+
+[[section]]
+doc = "tests/native/README.md#feature-registry"
+sources = ["tests/native/src/features.rs"]
+
+[[section]]
+doc = "tests/native/README.md#declared-invariants"
+sources = ["tests/native/src/declared_invariants.rs"]
+
+[[section]]
+doc = "tests/native/README.md#journeys"
+sources = ["tests/native/src/journey.rs", "tests/native/src/journey/core_events.rs", "tests/native/src/journey/adopt_by_label.rs", "tests/native/src/journey/agent_split.rs", "tests/native/src/journey/terminal_agent.rs", "tests/native/src/journey/worktrees.rs", "tests/native/src/journey/outcomes.rs", "tests/native/src/journey/avatar_drag.rs", "tests/native/src/native.rs", "tests/native/src/native/**", "tests/native/src/main.rs", "tests/native/src/request_relay.rs", "tests/native/src/x11.rs"]
+
+[[section]]
+doc = "tests/native/README.md#profile-fixtures-live-edits-and-a-second-build"
+sources = ["tests/native/src/native.rs", "tests/native/src/profile.rs", "tests/native/src/journey/profile.rs", "tests/native/src/main.rs"]
+
+[[section]]
+doc = "tests/native/README.md#battery"
+sources = ["tests/native/src/battery.rs"]
+
+[[section]]
+doc = "tests/native/README.md#manifest-vessels"
+sources = ["tests/native/src/journey/manifest_vessel.rs"]
+
+[[section]]
+doc = "tests/native/README.md#canvas-stack"
+sources = ["tests/native/src/journey/canvas_stack.rs"]
+
+[[section]]
+doc = "tests/native/README.md#profile-updates"
+sources = ["tests/native/src/journey/profile_updates.rs"]
+
+[[section]]
+doc = "tests/native/README.md#client-decorations-and-window-requests"
+sources = ["tests/native/src/x11.rs", "tests/native/src/x11/requests.rs", "tests/native/src/x11/compositor.rs"]
+
+[[section]]
+doc = "tests/native/README.md#stand-in-provider"
+sources = ["tests/native/src/provider.rs", "tests/native/src/journey/chat.rs", "app/src/codex_protocol.rs"]
+
+[[section]]
+doc = "tests/native/README.md#codex-stand-in"
+sources = ["tests/native/src/model.rs", "tests/native/src/codex.rs", "tests/native/src/codex/**", "tests/native/src/journey/codex_voyager.rs"]
+
+[[section]]
+doc = "tests/native/README.md#core-reply-relay"
+sources = ["tests/native/src/core_relay.rs", "tests/native/src/journey/slow_save.rs", "tests/native/src/journey/slow_list.rs", "tests/native/src/journey/home_create.rs", "tests/native/src/journey/chat.rs"]
+
+[[section]]
+doc = "tests/native/README.md#audio"
+sources = ["tests/native/src/audio.rs", "tests/native/src/audio/exchange.rs", "tests/native/src/audio/judge.rs", "tests/native/src/audio/speech.rs", "tests/native/src/audio/selftest.rs"]
+
+[[section]]
+doc = "tests/native/README.md#the-voice-journey"
+sources = ["tests/native/src/journey/voice.rs", "tests/native/src/audio/voice.rs", "tests/native/src/audio/engine.rs", "tests/native/src/audio/room.rs"]
+
+[[section]]
+doc = "tests/native/README.md#talking-over-a-reply"
+sources = ["tests/native/src/journey/voice_talk_over.rs", "tests/native/src/audio/voice.rs"]
+
+[[section]]
+doc = "tests/native/README.md#daily-start"
+sources = ["tests/native/src/journey/daily_start.rs", "tests/native/src/native/install.rs"]
+
+[[section]]
+doc = "tests/native/README.md#release-update"
+sources = ["tests/native/src/journey/release_update.rs", "tests/native/src/native/install.rs", "tests/native/src/native/loopback.rs"]
+
+[[section]]
+doc = "tests/native/README.md#negative-controls"
+sources = ["tests/native/src/journey/arrangement.rs", "tests/native/src/journey/chat.rs", "tests/native/src/journey/home_create.rs", "tests/native/src/journey/portals.rs", "tests/native/src/journey/quit_restore.rs", "tests/native/src/journey/slow_list.rs", "tests/native/src/journey/slow_save.rs", "tests/native/src/journey/input.rs", "tests/native/src/journey/scrolling.rs", "tests/native/src/journey/voyage_close.rs", "tests/native/src/journey/voyager_command.rs", "tests/native/src/journey/adopt_by_label.rs", "tests/native/src/journey/agent_split.rs", "tests/native/src/journey/core_events.rs", "tests/native/src/journey/outcomes.rs", "tests/native/src/journey/workspace.rs", "tests/native/src/journey/worktrees.rs", "tests/native/src/journey/socket_dock.rs", "tests/native/src/journey/workspace/**"]
+
+[[section]]
+doc = "tests/native/README.md#frame-probe"
+sources = ["tests/native/src/frames.rs", "tests/native/src/journey/input.rs"]
+
+[[section]]
+doc = "tests/native/README.md#build-and-inspect"
+sources = ["tests/native/src/system.rs", "tests/native/src/scratch.rs"]
+
+[[section]]
+doc = "tests/native/README.md#hermetic-runs"
+sources = ["tests/native/src/sandbox.rs", "tests/native/src/system.rs"]
+
+[[section]]
+doc = "tests/native/README.md#one-implementation-and-one-result-contract"
+sources = ["tests/native/src/native.rs", "tests/native/src/native/**", "tests/native/src/system.rs", "tests/native/src/x11.rs", "tests/native/src/x11/**", "tests/native/src/inspection.rs", "tests/native/src/journey/layout.rs", "tests/native/src/journey/input.rs", "tests/native/src/journey/workspace.rs", "app/src/core_pending.rs", "app/src/release.rs"]
+
+[[section]]
+doc = "tests/native/README.md#running-chosen-cases"
+sources = ["tests/native/src/journey.rs", "tests/native/src/manifest.rs"]
+
+[[section]]
+doc = "tests/native/README.md#run-roles-and-the-verdict-manifest"
+sources = ["tests/native/src/main.rs", "tests/native/src/manifest.rs", "tests/native/src/native.rs", "tests/native/src/diagnosis.rs"]
+
+[[section]]
+doc = "tests/native/README.md#finite-verification"
+sources = ["tests/native/src/proof.rs", "tests/native/src/lifecycle.rs"]
+
+[[section]]
+doc = "tests/native/README.md#etc-orthogonality-and-dry"
+sources = []
+
+[[section]]
+doc = "tests/native/README.md#inspected-sources"
+sources = ["tests/native/src/journey/scrolling.rs", "tests/native/src/journey/input.rs", "tests/native/src/probe.rs", "tests/native/src/native/terminal.rs"]
+
+[[section]]
+doc = "tests/native/README.md#retained-python-journey-reference"
+sources = ["prove.py"]
+
+[[section]]
+doc = "docs/README.md"
+sources = []
+
+[[section]]
+doc = "docs/README.md#before-you-start"
+sources = ["distribution/core-version", "app/src/core_hello.rs", "app/core-schema.cjs", "desktop/prepare-sdk.py"]
+
+[[section]]
+doc = "docs/README.md#step-1-build-the-app"
+sources = ["desktop/prepare-sdk.py", "desktop/Cargo.toml", "app/Cargo.toml", "desktop/build.rs"]
+
+[[section]]
+doc = "docs/README.md#step-2-start-a-throwaway-workspace"
+sources = ["desktop/src/main.rs", "app/src/session_name.rs", "app/src/workspace/home.rs", "desktop/src/avatar.rs"]
+
+[[section]]
+doc = "docs/README.md#step-3-reach-the-program-from-outside-the-app"
+sources = ["desktop/src/terminal.rs"]
+
+[[section]]
+doc = "docs/README.md#step-4-split-a-fleet-and-open-agents"
+sources = ["desktop/canvas/creation.ts", "desktop/canvas/panel-view.ts", "desktop/canvas/agents.ts"]
+
+[[section]]
+doc = "docs/README.md#step-5-add-a-fleet-and-a-portal"
+sources = ["desktop/canvas/navigation-view.ts", "desktop/canvas/creation.ts", "app/src/panels.rs"]
+
+[[section]]
+doc = "docs/README.md#step-6-dock-the-avatar"
+sources = ["desktop/src/avatar.rs", "desktop/src/avatar/drag.rs", "app/src/context.rs"]
+
+[[section]]
+doc = "docs/README.md#step-7-quit-and-restore"
+sources = ["desktop/src/quit.rs", "desktop/src/lifecycle.rs", "desktop/canvas/stop-session.ts", "app/src/layout_store.rs"]
+
+[[section]]
+doc = "docs/README.md#step-8-edit-the-interface-while-it-runs"
+sources = ["desktop/src/banner.rs", "desktop/src/shipped.rs", "desktop/src/source_snapshot.rs", "app/src/content/install.rs"]
+
+[[section]]
+doc = "docs/README.md#step-9-follow-one-click-through-the-code"
+sources = ["desktop/canvas/creation.ts", "contract/generated/workspace.ts", "desktop/src/host.rs", "contract/src/lib.rs", "app/src/client.rs", "app/src/scope.rs", "app/src/workspace.rs", "app/src/panels.rs", "app/src/core.rs", "app/src/administrator.rs", "app/src/client_terminal.rs", "desktop/src/terminal.rs"]
+
+[[section]]
+doc = "docs/README.md#step-10-run-the-checks"
+sources = ["package.json", ".github/workflows/checks.yml"]
+
+[[section]]
+doc = "docs/README.md#step-11-clean-up"
+sources = []
+
+[[section]]
+doc = "docs/README.md#who-owns-what"
+sources = ["contract/src/lib.rs", "contract/src/content.rs", "app/src/content/description.rs", "app/src/content/manifest/registry.rs", "app/src/content/package.rs", "app/src/administrator.rs", "app/src/scope.rs"]
+
+[[section]]
+doc = "docs/README.md#next-steps"
+sources = []
+
+[[section]]
+doc = "docs/agent-launch.md"
+sources = ["desktop/canvas/creation.ts", "desktop/canvas/menu.ts", "app/src/launch.rs", "content/agent-programs.json"]
+
+[[section]]
+doc = "docs/agent-launch.md#personal-defaults"
+sources = ["app/src/launch.rs", "contract/src/launch.rs", "app/src/agent_programs.rs", "content/agent-programs.json"]
+
+[[section]]
+doc = "docs/agent-launch.md#voyagers-entry"
+sources = ["app/src/voyager_start.rs", "app/src/voyager_agent.rs", "app/src/voyager_agent/claude.rs", "app/src/voyager_agent/claude_focus.rs", "app/src/voyager_agent/claude_reply.rs", "app/src/voyager_agent/codex.rs", "app/src/voyager_agent/codex_link.rs", "app/src/voyager_agent/codex_run.rs", "app/src/voyager_adapter/codex.rs"]
+
+[[section]]
+doc = "docs/agent-launch.md#one-application-and-process-owner"
+sources = ["app/src/launch.rs", "app/src/client_terminal.rs", "app/src/families/terminal.rs", "app/src/families/terminal/lifecycle.rs", "contract/src/launch.rs"]
+
+[[section]]
+doc = "docs/agent-launch.md#checks"
+sources = ["app/tests/launch.rs", "app/src/agent_programs.rs"]
+
+[[section]]
+doc = "docs/agent-launch.md#agent-program-table"
+sources = ["content/agent-programs.json", "app/src/agent_programs.rs", "desktop/canvas/process-icons.ts", "desktop/canvas/agents.ts", "desktop/src/shipped.rs", "app/src/layout_store.rs", "contract/src/launch.rs"]
+
+[[section]]
+doc = "docs/agent-launch.md#returning-from-an-agent"
+sources = ["app/src/launch.rs", "app/src/agent_programs.rs"]
+
+[[section]]
+doc = "docs/architecture-gate.md"
+sources = ["tests/architecture/gate.cjs"]
+
+[[section]]
+doc = "docs/architecture-gate.md#read-the-result"
+sources = ["tests/architecture/gate.cjs", "tests/architecture/known-violations.yaml"]
+
+[[section]]
+doc = "docs/architecture-gate.md#rule-kinds"
+sources = ["tests/architecture/gate.cjs", "tests/architecture/literals.cjs", "tests/architecture/texts.cjs", "tests/architecture/owners.cjs", "tests/architecture/vocabulary.cjs"]
+
+[[section]]
+doc = "docs/architecture-gate.md#module-cycles"
+sources = ["tests/architecture/gate.cjs", "tests/architecture/observe-rust.cjs"]
+
+[[section]]
+doc = "docs/architecture-gate.md#one-home-for-a-literal"
+sources = ["tests/architecture/literals.cjs", "tests/architecture/gate.cjs"]
+
+[[section]]
+doc = "docs/architecture-gate.md#families"
+sources = ["app/src/families.rs", "app/src/families/**", "tests/architecture/rules.yaml", "tests/architecture/observe-rust.cjs", "tests/architecture/texts.cjs"]
+
+[[section]]
+doc = "docs/architecture-gate.md#record-a-violation"
+sources = ["tests/architecture/known-violations.yaml", "tests/architecture/gate.cjs"]
+
+[[section]]
+doc = "docs/architecture-gate.md#report-a-range"
+sources = ["tests/architecture/delta.cjs"]
+
+[[section]]
+doc = "docs/architecture-gate.md#test-the-gate"
+sources = []
+
+[[section]]
+doc = "docs/arrangement.md"
+sources = []
+
+[[section]]
+doc = "docs/arrangement.md#moves-and-reorders"
+sources = ["app/src/workspace.rs", "app/src/panels.rs", "contract/src/panels.rs"]
+
+[[section]]
+doc = "docs/arrangement.md#dragging"
+sources = ["desktop/src/arrangement.rs", "desktop/canvas/main.ts"]
+
+[[section]]
+doc = "docs/arrangement.md#splits-maximize-and-shortcuts"
+sources = ["desktop/canvas/main.ts", "desktop/canvas/panel-view.ts", "desktop/canvas/menu.ts", "desktop/canvas/creation.ts"]
+
+[[section]]
+doc = "docs/arrangement.md#how-it-is-checked"
+sources = []
+
+[[section]]
+doc = "docs/avatar.md"
+sources = ["desktop/src/avatar.rs", "desktop/src/avatar/**", "desktop/src/avatar_pack.rs", "desktop/src/avatar_pack/**", "desktop/src/avatar_motion.rs", "desktop/src/platform.rs", "desktop/src/terminal.rs", "contract/src/avatar_animation.rs"]
+
+[[section]]
+doc = "docs/avatar.md#sharp-drawing"
+sources = ["desktop/src/avatar_sharp.rs", "desktop/src/avatar_pack.rs", "desktop/src/avatar_pack/**", "desktop/src/avatar_motion.rs", "desktop/src/avatar/paint.rs", "desktop/src/avatar.rs", "desktop/src/platform.rs", "desktop/src/status.rs"]
+
+[[section]]
+doc = "docs/avatar.md#working-core-integration"
+sources = ["desktop/src/avatar.rs", "desktop/src/avatar/click.rs"]
+
+[[section]]
+doc = "docs/avatar.md#voice-control-placement"
+sources = ["desktop/src/speech.rs", "desktop/src/avatar/view.rs", "desktop/src/avatar.rs", "desktop/canvas/navigation-view.ts", "desktop/src/text.rs"]
+
+[[section]]
+doc = "docs/avatar.md#archived-pixel-identical-idle-redraw-experiment"
+sources = []
+
+[[section]]
+doc = "docs/content.md"
+sources = ["contract/src/content.rs", "app/src/content/description.rs"]
+
+[[section]]
+doc = "docs/content.md#the-vessel-catalogue"
+sources = ["app/src/content/description.rs", "app/src/content/manifest/registry.rs", "desktop/src/content_host.rs", "desktop/src/manifest_view.rs", "desktop/canvas/creation.ts"]
+
+[[section]]
+doc = "docs/content.md#package-removal-and-restore"
+sources = ["app/src/content/package.rs", "app/src/client_structure.rs", "app/src/scope.rs", "desktop/canvas/status.ts"]
+
+[[section]]
+doc = "docs/content.md#content-envelope-and-retention-bounds"
+sources = ["app/src/content.rs", "app/src/content/requests.rs", "app/src/codex.rs", "app/src/conversation_client.rs", "app/src/conversation.rs", "app/src/front_door.rs"]
+
+[[section]]
+doc = "docs/content.md#first-party-profile-files"
+sources = ["app/src/content/install.rs", "app/src/content/install/diff.rs", "app/src/content/pre-record-history.tsv", "desktop/src/shipped.rs", "desktop/src/banner.rs"]
+
+[[section]]
+doc = "docs/content.md#saved-notes-placements"
+sources = ["app/src/content/install.rs", "desktop/src/manifest_view.rs", "desktop/src/content_host.rs", "app/src/content/manifest/registry.rs"]
+
+[[section]]
+doc = "docs/content.md#vessel-engine-limits"
+sources = ["desktop/patches/gpui-shell-engine-limits.patch", "desktop/src/host.rs", "desktop/src/content_host.rs"]
+
+[[section]]
+doc = "docs/content.md#vessel-type-manifests"
+sources = ["contract/src/content.rs", "contract/generated/contentManifest.schema.json", "app/src/content/manifest/effect.rs"]
+
+[[section]]
+doc = "docs/content.md#expressions"
+sources = ["app/src/content/manifest/expression.rs", "app/src/content/manifest/eval.rs"]
+
+[[section]]
+doc = "docs/content.md#the-checker"
+sources = ["app/src/content/manifest/check.rs", "app/src/content/manifest/problem.rs", "app/src/content/manifest/read.rs"]
+
+[[section]]
+doc = "docs/content.md#last-good-manifest"
+sources = ["app/src/content/manifest/registry.rs"]
+
+[[section]]
+doc = "docs/content.md#admission-and-removal"
+sources = ["app/src/content.rs", "app/src/content/package.rs"]
+
+[[section]]
+doc = "docs/content.md#running-a-declared-action"
+sources = ["app/src/content/manifest/invoke.rs", "app/src/content/manifest/effect.rs", "app/src/content/manifest/instance.rs", "app/src/content/manifest/expression.rs"]
+
+[[section]]
+doc = "docs/content.md#the-terminal-and-agent-types"
+sources = ["content/types/terminal.json", "content/types/agent.json", "app/src/content/manifest/builtin.rs"]
+
+[[section]]
+doc = "docs/conversation.md"
+sources = ["app/src/conversation.rs", "app/src/conversation_client.rs", "app/src/provider.rs", "app/src/provider_settings.rs", "app/src/codex.rs", "app/src/codex_protocol.rs", "app/src/administrator.rs", "app/src/administrator/**", "app/src/families/terminal.rs", "app/src/context.rs", "app/core-schema.cjs", "desktop/src/conversation.rs", "desktop/canvas/chat.ts", "contract/src/administrator.rs", "contract/src/conversation.rs"]
+
+[[section]]
+doc = "docs/conversation.md#typed-provider-conversion"
+sources = ["app/src/provider.rs", "app/src/provider_settings.rs", "app/src/codex.rs", "app/src/codex_protocol.rs", "app/src/conversation_client.rs"]
+
+[[section]]
+doc = "docs/conversation.md#native-speech-integration"
+sources = ["app/src/codex.rs", "app/src/codex_protocol.rs", "app/src/voice_host.rs", "app/src/voice_session.rs", "app/src/voice_wire.rs", "app/src/voice_transcript.rs", "app/src/voice.rs", "app/src/conversation_audio.rs", "desktop/src/speech.rs", "desktop/src/platform.rs", "contract/src/voice.rs"]
+
+[[section]]
+doc = "docs/conversation.md#messaging-and-dock-context-investigation"
+sources = ["app/src/administrator.rs", "app/src/administrator/**", "app/src/context.rs", "app/src/families/terminal.rs", "app/src/conversation_client.rs", "app/src/client_structure.rs"]
+
+[[section]]
+doc = "docs/inspection.md"
+sources = ["desktop/src/inspect.rs", "desktop/src/main.rs"]
+
+[[section]]
+doc = "docs/inspection.md#start-the-app-with-inspection"
+sources = ["desktop/src/main.rs", "desktop/src/inspect.rs"]
+
+[[section]]
+doc = "docs/inspection.md#the-frame"
+sources = ["contract/src/inspection.rs", "desktop/src/inspect.rs", "desktop/src/avatar/view.rs", "desktop/canvas/main.ts"]
+
+[[section]]
+doc = "docs/inspection.md#roles"
+sources = ["contract/src/inspection.rs", "desktop/canvas/navigation-view.ts", "desktop/canvas/panel-view.ts", "desktop/canvas/creation.ts", "desktop/canvas/menu.ts", "desktop/canvas/voyage-close.ts", "desktop/canvas/stop-session.ts", "desktop/canvas/chat.ts", "desktop/canvas/agents.ts", "desktop/canvas/worktrees.ts", "desktop/canvas/status.ts", "desktop/canvas/main.ts", "desktop/src/manifest_view.rs", "desktop/src/banner.rs", "desktop/src/split.rs", "desktop/src/avatar/view.rs", "desktop/src/speech.rs"]
+
+[[section]]
+doc = "docs/inspection.md#mark-a-control"
+sources = ["desktop/src/inspect.rs", "desktop/canvas/menu.ts"]
+
+[[section]]
+doc = "docs/inspection.md#mechanism-and-invariants"
+sources = ["desktop/src/inspect.rs", "desktop/src/main.rs", "desktop/src/avatar/view.rs", "desktop/canvas/main.ts"]
+
+[[section]]
+doc = "docs/inspection.md#checks"
+sources = ["desktop/src/inspect.rs"]
+
+[[section]]
+doc = "docs/layouts.md"
+sources = ["app/src/workspace/home.rs", "app/src/panels.rs", "app/src/scope.rs", "app/src/client_structure.rs", "app/src/client_terminal.rs", "desktop/canvas/menu.ts"]
+
+[[section]]
+doc = "docs/native-content.md"
+sources = []
+
+[[section]]
+doc = "docs/native-content.md#what-the-host-provides"
+sources = ["desktop/src/shipped.rs", "desktop/src/host.rs", "desktop/themes/voyager.json", "desktop/canvas/canvas.json"]
+
+[[section]]
+doc = "docs/native-content.md#build-and-run"
+sources = ["desktop/Cargo.toml", "desktop/src/main.rs"]
+
+[[section]]
+doc = "docs/native-content.md#recovering-from-a-failed-first-load"
+sources = ["desktop/src/source_snapshot.rs", "desktop/src/host.rs"]
+
+[[section]]
+doc = "docs/native-content.md#status"
+sources = []
+
+[[section]]
+doc = "docs/terminal.md"
+sources = ["app/src/core.rs", "app/src/core_viewer.rs"]
+
+[[section]]
+doc = "docs/terminal.md#wheel-input"
+sources = ["desktop/src/terminal_scroll.rs", "desktop/src/terminal_input.rs", "desktop/src/terminal_view.rs"]
+
+[[section]]
+doc = "docs/terminal.md#tab-and-focus"
+sources = ["desktop/src/terminal_input.rs"]
+
+[[section]]
+doc = "docs/terminal.md#attachment-geometry"
+sources = ["app/src/core.rs", "app/src/core_viewer.rs", "app/src/client_terminal.rs"]
+
+[[section]]
+doc = "docs/terminal.md#lifecycle"
+sources = ["app/src/families/terminal/lifecycle.rs", "app/src/families/terminal.rs", "app/src/client_structure.rs", "app/src/client_core.rs", "desktop/src/quit.rs", "desktop/src/avatar/click.rs", "desktop/canvas/stop-session.ts", "desktop/canvas/navigation-view.ts"]
+
+[[section]]
+doc = "docs/terminal.md#program-reported-activity"
+sources = ["app/src/activity.rs", "app/src/core_reader.rs", "app/src/client_core.rs"]
+
+[[section]]
+doc = "docs/terminal.md#stop-session-transaction"
+sources = ["desktop/src/quit.rs", "app/src/core_session.rs", "app/src/core_viewer.rs", "app/src/core_reader.rs", "app/src/core.rs", "app/src/client_terminal.rs", "app/src/conversation_client.rs", "desktop/src/terminal.rs", "desktop/src/terminal_screen.rs", "desktop/src/terminal_view.rs", "desktop/src/terminal_input.rs", "desktop/src/terminal_click.rs", "desktop/src/avatar/drag.rs"]
+
+[[section]]
+doc = "docs/terminal.md#core-adapter"
+sources = ["app/core-schema.cjs", "app/core-schema.json", "app/src/core.rs", "app/src/core_hello.rs", "app/src/core_pending.rs", "app/src/core_endpoint.rs", "app/src/core_reader.rs", "app/src/client_owner.rs", "app/src/families/terminal.rs", "app/src/activity.rs", "desktop/src/terminal_font.rs", "desktop/src/terminal_view.rs", "desktop/src/terminal_screen.rs", "app/src/wire.rs"]
+
+[[section]]
+doc = "docs/terminal.md#earlier-explicit-new-shell-mechanism"
+sources = ["desktop/canvas/terminal-open.ts", "desktop/canvas/panel-view.ts", "app/src/client_terminal.rs", "app/src/client_structure.rs", "app/src/families/terminal/lifecycle.rs", "app/src/families/terminal.rs"]
+
+[[section]]
+doc = "docs/terminal.md#exit-and-reopen"
+sources = ["app/src/families/terminal/lifecycle.rs", "app/src/client_structure.rs", "app/src/launch.rs", "app/src/workspace/discard.rs"]
+
+[[section]]
+doc = "docs/terminal.md#terminal-state-words"
+sources = ["app/src/core_state.rs"]
+
+[[section]]
+doc = "docs/terminal.md#agent-display-names"
+sources = ["app/src/observation.rs", "app/src/families/terminal.rs"]
+
+[[section]]
+doc = "docs/terminal.md#conservative-background-span-experiment"
+sources = ["desktop/src/terminal_background.rs", "desktop/src/terminal_view.rs"]
+
+[[section]]
+doc = "docs/terminal.md#rejected-row-drawing-experiment"
+sources = ["desktop/src/terminal_background.rs"]
+
+[[section]]
+doc = "docs/terminal.md#isolated-typing-trace"
+sources = ["app/src/diagnostics.rs", "desktop/src/diagnostics.rs", "desktop/src/diagnostics_glyph.rs"]
+
+[[section]]
+doc = "docs/terminal.md#cpu-contention-transport-observations"
+sources = ["app/src/diagnostics.rs", "desktop/src/diagnostics.rs", "app/src/core.rs", "app/src/core_reader.rs"]
+
+[[section]]
+doc = "docs/terminal.md#diagnostics-seam"
+sources = ["app/src/diagnostics.rs", "desktop/src/diagnostics*.rs"]
+
+[[section]]
+doc = "docs/terminal.md#foreground-frame-work-profile"
+sources = ["desktop/src/diagnostics_frame.rs", "desktop/Cargo.toml"]
+
+[[section]]
+doc = "docs/terminal.md#native-presentation-preference"
+sources = ["desktop/prepare-sdk.py", "desktop/patches/gpui-linux-mailbox.patch", "desktop/patches/gpui-linux-monitor-clock.patch"]
+
+[[section]]
+doc = "docs/terminal.md#terminal-input-invalidation"
+sources = ["desktop/src/terminal_screen.rs", "desktop/src/terminal_input.rs", "desktop/src/terminal.rs"]
+
+[[section]]
+doc = "docs/terminal.md#retained-terminal-rows"
+sources = ["desktop/src/terminal_rows.rs", "desktop/src/terminal_view.rs"]
+
+[[section]]
+doc = "docs/voice.md"
+sources = ["desktop/src/speech.rs"]
+
+[[section]]
+doc = "docs/voice.md#one-spoken-exchange"
+sources = ["app/src/audio_io.rs", "app/src/voice_layer.rs", "app/src/voice_layer_join.rs", "app/src/voice_speaker.rs", "app/src/voice_route.rs", "app/src/speech.rs", "app/src/spoken.rs", "app/src/client_voyager.rs", "app/src/voyager_adapter/**"]
+
+[[section]]
+doc = "docs/voice.md#without-the-voyager-command"
+sources = ["app/src/voyager_start.rs", "app/src/voyager_binding.rs", "desktop/canvas/status.ts"]
+
+[[section]]
+doc = "docs/voice.md#small-talk"
+sources = ["app/src/voice_route.rs", "app/src/spoken.rs", "app/src/spoken_talk.md", "app/src/voice_layer.rs"]
+
+[[section]]
+doc = "docs/voice.md#the-speech-detector"
+sources = ["app/src/silero.rs", "app/src/audio_io.rs", "app/models/**"]
+
+[[section]]
+doc = "docs/voice.md#speaking-the-reply"
+sources = ["app/src/voice_reply.rs", "app/src/replies.rs", "app/src/speech.rs", "app/src/voice_layer.rs", "app/src/voice_parts.rs", "app/src/voyager_adapter/**"]
+
+[[section]]
+doc = "docs/voice.md#one-piece-at-a-time"
+sources = ["app/src/speech.rs", "app/src/voice_parts.rs", "app/src/voice_speaker.rs"]
+
+[[section]]
+doc = "docs/voice.md#talking-over-voyager"
+sources = ["app/src/voice_settings.rs", "app/src/voice_talk_over.rs", "app/src/audio_io.rs", "app/src/voice_layer.rs", "app/src/voice_parts.rs", "app/src/voice_adapter.rs", "app/src/spoken.rs"]
+
+[[section]]
+doc = "docs/voice.md#a-request-said-in-two-parts"
+sources = ["app/src/spoken.rs", "app/src/voice_layer_join.rs", "app/src/voice_layer.rs", "app/src/voyager_agent/claude_focus.rs", "app/src/voyager_adapter/**"]
+
+[[section]]
+doc = "docs/voice.md#how-voyager-talks"
+sources = ["app/src/spoken.rs", "app/src/spoken_talk.md", "app/src/spoken_who.md", "app/src/voyager_agent/claude_focus.rs", "app/src/speech.rs", "app/src/conversation_audio.rs"]
+
+[[section]]
+doc = "docs/voice.md#the-seam"
+sources = ["app/src/voice_adapter.rs", "app/src/voice_layer.rs", "app/src/speech.rs", "app/src/voice_route.rs", "app/src/voice_parts.rs", "app/src/audio_io.rs", "app/src/voyager_adapter.rs", "app/src/voyager_adapter/**", "app/src/voyager_agent.rs", "app/src/voyager_agent/**"]
+
+[[section]]
+doc = "docs/voice.md#the-omni-engine"
+sources = ["app/src/omni.rs", "app/src/client_service.rs"]
+
+[[section]]
+doc = "docs/voice.md#where-the-files-are-found"
+sources = ["app/src/omni.rs", "app/src/voice_settings.rs"]
+
+[[section]]
+doc = "docs/voice.md#acknowledgement-clips"
+sources = ["app/src/omni.rs", "app/src/voice_speaker.rs", "app/src/speech.rs"]
+
+[[section]]
+doc = "docs/voice.md#host-requirements"
+sources = ["app/src/audio_io.rs"]
+
+[[section]]
+doc = "docs/voice.md#cost-when-idle"
+sources = ["app/src/omni.rs", "app/src/client_service.rs"]
+
+[[section]]
+doc = "docs/voice.md#privacy"
+sources = ["app/src/audio_io.rs", "app/src/voice_parts.rs"]
+
+[[section]]
+doc = "docs/voice.md#how-it-is-checked"
+sources = []
+
+[[section]]
+doc = "docs/voyager-command.md"
+sources = []
+
+[[section]]
+doc = "docs/voyager-command.md#find-the-command"
+sources = ["app/src/bin/voyager.rs", "app/src/launch.rs"]
+
+[[section]]
+doc = "docs/voyager-command.md#find-where-you-are"
+sources = ["app/src/vessel_socket.rs", "app/src/vessel_overview.rs", "contract/src/socket.rs"]
+
+[[section]]
+doc = "docs/voyager-command.md#start-a-program-as-a-vessel"
+sources = ["app/src/adoption.rs", "contract/src/place.rs", "app/src/panels.rs"]
+
+[[section]]
+doc = "docs/voyager-command.md#read-the-dock"
+sources = ["app/src/voyager_agent/claude_focus.rs", "contract/src/context.rs"]
+
+[[section]]
+doc = "docs/voyager-command.md#carry-a-reply-to-the-app"
+sources = ["app/src/voyager_agent/claude_reply.rs", "app/src/replies.rs"]
+
+[[section]]
+doc = "docs/voyager-command.md#load-the-plain-words-skills"
+sources = ["app/src/voyager_agent/claude_focus.rs", "app/src/voyager_agent/claude.rs"]
+
+[[section]]
+doc = "docs/voyager-command.md#if-you-are-voyager"
+sources = ["app/src/spoken.rs", "app/src/voyager_agent/claude.rs", "app/src/voyager_agent/claude_focus.rs", "app/src/voyager_agent/claude_reply.rs", "app/src/replies.rs"]
+
+[[section]]
+doc = "docs/voyager-command.md#change-the-workspace"
+sources = ["app/src/vessel_socket.rs", "contract/src/lib.rs", "app/src/families/structure.rs", "app/src/change_sentence.rs", "app/src/bin/voyager.rs", "app/src/panels.rs"]
+
+[[section]]
+doc = "docs/voyager-command.md#create-and-navigate-vessels"
+sources = ["app/src/vessel_socket.rs", "contract/src/lib.rs", "app/src/adoption.rs"]
+
+[[section]]
+doc = "docs/voyager-command.md#make-a-vessel-type"
+sources = ["app/src/content/manifest/check.rs", "contract/src/content.rs", "contract/generated/contentManifest.schema.json", "desktop/src/manifest_view.rs", "app/src/content/manifest/registry.rs"]
+
+[[section]]
+doc = "docs/voyager-command.md#see-problems-and-keep-the-last-good-version"
+sources = ["app/src/content/manifest/registry.rs", "app/src/content/manifest/problem.rs"]
+
+[[section]]
+doc = "docs/voyager-command.md#look-without-moving-the-person"
+sources = ["app/src/vessel_socket.rs", "app/src/context.rs"]
+
+[[section]]
+doc = "docs/voyager-command.md#use-a-vessels-content"
+sources = ["app/src/vessel_socket.rs", "app/src/content/manifest/operations.rs", "contract/src/content.rs", "app/src/bin/voyager.rs"]
+
+[[section]]
+doc = "docs/voyager-command.md#manage-git-worktrees"
+sources = ["app/src/families/worktree.rs", "app/src/families/worktree/git.rs", "contract/src/worktree.rs", "app/src/client_worktree.rs", "app/src/bin/voyager.rs"]
+
+[[section]]
+doc = "docs/voyager-command.md#authority"
+sources = ["app/src/vessel_socket.rs", "app/src/app_socket.rs", "app/src/voyager_binding.rs"]
+
+[[section]]
+doc = "docs/workspace.md"
+sources = []
+
+[[section]]
+doc = "docs/workspace.md#libraries-and-entry-points"
+sources = ["desktop/src/main.rs", "desktop/src/shipped.rs", "contract/src/bin/export.rs"]
+
+[[section]]
+doc = "docs/workspace.md#the-front-door"
+sources = ["app/src/front_door.rs"]
+
+[[section]]
+doc = "docs/workspace.md#labelled-terminals-become-vessels"
+sources = ["contract/src/place.rs", "contract/src/caller.rs", "app/src/activity.rs", "app/src/adoption.rs", "app/src/launch.rs", "app/src/client_reply.rs", "app/src/families/terminal/lifecycle.rs"]
+
+[[section]]
+doc = "docs/workspace.md#the-voyager-command"
+sources = ["app/src/bin/voyager.rs", "app/src/vessel_socket.rs", "contract/src/socket.rs", "app/src/change_sentence.rs", "app/src/families/structure.rs", "app/src/workspace.rs", "app/src/launch.rs"]
+
+[[section]]
+doc = "docs/workspace.md#voyagers-binding"
+sources = ["app/src/voyager_binding.rs", "app/src/vessel_socket.rs", "app/src/families/structure.rs", "app/src/client_structure.rs"]
+
+[[section]]
+doc = "docs/workspace.md#voyagers-start"
+sources = ["app/src/client_voyager.rs", "app/src/voyager_start.rs", "app/src/voyager_agent.rs", "app/src/voyager_agent/contract.rs", "app/src/voyager_agent/claude.rs", "app/src/voyager_agent/claude_focus.rs", "app/src/voyager_agent/codex.rs", "app/src/voyager_agent/codex_link.rs", "app/src/voyager_agent/codex_run.rs", "app/src/voyager_agent/codex_standin.rs", "app/src/agent_programs.rs", "app/src/spoken.rs", "desktop/canvas/panel-view.ts"]
+
+[[section]]
+doc = "docs/workspace.md#voyagers-replies"
+sources = ["app/src/replies.rs", "app/src/spoken.rs", "app/src/vessel_socket.rs", "contract/src/reply.rs", "app/src/voyager_agent/claude.rs", "app/src/voyager_agent/claude_reply.rs", "app/src/voyager_agent/codex_link.rs", "app/src/voyager_agent/codex_run.rs"]
+
+[[section]]
+doc = "docs/workspace.md#how-a-turn-is-marked-spoken"
+sources = ["app/src/spoken.rs", "app/src/replies.rs", "app/src/vessel_socket.rs", "contract/src/socket.rs", "app/src/voyager_agent/claude.rs", "app/src/voyager_agent/claude_focus.rs", "app/src/voyager_agent/codex.rs", "app/src/voyager_agent/codex_link.rs", "app/src/voyager_agent/codex_run.rs", "app/src/voyager_start.rs"]
+
+[[section]]
+doc = "docs/workspace.md#what-the-caller-is-told"
+sources = ["app/src/client_reply.rs", "app/src/client.rs", "contract/src/lib.rs", "desktop/canvas/status.ts"]
+
+[[section]]
+doc = "docs/workspace.md#settling-an-uncertain-result"
+sources = ["app/src/layout_store.rs", "app/src/client_terminal.rs", "app/src/families/terminal.rs", "app/src/client_reply.rs", "app/src/front_door.rs"]
+
+[[section]]
+doc = "docs/workspace.md#structure-handling"
+sources = ["app/src/families/structure.rs", "app/src/client_owner.rs", "app/src/client_structure.rs", "app/src/client_worktree.rs"]
+
+[[section]]
+doc = "docs/workspace.md#a-save-in-flight"
+sources = ["app/src/client_structure.rs", "app/src/client_owner.rs"]
+
+[[section]]
+doc = "docs/workspace.md#shared-panel-arrangements"
+sources = ["app/src/panels.rs", "contract/src/panels.rs", "app/src/workspace.rs", "app/src/workspace/home.rs", "app/src/scope.rs", "app/src/families/terminal/lifecycle.rs", "desktop/canvas/creation.ts"]
+
+[[section]]
+doc = "docs/workspace.md#pane-maximize-and-restore"
+sources = ["app/src/panels.rs", "contract/src/panels.rs", "app/src/adoption.rs", "desktop/canvas/panel-view.ts", "desktop/canvas/main.ts"]
+
+[[section]]
+doc = "docs/workspace.md#outer-canvas"
+sources = ["contract/src/canvas.rs", "app/src/canvas.rs", "app/src/panels.rs", "desktop/src/split.rs", "desktop/canvas/canvas.json", "desktop/canvas/main.ts", "desktop/canvas/navigation-view.ts", "desktop/canvas/panels.ts", "desktop/canvas/regions.ts"]
+
+[[section]]
+doc = "docs/workspace.md#native-overlay-input"
+sources = ["desktop/src/occluding.rs", "desktop/src/split.rs", "desktop/src/avatar.rs", "desktop/patches/gpui-shell-native-overlay.patch", "desktop/canvas/main.ts"]
+
+[[section]]
+doc = "docs/workspace.md#dock-context-metadata"
+sources = ["app/src/context.rs", "app/src/observation.rs", "desktop/canvas/observation.ts", "desktop/src/split.rs", "contract/build.cjs", "contract/src/operations.rs", "desktop/src/bridge.rs", "desktop/typecheck.cjs", "app/src/client_owner.rs", "desktop/src/notice_listener.rs", "desktop/canvas/panel-view.ts", "desktop/canvas/main.ts", "contract/src/observation.rs", "desktop/src/bin/export-script-types.rs"]
+
+[[section]]
+doc = "docs/workspace.md#script-authoring-and-checking"
+sources = ["contract/build.cjs", "contract/src/bin/export.rs", "desktop/typecheck.cjs", "desktop/src/text.rs", "desktop/src/occluding.rs", "desktop/canvas/chat.ts", "app/src/panels.rs", "desktop/src/avatar/click.rs"]
+
+[[section]]
+doc = "docs/workspace.md#sidebar-disclosure-and-content-menus"
+sources = ["desktop/canvas/chat.ts", "desktop/canvas/navigation-view.ts", "desktop/canvas/menu.ts", "desktop/canvas/creation.ts", "desktop/src/measure.rs", "desktop/src/split.rs"]
+
+[[section]]
+doc = "docs/workspace.md#worktrees-and-home"
+sources = ["app/src/families/worktree.rs", "app/src/families/worktree/git.rs", "app/src/client_worktree.rs", "desktop/canvas/worktrees.ts", "desktop/canvas/menu.ts", "desktop/canvas/navigation-view.ts", "desktop/canvas/activity.ts", "desktop/canvas/voyage-colours.ts"]
+
+[[section]]
+doc = "docs/workspace.md#confirmed-voyage-shutdown"
+sources = ["app/src/families/voyage_close.rs", "app/src/families/terminal/lifecycle.rs", "app/src/client_reply.rs", "app/src/client_structure.rs", "contract/src/voyage_close.rs", "desktop/canvas/voyage-close.ts", "content/ui.ts"]
+
+[[section]]
+doc = "docs/workspace.md#activity-scope-and-portal-closure"
+sources = ["desktop/canvas/activity.ts", "desktop/canvas/agents.ts", "contract/src/activity.rs", "app/src/scope.rs", "app/src/panels.rs", "app/src/workspace.rs", "app/src/context.rs", "app/src/families/worktree.rs", "desktop/canvas/creation.ts"]
+
+[[section]]
+doc = "docs/workspace.md#delayed-process-effects"
+sources = ["app/src/core_pending.rs", "app/src/families/terminal.rs", "app/src/front_door.rs"]
+
+[[section]]
+doc = "docs/workspace.md#restoring-a-decorated-linux-window"
+sources = ["desktop/canvas/navigation-view.ts", "desktop/src/window_frame.rs", "desktop/patches/gpui-shell-window-drag.patch"]
+
+[[section]]
+doc = "docs/workspace.md#restoring-the-window-position"
+sources = ["desktop/src/platform.rs", "desktop/src/lifecycle.rs"]
+
+[[section]]
+doc = "docs/workspace.md#tested-core-upgrade"
+sources = ["app/src/core_hello.rs", "app/src/client_ready.rs", "distribution/core-version"]
+
+[[section]]
+doc = "docs/workspace.md#install-and-daily-start"
+sources = ["app/src/install.rs", "app/src/release.rs", "app/src/app_start.rs", "app/src/launch.rs", "app/src/bin/voyager.rs", "desktop/src/banner.rs", "desktop/src/avatar.rs", "desktop/src/quit.rs", "distribution/install.sh"]
+
+[[section]]
+doc = "docs/workspace.md#the-ready-gate"
+sources = ["app/src/profile_lock.rs", "app/src/client_ready.rs", "app/src/app_socket.rs", "app/src/client_service.rs", "app/src/client_owner.rs", "app/src/core_hello.rs", "desktop/src/lib.rs", "desktop/src/main.rs"]
+
+[[section]]
+doc = "docs/workspace.md#navigation-and-the-structure-revision"
+sources = ["contract/src/lib.rs", "app/src/layout_store.rs", "app/src/families/structure.rs", "app/src/workspace.rs", "app/src/client_structure.rs", "app/src/administrator.rs", "desktop/canvas/panel-view.ts", "desktop/canvas/panels.ts"]
+
+[[section]]
+doc = "docs/workspace.md#each-part-has-its-own-revision"
+sources = ["app/src/layout_parts.rs", "app/src/layout_store.rs", "app/src/client_structure.rs", "app/src/families/structure.rs"]
+
+[[section]]
+doc = "docs/workspace.md#the-stored-layout-across-builds"
+sources = ["app/src/layout_store.rs", "contract/src/layout_document.rs"]
+
+[[undocumented]]
+path = "app/skills/LICENSE-pstack"
+reason = "The licence of the skill files the app ships, copied as published."
+
+[[undocumented]]
+path = "app/src/http1.rs"
+reason = "A small HTTP/1.1 client for the local voice engine. docs/voice.md describes the engine's requests, not the client."
+
+[[undocumented]]
+path = "app/src/lib.rs"
+reason = "Declares the app crate's modules."
+
+[[undocumented]]
+path = "app/src/vessel_type.rs"
+reason = "One constant, the Agents page's Vessel type name."
+
+[[undocumented]]
+path = "contract/Cargo.toml"
+reason = "The contract crate's manifest."
+
+[[undocumented]]
+path = "contract/generated/**"
+reason = "npm run contract:generate writes these from contract/src, and contract:check keeps them equal to it."
+
+[[undocumented]]
+path = "desktop/*-fixture.cjs"
+reason = "Fixtures for the desktop Node tests."
+
+[[undocumented]]
+path = "desktop/assets/**"
+reason = "Images drawn by the app. docs/avatar.md describes the avatar's frames by what they show, not by file."
+
+[[undocumented]]
+path = "desktop/canvas/*.js"
+reason = "The TypeScript compiler writes each one from the .ts file of the same name, which the doc sections name."
+
+[[undocumented]]
+path = "desktop/canvas/*.svg"
+reason = "Icons. No doc describes an icon's drawing."
+
+[[undocumented]]
+path = "desktop/canvas/icons-*.txt"
+reason = "The icons' licence and notice text, copied as published."
+
+[[undocumented]]
+path = "desktop/script-types.json"
+reason = "npm run scripts:generate writes it from the native registrations, and npm test fails when it differs."
+
+[[undocumented]]
+path = "desktop/src/brand.rs"
+reason = "Loads the brand images that desktop/assets holds."
+
+[[undocumented]]
+path = "desktop/tsconfig.json"
+reason = "TypeScript compiler settings for the canvas scripts."
+
+[[undocumented]]
+path = "scripts/changed.cjs"
+reason = "Lists the files a branch changes for the comment and prose checks, which CONTRIBUTING.md describes."
+
+[[undocumented]]
+path = "scripts/comments-check.cjs"
+reason = "The comment check. CONTRIBUTING.md describes it, and the doc map covers the README and the guides only."
+
+[[undocumented]]
+path = "scripts/notices*"
+reason = "Builds THIRD-PARTY-NOTICES. CONTRIBUTING.md describes it, and the doc map covers the README and the guides only."
+
+[[undocumented]]
+path = "scripts/prose-check.cjs"
+reason = "The prose check. CONTRIBUTING.md describes it, and the doc map covers the README and the guides only."
