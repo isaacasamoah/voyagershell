@@ -39,7 +39,6 @@ fn a_click_before_any_speech_turns_voice_off_and_sends_nothing() {
     assert!(!rig.snapshot().on);
 }
 
-
 const PIECE_SPEECH: usize = 760;
 
 fn a_long_request(then: Vec<Step>) -> Vec<Step> {
