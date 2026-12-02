@@ -1,6 +1,7 @@
 use crate::sandbox;
 use crate::system::Identity;
 use anyhow::{Context, Result, ensure};
+use rustix::process::{Pid, Signal, kill_process};
 use serde::Serialize;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -61,6 +62,31 @@ pub struct Sandboxed {
     folder: PathBuf,
 }
 
+#[derive(Debug)]
+pub struct Frozen {
+    identity: Identity,
+}
+
+impl Frozen {
+    pub fn identity(&self) -> &Identity {
+        &self.identity
+    }
+}
+
+impl Drop for Frozen {
+    fn drop(&mut self) {
+        if let Some(pid) = process_id(&self.identity)
+            && self.identity.verify().is_ok()
+        {
+            let _ = kill_process(pid, Signal::CONT);
+        }
+    }
+}
+
+fn process_id(identity: &Identity) -> Option<Pid> {
+    i32::try_from(identity.pid).ok().and_then(Pid::from_raw)
+}
+
 impl Sandboxed {
     pub fn inside(folder: &Path) -> Result<Self> {
         ensure!(
@@ -84,6 +110,13 @@ impl Sandboxed {
             self.check(check, &identity)?;
         }
         Ok(identity)
+    }
+
+    pub fn freeze(&self, namespace_pid: u32) -> Result<Frozen> {
+        let identity = self.admit(namespace_pid)?;
+        let pid = process_id(&identity).context("The engine has no valid pid")?;
+        kill_process(pid, Signal::STOP)?;
+        Ok(Frozen { identity })
     }
 
     fn find(&self, namespace_pid: u32) -> Result<Identity, Refused> {
@@ -274,7 +307,21 @@ mod tests {
                 .expect_err("a host sleeper passed a sandbox check");
             assert_eq!(refused.check, check, "{refused}");
         }
+        let frozen = sandboxed
+            .freeze(host.pid)
+            .expect_err("a host sleeper was frozen");
+        assert_eq!(refused_by(&frozen), Some(Check::Sandbox), "{frozen:#}");
+        assert!(
+            !stopped(host.pid)?,
+            "a refused freeze stopped the host sleeper"
+        );
         Ok(())
+    }
+
+    fn stopped(pid: u32) -> Result<bool> {
+        let stat = fs::read_to_string(format!("/proc/{pid}/stat"))?;
+        let state = stat.rsplit_once(')').map(|(_, rest)| rest.trim_start());
+        Ok(state.is_some_and(|rest| rest.starts_with('T')))
     }
 
     #[test]
@@ -292,6 +339,33 @@ mod tests {
         ] {
             sandboxed.check(check, &sleeper)?;
         }
+        Ok(())
+    }
+
+    #[test]
+    fn a_frozen_process_resumes_when_its_guard_drops_unless_its_pid_was_reused() -> Result<()> {
+        let (_sleeper, host) = host_sleeper()?;
+        let pid = process_id(&host).context("no pid")?;
+        kill_process(pid, Signal::STOP)?;
+        until("the sleeper to stop", || {
+            Ok(stopped(host.pid)?.then_some(()))
+        })?;
+        drop(Frozen {
+            identity: Identity {
+                start: "0".into(),
+                ..host.clone()
+            },
+        });
+        assert!(
+            stopped(host.pid)?,
+            "a guard with another identity resumed it"
+        );
+        drop(Frozen {
+            identity: host.clone(),
+        });
+        until("the sleeper to resume", || {
+            Ok((!stopped(host.pid)?).then_some(()))
+        })?;
         Ok(())
     }
 
