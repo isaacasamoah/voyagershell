@@ -13,7 +13,7 @@ const ONSET_FRAMES: usize = 5;
 const PAUSE_FRAMES: usize = 75;
 const PIECE_SPEECH_FRAMES: usize = 750;
 const PIECE_PAUSE_FRAMES: usize = 15;
-const PIECE_MOST_FRAMES: usize = 3000;
+pub(crate) const PIECE_MOST_FRAMES: usize = 3000;
 const LEAD_FRAMES: usize = 50;
 const FLOOR_FRAMES: usize = 100;
 const MIN_THRESHOLD: f32 = 200.0;
@@ -106,7 +106,7 @@ impl Gate {
                     self.kept_speech = true;
                     self.stage = Stage::Speaking {
                         piece: Piece {
-                            frames: run,
+                            frames: self.kept.len(),
                             speech: run,
                         },
                         quiet: 0,
@@ -742,6 +742,21 @@ mod tests {
         assert_eq!(events[1].0, first);
         assert_eq!(events[2].0, first + PIECE_MOST_FRAMES);
         assert!(gate.speaking());
+    }
+
+    #[test]
+    fn a_piece_cut_for_length_holds_sixty_seconds_of_audio_with_its_lead_in() {
+        let talk = settled()
+            .chain(std::iter::repeat_n(quiet(), 20))
+            .chain(spoken(PIECE_MOST_FRAMES + 100));
+        let mut gate = Gate::new(Box::new(Loudness));
+        let mut pieces = Vec::new();
+        for frame in talk {
+            if gate.push(frame) == Some(Heard::Piece) {
+                pieces.push(gate.take_piece().len());
+            }
+        }
+        assert_eq!(pieces, vec![PIECE_MOST_FRAMES * FRAME]);
     }
 
     #[test]
