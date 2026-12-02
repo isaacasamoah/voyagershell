@@ -16,16 +16,14 @@ export function observed(raw, version, active, layout) {
     throw Error("Workspace observation belongs to different content");
   return value;
 }
-export function shownBranch(observation, active) {
+export function branchText(observation) {
   const branch = observation?.branch;
-  const label =
-    branch?.kind === "named"
-      ? branch.name
-      : branch?.kind === "detached"
-        ? "Detached HEAD"
-        : "Branch unavailable";
-  return { active, label };
+  return branch?.kind === "named"
+    ? branch.name
+    : branch?.kind === "detached"
+      ? "Detached HEAD"
+      : "Branch unavailable";
 }
 export function branchLabel(shown, active) {
-  return shown && shown.active === active ? shown.label : "Reading branch";
+  return shown.get(active) ?? "Reading branch";
 }

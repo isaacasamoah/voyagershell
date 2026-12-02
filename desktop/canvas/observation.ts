@@ -2,7 +2,7 @@ import { workspaceObservation as validateObservation } from "./validate.js";
 import type { Layout } from "../../contract/generated/response";
 import type { WorkspaceObservation } from "../../contract/generated/workspaceObservation";
 
-export type ShownBranch = { active: string | null; label: string };
+export type ShownBranches = Map<string | null, string>;
 
 export function observed(
   raw: string,
@@ -27,23 +27,18 @@ export function observed(
   return value;
 }
 
-export function shownBranch(
-  observation: WorkspaceObservation | null,
-  active: string | null,
-): ShownBranch {
+export function branchText(observation: WorkspaceObservation | null): string {
   const branch = observation?.branch;
-  const label =
-    branch?.kind === "named"
-      ? branch.name
-      : branch?.kind === "detached"
-        ? "Detached HEAD"
-        : "Branch unavailable";
-  return { active, label };
+  return branch?.kind === "named"
+    ? branch.name
+    : branch?.kind === "detached"
+      ? "Detached HEAD"
+      : "Branch unavailable";
 }
 
 export function branchLabel(
-  shown: ShownBranch | null,
+  shown: ShownBranches,
   active: string | null,
 ): string {
-  return shown && shown.active === active ? shown.label : "Reading branch";
+  return shown.get(active) ?? "Reading branch";
 }

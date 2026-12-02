@@ -414,6 +414,7 @@ test("inspection markers name each control by its role and id and report the tex
   const view = Object.assign(new Canvas(), {
     sidebar: true,
     names: new Map(),
+    branches: new Map(),
     chat: { toggleView: element, render: element },
     target: (id, _scope, child) => {
       targets.push(id);
@@ -2130,7 +2131,10 @@ test("dock snapshots retain only identity-matched display labels", async () => {
     worktrees: { available: () => true, inspect: (id) => inspected.push(id) },
     observedPanels: [panel],
     observation: { panels: [panel] },
-    branch: { active: "panel", label: "main" },
+    branches: new Map([
+      ["panel", "main"],
+      ["other", "dev"],
+    ]),
     observationRead: 0,
   });
   const cx = {
@@ -2160,9 +2164,12 @@ test("dock snapshots retain only identity-matched display labels", async () => {
   );
   assert.equal(view.observation, null, "Effects require a fresh observation");
   assert.deepEqual(
-    view.branch,
-    { active: "panel", label: "main" },
-    "The footer keeps the Vessel's last branch while its read is pending",
+    [...view.branches],
+    [
+      ["panel", "main"],
+      ["other", "dev"],
+    ],
+    "The footer keeps each Vessel's last branch while a read is pending",
   );
   assert.equal(view.panelLabel(placement), "bash · work");
   placement.nameOrigin = "deliberate";
@@ -2251,6 +2258,7 @@ test("late active-directory observations cannot replace newer facts", async () =
     version: "1",
     observationRead: 0,
     observation: null,
+    branches: new Map(),
     layout: {
       view: "fleet",
       selectedVoyage: "voyage",

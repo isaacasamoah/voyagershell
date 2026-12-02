@@ -23,7 +23,7 @@ import { Chat } from "./chat.js";
 import { errorMessage, outcome, startingNotice, statusLine } from "./status.js";
 import { composeRegions } from "./regions.js";
 import { inspectProcesses } from "./processes.js";
-import { observed, shownBranch } from "./observation.js";
+import { observed, branchText } from "./observation.js";
 import { agentsShown } from "./agents.js";
 import {
   openOrRetry,
@@ -82,7 +82,7 @@ export default class Canvas extends View {
     this.version = "0";
     this.contextFacts = null;
     this.observation = null;
-    this.branch = null;
+    this.branches = new Map();
     this.observedPanels = [];
     this.observationRead = 0;
     this.fleetChoice = null;
@@ -156,15 +156,15 @@ export default class Canvas extends View {
     )
       return read === this.observationRead ? this.readObservation(cx) : null;
     if (read === this.observationRead) {
-      const branch = shownBranch(result, active);
+      const branch = branchText(result);
       const changed =
-        JSON.stringify([result, branch]) !==
-          JSON.stringify([this.observation, this.branch]) ||
+        JSON.stringify(result) !== JSON.stringify(this.observation) ||
+        branch !== this.branches.get(active) ||
         JSON.stringify(result?.panels || []) !==
           JSON.stringify(this.observedPanels);
       this.observation = result;
       this.observedPanels = result?.panels || [];
-      this.branch = branch;
+      this.branches.set(active, branch);
       if (changed) cx.notify();
     }
     return result;

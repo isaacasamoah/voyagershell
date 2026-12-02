@@ -690,7 +690,7 @@ export function renderContext(
     dock_target_visible(JSON.stringify(context));
   const facts = workspace.contextFacts;
   const branch = branchLabel(
-    workspace.branch,
+    workspace.branches,
     workspace.activePlacement()?.id || null,
   );
   const row = div()
