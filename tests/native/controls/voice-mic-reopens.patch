@@ -1,7 +1,8 @@
 diff --git a/app/src/voice_layer.rs b/app/src/voice_layer.rs
+index 9c2e7e61..e3f7f214 100644
 --- a/app/src/voice_layer.rs
 +++ b/app/src/voice_layer.rs
-@@ -598,9 +598,6 @@ impl Exchange<'_> {
+@@ -617,9 +617,6 @@ impl Exchange<'_> {
                  return;
              }
              let floor = self.floor.hold();

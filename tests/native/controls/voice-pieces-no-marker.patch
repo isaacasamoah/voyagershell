@@ -1,0 +1,25 @@
+diff --git a/app/src/voice_pieces.rs b/app/src/voice_pieces.rs
+index 3dca181d..3e27c297 100644
+--- a/app/src/voice_pieces.rs
++++ b/app/src/voice_pieces.rs
+@@ -87,7 +87,7 @@ impl Record {
+                         .flat_map(str::split_whitespace)
+                         .take(AROUND_WORDS)
+                         .collect();
+-                    text.push(missing(entry, parts, before, &after));
++                    let _ = missing(entry, parts, before, &after);
+                 }
+             }
+         }
+@@ -135,9 +135,8 @@ impl Ear<'_> {
+         };
+         let heard = match self.attempt(&utterance) {
+             Ok(words) => Heard::Words(words),
+-            Err(_) => {
+-                self.trace.mark_words("piece-retry", &number);
+-                match self.attempt(&utterance) {
++            Err(fault) => {
++                match Err::<String, Fault>(fault) {
+                     Ok(words) => Heard::Words(words),
+                     Err(fault) => {
+                         self.trace.mark_words("piece-missing", &number);

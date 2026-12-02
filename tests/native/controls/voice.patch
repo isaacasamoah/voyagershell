@@ -1,7 +1,8 @@
 diff --git a/app/src/voice_layer.rs b/app/src/voice_layer.rs
+index 9c2e7e61..fc47b8a9 100644
 --- a/app/src/voice_layer.rs
 +++ b/app/src/voice_layer.rs
-@@ -660,6 +660,7 @@ where
+@@ -679,6 +679,7 @@ where
          },
      );
      seam.report(Event::Status(Phase::Ready, None));

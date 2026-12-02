@@ -1,5 +1,5 @@
 diff --git a/app/src/audio_io.rs b/app/src/audio_io.rs
-index 61ff7c69..84a7fa1f 100644
+index c1e8e2bc..f0b5d1f2 100644
 --- a/app/src/audio_io.rs
 +++ b/app/src/audio_io.rs
 @@ -8,9 +8,9 @@ use std::{
@@ -11,6 +11,6 @@ index 61ff7c69..84a7fa1f 100644
  const ONSET_FRAMES: usize = 5;
 -const PAUSE_FRAMES: usize = 75;
 +const PAUSE_FRAMES: usize = 30;
- const CAP_FRAMES: usize = 1500;
- const LEAD_FRAMES: usize = 50;
- const FLOOR_FRAMES: usize = 100;
+ const PIECE_SPEECH_FRAMES: usize = 750;
+ const PIECE_PAUSE_FRAMES: usize = 15;
+ const PIECE_MOST_FRAMES: usize = 3000;

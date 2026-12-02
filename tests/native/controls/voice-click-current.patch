@@ -1,0 +1,13 @@
+diff --git a/app/src/voice_layer.rs b/app/src/voice_layer.rs
+index 9c2e7e61..fcc80278 100644
+--- a/app/src/voice_layer.rs
++++ b/app/src/voice_layer.rs
+@@ -303,7 +303,7 @@ impl Exchange<'_> {
+         otherwise: Listened,
+     ) -> Listened {
+         let speech = gate.holds_speech();
+-        self.close(hearer, speech, gate.take());
++        self.close(hearer, false && speech, gate.take());
+         let record = hearer.record();
+         let decided = match (record.is_empty(), &held) {
+             (true, None) => return otherwise,

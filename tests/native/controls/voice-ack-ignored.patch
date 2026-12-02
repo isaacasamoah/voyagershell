@@ -1,7 +1,8 @@
 diff --git a/app/src/voice_layer.rs b/app/src/voice_layer.rs
+index 9c2e7e61..6b7cbed7 100644
 --- a/app/src/voice_layer.rs
 +++ b/app/src/voice_layer.rs
-@@ -706,7 +706,7 @@
+@@ -552,7 +552,7 @@ impl Exchange<'_> {
                      (Some(_), Standing::Working) => Standing::Idle,
                      (_, standing) => standing,
                  };
