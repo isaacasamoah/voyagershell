@@ -500,26 +500,145 @@ fn the_phase_is_connecting_until_the_floor_settles_then_listening() {
     assert_eq!(rig.snapshot().phase, Phase::Listening);
 }
 
-#[test]
-fn a_click_mid_sentence_turns_voice_off_and_drops_what_was_said() {
-    let mut steps = frames(quiet, 20);
-    steps.extend(spoken(20));
-    steps.push(Step::Click);
-    steps.extend(frames(quiet, 80));
+fn clicked_off(steps: Vec<Step>, hearing: &dyn Hearing) -> Rig {
     let rig = Rig::new(vec![Mic::Opens(steps)], Standing::Idle, false);
     rig.shared.update(|state| state.snapshot.on = true);
     thread::scope(|scope| {
-        scope.spawn(|| rig.serve("open the roadmap"));
+        scope.spawn(|| rig.serve_with(hearing));
         wait_until(|| {
             let snapshot = rig.snapshot();
             !snapshot.on && snapshot.phase == Phase::Ready
         });
         rig.shared.update(|state| state.shutdown = true);
     });
-    assert!(rig.said().is_empty());
+    rig
+}
+
+#[test]
+fn a_click_mid_sentence_turns_voice_off_and_sends_what_was_said() {
+    let mut steps = frames(quiet, 20);
+    steps.extend(spoken(20));
+    steps.push(Step::Click);
+    steps.extend(frames(quiet, 80));
+    let rig = clicked_off(steps, &Heard("open the roadmap"));
+    assert_eq!(rig.said(), vec!["[spoken] open the roadmap"]);
     assert!(rig.played().is_empty());
     assert!(!rig.snapshot().on);
     assert_eq!(rig.opened(), 1);
+}
+
+#[test]
+fn a_click_before_any_speech_turns_voice_off_and_sends_nothing() {
+    let mut steps = frames(quiet, 40);
+    steps.push(Step::Click);
+    steps.extend(frames(quiet, 80));
+    let hearing = Pieces::answering(vec![]);
+    let rig = clicked_off(steps, &hearing);
+    assert!(rig.said().is_empty());
+    assert!(hearing.heard().is_empty());
+    assert!(!rig.snapshot().on);
+}
+
+struct Pieces {
+    answers: Mutex<VecDeque<Result<&'static str, Fault>>>,
+    heard: Mutex<Vec<usize>>,
+}
+
+impl Pieces {
+    fn answering(answers: Vec<Result<&'static str, Fault>>) -> Self {
+        Self {
+            answers: Mutex::new(answers.into()),
+            heard: Mutex::default(),
+        }
+    }
+
+    fn heard(&self) -> Vec<usize> {
+        self.heard.lock().unwrap().clone()
+    }
+}
+
+impl Hearing for Pieces {
+    fn hear(&self, utterance: &Utterance, _: &[String]) -> Result<String, Fault> {
+        let frames = utterance.samples.len() / FRAME;
+        self.heard.lock().unwrap().push(frames);
+        let answer = self.answers.lock().unwrap().pop_front();
+        answer.unwrap_or(Ok("more")).map(str::to_owned)
+    }
+}
+
+const PIECE_SPEECH: usize = 760;
+
+fn a_long_request(then: Vec<Step>) -> Vec<Step> {
+    let mut steps = frames(quiet, 20);
+    steps.extend(spoken(PIECE_SPEECH));
+    steps.extend(frames(quiet, 20));
+    steps.extend(spoken(40));
+    steps.extend(then);
+    steps
+}
+
+fn down() -> Fault {
+    Fault::Failed("The voice engine did not answer".into())
+}
+
+#[test]
+fn a_request_past_fifteen_seconds_is_heard_in_pieces_and_reaches_voyager_once_in_order() {
+    let rig = Rig::new(
+        vec![Mic::Opens(a_long_request(frames(quiet, 80)))],
+        Standing::Idle,
+        false,
+    );
+    let hearing = Pieces::answering(vec![Ok("open the roadmap"), Ok("in the build fleet")]);
+    rig.serve_with(&hearing);
+    assert_eq!(
+        rig.said(),
+        vec!["[spoken] open the roadmap in the build fleet"]
+    );
+    assert_eq!(hearing.heard(), vec![5 + PIECE_SPEECH + 15, 5 + 40 + 75]);
+    assert_eq!(rig.played(), vec![mark(Phrase::OneSec)]);
+}
+
+#[test]
+fn a_last_piece_that_holds_no_speech_is_never_heard() {
+    let mut steps = frames(quiet, 20);
+    steps.extend(spoken(PIECE_SPEECH));
+    steps.extend(frames(quiet, 80));
+    let rig = Rig::new(vec![Mic::Opens(steps)], Standing::Idle, false);
+    let hearing = Pieces::answering(vec![Ok("open the roadmap")]);
+    rig.serve_with(&hearing);
+    assert_eq!(hearing.heard().len(), 1);
+    assert_eq!(rig.said(), vec!["[spoken] open the roadmap"]);
+}
+
+#[test]
+fn a_piece_that_fails_twice_reaches_voyager_as_a_marker_and_nothing_says_it_was_missed() {
+    let rig = Rig::new(
+        vec![Mic::Opens(a_long_request(frames(quiet, 80)))],
+        Standing::Idle,
+        false,
+    );
+    let hearing = Pieces::answering(vec![Err(down()), Err(down()), Ok("in the build fleet")]);
+    rig.serve_with(&hearing);
+    let marked = "[spoken] [not heard: about 16 s, part 1 of 2, between the start and \
+                  \"in the build fleet…\"; ask the person for this part before you answer] \
+                  in the build fleet";
+    assert_eq!(rig.said(), vec![marked]);
+    assert_eq!(hearing.heard().len(), 3);
+    assert_eq!(rig.played(), vec![mark(Phrase::OneSec)]);
+}
+
+#[test]
+fn a_click_mid_piece_sends_the_earlier_pieces_and_the_current_one() {
+    let mut then = vec![Step::Click];
+    then.extend(frames(quiet, 80));
+    let hearing = Pieces::answering(vec![Ok("open the roadmap"), Ok("in the build fleet")]);
+    let rig = clicked_off(a_long_request(then), &hearing);
+    assert_eq!(
+        rig.said(),
+        vec!["[spoken] open the roadmap in the build fleet"]
+    );
+    assert_eq!(hearing.heard(), vec![5 + PIECE_SPEECH + 15, 5 + 40 + 1]);
+    assert!(!rig.snapshot().on);
 }
 
 #[test]

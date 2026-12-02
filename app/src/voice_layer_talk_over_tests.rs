@@ -282,35 +282,24 @@ fn speech_that_resumes_while_the_turn_is_heard_is_sent_with_it_as_one_request() 
         Standing::Idle,
         false,
     );
-    let hearing = Hears::new(
-        &[
-            "open the roadmap",
-            "in the build fleet",
-            "Open the roadmap in the build fleet.",
-        ],
-        SLOW,
-    );
+    let hearing = Hears::new(&["open the roadmap", "in the build fleet"], SLOW);
     rig.serve_with(&hearing);
-    assert_eq!(
-        rig.said(),
-        vec!["[spoken] Open the roadmap in the build fleet."]
-    );
+    assert_eq!(rig.said(), vec![format!("[spoken] {JOINED}")]);
     assert_eq!(rig.played(), vec![mark(Phrase::OneSec)]);
 }
 
 #[test]
-fn a_resumed_part_that_is_not_a_cancel_word_or_backchannel_is_heard_again_with_the_held_audio() {
+fn a_resumed_part_adds_its_words_to_the_held_words_and_no_audio_is_heard_twice() {
     let rig = Rig::new(
         vec![Mic::Opens(paused_then_resumed())],
         Standing::Idle,
         false,
     );
-    let hearing = Hears::new(&["open the roadmap", "in the build fleet", "whole"], SLOW);
+    let hearing = Hears::new(&["open the roadmap", "in the build fleet"], SLOW);
     rig.serve_with(&hearing);
     let lengths = hearing.lengths();
-    assert_eq!(lengths.len(), 3, "{lengths:?}");
-    assert_eq!(lengths[2], lengths[0] + lengths[1]);
-    assert_eq!(rig.said(), vec!["[spoken] whole"]);
+    assert_eq!(lengths.len(), 2, "{lengths:?}");
+    assert_eq!(rig.said(), vec![format!("[spoken] {JOINED}")]);
 }
 
 #[test]
@@ -358,9 +347,9 @@ fn wait_or_hold_on_alone_before_the_send_keeps_the_held_request() {
             Standing::Idle,
             false,
         );
-        let hearing = Hears::new(&["open the roadmap", still, whole], SLOW);
+        let hearing = Hears::new(&["open the roadmap", still], SLOW);
         rig.serve_with(&hearing);
-        assert_eq!(hearing.lengths().len(), 3, "{still}");
+        assert_eq!(hearing.lengths().len(), 2, "{still}");
         assert_eq!(rig.said(), vec![format!("[spoken] {whole}")]);
     }
 }
@@ -372,11 +361,7 @@ fn a_stop_word_after_the_send_goes_as_the_rest_of_the_request() {
         false,
     );
     rig.serve_with(&Hears::new(
-        &[
-            "open the roadmap",
-            "never mind",
-            "open the roadmap never mind",
-        ],
+        &["open the roadmap", "never mind"],
         Duration::ZERO,
     ));
     assert_eq!(
@@ -432,14 +417,7 @@ fn speech_after_the_send_and_before_the_reply_plays_is_sent_with_it_as_the_whole
         Standing::Idle,
         false,
     );
-    let hearing = Hears::new(
-        &[
-            "open the roadmap",
-            "in the build fleet",
-            "open the roadmap in the build fleet",
-        ],
-        Duration::ZERO,
-    );
+    let hearing = Hears::new(&["open the roadmap", "in the build fleet"], Duration::ZERO);
     rig.serve_with(&hearing);
     assert_eq!(
         rig.said(),
@@ -593,7 +571,7 @@ impl Rig {
     }
 }
 
-const WHOLE_HEARD: &str = "open the roadmap and the rest";
+const JOINED: &str = "open the roadmap in the build fleet";
 
 fn clip_turn(words: &'static str, gap: Option<Duration>) -> Rig {
     let mut rig = Rig::new(
@@ -603,7 +581,7 @@ fn clip_turn(words: &'static str, gap: Option<Duration>) -> Rig {
     );
     rig.talk_over = TalkOver::On;
     rig.voyager.0.arrivals = Some(rig.replies.joins().clone());
-    let hearing = Hears::new(&["open the roadmap", words, WHOLE_HEARD], Duration::ZERO);
+    let hearing = Hears::new(&["open the roadmap", words], Duration::ZERO);
     let vocabulary: Vocabulary = Arc::new(Vec::new);
     rig.shared.update(|state| state.snapshot.on = true);
     let lasting = Lasting(&rig.audio);
@@ -636,7 +614,7 @@ fn never_mind_during_the_clip_goes_as_the_rest_of_the_request() {
         rig.said(),
         vec![
             "[spoken] open the roadmap",
-            crate::spoken::whole_prompt("open the roadmap and the rest").as_str()
+            crate::spoken::whole_prompt("open the roadmap never mind").as_str()
         ]
     );
     assert_eq!(rig.audio.cut.lock().unwrap().clone(), vec![true]);
@@ -650,7 +628,7 @@ fn a_backchannel_that_goes_on_during_the_clip_goes_as_the_rest_of_the_request() 
         rig.said(),
         vec![
             "[spoken] open the roadmap",
-            crate::spoken::whole_prompt("open the roadmap and the rest").as_str()
+            crate::spoken::whole_prompt("open the roadmap yeah, and also the tests").as_str()
         ]
     );
     assert_eq!(rig.played(), vec![mark(Phrase::OneSec)]);
@@ -663,7 +641,7 @@ fn speech_after_the_clip_ended_on_the_open_microphone_is_the_rest_of_the_request
         rig.said(),
         vec![
             "[spoken] open the roadmap",
-            crate::spoken::whole_prompt("open the roadmap and the rest").as_str()
+            crate::spoken::whole_prompt(JOINED).as_str()
         ]
     );
     assert_eq!(rig.audio.cut.lock().unwrap().clone(), vec![false]);
@@ -690,7 +668,7 @@ fn first_then_rest_seen_by_core(
         rig.core_reads(core);
     }
     rig.serve_with(&Hears::new(
-        &["open the roadmap", "in the build fleet", WHOLE_HEARD],
+        &["open the roadmap", "in the build fleet"],
         Duration::ZERO,
     ));
     rig
@@ -704,7 +682,7 @@ fn a_rest_while_the_first_part_runs_presses_escape_once_then_sends_the_whole_req
         vec![
             "[spoken] open the roadmap",
             ESCAPE,
-            crate::spoken::whole_prompt("open the roadmap and the rest").as_str()
+            crate::spoken::whole_prompt(JOINED).as_str()
         ]
     );
     assert_eq!(first_reply(&rig), Verdict::Replaced(vec!["p2".into()]));
@@ -726,14 +704,14 @@ fn a_rest_after_the_first_part_ended_sends_the_whole_request_without_escape() {
         |_| true,
     );
     rig.serve_with(&Hears::new(
-        &["open the roadmap", "in the build fleet", WHOLE_HEARD],
+        &["open the roadmap", "in the build fleet"],
         Duration::ZERO,
     ));
     assert_eq!(
         rig.writes(),
         vec![
             "[spoken] open the roadmap",
-            crate::spoken::whole_prompt("open the roadmap and the rest").as_str()
+            crate::spoken::whole_prompt(JOINED).as_str()
         ]
     );
 }
@@ -781,7 +759,7 @@ fn a_lost_read_before_the_escape_is_read_once_more_and_unknown_still_presses_it(
         vec![
             "[spoken] open the roadmap",
             ESCAPE,
-            crate::spoken::whole_prompt("open the roadmap and the rest").as_str()
+            crate::spoken::whole_prompt(JOINED).as_str()
         ]
     );
 }
