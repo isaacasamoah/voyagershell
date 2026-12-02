@@ -382,6 +382,14 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
                 }),
             )
             .expect(
+                "a switch to a Vessel read before shows its branch at once, with no Reading branch",
+                changed.iter().all(|(_, trace)| {
+                    trace
+                        .iter()
+                        .all(|(_, shown)| shown.branch.as_deref() == Some(BRANCH))
+                }),
+            )
+            .expect(
                 "maximizing and restoring the new Vessel each saved a layout change",
                 kept.iter().all(|(saved, _)| *saved),
             )
