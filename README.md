@@ -211,8 +211,8 @@ the place where the avatar is docked. It doesn't edit your code. To change its
 model, effort or prompt, write a `conversation.json` in your profile, as
 [Private conversation](docs/conversation.md) describes.
 
-Voice reaches only a Claude Code Voyager. With a Codex Voyager, the voice says
-Voyager isn't running. Coming next are voice and typing to a Codex Voyager, a
+Voice reaches Voyager whether it runs on Claude Code or Codex. Typing reaches
+only the private conversation for now. Coming next are typing to Voyager, a
 settings screen and a way to restart Voyager. None of them is available yet.
 
 ## Set up local voice
