@@ -6,7 +6,9 @@ pub mod speech;
 pub mod voice;
 
 use crate::sandbox;
-use crate::system::{Owned, PATIENCE, Stopped, System, poll, settle, until, until_cleanup};
+use crate::system::{
+    Owned, PATIENCE, Stopped, System, TimedOut, poll, settle, until, until_cleanup,
+};
 use anyhow::{Context, Result, bail, ensure};
 use judge::Score;
 use serde::{Deserialize, Serialize};
@@ -463,4 +465,14 @@ pub fn wait_for_exit(player: &mut Owned) -> Result<()> {
     until_cleanup("the player to finish", || {
         Ok(player.child.try_wait()?.map(|_| ()))
     })
+}
+
+pub fn wait_for_feed(player: &mut Owned, fed: &Samples) -> Result<()> {
+    poll(
+        PATIENCE + fed.duration(),
+        Duration::from_millis(80),
+        false,
+        || Ok(player.child.try_wait()?.map(|_| ())),
+    )?
+    .ok_or_else(|| TimedOut("the fed speech to finish playing".into()).into())
 }

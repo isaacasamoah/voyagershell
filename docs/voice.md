@@ -515,6 +515,12 @@ on its own only to sort it:
 - Anything else, including "wait" or "hold on", joins it. The held audio and the
   resumed audio are heard again as one utterance and routed once.
 
+Every hearing lets the engine write up to 8 tokens for each second of audio, and never
+fewer than 120, so a long joined request is written down whole and not cut off partway.
+A joined hearing can still fail if it takes longer than the 30 s hearing limit or
+passes the engine's context. Then the person hears "I didn't catch that." and nothing
+is sent to Voyager.
+
 After the request is sent, the rest is heard together with the first part's audio and
 sent as one prompt, with no routing call and no acknowledgement. The prompt puts these
 160 bytes, ending in one space, before the words:
