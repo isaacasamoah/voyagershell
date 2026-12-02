@@ -156,6 +156,8 @@ pub fn arguments(files: &Files, port: u16, gpu_layers: u32) -> Vec<String> {
         "8192".into(),
         "-ngl".into(),
         gpu_layers.to_string(),
+        "--cache-ram".into(),
+        "0".into(),
     ]
     .to_vec()
 }

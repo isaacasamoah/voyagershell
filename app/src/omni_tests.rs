@@ -159,6 +159,18 @@ fn the_command_line_binds_loopback_and_takes_the_gpu_layer_count() {
 }
 
 #[test]
+fn the_engine_keeps_no_prompt_cache_in_memory_so_distinct_requests_never_grow_it() {
+    let files = Files {
+        server: "/s/llama-server".into(),
+        model: "/m/model.gguf".into(),
+        projector: "/m/mmproj.gguf".into(),
+    };
+    let argv = arguments(&files, 8123, 0);
+    let at = |flag: &str| argv.iter().position(|word| word == flag).unwrap();
+    assert_eq!(argv[at("--cache-ram") + 1], "0");
+}
+
+#[test]
 fn clips_are_kept_once_and_read_back() {
     let root = scratch("clips");
     let settings = settings(&root);
