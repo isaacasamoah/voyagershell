@@ -1189,6 +1189,14 @@ features:
         checks: ['journey:voice/long-reply-waits-only-for-rendering', 'test:app/src/voice_speaker.rs#a_long_reply_is_played_one_piece_at_a_time_in_order_through_one_speaker']
         formal: []
         journeys: [voice]
+      - id: voice-engine-memory-stays-flat
+        kind: user
+        says: 'The voice engine''s memory stops growing after its first turns, however many different things the person says, so talking for a long time never makes the engine use more and more memory.'
+        owner: conversation-provider
+        guards: ['type:app/src/omni.rs#arguments']
+        checks: ['journey:voice/engine-memory-stays-flat-across-requests', 'test:app/src/omni_tests.rs#the_engine_keeps_no_prompt_cache_in_memory_so_distinct_requests_never_grow_it']
+        formal: []
+        journeys: [voice]
       - id: voice-is-click-to-talk
         kind: user
         says: 'Voice listens only after the user clicks, stays on until the user clicks again, and never adds per-use API charges. A click while audio is playing lets that audio finish, and then voice is off.'
