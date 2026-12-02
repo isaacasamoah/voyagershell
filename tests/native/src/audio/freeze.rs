@@ -47,7 +47,7 @@ impl std::fmt::Display for Refused {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(
             formatter,
-            "The engine freeze was refused by the {} check: {}",
+            "The engine was refused by the {} check: {}",
             self.check.name(),
             self.detail
         )
@@ -103,11 +103,16 @@ impl Sandboxed {
         })
     }
 
-    pub fn freeze(&self, namespace_pid: u32) -> Result<Frozen> {
+    pub fn admit(&self, namespace_pid: u32) -> Result<Identity> {
         let identity = self.find(namespace_pid)?;
         for check in Check::ADMISSION {
             self.check(check, &identity)?;
         }
+        Ok(identity)
+    }
+
+    pub fn freeze(&self, namespace_pid: u32) -> Result<Frozen> {
+        let identity = self.admit(namespace_pid)?;
         let pid = i32::try_from(identity.pid)
             .ok()
             .and_then(Pid::from_raw)
@@ -290,10 +295,14 @@ mod tests {
     }
 
     #[test]
-    fn a_host_process_is_never_frozen_and_the_refusal_names_the_check() -> Result<()> {
+    fn a_host_process_is_never_admitted_or_frozen_and_the_refusal_names_the_check() -> Result<()> {
         let scratch = Scratch::new("freeze-host")?;
         let (_sandbox, sandboxed, _) = sandboxed_sleeper(scratch.path())?;
         let (_sleeper, host) = host_sleeper()?;
+        let refusal = sandboxed
+            .admit(host.pid)
+            .expect_err("a host sleeper was admitted");
+        assert_eq!(refused_by(&refusal), Some(Check::Sandbox), "{refusal:#}");
         let refusal = sandboxed
             .freeze(host.pid)
             .expect_err("a host sleeper was frozen");
