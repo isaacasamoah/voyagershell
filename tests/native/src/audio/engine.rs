@@ -1,7 +1,6 @@
 use crate::sandbox;
 use crate::system::Identity;
 use anyhow::{Context, Result, ensure};
-use rustix::process::{Pid, Signal, kill_process};
 use serde::Serialize;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -62,35 +61,11 @@ pub struct Sandboxed {
     folder: PathBuf,
 }
 
-#[derive(Debug)]
-pub struct Frozen {
-    identity: Identity,
-}
-
-impl Frozen {
-    pub fn identity(&self) -> &Identity {
-        &self.identity
-    }
-}
-
-impl Drop for Frozen {
-    fn drop(&mut self) {
-        let pid = i32::try_from(self.identity.pid)
-            .ok()
-            .and_then(Pid::from_raw);
-        if let Some(pid) = pid
-            && self.identity.verify().is_ok()
-        {
-            let _ = kill_process(pid, Signal::CONT);
-        }
-    }
-}
-
 impl Sandboxed {
     pub fn inside(folder: &Path) -> Result<Self> {
         ensure!(
             Path::new(sandbox::RUNTIME).is_dir(),
-            "The engine is frozen only from inside the verification sandbox"
+            "The engine is admitted only from inside the verification sandbox"
         );
         Self::under(SANDBOX_INIT, folder)
     }
@@ -109,16 +84,6 @@ impl Sandboxed {
             self.check(check, &identity)?;
         }
         Ok(identity)
-    }
-
-    pub fn freeze(&self, namespace_pid: u32) -> Result<Frozen> {
-        let identity = self.admit(namespace_pid)?;
-        let pid = i32::try_from(identity.pid)
-            .ok()
-            .and_then(Pid::from_raw)
-            .context("The engine has no valid pid")?;
-        kill_process(pid, Signal::STOP)?;
-        Ok(Frozen { identity })
     }
 
     fn find(&self, namespace_pid: u32) -> Result<Identity, Refused> {
@@ -295,17 +260,13 @@ mod tests {
     }
 
     #[test]
-    fn a_host_process_is_never_admitted_or_frozen_and_the_refusal_names_the_check() -> Result<()> {
-        let scratch = Scratch::new("freeze-host")?;
+    fn a_host_process_is_never_admitted_and_the_refusal_names_the_check() -> Result<()> {
+        let scratch = Scratch::new("engine-host")?;
         let (_sandbox, sandboxed, _) = sandboxed_sleeper(scratch.path())?;
         let (_sleeper, host) = host_sleeper()?;
         let refusal = sandboxed
             .admit(host.pid)
             .expect_err("a host sleeper was admitted");
-        assert_eq!(refused_by(&refusal), Some(Check::Sandbox), "{refusal:#}");
-        let refusal = sandboxed
-            .freeze(host.pid)
-            .expect_err("a host sleeper was frozen");
         assert_eq!(refused_by(&refusal), Some(Check::Sandbox), "{refusal:#}");
         for check in [Check::Sandbox, Check::Namespace, Check::Environment] {
             let refused = sandboxed
@@ -313,18 +274,12 @@ mod tests {
                 .expect_err("a host sleeper passed a sandbox check");
             assert_eq!(refused.check, check, "{refused}");
         }
-        let state = fs::read_to_string(format!("/proc/{}/stat", host.pid))?;
-        let state = state.rsplit_once(')').map(|(_, rest)| rest.trim_start());
-        assert!(
-            state.is_some_and(|rest| !rest.starts_with('T')),
-            "{state:?}"
-        );
         Ok(())
     }
 
     #[test]
     fn a_sandboxed_process_passes_the_namespace_and_environment_checks() -> Result<()> {
-        let scratch = Scratch::new("freeze-sandbox")?;
+        let scratch = Scratch::new("engine-sandbox")?;
         let (_sandbox, sandboxed, sleeper) = sandboxed_sleeper(scratch.path())?;
         let inner = innermost_pid(sleeper.pid).context("no namespace pid")?;
         assert_ne!(inner, sleeper.pid);

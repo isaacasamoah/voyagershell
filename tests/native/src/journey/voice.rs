@@ -1,6 +1,6 @@
 use super::{Cases, Verdict, cases};
 use crate::agent::{BLOCKED_REPLY, QUEUED_REPLY, REPLY_MARKER, SLOW_REPLY, TYPED_REPLY};
-use crate::audio::freeze::Sandboxed;
+use crate::audio::engine::Sandboxed;
 use crate::audio::room;
 use crate::audio::speech::{
     self as speech, DOCK_ON_THIS_FLEET, HELLO_HOW_ARE_YOU, HEY_IM_HERE, Kind, OPEN_THE_ROADMAP,
