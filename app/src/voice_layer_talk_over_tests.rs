@@ -1,4 +1,5 @@
 use super::*;
+use crate::audio_io::PIECE_MOST_FRAMES;
 use crate::spoken::strip_reply_marker;
 use crate::voice_parts::Rendered;
 use std::sync::mpsc::{self, Sender};
@@ -183,6 +184,38 @@ fn words_over_a_reply_that_cannot_be_heard_leave_it_stopped_and_say_so() {
     rig.serve_with(&Arc::new(Down));
     assert_eq!(rig.played(), vec![SHORT, LONG, mark(Phrase::Missed)]);
     assert!(rig.said().is_empty());
+}
+
+const PAST_A_PIECE: usize = PIECE_MOST_FRAMES + 500;
+
+#[test]
+fn speech_over_a_reply_past_sixty_seconds_is_heard_in_pieces_and_reaches_voyager_in_order() {
+    let (reply, _rendering) = reply_of(&[SHORT, LONG]);
+    let mut steps = frames(quiet, 20);
+    steps.push(Step::Reply(reply));
+    steps.extend(frames(quiet, 2));
+    steps.push(Step::Wait(Duration::from_millis(40)));
+    steps.extend(spoken(PAST_A_PIECE));
+    steps.extend(frames(quiet, 80));
+    let mut rig = Rig::new(vec![Mic::Opens(steps)], Standing::Idle, false);
+    rig.audio.live = true;
+    let hearing = Arc::new(Pieces::answering(vec![
+        Ok("open the roadmap"),
+        Ok("in the build fleet"),
+    ]));
+    rig.serve_with(&hearing);
+    let heard = hearing.heard();
+    assert_eq!(heard.len(), 2, "{heard:?}");
+    assert_eq!(heard[0], PIECE_MOST_FRAMES);
+    assert!(heard.iter().all(|frames| *frames <= PIECE_MOST_FRAMES));
+    assert_eq!(
+        rig.said(),
+        vec![
+            "[spoken] [cut off] You were saying: \"Two.\". Not heard: 1 more sentences. They say: open the roadmap in the build fleet"
+        ]
+    );
+    assert_eq!(rig.played(), vec![SHORT, LONG]);
+    assert_eq!(rig.notes(), vec![REPLY]);
 }
 
 #[test]

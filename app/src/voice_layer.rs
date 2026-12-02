@@ -4,8 +4,8 @@ use crate::{
     omni::{self, Clips, Settings},
     replies::Replies,
     speech::{
-        Ack, Clip, Fault, Hearing, Kept, Phrase, Speaking, SpokenText, Standing, Utterance,
-        acknowledge, heard_nothing,
+        Ack, Clip, Fault, Hearing, Kept, Phrase, Speaking, SpokenText, Standing, acknowledge,
+        heard_nothing,
     },
     spoken::{self, Opened, SendNo, Verdict},
     voice_adapter::{Adapter, Event, Phase, Seam, Wanted},
@@ -188,7 +188,8 @@ impl Exchange<'_> {
                             let Some(reply) = self.floor.accept() else {
                                 continue;
                             };
-                            microphone = match self.talk_over(reply, microphone, &mut gate) {
+                            let talked = self.talk_over(reply, microphone, &mut gate, hearer);
+                            microphone = match talked {
                                 Talked::Through(microphone) => microphone,
                                 Talked::Away(listened) => return listened,
                             };
@@ -415,14 +416,14 @@ impl Exchange<'_> {
         self.trace.mark("speech-ended");
     }
 
-    fn after_cut(&self, utterance: &Utterance, held: &mut Held, at: usize) -> Stage {
+    fn after_cut(&self, hearer: &mut Hearer, held: &mut Held, at: usize) -> Stage {
         self.trace.mark("utterance-ended");
         self.seam.report(Event::Status(Phase::Hearing, None));
-        let names = (self.vocabulary)();
-        let heard = match self.hearing.hear(utterance, &names) {
-            Ok(heard) => heard,
-            Err(fault) => return Stage::Answering(Decided::Missed(fault)),
-        };
+        let record = hearer.record();
+        if let Some(fault) = record.unheard() {
+            return Stage::Answering(Decided::Missed(fault));
+        }
+        let heard = record.text("");
         self.trace.mark_words("heard", &heard);
         if heard_nothing(&heard) {
             return self.play_from(held, at);
@@ -437,7 +438,13 @@ impl Exchange<'_> {
         }
     }
 
-    fn talk_over(&self, reply: Reply, mut microphone: Box<dyn Frames>, gate: &mut Gate) -> Talked {
+    fn talk_over(
+        &self,
+        reply: Reply,
+        mut microphone: Box<dyn Frames>,
+        gate: &mut Gate,
+        hearer: &mut Hearer,
+    ) -> Talked {
         let mut held = Held::new(reply);
         self.trace.mark_words("speech-started", held.text());
         let mut stage = self.play_from(&mut held, 0);
@@ -469,7 +476,11 @@ impl Exchange<'_> {
                 self.play_out(stage, &mut held);
                 return Talked::Away(Listened::NoMicrophone("The microphone stream ended".into()));
             };
-            let ended = matches!(gate.push(frame), Some(GateHeard::Ended));
+            let heard = gate.push(frame);
+            if heard == Some(GateHeard::Piece) {
+                let speech = gate.holds_speech();
+                self.close(hearer, speech, gate.take_piece(), Tries::Twice);
+            }
             stage = match stage {
                 Stage::Playing(mut playing) => {
                     playing.feed(&mut held, self.trace);
@@ -485,11 +496,10 @@ impl Exchange<'_> {
                         Stage::Playing(playing)
                     }
                 }
-                Stage::Cut { at } if ended => {
-                    let utterance = Utterance {
-                        samples: gate.take(),
-                    };
-                    self.after_cut(&utterance, &mut held, at)
+                Stage::Cut { at } if heard == Some(GateHeard::Ended) => {
+                    let speech = gate.holds_speech();
+                    self.close(hearer, speech, gate.take(), Tries::Twice);
+                    self.after_cut(hearer, &mut held, at)
                 }
                 waiting => waiting,
             };
