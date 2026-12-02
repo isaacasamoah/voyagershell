@@ -1352,8 +1352,9 @@ pub fn feed_and_settle(native: &Native, name: &str, samples: &Samples) -> Result
     })
 }
 
-const REPLY_STARTS: [&str; 4] = [
+const REPLY_STARTS: [&str; 5] = [
     "speech-started",
+    "reply-unspoken",
     "refusal-started",
     "chat-started",
     "missed",

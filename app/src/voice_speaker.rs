@@ -144,6 +144,7 @@ fn rest_of(parts: &Parts, line: &Line) -> Receiver<Rendered> {
 
 fn note_unspoken(parts: &Parts, line: &Line) {
     if let Line::Reply { text, .. } = line {
+        parts.trace.mark("reply-unspoken");
         parts.seam.report(Event::Chat(text.as_str().to_owned()));
     }
 }
@@ -284,12 +285,15 @@ mod tests {
     };
     use std::{
         io,
+        path::PathBuf,
         sync::{
             Mutex,
             atomic::{AtomicBool, AtomicUsize, Ordering},
         },
     };
     use voyager_contract::reply::ReplyEvent;
+
+    static TRACES: AtomicUsize = AtomicUsize::new(0);
 
     struct Voice(
         Arc<Mutex<Vec<usize>>>,
@@ -412,6 +416,7 @@ mod tests {
         cut: Arc<Mutex<Vec<bool>>>,
         slow: Arc<AtomicBool>,
         ears: Arc<Ears>,
+        trace: PathBuf,
     }
 
     impl Rig {
@@ -438,6 +443,12 @@ mod tests {
                 }),
             };
             let ears: Arc<Ears> = Arc::default();
+            let trace = std::env::temp_dir().join(format!(
+                "voyager-speaker-trace-{}-{}",
+                std::process::id(),
+                TRACES.fetch_add(1, Ordering::SeqCst)
+            ));
+            let _ = std::fs::remove_file(&trace);
             spawn(Parts {
                 speaking: Arc::new(Reader),
                 clips: Phrase::ALL
@@ -462,7 +473,7 @@ mod tests {
                 )),
                 voyager: Arc::new(Here(standing)),
                 replies: replies.clone(),
-                trace: Trace::off(),
+                trace: Trace::to_file(trace.clone()),
                 floor: floor.clone(),
                 seam,
                 talk_over,
@@ -477,6 +488,7 @@ mod tests {
                 cut,
                 slow,
                 ears,
+                trace,
             }
         }
 
@@ -568,6 +580,20 @@ mod tests {
             vec![("Renamed it.".to_owned(), 0)]
         );
         assert!(rig.played.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_reply_that_arrives_while_voice_is_off_is_traced_as_unspoken() {
+        let rig = Rig::start(Standing::Idle);
+        rig.shared.update(|state| state.snapshot.on = false);
+        rig.say("p1", true, "Renamed it.");
+        let until = Instant::now() + Duration::from_secs(3);
+        while rig.noted.lock().unwrap().is_empty() && Instant::now() < until {
+            thread::sleep(Duration::from_millis(10));
+        }
+        let trace = std::fs::read_to_string(&rig.trace).unwrap_or_default();
+        assert!(trace.contains("\"reply-unspoken\""), "{trace}");
+        assert!(!trace.contains("\"speech-started\""), "{trace}");
     }
 
     #[test]
