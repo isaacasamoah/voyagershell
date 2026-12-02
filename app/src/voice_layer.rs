@@ -202,7 +202,7 @@ impl Exchange<'_> {
                     self.trace.mark("listening");
                     self.seam.report(Event::Phase(Phase::Listening));
                 }
-                Some(GateHeard::Ended(_)) => {
+                Some(GateHeard::Ended) => {
                     let standing = self.voyager.standing();
                     let utterance = Utterance {
                         samples: gate.take(),
@@ -261,7 +261,7 @@ impl Exchange<'_> {
                         }
                     }
                 }
-                None => {}
+                Some(GateHeard::Piece) | None => {}
             }
             if !was_speaking && gate.speaking() {
                 if let Some(playing) = sounding.take() {
@@ -438,7 +438,7 @@ impl Exchange<'_> {
                 self.play_out(stage, &mut held);
                 return Talked::Away(Listened::NoMicrophone("The microphone stream ended".into()));
             };
-            let ended = matches!(gate.push(frame), Some(GateHeard::Ended(_)));
+            let ended = matches!(gate.push(frame), Some(GateHeard::Ended));
             stage = match stage {
                 Stage::Playing(mut playing) => {
                     playing.feed(&mut held, self.trace);
