@@ -246,12 +246,15 @@ impl Owner {
             for event in events {
                 if let voyager_agent::ServedEvent::UserMessage { turn, text, .. } = &event {
                     let mut ledger = turns.lock().unwrap_or_else(PoisonError::into_inner);
-                    if crate::spoken::is_spoken(text) {
-                        ledger.spoken_prompt(&vessel, turn);
-                        drop(ledger);
-                        replies.joins().arrived(turn);
-                    } else {
-                        ledger.typed_prompt(&vessel);
+                    match crate::spoken::kind_of(text) {
+                        crate::spoken::Kind::Typed => ledger.typed_prompt(&vessel),
+                        kind => {
+                            ledger.marked_prompt(&vessel, turn, kind);
+                            drop(ledger);
+                            if kind == crate::spoken::Kind::Spoken {
+                                replies.joins().arrived(turn);
+                            }
+                        }
                     }
                 }
                 for reply in mapped.of(&event) {
@@ -260,7 +263,6 @@ impl Owner {
                             .lock()
                             .unwrap_or_else(PoisonError::into_inner)
                             .observe(&vessel, turn)
-                            == crate::spoken::Kind::Spoken
                     });
                 }
             }

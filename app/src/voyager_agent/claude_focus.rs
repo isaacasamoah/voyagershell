@@ -1,4 +1,4 @@
-use crate::spoken::is_spoken;
+use crate::spoken::{Kind, kind_of};
 use serde::Deserialize;
 use serde_json::json;
 use std::{
@@ -18,10 +18,11 @@ const SESSION_LINE: &str =
     "This is the app's background Voyager session, which runs with VOYAGER_BACKGROUND=1.";
 pub(crate) fn rules() -> String {
     format!(
-        "{SESSION_LINE} {} {} {}\n{}",
+        "{SESSION_LINE} {} {} {} {}\n{}",
         crate::spoken::reply_rule(),
         crate::spoken::cut_off_rule(),
         crate::spoken::whole_rule(),
+        crate::spoken::chat_rule(),
         crate::spoken::guide()
     )
 }
@@ -50,16 +51,17 @@ struct Submitted {
     prompt_id: Option<String>,
 }
 
-fn spoken(input: &str) -> Option<String> {
+fn marked(input: &str) -> Option<(Kind, String)> {
     let submitted = serde_json::from_str::<Submitted>(input).ok()?;
-    if !is_spoken(&submitted.prompt) {
+    let kind = kind_of(&submitted.prompt);
+    if kind == Kind::Typed {
         return None;
     }
     let id = submitted.prompt_id.filter(|id| !id.is_empty());
     if id.is_none() {
-        eprintln!("A spoken prompt arrived with no prompt_id, so it is treated as typed");
+        eprintln!("A marked prompt arrived with no prompt_id, so it is treated as typed");
     }
-    id
+    id.map(|id| (kind, id))
 }
 
 pub fn claude_hook(
@@ -69,15 +71,13 @@ pub fn claude_hook(
     let started = std::time::Instant::now();
     let (prompt_sender, prompt_receiver) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
-        let _ = prompt_sender.send(spoken(&read()));
+        let _ = prompt_sender.send(marked(&read()));
     });
     let prompt = prompt_receiver.recv_timeout(PROMPT_WAIT).ok().flatten();
     let (sender, receiver) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
-        let _ = sender.send(ask(SocketRequest::Focus {
-            spoken: prompt.is_some(),
-            prompt,
-        }));
+        let (kind, prompt) = prompt.map_or((Kind::Typed, None), |(kind, id)| (kind, Some(id)));
+        let _ = sender.send(ask(SocketRequest::Focus { kind, prompt }));
     });
     match receiver.recv_timeout(DEADLINE.saturating_sub(started.elapsed())) {
         Ok(Some(SocketReply::Focus { focus })) => claude_output(&focus),
@@ -207,6 +207,7 @@ mod tests {
         assert!(text.contains(&crate::spoken::reply_rule()));
         assert!(text.contains(&crate::spoken::cut_off_rule()));
         assert!(text.contains(&crate::spoken::whole_rule()));
+        assert!(text.contains(&crate::spoken::chat_rule()));
         assert!(text.ends_with(&crate::spoken::guide()));
         assert!(text.contains("Run voyager --skill"));
         assert!(!text.to_lowercase().contains("oru"));
@@ -240,7 +241,7 @@ mod tests {
             assert_eq!(
                 request,
                 SocketRequest::Focus {
-                    spoken: false,
+                    kind: Kind::Typed,
                     prompt: None
                 }
             );
@@ -268,18 +269,27 @@ mod tests {
     }
 
     #[test]
-    fn a_spoken_prompt_sends_the_spoken_flag_and_a_typed_one_does_not() {
+    fn a_marked_prompt_sends_its_kind_and_a_typed_one_sends_none() {
         assert_eq!(
             asked(submitted(&crate::spoken::prompt("rename the build tab"))),
             SocketRequest::Focus {
-                spoken: true,
+                kind: Kind::Spoken,
+                prompt: Some("p1".into())
+            }
+        );
+        assert_eq!(
+            asked(submitted(&crate::spoken::chat_prompt(
+                "rename the build tab"
+            ))),
+            SocketRequest::Focus {
+                kind: Kind::Chat,
                 prompt: Some("p1".into())
             }
         );
         assert_eq!(
             asked(submitted("rename the build tab")),
             SocketRequest::Focus {
-                spoken: false,
+                kind: Kind::Typed,
                 prompt: None
             }
         );
@@ -293,7 +303,7 @@ mod tests {
         assert_eq!(
             asked(input),
             SocketRequest::Focus {
-                spoken: false,
+                kind: Kind::Typed,
                 prompt: None
             }
         );
@@ -304,21 +314,21 @@ mod tests {
         assert_eq!(
             asked("not json".into()),
             SocketRequest::Focus {
-                spoken: false,
+                kind: Kind::Typed,
                 prompt: None
             }
         );
         assert_eq!(
             asked(String::new()),
             SocketRequest::Focus {
-                spoken: false,
+                kind: Kind::Typed,
                 prompt: None
             }
         );
         assert_eq!(
             asked("{}".into()),
             SocketRequest::Focus {
-                spoken: false,
+                kind: Kind::Typed,
                 prompt: None
             }
         );
@@ -343,7 +353,7 @@ mod tests {
         assert_eq!(
             receiver.recv().unwrap(),
             SocketRequest::Focus {
-                spoken: false,
+                kind: Kind::Typed,
                 prompt: None
             }
         );
@@ -371,7 +381,7 @@ mod tests {
     fn a_typed_focus_request_keeps_its_older_wire_form() {
         assert_eq!(
             serde_json::to_string(&SocketRequest::Focus {
-                spoken: false,
+                kind: Kind::Typed,
                 prompt: None
             })
             .unwrap(),
@@ -379,16 +389,16 @@ mod tests {
         );
         assert_eq!(
             serde_json::to_string(&SocketRequest::Focus {
-                spoken: true,
+                kind: Kind::Spoken,
                 prompt: Some("p1".into())
             })
             .unwrap(),
-            r#"{"command":"focus","spoken":true,"prompt":"p1"}"#
+            r#"{"command":"focus","kind":"spoken","prompt":"p1"}"#
         );
         assert_eq!(
             serde_json::from_str::<SocketRequest>(r#"{"command":"focus"}"#).unwrap(),
             SocketRequest::Focus {
-                spoken: false,
+                kind: Kind::Typed,
                 prompt: None
             }
         );

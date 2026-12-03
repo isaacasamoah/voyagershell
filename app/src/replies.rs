@@ -1,4 +1,4 @@
-use crate::spoken::{Joins, has_reply_marker, strip_reply_marker};
+use crate::spoken::{Joins, Kind, has_reply_marker, strip_reply_marker};
 use std::{
     collections::{BTreeMap, VecDeque},
     io::Write,
@@ -31,7 +31,7 @@ pub struct Turn {
     pub messages: Vec<Message>,
     pub ending: Option<Ending>,
     pub truncated: bool,
-    pub spoken: bool,
+    pub kind: Kind,
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -73,7 +73,7 @@ struct Slot {
     truncated: bool,
     stop: Option<Stopping>,
     lost: bool,
-    spoken: bool,
+    kind: Kind,
     miss_noted: bool,
 }
 
@@ -132,10 +132,10 @@ impl Replies {
     }
 
     pub fn accept(&self, event: ReplyEvent) -> Step {
-        self.accept_with(event, |_| false)
+        self.accept_with(event, |_| Kind::Typed)
     }
 
-    pub fn accept_with(&self, event: ReplyEvent, observe: impl FnOnce(&str) -> bool) -> Step {
+    pub fn accept_with(&self, event: ReplyEvent, observe: impl FnOnce(&str) -> Kind) -> Step {
         let (step, missed) = {
             let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
             state.accept(event, observe)
@@ -158,7 +158,7 @@ fn note_miss(out: &mut impl Write, now: SystemTime) {
 }
 
 impl State {
-    fn accept(&mut self, event: ReplyEvent, observe: impl FnOnce(&str) -> bool) -> (Step, bool) {
+    fn accept(&mut self, event: ReplyEvent, observe: impl FnOnce(&str) -> Kind) -> (Step, bool) {
         match event {
             ReplyEvent::Unreadable { event, error } => {
                 self.unreadable = Some(Unreadable { event, error });
@@ -174,7 +174,7 @@ impl State {
                 let (slot, started) = self.slot(&turn);
                 slot.take(&message, index, last, text);
                 if started {
-                    slot.spoken = observe(&turn);
+                    slot.kind = observe(&turn);
                     (Step::Started(turn), false)
                 } else {
                     (Step::Streaming, false)
@@ -209,7 +209,7 @@ impl State {
         &mut self,
         turn: Option<String>,
         stopping: Stopping,
-        observe: impl FnOnce(&str) -> bool,
+        observe: impl FnOnce(&str) -> Kind,
     ) -> (Step, bool) {
         let known = match &turn {
             Some(turn) => self.turns.iter().any(|slot| &slot.id == turn),
@@ -224,7 +224,7 @@ impl State {
         let (slot, _) = self.slot(&id);
         slot.stop = Some(stopping);
         if !known {
-            slot.spoken = observe(&id);
+            slot.kind = observe(&id);
         }
         let step = if known { Step::Ended } else { Step::Silent };
         (step, slot.marker_missed())
@@ -241,7 +241,7 @@ impl Slot {
             truncated: false,
             stop: None,
             lost: false,
-            spoken: false,
+            kind: Kind::Typed,
             miss_noted: false,
         }
     }
@@ -326,7 +326,7 @@ impl Slot {
             messages,
             ending,
             truncated: self.truncated,
-            spoken: self.spoken,
+            kind: self.kind,
         }
     }
 }
@@ -425,7 +425,7 @@ mod tests {
     }
 
     fn missed(state: &mut State, event: ReplyEvent) -> bool {
-        state.accept(event, |_| false).1
+        state.accept(event, |_| Kind::Typed).1
     }
 
     #[test]

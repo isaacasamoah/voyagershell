@@ -14,8 +14,8 @@ pub enum SocketRequest {
     Status,
     Overview,
     Focus {
-        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-        spoken: bool,
+        #[serde(default, skip_serializing_if = "TurnKind::is_typed")]
+        kind: TurnKind,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         prompt: Option<String>,
     },
@@ -34,6 +34,21 @@ pub enum SocketRequest {
     Worktree {
         request: Box<worktree::Request>,
     },
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize, JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+pub enum TurnKind {
+    Spoken,
+    Chat,
+    #[default]
+    Typed,
+}
+
+impl TurnKind {
+    pub fn is_typed(&self) -> bool {
+        *self == Self::Typed
+    }
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, JsonSchema)]

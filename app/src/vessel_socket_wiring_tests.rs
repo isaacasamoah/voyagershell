@@ -27,7 +27,7 @@ fn stop_line(turn: &str, text: &str) -> String {
 
 fn focus_line(prompt: &str, spoken: bool) -> String {
     if spoken {
-        format!(r#"{{"command":"focus","spoken":true,"prompt":"{prompt}"}}"#)
+        format!(r#"{{"command":"focus","kind":"spoken","prompt":"{prompt}"}}"#)
     } else {
         r#"{"command":"focus"}"#.into()
     }
@@ -69,7 +69,7 @@ impl Wiring {
             .snapshot()
             .turns
             .into_iter()
-            .map(|turn| (turn.id, turn.spoken))
+            .map(|turn| (turn.id, turn.kind == crate::spoken::Kind::Spoken))
             .collect()
     }
 }
@@ -138,7 +138,7 @@ fn a_spoken_turn_with_no_stop_or_no_reply_does_not_pass_its_mark_to_a_typed_turn
 #[test]
 fn a_spoken_focus_request_with_no_prompt_id_marks_nothing() {
     let wiring = Wiring::new();
-    wiring.from("t8", "voyager", r#"{"command":"focus","spoken":true}"#);
+    wiring.from("t8", "voyager", r#"{"command":"focus","kind":"spoken"}"#);
     wiring.from("t8", "voyager", &reply_line("p1", "answer"));
     assert_eq!(wiring.spoken(), vec![("p1".into(), false)]);
 }
@@ -334,4 +334,32 @@ fn a_stopped_terminal_replaced_by_a_new_shell_loses_its_socket() {
     give_backend(&mut model.layout, &placement.vessel, "t7");
     assert_eq!(socket_for(&model.layout, "t6"), None);
     assert_eq!(socket_for(&model.layout, "t7"), Some(placement.vessel.0));
+}
+
+#[test]
+fn a_chat_prompt_from_voyagers_hook_makes_a_chat_turn_that_is_never_spoken() {
+    let wiring = Wiring::new();
+    wiring.from(
+        "t8",
+        "voyager",
+        r#"{"command":"focus","kind":"chat","prompt":"p1"}"#,
+    );
+    wiring.from("t8", "voyager", &focus_line("p2", false));
+    for turn in ["p1", "p2"] {
+        wiring.from("t8", "voyager", &reply_line(turn, "answer"));
+    }
+    let kinds: Vec<(String, crate::spoken::Kind)> = wiring
+        .replies
+        .snapshot()
+        .turns
+        .into_iter()
+        .map(|turn| (turn.id, turn.kind))
+        .collect();
+    assert_eq!(
+        kinds,
+        vec![
+            ("p1".into(), crate::spoken::Kind::Chat),
+            ("p2".into(), crate::spoken::Kind::Typed)
+        ]
+    );
 }

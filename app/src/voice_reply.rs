@@ -1,7 +1,7 @@
 use crate::{
     replies::{Ending, Turn},
     speech::{Phrase, SpokenText, Standing},
-    spoken::{Joins, Verdict, is_unfinished},
+    spoken::{Joins, Kind, Verdict, is_unfinished},
 };
 use std::{
     collections::{HashMap, HashSet},
@@ -78,7 +78,7 @@ impl Watcher {
             }
             known
         };
-        for turn in turns.iter().filter(|turn| turn.spoken) {
+        for turn in turns.iter().filter(|turn| turn.kind == Kind::Spoken) {
             if let Some(said) = self.read.get(&turn.id) {
                 let reopened = match &turn.ending {
                     None => true,
@@ -158,7 +158,7 @@ impl Watcher {
 
     pub fn waiting_on_voyager(&self, turns: &[Turn]) -> bool {
         turns.iter().any(|turn| {
-            turn.spoken
+            turn.kind == Kind::Spoken
                 && match self.read.get(&turn.id) {
                     Some(said) => {
                         !self.partial.contains(&turn.id)
@@ -205,7 +205,7 @@ mod tests {
     }
 
     fn spoken(replies: &Replies, event: ReplyEvent) {
-        replies.accept_with(event, |_| true);
+        replies.accept_with(event, |_| crate::spoken::Kind::Spoken);
     }
 
     fn typed(replies: &Replies, event: ReplyEvent) {

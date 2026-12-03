@@ -275,7 +275,7 @@ fn the_turn_after_a_spoken_focus_read_is_spoken_and_typed_ones_are_not() {
         &call,
         &turns,
         &voyager,
-        r#"{"command":"focus","spoken":true,"prompt":"spoken-1"}"#,
+        r#"{"command":"focus","kind":"spoken","prompt":"spoken-1"}"#,
     );
     assert!(matches!(reply, SocketReply::Focus { .. }));
     assert_eq!(
@@ -305,7 +305,7 @@ fn a_refused_spoken_focus_read_marks_nothing() {
         &refused,
         &turns,
         &voyager,
-        r#"{"command":"focus","spoken":true,"prompt":"turn-1"}"#,
+        r#"{"command":"focus","kind":"spoken","prompt":"turn-1"}"#,
     );
     assert!(matches!(reply, SocketReply::Workspace { .. }));
     assert_eq!(
@@ -323,7 +323,7 @@ fn a_spoken_mark_from_one_vessel_never_marks_another_vessels_turn() {
         &call,
         &turns,
         &VesselId("crew".into()),
-        r#"{"command":"focus","spoken":true,"prompt":"turn-1"}"#,
+        r#"{"command":"focus","kind":"spoken","prompt":"turn-1"}"#,
     );
     assert_eq!(
         turns

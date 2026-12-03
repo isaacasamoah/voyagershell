@@ -432,27 +432,28 @@ fn answer(
         },
         Ok(SocketRequest::Status) => status(&services.call, vessel, terminal),
         Ok(SocketRequest::Overview) => overview(services, vessel, terminal),
-        Ok(SocketRequest::Focus { spoken, prompt }) => {
+        Ok(SocketRequest::Focus { kind, prompt }) => {
             let reply = focus(&services.call, vessel);
             let bound = binding.names(terminal) && matches!(reply, SocketReply::Focus { .. });
-            if bound && !spoken {
-                turns
+            match (bound, kind, prompt) {
+                (false, _, _) => {}
+                (true, Kind::Typed, _) => turns
                     .lock()
                     .unwrap_or_else(std::sync::PoisonError::into_inner)
-                    .typed_prompt(vessel);
-            }
-            if spoken && bound {
-                match prompt {
-                    Some(prompt) => {
-                        turns
-                            .lock()
-                            .unwrap_or_else(std::sync::PoisonError::into_inner)
-                            .spoken_prompt(vessel, &prompt);
+                    .typed_prompt(vessel),
+                (true, kind, Some(prompt)) => {
+                    turns
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner)
+                        .marked_prompt(vessel, &prompt, kind);
+                    if kind == Kind::Spoken {
                         replies.joins().arrived(&prompt);
                     }
-                    None => eprintln!(
-                        "A spoken focus request carried no prompt id and was treated as typed"
-                    ),
+                }
+                (true, _, None) => {
+                    eprintln!(
+                        "A marked focus request carried no prompt id and was treated as typed"
+                    )
                 }
             }
             reply
@@ -466,7 +467,6 @@ fn answer(
                     .lock()
                     .unwrap_or_else(std::sync::PoisonError::into_inner)
                     .observe(vessel, turn)
-                    == Kind::Spoken
             });
             SocketReply::Noted
         }
