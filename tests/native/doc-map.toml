@@ -619,6 +619,10 @@ doc = "docs/voice.md#talking-over-voyager"
 sources = ["app/src/voice_settings.rs", "app/src/voice_talk_over.rs", "app/src/audio_io.rs", "app/src/voice_layer.rs", "app/src/voice_parts.rs", "app/src/voice_adapter.rs", "app/src/spoken.rs"]
 
 [[section]]
+doc = "docs/voice.md#a-long-request"
+sources = ["app/src/voice_pieces.rs", "app/src/voice_layer.rs", "app/src/voice_layer_join.rs"]
+
+[[section]]
 doc = "docs/voice.md#a-request-said-in-two-parts"
 sources = ["app/src/spoken.rs", "app/src/voice_layer_join.rs", "app/src/voice_layer.rs", "app/src/voyager_agent/claude_focus.rs", "app/src/voyager_adapter/**"]
 
