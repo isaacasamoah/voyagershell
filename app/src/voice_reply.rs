@@ -600,6 +600,18 @@ mod tests {
     }
 
     #[test]
+    fn a_spoken_reply_is_read_once_a_relayed_turn_has_started_even_while_voyager_works() {
+        let (replies, mut watcher) = (Replies::default(), Watcher::default());
+        spoken(&replies, text("w1", "m1", 0, true, "The roadmap is open."));
+        spoken(&replies, end("w1", "The roadmap is open."));
+        typed(&replies, text("relay", "m2", 0, false, "Noted. "));
+        assert_eq!(
+            tick(&mut watcher, &replies, working),
+            vec!["The roadmap is open."]
+        );
+    }
+
+    #[test]
     fn a_go_on_line_waits_while_the_person_has_started_the_rest() {
         let (replies, mut watcher) = (Replies::default(), Watcher::default());
         let joins = replies.joins();

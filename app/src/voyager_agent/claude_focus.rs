@@ -268,7 +268,7 @@ mod tests {
     }
 
     #[test]
-    fn a_spoken_prompt_sends_the_spoken_flag_and_a_typed_one_does_not() {
+    fn a_spoken_prompt_sends_the_spoken_flag_and_a_typed_one_sends_only_its_id() {
         assert_eq!(
             asked(submitted(&crate::spoken::prompt("rename the build tab"))),
             SocketRequest::Focus {
@@ -280,7 +280,7 @@ mod tests {
             asked(submitted("rename the build tab")),
             SocketRequest::Focus {
                 spoken: false,
-                prompt: None
+                prompt: Some("p1".into())
             }
         );
     }

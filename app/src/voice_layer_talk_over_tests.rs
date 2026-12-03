@@ -171,6 +171,23 @@ fn other_words_over_a_reply_reach_voyager_once_as_a_cut_off_prompt() {
 }
 
 #[test]
+fn speech_after_a_steer_and_before_its_reply_joins_the_steer_words() {
+    let (reply, _rendering) = reply_from(REPLY, &[SHORT, LONG]);
+    let seen = Arc::default();
+    let mut mics = spoken_over(reply, &seen);
+    mics.push(Mic::Opens(sentence()));
+    let mut rig = Rig::new(mics, Standing::Idle, false);
+    rig.audio.live = true;
+    rig.serve_with(&Arc::new(Hears::new(
+        &["Yeah but wait, open the logs.", "in the build fleet"],
+        Duration::ZERO,
+    )));
+    let said = rig.said();
+    assert_eq!(said.len(), 2, "{said:?}");
+    assert!(said[1].contains("open the logs"), "{said:?}");
+}
+
+#[test]
 fn words_over_a_reply_that_cannot_be_heard_leave_it_stopped_and_say_so() {
     struct Down;
     impl Hearing for Down {
