@@ -274,6 +274,7 @@ impl Provider for Codex {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::alone::alone;
 
     #[test]
     #[cfg(unix)]
@@ -319,7 +320,6 @@ mod tests {
 
     #[cfg(unix)]
     fn stand_in_codex(name: &str, dotenv: &str) -> (PathBuf, PathBuf, PathBuf) {
-        use std::os::unix::fs::PermissionsExt;
         let root =
             std::env::temp_dir().join(format!("voyager-codex-{name}-{}", std::process::id()));
         let home = root.join("codex-home");
@@ -327,8 +327,7 @@ mod tests {
         fs::create_dir_all(&home).unwrap();
         fs::create_dir_all(&cwd).unwrap();
         let executable = root.join("codex");
-        fs::write(&executable, "#!/bin/sh\ntouch started\n").unwrap();
-        fs::set_permissions(&executable, fs::Permissions::from_mode(0o755)).unwrap();
+        crate::alone::executable(&executable, "#!/bin/sh\ntouch started\n");
         fs::write(home.join(".env"), dotenv).unwrap();
         (root, executable, home)
     }
@@ -336,56 +335,60 @@ mod tests {
     #[test]
     #[cfg(unix)]
     fn a_dotenv_naming_an_api_key_stops_the_codex_runtime_from_starting() {
-        let planted = "# note\nOTHER=1\nexport OPENAI_API_KEY=\"sk-planted-value\"\n";
-        let (root, executable, home) = stand_in_codex("refuse", planted);
-        let (events, _received) = std::sync::mpsc::sync_channel(1);
-        let outcome = Codex::start(
-            executable,
-            codex_dotenv(Some(home.clone().into()), None),
-            &root.join("cwd"),
-            events,
-        );
-        thread::sleep(Duration::from_millis(500));
-        let launched = root.join("cwd/started").exists();
-        let message = outcome.err().expect("a key in the dotenv refuses to start");
-        fs::remove_dir_all(&root).unwrap();
-        assert!(!launched, "the stand-in Codex process was started");
-        assert!(
-            message.contains(&home.join(".env").display().to_string()),
-            "{message}"
-        );
-        assert!(message.contains("OPENAI_API_KEY"), "{message}");
-        assert!(message.contains("per use"), "{message}");
-        assert!(!message.contains("sk-planted-value"), "{message}");
+        alone(|| {
+            let planted = "# note\nOTHER=1\nexport OPENAI_API_KEY=\"sk-planted-value\"\n";
+            let (root, executable, home) = stand_in_codex("refuse", planted);
+            let (events, _received) = std::sync::mpsc::sync_channel(1);
+            let outcome = Codex::start(
+                executable,
+                codex_dotenv(Some(home.clone().into()), None),
+                &root.join("cwd"),
+                events,
+            );
+            thread::sleep(Duration::from_millis(500));
+            let launched = root.join("cwd/started").exists();
+            let message = outcome.err().expect("a key in the dotenv refuses to start");
+            fs::remove_dir_all(&root).unwrap();
+            assert!(!launched, "the stand-in Codex process was started");
+            assert!(
+                message.contains(&home.join(".env").display().to_string()),
+                "{message}"
+            );
+            assert!(message.contains("OPENAI_API_KEY"), "{message}");
+            assert!(message.contains("per use"), "{message}");
+            assert!(!message.contains("sk-planted-value"), "{message}");
+        });
     }
 
     #[test]
     #[cfg(unix)]
     fn a_dotenv_without_an_api_key_lets_the_codex_runtime_start() {
-        let unrelated = "OPENAI_BASE_URL=https://example.invalid\n# OPENAI_API_KEY=sk-commented\nMY_OPENAI_API_KEY=x\n";
-        let (root, executable, home) = stand_in_codex("start", unrelated);
-        let started = |executable: &PathBuf, home: &Path| {
-            let (events, _received) = std::sync::mpsc::sync_channel(1);
-            Codex::start(
-                executable.clone(),
-                codex_dotenv(Some(home.into()), None),
-                &root.join("cwd"),
-                events,
-            )
-        };
-        let with_file = started(&executable, &home);
-        fs::remove_file(home.join(".env")).unwrap();
-        let without_file = started(&executable, &home);
-        let deadline = Instant::now() + Duration::from_secs(5);
-        while !root.join("cwd/started").exists() && Instant::now() < deadline {
-            thread::sleep(Duration::from_millis(10));
-        }
-        let launched = root.join("cwd/started").exists();
-        for mut codex in [with_file, without_file].into_iter().flatten() {
-            codex.shutdown().unwrap();
-        }
-        fs::remove_dir_all(&root).unwrap();
-        assert!(launched, "the stand-in Codex process never ran");
+        alone(|| {
+            let unrelated = "OPENAI_BASE_URL=https://example.invalid\n# OPENAI_API_KEY=sk-commented\nMY_OPENAI_API_KEY=x\n";
+            let (root, executable, home) = stand_in_codex("start", unrelated);
+            let started = |executable: &PathBuf, home: &Path| {
+                let (events, _received) = std::sync::mpsc::sync_channel(1);
+                Codex::start(
+                    executable.clone(),
+                    codex_dotenv(Some(home.into()), None),
+                    &root.join("cwd"),
+                    events,
+                )
+            };
+            let with_file = started(&executable, &home);
+            fs::remove_file(home.join(".env")).unwrap();
+            let without_file = started(&executable, &home);
+            let deadline = Instant::now() + Duration::from_secs(5);
+            while !root.join("cwd/started").exists() && Instant::now() < deadline {
+                thread::sleep(Duration::from_millis(10));
+            }
+            let launched = root.join("cwd/started").exists();
+            for mut codex in [with_file, without_file].into_iter().flatten() {
+                codex.shutdown().unwrap();
+            }
+            fs::remove_dir_all(&root).unwrap();
+            assert!(launched, "the stand-in Codex process never ran");
+        });
     }
 
     #[test]

@@ -1381,6 +1381,13 @@ folder into place. It then points `next` at the build. A failed copy, check or
 rename removes the `.part` folder and leaves `next` unchanged. `voyager
 rollback` points `next` at `previous`.
 
+Linux won't run a file that any process still has open for writing. A child
+that another thread starts gets a copy of every open file and keeps it until it
+runs its own program. So the `--from` copy is safe only because the `voyager`
+command copies and runs it on its only thread, before it starts anything else.
+The update check in the running app writes the build through `tar`, a
+separate process, so the app never holds that file open for writing.
+
 `voyager update` with no folder reads `latest.json` with the system `curl`
 (`app/src/release.rs`). It reads it from
 `https://github.com/isaacasamoah/voyagershell/releases/latest/download`, the

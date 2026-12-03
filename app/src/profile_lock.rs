@@ -12,6 +12,8 @@ pub struct ProfileLock {
 
 impl ProfileLock {
     pub fn hold(profile: &Path) -> Result<Self, String> {
+        #[cfg(test)]
+        crate::alone::must_run_alone("takes the profile lock");
         fs::create_dir_all(profile).map_err(|error| format!("{}: {error}", profile.display()))?;
         let path = profile.join(FILE);
         let file = OpenOptions::new()
@@ -34,18 +36,21 @@ impl ProfileLock {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::alone::alone;
 
     #[test]
     fn one_app_holds_a_profile_until_it_ends() {
-        let profile =
-            std::env::temp_dir().join(format!("voyager-profile-lock-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&profile);
-        let held = ProfileLock::hold(&profile).unwrap();
-        let refusal = ProfileLock::hold(&profile).unwrap_err();
-        assert!(refusal.contains("already running"), "{refusal}");
-        drop(held);
-        let again = ProfileLock::hold(&profile).unwrap();
-        drop(again);
-        fs::remove_dir_all(profile).unwrap();
+        alone(|| {
+            let profile =
+                std::env::temp_dir().join(format!("voyager-profile-lock-{}", std::process::id()));
+            let _ = fs::remove_dir_all(&profile);
+            let held = ProfileLock::hold(&profile).unwrap();
+            let refusal = ProfileLock::hold(&profile).unwrap_err();
+            assert!(refusal.contains("already running"), "{refusal}");
+            drop(held);
+            let again = ProfileLock::hold(&profile).unwrap();
+            drop(again);
+            fs::remove_dir_all(profile).unwrap();
+        });
     }
 }
