@@ -171,9 +171,7 @@ impl TurnLedger {
                     took_in: None,
                 }),
         };
-        if let Some(earlier) = credit.took_in
-            && credit.kind == Kind::Spoken
-        {
+        if let Some(earlier) = credit.took_in {
             turns.insert(earlier.clone(), Kind::Typed);
             self.released
                 .entry(vessel.0.clone())
