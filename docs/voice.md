@@ -284,8 +284,10 @@ the filter below nor the chat note holds them. The reply is only what follows th
 first marker. That text alone is spoken and shown, and the marker never is.
 
 A spoken turn is read aloud once. The rule is `voice_reply::Watcher`. A turn is a
-candidate when its end is recorded and Voyager's standing, which the watcher reads
-through the adapter, says Voyager is not working. For a Claude Voyager, the end is
+candidate when its end is recorded and either a later turn has started or Voyager's
+standing, which the watcher reads through the adapter, says Voyager is not working. A
+later turn means this one is over, so a reply is not held while Voyager works on a
+message that came after it. For a Claude Voyager, the end is
 its final `Stop` and the standing is Core's answer. Only an answered "idle", "done"
 or "error" counts. A failed read of Core counts as unknown. So does an answer for a
 live program that carries no state word, and a state word the app cannot read. A

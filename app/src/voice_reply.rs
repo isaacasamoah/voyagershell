@@ -78,7 +78,8 @@ impl Watcher {
             }
             known
         };
-        for turn in turns.iter().filter(|turn| turn.spoken) {
+        for (at, turn) in turns.iter().enumerate().filter(|(_, turn)| turn.spoken) {
+            let followed = at + 1 < turns.len();
             if let Some(said) = self.read.get(&turn.id) {
                 let reopened = match &turn.ending {
                     None => true,
@@ -95,10 +96,12 @@ impl Watcher {
             }
             match &turn.ending {
                 Some(Ending::Stopped { text, .. }) => {
-                    if matches!(
-                        ask(true),
-                        None | Some(Standing::Working | Standing::Unknown)
-                    ) {
+                    if !followed
+                        && matches!(
+                            ask(true),
+                            None | Some(Standing::Working | Standing::Unknown)
+                        )
+                    {
                         continue;
                     }
                     match settle(joins.verdict(&turn.id, now), turns) {
@@ -130,10 +133,12 @@ impl Watcher {
                     }
                 }
                 Some(Ending::Failed { .. }) => {
-                    if matches!(
-                        ask(true),
-                        None | Some(Standing::Working | Standing::Unknown)
-                    ) {
+                    if !followed
+                        && matches!(
+                            ask(true),
+                            None | Some(Standing::Working | Standing::Unknown)
+                        )
+                    {
                         continue;
                     }
                     match settle(joins.verdict(&turn.id, now), turns) {
