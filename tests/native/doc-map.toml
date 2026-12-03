@@ -116,7 +116,7 @@ sources = ["tests/native/src/journey.rs", "tests/native/src/native.rs", "tests/n
 
 [[section]]
 doc = "tests/native/README.md#profile-fixtures-live-edits-and-a-second-build"
-sources = ["tests/native/src/native.rs", "tests/native/src/profile.rs", "tests/native/src/journey/profile.rs", "tests/native/src/main.rs", "tests/native/fixtures/profile-theme/**", "tests/native/fixtures/core-document/verifier-probe.json"]
+sources = ["tests/native/src/native.rs", "tests/native/src/profile.rs", "tests/native/src/journey/profile.rs", "tests/native/src/main.rs", "tests/native/fixtures/profile-theme/**", "tests/native/fixtures/core-document/verifier-probe.json", "tests/native/controls/profile.patch"]
 
 [[section]]
 doc = "tests/native/README.md#battery"
@@ -132,7 +132,7 @@ sources = ["tests/native/src/journey/canvas_stack.rs", "tests/native/controls/ca
 
 [[section]]
 doc = "tests/native/README.md#profile-updates"
-sources = ["tests/native/src/journey/profile_updates.rs", "tests/native/fixtures/profile-updates/**", "desktop/canvas/status.js"]
+sources = ["tests/native/src/journey/profile_updates.rs", "tests/native/fixtures/profile-updates/**", "desktop/canvas/status.js", "tests/native/controls/profile-updates.patch", "tests/native/controls/profile-updates-kept-edit.patch", "tests/native/controls/profile-updates-failed-standard.patch"]
 
 [[section]]
 doc = "tests/native/README.md#client-decorations-and-window-requests"
@@ -168,11 +168,11 @@ sources = ["tests/native/src/journey/daily_start.rs", "tests/native/src/native/i
 
 [[section]]
 doc = "tests/native/README.md#release-update"
-sources = ["tests/native/src/journey/release_update.rs", "tests/native/src/native/install.rs", "tests/native/src/native/loopback.rs", "tests/native/controls/release-update.patch", "tests/native/controls/release-update-checksum.patch", "tests/native/controls/release-update-refusal.patch", "app/src/release_tests.rs", "tests/native/controls/release-update-source.patch", "tests/native/controls/release-update-card.patch", "tests/native/controls/release-update-card-drag.patch", "tests/native/controls/release-update-card-order.patch"]
+sources = ["tests/native/src/journey/release_update.rs", "tests/native/src/native/install.rs", "tests/native/src/native/loopback.rs", "tests/native/controls/release-update.patch", "tests/native/controls/release-update-checksum.patch", "tests/native/controls/release-update-refusal.patch", "app/src/release_tests.rs", "tests/native/controls/release-update-source.patch", "tests/native/controls/release-update-card.patch", "tests/native/controls/release-update-card-drag.patch", "tests/native/controls/release-update-card-order.patch", "app/src/release.rs"]
 
 [[section]]
 doc = "tests/native/README.md#negative-controls"
-sources = ["tests/native/src/journey/arrangement.rs", "tests/native/src/journey/chat.rs", "tests/native/src/journey/home_create.rs", "tests/native/src/journey/portals.rs", "tests/native/src/journey/quit_restore.rs", "tests/native/src/journey/slow_list.rs", "tests/native/src/journey/slow_save.rs", "tests/native/src/journey/input.rs", "tests/native/src/journey/scrolling.rs", "tests/native/src/journey/voyage_close.rs", "tests/native/src/journey/voyager_command.rs", "tests/native/src/journey/adopt_by_label.rs", "tests/native/src/journey/agent_split.rs", "tests/native/src/journey/core_events.rs", "tests/native/src/journey/outcomes.rs", "tests/native/src/journey/workspace.rs", "tests/native/src/journey/worktrees.rs", "tests/native/src/journey/socket_dock.rs", "tests/native/src/journey/workspace/**", "tests/native/controls/agent-resize.patch", "tests/native/controls/agent-plain.patch", "tests/native/controls/agent-person-plain.patch", "tests/native/controls/agent-keeps-maximize-clears.patch", "tests/native/controls/agent-voyager-keeps.patch", "tests/native/controls/agent-keep-hides-piece.patch", "app/src/voyager_adapter.rs", "tests/native/src/agent.rs"]
+sources = ["tests/native/src/journey/arrangement.rs", "tests/native/src/journey/chat.rs", "tests/native/src/journey/home_create.rs", "tests/native/src/journey/portals.rs", "tests/native/src/journey/quit_restore.rs", "tests/native/src/journey/slow_list.rs", "tests/native/src/journey/slow_save.rs", "tests/native/src/journey/input.rs", "tests/native/src/journey/scrolling.rs", "tests/native/src/journey/voyage_close.rs", "tests/native/src/journey/voyager_command.rs", "tests/native/src/journey/adopt_by_label.rs", "tests/native/src/journey/agent_split.rs", "tests/native/src/journey/core_events.rs", "tests/native/src/journey/outcomes.rs", "tests/native/src/journey/workspace.rs", "tests/native/src/journey/worktrees.rs", "tests/native/src/journey/socket_dock.rs", "tests/native/src/journey/workspace/**", "app/src/voyager_adapter.rs", "tests/native/src/agent.rs", "tests/native/controls/**"]
 
 [[section]]
 doc = "tests/native/README.md#frame-probe"
@@ -620,7 +620,7 @@ sources = ["app/src/voice_settings.rs", "app/src/voice_talk_over.rs", "app/src/a
 
 [[section]]
 doc = "docs/voice.md#a-long-request"
-sources = ["app/src/voice_pieces.rs", "app/src/voice_layer.rs", "app/src/voice_layer_join.rs", "app/src/audio_io.rs", "app/src/core.rs"]
+sources = ["app/src/voice_pieces.rs", "app/src/voice_layer.rs", "app/src/voice_layer_join.rs", "app/src/audio_io.rs", "app/src/core.rs", "app/src/omni.rs", "app/src/voyager_agent/claude_focus.rs", "app/src/voyager_adapter.rs"]
 
 [[section]]
 doc = "docs/voice.md#a-request-said-in-two-parts"
