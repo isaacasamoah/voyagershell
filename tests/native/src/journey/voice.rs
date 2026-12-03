@@ -1,5 +1,7 @@
 use super::{Cases, Verdict, cases};
-use crate::agent::{BLOCKED_REPLY, QUEUED_REPLY, REPLY_MARKER, SLOW_REPLY, TYPED_REPLY};
+use crate::agent::{
+    AGENT_MESSAGE, BLOCKED_REPLY, QUEUED_REPLY, REPLY_MARKER, SLOW_REPLY, TYPED_REPLY,
+};
 use crate::audio::engine::Sandboxed;
 use crate::audio::room;
 use crate::audio::speech::{
@@ -12,8 +14,8 @@ use crate::audio::voice::{
 };
 use crate::inspection::Target;
 use crate::native::{
-    CLICK_INTO_SPEECH, ENGINE_START, Elapsed, LONG_SILENCE, Native, PIECE_LOOK, QUIET_MIC,
-    SEND_WAIT, Stopwatch, UNHEARD_PIECE_MARKED,
+    CLICK_INTO_SPEECH, ENGINE_START, Elapsed, LONG_REPLY_WAIT, LONG_SILENCE, LOOK, Native,
+    PIECE_LOOK, QUIET_MIC, REPLY_WAIT, SEND_WAIT, Stopwatch, UNHEARD_PIECE_MARKED,
 };
 use crate::system::{poll, until};
 use anyhow::{Context as _, Result, anyhow};
@@ -68,6 +70,8 @@ cases! {
     UnheardPieceIsMarked => "an-unheard-piece-is-marked-and-the-rest-arrives",
     ClickMidPieceSendsEveryWord => "a-click-mid-piece-sends-every-word",
     BackstopPieceIsWrittenWhole => "a-run-on-request-past-sixty-seconds-is-written-down-whole",
+    ReplySpokenWhileAnAgentMessageRuns => "a-reply-is-spoken-while-an-agent-message-runs",
+    SpokenBehindAnAgentMessage => "a-spoken-request-behind-an-agent-message-is-spoken",
 }
 
 pub const CONTROL: Case = Case::NoCaptureWithoutClick;
@@ -146,6 +150,9 @@ const CLICKED_SENTENCES: std::ops::Range<usize> = 10..18;
 const SPOKEN_BEFORE_CLICK_MS: u64 = 1000;
 const SCREEN_ANCHOR: usize = 400;
 const MISSED: &str = "missed";
+const ANSWERING: &str = "Stand-in claude is answering:";
+const AGENT_ENDED: &str = "Stand-in claude ended the agent turn at";
+const QUEUED_SPOKEN: &str = "Stand-in claude queued: [spoken]";
 const NOT_HEARD: &str = "[not heard:";
 const ROOM_BEFORE_REQUEST_S: u32 = 8;
 const ROOM_AFTER_REQUEST_S: u32 = 4;
@@ -1644,6 +1651,75 @@ fn drive_cases(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             .observed("request", &request)?
             .observed("delivered", &delivered)?
             .observed("resumed", &resumed)
+    })?;
+    cases.check(native, Case::ReplySpokenWhileAnAgentMessageRuns, |native| {
+        let first = request(&[CREW_QUESTION])?;
+        let beside = beside_an_agent(
+            native,
+            &voyager,
+            &first,
+            AgentMessage::WhileTheRequestRuns,
+            "agent-after-reply",
+        )?;
+        let started = beside.started(SLOW_REPLY);
+        Verdict::new()
+            .expect(
+                "the agent message queues behind the spoken request's turn and runs as its own turn right after it",
+                beside.saw(&format!("Stand-in claude queued: {AGENT_MESSAGE}"))
+                    && beside.saw(&format!("{ANSWERING} {AGENT_MESSAGE}")),
+            )
+            .expect(
+                "the spoken reply starts while the agent message's turn still runs",
+                started.is_some_and(|started| started < beside.agent_ended_ms),
+            )
+            .expect(
+                "the spoken reply is the only reply spoken, and the agent message's reply never is",
+                beside.spoken_texts() == [SLOW_REPLY],
+            )
+            .expect(
+                "the chat gains the spoken reply and not the agent message's",
+                beside.added.anchored && beside.added.lines == [SLOW_REPLY],
+            )
+            .expect(
+                "voice turns off once the reply has played",
+                beside.turned_off.is_none(),
+            )
+            .observed("startedMs", started)?
+            .observed("beside", &beside)
+    })?;
+    cases.check(native, Case::SpokenBehindAnAgentMessage, |native| {
+        let dock = DOCK_ON_THIS_FLEET.samples()?;
+        let beside = beside_an_agent(
+            native,
+            &voyager,
+            &dock,
+            AgentMessage::BeforeTheRequest,
+            "behind-an-agent",
+        )?;
+        let started = beside.started(SPOKEN_AS);
+        Verdict::new()
+            .expect(
+                "the spoken request comes while the agent message's turn runs, and the stand-in queues it behind that turn",
+                beside.saw(QUEUED_SPOKEN),
+            )
+            .expect(
+                "the spoken request's reply is spoken once the agent message's turn has ended",
+                started.is_some_and(|started| started > beside.agent_ended_ms),
+            )
+            .expect(
+                "that reply is the only reply spoken, and the agent message's reply never is",
+                beside.spoken_texts() == [SPOKEN_AS],
+            )
+            .expect(
+                "the chat gains that one reply",
+                beside.added.anchored && beside.added.lines == [SPOKEN_AS],
+            )
+            .expect(
+                "voice turns off once the reply has played",
+                beside.turned_off.is_none(),
+            )
+            .observed("startedMs", started)?
+            .observed("beside", &beside)
     })
 }
 
@@ -2012,6 +2088,118 @@ fn rest_of(
         screen,
         added,
         resumed,
+    })
+}
+
+#[derive(Clone, Copy)]
+enum AgentMessage {
+    BeforeTheRequest,
+    WhileTheRequestRuns,
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct BesideAnAgent {
+    screen: String,
+    agent_ended_ms: u64,
+    added: voice::ChatAdded,
+    turned_off: Option<String>,
+    marks: Vec<voice::Mark>,
+}
+
+impl BesideAnAgent {
+    fn saw(&self, line: &str) -> bool {
+        squashed(&self.screen).contains(&squashed(line))
+    }
+
+    fn spoken_texts(&self) -> Vec<&str> {
+        self.marks
+            .iter()
+            .filter(|mark| mark.event == "speech-started")
+            .filter_map(|mark| mark.words.as_deref())
+            .collect()
+    }
+
+    fn started(&self, words: &str) -> Option<u64> {
+        self.marks
+            .iter()
+            .find(|mark| mark.event == "speech-started" && mark.words.as_deref() == Some(words))
+            .map(|mark| mark.at_ms)
+    }
+}
+
+fn agent_ended_ms(screen: &str) -> Option<u64> {
+    let screen = squashed(screen);
+    let line = squashed(AGENT_ENDED);
+    let at = screen.rfind(&line)? + line.len();
+    let digits: String = screen[at..]
+        .chars()
+        .take_while(char::is_ascii_digit)
+        .collect();
+    digits.parse().ok()
+}
+
+fn beside_an_agent(
+    native: &Native,
+    voyager: &str,
+    request: &Samples,
+    message: AgentMessage,
+    name: &str,
+) -> Result<BesideAnAgent> {
+    let before = voice::terminal_text(native, voyager)?;
+    let chat_before = voice::chat_lines(native)?;
+    let trace = native.voice_trace();
+    let from = voice::marks(&trace)?.len();
+    let fresh = || -> Result<Vec<voice::Mark>> {
+        Ok(voice::live_marks(&trace)?.into_iter().skip(from).collect())
+    };
+    let since = || -> Result<String> {
+        let screen = voice::terminal_text(native, voyager)?;
+        Ok(screen
+            .strip_prefix(before.as_str())
+            .unwrap_or(&screen)
+            .to_owned())
+    };
+    let send = || {
+        native.system.rpc(
+            "terminal.send",
+            json!({"terminal":voyager,"text":AGENT_MESSAGE}),
+        )
+    };
+    voice::turn_on(native)?;
+    if let AgentMessage::BeforeTheRequest = message {
+        send()?;
+        until("the stand-in to start answering the agent message", || {
+            Ok(squashed(&since()?)
+                .contains(&squashed(ANSWERING))
+                .then_some(()))
+        })?;
+    }
+    voice::feed_turn(native, &format!("{name}-request"), request)?;
+    poll(SEND_WAIT.within(), LOOK, true, || {
+        Ok((events(&fresh()?, "sent") > 0).then_some(()))
+    })?
+    .context("The app did not send the spoken request")?;
+    if let AgentMessage::WhileTheRequestRuns = message {
+        send()?;
+    }
+    let ended = poll(LONG_REPLY_WAIT.within(), LOOK, true, || {
+        Ok(agent_ended_ms(&since()?))
+    })?
+    .context("The stand-in never ended its turn for the agent message")?;
+    poll(REPLY_WAIT.within(), LOOK, true, || {
+        Ok((events(&fresh()?, "speech-ended") > 0).then_some(()))
+    })?;
+    let turned_off = voice::turn_off(native)
+        .err()
+        .map(|error| format!("{error:#}"));
+    let added = voice::new_chat_lines(&chat_before, &voice::chat_lines(native)?);
+    Ok(BesideAnAgent {
+        screen: since()?,
+        agent_ended_ms: ended,
+        added,
+        turned_off,
+        marks: voice::marks(&trace)?.into_iter().skip(from).collect(),
     })
 }
 

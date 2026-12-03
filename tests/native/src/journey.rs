@@ -720,6 +720,8 @@ mod tests {
                 "tests/native/controls/voice-join-held.patch".to_owned(),
                 "tests/native/controls/voice-join-clip.patch".to_owned(),
                 "tests/native/controls/voice-queued-credit.patch".to_owned(),
+                "tests/native/controls/voice-relay-credit.patch".to_owned(),
+                "tests/native/controls/voice-relay-gate.patch".to_owned(),
                 "tests/native/controls/voice-join-escape.patch".to_owned(),
                 "tests/native/controls/voice-join-blocked.patch".to_owned(),
                 "tests/native/controls/voice-go-on.patch".to_owned(),
