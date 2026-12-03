@@ -66,6 +66,8 @@ pub struct Listener {
 
 impl Listener {
     pub fn bind(session: &str, raise: impl Fn() + Send + Sync + 'static) -> io::Result<Self> {
+        #[cfg(test)]
+        crate::alone::must_run_alone("binds the app socket");
         let path = path(session).ok_or_else(|| io::Error::other("Invalid session name"))?;
         let directory = path
             .parent()
@@ -126,23 +128,26 @@ impl Drop for Listener {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::alone::alone;
 
     #[test]
     fn a_live_app_keeps_its_socket_and_a_dead_one_is_replaced() {
-        let session = format!("voyager-app-socket-{}", std::process::id());
-        let first = Listener::bind(&session, || ()).unwrap();
-        let refusal = Listener::bind(&session, || ()).err().unwrap();
-        assert_eq!(refusal.kind(), io::ErrorKind::AddrInUse);
-        assert!(listening(&session));
-        assert_eq!(raise(&session).unwrap(), Raised::Raised);
-        drop(first);
-        assert!(!listening(&session));
-        let stale = path(&session).unwrap();
-        drop(UnixListener::bind(&stale).unwrap());
-        assert!(stale.exists() && !listening(&session));
-        let second = Listener::bind(&session, || ()).unwrap();
-        assert!(listening(&session));
-        drop(second);
-        assert_eq!(raise(&session).unwrap(), Raised::NotRunning);
+        alone(|| {
+            let session = format!("voyager-app-socket-{}", std::process::id());
+            let first = Listener::bind(&session, || ()).unwrap();
+            let refusal = Listener::bind(&session, || ()).err().unwrap();
+            assert_eq!(refusal.kind(), io::ErrorKind::AddrInUse);
+            assert!(listening(&session));
+            assert_eq!(raise(&session).unwrap(), Raised::Raised);
+            drop(first);
+            assert!(!listening(&session));
+            let stale = path(&session).unwrap();
+            drop(UnixListener::bind(&stale).unwrap());
+            assert!(stale.exists() && !listening(&session));
+            let second = Listener::bind(&session, || ()).unwrap();
+            assert!(listening(&session));
+            drop(second);
+            assert_eq!(raise(&session).unwrap(), Raised::NotRunning);
+        });
     }
 }

@@ -391,6 +391,7 @@ pub fn reply_of(completed: &Value) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::alone::{alone, executable};
     use crate::system;
 
     fn package(manifest: &str) -> Result<PathBuf> {
@@ -402,9 +403,7 @@ mod tests {
         fs::create_dir_all(folder.join("bin"))?;
         fs::write(folder.join("codex-package.json"), manifest)?;
         let entry = folder.join("bin/codex");
-        fs::write(&entry, "#!/bin/sh\n")?;
-        use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(&entry, fs::Permissions::from_mode(0o755))?;
+        executable(&entry, "#!/bin/sh\n")?;
         Ok(folder)
     }
 
@@ -412,42 +411,46 @@ mod tests {
 
     #[test]
     fn a_package_opens_only_with_its_layout_and_the_pinned_entrypoint() -> Result<()> {
-        let folder = package(LAYOUT)?;
-        let sha = system::digest(&folder.join("bin/codex"))?;
-        assert_eq!(Package::open(&folder, &sha)?.version, "0.167.0");
-        let wrong = "0".repeat(64);
-        assert!(
-            format!(
-                "{:#}",
-                Package::open(&folder, &wrong).err().context("opened")?
-            )
-            .contains("SHA256 disagrees")
-        );
-        fs::write(
-            folder.join("codex-package.json"),
-            r#"{"layoutVersion":1,"version":"0.167.0","entrypoint":"codex"}"#,
-        )?;
-        assert!(Package::open(&folder, &sha).is_err());
-        fs::remove_dir_all(folder)?;
-        Ok(())
+        alone(|| {
+            let folder = package(LAYOUT)?;
+            let sha = system::digest(&folder.join("bin/codex"))?;
+            assert_eq!(Package::open(&folder, &sha)?.version, "0.167.0");
+            let wrong = "0".repeat(64);
+            assert!(
+                format!(
+                    "{:#}",
+                    Package::open(&folder, &wrong).err().context("opened")?
+                )
+                .contains("SHA256 disagrees")
+            );
+            fs::write(
+                folder.join("codex-package.json"),
+                r#"{"layoutVersion":1,"version":"0.167.0","entrypoint":"codex"}"#,
+            )?;
+            assert!(Package::open(&folder, &sha).is_err());
+            fs::remove_dir_all(folder)?;
+            Ok(())
+        })
     }
 
     #[test]
     fn the_home_points_codex_at_the_stand_in_and_trusts_only_the_project() -> Result<()> {
-        let home = package(LAYOUT)?;
-        let config = fs::read_to_string(write_home(&home, "http://127.0.0.1:4242/v1")?)?;
-        let parsed: toml::Table = toml::from_str(&config)?;
-        assert_eq!(parsed["model_provider"].as_str(), Some("stand-in"));
-        assert_eq!(
-            parsed["model_providers"]["stand-in"]["base_url"].as_str(),
-            Some("http://127.0.0.1:4242/v1")
-        );
-        let projects = parsed["projects"].as_table().context("projects")?;
-        assert_eq!(projects.keys().collect::<Vec<_>>(), [sandbox::PROJECT]);
-        assert!(!config.contains("hooks"));
-        assert!(!config.to_ascii_lowercase().contains("key"));
-        fs::remove_dir_all(home)?;
-        Ok(())
+        alone(|| {
+            let home = package(LAYOUT)?;
+            let config = fs::read_to_string(write_home(&home, "http://127.0.0.1:4242/v1")?)?;
+            let parsed: toml::Table = toml::from_str(&config)?;
+            assert_eq!(parsed["model_provider"].as_str(), Some("stand-in"));
+            assert_eq!(
+                parsed["model_providers"]["stand-in"]["base_url"].as_str(),
+                Some("http://127.0.0.1:4242/v1")
+            );
+            let projects = parsed["projects"].as_table().context("projects")?;
+            assert_eq!(projects.keys().collect::<Vec<_>>(), [sandbox::PROJECT]);
+            assert!(!config.contains("hooks"));
+            assert!(!config.to_ascii_lowercase().contains("key"));
+            fs::remove_dir_all(home)?;
+            Ok(())
+        })
     }
 
     #[test]

@@ -873,40 +873,46 @@ pub fn doctor(candidate: &Pinned, core: &Pinned) -> Result<Value> {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+    use crate::alone::{alone, executable};
     use crate::scratch::Scratch;
     use std::cell::Cell;
     use std::collections::BTreeSet;
 
     #[test]
     fn core_comes_from_the_named_file_else_the_first_hc_on_path() -> Result<()> {
-        let folder = Scratch::new("core-choice")?;
-        let make = |dir: &str, mode: u32| -> Result<PathBuf> {
-            let dir = folder.path().join(dir);
-            fs::create_dir_all(&dir)?;
-            let file = dir.join("hc");
-            fs::write(&file, b"#!/bin/sh\n")?;
-            fs::set_permissions(&file, fs::Permissions::from_mode(mode))?;
-            Ok(file)
-        };
-        let stand_in = make("crew-path", 0o755)?;
-        let real = make("real", 0o755)?;
-        let path = std::env::join_paths([stand_in.parent().unwrap(), real.parent().unwrap()])?;
-        assert_eq!(core_from(None, Some(path.clone()))?, stand_in);
-        assert_eq!(
-            core_from(Some(OsString::new()), Some(path.clone()))?,
-            stand_in
-        );
-        assert_eq!(
-            core_from(Some(real.clone().into()), Some(path.clone()))?,
-            real
-        );
-        assert_eq!(core_from(Some(real.clone().into()), None)?, real);
-        let plain = make("plain", 0o644)?;
-        assert!(core_from(Some(plain.into()), Some(path.clone())).is_err());
-        assert!(core_from(Some(folder.path().join("none").into()), Some(path)).is_err());
-        assert!(core_from(None, Some(OsString::new())).is_err());
-        assert!(core_from(None, None).is_err());
-        Ok(())
+        alone(|| {
+            let folder = Scratch::new("core-choice")?;
+            let make = |dir: &str, runnable: bool| -> Result<PathBuf> {
+                let dir = folder.path().join(dir);
+                fs::create_dir_all(&dir)?;
+                let file = dir.join("hc");
+                if runnable {
+                    executable(&file, b"#!/bin/sh\n")?;
+                } else {
+                    fs::write(&file, b"#!/bin/sh\n")?;
+                }
+                Ok(file)
+            };
+            let stand_in = make("crew-path", true)?;
+            let real = make("real", true)?;
+            let path = std::env::join_paths([stand_in.parent().unwrap(), real.parent().unwrap()])?;
+            assert_eq!(core_from(None, Some(path.clone()))?, stand_in);
+            assert_eq!(
+                core_from(Some(OsString::new()), Some(path.clone()))?,
+                stand_in
+            );
+            assert_eq!(
+                core_from(Some(real.clone().into()), Some(path.clone()))?,
+                real
+            );
+            assert_eq!(core_from(Some(real.clone().into()), None)?, real);
+            let plain = make("plain", false)?;
+            assert!(core_from(Some(plain.into()), Some(path.clone())).is_err());
+            assert!(core_from(Some(folder.path().join("none").into()), Some(path)).is_err());
+            assert!(core_from(None, Some(OsString::new())).is_err());
+            assert!(core_from(None, None).is_err());
+            Ok(())
+        })
     }
 
     #[test]
@@ -1113,81 +1119,82 @@ pub(crate) mod tests {
 
     #[test]
     fn a_candidate_without_an_assets_folder_must_report_embedded_images() -> Result<()> {
-        let scratch = Scratch::new("embedded")?;
-        let root = scratch.path();
-        let script = |name: &str, body: &str| -> Result<PathBuf> {
-            let path = root.join(name);
-            fs::write(
-                &path,
-                format!("#!/bin/sh\n{body}\n# {}\n", root.join("desktop").display()),
+        alone(|| {
+            let scratch = Scratch::new("embedded")?;
+            let root = scratch.path();
+            let script = |name: &str, body: &str| -> Result<PathBuf> {
+                let path = root.join(name);
+                executable(
+                    &path,
+                    format!("#!/bin/sh\n{body}\n# {}\n", root.join("desktop").display()),
+                )?;
+                Ok(path)
+            };
+            let older = script("older", "echo \"Unknown argument: $1\" >&2; exit 1")?;
+            let refusal = candidate_assets(&older, None)
+                .err()
+                .context("A candidate with no --version ran without --assets")?;
+            ensure!(
+                format!("{refusal:#}").contains("pass --assets"),
+                "Refusal names the fix: {refusal:#}"
+            );
+            let other = script("other", "printf 'voyager-shell 0.1.0\\nassets: folder\\n'")?;
+            ensure!(
+                candidate_assets(&other, None).is_err(),
+                "A candidate reporting another mode ran without --assets"
+            );
+            let folder = root.join("desktop/assets");
+            fs::create_dir_all(folder.join("stretch-frames"))?;
+            for file in ASSET_FILES {
+                fs::write(folder.join(file), b"")?;
+            }
+            ensure!(
+                candidate_assets(&older, Some(&folder))? == Assets::Folder(folder.clone()),
+                "A given folder is checked and kept"
+            );
+            let carries = script(
+                "carries",
+                "printf 'voyager-shell 0.1.0\\ncore: 0.1.18\\nassets: embedded\\n'",
             )?;
-            fs::set_permissions(&path, fs::Permissions::from_mode(0o755))?;
-            Ok(path)
-        };
-        let older = script("older", "echo \"Unknown argument: $1\" >&2; exit 1")?;
-        let refusal = candidate_assets(&older, None)
-            .err()
-            .context("A candidate with no --version ran without --assets")?;
-        ensure!(
-            format!("{refusal:#}").contains("pass --assets"),
-            "Refusal names the fix: {refusal:#}"
-        );
-        let other = script("other", "printf 'voyager-shell 0.1.0\\nassets: folder\\n'")?;
-        ensure!(
-            candidate_assets(&other, None).is_err(),
-            "A candidate reporting another mode ran without --assets"
-        );
-        let folder = root.join("desktop/assets");
-        fs::create_dir_all(folder.join("stretch-frames"))?;
-        for file in ASSET_FILES {
-            fs::write(folder.join(file), b"")?;
-        }
-        ensure!(
-            candidate_assets(&older, Some(&folder))? == Assets::Folder(folder.clone()),
-            "A given folder is checked and kept"
-        );
-        let carries = script(
-            "carries",
-            "printf 'voyager-shell 0.1.0\\ncore: 0.1.18\\nassets: embedded\\n'",
-        )?;
-        let report = "voyager-shell 0.1.0\ncore: 0.1.18\nassets: embedded\n";
-        let assets = candidate_assets(&carries, None)?;
-        ensure!(
-            assets.evidence() == json!({"embedded": digest(&carries)?, "version": report}),
-            "Evidence names the binary and its report: {:?}",
-            assets.evidence()
-        );
-        ensure!(assets.folder().is_none(), "No folder is exposed");
-        let given = candidate_assets(&carries, Some(&folder))?;
-        ensure!(
-            given.folder().is_none()
-                && given.evidence()
-                    == json!({
-                        "embedded": digest(&carries)?,
-                        "version": report,
-                        "ignored_folder": folder
-                    }),
-            "A folder given to an embedded build is recorded as ignored: {:?}",
-            given.evidence()
-        );
-        let bound = sandbox::Sandbox {
-            verifier: &carries,
-            candidate: Some(&carries),
-            core: None,
-            second: None,
-            assets: given.folder(),
-            second_assets: None,
-            voice: None,
-            codex: None,
-            evidence: None,
-            command: false,
-        }
-        .command(&["true"])?;
-        ensure!(
-            !bound.iter().any(|arg| Path::new(arg).starts_with(&folder)),
-            "The ignored folder is not bound into the run: {bound:?}"
-        );
-        Ok(())
+            let report = "voyager-shell 0.1.0\ncore: 0.1.18\nassets: embedded\n";
+            let assets = candidate_assets(&carries, None)?;
+            ensure!(
+                assets.evidence() == json!({"embedded": digest(&carries)?, "version": report}),
+                "Evidence names the binary and its report: {:?}",
+                assets.evidence()
+            );
+            ensure!(assets.folder().is_none(), "No folder is exposed");
+            let given = candidate_assets(&carries, Some(&folder))?;
+            ensure!(
+                given.folder().is_none()
+                    && given.evidence()
+                        == json!({
+                            "embedded": digest(&carries)?,
+                            "version": report,
+                            "ignored_folder": folder
+                        }),
+                "A folder given to an embedded build is recorded as ignored: {:?}",
+                given.evidence()
+            );
+            let bound = sandbox::Sandbox {
+                verifier: &carries,
+                candidate: Some(&carries),
+                core: None,
+                second: None,
+                assets: given.folder(),
+                second_assets: None,
+                voice: None,
+                codex: None,
+                evidence: None,
+                command: false,
+            }
+            .command(&["true"])?;
+            ensure!(
+                !bound.iter().any(|arg| Path::new(arg).starts_with(&folder)),
+                "The ignored folder is not bound into the run: {bound:?}"
+            );
+            Ok(())
+        })
     }
 
     #[test]
