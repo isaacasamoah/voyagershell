@@ -124,6 +124,11 @@ validates it and prints the coverage table. `features --write` regenerates the t
 `.agents/skills/verify/features/README.md`, `features --check` fails when it is stale and
 `features --changed GIT_RANGE` lists the features and journeys a diff touches.
 
+`tests/native/doc-map.toml` sits beside it. It names the code that each section of the
+README, this guide and the guides in `docs/` describes. `npm run features:check` checks it,
+and [the doc map](../../docs/features.md#the-doc-map) says what a pull request owes the docs
+when it changes that code.
+
 `features --changed BASE..HEAD --journeys` prints the journeys to run after a merge,
 as `journeys: a,b,c`. The list is the core set in `AFTER_MERGE_CORE` in
 `src/features.rs` (quit-restore, workspace, portals, voyage-close, arrangement,
