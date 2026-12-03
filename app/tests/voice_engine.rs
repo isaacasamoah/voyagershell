@@ -60,10 +60,6 @@ impl Voyager for Absent {
     ) -> Result<(), voyager_app::voice_parts::SendFailure> {
         self.say(prompt)
     }
-
-    fn interrupt(&self) -> Option<String> {
-        None
-    }
 }
 
 fn folder(name: &str) -> PathBuf {

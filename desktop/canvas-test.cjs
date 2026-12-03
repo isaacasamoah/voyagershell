@@ -2051,7 +2051,7 @@ test("chat marks its toggle, messages, composer, send control, status and error 
     ["chat-error", "", "Request refused"],
     ["chat-messages", ""],
     ["chat-composer", "", input],
-    ["chat-send", "", "Interrupt"],
+    ["chat-send", "", "Send"],
   ]);
   chat.error = "";
   chat.state.phase = "idle";
