@@ -323,7 +323,7 @@ function pageText(model) {
   );
   return `# Feature map
 
-Generated from \`${REGISTRY}\`, \`${GROUPS}\`, the declared invariants in \`${INVARIANTS}\` and the context owners in \`${VOCABULARY}\` and the doc map in \`${DOC_MAP}\` by \`npm run features:generate\`. Edit those inputs, then regenerate. The complete map with code paths and state is \`${MAP}\`. For each feature it lists the declared invariants that name the feature, and for each invariant its guards, checks, formal properties and the journeys its checks run.
+Generated from \`${REGISTRY}\`, \`${GROUPS}\`, the declared invariants in \`${INVARIANTS}\`, the context owners in \`${VOCABULARY}\` and the doc map in \`${DOC_MAP}\` by \`npm run features:generate\`. Edit those inputs, then regenerate. The complete map with code paths and state is \`${MAP}\`. For each feature it lists the declared invariants that name the feature, and for each invariant its guards, checks, formal properties and the journeys its checks run.
 
 The feature map ties each feature of the app to its source files, its declared invariants and the journeys that prove it. A journey is a test that drives the real app.
 
