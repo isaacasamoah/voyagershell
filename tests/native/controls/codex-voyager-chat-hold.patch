@@ -1,0 +1,20 @@
+diff --git a/app/src/voyager_adapter/codex.rs b/app/src/voyager_adapter/codex.rs
+--- a/app/src/voyager_adapter/codex.rs
++++ b/app/src/voyager_adapter/codex.rs
+@@ -1,6 +1,5 @@
+ use super::contract::{Blocked, Continuation, FirstPart, Prepared, Server, Voyager, refusal_note};
+ use crate::speech::{Phrase, Standing};
+-use crate::spoken::{Kind, kind_of};
+ use crate::voice_parts::SendFailure;
+ use crate::voyager_agent::{Said, Sent, Served, Settled};
+ 
+@@ -76,9 +75,6 @@
+ 
+     fn say(&self, prompt: &str) -> Result<(), SendFailure> {
+         let served = self.served()?;
+-        if kind_of(prompt) == Kind::Chat {
+-            return Self::outcome(&served, Said::Now(served.say_now(prompt)));
+-        }
+         let said = served.say(prompt, self.settled(&served));
+         Self::outcome(&served, said)
+     }

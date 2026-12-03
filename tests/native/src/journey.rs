@@ -274,11 +274,24 @@ impl Journey {
         format!("tests/native/controls/{}.patch", self.name())
     }
 
+    pub fn more_controls(self) -> Vec<(&'static str, String)> {
+        match self {
+            Self::CodexVoyager => {
+                let (patch, case) = codex_voyager::CHAT_HOLD_CONTROL;
+                vec![(
+                    Case::name(case),
+                    format!("tests/native/controls/{patch}.patch"),
+                )]
+            }
+            _ => Vec::new(),
+        }
+    }
+
     pub fn listing() -> Value {
         Self::ALL
             .iter()
             .map(|journey| {
-                json!({"journey":journey,"cases":journey.cases(),"sidebar":journey.sidebar(),"smallestWindow":journey.window(),"coreDelay":journey.core_delay(),"talkOver":journey.talk_over(),"control":{"case":journey.control(),"patch":journey.control_patch()}})
+                json!({"journey":journey,"cases":journey.cases(),"sidebar":journey.sidebar(),"smallestWindow":journey.window(),"coreDelay":journey.core_delay(),"talkOver":journey.talk_over(),"control":{"case":journey.control(),"patch":journey.control_patch()},"moreControls":journey.more_controls().into_iter().map(|(case, patch)| json!({"case":case,"patch":patch})).collect::<Vec<_>>()})
             })
             .collect()
     }
@@ -668,6 +681,12 @@ mod tests {
         let patches = Journey::ALL
             .iter()
             .map(|journey| journey.control_patch())
+            .chain(
+                Journey::ALL
+                    .iter()
+                    .flat_map(|journey| journey.more_controls())
+                    .map(|(_, patch)| patch),
+            )
             .chain([
                 "tests/native/controls/frame-stall.patch".to_owned(),
                 "tests/native/controls/socket-dock-home.patch".to_owned(),
@@ -1239,6 +1258,16 @@ mod tests {
                 &["open-chat", "send-message"],
             ),
             (Journey::Chat, "answer-drawn-whole", &["open-chat"]),
+            (
+                Journey::Chat,
+                "message-while-voyager-works-goes-at-once",
+                &["open-chat"],
+            ),
+            (
+                Journey::Chat,
+                "message-taken-into-the-running-turn",
+                &["open-chat"],
+            ),
             (Journey::Chat, "collapse-and-reopen", &["open-chat"]),
             (
                 Journey::Chat,

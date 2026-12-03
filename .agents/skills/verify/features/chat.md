@@ -22,8 +22,13 @@ Follow the exact doctor and run commands in ../SKILL.md with `--journey chat`.
 The Rust journey in tests/native/src/journey/chat.rs owns the recipe. The app
 starts the stand-in Voyager in tests/native/src/agent.rs as Voyager's terminal.
 It answers a `[chat]` line by running the app's own prompt, display and stop
-hooks. A message with the word `hold` streams two parts and waits for the next
-line or Escape, `long` gets a 30-line answer and `fail` gets a failed turn. The
+hooks. A message with the word `hold` streams two parts and waits up to 8 s for
+the next line or Escape. A `[chat]` line that comes while it waits runs the
+prompt hook under the running turn's prompt id, as Claude Code does. With the
+word `fold` as well, one answer then covers both messages. Without it, the held
+answer ends and the next line is answered in a turn of its own that has no
+prompt event, as Claude Code does. `long` gets a 30-line answer and `fail` gets
+a failed turn. The
 chat owner is app/src/chat.rs, the host module is desktop/src/chat.rs and the
 panel is desktop/canvas/chat.ts.
 
@@ -38,8 +43,15 @@ panel is desktop/canvas/chat.ts.
   without changing the workspace, and the next answer is drawn at the end again.
 - `answer-drawn-whole` (the control case) holds Voyager's answer after two
   parts. While it streams, no part is drawn and the chat shows Thinking and
-  Send. A second message releases it. The whole answer is drawn once, and
-  the second message gets its own answer.
+  Send. When the turn ends, the whole answer is drawn once and Thinking is gone.
+- `message-while-voyager-works-goes-at-once` sends a second message while an
+  answer is held. Voyager reads it while the first answer still runs, nothing
+  stops that answer, and it is drawn whole. The chat then shows Thinking again
+  while a turn of its own answers the second message, and that answer is drawn
+  after the first.
+- `message-taken-into-the-running-turn` sends a second message while a `fold`
+  answer is held. Voyager reads it mid-turn, one answer covering both is drawn
+  once after both messages, nothing follows it, and Thinking is gone.
 - `collapse-and-reopen` types a draft and collapses the sidebar, closes and
   reopens the chat and expands the sidebar. The draft and the latest message are
   kept each time.
@@ -79,6 +91,14 @@ answered after the name editor opened, give the keyboard to the open chat, in
 desktop/canvas/panel-view.ts and in the compiled panel-view.js. A candidate
 built with it must fail `rename-while-voyager-works` on the expectation `the
 Fleet's saved name is the typed name while Voyager's turn is still in progress`.
+
+tests/native/controls/codex-voyager-chat-hold.patch holds a chat message behind
+a running Codex turn, as a spoken request is held. A candidate built with it
+must fail the codex-voyager journey's `chat-message-steers-the-running-turn`.
+That case types two chat messages to a Codex Voyager while the stand-in model
+runs an 8 s command, and checks that the model's first request after the
+command holds both, that the command ran to its end, and that the chat draws
+one answer after both messages with Thinking gone.
 
 ## Gotchas
 

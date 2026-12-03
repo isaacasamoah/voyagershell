@@ -19,8 +19,10 @@ pub const CHAT_MARKER: &str = "[chat]";
 pub const CHAT_REPLY: &str = "Chat reply from the stand-in.";
 pub const CHAT_PARTS: [&str; 2] = ["The first part of a held answer, ", "and the second part."];
 pub const CHAT_FAILURE: &str = "stand-in failure";
+pub const CHAT_FOLDED_REPLY: &str = "Both of your messages, answered in one reply.";
 pub const TYPED_LINE: &str = "Typed:";
 const CHAT_HOLD_WORD: &str = "hold";
+const CHAT_FOLD_WORD: &str = "fold";
 const CHAT_LONG_WORD: &str = "long";
 const CHAT_FAIL_WORD: &str = "fail";
 pub const CHAT_LONG_LINES: usize = 30;
@@ -152,13 +154,19 @@ fn run_hooks(settings: &str, event: &str, prompt_id: &str, input: &serde_json::V
     }
 }
 
-fn chat_parts(settings: &str, prompt_id: &str, prompt: &str, parts: &[&str]) {
+fn chat_submit(settings: &str, prompt_id: &str, prompt: &str) {
     run_hooks(
         settings,
         "UserPromptSubmit",
         prompt_id,
         &serde_json::json!({"hook_event_name":"UserPromptSubmit","prompt_id":prompt_id,"prompt":prompt}),
     );
+}
+
+fn chat_parts(settings: &str, prompt_id: &str, prompt: &str, parts: &[&str], submit: bool) {
+    if submit {
+        chat_submit(settings, prompt_id, prompt);
+    }
     for (index, part) in parts.iter().enumerate() {
         let delta = if index == 0 {
             format!("{REPLY_MARKER} {part}")
@@ -200,22 +208,25 @@ fn held_line(lines: &mpsc::Receiver<std::io::Result<String>>, until: Instant) ->
     }
 }
 
+struct Queued {
+    line: String,
+    submitted: bool,
+}
+
 fn chat_turn(
     settings: &str,
     number: u32,
     line: &str,
+    submit: bool,
     lines: &mpsc::Receiver<std::io::Result<String>>,
-) -> Option<String> {
+) -> Option<Queued> {
     let id = format!("chat-{number}");
     let asked = plain_words(line);
     let has = |wanted: &str| asked.iter().any(|word| word == wanted);
     if has(CHAT_FAIL_WORD) {
-        run_hooks(
-            settings,
-            "UserPromptSubmit",
-            &id,
-            &serde_json::json!({"hook_event_name":"UserPromptSubmit","prompt_id":id,"prompt":line}),
-        );
+        if submit {
+            chat_submit(settings, &id, line);
+        }
         run_hooks(
             settings,
             "StopFailure",
@@ -227,19 +238,19 @@ fn chat_turn(
     }
     if has(CHAT_LONG_WORD) {
         let whole = chat_long_reply();
-        chat_parts(settings, &id, line, &[&whole]);
+        chat_parts(settings, &id, line, &[&whole], submit);
         chat_stop(settings, &id, &whole);
         println!("Stand-in {AGENT_NAME} heard: {line}");
         return None;
     }
     if !has(CHAT_HOLD_WORD) {
-        chat_parts(settings, &id, line, &[CHAT_REPLY]);
+        chat_parts(settings, &id, line, &[CHAT_REPLY], submit);
         chat_stop(settings, &id, CHAT_REPLY);
         println!("Stand-in {AGENT_NAME} heard: {line}");
         return None;
     }
     ESCAPED.store(false, Ordering::SeqCst);
-    chat_parts(settings, &id, line, &CHAT_PARTS);
+    chat_parts(settings, &id, line, &CHAT_PARTS, submit);
     println!("Stand-in {AGENT_NAME} streamed: {line}");
     let whole = CHAT_PARTS.concat();
     let Some(waited) = held_line(lines, Instant::now() + SLOW_TURN) else {
@@ -251,10 +262,28 @@ fn chat_turn(
             println!("Stand-in {AGENT_NAME} was interrupted");
             None
         }
+        Waited::Line(next) if next.trim_start().starts_with(CHAT_MARKER) => {
+            chat_submit(settings, &id, &next);
+            println!("Stand-in {AGENT_NAME} heard mid-turn: {next}");
+            if has(CHAT_FOLD_WORD) {
+                chat_stop(settings, &id, CHAT_FOLDED_REPLY);
+                println!("Stand-in {AGENT_NAME} heard: {line}");
+                return None;
+            }
+            chat_stop(settings, &id, &whole);
+            println!("Stand-in {AGENT_NAME} heard: {line}");
+            Some(Queued {
+                line: next,
+                submitted: true,
+            })
+        }
         Waited::Line(next) => {
             chat_stop(settings, &id, &whole);
             println!("Stand-in {AGENT_NAME} heard: {line}");
-            Some(next)
+            Some(Queued {
+                line: next,
+                submitted: false,
+            })
         }
         Waited::Deadline | Waited::Closed | Waited::Failed => {
             chat_stop(settings, &id, &whole);
@@ -486,12 +515,12 @@ pub fn run() -> i32 {
         }
     });
     let mut turns = 0u32;
-    let mut queued_line: Option<String> = None;
+    let mut queued_line: Option<Queued> = None;
     loop {
-        let line = match queued_line.take() {
-            Some(line) => Ok(line),
+        let (line, submitted) = match queued_line.take() {
+            Some(queued) => (Ok(queued.line), queued.submitted),
             None => match lines.recv() {
-                Ok(line) => line,
+                Ok(line) => (line, false),
                 Err(_) => break,
             },
         };
@@ -502,7 +531,7 @@ pub fn run() -> i32 {
                 turns = number;
                 report("working");
                 if line.trim_start().starts_with(CHAT_MARKER) {
-                    queued_line = chat_turn(&settings, number, &line, &lines);
+                    queued_line = chat_turn(&settings, number, &line, !submitted, &lines);
                     report("idle");
                     continue;
                 }

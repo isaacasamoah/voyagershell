@@ -1874,7 +1874,7 @@ To run a control, use a checkout that you can discard:
    `checks.json` is the control case.
 5. Revert the patch with `git apply -R` and build again before any other run.
 
-Four controls of the voice and Codex Voyager journeys name their case here.
+Five controls of the voice and Codex Voyager journeys name their case here.
 `tests/native/controls/voice-go-on.patch` never plays the Go on? line for a
 reply of only `[unfinished]`, so the `voice` journey's
 `an-unfinished-request-gets-go-on` fails.
@@ -1888,6 +1888,12 @@ already go the wrong way and the `codex-voyager` journey's
 `tests/native/controls/codex-voyager-dock.patch` stops the dock note being sent
 to a Codex Voyager, so the `codex-voyager` journey's
 `dock-note-reaches-the-next-turn` fails.
+`tests/native/controls/codex-voyager-chat-hold.patch` holds a chat message
+behind a running Codex turn, as a spoken request is held, so the
+`codex-voyager` journey's `chat-message-steers-the-running-turn` fails. The
+code names this one too, as `CHAT_HOLD_CONTROL` in
+`src/journey/codex_voyager.rs`, and `voyager-verification journeys` lists it
+under the journey's `moreControls`.
 
 The `terminal-scrolling` patch makes the terminal ignore an upward wheel in
 ordinary shell history. `normal-history` then fails on the expectation

@@ -1,7 +1,9 @@
 use super::socket_dock::{show_fleet, voyager_caller};
 use super::workspace::{Finish, Open, rename};
 use super::{Cases, Verdict, cases};
-use crate::agent::{CHAT_FAILURE, CHAT_PARTS, CHAT_REPLY, TYPED_LINE, chat_long_reply};
+use crate::agent::{
+    CHAT_FAILURE, CHAT_FOLDED_REPLY, CHAT_PARTS, CHAT_REPLY, TYPED_LINE, chat_long_reply,
+};
 use crate::inspection::Target;
 use crate::native::{CHAT_FOLLOW_LOOK, Native, Seen, Stopwatch, Wheel, bound_terminal, hold};
 use crate::sandbox::COMMAND;
@@ -17,6 +19,8 @@ cases! {
     SendMessage => "send-message",
     ScrollAndFollow => "scroll-and-follow",
     AnswerDrawnWhole => "answer-drawn-whole",
+    MessageWhileWorking => "message-while-voyager-works-goes-at-once",
+    MessageTakenIn => "message-taken-into-the-running-turn",
     CollapseAndReopen => "collapse-and-reopen",
     HomeWithChatOpen => "home-with-chat-open",
     FailedTurnIsDrawn => "failed-turn-is-drawn",
@@ -25,6 +29,8 @@ cases! {
     PeekStaysHere => "peek-stays-here";
     "send-message" needs "open-chat",
     "answer-drawn-whole" needs "open-chat",
+    "message-while-voyager-works-goes-at-once" needs "open-chat",
+    "message-taken-into-the-running-turn" needs "open-chat",
     "scroll-and-follow" needs "send-message",
     "collapse-and-reopen" needs "open-chat",
     "home-with-chat-open" needs "collapse-and-reopen",
@@ -37,11 +43,16 @@ cases! {
 pub const CONTROL: Case = Case::AnswerDrawnWhole;
 
 const HEARD: &str = "Stand-in claude heard: ";
+const HEARD_MID_TURN: &str = "Stand-in claude heard mid-turn: ";
+const INTERRUPTED: &str = "Stand-in claude was interrupted";
 const STREAMED: &str = "Stand-in claude streamed: ";
 const CHAT: &str = "[chat] ";
 const FIRST: &str = "Hello from the verifier";
 const HELD: &str = "Answer in two parts, hold";
-const RELEASE: &str = "Thanks, that is all";
+const FIRST_HELD: &str = "Start a long answer, hold";
+const MID_TURN: &str = "Then answer this too, hold";
+const FOLD_HELD: &str = "Wait for my next line, hold and fold";
+const FOLD_NEXT: &str = "Here is that next line";
 const LONG: &str = "Tell me about the ocean at long length";
 const FOLLOW: &str = "And one more thing";
 const SCROLL_CLICKS: usize = 40;
@@ -154,6 +165,18 @@ fn streamed(words: &str) -> String {
     format!("{STREAMED}{CHAT}{words}")
 }
 
+fn heard_mid_turn(words: &str) -> String {
+    format!("{HEARD_MID_TURN}{CHAT}{words}")
+}
+
+fn ends_with(chat: &Chat, lines: &[&str]) -> bool {
+    chat.messages.len() >= lines.len()
+        && chat.messages[chat.messages.len() - lines.len()..]
+            .iter()
+            .zip(lines)
+            .all(|(shown, line)| shown == line)
+}
+
 fn type_draft(native: &Native, text: &str) -> Result<Option<String>> {
     native.click(&Target::CHAT_COMPOSER)?;
     native.type_text(text)?;
@@ -180,7 +203,7 @@ fn clear_draft(native: &Native, draft: &str) -> Result<()> {
     Ok(())
 }
 
-fn send(native: &Native, text: &str) -> Result<Option<String>> {
+pub(super) fn send(native: &Native, text: &str) -> Result<Option<String>> {
     let draft = type_draft(native, text)?;
     native.press(Key::Return)?;
     Ok(draft)
@@ -328,10 +351,9 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
         let held = drawn(native, "the chat while Voyager's answer streams", |chat| {
             chat.says(HELD)
         })?;
-        send(native, RELEASE)?;
         let whole = CHAT_PARTS.concat();
-        let done = drawn(native, "the held answer and the next one drawn", |chat| {
-            chat.sending() && chat.says(&whole) && chat.says(RELEASE) && chat.last() == Some(CHAT_REPLY)
+        let done = drawn(native, "the held answer drawn at its turn end", |chat| {
+            chat.sending() && !chat.status && chat.last() == Some(whole.as_str())
         })?;
         Verdict::new()
             .expect("Voyager streamed the first parts of its answer", parts.is_some())
@@ -343,12 +365,76 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
                 "at the turn end the whole answer is drawn once",
                 done.count(&whole) == 1,
             )
-            .expect(
-                "a message sent while Voyager works goes as its own turn and is answered",
-                done.says(RELEASE) && done.last() == Some(CHAT_REPLY),
-            )
+            .expect("Thinking is gone once the turn has ended", !done.status)
             .observed("held", &held)?
             .observed("done", &done)
+    })?;
+
+    cases.check(native, Case::MessageWhileWorking, |native| {
+        send(native, FIRST_HELD)?;
+        let parts = voyager.sees(native, &streamed(FIRST_HELD))?;
+        let interrupted = voyager.count(native, INTERRUPTED)?;
+        send(native, MID_TURN)?;
+        let mid_turn = voyager.sees(native, &heard_mid_turn(MID_TURN))?;
+        let whole = CHAT_PARTS.concat();
+        let first = drawn(
+            native,
+            "the first answer drawn and the second turn running",
+            |chat| ends_with(chat, &[MID_TURN, &whole]) && chat.status,
+        )?;
+        let done = drawn(native, "both answers drawn", |chat| {
+            chat.sending() && !chat.status && ends_with(chat, &[MID_TURN, &whole, &whole])
+        })?;
+        let stopped = voyager.count(native, INTERRUPTED)? - interrupted;
+        Verdict::new()
+            .expect("Voyager was streaming its first answer", parts.is_some())
+            .expect(
+                "Voyager read the second message while its first answer was still running",
+                mid_turn.is_some(),
+            )
+            .expect(
+                "nothing stopped the first answer, which is drawn whole",
+                stopped == 0 && ends_with(&first, &[FIRST_HELD, MID_TURN, &whole]),
+            )
+            .expect(
+                "once the first answer is drawn, the chat shows Thinking again while Voyager answers the second message in a turn of its own",
+                first.status && ends_with(&first, &[MID_TURN, &whole]),
+            )
+            .expect(
+                "the second answer is drawn after the first, and Thinking is gone when its turn ends",
+                ends_with(&done, &[FIRST_HELD, MID_TURN, &whole, &whole]) && !done.status,
+            )
+            .observed("first", &first)?
+            .observed("done", &done)
+    })?;
+
+    cases.check(native, Case::MessageTakenIn, |native| {
+        send(native, FOLD_HELD)?;
+        let parts = voyager.sees(native, &streamed(FOLD_HELD))?;
+        send(native, FOLD_NEXT)?;
+        let mid_turn = voyager.sees(native, &heard_mid_turn(FOLD_NEXT))?;
+        let done = drawn(native, "the one answer drawn", |chat| {
+            chat.sending() && !chat.status && chat.says(CHAT_FOLDED_REPLY)
+        })?;
+        hold(CHAT_FOLLOW_LOOK)?;
+        let after = drawn(native, "the chat a moment after the answer", |_| true)?;
+        Verdict::new()
+            .expect("Voyager was streaming its answer", parts.is_some())
+            .expect(
+                "Voyager read the second message while its answer was still running",
+                mid_turn.is_some(),
+            )
+            .expect(
+                "one answer that covers both messages is drawn once, after both",
+                ends_with(&done, &[FOLD_HELD, FOLD_NEXT, CHAT_FOLDED_REPLY])
+                    && done.count(CHAT_FOLDED_REPLY) == 1,
+            )
+            .expect(
+                "no further answer follows, and Thinking is gone once the turn has ended",
+                after.messages == done.messages && !after.status && !done.status,
+            )
+            .observed("done", &done)?
+            .observed("after", &after)
     })?;
 
     cases.check(native, Case::CollapseAndReopen, |native| {
@@ -606,7 +692,21 @@ mod tests {
                 .any(|word| word == "hold")
         };
         assert!(held(HELD) && held(DRAFT) && held(WORKING));
-        assert!(!held(FIRST) && !held(RELEASE) && !held(LONG) && !held(FOLLOW) && !held(CARRY_ON));
+        assert!(held(FIRST_HELD) && held(MID_TURN) && held(FOLD_HELD));
+        assert!(
+            !held(FIRST) && !held(FOLD_NEXT) && !held(LONG) && !held(FOLLOW) && !held(CARRY_ON)
+        );
         assert!(!held(FAILING));
+        let folded = |text: &str| {
+            text.to_lowercase()
+                .split([' ', ','])
+                .any(|word| word == "fold")
+        };
+        assert!(folded(FOLD_HELD));
+        assert!(
+            ![HELD, FIRST_HELD, MID_TURN, FOLD_NEXT, WORKING, DRAFT]
+                .iter()
+                .any(|text| folded(text))
+        );
     }
 }
