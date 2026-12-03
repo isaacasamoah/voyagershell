@@ -329,7 +329,7 @@ mod tests {
             let marker = root.join("running");
             let install = Install::at(root.join("install"));
             let app = format!(
-                "#!/bin/sh\nVOYAGER_STAND_IN_APP='{session}' VOYAGER_STAND_IN_MARKER='{}' exec '{}' --exact app_start::tests::stand_in_app_answers_until_its_marker_goes\n",
+                "#!/bin/sh\nVOYAGER_STAND_IN_APP='{session}' VOYAGER_STAND_IN_MARKER='{}' exec '{}' --exact --test-threads 1 app_start::tests::stand_in_app_answers_until_its_marker_goes\n",
                 marker.display(),
                 std::env::current_exe().unwrap().display()
             );

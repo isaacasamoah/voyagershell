@@ -252,7 +252,12 @@ mod tests {
             );
             let real = std::env::var_os("VOYAGER_HC").unwrap_or_else(|| "hc".into());
             let output = std::process::Command::new(std::env::current_exe().unwrap())
-                .args(["--exact", "core_session::tests::delayed_connect_probe"])
+                .args([
+                    "--exact",
+                    "--test-threads",
+                    "1",
+                    "core_session::tests::delayed_connect_probe",
+                ])
                 .env("VOYAGER_GUARD_DELAY_PROBE", "1")
                 .env("XDG_RUNTIME_DIR", &runtime)
                 .env("VOYAGER_HC", &script)
