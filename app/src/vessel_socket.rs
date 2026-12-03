@@ -437,7 +437,7 @@ fn answer(
             let bound = binding.names(terminal) && matches!(reply, SocketReply::Focus { .. });
             match (bound, kind, prompt) {
                 (false, _, _) => {}
-                (true, Kind::Typed, _) => turns
+                (true, Kind::Typed, None) => turns
                     .lock()
                     .unwrap_or_else(std::sync::PoisonError::into_inner)
                     .typed_prompt(vessel),

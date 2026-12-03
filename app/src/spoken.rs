@@ -147,7 +147,7 @@ impl TurnLedger {
         let known = self
             .turns
             .get(&vessel.0)
-            .is_some_and(|turns| turns.get(prompt) == Some(&kind));
+            .is_some_and(|turns| turns.contains_key(prompt));
         let marks = self.pending.entry(vessel.0.clone()).or_default();
         if known || marks.iter().any(|(mark, _)| mark == prompt) {
             self.queued
@@ -898,6 +898,27 @@ mod tests {
             assert_eq!(ledger.observe(&voyager, queued), Kind::Spoken, "{queued}");
             assert_eq!(ledger.observe(&voyager, "later"), Kind::Typed);
         }
+    }
+
+    #[test]
+    fn a_chat_prompt_sent_during_a_spoken_or_typed_turn_marks_the_new_turn_that_answers_it_chat() {
+        for running in [Kind::Spoken, Kind::Typed] {
+            let (mut ledger, voyager) = (TurnLedger::default(), vessel("v1"));
+            ledger.marked_prompt(&voyager, "p1", running);
+            assert_eq!(ledger.observe(&voyager, "p1"), running);
+            ledger.marked_prompt(&voyager, "p1", Kind::Chat);
+            assert_eq!(ledger.observe(&voyager, "p1"), running, "{running:?}");
+            assert_eq!(ledger.observe(&voyager, "q1"), Kind::Chat, "{running:?}");
+        }
+    }
+
+    #[test]
+    fn a_chat_prompt_sent_before_a_typed_turn_is_first_observed_leaves_that_turn_typed() {
+        let (mut ledger, voyager) = (TurnLedger::default(), vessel("v1"));
+        ledger.marked_prompt(&voyager, "p1", Kind::Typed);
+        ledger.marked_prompt(&voyager, "p1", Kind::Chat);
+        assert_eq!(ledger.observe(&voyager, "p1"), Kind::Typed);
+        assert_eq!(ledger.observe(&voyager, "q1"), Kind::Chat);
     }
 
     #[test]
