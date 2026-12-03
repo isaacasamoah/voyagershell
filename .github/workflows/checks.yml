@@ -43,12 +43,15 @@ jobs:
       - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
         with:
           version: ${{ env.ZIG_VERSION }}
+      - name: Runner image version
+        id: image
+        run: echo "version=${ImageVersion:?}" >> "$GITHUB_OUTPUT"
       - name: Restore native library packages
         id: apt-cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/apt-archives
-          key: apt-${{ runner.os }}-${{ hashFiles('.github/native-apt-packages.txt') }}
+          key: apt-${{ runner.os }}-${{ steps.image.outputs.version }}-${{ hashFiles('.github/native-apt-packages.txt') }}
       - name: Native build libraries from cache
         id: apt-hit
         if: steps.apt-cache.outputs.cache-hit == 'true'
