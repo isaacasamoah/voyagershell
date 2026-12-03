@@ -211,90 +211,96 @@ fn start_within(install: &Install, limit: Duration) -> Result<Started, NotStarte
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::alone::{alone, executable};
     use crate::install::{SHELL, Staged};
-    use std::os::unix::fs::PermissionsExt;
 
     #[test]
     fn the_app_gets_the_callers_environment_without_the_vessel_variables() {
-        let root = std::env::temp_dir().join(format!("voyager-app-command-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&root);
-        fs::create_dir_all(&root).unwrap();
-        let shell = root.join("voyager-shell");
-        fs::write(&shell, "#!/bin/sh\nexec /usr/bin/env\n").unwrap();
-        fs::set_permissions(&shell, fs::Permissions::from_mode(0o755)).unwrap();
-        let start = Start {
-            profile: root.join("profile"),
-            session: "voyager-daily".into(),
-        };
-        let caller = [
-            ("HC_SOCKET", "/run/vessel.sock"),
-            ("HC_TERMINAL_ID", "t9"),
-            ("HC_SCOPE", "fleet"),
-            ("HC_TERMINAL_SOCKET", "/run/t9.sock"),
-            ("HC_SESSION", "voyager-caller"),
-            ("VOYAGER_OMNI_SERVER", "/opt/omni/llama-server"),
-            ("VOYAGER_OMNI_GPU_LAYERS", "999"),
-            ("PATH", "/usr/bin:/bin"),
-        ]
-        .map(|(name, value)| (OsString::from(name), OsString::from(value)));
-        let output = app_command(&shell, &start, caller).output().unwrap();
-        assert!(output.status.success());
-        let printed = String::from_utf8(output.stdout).unwrap();
-        let mut lines: Vec<&str> = printed
-            .lines()
-            .filter(|line| !line.starts_with("PWD=") && !line.starts_with("SHLVL="))
-            .collect();
-        lines.sort();
-        assert_eq!(
-            lines,
-            [
-                "HC_SESSION=voyager-caller",
-                "PATH=/usr/bin:/bin",
-                "VOYAGER_OMNI_GPU_LAYERS=999",
-                "VOYAGER_OMNI_SERVER=/opt/omni/llama-server",
+        alone(|| {
+            let root =
+                std::env::temp_dir().join(format!("voyager-app-command-{}", std::process::id()));
+            let _ = fs::remove_dir_all(&root);
+            fs::create_dir_all(&root).unwrap();
+            let shell = root.join("voyager-shell");
+            executable(&shell, "#!/bin/sh\nexec /usr/bin/env\n");
+            let start = Start {
+                profile: root.join("profile"),
+                session: "voyager-daily".into(),
+            };
+            let caller = [
+                ("HC_SOCKET", "/run/vessel.sock"),
+                ("HC_TERMINAL_ID", "t9"),
+                ("HC_SCOPE", "fleet"),
+                ("HC_TERMINAL_SOCKET", "/run/t9.sock"),
+                ("HC_SESSION", "voyager-caller"),
+                ("VOYAGER_OMNI_SERVER", "/opt/omni/llama-server"),
+                ("VOYAGER_OMNI_GPU_LAYERS", "999"),
+                ("PATH", "/usr/bin:/bin"),
             ]
-        );
-        fs::remove_dir_all(root).unwrap();
+            .map(|(name, value)| (OsString::from(name), OsString::from(value)));
+            let output = app_command(&shell, &start, caller).output().unwrap();
+            assert!(output.status.success());
+            let printed = String::from_utf8(output.stdout).unwrap();
+            let mut lines: Vec<&str> = printed
+                .lines()
+                .filter(|line| !line.starts_with("PWD=") && !line.starts_with("SHLVL="))
+                .collect();
+            lines.sort();
+            assert_eq!(
+                lines,
+                [
+                    "HC_SESSION=voyager-caller",
+                    "PATH=/usr/bin:/bin",
+                    "VOYAGER_OMNI_GPU_LAYERS=999",
+                    "VOYAGER_OMNI_SERVER=/opt/omni/llama-server",
+                ]
+            );
+            fs::remove_dir_all(root).unwrap();
+        });
     }
 
     #[test]
     fn a_start_beside_an_app_that_holds_the_profile_switches_no_build() {
-        let root = std::env::temp_dir().join(format!("voyager-held-start-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&root);
-        let install = Install::at(root.join("install"));
-        for build in ["a", "b"] {
-            fs::create_dir_all(install.build(build)).unwrap();
-        }
-        install.stage("a").unwrap();
-        install.apply_next().unwrap();
-        install.stage("b").unwrap();
-        let profile = root.join("profile");
-        fs::write(
-            install.root().join("start.json"),
-            serde_json::json!({
-                "profile": profile,
-                "session": format!("voyager-held-start-{}", std::process::id()),
-            })
-            .to_string(),
-        )
-        .unwrap();
-        let links = || {
-            [Link::Current, Link::Previous, Link::Next].map(|link| install.linked(link).unwrap())
-        };
-        let before = links();
-        let held = ProfileLock::hold(&profile).unwrap();
-        let outcome = start_within(&install, Duration::from_millis(200));
-        assert!(
-            matches!(&outcome, Err(NotStarted::Held { profile: named }) if *named == profile),
-            "{outcome:?}"
-        );
-        assert_eq!(links(), before);
-        assert!(
-            !install.root().join("logs").exists(),
-            "No build was launched"
-        );
-        drop(held);
-        fs::remove_dir_all(root).unwrap();
+        alone(|| {
+            let root =
+                std::env::temp_dir().join(format!("voyager-held-start-{}", std::process::id()));
+            let _ = fs::remove_dir_all(&root);
+            let install = Install::at(root.join("install"));
+            for build in ["a", "b"] {
+                fs::create_dir_all(install.build(build)).unwrap();
+            }
+            install.stage("a").unwrap();
+            install.apply_next().unwrap();
+            install.stage("b").unwrap();
+            let profile = root.join("profile");
+            fs::write(
+                install.root().join("start.json"),
+                serde_json::json!({
+                    "profile": profile,
+                    "session": format!("voyager-held-start-{}", std::process::id()),
+                })
+                .to_string(),
+            )
+            .unwrap();
+            let links = || {
+                [Link::Current, Link::Previous, Link::Next]
+                    .map(|link| install.linked(link).unwrap())
+            };
+            let before = links();
+            let held = ProfileLock::hold(&profile).unwrap();
+            let outcome = start_within(&install, Duration::from_millis(200));
+            assert!(
+                matches!(&outcome, Err(NotStarted::Held { profile: named }) if *named == profile),
+                "{outcome:?}"
+            );
+            assert_eq!(links(), before);
+            assert!(
+                !install.root().join("logs").exists(),
+                "No build was launched"
+            );
+            drop(held);
+            fs::remove_dir_all(root).unwrap();
+        });
     }
     #[test]
     fn stand_in_app_answers_until_its_marker_goes() {
@@ -315,53 +321,55 @@ mod tests {
 
     #[test]
     fn a_failed_start_keeps_the_build_before_on_disk_for_rollback() {
-        let root =
-            std::env::temp_dir().join(format!("voyager-fallback-prune-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&root);
-        let session = format!("voyager-fallback-prune-{}", std::process::id());
-        let marker = root.join("running");
-        let install = Install::at(root.join("install"));
-        let app = format!(
-            "#!/bin/sh\nVOYAGER_STAND_IN_APP='{session}' VOYAGER_STAND_IN_MARKER='{}' exec '{}' --exact app_start::tests::stand_in_app_answers_until_its_marker_goes\n",
-            marker.display(),
-            std::env::current_exe().unwrap().display()
-        );
-        for (build, script) in [
-            ("a", app.as_str()),
-            ("b", app.as_str()),
-            ("c", "#!/bin/sh\nexit 1\n"),
-        ] {
-            fs::create_dir_all(install.build(build)).unwrap();
-            let shell = install.build(build).join(SHELL);
-            fs::write(&shell, script).unwrap();
-            fs::set_permissions(&shell, fs::Permissions::from_mode(0o755)).unwrap();
-        }
-        fs::write(&marker, "").unwrap();
-        for build in ["a", "b"] {
-            install.stage(build).unwrap();
-            install.apply_next().unwrap();
-        }
-        install.stage("c").unwrap();
-        fs::write(
-            install.root().join("start.json"),
-            serde_json::json!({"profile": root.join("profile"), "session": session}).to_string(),
-        )
-        .unwrap();
-        let outcome = start_within(&install, Duration::from_secs(1));
-        fs::remove_file(&marker).unwrap();
-        assert!(
-            matches!(&outcome, Ok(Started::ReturnedToPrevious { failed, build, .. }) if failed == "c" && build == "b"),
-            "{outcome:?}"
-        );
-        assert!(
-            install.build("a").is_dir(),
-            "The build before the switch was pruned during the fallback"
-        );
-        assert_eq!(install.rollback().unwrap(), Staged::Next("a".into()));
-        let began = Instant::now();
-        while app_socket::listening(&session) && began.elapsed() < Duration::from_secs(10) {
-            thread::sleep(POLL);
-        }
-        fs::remove_dir_all(root).unwrap();
+        alone(|| {
+            let root =
+                std::env::temp_dir().join(format!("voyager-fallback-prune-{}", std::process::id()));
+            let _ = fs::remove_dir_all(&root);
+            let session = format!("voyager-fallback-prune-{}", std::process::id());
+            let marker = root.join("running");
+            let install = Install::at(root.join("install"));
+            let app = format!(
+                "#!/bin/sh\nVOYAGER_STAND_IN_APP='{session}' VOYAGER_STAND_IN_MARKER='{}' exec '{}' --exact app_start::tests::stand_in_app_answers_until_its_marker_goes\n",
+                marker.display(),
+                std::env::current_exe().unwrap().display()
+            );
+            for (build, script) in [
+                ("a", app.as_str()),
+                ("b", app.as_str()),
+                ("c", "#!/bin/sh\nexit 1\n"),
+            ] {
+                fs::create_dir_all(install.build(build)).unwrap();
+                let shell = install.build(build).join(SHELL);
+                executable(&shell, script);
+            }
+            fs::write(&marker, "").unwrap();
+            for build in ["a", "b"] {
+                install.stage(build).unwrap();
+                install.apply_next().unwrap();
+            }
+            install.stage("c").unwrap();
+            fs::write(
+                install.root().join("start.json"),
+                serde_json::json!({"profile": root.join("profile"), "session": session})
+                    .to_string(),
+            )
+            .unwrap();
+            let outcome = start_within(&install, Duration::from_secs(1));
+            fs::remove_file(&marker).unwrap();
+            assert!(
+                matches!(&outcome, Ok(Started::ReturnedToPrevious { failed, build, .. }) if failed == "c" && build == "b"),
+                "{outcome:?}"
+            );
+            assert!(
+                install.build("a").is_dir(),
+                "The build before the switch was pruned during the fallback"
+            );
+            assert_eq!(install.rollback().unwrap(), Staged::Next("a".into()));
+            let began = Instant::now();
+            while app_socket::listening(&session) && began.elapsed() < Duration::from_secs(10) {
+                thread::sleep(POLL);
+            }
+            fs::remove_dir_all(root).unwrap();
+        });
     }
 }

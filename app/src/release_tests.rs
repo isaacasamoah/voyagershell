@@ -1,8 +1,8 @@
 use super::*;
+use crate::alone::{alone, executable};
 use crate::install::{COMMAND, SHELL};
 use std::io::{Read, Write};
 use std::net::TcpListener;
-use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
@@ -26,12 +26,10 @@ impl Scratch {
         let folder = work.join("voyagershell");
         fs::create_dir_all(&folder).unwrap();
         let shell = folder.join(SHELL);
-        fs::write(
+        executable(
             &shell,
             format!("#!/bin/sh\necho 'voyager-shell {says}'\necho 'core: 0.1.18'\n"),
-        )
-        .unwrap();
-        fs::set_permissions(&shell, fs::Permissions::from_mode(0o755)).unwrap();
+        );
         fs::write(folder.join(COMMAND), format!("command {says}")).unwrap();
         fs::write(folder.join("LICENSE"), "MIT").unwrap();
         let archive = self.0.join(format!("{says}.tar.gz"));
@@ -242,14 +240,15 @@ fn the_releases_address_moves_only_in_a_release_build() {
 
 #[test]
 fn a_source_build_refuses_update_and_asks_a_serving_stand_in_nothing() {
-    let scratch = Scratch::new("source");
-    let install = scratch.install();
-    let (url, sha256) = scratch.archive("0.1.0");
-    stage(&install, &manifest("0.1.0", &url, &sha256), None).unwrap();
-    install.apply_next().unwrap();
-    let (url, sha256) = scratch.archive("0.1.1");
-    let site = StandIn::serve(|address| {
-        vec![
+    alone(|| {
+        let scratch = Scratch::new("source");
+        let install = scratch.install();
+        let (url, sha256) = scratch.archive("0.1.0");
+        stage(&install, &manifest("0.1.0", &url, &sha256), None).unwrap();
+        install.apply_next().unwrap();
+        let (url, sha256) = scratch.archive("0.1.1");
+        let site = StandIn::serve(|address| {
+            vec![
             (
                 format!("/{MANIFEST}"),
                 serde_json::json!({"version": "0.1.1", "targets": {"linux-x86_64": {"url": format!("{address}/{ARCHIVE}"), "sha256": sha256}}})
@@ -261,70 +260,75 @@ fn a_source_build_refuses_update_and_asks_a_serving_stand_in_nothing() {
                 fs::read(url.trim_start_matches("file://")).unwrap(),
             ),
         ]
-    });
-    let before = (links(&install), builds(&install));
-    assert_eq!(
-        before,
-        ([Some("0.1.0".into()), None, None], vec!["0.1.0".to_owned()])
-    );
-    assert_eq!(
+        });
+        let before = (links(&install), builds(&install));
+        assert_eq!(
+            before,
+            ([Some("0.1.0".into()), None, None], vec!["0.1.0".to_owned()])
+        );
+        assert_eq!(
         update_for(false, &install, || site.address.clone()),
         Err("This is a source build, so voyager update won't replace it with a release. Update it with git, or run voyager update --from a folder.".into())
     );
-    assert_eq!((links(&install), builds(&install)), before);
-    assert!(site.asked().is_empty(), "{:?}", site.asked());
-    assert_eq!(
-        update_for(true, &install, || site.address.clone()),
-        Ok(Staged::Next("0.1.1".into()))
-    );
-    assert_eq!(
-        site.asked(),
-        [format!("/{MANIFEST}"), format!("/{ARCHIVE}")]
-    );
-    assert_eq!(
-        links(&install),
-        [Some("0.1.0".into()), None, Some("0.1.1".into())]
-    );
+        assert_eq!((links(&install), builds(&install)), before);
+        assert!(site.asked().is_empty(), "{:?}", site.asked());
+        assert_eq!(
+            update_for(true, &install, || site.address.clone()),
+            Ok(Staged::Next("0.1.1".into()))
+        );
+        assert_eq!(
+            site.asked(),
+            [format!("/{MANIFEST}"), format!("/{ARCHIVE}")]
+        );
+        assert_eq!(
+            links(&install),
+            [Some("0.1.0".into()), None, Some("0.1.1".into())]
+        );
+    });
 }
 
 #[test]
 fn a_source_build_still_stages_a_build_added_from_a_folder() {
-    let scratch = Scratch::new("from");
-    let install = scratch.install();
-    scratch.archive("0.1.1");
-    let name = install
-        .add_from(&scratch.0.join("pack-0.1.1").join("voyagershell"))
-        .unwrap();
-    assert!(!release_build(), "the tests run as a source build");
-    assert_eq!(install.stage(&name).unwrap(), Staged::Next(name.clone()));
-    assert_eq!(links(&install), [None, None, Some(name)]);
+    alone(|| {
+        let scratch = Scratch::new("from");
+        let install = scratch.install();
+        scratch.archive("0.1.1");
+        let name = install
+            .add_from(&scratch.0.join("pack-0.1.1").join("voyagershell"))
+            .unwrap();
+        assert!(!release_build(), "the tests run as a source build");
+        assert_eq!(install.stage(&name).unwrap(), Staged::Next(name.clone()));
+        assert_eq!(links(&install), [None, None, Some(name)]);
+    });
 }
 
 #[test]
 fn a_newer_release_is_staged_once_and_an_update_run_twice_downloads_nothing_more() {
-    let scratch = Scratch::new("newer");
-    let install = scratch.install();
-    let (url, sha256) = scratch.archive("0.1.1");
-    let latest = manifest("0.1.1", &url, &sha256);
-    assert_eq!(
-        stage(&install, &latest, Some(version("0.1.0"))).unwrap(),
-        Staged::Next("0.1.1".into())
-    );
-    assert_eq!(builds(&install), ["0.1.1"]);
-    assert_eq!(links(&install), [None, None, Some("0.1.1".into())]);
-    assert_eq!(
-        fs::read(install.build("0.1.1").join(COMMAND)).unwrap(),
-        b"command 0.1.1"
-    );
-    assert!(install.build("0.1.1").join("LICENSE").is_file());
-    assert!(!install.build("0.1.1").join(ARCHIVE).exists());
-    fs::remove_file(url.trim_start_matches("file://")).unwrap();
-    assert_eq!(
-        stage(&install, &latest, Some(version("0.1.0"))).unwrap(),
-        Staged::AlreadyNext("0.1.1".into())
-    );
-    assert_eq!(builds(&install), ["0.1.1"]);
-    assert_eq!(links(&install), [None, None, Some("0.1.1".into())]);
+    alone(|| {
+        let scratch = Scratch::new("newer");
+        let install = scratch.install();
+        let (url, sha256) = scratch.archive("0.1.1");
+        let latest = manifest("0.1.1", &url, &sha256);
+        assert_eq!(
+            stage(&install, &latest, Some(version("0.1.0"))).unwrap(),
+            Staged::Next("0.1.1".into())
+        );
+        assert_eq!(builds(&install), ["0.1.1"]);
+        assert_eq!(links(&install), [None, None, Some("0.1.1".into())]);
+        assert_eq!(
+            fs::read(install.build("0.1.1").join(COMMAND)).unwrap(),
+            b"command 0.1.1"
+        );
+        assert!(install.build("0.1.1").join("LICENSE").is_file());
+        assert!(!install.build("0.1.1").join(ARCHIVE).exists());
+        fs::remove_file(url.trim_start_matches("file://")).unwrap();
+        assert_eq!(
+            stage(&install, &latest, Some(version("0.1.0"))).unwrap(),
+            Staged::AlreadyNext("0.1.1".into())
+        );
+        assert_eq!(builds(&install), ["0.1.1"]);
+        assert_eq!(links(&install), [None, None, Some("0.1.1".into())]);
+    });
 }
 
 #[test]
@@ -360,52 +364,60 @@ fn an_equal_or_older_release_stages_nothing_and_downloads_nothing() {
 
 #[test]
 fn a_checksum_mismatch_removes_the_download_and_leaves_next_alone() {
-    let scratch = Scratch::new("checksum");
-    let install = scratch.install();
-    let (url, sha256) = scratch.archive("0.1.1");
-    stage(&install, &manifest("0.1.1", &url, &sha256), None).unwrap();
-    let (url, _) = scratch.archive("0.1.2");
-    let refusal = stage(&install, &manifest("0.1.2", &url, &"0".repeat(64)), None).unwrap_err();
-    assert!(refusal.contains("The download is damaged"), "{refusal}");
-    assert_eq!(builds(&install), ["0.1.1"]);
-    assert_eq!(links(&install), [None, None, Some("0.1.1".into())]);
+    alone(|| {
+        let scratch = Scratch::new("checksum");
+        let install = scratch.install();
+        let (url, sha256) = scratch.archive("0.1.1");
+        stage(&install, &manifest("0.1.1", &url, &sha256), None).unwrap();
+        let (url, _) = scratch.archive("0.1.2");
+        let refusal = stage(&install, &manifest("0.1.2", &url, &"0".repeat(64)), None).unwrap_err();
+        assert!(refusal.contains("The download is damaged"), "{refusal}");
+        assert_eq!(builds(&install), ["0.1.1"]);
+        assert_eq!(links(&install), [None, None, Some("0.1.1".into())]);
+    });
 }
 
 #[test]
 fn a_failed_download_removes_the_partial_folder_and_leaves_next_alone() {
-    let scratch = Scratch::new("download");
-    let install = scratch.install();
-    let (url, sha256) = scratch.archive("0.1.1");
-    stage(&install, &manifest("0.1.1", &url, &sha256), None).unwrap();
-    let nowhere = format!("file://{}/missing.tar.gz", scratch.0.display());
-    let refusal = stage(&install, &manifest("0.1.2", &nowhere, &sha256), None).unwrap_err();
-    assert!(refusal.contains("The download of"), "{refusal}");
-    assert_eq!(builds(&install), ["0.1.1"]);
-    assert_eq!(links(&install), [None, None, Some("0.1.1".into())]);
+    alone(|| {
+        let scratch = Scratch::new("download");
+        let install = scratch.install();
+        let (url, sha256) = scratch.archive("0.1.1");
+        stage(&install, &manifest("0.1.1", &url, &sha256), None).unwrap();
+        let nowhere = format!("file://{}/missing.tar.gz", scratch.0.display());
+        let refusal = stage(&install, &manifest("0.1.2", &nowhere, &sha256), None).unwrap_err();
+        assert!(refusal.contains("The download of"), "{refusal}");
+        assert_eq!(builds(&install), ["0.1.1"]);
+        assert_eq!(links(&install), [None, None, Some("0.1.1".into())]);
+    });
 }
 
 #[test]
 fn a_build_that_reports_another_version_is_refused() {
-    let scratch = Scratch::new("says");
-    let install = scratch.install();
-    let (url, sha256) = scratch.archive("0.1.3");
-    let refusal = stage(&install, &manifest("0.1.2", &url, &sha256), None).unwrap_err();
-    assert!(refusal.contains("the manifest says 0.1.2"), "{refusal}");
-    assert!(builds(&install).is_empty());
-    assert_eq!(links(&install), [None, None, None]);
+    alone(|| {
+        let scratch = Scratch::new("says");
+        let install = scratch.install();
+        let (url, sha256) = scratch.archive("0.1.3");
+        let refusal = stage(&install, &manifest("0.1.2", &url, &sha256), None).unwrap_err();
+        assert!(refusal.contains("the manifest says 0.1.2"), "{refusal}");
+        assert!(builds(&install).is_empty());
+        assert_eq!(links(&install), [None, None, None]);
+    });
 }
 
 #[test]
 fn a_failed_rename_removes_the_partial_folder_and_leaves_next_alone() {
-    let scratch = Scratch::new("rename");
-    let install = scratch.install();
-    let (url, sha256) = scratch.archive("0.1.2");
-    fs::create_dir_all(install.root().join("builds")).unwrap();
-    fs::write(install.build("0.1.2"), "a file where the build folder goes").unwrap();
-    let refusal = stage(&install, &manifest("0.1.2", &url, &sha256), None).unwrap_err();
-    assert!(refusal.starts_with("Moving "), "{refusal}");
-    assert_eq!(builds(&install), ["0.1.2"]);
-    assert_eq!(links(&install), [None, None, None]);
+    alone(|| {
+        let scratch = Scratch::new("rename");
+        let install = scratch.install();
+        let (url, sha256) = scratch.archive("0.1.2");
+        fs::create_dir_all(install.root().join("builds")).unwrap();
+        fs::write(install.build("0.1.2"), "a file where the build folder goes").unwrap();
+        let refusal = stage(&install, &manifest("0.1.2", &url, &sha256), None).unwrap_err();
+        assert!(refusal.starts_with("Moving "), "{refusal}");
+        assert_eq!(builds(&install), ["0.1.2"]);
+        assert_eq!(links(&install), [None, None, None]);
+    });
 }
 
 #[test]
@@ -461,63 +473,65 @@ fn only_a_release_build_running_from_its_own_release_folder_checks() {
 
 #[test]
 fn the_app_offers_only_a_newer_release_and_never_itself() {
-    let scratch = Scratch::new("offer");
-    let install = scratch.install();
-    let site = scratch.0.join("site");
-    fs::create_dir_all(&site).unwrap();
-    let publish = |version: &str, url: &str, sha256: &str| {
-        fs::write(
+    alone(|| {
+        let scratch = Scratch::new("offer");
+        let install = scratch.install();
+        let site = scratch.0.join("site");
+        fs::create_dir_all(&site).unwrap();
+        let publish = |version: &str, url: &str, sha256: &str| {
+            fs::write(
             site.join(MANIFEST),
             serde_json::json!({"version": version, "notes": "Faster scrolling.", "targets": {"linux-x86_64": {"url": url, "sha256": sha256}}})
                 .to_string(),
         )
         .unwrap();
-    };
-    let releases = format!("file://{}", site.display());
-    let nowhere = format!("file://{}/missing.tar.gz", scratch.0.display());
-    for version in ["0.1.0", "0.0.9"] {
-        publish(version, &nowhere, &"0".repeat(64));
-        assert_eq!(
-            offer(&install, &releases, self::version("0.1.0")).unwrap(),
-            None,
-            "{version}"
-        );
-    }
-    assert!(builds(&install).is_empty());
-    let (url, sha256) = scratch.archive("0.1.1");
-    publish("0.1.1", &url, &sha256);
-    let offered = Offer {
-        version: "0.1.1".into(),
-        notes: "Faster scrolling.".into(),
-    };
-    for _ in 0..2 {
-        assert_eq!(
-            offer(&install, &releases, version("0.1.0")).unwrap(),
-            Some(offered.clone())
-        );
-    }
-    assert_eq!(links(&install), [None, None, Some("0.1.1".into())]);
+        };
+        let releases = format!("file://{}", site.display());
+        let nowhere = format!("file://{}/missing.tar.gz", scratch.0.display());
+        for version in ["0.1.0", "0.0.9"] {
+            publish(version, &nowhere, &"0".repeat(64));
+            assert_eq!(
+                offer(&install, &releases, self::version("0.1.0")).unwrap(),
+                None,
+                "{version}"
+            );
+        }
+        assert!(builds(&install).is_empty());
+        let (url, sha256) = scratch.archive("0.1.1");
+        publish("0.1.1", &url, &sha256);
+        let offered = Offer {
+            version: "0.1.1".into(),
+            notes: "Faster scrolling.".into(),
+        };
+        for _ in 0..2 {
+            assert_eq!(
+                offer(&install, &releases, version("0.1.0")).unwrap(),
+                Some(offered.clone())
+            );
+        }
+        assert_eq!(links(&install), [None, None, Some("0.1.1".into())]);
+    });
 }
 
 #[test]
 fn the_relaunch_runs_start_once_and_only_after_the_old_process_has_exited() {
-    let scratch = Scratch::new("relaunch");
-    let marker = scratch.0.join("started");
-    let command = scratch.0.join(COMMAND);
-    fs::write(
-        &command,
-        format!("#!/bin/sh\necho \"$@\" >> '{}'\n", marker.display()),
-    )
-    .unwrap();
-    fs::set_permissions(&command, fs::Permissions::from_mode(0o755)).unwrap();
-    let mut old = Command::new("sleep").arg("1").spawn().unwrap();
-    let mut waiter = relaunch_after(old.id(), &command).spawn().unwrap();
-    std::thread::sleep(std::time::Duration::from_millis(500));
-    assert!(
-        !marker.exists(),
-        "start ran while the old process was alive"
-    );
-    old.wait().unwrap();
-    assert!(waiter.wait().unwrap().success());
-    assert_eq!(fs::read_to_string(&marker).unwrap(), "start\n");
+    alone(|| {
+        let scratch = Scratch::new("relaunch");
+        let marker = scratch.0.join("started");
+        let command = scratch.0.join(COMMAND);
+        executable(
+            &command,
+            format!("#!/bin/sh\necho \"$@\" >> '{}'\n", marker.display()),
+        );
+        let mut old = Command::new("sleep").arg("1").spawn().unwrap();
+        let mut waiter = relaunch_after(old.id(), &command).spawn().unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(500));
+        assert!(
+            !marker.exists(),
+            "start ran while the old process was alive"
+        );
+        old.wait().unwrap();
+        assert!(waiter.wait().unwrap().success());
+        assert_eq!(fs::read_to_string(&marker).unwrap(), "start\n");
+    });
 }

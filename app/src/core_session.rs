@@ -113,6 +113,7 @@ impl Drop for SessionGuard {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::alone::{alone, executable};
     use std::panic::{AssertUnwindSafe, catch_unwind};
 
     fn start(guard: &mut SessionGuard) {
@@ -229,45 +230,44 @@ mod tests {
 
     #[test]
     fn a_first_connection_that_lands_late_leaves_no_core_behind() {
-        let runtime = private_runtime();
-        let script = runtime.join("slow-first-connect.sh");
-        std::fs::write(
-            &script,
-            concat!(
-                "#!/bin/sh\n",
-                "if mkdir \"$VOYAGER_DELAY_MARK\" 2>/dev/null; then\n",
-                "  socket=\"$XDG_RUNTIME_DIR/herdr-core/$3.sock\"\n",
-                "  seen=0\n",
-                "  waited=0\n",
-                "  while [ $waited -lt 500 ]; do\n",
-                "    if [ -e \"$socket\" ]; then seen=1; elif [ $seen = 1 ]; then break; fi\n",
-                "    sleep 0.01\n",
-                "    waited=$((waited + 1))\n",
-                "  done\n",
-                "fi\n",
-                "exec \"$VOYAGER_REAL_HC\" \"$@\"\n",
-            ),
-        )
-        .unwrap();
-        std::fs::set_permissions(&script, std::os::unix::fs::PermissionsExt::from_mode(0o755))
-            .unwrap();
-        let real = std::env::var_os("VOYAGER_HC").unwrap_or_else(|| "hc".into());
-        let output = std::process::Command::new(std::env::current_exe().unwrap())
-            .args(["--exact", "core_session::tests::delayed_connect_probe"])
-            .env("VOYAGER_GUARD_DELAY_PROBE", "1")
-            .env("XDG_RUNTIME_DIR", &runtime)
-            .env("VOYAGER_HC", &script)
-            .env("VOYAGER_REAL_HC", real)
-            .env("VOYAGER_DELAY_MARK", runtime.join("first-connect"))
-            .output()
-            .unwrap();
-        assert!(
-            output.status.success(),
-            "{}{}",
-            String::from_utf8_lossy(&output.stdout),
-            String::from_utf8_lossy(&output.stderr)
-        );
-        let _ = std::fs::remove_dir_all(&runtime);
+        alone(|| {
+            let runtime = private_runtime();
+            let script = runtime.join("slow-first-connect.sh");
+            executable(
+                &script,
+                concat!(
+                    "#!/bin/sh\n",
+                    "if mkdir \"$VOYAGER_DELAY_MARK\" 2>/dev/null; then\n",
+                    "  socket=\"$XDG_RUNTIME_DIR/herdr-core/$3.sock\"\n",
+                    "  seen=0\n",
+                    "  waited=0\n",
+                    "  while [ $waited -lt 500 ]; do\n",
+                    "    if [ -e \"$socket\" ]; then seen=1; elif [ $seen = 1 ]; then break; fi\n",
+                    "    sleep 0.01\n",
+                    "    waited=$((waited + 1))\n",
+                    "  done\n",
+                    "fi\n",
+                    "exec \"$VOYAGER_REAL_HC\" \"$@\"\n",
+                ),
+            );
+            let real = std::env::var_os("VOYAGER_HC").unwrap_or_else(|| "hc".into());
+            let output = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", "core_session::tests::delayed_connect_probe"])
+                .env("VOYAGER_GUARD_DELAY_PROBE", "1")
+                .env("XDG_RUNTIME_DIR", &runtime)
+                .env("VOYAGER_HC", &script)
+                .env("VOYAGER_REAL_HC", real)
+                .env("VOYAGER_DELAY_MARK", runtime.join("first-connect"))
+                .output()
+                .unwrap();
+            assert!(
+                output.status.success(),
+                "{}{}",
+                String::from_utf8_lossy(&output.stdout),
+                String::from_utf8_lossy(&output.stderr)
+            );
+            let _ = std::fs::remove_dir_all(&runtime);
+        });
     }
 
     #[test]
