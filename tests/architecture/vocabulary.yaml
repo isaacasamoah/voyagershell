@@ -341,7 +341,7 @@ rules:
     stage: 3
     old: '\bcontent: '
     new: 'vessel: '
-    files: ['contract/src/panels.rs', 'app/src/conversation.rs', 'app/src/families/voyage_close.rs']
+    files: ['contract/src/panels.rs', 'app/src/families/voyage_close.rs']
     code: true
     ban: false
   - id: placement-vessel-shorthand
@@ -754,10 +754,10 @@ contexts:
     owns: [app/src/content.rs, app/src/content/, app/src/vessel_type.rs, contract/src/content.rs, content/, app/tests/content.rs]
     uses: [Placement, Core terminal]
   - id: conversation-provider
-    name: Conversation and provider
-    summary: 'Runs the private Conversation with the Administrator through a Provider. The application keeps scope, tools and policy.'
-    guide: docs/conversation.md
-    owns: [app/src/administrator.rs, app/src/administrator/inputs.rs, app/src/administrator/peek_tests.rs, app/src/conversation.rs, app/src/conversation_client.rs, app/src/conversation_audio.rs, app/src/conversation_provider_tests.rs, app/src/provider.rs, app/src/provider_settings.rs, app/src/codex.rs, app/src/codex_protocol.rs, app/src/voice.rs, app/src/voice_host.rs, app/src/voice_session.rs, app/src/voice_transcript.rs, app/src/voice_wire.rs, app/src/speech.rs, app/src/speech_ack_tests.rs, app/src/omni.rs, app/src/omni_tests.rs, app/src/audio_io.rs, app/src/silero.rs, app/src/http1.rs, app/src/voice_adapter.rs, app/src/voice_layer.rs, app/src/voice_layer_join.rs, app/src/voice_layer_tests.rs, app/src/voice_layer_talk_over_tests.rs, app/src/voice_layer_piece_tests.rs, app/src/voice_layer_line_tests.rs, app/src/voice_pieces.rs, app/src/voyager_adapter.rs, app/src/voyager_adapter/claude.rs, app/src/voyager_adapter/codex.rs, app/src/voyager_adapter/codex_tests.rs, app/src/voyager_adapter/contract.rs, app/src/voyager_adapter/tests.rs, app/src/voice_reply.rs, app/src/voice_route.rs, app/src/voice_parts.rs, app/src/voice_speaker.rs, app/src/voice_settings.rs, app/src/voice_talk_over.rs, app/tests/voice_engine.rs, contract/src/administrator.rs, contract/src/conversation.rs, contract/src/voice.rs, contract/generated/conversation.ts]
+    name: Voice and Voyager adapters
+    summary: 'Hears and speaks for the person and carries their words to Voyager through its adapter. The chat window''s record lives here too.'
+    guide: docs/voice.md
+    owns: [app/src/chat.rs, app/src/chat_tests.rs, app/src/speech.rs, app/src/speech_ack_tests.rs, app/src/omni.rs, app/src/omni_tests.rs, app/src/audio_io.rs, app/src/silero.rs, app/src/http1.rs, app/src/voice_adapter.rs, app/src/voice_layer.rs, app/src/voice_layer_join.rs, app/src/voice_layer_tests.rs, app/src/voice_layer_talk_over_tests.rs, app/src/voice_layer_piece_tests.rs, app/src/voice_layer_line_tests.rs, app/src/voice_pieces.rs, app/src/voyager_adapter.rs, app/src/voyager_adapter/claude.rs, app/src/voyager_adapter/codex.rs, app/src/voyager_adapter/codex_tests.rs, app/src/voyager_adapter/contract.rs, app/src/voyager_adapter/tests.rs, app/src/voice_reply.rs, app/src/voice_route.rs, app/src/voice_parts.rs, app/src/voice_speaker.rs, app/src/voice_settings.rs, app/src/voice_talk_over.rs, app/tests/voice_engine.rs, contract/src/administrator.rs, contract/src/conversation.rs, contract/generated/conversation.ts]
     uses: [Context, Operation, Vessel, Placement]
   - id: desktop-presentation
     name: Desktop presentation
@@ -863,16 +863,6 @@ terms:
     context: content
     meaning: 'The catalogue entry that tells a caller the renderers, configuration, state, named actions and allowed Placements of a Vessel type.'
     code: [Description]
-  - term: Administrator
-    context: conversation-provider
-    meaning: 'Voyager''s private agent. It inspects, arranges, delegates and verifies through Operations. Working Vessels change project code.'
-  - term: Conversation
-    context: conversation-provider
-    meaning: 'The private exchange between the user and the Administrator. It is separate from terminal agents and Vessels.'
-  - term: Provider
-    context: conversation-provider
-    meaning: 'The adapter that serves the Conversation model and any voice. Codex is the supported Provider.'
-    code: [Provider]
   - term: Canvas
     context: desktop-presentation
     meaning: 'The whole window surface and the script package in desktop/canvas that draws it.'

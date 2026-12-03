@@ -189,30 +189,16 @@ It owns the words Vessel, Vessel type, Vessel package, Backend, Description.
 
 It uses the words Placement, Core terminal.
 
-## Conversation and provider
+## Voice and Voyager adapters
 
-Runs the private Conversation with the Administrator through a Provider. The application keeps scope, tools and policy.
+Hears and speaks for the person and carries their words to Voyager through its adapter. The chat window's record lives here too.
 
-Its guide is [docs/conversation.md](conversation.md).
+Its guide is [docs/voice.md](voice.md).
 
 Owns files:
 
-- `app/src/administrator.rs`
-- `app/src/administrator/inputs.rs`
-- `app/src/administrator/peek_tests.rs`
-- `app/src/conversation.rs`
-- `app/src/conversation_client.rs`
-- `app/src/conversation_audio.rs`
-- `app/src/conversation_provider_tests.rs`
-- `app/src/provider.rs`
-- `app/src/provider_settings.rs`
-- `app/src/codex.rs`
-- `app/src/codex_protocol.rs`
-- `app/src/voice.rs`
-- `app/src/voice_host.rs`
-- `app/src/voice_session.rs`
-- `app/src/voice_transcript.rs`
-- `app/src/voice_wire.rs`
+- `app/src/chat.rs`
+- `app/src/chat_tests.rs`
 - `app/src/speech.rs`
 - `app/src/speech_ack_tests.rs`
 - `app/src/omni.rs`
@@ -243,10 +229,9 @@ Owns files:
 - `app/tests/voice_engine.rs`
 - `contract/src/administrator.rs`
 - `contract/src/conversation.rs`
-- `contract/src/voice.rs`
 - `contract/generated/conversation.ts`
 
-It owns the words Administrator, Conversation, Provider.
+It owns no words.
 
 It uses the words Context, Operation, Vessel, Placement.
 

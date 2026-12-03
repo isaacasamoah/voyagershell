@@ -135,11 +135,11 @@ path = "Copy text out of a terminal or the chat composer and paste text into a t
 sources = ["desktop/src/text.rs", "desktop/src/terminal_input.rs"]
 journeys = ["terminal-input"]
 platforms = ["linux"]
-python = ["conversation-ux"]
-behavior = "python-only"
+python = []
+behavior = "covered"
 performance = "none"
 visual = "none"
-debug = "python-only"
+debug = "covered"
 
 [[feature]]
 id = "avatar"
@@ -156,29 +156,29 @@ debug = "python-only"
 
 [[feature]]
 id = "chat"
-name = "Chat / conversation"
-path = "Talk to the assistant in the conversation panel and read, scroll and stop its replies."
-sources = ["desktop/src/conversation.rs", "app/src/conversation.rs", "app/src/conversation_*.rs", "app/src/codex*.rs", "app/src/provider*.rs", "desktop/canvas/chat.ts"]
+name = "Chat"
+path = "Type to Voyager in the chat window and read, scroll and stop its answers."
+sources = ["desktop/src/chat.rs", "app/src/chat.rs", "app/src/chat_tests.rs", "desktop/canvas/chat.ts"]
 journeys = ["chat"]
 platforms = ["linux"]
-python = ["conversation", "conversation-interrupt", "conversation-administrator", "conversation-workspace-refresh", "conversation-process", "conversation-ux", "conversation-scroll", "conversation-stop"]
-behavior = "python-only"
+python = []
+behavior = "covered"
 performance = "none"
-visual = "python-only"
-debug = "python-only"
+visual = "none"
+debug = "covered"
 
 [[feature]]
 id = "voice"
 name = "Voice"
 path = "Speak to the assistant and hear it answer."
-sources = ["desktop/src/speech.rs", "app/src/voice.rs", "app/src/voice_*.rs", "app/src/speech.rs", "app/src/omni.rs", "app/src/audio_io.rs", "app/src/silero.rs", "app/models/silero_vad_v6.onnx", "app/src/http1.rs", "app/src/client_service.rs", "docs/voice.md"]
+sources = ["desktop/src/speech.rs", "app/src/voice_*.rs", "app/src/speech.rs", "app/src/omni.rs", "app/src/audio_io.rs", "app/src/silero.rs", "app/models/silero_vad_v6.onnx", "app/src/http1.rs", "app/src/client_service.rs", "docs/voice.md"]
 journeys = ["voice", "voice-talk-over"]
 platforms = ["linux"]
-python = ["conversation-voice"]
+python = []
 behavior = "covered"
 performance = "none"
 visual = "none"
-debug = "python-only"
+debug = "covered"
 
 [[feature]]
 id = "layouts-home"
