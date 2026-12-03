@@ -276,6 +276,7 @@ These paths are described by no doc:
 
 | Path | Why |
 | --- | --- |
+| `app/src/alone.rs` | Runs one unit test again in a process of its own. CONTRIBUTING.md describes it, and the doc map covers the README and the guides only. |
 | `app/skills/LICENSE-pstack` | The licence of the skill files the app ships, copied as published. |
 | `app/src/http1.rs` | A small HTTP/1.1 client for the local voice engine. docs/voice.md describes the engine's requests, not the client. |
 | `app/src/lib.rs` | Declares the app crate's modules. |

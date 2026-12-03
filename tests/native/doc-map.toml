@@ -855,6 +855,10 @@ doc = "docs/workspace.md#the-stored-layout-across-builds"
 sources = ["app/src/layout_store.rs", "contract/src/layout_document.rs"]
 
 [[undocumented]]
+path = "app/src/alone.rs"
+reason = "Runs one unit test again in a process of its own. CONTRIBUTING.md describes it, and the doc map covers the README and the guides only."
+
+[[undocumented]]
 path = "app/skills/LICENSE-pstack"
 reason = "The licence of the skill files the app ships, copied as published."
 
