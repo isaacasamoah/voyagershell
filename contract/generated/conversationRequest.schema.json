@@ -20,19 +20,6 @@
             "text"
           ],
           "type": "object"
-        },
-        {
-          "additionalProperties": false,
-          "properties": {
-            "operation": {
-              "const": "interrupt",
-              "type": "string"
-            }
-          },
-          "required": [
-            "operation"
-          ],
-          "type": "object"
         }
       ]
     }

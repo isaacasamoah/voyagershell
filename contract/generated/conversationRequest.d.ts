@@ -1,11 +1,7 @@
-export type Action =
-  | {
-      operation: "send";
-      text: string;
-    }
-  | {
-      operation: "interrupt";
-    };
+export type Action = {
+  operation: "send";
+  text: string;
+};
 
 export interface Request {
   action: Action;
