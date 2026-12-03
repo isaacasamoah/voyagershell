@@ -716,6 +716,7 @@ retired:
       - {pattern: '\b(?:Mods|set_mods)\b', files: ['desktop/src/terminal.rs']}
       - {pattern: 'FT_Mod_Err', files: ['THIRD-PARTY-NOTICES']}
       - '\bmod\.rs\b'
+      - {pattern: '"mod "', files: ['app/src/alone.rs', 'tests/native/src/alone.rs']}
     skip: ['tests/architecture/observe*.cjs', 'tests/architecture/rust.cjs']
   - id: retired-realm
     group: legacy-names
