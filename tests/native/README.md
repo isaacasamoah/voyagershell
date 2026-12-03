@@ -557,7 +557,7 @@ one fault for the next request of one method, as
   uncertain through its read cannot be reached here, because the close inspects
   the workspace first and Core is silent for that too.
 
-Limits. No case drives the avatar's or the administrator's ask through a late
+Limits. No case drives the avatar's ask through a late
 reply, or a request cancelled while it waited in the queue. Seven cases wait for
 Core's deadline, so a run takes about six minutes. The journey reads labels, so
 it does not judge the one frame that the canvas fails to draw when a notice
@@ -2157,7 +2157,7 @@ The sandbox root is an empty tmpfs. It holds only these paths:
 | `/voyager/bin/codex` | The verifier binary itself, read-only. Under that name it runs as a stand-in agent that prints its arguments. |
 | `/voyager/bin/claude` | The verifier binary itself, read-only. Under that name it runs as a stand-in agent. It prints the task it was given and echoes each line it reads, so a journey can start a known agent program with no model. |
 | `/voyager/bin/voyager` | The candidate's sibling `voyager` command, read-only, when the candidate's folder holds one. Its hash is not pinned. |
-| `/voyager/codex` | The Codex package that `--codex` names, read-only, for `codex-selftest` and for a `run` given `--codex`. Its entrypoint must match `--codex-sha256` when the package opens. The self-test checks the hash again after its run, and a `run` does not. Such a run puts the package's `bin` folder on the app's `PATH` ahead of `/voyager/bin`. Without `--codex` nothing is bound here, so the app's private conversation reaches the stand-in provider. |
+| `/voyager/codex` | The Codex package that `--codex` names, read-only, for `codex-selftest` and for a `run` given `--codex`. Its entrypoint must match `--codex-sha256` when the package opens. The self-test checks the hash again after its run, and a `run` does not. Such a run puts the package's `bin` folder on the app's `PATH` ahead of `/voyager/bin`. Without `--codex` nothing is bound here. |
 | `/voyager/bin/hc-delay` | The verifier binary itself, read-only. Under that name it runs as the Core reply relay. It does nothing unless `--core-delay` names it as the app's Core bridge. |
 | `/voyager/home` | `home/` in the evidence directory. It is `HOME`. |
 | `/voyager/home/project` | The fixture project. It is the app's working directory, so it becomes the Voyage. |

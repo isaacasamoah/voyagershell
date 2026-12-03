@@ -91,35 +91,16 @@ separately recorded Core-backed package receipt and scope test.
 ## Content envelope and retention bounds
 
 Content arguments and results use a one MiB plus sixteen KiB envelope,
-`ENVELOPE_LIMIT` in `app/src/content.rs`. Workspace and process arguments
-remain eight KiB. Ordinary provider requests remain 64 KiB; correlated tool
-replies and incoming content frames have an outer JSON cap of twice the content
-envelope plus 4,096 bytes, allowing string escaping and callback identity.
-Incoming non-content frames retain one MiB. These are adapter bounds;
-large-envelope delivery by the installed provider is not yet native evidence.
-A post-dispatch confirmation that cannot fit remains Uncertain. The worker
-checks request size before enqueue and bounds responses before receipt
-retention.
+`ENVELOPE_LIMIT` in `app/src/content.rs`. The client checks a content request's
+encoded size before it queues it, and refuses a larger request with nothing
+queued.
 
-The callback and Client each retain at most 32 call results. Accepted payload
-identity uses the existing SHA-256 primitive over recursively sorted JSON,
-including the desktop's preserve_order feature, while request IDs, tool names
-and captured access remain explicit. Full accepted request bodies are discarded
-after dispatch instead of retained twice. Unchanged duplicate calls still reuse
-their original result, and changed arguments or access refuse. Client outcomes
-share Arc ownership. The two boundaries can retain 64 envelope-sized result
-bodies, about 65 MiB of body allowance, before wrapper encoding, object
-overhead, transient serialization and queues. This is a bounded retention
-statement, not a process-memory or responsiveness measurement. Conversation
-history stores only content operation, ID, revision and status summaries,
-within its existing 128-message and 256-KiB text bounds.
-
-The provider event queue holds up to 32 parsed frames. Its wire-equivalent
-content allowance is 32 times the 2,134,016-byte outer cap, about 65.125 MiB;
-parsed-object overhead is additional. Up to 16 callbacks can wait for a pending
-turn-start acknowledgement, another 32.5625 MiB of wire-equivalent allowance.
-The eight-message Client queue can hold about 8.125 MiB of admitted content
-envelopes. These are separate bounds, not a total-memory limit.
+The front door in `app/src/front_door.rs` keeps the results of at most 32
+settled requests of each kind. A request repeated under the same identity gets
+its first result, and a changed request under a known identity is refused. The
+kept content results can hold 32 envelope-sized bodies, about 32.5 MiB, before
+encoding and object overhead. This is a bounded retention statement, not a
+process-memory or responsiveness measurement.
 
 ## First-party profile files
 
