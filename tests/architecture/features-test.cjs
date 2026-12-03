@@ -125,9 +125,9 @@ test("a feature in two groups fails", () => {
 test("a source glob that matches nothing fails", () => {
   const directory = scratch();
   edit(directory, "tests/native/features.toml", (text) =>
-    text.replace('"app/src/codex*.rs"', '"app/src/codexx*.rs"'),
+    text.replace('"app/src/chat.rs"', '"app/src/chatt*.rs"'),
   );
-  fails(check(directory), "FAIL chat: app/src/codexx*.rs matches no file");
+  fails(check(directory), "FAIL chat: app/src/chatt*.rs matches no file");
 });
 
 test("a missing input is named without a stack trace", () => {

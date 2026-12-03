@@ -190,7 +190,7 @@ const FORMS = [
   ],
   [
     "a hyphenated phrase",
-    "tests/native/proof_conversation.py",
+    "tests/native/proof_workspace.py",
     `op = "x-${join("content", "-package")}"`,
     "content-words",
   ],
@@ -331,17 +331,17 @@ const ALLOWED = [
   ],
   [
     "an Authorization header comment",
-    "app/src/provider.rs",
+    "app/src/chat.rs",
     `// set the Authorization ${OLD_UI}`,
   ],
   [
     "a request header call",
-    "app/src/codex.rs",
+    "app/src/voyager_agent/codex_run.rs",
     `let r = c.post(u).${OLD_UI}(AUTHORIZATION, token);`,
   ],
   [
     "a header module path",
-    "app/src/provider.rs",
+    "app/src/chat.rs",
     `use reqwest::${OLD_UI}::AUTHORIZATION;`,
   ],
   [

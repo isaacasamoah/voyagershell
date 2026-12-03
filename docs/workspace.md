@@ -381,9 +381,8 @@ aloud. [How Voyager talks](voice.md#how-voyager-talks) describes the guide. The 
 that appends the rule is [Voyager's start](#voyagers-start).
 
 A message typed in the chat window starts with the marker `[chat]` in the same
-way, which `spoken::chat_prompt` adds. `spoken::chat_rule` tells the agent that
-such a prompt came from the chat window and is answered in writing.
-`spoken::kind_of` reads either marker and gives `Kind::Spoken`, `Kind::Chat` or
+way, which `spoken::chat_prompt` adds. No rule tells the agent to speak such a
+prompt, so it answers in writing. `spoken::kind_of` reads either marker and gives `Kind::Spoken`, `Kind::Chat` or
 `Kind::Typed`.
 
 The same launch tells Voyager that this is the app's background Voyager session,
