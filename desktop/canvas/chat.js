@@ -70,7 +70,11 @@ export class Chat {
         );
         if (result.delivery !== "accepted")
           this.error = result.error || "Request refused";
-        else if (!interrupt && this.input.value() === text)
+        if (
+          !interrupt &&
+          result.delivery !== "rejected" &&
+          this.input.value() === text
+        )
           this.input.set_value("");
       } catch (error) {
         this.error = error instanceof Error ? error.message : String(error);

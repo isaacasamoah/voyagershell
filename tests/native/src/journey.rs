@@ -733,7 +733,6 @@ mod tests {
                 "tests/native/controls/canvas-stack-applied.patch".to_owned(),
                 "tests/native/controls/canvas-stack-inspected.patch".to_owned(),
                 "tests/native/controls/canvas-stack-kept.patch".to_owned(),
-                "tests/native/controls/canvas-stack-quit.patch".to_owned(),
                 "tests/native/controls/canvas-stack-reopened.patch".to_owned(),
                 "tests/native/controls/canvas-stack-untouched.patch".to_owned(),
                 "tests/native/controls/canvas-stack-once.patch".to_owned(),

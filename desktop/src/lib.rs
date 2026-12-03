@@ -8,8 +8,8 @@ mod brand;
 mod bridge;
 #[cfg(all(test, target_os = "linux"))]
 mod canvas_test;
+mod chat;
 mod content_host;
-mod conversation;
 mod diagnostics;
 mod host;
 mod inspect;
@@ -158,24 +158,19 @@ pub fn run(profile: PathBuf, session: String, inspect: Option<PathBuf>) -> Resul
     let ready_client = client.clone();
     let animations = avatar_pack::prepare(&profile.join("avatar"))?;
     let viewers = terminal::Viewers::default();
-    let conversation = voyager_app::conversation_client::Client::with_audio(
-        profile.clone(),
-        client.clone(),
-        platform::audio_environment(),
-    );
+    let lines = voyager_app::chat::Lines::default();
     let note: voyager_app::voyager_adapter::Note = {
-        let conversation = conversation.clone();
-        std::sync::Arc::new(move |line: &str| {
-            if let Err(error) = conversation.note(line) {
-                eprintln!("The refusal was not added to the chat: {error}");
-            }
-        })
+        let lines = lines.clone();
+        std::sync::Arc::new(move |line: &str| lines.note(line))
     };
+    let voyager =
+        voyager_app::voyager_adapter::bound(client.clone(), profile.clone(), note.clone());
+    let chat = voyager_app::chat::Chat::start(lines, voyager.clone(), client.replies());
     let voice = voyager_app::voice_adapter::start(
         Box::new(voyager_app::voice_layer::Local::new(
             client.clone(),
             voyager_app::omni::Settings::from_environment(),
-            voyager_app::voyager_adapter::bound(client.clone(), profile.clone(), note.clone()),
+            voyager,
             client.replies(),
             {
                 let client = client.clone();
@@ -233,7 +228,6 @@ pub fn run(profile: PathBuf, session: String, inspect: Option<PathBuf>) -> Resul
                 if let Ok(id) = usize::try_from(window.window_handle().window_id().as_u64()) {
                     diagnostics::trace("workspace_window_id", id);
                 }
-                let quit_conversation = conversation.clone();
                 let quit_workspace = client.clone();
                 let (lifecycle, lifecycle_requests) = lifecycle::Requests::channel();
                 window.on_window_should_close(cx, |window, cx| {
@@ -254,7 +248,7 @@ pub fn run(profile: PathBuf, session: String, inspect: Option<PathBuf>) -> Resul
                             client,
                             viewers,
                             notices,
-                            conversation,
+                            chat,
                             content_host,
                             avatar,
                             lifecycle,
@@ -270,7 +264,6 @@ pub fn run(profile: PathBuf, session: String, inspect: Option<PathBuf>) -> Resul
                     std::rc::Rc::new(voyager_app::release::relaunch),
                     canvas.downgrade(),
                     quit_workspace,
-                    quit_conversation,
                     voice,
                     lifecycle_requests,
                     cx,

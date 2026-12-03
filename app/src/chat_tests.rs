@@ -1,0 +1,250 @@
+use super::*;
+use crate::{
+    speech::{Phrase, Standing},
+    voice_parts::SendFailure,
+    voyager_adapter::{Blocked, FirstPart, Prepared, refusal_note},
+};
+use voyager_contract::reply::ReplyEvent;
+
+#[derive(Default)]
+struct StandIn {
+    said: Mutex<Vec<String>>,
+    failure: Option<(bool, Phrase)>,
+    stops: Option<&'static str>,
+}
+
+impl Voyager for StandIn {
+    fn standing(&self) -> Standing {
+        Standing::Idle
+    }
+
+    fn say(&self, prompt: &str) -> Result<(), SendFailure> {
+        self.said.lock().unwrap().push(prompt.into());
+        match self.failure {
+            None => Ok(()),
+            Some((refused, phrase)) => Err(SendFailure {
+                reason: if refused {
+                    refusal_note(phrase)
+                } else {
+                    phrase.words().into()
+                },
+                refused,
+                phrase,
+            }),
+        }
+    }
+
+    fn prepare_rest(&self, _: FirstPart) -> Result<Prepared, Blocked> {
+        Ok(Prepared::Whole)
+    }
+
+    fn say_rest(&self, prompt: &str, _: Prepared) -> Result<(), SendFailure> {
+        self.say(prompt)
+    }
+
+    fn interrupt(&self) -> Option<String> {
+        self.stops.map(str::to_owned)
+    }
+}
+
+fn chat(voyager: StandIn) -> (Chat, Arc<StandIn>, Replies) {
+    let voyager = Arc::new(voyager);
+    let replies = Replies::default();
+    let chat = Chat::start(Lines::default(), voyager.clone(), replies.clone());
+    (chat, voyager, replies)
+}
+
+fn send(chat: &Chat, text: &str) -> Reply {
+    chat.call(Request {
+        request_id: chat.request_id(),
+        action: Action::Send { text: text.into() },
+    })
+}
+
+fn chunk(turn: &str, text: &str) -> ReplyEvent {
+    ReplyEvent::Text {
+        turn: turn.into(),
+        message: format!("{turn}-m"),
+        index: 0,
+        last: false,
+        text: text.into(),
+    }
+}
+
+fn end(turn: &str, text: &str) -> ReplyEvent {
+    ReplyEvent::TurnEnd {
+        turn: turn.into(),
+        text: text.into(),
+    }
+}
+
+fn answers(chat: &Chat) -> Vec<String> {
+    chat.lines.follow(&chat.replies.snapshot().turns);
+    chat.snapshot(None)
+        .unwrap()
+        .messages
+        .into_iter()
+        .filter(|message| message.role == Role::Assistant)
+        .map(|message| message.text)
+        .collect()
+}
+
+#[test]
+fn a_typed_message_goes_to_voyager_once_marked_as_chat_and_is_drawn() {
+    let (chat, voyager, _) = chat(StandIn::default());
+    let reply = send(&chat, "rename the build tab");
+    assert_eq!(reply.delivery, Delivery::Accepted);
+    assert_eq!(
+        *voyager.said.lock().unwrap(),
+        vec![spoken::chat_prompt("rename the build tab")]
+    );
+    let shown = chat.snapshot(None).unwrap();
+    assert_eq!(shown.messages.len(), 1);
+    assert_eq!(shown.messages[0].role, Role::User);
+    assert_eq!(shown.messages[0].text, "rename the build tab");
+    assert_eq!(shown.phase, Phase::Working);
+}
+
+#[test]
+fn a_chat_answer_is_drawn_whole_at_its_turn_end_and_only_once() {
+    let (chat, _, replies) = chat(StandIn::default());
+    send(&chat, "how is the build");
+    replies.accept_with(chunk("p1", "The build "), |_| Kind::Chat);
+    replies.accept_with(chunk("p1", "passed."), |_| Kind::Chat);
+    assert!(answers(&chat).is_empty());
+    assert_eq!(chat.snapshot(None).unwrap().phase, Phase::Working);
+    replies.accept_with(end("p1", "The build passed."), |_| Kind::Chat);
+    assert_eq!(answers(&chat), vec!["The build passed."]);
+    assert_eq!(answers(&chat), vec!["The build passed."]);
+    assert_eq!(chat.snapshot(None).unwrap().phase, Phase::Idle);
+}
+
+#[test]
+fn spoken_and_typed_turns_are_never_drawn_in_the_chat() {
+    let (chat, _, replies) = chat(StandIn::default());
+    replies.accept_with(end("p1", "Spoken answer."), |_| Kind::Spoken);
+    replies.accept_with(end("p2", "Typed in the terminal."), |_| Kind::Typed);
+    assert!(answers(&chat).is_empty());
+}
+
+#[test]
+fn a_failed_chat_turn_is_drawn_with_its_error() {
+    let (chat, _, replies) = chat(StandIn::default());
+    send(&chat, "do it");
+    replies.accept_with(
+        ReplyEvent::TurnFailed {
+            turn: Some("p1".into()),
+            error: "rate limited".into(),
+        },
+        |_| Kind::Chat,
+    );
+    assert_eq!(answers(&chat), vec!["That didn't work. rate limited"]);
+}
+
+#[test]
+fn a_refused_send_draws_nothing_and_says_why() {
+    let (chat, _, _) = chat(StandIn {
+        failure: Some((true, Phrase::Gone)),
+        ..StandIn::default()
+    });
+    let reply = send(&chat, "hello");
+    assert_eq!(reply.delivery, Delivery::Rejected);
+    assert_eq!(reply.error, Some(refusal_note(Phrase::Gone)));
+    let shown = chat.snapshot(None).unwrap();
+    assert!(shown.messages.is_empty());
+    assert_eq!(shown.phase, Phase::Idle);
+}
+
+#[test]
+fn an_unconfirmed_send_keeps_the_line_says_so_and_is_not_waited_on() {
+    let (chat, voyager, _) = chat(StandIn {
+        failure: Some((false, Phrase::Unconfirmed)),
+        ..StandIn::default()
+    });
+    let reply = send(&chat, "hello");
+    assert_eq!(reply.delivery, Delivery::Unconfirmed);
+    assert_eq!(reply.error.as_deref(), Some(Phrase::Unconfirmed.words()));
+    let shown = chat.snapshot(None).unwrap();
+    assert_eq!(shown.messages.len(), 1);
+    assert_eq!(shown.phase, Phase::Idle);
+    assert_eq!(voyager.said.lock().unwrap().len(), 1);
+}
+
+#[test]
+fn a_missing_voyager_command_refuses_the_send_and_sends_nothing() {
+    let (chat, voyager, replies) = chat(StandIn::default());
+    replies.set_unbound(Some(crate::replies::Unbound::CommandMissing));
+    let reply = send(&chat, "hello");
+    assert_eq!(reply.delivery, Delivery::Rejected);
+    assert_eq!(reply.error.as_deref(), replies.unbound());
+    assert!(voyager.said.lock().unwrap().is_empty());
+}
+
+#[test]
+fn interrupt_stops_waiting_and_the_stopped_turn_is_never_drawn() {
+    let (chat, _, replies) = chat(StandIn {
+        stops: Some("stopped"),
+        ..StandIn::default()
+    });
+    send(&chat, "write a long answer");
+    replies.accept_with(chunk("p1", "Starting"), |_| Kind::Chat);
+    let reply = chat.call(Request {
+        request_id: chat.request_id(),
+        action: Action::Interrupt,
+    });
+    assert_eq!(reply.delivery, Delivery::Accepted);
+    assert_eq!(chat.snapshot(None).unwrap().phase, Phase::Idle);
+    replies.accept_with(end("p1", "Starting a long answer"), |_| Kind::Chat);
+    assert!(answers(&chat).is_empty());
+}
+
+#[test]
+fn interrupt_with_nothing_running_says_nothing_was_stopped() {
+    let (chat, _, _) = chat(StandIn::default());
+    let reply = chat.call(Request {
+        request_id: chat.request_id(),
+        action: Action::Interrupt,
+    });
+    assert_eq!(reply.delivery, Delivery::Rejected);
+    assert_eq!(reply.error.as_deref(), Some(NOTHING_STOPPED));
+}
+
+#[test]
+fn the_chat_keeps_its_newest_sixty_four_lines_and_counts_the_rest() {
+    let (chat, _, _) = chat(StandIn::default());
+    for line in 0..70 {
+        chat.lines.note(&format!("line {line}"));
+    }
+    let shown = chat.snapshot(None).unwrap();
+    assert_eq!(shown.messages.len(), MESSAGES_KEPT);
+    assert_eq!(shown.omitted, 6);
+    assert_eq!(shown.messages[0].text, "line 6");
+}
+
+#[test]
+fn a_snapshot_after_the_current_version_waits_for_the_next_change() {
+    let (chat, _, _) = chat(StandIn::default());
+    let version = chat.snapshot(None).unwrap().version;
+    let lines = chat.lines.clone();
+    let waiter = thread::spawn(move || lines.snapshot(Some(version)));
+    thread::sleep(Duration::from_millis(50));
+    chat.lines.note("hello");
+    let next = waiter.join().unwrap().unwrap();
+    assert_eq!(next.version, version + 1);
+}
+
+#[test]
+fn interrupt_that_did_not_stop_voyager_keeps_waiting_and_says_so() {
+    let (chat, _, _) = chat(StandIn {
+        stops: Some("still_working"),
+        ..StandIn::default()
+    });
+    send(&chat, "write a long answer");
+    let reply = chat.call(Request {
+        request_id: chat.request_id(),
+        action: Action::Interrupt,
+    });
+    assert_eq!(reply.delivery, Delivery::Rejected);
+    assert_eq!(reply.error.as_deref(), Some(STILL_WORKING));
+    assert_eq!(chat.snapshot(None).unwrap().phase, Phase::Working);
+}

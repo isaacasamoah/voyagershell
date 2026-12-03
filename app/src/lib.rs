@@ -8,6 +8,7 @@ pub mod app_socket;
 pub mod app_start;
 mod canvas;
 pub mod change_sentence;
+pub mod chat;
 pub mod client;
 pub mod content;
 pub mod context;
