@@ -625,9 +625,9 @@ A [cut off] prompt continues your previous answer. If a spoken request is plainl
 
 A reply of only `[unfinished]` is never spoken or shown. When it arrives and the person has not started speaking again since
 their turn ended, the local voice says "Go on?". Speech after that still joins the
-request. A Claude Voyager gets these rules at every prompt. They are 4,462 bytes and
+request. A Claude Voyager gets these rules at every spoken or typed prompt. They are 4,462 bytes and
 must stay under 4,532 (`REMINDER_BOUND` in `app/src/voyager_agent/claude_focus.rs`). A
-Codex Voyager gets the same rules once, in its developer instructions.
+Codex Voyager gets the same rules once, with the chat rule, in its developer instructions.
 
 A spoken request that Claude Code queues while Voyager works leaves a credit in
 `spoken::TurnLedger`. The next new turn with no prompt event of its own takes it and
@@ -690,12 +690,16 @@ The background Voyager reads the guide in two places. Its launch prompt is the
 background-session line, the reply-marker rule `spoken::reply_rule`, the cut-off rule
 `spoken::cut_off_rule` and the guide.
 Claude Code ignores the launch prompt on a resumed conversation, so the focus hook
-sends the same text after the dock line at every prompt. A Codex Voyager gets the
-same text once, as its developer instructions, which a resume keeps. The background-session line
+sends its rules after the dock line at every prompt, picked by the prompt's marker. A
+Codex Voyager gets every rule once, the chat rule included, as its developer
+instructions, which a resume keeps. The background-session line
 stays beside the marker rule because it is part of the marker mechanism. It lets
 Voyager drop a personal reply prefix that the person's own instructions name. The
-hook text is 4,462 bytes, 4,083 on main, and a test holds it under 4,532, because it is sent on
-every prompt. It adds no tool call or round trip. The bound is the text's length plus
+hook text for a spoken or typed prompt is 4,462 bytes, 4,083 on main, and a test holds it under
+4,532, because it is sent on every prompt. A `[chat]` prompt gets `spoken::chat_rule` and
+"Who you are" in place of the cut-off rule, the whole-request rule and the spoken guide,
+which it does not need, so its hook text is 771 bytes. With the chat rule added to the
+spoken text instead, it would be 4,579 bytes, over the bound. It adds no tool call or round trip. The bound is the text's length plus
 about 70 bytes, so any longer wording fails the test and is timed again before the
 bound moves. On main the cut-off rule adds 51 bytes to the 4,032 that the rest gives. Here the
 cut-off and whole-request rules add 430. The guide grew from a 3,130-byte hook text, and the voice model and the
@@ -707,9 +711,11 @@ small-talk router's prompt in `voice_route.rs` reads `spoken::TALK` and leaves o
 
 Three checks hold this in place. A unit test in `spoken.rs` holds the joined guide
 to the approved text byte for byte, by length and sha256, so any drift in wording
-fails. A unit test in `app/src/voyager_agent/claude_focus.rs` holds the hook text under 4,532 bytes and
-checks that it carries the background-session line, the marker rule, the cut-off rule,
-the whole-request rule and the guide.
+fails. Unit tests in `app/src/voyager_agent/claude_focus.rs` hold each prompt kind's hook text
+at its size, 4,462 bytes for spoken and typed and 771 for chat, all under 4,532. They check
+that a spoken or typed prompt's text carries the background-session line, the marker rule,
+the cut-off rule, the whole-request rule and the guide, and that a chat prompt's text
+carries the chat rule and "Who you are" in their place.
 The `adopt-by-label` journey's `focus-hook-names-dock` case reads the stand-in
 agent's scrollback and requires the docked Vessel's name to end the first line of
 the hook's context, so the dock still comes first ahead of the longer guide.

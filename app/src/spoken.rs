@@ -40,6 +40,12 @@ pub fn chat_prompt(words: &str) -> String {
     format!("{CHAT} {words}")
 }
 
+pub fn chat_rule() -> String {
+    format!(
+        "A {CHAT} prompt was typed in the chat window. Answer it in writing, in your usual written style, and never speak it."
+    )
+}
+
 pub fn handoff_prompt(prompt: &str, file: &std::path::Path) -> String {
     match kind_of(prompt) {
         Kind::Chat => format!(

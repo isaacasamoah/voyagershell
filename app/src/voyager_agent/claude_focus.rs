@@ -18,12 +18,31 @@ const SESSION_LINE: &str =
     "This is the app's background Voyager session, which runs with VOYAGER_BACKGROUND=1.";
 pub(crate) fn rules() -> String {
     format!(
-        "{SESSION_LINE} {} {} {}\n{}",
+        "{SESSION_LINE} {} {} {} {}\n{}",
         crate::spoken::reply_rule(),
         crate::spoken::cut_off_rule(),
         crate::spoken::whole_rule(),
+        crate::spoken::chat_rule(),
         crate::spoken::guide()
     )
+}
+
+fn prompt_rules(kind: Kind) -> String {
+    match kind {
+        Kind::Chat => format!(
+            "{SESSION_LINE} {} {}\n{}",
+            crate::spoken::reply_rule(),
+            crate::spoken::chat_rule(),
+            crate::spoken::WHO
+        ),
+        Kind::Spoken | Kind::Typed => format!(
+            "{SESSION_LINE} {} {} {}\n{}",
+            crate::spoken::reply_rule(),
+            crate::spoken::cut_off_rule(),
+            crate::spoken::whole_rule(),
+            crate::spoken::guide()
+        ),
+    }
 }
 
 const SKILLS: [(&str, &str); 2] = [
@@ -32,12 +51,12 @@ const SKILLS: [(&str, &str); 2] = [
 ];
 const SKILL_PLUGIN: &str = "pstack@";
 
-pub fn claude_output(focus: &Focus) -> String {
+pub fn claude_output(focus: &Focus, kind: Kind) -> String {
     let record = serde_json::to_string(focus).unwrap_or_default();
     let text = format!(
         "VoyagerShell focus at this prompt: The user is docked on {}. This is the app's dock context now, so no tool call is needed to learn it.\n{record}\n{}",
         focus.path.join(" > "),
-        rules()
+        prompt_rules(kind)
     );
     json!({"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":text}})
         .to_string()
@@ -73,13 +92,13 @@ pub fn claude_hook(
         let _ = prompt_sender.send(marked(&read()));
     });
     let prompt = prompt_receiver.recv_timeout(PROMPT_WAIT).ok().flatten();
+    let (kind, prompt) = prompt.map_or((Kind::Typed, None), |(kind, id)| (kind, Some(id)));
     let (sender, receiver) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
-        let (kind, prompt) = prompt.map_or((Kind::Typed, None), |(kind, id)| (kind, Some(id)));
         let _ = sender.send(ask(SocketRequest::Focus { kind, prompt }));
     });
     match receiver.recv_timeout(DEADLINE.saturating_sub(started.elapsed())) {
-        Ok(Some(SocketReply::Focus { focus })) => claude_output(&focus),
+        Ok(Some(SocketReply::Focus { focus })) => claude_output(&focus, kind),
         _ => String::new(),
     }
 }
@@ -176,6 +195,8 @@ mod tests {
     use super::*;
 
     const REMINDER_BOUND: usize = 4532;
+    const SPOKEN_RULES_BYTES: usize = 4462;
+    const CHAT_RULES_BYTES: usize = 771;
     use voyager_contract::Context;
 
     fn focus() -> Focus {
@@ -189,26 +210,67 @@ mod tests {
 
     #[test]
     fn the_output_is_a_user_prompt_submit_context_that_names_the_dock() {
-        let output: serde_json::Value = serde_json::from_str(&claude_output(&focus())).unwrap();
+        let output: serde_json::Value =
+            serde_json::from_str(&claude_output(&focus(), Kind::Typed)).unwrap();
         let hook = &output["hookSpecificOutput"];
         assert_eq!(hook["hookEventName"], "UserPromptSubmit");
         let text = hook["additionalContext"].as_str().unwrap();
         assert!(text.contains("Home > Crew > crew"));
         assert!(text.contains("\"revision\":\"7\""));
-        assert!(text.ends_with(&rules()));
+        assert!(text.ends_with(&prompt_rules(Kind::Typed)));
     }
 
     #[test]
     fn the_per_prompt_rules_carry_the_session_line_the_marker_rule_and_the_guide() {
-        let text = rules();
+        for kind in [Kind::Spoken, Kind::Typed] {
+            let text = prompt_rules(kind);
+            assert!(text.starts_with(SESSION_LINE));
+            assert!(text.contains(&crate::spoken::reply_rule()));
+            assert!(text.contains(&crate::spoken::cut_off_rule()));
+            assert!(text.contains(&crate::spoken::whole_rule()));
+            assert!(!text.contains(&crate::spoken::chat_rule()));
+            assert!(text.ends_with(&crate::spoken::guide()));
+            assert!(text.contains("Run voyager --skill"));
+            assert!(!text.to_lowercase().contains("oru"));
+        }
+    }
+
+    #[test]
+    fn a_chat_prompt_gets_the_chat_rule_in_place_of_the_spoken_reply_rules() {
+        let text = prompt_rules(Kind::Chat);
         assert!(text.starts_with(SESSION_LINE));
         assert!(text.contains(&crate::spoken::reply_rule()));
-        assert!(text.contains(&crate::spoken::cut_off_rule()));
-        assert!(text.contains(&crate::spoken::whole_rule()));
-        assert!(text.ends_with(&crate::spoken::guide()));
+        assert!(text.contains(&crate::spoken::chat_rule()));
+        assert!(!text.contains(&crate::spoken::cut_off_rule()));
+        assert!(!text.contains(&crate::spoken::whole_rule()));
+        assert!(!text.contains(crate::spoken::TALK));
+        assert!(text.ends_with(crate::spoken::WHO));
         assert!(text.contains("Run voyager --skill"));
         assert!(!text.to_lowercase().contains("oru"));
-        assert!(text.len() < REMINDER_BOUND);
+    }
+
+    #[test]
+    fn each_prompt_kind_gets_its_own_rules_inside_the_reminder_bound() {
+        let sizes = [Kind::Spoken, Kind::Chat, Kind::Typed].map(|kind| prompt_rules(kind).len());
+        assert_eq!(
+            sizes,
+            [SPOKEN_RULES_BYTES, CHAT_RULES_BYTES, SPOKEN_RULES_BYTES]
+        );
+        assert!(sizes.iter().all(|size| *size < REMINDER_BOUND), "{sizes:?}");
+    }
+
+    #[test]
+    fn the_launch_rules_carry_every_rule_for_every_kind() {
+        let text = rules();
+        for rule in [
+            crate::spoken::reply_rule(),
+            crate::spoken::cut_off_rule(),
+            crate::spoken::whole_rule(),
+            crate::spoken::chat_rule(),
+        ] {
+            assert!(text.contains(&rule), "{rule}");
+        }
+        assert!(text.ends_with(&crate::spoken::guide()));
     }
 
     #[test]

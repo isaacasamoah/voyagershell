@@ -381,8 +381,9 @@ aloud. [How Voyager talks](voice.md#how-voyager-talks) describes the guide. The 
 that appends the rule is [Voyager's start](#voyagers-start).
 
 A message typed in the chat window starts with the marker `[chat]` in the same
-way, which `spoken::chat_prompt` adds. No rule tells the agent to speak such a
-prompt, so it answers in writing. `spoken::kind_of` reads either marker and gives `Kind::Spoken`, `Kind::Chat` or
+way, which `spoken::chat_prompt` adds. `spoken::chat_rule` tells the agent that
+such a prompt came from the chat window and is answered in writing.
+`spoken::kind_of` reads either marker and gives `Kind::Spoken`, `Kind::Chat` or
 `Kind::Typed`.
 
 The same launch tells Voyager that this is the app's background Voyager session,
@@ -399,6 +400,8 @@ words. Claude Code ignores `--append-system-prompt` when it resumes a
 conversation, and the earlier replies in that conversation carry the personal
 prefix. So at every prompt the focus hook output repeats the background-session
 line, `spoken::reply_rule` and the guide, which points to `voyager --skill`. A
+`[chat]` prompt gets `spoken::chat_rule` and the guide's "Who you are" in place of
+the spoken rules and the rest of the guide. A
 launch with no hook command path has no such
 repeat, so a resumed Voyager conversation there keeps the personal prefix. The app strips
 the marker, and any text before it, where it stores a reply, so neither the speech filter
