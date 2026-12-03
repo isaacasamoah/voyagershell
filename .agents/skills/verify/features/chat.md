@@ -52,7 +52,7 @@ panel is desktop/canvas/chat.ts.
 - `rename-while-voyager-works` holds an answer and renames the selected Fleet.
   The saved name is the typed name while the answer is still in progress, and
   the rename sends nothing to Voyager.
-- `typed-reply-only-in-chat` types a line straight into Voyager's terminal.
+- `typed-reply-only-in-chat` types a line into Voyager's terminal with `hc send`.
   Voyager answers it, and the chat does not change.
 - `peek-stays-here` creates a second Fleet, goes back to the first and runs
   `voyager do peek` twice from Voyager's terminal. Each read names the other

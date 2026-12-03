@@ -130,7 +130,7 @@ impl Voyager {
     fn type_line(&self, native: &Native, text: &str) -> Result<()> {
         native
             .system
-            .rpc("terminal.send", json!({"terminal":self.0,"text":text}))
+            .execute("hc", &["send", &self.0, text], None)
             .map(drop)
     }
 
