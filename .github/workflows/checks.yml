@@ -54,7 +54,7 @@ jobs:
         if: steps.apt-cache.outputs.cache-hit == 'true'
         continue-on-error: true
         timeout-minutes: 10
-        run: sudo dpkg -i --refuse-downgrade "$HOME"/apt-archives/*.deb
+        run: sudo apt-get install -y --no-install-recommends --no-download -o Dir::Cache::archives="$HOME/apt-archives/" "$HOME"/apt-archives/*.deb
       - name: Native build libraries from mirror
         if: steps.apt-cache.outputs.cache-hit != 'true' || steps.apt-hit.outcome == 'failure'
         timeout-minutes: 20
