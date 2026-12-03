@@ -4,12 +4,13 @@ use crate::{
     omni::{self, Clips, Settings},
     replies::Replies,
     speech::{
-        Ack, Clip, Fault, Hearing, Kept, Phrase, Speaking, SpokenText, Standing, Utterance,
-        acknowledge, heard_nothing,
+        Ack, Clip, Fault, Hearing, Kept, Phrase, Speaking, SpokenText, Standing, acknowledge,
+        heard_nothing,
     },
     spoken::{self, Opened, SendNo, Verdict},
     voice_adapter::{Adapter, Event, Phase, Seam, Wanted},
     voice_parts::{Audio, Finish, Floor, Frames, Headphones, Reply, SendFailure, Speaker, Trace},
+    voice_pieces::{Ear, Hearer, Tries},
     voice_reply::settle,
     voice_route::{self, Route, Routing},
     voice_settings::TalkOver,
@@ -27,16 +28,17 @@ use std::{
     time::{Duration, Instant},
 };
 
-pub type Vocabulary = Arc<dyn Fn() -> Vec<String> + Send + Sync>;
+pub use crate::voice_parts::Vocabulary;
 
 const READY_POLL: Duration = Duration::from_millis(100);
 const MICROPHONE_RETRY: Duration = Duration::from_secs(3);
 const REPLY_WAIT_FRAMES: usize = 150;
 const PLAY_OUT_LOOK: Duration = Duration::from_millis(20);
 const FRAME_TIME: Duration = Duration::from_millis(20);
+const PROMPT_QUIT_HEARING: Duration = Duration::from_secs(5);
 
 struct Exchange<'a> {
-    hearing: &'a dyn Hearing,
+    hearing: Arc<dyn Hearing>,
     routing: &'a dyn Routing,
     speaking: &'a dyn Speaking,
     clips: &'a Kept,
@@ -85,7 +87,6 @@ enum Deciding {
 
 #[derive(Clone)]
 struct HeldRequest {
-    samples: Vec<i16>,
     words: String,
 }
 
@@ -120,6 +121,15 @@ enum Talked {
 
 impl Exchange<'_> {
     fn listen(&self) -> Listened {
+        let ear = Ear {
+            hearing: self.hearing.clone(),
+            vocabulary: self.vocabulary.clone(),
+            trace: self.trace.clone(),
+        };
+        self.listen_with(&mut Hearer::start(ear))
+    }
+
+    fn listen_with(&self, hearer: &mut Hearer) -> Listened {
         self.seam.report(Event::Phase(Phase::Connecting));
         let mut microphone = match self.audio.microphone() {
             Ok(microphone) => microphone,
@@ -147,7 +157,7 @@ impl Exchange<'_> {
                     Wanted::Shutdown => Listened::Shutdown,
                     Wanted::On | Wanted::Off => Listened::Off,
                 };
-                return self.leave(held, speaker, away);
+                return self.leave(held, &mut gate, hearer, speaker, away);
             }
             if sounding.as_ref().is_some_and(Sounding::ended) {
                 sounding = None;
@@ -178,7 +188,8 @@ impl Exchange<'_> {
                             let Some(reply) = self.floor.accept() else {
                                 continue;
                             };
-                            microphone = match self.talk_over(reply, microphone, &mut gate) {
+                            let talked = self.talk_over(reply, microphone, &mut gate, hearer);
+                            microphone = match talked {
                                 Talked::Through(microphone) => microphone,
                                 Talked::Away(listened) => return listened,
                             };
@@ -194,7 +205,7 @@ impl Exchange<'_> {
                     playing.wait();
                 }
                 let lost = Listened::NoMicrophone("The microphone stream ended".into());
-                return self.leave(held, speaker, lost);
+                return self.leave(held, &mut gate, hearer, speaker, lost);
             };
             let was_speaking = gate.speaking();
             match gate.push(frame) {
@@ -202,11 +213,14 @@ impl Exchange<'_> {
                     self.trace.mark("listening");
                     self.seam.report(Event::Phase(Phase::Listening));
                 }
-                Some(GateHeard::Ended(_)) => {
+                Some(GateHeard::Piece) => {
+                    let speech = gate.holds_speech();
+                    self.close(hearer, speech, gate.take_piece(), Tries::Twice);
+                }
+                Some(GateHeard::Ended) => {
                     let standing = self.voyager.standing();
-                    let utterance = Utterance {
-                        samples: gate.take(),
-                    };
+                    let speech = gate.holds_speech();
+                    self.close(hearer, speech, gate.take(), Tries::Twice);
                     self.trace.mark("utterance-ended");
                     self.seam.report(Event::Status(Phase::Hearing, None));
                     if self.talk_over == TalkOver::Auto {
@@ -222,7 +236,7 @@ impl Exchange<'_> {
                         Mode::Request => None,
                     });
                     match self.hear_while_listening(
-                        &utterance,
+                        hearer,
                         prefix.as_ref(),
                         (mode, holding),
                         &mut microphone,
@@ -231,18 +245,10 @@ impl Exchange<'_> {
                         Deciding::Resumed(words) => {
                             self.trace.mark("join-held");
                             self.seam.report(Event::Phase(Phase::Listening));
-                            held = words.map(|words| {
-                                let mut samples =
-                                    prefix.map(|held| held.samples).unwrap_or_default();
-                                samples.extend_from_slice(&utterance.samples);
-                                HeldRequest { samples, words }
-                            });
+                            held = words.map(|words| HeldRequest { words });
                         }
                         Deciding::Decided(words, decided) => {
-                            let mut samples = prefix.map(|held| held.samples).unwrap_or_default();
-                            samples.extend_from_slice(&utterance.samples);
-                            self.requests().deciding =
-                                words.map(|words| HeldRequest { samples, words });
+                            self.requests().deciding = words.map(|words| HeldRequest { words });
                             let heard = Turn {
                                 standing,
                                 decided,
@@ -276,6 +282,13 @@ impl Exchange<'_> {
         }
     }
 
+    fn close(&self, hearer: &mut Hearer, speech: bool, samples: Vec<i16>, tries: Tries) {
+        if speech {
+            hearer.close(samples, tries);
+            self.trace.mark("piece-closed");
+        }
+    }
+
     fn open_join(&self) -> Option<Opened> {
         let last = (*self.last.lock().unwrap_or_else(PoisonError::into_inner))?;
         let opened = self.replies.joins().open(last)?;
@@ -286,16 +299,39 @@ impl Exchange<'_> {
     fn leave(
         &self,
         held: Option<HeldRequest>,
+        gate: &mut Gate,
+        hearer: &mut Hearer,
         speaker: Option<Box<dyn Speaker>>,
         otherwise: Listened,
     ) -> Listened {
-        let Some(request) = held else {
-            return otherwise;
+        let speech = gate.holds_speech();
+        let quitting = self.seam.wanted() == Wanted::Shutdown;
+        let record = match self.seam.wanted() {
+            Wanted::Shutdown => {
+                let quit_by = Instant::now() + PROMPT_QUIT_HEARING;
+                self.close(hearer, speech, gate.take(), Tries::Once);
+                hearer.record_by(quit_by)
+            }
+            Wanted::On | Wanted::Off => {
+                self.close(hearer, speech, gate.take(), Tries::Twice);
+                hearer.record()
+            }
+        };
+        let decided = match (record.is_empty(), &held) {
+            (true, None) => return otherwise,
+            (true, Some(request)) => self.choose(&request.words, Mode::Request),
+            (false, None) if quitting && record.unheard().is_some() => {
+                Decided::Voyager(spoken::prompt(&record.text("")), Ack::None)
+            }
+            (false, _) => {
+                let mode = (Mode::Request, held.is_some());
+                self.decide(record, held.as_ref(), mode).1
+            }
         };
         self.seam.report(Event::Status(Phase::Hearing, None));
         Listened::Turn(Turn {
             standing: self.voyager.standing(),
-            decided: self.choose(&request.words, Mode::Request),
+            decided,
             continues: None,
             speaker,
         })
@@ -303,7 +339,7 @@ impl Exchange<'_> {
 
     fn hear_while_listening(
         &self,
-        utterance: &Utterance,
+        hearer: &mut Hearer,
         prefix: Option<&HeldRequest>,
         mode: (Mode, bool),
         microphone: &mut Box<dyn Frames>,
@@ -312,7 +348,7 @@ impl Exchange<'_> {
         thread::scope(|scope| {
             let (send, decided) = mpsc::channel();
             scope.spawn(move || {
-                let _ = send.send(self.decide(utterance, prefix, mode));
+                let _ = send.send(self.decide(hearer.record(), prefix, mode));
             });
             let mut listening = true;
             let mut wait = FRAME_TIME;
@@ -384,14 +420,14 @@ impl Exchange<'_> {
         self.trace.mark("speech-ended");
     }
 
-    fn after_cut(&self, utterance: &Utterance, held: &mut Held, at: usize) -> Stage {
+    fn after_cut(&self, hearer: &mut Hearer, held: &mut Held, at: usize) -> Stage {
         self.trace.mark("utterance-ended");
         self.seam.report(Event::Status(Phase::Hearing, None));
-        let names = (self.vocabulary)();
-        let heard = match self.hearing.hear(utterance, &names) {
-            Ok(heard) => heard,
-            Err(fault) => return Stage::Answering(Decided::Missed(fault)),
-        };
+        let record = hearer.record();
+        if let Some(fault) = record.unheard() {
+            return Stage::Answering(Decided::Missed(fault));
+        }
+        let heard = record.text("");
         self.trace.mark_words("heard", &heard);
         if heard_nothing(&heard) {
             return self.play_from(held, at);
@@ -406,7 +442,13 @@ impl Exchange<'_> {
         }
     }
 
-    fn talk_over(&self, reply: Reply, mut microphone: Box<dyn Frames>, gate: &mut Gate) -> Talked {
+    fn talk_over(
+        &self,
+        reply: Reply,
+        mut microphone: Box<dyn Frames>,
+        gate: &mut Gate,
+        hearer: &mut Hearer,
+    ) -> Talked {
         let mut held = Held::new(reply);
         self.trace.mark_words("speech-started", held.text());
         let mut stage = self.play_from(&mut held, 0);
@@ -438,7 +480,11 @@ impl Exchange<'_> {
                 self.play_out(stage, &mut held);
                 return Talked::Away(Listened::NoMicrophone("The microphone stream ended".into()));
             };
-            let ended = matches!(gate.push(frame), Some(GateHeard::Ended(_)));
+            let heard = gate.push(frame);
+            if heard == Some(GateHeard::Piece) {
+                let speech = gate.holds_speech();
+                self.close(hearer, speech, gate.take_piece(), Tries::Twice);
+            }
             stage = match stage {
                 Stage::Playing(mut playing) => {
                     playing.feed(&mut held, self.trace);
@@ -454,11 +500,10 @@ impl Exchange<'_> {
                         Stage::Playing(playing)
                     }
                 }
-                Stage::Cut { at } if ended => {
-                    let utterance = Utterance {
-                        samples: gate.take(),
-                    };
-                    self.after_cut(&utterance, &mut held, at)
+                Stage::Cut { at } if heard == Some(GateHeard::Ended) => {
+                    let speech = gate.holds_speech();
+                    self.close(hearer, speech, gate.take(), Tries::Twice);
+                    self.after_cut(hearer, &mut held, at)
                 }
                 waiting => waiting,
             };
@@ -676,7 +721,7 @@ where
         talk_over: ready.talk_over,
     });
     Exchange {
-        hearing: ready.engine.as_ref(),
+        hearing: ready.engine.clone(),
         routing: ready.engine.as_ref(),
         speaking: ready.engine.as_ref(),
         clips: &kept,

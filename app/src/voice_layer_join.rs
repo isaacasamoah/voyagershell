@@ -1,28 +1,25 @@
 use super::*;
+use crate::voice_pieces::Record;
 
 impl Exchange<'_> {
     pub(super) fn decide(
         &self,
-        utterance: &Utterance,
+        record: Record,
         prefix: Option<&HeldRequest>,
         (mode, holding): (Mode, bool),
     ) -> (Option<String>, Decided) {
-        let names = (self.vocabulary)();
-        let heard = match (self.hearing.hear(utterance, &names), prefix) {
-            (Ok(heard), _) => Some(heard),
-            (Err(_), Some(_)) => None,
-            (Err(fault), None) => return (None, Decided::Missed(fault)),
-        };
-        if let Some(heard) = &heard {
-            self.trace.mark_words("heard", heard);
+        if let (Some(fault), None) = (record.unheard(), prefix) {
+            return (None, Decided::Missed(fault));
         }
-        let words = match (prefix, heard) {
-            (None, heard) => heard.unwrap_or_default(),
-            (Some(_), Some(heard)) if holding && cancels(&heard) => {
+        let heard = record.text(prefix.map_or("", |held| held.words.as_str()));
+        self.trace.mark_words("heard", &heard);
+        let words = match prefix {
+            None => heard,
+            Some(_) if holding && cancels(&heard) => {
                 self.trace.mark("join-cancelled");
                 return (None, Decided::Nothing);
             }
-            (Some(held), Some(heard))
+            Some(held)
                 if heard_nothing(&heard) || interjection(&heard) == Interjection::Backchannel =>
             {
                 self.trace.mark("backchannel");
@@ -31,17 +28,10 @@ impl Exchange<'_> {
                 }
                 held.words.clone()
             }
-            (Some(held), _) => {
-                let whole = Utterance {
-                    samples: [held.samples.as_slice(), utterance.samples.as_slice()].concat(),
-                };
-                match self.hearing.hear(&whole, &names) {
-                    Ok(words) => {
-                        self.trace.mark_words("joined", &words);
-                        words
-                    }
-                    Err(fault) => return (None, Decided::Missed(fault)),
-                }
+            Some(held) => {
+                let words = format!("{} {heard}", held.words);
+                self.trace.mark_words("joined", &words);
+                words
             }
         };
         let decided = self.choose(&words, mode);

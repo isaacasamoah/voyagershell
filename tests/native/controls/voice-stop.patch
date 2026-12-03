@@ -1,7 +1,8 @@
 diff --git a/app/src/voice_layer.rs b/app/src/voice_layer.rs
+index 9c2e7e61..79de4db1 100644
 --- a/app/src/voice_layer.rs
 +++ b/app/src/voice_layer.rs
-@@ -339,7 +339,7 @@ impl Exchange<'_> {
+@@ -419,7 +419,7 @@ impl Exchange<'_> {
          }
          match interjection(&heard) {
              Interjection::Backchannel => self.play_from(held, at),

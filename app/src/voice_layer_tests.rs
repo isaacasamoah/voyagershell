@@ -1,7 +1,7 @@
 use super::*;
 use crate::{
     audio_io::{FRAME, SpeechDetector},
-    speech::{Piece, Standing},
+    speech::{Piece, Standing, Utterance},
     spoken::Joins,
     voice_adapter::{Shared, Snapshot},
     voice_parts::{Clips, Frames, SendFailure},
@@ -20,9 +20,13 @@ use std::{
 #[path = "voice_layer_talk_over_tests.rs"]
 mod talk_over;
 
+#[path = "voice_layer_piece_tests.rs"]
+mod pieces;
+
 enum Step {
     Frame(Vec<i16>),
     Click,
+    Quit,
     WantFloor,
     Fail,
     Reply(Reply),
@@ -48,6 +52,7 @@ impl Frames for Script {
             match self.steps.pop_front() {
                 Some(Step::Frame(frame)) => return Ok(frame),
                 Some(Step::Click) => click(&self.shared),
+                Some(Step::Quit) => self.shared.update(|state| state.shutdown = true),
                 Some(Step::WantFloor) => self.floor.wanted.store(true, Ordering::SeqCst),
                 Some(Step::Fail) => return Err(io::Error::other("ended")),
                 Some(Step::Reply(reply)) => {
@@ -389,7 +394,7 @@ impl Rig {
 
     fn exchange<'a>(
         &'a self,
-        hearing: &'a dyn Hearing,
+        hearing: Arc<dyn Hearing>,
         vocabulary: &'a Vocabulary,
     ) -> Exchange<'a> {
         Exchange {
@@ -413,13 +418,13 @@ impl Rig {
     }
 
     fn serve(&self, heard: &'static str) {
-        self.serve_with(&Heard(heard));
+        self.serve_with(&Arc::new(Heard(heard)));
     }
 
-    fn serve_with(&self, hearing: &dyn Hearing) {
+    fn serve_with<H: Hearing + 'static>(&self, hearing: &Arc<H>) {
         self.shared.update(|state| state.snapshot.on = true);
         let vocabulary: Vocabulary = Arc::new(|| vec!["Harbor".into()]);
-        self.exchange(hearing, &vocabulary)
+        self.exchange(hearing.clone(), &vocabulary)
             .serve(Duration::from_millis(5));
     }
 
@@ -500,26 +505,31 @@ fn the_phase_is_connecting_until_the_floor_settles_then_listening() {
     assert_eq!(rig.snapshot().phase, Phase::Listening);
 }
 
-#[test]
-fn a_click_mid_sentence_turns_voice_off_and_drops_what_was_said() {
-    let mut steps = frames(quiet, 20);
-    steps.extend(spoken(20));
-    steps.push(Step::Click);
-    steps.extend(frames(quiet, 80));
-    let rig = Rig::new(vec![Mic::Opens(steps)], Standing::Idle, false);
-    rig.shared.update(|state| state.snapshot.on = true);
-    thread::scope(|scope| {
-        scope.spawn(|| rig.serve("open the roadmap"));
-        wait_until(|| {
-            let snapshot = rig.snapshot();
-            !snapshot.on && snapshot.phase == Phase::Ready
-        });
-        rig.shared.update(|state| state.shutdown = true);
-    });
-    assert!(rig.said().is_empty());
-    assert!(rig.played().is_empty());
-    assert!(!rig.snapshot().on);
-    assert_eq!(rig.opened(), 1);
+struct Pieces {
+    answers: Mutex<VecDeque<Result<&'static str, Fault>>>,
+    heard: Mutex<Vec<usize>>,
+}
+
+impl Pieces {
+    fn answering(answers: Vec<Result<&'static str, Fault>>) -> Self {
+        Self {
+            answers: Mutex::new(answers.into()),
+            heard: Mutex::default(),
+        }
+    }
+
+    fn heard(&self) -> Vec<usize> {
+        self.heard.lock().unwrap().clone()
+    }
+}
+
+impl Hearing for Pieces {
+    fn hear(&self, utterance: &Utterance, _: &[String]) -> Result<String, Fault> {
+        let frames = utterance.samples.len() / FRAME;
+        self.heard.lock().unwrap().push(frames);
+        let answer = self.answers.lock().unwrap().pop_front();
+        answer.unwrap_or(Ok("more")).map(str::to_owned)
+    }
 }
 
 #[test]
@@ -595,7 +605,7 @@ fn a_hearing_fault_says_it_did_not_catch_that_and_listening_resumes() {
         }
     }
     let rig = Rig::new(vec![Mic::Opens(sentence())], Standing::Idle, false);
-    rig.serve_with(&Down);
+    rig.serve_with(&Arc::new(Down));
     assert!(rig.said().is_empty());
     assert_eq!(rig.played(), vec![mark(Phrase::Missed)]);
     assert_eq!(rig.opened(), 2);
@@ -613,7 +623,7 @@ fn a_reply_waiting_for_the_floor_closes_the_microphone_before_speech_starts() {
     let rig = Rig::new(vec![Mic::Opens(steps)], Standing::Idle, false);
     rig.shared.update(|state| state.snapshot.on = true);
     let vocabulary: Vocabulary = Arc::new(Vec::new);
-    let listened = rig.exchange(&Heard("x"), &vocabulary).listen();
+    let listened = rig.exchange(Arc::new(Heard("x")), &vocabulary).listen();
     assert!(matches!(listened, Listened::StepAside));
 }
 
@@ -628,7 +638,7 @@ fn a_reply_waits_through_a_short_gap_after_the_first_word() {
     let rig = Rig::new(vec![Mic::Opens(steps)], Standing::Idle, false);
     rig.shared.update(|state| state.snapshot.on = true);
     let vocabulary: Vocabulary = Arc::new(Vec::new);
-    let listened = rig.exchange(&Heard("x"), &vocabulary).listen();
+    let listened = rig.exchange(Arc::new(Heard("x")), &vocabulary).listen();
     assert!(matches!(listened, Listened::Turn(..)));
 }
 
@@ -643,7 +653,7 @@ fn a_reply_waits_at_most_three_seconds_in_a_room_that_is_never_quiet() {
     let rig = Rig::new(vec![Mic::Opens(steps)], Standing::Idle, false);
     rig.shared.update(|state| state.snapshot.on = true);
     let vocabulary: Vocabulary = Arc::new(Vec::new);
-    let listened = rig.exchange(&Heard("x"), &vocabulary).listen();
+    let listened = rig.exchange(Arc::new(Heard("x")), &vocabulary).listen();
     assert!(matches!(listened, Listened::StepAside));
 }
 
@@ -657,7 +667,7 @@ fn a_reply_waits_while_the_person_is_mid_sentence() {
     let rig = Rig::new(vec![Mic::Opens(steps)], Standing::Idle, false);
     rig.shared.update(|state| state.snapshot.on = true);
     let vocabulary: Vocabulary = Arc::new(Vec::new);
-    let listened = rig.exchange(&Heard("x"), &vocabulary).listen();
+    let listened = rig.exchange(Arc::new(Heard("x")), &vocabulary).listen();
     assert!(matches!(listened, Listened::Turn(..)));
 }
 
@@ -704,7 +714,7 @@ fn nothing_is_captured_until_a_click_asks_for_it() {
     let vocabulary: Vocabulary = Arc::new(Vec::new);
     thread::scope(|scope| {
         scope.spawn(|| {
-            rig.exchange(&Heard("x"), &vocabulary)
+            rig.exchange(Arc::new(Heard("x")), &vocabulary)
                 .serve(Duration::from_millis(5))
         });
         wait_until(|| rig.snapshot().phase == Phase::Ready);
@@ -951,10 +961,10 @@ impl Hearing for Watching {
 #[test]
 fn nothing_plays_while_slow_hearing_decides_the_turn() {
     let rig = Rig::new(vec![Mic::Opens(sentence())], Standing::Idle, false);
-    let hearing = Watching {
+    let hearing = Arc::new(Watching {
         played: rig.audio.played.clone(),
         before_hearing: Mutex::default(),
-    };
+    });
     rig.serve_with(&hearing);
     assert_eq!(
         hearing.before_hearing.lock().unwrap().clone(),

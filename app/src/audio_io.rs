@@ -11,7 +11,9 @@ pub const FRAME: usize = 320;
 const SETTLE_FRAMES: usize = 15;
 const ONSET_FRAMES: usize = 5;
 const PAUSE_FRAMES: usize = 75;
-const CAP_FRAMES: usize = 1500;
+const PIECE_SPEECH_FRAMES: usize = 750;
+const PIECE_PAUSE_FRAMES: usize = 15;
+pub(crate) const PIECE_MOST_FRAMES: usize = 3000;
 const LEAD_FRAMES: usize = 50;
 const FLOOR_FRAMES: usize = 100;
 const MIN_THRESHOLD: f32 = 200.0;
@@ -27,22 +29,30 @@ pub trait SpeechDetector {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum End {
-    Pause,
-    Cap,
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Heard {
     Settled,
-    Ended(End),
+    Piece,
+    Ended,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+struct Piece {
+    frames: usize,
+    speech: usize,
+}
+
+impl Piece {
+    fn closes(self, quiet: usize) -> bool {
+        (self.speech >= PIECE_SPEECH_FRAMES && quiet >= PIECE_PAUSE_FRAMES)
+            || self.frames >= PIECE_MOST_FRAMES
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Stage {
     Settling { seen: usize },
     Waiting { run: usize },
-    Speaking { frames: usize, quiet: usize },
+    Speaking { piece: Piece, quiet: usize },
 }
 
 pub struct Gate {
@@ -50,6 +60,7 @@ pub struct Gate {
     floors: VecDeque<f32>,
     stage: Stage,
     kept: VecDeque<Vec<i16>>,
+    kept_speech: bool,
     since_sound: usize,
 }
 
@@ -61,6 +72,7 @@ impl Gate {
             floors: VecDeque::new(),
             stage: Stage::Settling { seen: 0 },
             kept: VecDeque::new(),
+            kept_speech: false,
             since_sound: PAUSE_FRAMES,
         }
     }
@@ -91,8 +103,12 @@ impl Gate {
                 let run = *run;
                 self.kept.push_back(frame);
                 if run >= ONSET_FRAMES {
+                    self.kept_speech = true;
                     self.stage = Stage::Speaking {
-                        frames: run,
+                        piece: Piece {
+                            frames: self.kept.len(),
+                            speech: run,
+                        },
                         quiet: 0,
                     };
                 } else if self.kept.len() > LEAD_FRAMES {
@@ -100,14 +116,19 @@ impl Gate {
                 }
                 None
             }
-            Stage::Speaking { frames, quiet } => {
-                *frames += 1;
+            Stage::Speaking { piece, quiet } => {
+                piece.frames += 1;
                 *quiet = if speech { 0 } else { *quiet + 1 };
+                if speech {
+                    piece.speech += 1;
+                    self.kept_speech = true;
+                }
                 self.kept.push_back(frame);
                 if *quiet >= PAUSE_FRAMES {
-                    Some(Heard::Ended(End::Pause))
-                } else if *frames >= CAP_FRAMES {
-                    Some(Heard::Ended(End::Cap))
+                    Some(Heard::Ended)
+                } else if piece.closes(*quiet) {
+                    *piece = Piece::default();
+                    Some(Heard::Piece)
                 } else {
                     None
                 }
@@ -123,9 +144,18 @@ impl Gate {
         self.since_sound >= PAUSE_FRAMES && !matches!(self.stage, Stage::Speaking { .. })
     }
 
+    pub fn holds_speech(&self) -> bool {
+        self.kept_speech
+    }
+
+    pub fn take_piece(&mut self) -> Vec<i16> {
+        self.kept_speech = false;
+        self.kept.drain(..).flatten().collect()
+    }
+
     pub fn take(&mut self) -> Vec<i16> {
         self.stage = Stage::Waiting { run: 0 };
-        self.kept.drain(..).flatten().collect()
+        self.take_piece()
     }
 }
 
@@ -435,7 +465,7 @@ mod tests {
         for (number, frame) in frames.into_iter().enumerate() {
             if let Some(event) = gate.push(frame) {
                 heard.push(event);
-                if matches!(event, Heard::Ended(_)) {
+                if event == Heard::Ended {
                     ended_at = Some(number);
                     break;
                 }
@@ -524,10 +554,7 @@ mod tests {
 
     fn one_whole_turn(frames: Vec<Vec<i16>>, voice_from: usize, voice_to: usize) {
         let mut listened = heard_by_the_model(frames);
-        assert_eq!(
-            listened.heard,
-            vec![Heard::Settled, Heard::Ended(End::Pause)]
-        );
+        assert_eq!(listened.heard, vec![Heard::Settled, Heard::Ended]);
         let ended = listened.ended_at.unwrap();
         let kept = listened.gate.take().len() / FRAME;
         assert!(
@@ -552,7 +579,7 @@ mod tests {
             .chain(spoken(20))
             .chain(std::iter::repeat_n(quiet(), PAUSE_FRAMES));
         let (heard, mut gate) = run(speech);
-        assert_eq!(heard, vec![Heard::Settled, Heard::Ended(End::Pause)]);
+        assert_eq!(heard, vec![Heard::Settled, Heard::Ended]);
         assert_eq!(gate.take().len(), (20 + PAUSE_FRAMES) * FRAME);
     }
 
@@ -605,12 +632,131 @@ mod tests {
         );
     }
 
+    fn events(frames: impl IntoIterator<Item = Vec<i16>>) -> (Vec<(usize, Heard)>, Gate) {
+        let mut gate = Gate::new(Box::new(Loudness));
+        let mut events = Vec::new();
+        for (number, frame) in frames.into_iter().enumerate() {
+            if let Some(event) = gate.push(frame) {
+                events.push((number, event));
+            }
+        }
+        (events, gate)
+    }
+
+    fn only(events: &[(usize, Heard)]) -> Vec<Heard> {
+        events.iter().map(|(_, event)| *event).collect()
+    }
+
     #[test]
-    fn speech_without_a_long_pause_stops_at_the_cap() {
-        let talk = (0..CAP_FRAMES / 23 + 1)
+    fn a_short_pause_before_fifteen_seconds_of_speech_never_closes_a_piece() {
+        let talk = settled()
+            .chain(spoken(PIECE_SPEECH_FRAMES - 50))
+            .chain(std::iter::repeat_n(quiet(), PIECE_PAUSE_FRAMES + 5))
+            .chain(spoken(40))
+            .chain(std::iter::repeat_n(quiet(), PAUSE_FRAMES));
+        let (events, _) = events(talk);
+        assert_eq!(only(&events), vec![Heard::Settled, Heard::Ended]);
+    }
+
+    #[test]
+    fn after_fifteen_seconds_of_speech_a_short_pause_closes_a_piece_and_the_turn_goes_on() {
+        let speech = PIECE_SPEECH_FRAMES + 10;
+        let talk = settled()
+            .chain(spoken(speech))
+            .chain(std::iter::repeat_n(quiet(), PIECE_PAUSE_FRAMES + 5))
+            .chain(spoken(100))
+            .chain(std::iter::repeat_n(quiet(), PAUSE_FRAMES + 20));
+        let mut gate = Gate::new(Box::new(Loudness));
+        let mut events = Vec::new();
+        let mut pieces = Vec::new();
+        for (number, frame) in talk.enumerate() {
+            let event = gate.push(frame);
+            if let Some(event) = event {
+                events.push((number, event));
+            }
+            match event {
+                Some(Heard::Piece) => pieces.push((gate.holds_speech(), gate.take_piece().len())),
+                Some(Heard::Ended) => {
+                    pieces.push((gate.holds_speech(), gate.take().len()));
+                    break;
+                }
+                _ => {}
+            }
+        }
+        let piece_at = SETTLE_FRAMES + speech + PIECE_PAUSE_FRAMES - 1;
+        let ended_at = SETTLE_FRAMES + speech + PIECE_PAUSE_FRAMES + 5 + 100 + PAUSE_FRAMES - 1;
+        assert_eq!(
+            events,
+            vec![
+                (SETTLE_FRAMES - 1, Heard::Settled),
+                (piece_at, Heard::Piece),
+                (ended_at, Heard::Ended),
+            ]
+        );
+        assert_eq!(
+            pieces,
+            vec![
+                (true, (speech + PIECE_PAUSE_FRAMES) * FRAME),
+                (true, (5 + 100 + PAUSE_FRAMES) * FRAME),
+            ]
+        );
+    }
+
+    #[test]
+    fn the_turn_still_ends_after_the_long_pause_and_its_last_piece_holds_no_speech() {
+        let talk = settled()
+            .chain(spoken(PIECE_SPEECH_FRAMES + 10))
+            .chain(std::iter::repeat_n(quiet(), PAUSE_FRAMES));
+        let mut gate = Gate::new(Box::new(Loudness));
+        let mut heard = Vec::new();
+        for frame in talk {
+            match gate.push(frame) {
+                Some(Heard::Piece) => {
+                    heard.push((Heard::Piece, gate.holds_speech()));
+                    gate.take_piece();
+                }
+                Some(event) => heard.push((event, gate.holds_speech())),
+                None => {}
+            }
+        }
+        assert_eq!(
+            heard,
+            vec![
+                (Heard::Settled, false),
+                (Heard::Piece, true),
+                (Heard::Ended, false),
+            ]
+        );
+    }
+
+    #[test]
+    fn speech_with_no_short_pause_is_cut_into_pieces_of_sixty_seconds_and_the_turn_never_ends() {
+        let talk = (0..PIECE_MOST_FRAMES * 2 / 23 + 20)
             .flat_map(|_| spoken(20).chain(std::iter::repeat_n(quiet(), 3)));
-        let (heard, _) = run(settled().chain(talk));
-        assert_eq!(heard, vec![Heard::Settled, Heard::Ended(End::Cap)]);
+        let (events, gate) = events(settled().chain(talk));
+        assert_eq!(
+            only(&events),
+            vec![Heard::Settled, Heard::Piece, Heard::Piece]
+        );
+        let first = SETTLE_FRAMES + PIECE_MOST_FRAMES - 1;
+        assert_eq!(events[1].0, first);
+        assert_eq!(events[2].0, first + PIECE_MOST_FRAMES);
+        assert!(gate.speaking());
+    }
+
+    #[test]
+    fn a_piece_cut_for_length_holds_sixty_seconds_of_audio_with_its_lead_in() {
+        let talk = settled()
+            .chain(std::iter::repeat_n(quiet(), 20))
+            .chain(spoken(PIECE_MOST_FRAMES + 100));
+        let mut gate = Gate::new(Box::new(Loudness));
+        let mut pieces = Vec::new();
+        for frame in talk {
+            if gate.push(frame) == Some(Heard::Piece) {
+                pieces.push(gate.take_piece().len());
+            }
+        }
+        assert_eq!(pieces, vec![PIECE_MOST_FRAMES * FRAME]);
     }
 
     #[test]
@@ -773,7 +919,7 @@ mod tests {
         let turn = |gate: &mut Gate| {
             let frames = spoken(20).chain((0..PAUSE_FRAMES).map(|_| quiet()));
             let ended: Vec<Heard> = frames.filter_map(|frame| gate.push(frame)).collect();
-            assert_eq!(ended.last(), Some(&Heard::Ended(End::Pause)));
+            assert_eq!(ended.last(), Some(&Heard::Ended));
             gate.take().len()
         };
         for _ in 0..SETTLE_FRAMES {

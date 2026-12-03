@@ -272,3 +272,128 @@ fn the_rest_to_a_terminal_voyager_is_said_like_any_request() {
         ["read", "escape", "say"]
     );
 }
+
+struct Listener {
+    standing: Standing,
+    said: Mutex<Vec<String>>,
+}
+
+impl Voyager for Listener {
+    fn standing(&self) -> Standing {
+        self.standing
+    }
+    fn say(&self, prompt: &str) -> Result<(), SendFailure> {
+        self.said.lock().unwrap().push(prompt.into());
+        Ok(())
+    }
+    fn prepare_rest(&self, _: FirstPart) -> Result<Prepared, Blocked> {
+        Ok(Prepared::Whole)
+    }
+    fn say_rest(&self, prompt: &str, _: Prepared) -> Result<(), SendFailure> {
+        self.say(prompt)
+    }
+    fn interrupt(&self) -> Option<String> {
+        None
+    }
+}
+
+fn handed(name: &str, standing: Standing) -> Handed<Listener> {
+    let folder = format!("voyager-spoken-{name}-{}", std::process::id());
+    let profile = std::env::temp_dir().join(folder);
+    let _ = fs::remove_dir_all(&profile);
+    Handed {
+        voyager: Listener {
+            standing,
+            said: Mutex::default(),
+        },
+        spoken: profile.join(SPOKEN_FOLDER),
+    }
+}
+
+fn spoken_files(handed: &Handed<Listener>) -> Vec<String> {
+    let Ok(listed) = fs::read_dir(&handed.spoken) else {
+        return Vec::new();
+    };
+    let mut names: Vec<String> = listed
+        .flatten()
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    names
+}
+
+fn said(handed: &Handed<Listener>) -> Vec<String> {
+    handed.voyager.said.lock().unwrap().clone()
+}
+
+fn spoken_request(bytes: usize) -> String {
+    let mut request = crate::spoken::prompt("open the roadmap");
+    let mut word = 0;
+    while request.len() < bytes {
+        request.push_str(&format!(" word{word}"));
+        word += 1;
+    }
+    request.truncate(bytes);
+    request
+}
+
+#[test]
+fn a_spoken_request_past_the_input_limit_arrives_whole_through_a_file_the_prompt_names() {
+    let handed = handed("past", Standing::Idle);
+    let first = spoken_request(MAX_INPUT_BYTES + 1);
+    let rest = spoken_request(MAX_INPUT_BYTES * 3);
+    handed.say(&first).unwrap();
+    handed.say_rest(&rest, Prepared::Whole).unwrap();
+    let files = spoken_files(&handed);
+    assert_eq!(files.len(), 2, "{files:?}");
+    let prompts = said(&handed);
+    for ((prompt, file), request) in prompts.iter().zip(&files).zip([&first, &rest]) {
+        let path = handed.spoken.join(file);
+        assert!(prompt.len() <= MAX_INPUT_BYTES);
+        assert!(crate::spoken::is_spoken(prompt), "{prompt}");
+        assert!(prompt.contains(&path.display().to_string()), "{prompt}");
+        assert_eq!(&fs::read_to_string(&path).unwrap(), request);
+    }
+    let _ = fs::remove_dir_all(handed.spoken.parent().unwrap());
+}
+
+#[test]
+fn a_spoken_request_at_the_input_limit_goes_straight_to_voyager_and_writes_no_file() {
+    let handed = handed("at", Standing::Idle);
+    let request = spoken_request(MAX_INPUT_BYTES);
+    handed.say(&request).unwrap();
+    assert_eq!(said(&handed), vec![request]);
+    assert!(!handed.spoken.exists());
+}
+
+fn seven_older_files(handed: &Handed<Listener>) -> Vec<String> {
+    fs::create_dir_all(&handed.spoken).unwrap();
+    let names: Vec<String> = (1..=7).map(|at| format!("{at:020}.txt")).collect();
+    for name in &names {
+        fs::write(handed.spoken.join(name), "older").unwrap();
+    }
+    names
+}
+
+#[test]
+fn a_handoff_while_voyager_is_idle_keeps_only_the_five_latest_spoken_files() {
+    let handed = handed("idle", Standing::Idle);
+    let older = seven_older_files(&handed);
+    handed.say(&spoken_request(MAX_INPUT_BYTES + 1)).unwrap();
+    let kept = spoken_files(&handed);
+    assert_eq!(kept.len(), 5, "{kept:?}");
+    assert_eq!(kept[..4], older[3..]);
+    assert!(kept[4] > older[6]);
+    let _ = fs::remove_dir_all(handed.spoken.parent().unwrap());
+}
+
+#[test]
+fn a_handoff_while_voyager_works_deletes_no_spoken_file() {
+    let handed = handed("working", Standing::Working);
+    let older = seven_older_files(&handed);
+    handed.say(&spoken_request(MAX_INPUT_BYTES + 1)).unwrap();
+    let kept = spoken_files(&handed);
+    assert_eq!(kept.len(), 8, "{kept:?}");
+    assert_eq!(kept[..7], older[..]);
+    let _ = fs::remove_dir_all(handed.spoken.parent().unwrap());
+}

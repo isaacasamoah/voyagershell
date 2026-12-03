@@ -57,6 +57,9 @@ pub const CLIPS_KEPT: Owed = Owed::secs(60);
 pub const ROOM_FEED: Owed = Owed::secs(330);
 pub const MODEL_WORK_WAIT: Owed = Owed::secs(2);
 pub const PAST_FIRST_CHECK: Owed = Owed::secs(25);
+pub const PIECE_LOOK: Owed = Owed::millis(5);
+pub const CLICK_INTO_SPEECH: Owed = Owed::secs(30);
+pub const UNHEARD_PIECE_MARKED: Owed = Owed::secs(75);
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub struct Elapsed(Duration);

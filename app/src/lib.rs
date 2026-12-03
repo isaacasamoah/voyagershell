@@ -68,6 +68,7 @@ pub mod voice_adapter;
 mod voice_host;
 pub mod voice_layer;
 pub mod voice_parts;
+mod voice_pieces;
 pub mod voice_reply;
 pub mod voice_route;
 mod voice_session;

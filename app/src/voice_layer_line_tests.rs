@@ -10,10 +10,9 @@ fn line_marks(left_out: Option<Phrase>) -> (usize, Vec<usize>) {
     let trace = Trace::to_file(path.clone());
     rig.shared.update(|state| state.snapshot.on = true);
     let vocabulary: Vocabulary = Arc::new(Vec::new);
-    let hearing = Heard("Open the roadmap.");
     Exchange {
         trace: &trace,
-        ..rig.exchange(&hearing, &vocabulary)
+        ..rig.exchange(Arc::new(Heard("Open the roadmap.")), &vocabulary)
     }
     .serve(Duration::from_millis(5));
     let marks = std::fs::read_to_string(&path).unwrap_or_default();
@@ -38,7 +37,7 @@ fn a_click_while_the_turn_is_decided_plays_nothing_more_and_the_request_still_go
     let rig = Rig::new(vec![Mic::Opens(sentence())], Standing::Idle, false);
     rig.shared.update(|state| state.snapshot.on = true);
     thread::scope(|scope| {
-        scope.spawn(|| rig.serve_with(&Clicking(rig.shared.clone())));
+        scope.spawn(|| rig.serve_with(&Arc::new(Clicking(rig.shared.clone()))));
         wait_until(|| {
             let snapshot = rig.snapshot();
             !snapshot.on && snapshot.phase == Phase::Ready
@@ -181,9 +180,8 @@ fn an_unconfirmed_continuation_keeps_its_place_and_the_next_continuation_attache
     let rig = Rig::failing(vec![], Standing::Idle, Some(unconfirmed()));
     let joins = rig.replies.joins();
     let first = joins.sending();
-    let hearing = Heard("and the rest");
     let vocabulary: Vocabulary = Arc::new(Vec::new);
-    let exchange = rig.exchange(&hearing, &vocabulary);
+    let exchange = rig.exchange(Arc::new(Heard("and the rest")), &vocabulary);
     *exchange.last.lock().unwrap() = Some(first);
     let opened = exchange.open_join().expect("a join open on the first send");
     assert_eq!(

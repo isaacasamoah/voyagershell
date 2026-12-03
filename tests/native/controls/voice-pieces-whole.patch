@@ -1,0 +1,13 @@
+diff --git a/app/src/audio_io.rs b/app/src/audio_io.rs
+index c1e8e2bc..7a95342d 100644
+--- a/app/src/audio_io.rs
++++ b/app/src/audio_io.rs
+@@ -126,7 +126,7 @@ impl Gate {
+                 self.kept.push_back(frame);
+                 if *quiet >= PAUSE_FRAMES {
+                     Some(Heard::Ended)
+-                } else if piece.closes(*quiet) {
++                } else if false && piece.closes(*quiet) {
+                     *piece = Piece::default();
+                     Some(Heard::Piece)
+                 } else {

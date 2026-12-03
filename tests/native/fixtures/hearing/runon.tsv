@@ -1,0 +1,19 @@
+runon-01	command	79163	Open the graph view in the review fleet then summarize what changed since yesterday.
+runon-02	command	57804	Close the design doc next to the editor and make it a little larger.
+runon-03	command	68776	Show the error list beside the dashboard because the old one looks stale.
+runon-04	command	63297	Open the design doc on the right side and keep the rest where it is.
+runon-05	command	62802	Split the error list in a new portal and tell me when it is done.
+runon-06	command	75608	Move the graph view in the review fleet then summarize what changed since yesterday.
+runon-07	command	71552	Split the chat panel in a new portal so I can read it while I work.
+runon-08	command	66572	Pin the graph view in the review fleet unless it is already open somewhere.
+runon-09	command	59617	Show the calendar beside the dashboard so I can read it while I work.
+runon-10	command	62071	Clear the build log at the bottom and let me know if anything failed.
+runon-11	command	68954	Restart the build log next to the editor before the meeting starts at noon.
+runon-12	command	82470	Move the build log next to the editor then summarize what changed since yesterday.
+runon-13	command	51373	Clear the test runner at the bottom and make it a little larger.
+runon-14	command	66048	Find the design doc in the harbor voyage before the meeting starts at noon.
+runon-15	command	69972	Split the build log in the harbor voyage before the meeting starts at noon.
+runon-16	command	86764	Restart the release checklist next to the editor then summarize what changed since yesterday.
+runon-17	command	58982	Check the build log on the left before the meeting starts at noon.
+runon-18	command	67620	Hide the budget sheet in the review fleet unless it is already open somewhere.
+runon-19	command	65610	Open the chat panel in the harbor voyage so I can read it while I work.

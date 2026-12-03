@@ -1013,6 +1013,50 @@ pub fn turn_on(native: &Native) -> Result<u64> {
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct ClickedMidSpeech {
+    pub fed_ms: u64,
+    pub clicked_ms: u64,
+    pub label_after_click: String,
+    pub marks: Vec<Mark>,
+}
+
+pub fn click_mid_speech(
+    native: &Native,
+    samples: &Samples,
+    after: Duration,
+    name: &str,
+) -> Result<ClickedMidSpeech> {
+    let stack = stack(native)?;
+    let system = &native.system;
+    let trace = native.voice_trace();
+    let before = marks(&trace)?.len();
+    turn_on(native)?;
+    let fed_ms = now_millis();
+    let mut player = stack.start_feed(system, name, samples)?;
+    std::thread::sleep(after);
+    native.click(&Target::VOICE_CONTROL)?;
+    let clicked_ms = now_millis();
+    let label_after_click =
+        native.drawn_label(&Target::VOICE_CONTROL, "the voice control off", |label| {
+            label == READY
+        })?;
+    super::wait_for_feed(&mut player, samples)?;
+    poll(LONG_REPLY_WAIT.within(), LOOK, true, || {
+        Ok(live_marks(&trace)?
+            .get(before..)
+            .and_then(|fresh| mark_of(fresh, "sent"))
+            .map(|_| ()))
+    })?;
+    Ok(ClickedMidSpeech {
+        fed_ms,
+        clicked_ms,
+        label_after_click,
+        marks: marks(&trace)?.into_iter().skip(before).collect(),
+    })
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Resumed {
     pub resumed_at_ms: Option<u64>,
     pub spoken_texts: Vec<String>,
@@ -1308,8 +1352,9 @@ pub fn feed_and_settle(native: &Native, name: &str, samples: &Samples) -> Result
     })
 }
 
-const REPLY_STARTS: [&str; 4] = [
+const REPLY_STARTS: [&str; 5] = [
     "speech-started",
+    "reply-unspoken",
     "refusal-started",
     "chat-started",
     "missed",

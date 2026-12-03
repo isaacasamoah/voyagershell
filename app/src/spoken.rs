@@ -34,6 +34,13 @@ pub fn whole_prompt(words: &str) -> String {
     )
 }
 
+pub fn handoff_prompt(file: &std::path::Path) -> String {
+    format!(
+        "{MARKER} The person's spoken request is too long to send here, so it is written in full in the file {}. Read that whole file now as the person's whole request, then answer it.",
+        file.display()
+    )
+}
+
 pub fn whole_rule() -> String {
     format!(
         "A {WHOLE} prompt replaces your previous spoken request, which was cut short. Answer it in one reply. Before acting again, check the state of anything the earlier part started, and say what was already done."

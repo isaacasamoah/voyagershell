@@ -1,7 +1,8 @@
 diff --git a/app/src/voyager_adapter.rs b/app/src/voyager_adapter.rs
+index 83f251df..f7415932 100644
 --- a/app/src/voyager_adapter.rs
 +++ b/app/src/voyager_adapter.rs
-@@ -42,10 +42,7 @@ struct Chosen {
+@@ -135,10 +135,7 @@ struct Chosen {
  
  impl Chosen {
      fn arm(&self) -> &dyn Voyager {

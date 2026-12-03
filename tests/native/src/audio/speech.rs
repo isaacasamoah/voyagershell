@@ -100,6 +100,12 @@ pub const ALL: [&Speech; 10] = [
 const REQUESTS_TABLE: &str = include_str!("../../fixtures/hearing/hearing.tsv");
 const REQUESTS_PCM: &[u8] = include_bytes!("../../fixtures/hearing/hearing.s16");
 const REQUESTS_SHA256: &str = "6e6ed751c6f762bb5fff4a12ffec4d2d1711c4bc37702d2919a2b5f728a444b6";
+const LONG_TABLE: &str = include_str!("../../fixtures/hearing/long.tsv");
+const LONG_PCM: &[u8] = include_bytes!("../../fixtures/hearing/long.s16");
+const LONG_SHA256: &str = "04791a7cbed2fe6f42de1715056c607e2fa60d3491b64dd9b398825e8532cec9";
+const RUNON_TABLE: &str = include_str!("../../fixtures/hearing/runon.tsv");
+const RUNON_PCM: &[u8] = include_bytes!("../../fixtures/hearing/runon.s16");
+const RUNON_SHA256: &str = "94a90471997997be0da3e1adf663aa20947702c9a9fde78e8866f2bcf8935c1f";
 pub const REQUESTS_RATE: u32 = 16_000;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
@@ -133,10 +139,20 @@ pub fn requests() -> Result<Vec<Request>> {
 }
 
 pub fn narrow_requests() -> Result<Vec<Request<Narrow>>> {
-    requests_from(REQUESTS_TABLE, REQUESTS_PCM)
+    requests_from(REQUESTS_TABLE, REQUESTS_PCM, REQUESTS_SHA256)
 }
 
-fn requests_from(table: &str, pcm: &[u8]) -> Result<Vec<Request<Narrow>>> {
+pub fn long_requests() -> Result<Vec<Request>> {
+    let requests = requests_from(LONG_TABLE, LONG_PCM, LONG_SHA256)?;
+    Ok(requests.into_iter().map(Request::widened).collect())
+}
+
+pub fn runon_requests() -> Result<Vec<Request>> {
+    let requests = requests_from(RUNON_TABLE, RUNON_PCM, RUNON_SHA256)?;
+    Ok(requests.into_iter().map(Request::widened).collect())
+}
+
+fn requests_from(table: &str, pcm: &[u8], expected: &str) -> Result<Vec<Request<Narrow>>> {
     let found = format!(
         "{:x}",
         Sha256::new()
@@ -145,7 +161,7 @@ fn requests_from(table: &str, pcm: &[u8]) -> Result<Vec<Request<Narrow>>> {
             .finalize()
     );
     ensure!(
-        found == REQUESTS_SHA256,
+        found == expected,
         "The spoken requests are not the synthetic set that was committed: {found}"
     );
     let mut at = 0;
@@ -455,9 +471,35 @@ mod tests {
     fn a_changed_spoken_request_is_refused() {
         let mut pcm = REQUESTS_PCM.to_vec();
         pcm[1000] ^= 1;
-        assert!(requests_from(REQUESTS_TABLE, &pcm).is_err());
+        let refused = |table: &str, pcm: &[u8], pin: &str| requests_from(table, pcm, pin).is_err();
+        assert!(refused(REQUESTS_TABLE, &pcm, REQUESTS_SHA256));
         let table = REQUESTS_TABLE.replacen("fleet", "fleat", 1);
-        assert!(requests_from(&table, REQUESTS_PCM).is_err());
+        assert!(refused(&table, REQUESTS_PCM, REQUESTS_SHA256));
+        let mut pcm = LONG_PCM.to_vec();
+        pcm[1000] ^= 1;
+        assert!(refused(LONG_TABLE, &pcm, LONG_SHA256));
+        assert!(refused(REQUESTS_TABLE, REQUESTS_PCM, LONG_SHA256));
+    }
+
+    #[test]
+    fn the_long_requests_are_thirty_two_distinct_sentences_over_two_minutes() -> Result<()> {
+        let requests = long_requests()?;
+        assert_eq!(requests.len(), 32);
+        let distinct: std::collections::BTreeSet<&str> = requests
+            .iter()
+            .map(|request| request.words.as_str())
+            .collect();
+        assert_eq!(distinct.len(), 32);
+        let spoken: Duration = requests
+            .iter()
+            .map(|request| request.samples.duration())
+            .sum();
+        assert!(spoken > Duration::from_secs(120), "{spoken:?}");
+        for request in &requests {
+            assert!(request.samples.0.len() > RATE as usize, "{}", request.name);
+            assert!(request.samples.peak() > 4000, "{}", request.name);
+        }
+        Ok(())
     }
 
     #[test]
