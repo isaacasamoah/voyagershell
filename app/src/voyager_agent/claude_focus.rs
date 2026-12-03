@@ -185,7 +185,6 @@ mod tests {
             path: vec!["Home".into(), "Crew".into(), "crew".into()],
             cwd: Some("/work".into()),
             revision: 7,
-            preview: None,
         }
     }
 

@@ -1,5 +1,4 @@
 mod activity;
-mod administrator;
 mod adoption;
 pub mod agent_programs;
 #[cfg(unix)]
@@ -54,29 +53,20 @@ pub mod wire;
 pub mod core_shapes {
     typify::import_types!("core-schema.json");
 }
-pub mod conversation;
-pub mod conversation_client;
-pub mod provider;
-mod provider_settings;
 
 mod audio_io;
 mod http1;
 pub mod omni;
 mod silero;
 pub mod speech;
-mod voice;
 pub mod voice_adapter;
-mod voice_host;
 pub mod voice_layer;
 pub mod voice_parts;
 mod voice_pieces;
 pub mod voice_reply;
 pub mod voice_route;
-mod voice_session;
 pub mod voice_settings;
 mod voice_speaker;
 pub mod voice_talk_over;
-mod voice_transcript;
-mod voice_wire;
 
 use diagnostics as typing_trace;

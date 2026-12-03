@@ -182,13 +182,7 @@ export class Chat {
             div()
               .text_size(8)
               .text_color(colors.muted)
-              .child(
-                message.role === "user"
-                  ? "You"
-                  : message.role === "tool"
-                    ? "Workspace"
-                    : "Voyager",
-              ),
+              .child(message.role === "user" ? "You" : "Voyager"),
           )
           .child(
             div()
@@ -201,7 +195,7 @@ export class Chat {
       );
     }
     const phase = this.state?.phase || "idle";
-    const active = phase === "starting" || phase === "working";
+    const active = phase === "working";
     if (active) {
       const thinking = "Thinking…";
       messages.child(
@@ -213,15 +207,6 @@ export class Chat {
       );
     }
     const error = this.error || this.state?.error;
-    if (this.state?.limited)
-      messages.child(
-        div()
-          .px(12)
-          .py(4)
-          .text_size(9)
-          .text_color(colors.muted)
-          .child("Display limit reached"),
-      );
     if (error)
       messages.child(
         div()

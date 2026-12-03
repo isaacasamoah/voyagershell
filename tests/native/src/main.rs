@@ -17,7 +17,6 @@ mod native;
 mod probe;
 mod profile;
 mod proof;
-mod provider;
 mod request_relay;
 mod sandbox;
 #[cfg(test)]
@@ -42,8 +41,8 @@ fn main() {
     if core_relay::invoked_as_relay() {
         std::process::exit(core_relay::relay());
     }
-    if provider::invoked_as_relay() {
-        std::process::exit(provider::relay());
+    if agent::invoked_as_codex() {
+        std::process::exit(agent::codex());
     }
     if agent::invoked_as_agent() {
         std::process::exit(agent::run());
@@ -61,7 +60,7 @@ fn entry() -> Result<i32> {
     let mut args: Vec<_> = std::env::args().skip(1).collect();
     if args.iter().any(|arg| arg == "--help") || args.is_empty() {
         println!(
-            "VoyagerShell Rust verification\nCommands: doctor, check-lifecycle, run, battery, audio-selftest, codex-selftest, probe, features, lint, journeys, manifest\naudio-selftest --evidence NEW_ABSOLUTE_PATH starts a private audio server in the sandbox, feeds synthetic speech to a program's microphone path, captures what the program plays and judges both, then runs two controls that must fail. It needs no candidate and runs no app.\ncodex-selftest --codex PACKAGE_FOLDER --codex-sha256 HASH --evidence NEW_ABSOLUTE_PATH binds the Codex package read-only in the sandbox, points an empty Codex home at a loopback stand-in model, runs a turn with a command, a command that asks for approval and a turn held open through a Codex server on a private socket, then runs five controls that must each fail at their own check. It needs no candidate and runs no app.\nbattery --base PATH --base-assets PATH --head PATH --head-assets PATH --evidence NEW_ABSOLUTE_PATH [--runs N] [--threshold FRACTION] [--history FILE] [--journeys a,b] [--fixtures DIR] runs every journey on both builds, interleaved, reruns a failure once, compares wall time and writes battery.json and battery.md. A journey that needs a fixture or a second build gets the other side\'s build and the committed fixtures; one the battery cannot supply is listed as not run with its reason.\nfeatures [--check | --write | --changed GIT_RANGE [--journeys]] validates the registry and prints, checks or writes the coverage table, or selects features by diff. With --journeys and a BASE..HEAD range it prints the after-merge journey list, the core set plus every journey of a selected feature, on one journeys: line, then one case: journey/case line for each case that is new at HEAD or whose needs changed.\nlint [--root DIR] fails with rule check-loosened on a Duration constructor, a sleep or a wall-clock reading in a journey file outside src/native/settle.rs, and names the fix.\njourneys prints each native journey with its cases, its required sidebar, its smallest window, the Core delay it runs under, the talk-over setting it launches the app with and its negative control.\nrun --journey {} [--case NAME[,NAME]] --binary PATH --sha256 HASH --hc-sha256 HASH --evidence NEW_ABSOLUTE_PATH [--assets PATH] [--profile-fixture DIR] [--second-binary PATH --second-sha256 HASH [--second-assets PATH]] [--core-document NAME=JSON_FILE] [--fault kill:SECONDS|stop:SECONDS] [--core-delay METHOD=MS[,METHOD=MS]] [--window WIDTHxHEIGHT] [--sidebar open|collapsed] [--decorations server|client] [--provider-script FILE] [--role head|trunk|control|mutant] [--audio on] [--voice-engine DIR] [--video on]\nmanifest --folder VERDICT_FOLDER --input INPUT_JSON writes verdict.json in the folder. The input lists the pull request, the head, every run folder with an optional role, and the gates, mutants, perf pairs and media. The writer refuses a run with no role (checks.json records it when run was given --role, otherwise the input must declare it) and any cited file that does not exist.\ndoctor --binary PATH --sha256 HASH --hc-sha256 HASH [--assets PATH]\ncheck-lifecycle exhaustively explores the actual finite run gate.\n--decorations client makes the owned display look composited so the app takes client-side decorations, and records the move, resize, minimise and maximise requests that clients send to the window manager.\nEach run is confined to a private user, mount, PID and network namespace.\nOnly owned Linux X11 is supported. No real display or model calls.",
+            "VoyagerShell Rust verification\nCommands: doctor, check-lifecycle, run, battery, audio-selftest, codex-selftest, probe, features, lint, journeys, manifest\naudio-selftest --evidence NEW_ABSOLUTE_PATH starts a private audio server in the sandbox, feeds synthetic speech to a program's microphone path, captures what the program plays and judges both, then runs two controls that must fail. It needs no candidate and runs no app.\ncodex-selftest --codex PACKAGE_FOLDER --codex-sha256 HASH --evidence NEW_ABSOLUTE_PATH binds the Codex package read-only in the sandbox, points an empty Codex home at a loopback stand-in model, runs a turn with a command, a command that asks for approval and a turn held open through a Codex server on a private socket, then runs five controls that must each fail at their own check. It needs no candidate and runs no app.\nbattery --base PATH --base-assets PATH --head PATH --head-assets PATH --evidence NEW_ABSOLUTE_PATH [--runs N] [--threshold FRACTION] [--history FILE] [--journeys a,b] [--fixtures DIR] runs every journey on both builds, interleaved, reruns a failure once, compares wall time and writes battery.json and battery.md. A journey that needs a fixture or a second build gets the other side\'s build and the committed fixtures; one the battery cannot supply is listed as not run with its reason.\nfeatures [--check | --write | --changed GIT_RANGE [--journeys]] validates the registry and prints, checks or writes the coverage table, or selects features by diff. With --journeys and a BASE..HEAD range it prints the after-merge journey list, the core set plus every journey of a selected feature, on one journeys: line, then one case: journey/case line for each case that is new at HEAD or whose needs changed.\nlint [--root DIR] fails with rule check-loosened on a Duration constructor, a sleep or a wall-clock reading in a journey file outside src/native/settle.rs, and names the fix.\njourneys prints each native journey with its cases, its required sidebar, its smallest window, the Core delay it runs under, the talk-over setting it launches the app with and its negative control.\nrun --journey {} [--case NAME[,NAME]] --binary PATH --sha256 HASH --hc-sha256 HASH --evidence NEW_ABSOLUTE_PATH [--assets PATH] [--profile-fixture DIR] [--second-binary PATH --second-sha256 HASH [--second-assets PATH]] [--core-document NAME=JSON_FILE] [--fault kill:SECONDS|stop:SECONDS] [--core-delay METHOD=MS[,METHOD=MS]] [--window WIDTHxHEIGHT] [--sidebar open|collapsed] [--decorations server|client] [--role head|trunk|control|mutant] [--audio on] [--voice-engine DIR] [--video on]\nmanifest --folder VERDICT_FOLDER --input INPUT_JSON writes verdict.json in the folder. The input lists the pull request, the head, every run folder with an optional role, and the gates, mutants, perf pairs and media. The writer refuses a run with no role (checks.json records it when run was given --role, otherwise the input must declare it) and any cited file that does not exist.\ndoctor --binary PATH --sha256 HASH --hc-sha256 HASH [--assets PATH]\ncheck-lifecycle exhaustively explores the actual finite run gate.\n--decorations client makes the owned display look composited so the app takes client-side decorations, and records the move, resize, minimise and maximise requests that clients send to the window manager.\nEach run is confined to a private user, mount, PID and network namespace.\nOnly owned Linux X11 is supported. No real display or model calls.",
             Journey::names().join("|")
         );
         return Ok(0);
@@ -145,7 +144,6 @@ fn entry() -> Result<i32> {
         "--window",
         "--sidebar",
         "--decorations",
-        "--provider-script",
         "--profile-fixture",
         "--second-binary",
         "--second-sha256",
@@ -302,11 +300,6 @@ fn entry() -> Result<i32> {
         return Ok(0);
     }
     let journey = Journey::parse(&get("--journey")?)?;
-    ensure!(
-        journey.name() == "chat" || get("--provider-script").is_err(),
-        "--provider-script is played only by the chat journey, not {}",
-        journey.name()
-    );
     let cases: Vec<String> = get("--case")
         .map(|text| text.split(',').map(str::to_owned).collect())
         .unwrap_or_default();
@@ -350,7 +343,7 @@ fn entry() -> Result<i32> {
         std::process::id(),
         system::stamp() as u32
     );
-    let plan = json!({"journey":journey,"cases":cases,"surface":surface,"candidate":candidate,"second":second,"documents":documents,"hc":{"path":sandbox::CORE,"sha256":hc.sha256},"evidence":evidence,"session":session,"probeFrames":probe_frames,"audio":audio,"video":video,"voiceEngine":voice_engine,"codex":codex.is_some(),"host":host,"fault":get("--fault").ok().map(|text| Fault::parse(&text)).transpose()?,"coreDelay":get("--core-delay").ok().or_else(|| journey.core_delay().map(str::to_owned)).map(|text| core_relay::CoreDelay::parse(&text)).transpose()?,"role":get("--role").ok().map(|text| manifest::Role::parse(&text)).transpose()?,"providerScript":get("--provider-script").ok().map(|path| fs::read_to_string(&path).context("Provider script file").and_then(|text| provider::Script::parse(&text))).transpose()?});
+    let plan = json!({"journey":journey,"cases":cases,"surface":surface,"candidate":candidate,"second":second,"documents":documents,"hc":{"path":sandbox::CORE,"sha256":hc.sha256},"evidence":evidence,"session":session,"probeFrames":probe_frames,"audio":audio,"video":video,"voiceEngine":voice_engine,"codex":codex.is_some(),"host":host,"fault":get("--fault").ok().map(|text| Fault::parse(&text)).transpose()?,"coreDelay":get("--core-delay").ok().or_else(|| journey.core_delay().map(str::to_owned)).map(|text| core_relay::CoreDelay::parse(&text)).transpose()?,"role":get("--role").ok().map(|text| manifest::Role::parse(&text)).transpose()?});
     let command = confine(
         Some(&evidence),
         journey.beside_command(),
@@ -399,8 +392,6 @@ struct Plan {
     fault: Option<Fault>,
     #[serde(rename = "coreDelay")]
     core_delay: Option<core_relay::CoreDelay>,
-    #[serde(rename = "providerScript")]
-    provider_script: Option<provider::Script>,
     surface: Surface,
     role: Option<manifest::Role>,
     #[serde(rename = "probeFrames")]
@@ -476,7 +467,6 @@ fn drive(plan: Plan) -> Result<i32> {
     let tested = plan.candidate.clone();
     let second = plan.second.clone();
     let mut native = Native::new(system, plan.candidate, plan.second, plan.hc, plan.surface);
-    native.script = plan.provider_script;
     native.probe_frames = plan.probe_frames;
     native.trace_tools = plan.journey.traces_tools();
     native.audio_requested = plan.audio;
@@ -496,21 +486,12 @@ fn drive(plan: Plan) -> Result<i32> {
         plan.fault.as_ref(),
     );
     let frames = (plan.probe_frames && result.is_ok()).then(|| native.frame_summary());
-    let ledgers = [
-        plan.core_delay.as_ref().map(|delay| {
-            (
-                "core-relay-ledger",
-                delay.audit_file(&native.system.evidence),
-            )
-        }),
-        Some((
-            "stand-in-ledger",
-            provider::audit(
-                &fs::read_to_string(native.system.evidence.join("provider.jsonl"))
-                    .unwrap_or_default(),
-            ),
-        )),
-    ];
+    let ledgers = [plan.core_delay.as_ref().map(|delay| {
+        (
+            "core-relay-ledger",
+            delay.audit_file(&native.system.evidence),
+        )
+    })];
     let ledger_fault = ledgers
         .into_iter()
         .flatten()
@@ -586,7 +567,7 @@ fn drive(plan: Plan) -> Result<i32> {
             &json!({"runtimeResult":verdict,"firstFailingCheck":first_failure,"snapshotGaps":snapshot_gaps,"files":{"candidateLog":"../native.log","displayLog":"../display.log","actions":"../actions.jsonl","observations":"../observations.json","processes":"processes.json","coreDocument":"core-doc.json","coreTerminals":"core-terminals.json","coreLogs":"core/","inspection":"inspection.json","captures":"captures/","finalScreen":"final-screen.png","ledgerTail":"actions-tail.jsonl"}}),
         )?;
     }
-    let mut report = json!({"schema":3,"journey":plan.journey,"selection":outcomes.selection(),"role":plan.role,"runtimeResult":verdict,"lifecycle":gate,"error":error,"firstFailingCheck":first_failure,"bundle":bundled.then_some("bundle"),"fault":plan.fault,"audio":plan.audio,"coreDelay":plan.core_delay,"providerScript":native.script,"layout":plan.surface,"recordingError":recording_error,"cleanupErrors":cleanup_errors,"evidenceRetained":evidence_retained,"binary":tested.path,"sha256":tested.sha256,"second":second,"builds":native.builds(),"hcSha256":native.hc.sha256,"verificationSource":built_source(),"verifierSha256":system::digest(&std::env::current_exe()?)?,"session":native.system.session,"qualityResult":"independent ETC/ORTH/DRY review required","limits":system::LIMITS});
+    let mut report = json!({"schema":3,"journey":plan.journey,"selection":outcomes.selection(),"role":plan.role,"runtimeResult":verdict,"lifecycle":gate,"error":error,"firstFailingCheck":first_failure,"bundle":bundled.then_some("bundle"),"fault":plan.fault,"audio":plan.audio,"coreDelay":plan.core_delay,"layout":plan.surface,"recordingError":recording_error,"cleanupErrors":cleanup_errors,"evidenceRetained":evidence_retained,"binary":tested.path,"sha256":tested.sha256,"second":second,"builds":native.builds(),"hcSha256":native.hc.sha256,"verificationSource":built_source(),"verifierSha256":system::digest(&std::env::current_exe()?)?,"session":native.system.session,"qualityResult":"independent ETC/ORTH/DRY review required","limits":system::LIMITS});
     if let Some(Ok(summary)) = frames {
         report["frames"] = summary;
     }
@@ -788,7 +769,6 @@ const SOURCES: &[(&str, &[u8])] = &[
     ("src/probe.rs", include_bytes!("probe.rs")),
     ("src/profile.rs", include_bytes!("profile.rs")),
     ("src/proof.rs", include_bytes!("proof.rs")),
-    ("src/provider.rs", include_bytes!("provider.rs")),
     ("src/request_relay.rs", include_bytes!("request_relay.rs")),
     ("src/sandbox.rs", include_bytes!("sandbox.rs")),
     ("src/scratch.rs", include_bytes!("scratch.rs")),

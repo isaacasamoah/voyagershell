@@ -28,7 +28,6 @@ use crate::audio::Stack;
 use crate::frames;
 use crate::inspection::{self, Target, Unseen, drawn_for};
 use crate::profile;
-use crate::provider::Script;
 use crate::sandbox;
 use crate::system::{
     Identity, Owned, PATIENCE, Pinned, Stopped, System, TimedOut, digest, interrupted, poll, save,
@@ -256,7 +255,6 @@ pub struct Native {
     quit_folder: Option<Folder>,
     seeded_at: Option<u128>,
     pub hc: Pinned,
-    pub script: Option<Script>,
     pub probe_frames: bool,
     pub trace_tools: bool,
     pub audio_requested: bool,
@@ -320,7 +318,6 @@ impl Native {
             quit_folder: None,
             seeded_at: None,
             hc,
-            script: None,
             probe_frames: false,
             trace_tools: false,
             audio_requested: false,

@@ -11,7 +11,6 @@ pub(super) fn detached(sender: async_channel::Sender<Message>, identity: &str) -
         sequence: Arc::new(AtomicU64::new(0)),
         identity: identity.into(),
         activity: Arc::default(),
-        prepared_context: Arc::default(),
         placement_notice: Arc::default(),
         workspace_words: Arc::default(),
         replies: crate::replies::Replies::default(),

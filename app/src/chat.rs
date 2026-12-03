@@ -26,7 +26,6 @@ const STILL_WORKING: &str =
     "Voyager is still working. Interrupt reached it, but its answer did not stop.";
 const STILL_WORKING_OUTCOME: &str = "still_working";
 const EMPTY: &str = "Type a message first.";
-const VOICE_ELSEWHERE: &str = "Voice starts from the avatar.";
 
 #[derive(Default)]
 struct Record {
@@ -54,12 +53,9 @@ impl Record {
             self.snapshot.omitted = self.snapshot.omitted.saturating_add(1);
         }
         self.snapshot.messages.push(Message {
-            request_id: id.clone(),
             id,
             role,
             text: text.to_owned(),
-            context: None,
-            tool: None,
         });
     }
 
@@ -206,7 +202,6 @@ impl Chat {
         let (delivery, error) = match request.action {
             Action::Send { text } => self.send(&request.request_id, &text),
             Action::Interrupt => self.interrupt(),
-            Action::StartVoice => (Delivery::Rejected, Some(VOICE_ELSEWHERE.into())),
         };
         Reply {
             request_id: request.request_id,

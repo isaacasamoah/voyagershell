@@ -120,15 +120,6 @@ pub enum Receipt {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct Input {
-    #[serde(with = "crate::decimal")]
-    #[schemars(with = "String")]
-    pub expected_version: u64,
-    pub action: Action,
-}
-
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(
     tag = "operation",
     rename_all_fields = "camelCase",

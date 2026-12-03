@@ -6,6 +6,7 @@ use std::sync::mpsc::{self, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
 const AGENT_NAME: &str = "claude";
+const CODEX_NAME: &str = "codex";
 pub const REPORTS: &str = "STAND_IN_REPORTS";
 pub const REPLY_MARKER: &str = "[vy]";
 pub const SPOKEN_REPLY: &str = "Docked on this fleet.\n\nThe Fleet was already open.";
@@ -44,6 +45,18 @@ pub fn invoked_as_agent() -> bool {
         .next()
         .and_then(|name| Path::new(&name).file_name().map(|name| name == AGENT_NAME))
         .unwrap_or(false)
+}
+
+pub fn invoked_as_codex() -> bool {
+    std::env::args_os()
+        .next()
+        .and_then(|name| Path::new(&name).file_name().map(|name| name == CODEX_NAME))
+        .unwrap_or(false)
+}
+
+pub fn codex() -> i32 {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    started(CODEX_NAME, &args)
 }
 
 pub fn started(name: &str, args: &[String]) -> i32 {
