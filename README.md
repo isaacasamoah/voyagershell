@@ -411,8 +411,8 @@ These design notes are for contributors:
 - [Avatar](docs/avatar.md) covers docking and motion.
 - [Inspection](docs/inspection.md) covers the `--inspect` report of where
   controls are on screen.
-- [Feature map](docs/features.md) lists each feature and the checks that
-  prove it.
+- [Feature map](docs/features.md) lists each feature, the checks that prove
+  it and the code each doc section describes.
 
 ## Release a version
 
