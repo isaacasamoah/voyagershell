@@ -1072,7 +1072,8 @@ error.
 The app starts Voyager by running `claude` from `PATH`. In the sandbox that
 finds the verifier binary, which sees its own name and runs as the stand-in
 Voyager in `src/agent.rs`. It reads its terminal byte by byte and acts on each
-whole line, so a bare Escape reaches it at once, as it reaches Claude. A line
+whole line, so a bare Escape reaches it at once, as it reaches Claude. Ctrl-D
+on an empty line ends it, and it gives its terminal back the mode it found. A line
 that starts with `[spoken]` gets a typed turn and then a spoken turn, and one
 that starts with `[chat]` gets a chat turn. Each turn runs the app's own prompt, display and
 stop hooks from the `--settings` it was started with, so the reply reaches the

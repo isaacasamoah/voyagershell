@@ -434,6 +434,12 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             chat.sending() && !chat.status
         })?;
         let after = voyager.chat_heard(native)?;
+        let whole = CHAT_PARTS.concat();
+        let only_part = |chat: &Chat| {
+            chat.messages
+                .iter()
+                .any(|shown| shown.contains(CHAT_PARTS[0]) && *shown != whole)
+        };
         Verdict::new()
             .expect(
                 "the kept draft was sent and Interrupt is drawn while its answer is in progress",
@@ -447,7 +453,8 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
                 "Send is drawn again with no status, no part of the stopped answer, and nothing new sent",
                 stopped.sending()
                     && !stopped.status
-                    && !stopped.mentions(CHAT_PARTS[0])
+                    && !only_part(&stopped)
+                    && stopped.count(&whole) == working.count(&whole)
                     && after == before,
             )
             .observed("working", &working)?

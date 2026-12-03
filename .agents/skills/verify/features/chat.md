@@ -87,7 +87,10 @@ The `interrupt` case has no control of its own.
 ## Gotchas
 
 The stand-in Voyager reads its terminal byte by byte, so a bare Escape reaches
-it at once, as it reaches Claude. The chat window's refusal when the `voyager`
+it at once, as it reaches Claude. Ctrl-D on an empty line still ends it. The
+`interrupt` case tells the stopped answer from the earlier held answer, which
+has the same two parts, by comparing the drawn chat with its view before the
+click. The chat window's refusal when the `voyager`
 command is missing is driven by the voyager-command journey's
 `chat-says-why-nothing-was-sent`, because only that journey starts the app
 without the command. No real model is called. Linux evidence does not

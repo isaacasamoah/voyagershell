@@ -404,6 +404,34 @@ fn context_of(command: &str, prompt: &str) -> Option<String> {
         .map(str::to_owned)
 }
 
+const END_OF_INPUT: u8 = 0x04;
+
+struct Cooked(Option<String>);
+
+impl Cooked {
+    fn save() -> Self {
+        let saved = Command::new("stty")
+            .arg("-g")
+            .stdin(Stdio::inherit())
+            .output()
+            .ok()
+            .filter(|output| output.status.success())
+            .map(|output| String::from_utf8_lossy(&output.stdout).trim().to_owned());
+        Self(saved)
+    }
+}
+
+impl Drop for Cooked {
+    fn drop(&mut self) {
+        if let Some(saved) = &self.0 {
+            let _ = Command::new("stty")
+                .arg(saved)
+                .stdin(Stdio::inherit())
+                .status();
+        }
+    }
+}
+
 pub fn run() -> i32 {
     let mut task: Vec<String> = std::env::args().skip(1).collect();
     let mut hooks = Vec::new();
@@ -419,6 +447,7 @@ pub fn run() -> i32 {
     if let Some(state) = first_report() {
         report(state);
     }
+    let _cooked = Cooked::save();
     let _ = Command::new("stty")
         .args(["-icanon", "min", "1", "time", "0"])
         .stdin(Stdio::inherit())
@@ -429,6 +458,14 @@ pub fn run() -> i32 {
         for byte in std::io::stdin().lock().bytes() {
             match byte {
                 Ok(b'\n') => {
+                    let text = String::from_utf8_lossy(&line).into_owned();
+                    line.clear();
+                    if send.send(Ok(text)).is_err() {
+                        return;
+                    }
+                }
+                Ok(END_OF_INPUT) if line.is_empty() => return,
+                Ok(END_OF_INPUT) => {
                     let text = String::from_utf8_lossy(&line).into_owned();
                     line.clear();
                     if send.send(Ok(text)).is_err() {
