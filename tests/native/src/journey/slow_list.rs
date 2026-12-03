@@ -6,6 +6,7 @@ use crate::system::until;
 use anyhow::{Context as _, Result, ensure};
 use serde_json::Value;
 use std::fs;
+use voyager_contract::{Layout, PlacementId};
 
 cases! {
     InspectDuringList => "inspect-answered-during-held-list",
@@ -32,6 +33,21 @@ fn inspects(native: &Native, voyager: &Voyager) -> Result<Vec<Called>> {
             voyager.inspect(native)
         })
         .collect()
+}
+
+fn placed(layout: &Layout, placement: &PlacementId) -> bool {
+    layout
+        .voyages
+        .iter()
+        .chain(layout.home.iter())
+        .flat_map(|voyage| {
+            voyage
+                .fleets
+                .iter()
+                .flat_map(|fleet| fleet.placements.iter())
+                .chain(voyage.portals.iter())
+        })
+        .any(|placed| placed.id == *placement)
 }
 
 fn held_lists(native: &Native) -> Result<Vec<(u64, u64)>> {
@@ -97,10 +113,12 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
         let (before, _) = native.document()?.context("Missing saved layout")?;
         terminal.line(native, "exit")?;
         let exited = Stopwatch::start();
-        until("a newer saved layout after the exit", || {
+        until("a saved layout without the exited shell's Vessel", || {
             Ok(native
                 .document()?
-                .is_some_and(|(version, _)| version > before)
+                .is_some_and(|(version, layout)| {
+                    version > before && !placed(&layout, terminal.placement())
+                })
                 .then_some(()))
         })?;
         let saved = exited.lap();
