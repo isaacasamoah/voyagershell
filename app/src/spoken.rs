@@ -119,6 +119,20 @@ pub fn guide() -> String {
     format!("{WHO}\n\n{TALK}")
 }
 
+const BY_VOICE: &str = "## By voice\n";
+
+pub fn written_guide() -> String {
+    let guide = guide();
+    let Some(start) = guide.find(BY_VOICE) else {
+        return guide;
+    };
+    let after = start + BY_VOICE.len();
+    let end = guide[after..]
+        .find("\n## ")
+        .map_or(guide.len(), |at| after + at + 1);
+    format!("{}{}", &guide[..start], &guide[end..])
+}
+
 const PENDING_LIMIT: usize = 16;
 
 #[derive(Debug, Default)]
@@ -569,6 +583,17 @@ mod tests {
         ] {
             assert!(guide().contains(words), "{words}");
         }
+    }
+
+    #[test]
+    fn the_written_guide_is_the_guide_without_its_by_voice_section() {
+        let guide = guide();
+        let written = written_guide();
+        assert!(guide.contains("## By voice\n"));
+        assert!(!written.contains("## By voice"));
+        assert!(!written.contains("came by voice"));
+        assert_eq!(guide.len() - written.len(), 178);
+        assert!(written.contains("## Truth and actions") && written.contains("## Examples"));
     }
 
     #[test]

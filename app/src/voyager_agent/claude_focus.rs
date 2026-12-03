@@ -33,7 +33,7 @@ fn prompt_rules(kind: Kind) -> String {
             "{SESSION_LINE} {} {}\n{}",
             crate::spoken::reply_rule(),
             crate::spoken::chat_rule(),
-            crate::spoken::WHO
+            crate::spoken::written_guide()
         ),
         Kind::Spoken | Kind::Typed => format!(
             "{SESSION_LINE} {} {} {}\n{}",
@@ -196,7 +196,7 @@ mod tests {
 
     const REMINDER_BOUND: usize = 4532;
     const SPOKEN_RULES_BYTES: usize = 4462;
-    const CHAT_RULES_BYTES: usize = 771;
+    const CHAT_RULES_BYTES: usize = 3971;
     use voyager_contract::Context;
 
     fn focus() -> Focus {
@@ -243,8 +243,18 @@ mod tests {
         assert!(text.contains(&crate::spoken::chat_rule()));
         assert!(!text.contains(&crate::spoken::cut_off_rule()));
         assert!(!text.contains(&crate::spoken::whole_rule()));
-        assert!(!text.contains(crate::spoken::TALK));
-        assert!(text.ends_with(crate::spoken::WHO));
+        assert!(!text.contains("came by voice"));
+        assert!(text.ends_with(&crate::spoken::written_guide()));
+        for kept in [
+            "## Who you are",
+            "## How you talk",
+            "## What matters",
+            "## How long",
+            "## Truth and actions",
+            "## Examples",
+        ] {
+            assert!(text.contains(kept), "{kept}");
+        }
         assert!(text.contains("Run voyager --skill"));
         assert!(!text.to_lowercase().contains("oru"));
     }

@@ -696,10 +696,10 @@ instructions, which a resume keeps. The background-session line
 stays beside the marker rule because it is part of the marker mechanism. It lets
 Voyager drop a personal reply prefix that the person's own instructions name. The
 hook text for a spoken or typed prompt is 4,462 bytes, 4,083 on main, and a test holds it under
-4,532, because it is sent on every prompt. A `[chat]` prompt gets `spoken::chat_rule` and
-"Who you are" in place of the cut-off rule, the whole-request rule and the spoken guide,
-which it does not need, so its hook text is 771 bytes. With the chat rule added to the
-spoken text instead, it would be 4,579 bytes, over the bound. It adds no tool call or round trip. The bound is the text's length plus
+4,532, because it is sent on every prompt. A `[chat]` prompt gets `spoken::chat_rule` in
+place of the cut-off rule, the whole-request rule and the guide's "By voice" section,
+which only a spoken request needs, so its hook text is 3,971 bytes. With the chat rule
+added to the spoken text instead, it would be 4,579 bytes, over the bound. It adds no tool call or round trip. The bound is the text's length plus
 about 70 bytes, so any longer wording fails the test and is timed again before the
 bound moves. On main the cut-off rule adds 51 bytes to the 4,032 that the rest gives. Here the
 cut-off and whole-request rules add 430. The guide grew from a 3,130-byte hook text, and the voice model and the
@@ -712,10 +712,10 @@ small-talk router's prompt in `voice_route.rs` reads `spoken::TALK` and leaves o
 Three checks hold this in place. A unit test in `spoken.rs` holds the joined guide
 to the approved text byte for byte, by length and sha256, so any drift in wording
 fails. Unit tests in `app/src/voyager_agent/claude_focus.rs` hold each prompt kind's hook text
-at its size, 4,462 bytes for spoken and typed and 771 for chat, all under 4,532. They check
+at its size, 4,462 bytes for spoken and typed and 3,971 for chat, all under 4,532. They check
 that a spoken or typed prompt's text carries the background-session line, the marker rule,
 the cut-off rule, the whole-request rule and the guide, and that a chat prompt's text
-carries the chat rule and "Who you are" in their place.
+carries the chat rule and every guide section but "By voice".
 The `adopt-by-label` journey's `focus-hook-names-dock` case reads the stand-in
 agent's scrollback and requires the docked Vessel's name to end the first line of
 the hook's context, so the dock still comes first ahead of the longer guide.
