@@ -1,7 +1,7 @@
 use super::workspace::{Finish, Open, rename};
 use super::{Cases, Verdict, cases};
 use crate::inspection::Target;
-use crate::native::{Native, Seen, Stopwatch};
+use crate::native::{Native, Seen, Stopwatch, Wheel};
 use crate::provider::{Provider, Script, Turn};
 use crate::system::PATIENCE;
 use crate::x11::Key;
@@ -11,12 +11,16 @@ use serde_json::{Value, json};
 use std::fs;
 use voyager_contract::context::Focus;
 use voyager_contract::inspection::Role;
-use voyager_contract::{Context as Dock, FleetId, RenameTarget};
+use voyager_contract::{Context as Dock, FleetId, RenameTarget, WorkspaceView};
 
 cases! {
     OpenChat => "open-chat",
     SendMessage => "send-message",
     StreamedReply => "streamed-reply",
+    ScrollAndFollow => "scroll-and-follow",
+    CollapseAndReopen => "collapse-and-reopen",
+    HomeWithChatOpen => "home-with-chat-open",
+    Interrupt => "interrupt",
     ProviderError => "provider-error",
     RenameWhileProviderWorks => "rename-while-provider-works",
     ToolCallInspect => "tool-call-inspect",
@@ -53,6 +57,23 @@ const WORKING: &str = "Keep working";
 const WORKING_ITEM: &str = "stand-in-working";
 const RENAMED_BY_HAND: &str = "Renamed while working";
 const WORKSPACE: &str = "voyager_workspace";
+const LONG: &str = "Tell me about the ocean at length";
+const LONG_ITEM: &str = "stand-in-long";
+const LONG_LINES: usize = 30;
+const FOLLOW: &str = "And one more thing";
+const FOLLOW_ITEM: &str = "stand-in-follow";
+const FOLLOW_REPLY: &str = "oru: the tide turns.";
+const SCROLL_CLICKS: usize = 40;
+const DRAFT: &str = "Keep this draft";
+const STOPPED_ITEM: &str = "stand-in-stopped";
+const STOPPED_PART: &str = "oru: starting a long answer";
+
+fn long_reply() -> String {
+    (1..=LONG_LINES)
+        .map(|line| format!("{line}. The ocean is quiet at line {line}."))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
 
 pub(super) fn inspect_script() -> Script {
     Script::parse(&format!(
@@ -275,6 +296,185 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
     if replied.is_none() {
         return Ok(());
     }
+    cases.check(native, Case::ScrollAndFollow, |native| {
+        let turn = ask(native, &provider, LONG)?;
+        let whole = long_reply();
+        provider.item_started(&turn, LONG_ITEM)?;
+        provider.delta(&turn, LONG_ITEM, &whole)?;
+        provider.finish(&turn, LONG_ITEM, &whole)?;
+        provider.complete(&turn)?;
+        let followed = native.settle(
+            "the long answer drawn at the end of the chat",
+            |seen| Some(Chat::of(seen)),
+            |chat| chat.sending() && chat.reply(LONG_ITEM).is_some() && !chat.says(FIRST),
+        )?;
+        let (_, before) = native
+            .document()?
+            .context("The layout document is missing")?;
+        native.wheel(&Target::CHAT_MESSAGES, Wheel::Up, SCROLL_CLICKS)?;
+        let scrolled = native.settle(
+            "the first message drawn after the wheel moved the chat up",
+            |seen| Some(Chat::of(seen)),
+            |chat| chat.says(FIRST),
+        )?;
+        let (_, after) = native
+            .document()?
+            .context("The layout document is missing")?;
+        let next = ask(native, &provider, FOLLOW)?;
+        provider.item_started(&next, FOLLOW_ITEM)?;
+        provider.finish(&next, FOLLOW_ITEM, FOLLOW_REPLY)?;
+        provider.complete(&next)?;
+        let again = native.settle(
+            "the next answer drawn at the end of the chat",
+            |seen| Some(Chat::of(seen)),
+            |chat| chat.sending() && chat.reply(FOLLOW_ITEM) == Some(FOLLOW_REPLY),
+        )?;
+        Verdict::new()
+            .expect(
+                "a long answer is drawn at the end of the chat, with the first message scrolled out of view",
+                followed.reply(LONG_ITEM) == Some(whole.as_str()) && !followed.says(FIRST),
+            )
+            .expect(
+                "the wheel scrolls the chat back to its first message",
+                scrolled.says(FIRST),
+            )
+            .expect(
+                "scrolling the chat changes nothing in the workspace",
+                after == before,
+            )
+            .expect(
+                "the next answer is drawn at the end of the chat, with the first message scrolled out again",
+                again.reply(FOLLOW_ITEM) == Some(FOLLOW_REPLY) && !again.says(FIRST),
+            )
+            .observed("followed", &followed)?
+            .observed("scrolled", &scrolled)?
+            .observed("again", &again)
+    })?;
+
+    let kept = |chat: &Chat| {
+        chat.composer.as_deref() == Some(DRAFT) && chat.reply(FOLLOW_ITEM) == Some(FOLLOW_REPLY)
+    };
+    cases.check(native, Case::CollapseAndReopen, |native| {
+        let draft = type_draft(native, DRAFT)?;
+        native.click(&Target::SIDEBAR_TOGGLE)?;
+        let collapsed = native.settle(
+            "the chat drawn beside the collapsed sidebar",
+            |seen| (!seen.shows(&Target::WORKSPACE_DOCK)).then(|| Chat::of(seen)),
+            |chat| kept(chat),
+        )?;
+        native.click(&Target::CHAT_TOGGLE)?;
+        let closed = native.settle(
+            "the chat closed",
+            |seen| Some(seen.shows(&Target::CHAT_COMPOSER)),
+            |shown| !*shown,
+        )?;
+        native.click(&Target::CHAT_TOGGLE)?;
+        let reopened = native.settle(
+            "the chat reopened",
+            |seen| seen.shows(&Target::CHAT_COMPOSER).then(|| Chat::of(seen)),
+            |chat| kept(chat),
+        )?;
+        native.click(&Target::SIDEBAR_TOGGLE)?;
+        let expanded = native.settle(
+            "the chat drawn in the expanded sidebar",
+            |seen| seen.shows(&Target::WORKSPACE_DOCK).then(|| Chat::of(seen)),
+            |chat| kept(chat),
+        )?;
+        Verdict::new()
+            .expect(
+                "the composer held the typed draft",
+                draft.as_deref() == Some(DRAFT),
+            )
+            .expect(
+                "with the sidebar collapsed the chat still shows the draft and the latest answer",
+                kept(&collapsed),
+            )
+            .expect("the chat toggle closes the chat", !closed)
+            .expect(
+                "reopened, the chat shows the same draft and the latest answer",
+                kept(&reopened),
+            )
+            .expect(
+                "with the sidebar expanded again the chat shows the same draft and the latest answer",
+                kept(&expanded),
+            )
+            .observed("collapsed", &collapsed)?
+            .observed("reopened", &reopened)?
+            .observed("expanded", &expanded)
+    })?;
+
+    cases.check(native, Case::HomeWithChatOpen, |native| {
+        let (_, before) = native
+            .document()?
+            .context("The layout document is missing")?;
+        native.click(&Target::HOME)?;
+        let home = native.settle(
+            "Home drawn with the chat open",
+            |seen| (seen.document.view == WorkspaceView::Home).then(|| Chat::of(seen)),
+            |chat| kept(chat),
+        )?;
+        let (_, after) = native
+            .document()?
+            .context("The layout document is missing")?;
+        super::socket_dock::show_fleet(native)?;
+        Verdict::new()
+            .expect(
+                "on Home the chat stays open with the same draft and the latest answer",
+                kept(&home),
+            )
+            .expect(
+                "opening Home keeps the dock where it was",
+                after.context == before.context,
+            )
+            .observed("home", &home)
+    })?;
+
+    cases.check(native, Case::Interrupt, |native| {
+        let interrupts = provider.interrupts().len();
+        native.click(&Target::CHAT_COMPOSER)?;
+        native.press(Key::Return)?;
+        let turn = provider.next_turn(PATIENCE)?;
+        provider.started(&turn)?;
+        provider.item_started(&turn, STOPPED_ITEM)?;
+        provider.delta(&turn, STOPPED_ITEM, STOPPED_PART)?;
+        let working = native.settle(
+            "Interrupt drawn while the answer is in progress",
+            |seen| Some(Chat::of(seen)),
+            |chat| chat.interrupting() && chat.says(DRAFT),
+        )?;
+        let turns = provider.turn_starts().len();
+        native.click(&Target::CHAT_SEND)?;
+        let reached = native.watch(|_| {
+            Ok(provider
+                .interrupts()
+                .get(interrupts)
+                .filter(|params| params["turnId"] == turn.id.as_str())
+                .cloned())
+        })?;
+        provider.interrupted(&turn)?;
+        let stopped = native.settle(
+            "Send drawn again after Interrupt",
+            |seen| Some(Chat::of(seen)),
+            |chat| chat.sending() && !chat.status,
+        )?;
+        Verdict::new()
+            .expect(
+                "the kept draft was sent and Interrupt is drawn while its answer is in progress",
+                working.interrupting() && working.says(DRAFT),
+            )
+            .expect(
+                "a click on Interrupt reaches Voyager and stops the running turn",
+                reached.is_some(),
+            )
+            .expect(
+                "Send is drawn again with no status, and nothing new was sent",
+                stopped.sending() && !stopped.status && provider.turn_starts().len() == turns,
+            )
+            .observed("working", &working)?
+            .observed("interrupt", &reached)?
+            .observed("stopped", &stopped)
+    })?;
+
     let answered = cases.make(native, Case::ProviderError, |native| {
         type_draft(native, FAILING)?;
         native.press(Key::Return)?;

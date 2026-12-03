@@ -24,6 +24,7 @@ impl Target {
     pub const CHAT_SEND: Self = Self::single(Role::ChatSend);
     pub const CHAT_STATUS: Self = Self::single(Role::ChatStatus);
     pub const CHAT_ERROR: Self = Self::single(Role::ChatError);
+    pub const CHAT_MESSAGES: Self = Self::single(Role::ChatMessages);
     pub const VOICE_CONTROL: Self = Self::single(Role::VoiceControl);
     pub const HOME: Self = Self::single(Role::HomeNavigation);
     pub const WORKSPACE_DOCK: Self = Self::single(Role::WorkspaceDock);

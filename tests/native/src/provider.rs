@@ -224,6 +224,7 @@ struct State {
     relay_pid: Option<u32>,
     thread_starts: Vec<Value>,
     turn_starts: Vec<Value>,
+    interrupts: Vec<Value>,
     ledger: Option<File>,
     turns: u32,
     calls: u32,
@@ -300,6 +301,10 @@ impl Provider {
 
     pub fn turn_starts(&self) -> Vec<Value> {
         lock(&self.state).turn_starts.clone()
+    }
+
+    pub fn interrupts(&self) -> Vec<Value> {
+        lock(&self.state).interrupts.clone()
     }
 
     fn offered(&self) -> Vec<String> {
@@ -410,6 +415,13 @@ impl Provider {
         )
     }
 
+    pub fn interrupted(&self, turn: &Turn) -> Result<()> {
+        self.notify(
+            "turn/completed",
+            json!({"threadId":turn.thread,"turn":{"id":turn.id,"status":"interrupted"}}),
+        )
+    }
+
     pub fn complete(&self, turn: &Turn) -> Result<()> {
         self.notify(
             "turn/completed",
@@ -507,6 +519,10 @@ fn serve(
                 write(&mut state, &reply)?;
                 let _ = turns.send(turn);
                 continue;
+            }
+            "turn/interrupt" => {
+                state.interrupts.push(params);
+                json!({"id":id,"result":{}})
             }
             _ => {
                 json!({"id":id,"error":{"code":-32601,"message":"The stand-in provider does not answer this request"}})
