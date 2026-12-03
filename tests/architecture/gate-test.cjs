@@ -370,10 +370,7 @@ test("shrinking a known large file tells you to lower its recorded limit", () =>
 
 test("a large file that is not recorded fails", () => {
   expectFailure(
-    run(scratch(), [
-      "--known",
-      without(/file-size: app\/src\/tests\.rs/),
-    ]),
+    run(scratch(), ["--known", without(/file-size: app\/src\/tests\.rs/)]),
     "NEW file-size: app/src/tests.rs has",
   );
 });
