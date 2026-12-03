@@ -1899,7 +1899,7 @@ closed Vessel stays out of the tree. The
 shown on every Fleet`. The `chat`
 patch makes the chat draw a chat turn's first part before the turn ends.
 `answer-drawn-whole` then fails on the expectation `while the answer streams, no
-part of it is drawn, and the chat shows Thinking and Interrupt`. The `terminal-input` patch makes Ctrl+Shift+C an ordinary key, so copy does
+part of it is drawn, and the chat shows Thinking and Send`. The `terminal-input` patch makes Ctrl+Shift+C an ordinary key, so copy does
 nothing. `copy-puts-the-selection-on-the-clipboard` then fails on the
 expectation `another X client reads exactly COPYβ界 from the clipboard`, and
 the observed text is the verifier's own `VERIFIER-SENTINEL`.

@@ -88,10 +88,6 @@ impl<V: Voyager> Voyager for Handed<V> {
     fn say_rest(&self, prompt: &str, prepared: Prepared) -> Result<(), SendFailure> {
         self.voyager.say_rest(&self.handed(prompt)?, prepared)
     }
-
-    fn interrupt(&self) -> Option<String> {
-        self.voyager.interrupt()
-    }
 }
 
 fn write_spoken(folder: &Path, prompt: &str) -> io::Result<PathBuf> {
@@ -157,10 +153,6 @@ impl Voyager for Chosen {
 
     fn say_rest(&self, prompt: &str, prepared: Prepared) -> Result<(), SendFailure> {
         self.arm().say_rest(prompt, prepared)
-    }
-
-    fn interrupt(&self) -> Option<String> {
-        self.arm().interrupt()
     }
 }
 

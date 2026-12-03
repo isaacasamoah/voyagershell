@@ -21,16 +21,12 @@ const SNAPSHOT_WAIT: Duration = Duration::from_secs(20);
 const MESSAGES_KEPT: usize = 64;
 const BYTES_KEPT: usize = 192 * 1024;
 const FAILED: &str = "That didn't work.";
-const NOTHING_STOPPED: &str = "Nothing was stopped. Voyager had no answer running.";
-const STILL_WORKING: &str =
-    "Voyager is still working. Interrupt reached it, but its answer did not stop.";
-const STILL_WORKING_OUTCOME: &str = "still_working";
 const EMPTY: &str = "Type a message first.";
 
 #[derive(Default)]
 struct Record {
     snapshot: Snapshot,
-    waiting: usize,
+    sent: bool,
     seen: HashSet<String>,
 }
 
@@ -59,24 +55,20 @@ impl Record {
         });
     }
 
-    fn settle_phase(&mut self) {
-        self.snapshot.phase = if self.waiting == 0 {
-            Phase::Idle
-        } else {
-            Phase::Working
-        };
-    }
-
     fn follow(&mut self, turns: &[Turn], next: impl Fn() -> String) -> bool {
         let mut drawn = false;
+        let mut ended = false;
         for turn in turns {
             let Some(ending) = &turn.ending else {
                 continue;
             };
-            if !self.seen.insert(turn.id.clone()) || turn.kind != Kind::Chat {
+            if !self.seen.insert(turn.id.clone()) {
                 continue;
             }
-            self.waiting = self.waiting.saturating_sub(1);
+            ended = true;
+            if turn.kind != Kind::Chat {
+                continue;
+            }
             match ending {
                 Ending::Stopped { text, .. } => self.push(next(), Role::Assistant, text),
                 Ending::Failed { error } => {
@@ -88,18 +80,20 @@ impl Record {
         }
         self.seen
             .retain(|seen| turns.iter().any(|turn| &turn.id == seen));
-        if drawn {
-            self.settle_phase();
+        let running = turns
+            .iter()
+            .any(|turn| turn.kind == Kind::Chat && turn.ending.is_none());
+        if ended && !running {
+            self.sent = false;
         }
-        drawn
-    }
-
-    fn stop_waiting(&mut self, turns: &[Turn]) {
-        for turn in turns.iter().filter(|turn| turn.ending.is_none()) {
-            self.seen.insert(turn.id.clone());
-        }
-        self.waiting = 0;
-        self.settle_phase();
+        let phase = if self.sent || running {
+            Phase::Working
+        } else {
+            Phase::Idle
+        };
+        let moved = phase != self.snapshot.phase;
+        self.snapshot.phase = phase;
+        drawn || moved
     }
 }
 
@@ -199,10 +193,8 @@ impl Chat {
     }
 
     pub fn call(&self, request: Request) -> Reply {
-        let (delivery, error) = match request.action {
-            Action::Send { text } => self.send(&request.request_id, &text),
-            Action::Interrupt => self.interrupt(),
-        };
+        let Action::Send { text } = request.action;
+        let (delivery, error) = self.send(&request.request_id, &text);
         Reply {
             request_id: request.request_id,
             delivery,
@@ -226,28 +218,13 @@ impl Chat {
         self.lines.edit(|record| {
             record.push(id.to_owned(), Role::User, text);
             if delivery == Delivery::Accepted {
-                record.waiting += 1;
+                record.sent = true;
+                record.snapshot.phase = Phase::Working;
             }
             record.snapshot.error = None;
-            record.settle_phase();
             true
         });
         (delivery, error)
-    }
-
-    fn interrupt(&self) -> (Delivery, Option<String>) {
-        match self.voyager.interrupt().as_deref() {
-            Some(STILL_WORKING_OUTCOME) => (Delivery::Rejected, Some(STILL_WORKING.into())),
-            Some(_) => {
-                let turns = self.replies.snapshot().turns;
-                self.lines.edit(|record| {
-                    record.stop_waiting(&turns);
-                    true
-                });
-                (Delivery::Accepted, None)
-            }
-            None => (Delivery::Rejected, Some(NOTHING_STOPPED.into())),
-        }
     }
 }
 

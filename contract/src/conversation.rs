@@ -5,7 +5,6 @@ use serde::{Deserialize, Serialize};
 #[serde(tag = "operation", rename_all = "kebab-case", deny_unknown_fields)]
 pub enum Action {
     Send { text: String },
-    Interrupt,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, JsonSchema)]

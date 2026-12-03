@@ -97,8 +97,4 @@ impl<S: Server + Clone + 'static> Voyager for Codex<S> {
         let said = served.say_rest(prompt, turn.as_deref(), self.settled(&served));
         Self::outcome(&served, said)
     }
-
-    fn interrupt(&self) -> Option<String> {
-        self.0.served()?.interrupt()
-    }
 }

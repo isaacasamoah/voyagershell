@@ -1245,11 +1245,6 @@ mod tests {
                 "home-with-chat-open",
                 &["open-chat", "collapse-and-reopen"],
             ),
-            (
-                Journey::Chat,
-                "interrupt",
-                &["open-chat", "collapse-and-reopen", "home-with-chat-open"],
-            ),
             (Journey::Chat, "failed-turn-is-drawn", &["open-chat"]),
             (Journey::Chat, "rename-while-voyager-works", &["open-chat"]),
             (

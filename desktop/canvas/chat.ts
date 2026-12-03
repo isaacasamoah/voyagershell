@@ -73,24 +73,18 @@ export class Chat {
     cx.notify();
   }
 
-  submit(cx: Context, interrupt = false) {
+  submit(cx: Context) {
     if (this.pending) return;
     const text = this.input.value();
-    if (!interrupt && !text.trim()) return;
+    if (!text.trim()) return;
     this.pending = true;
     this.error = "";
     cx.spawn(async (task) => {
       try {
-        const result = await send(
-          interrupt ? { operation: "interrupt" } : { operation: "send", text },
-        );
+        const result = await send({ operation: "send", text });
         if (result.delivery !== "accepted")
           this.error = result.error || "Request refused";
-        if (
-          !interrupt &&
-          result.delivery !== "rejected" &&
-          this.input.value() === text
-        )
+        if (result.delivery !== "rejected" && this.input.value() === text)
           this.input.set_value("");
       } catch (error) {
         this.error = error instanceof Error ? error.message : String(error);
@@ -245,7 +239,6 @@ export class Chat {
         )
         .child(Marker.new("chat-messages")),
     );
-    const sendLabel = active ? "Interrupt" : "Send";
     return panel.child(
       div()
         .flex()
@@ -263,17 +256,17 @@ export class Chat {
         .child(ComposerMarker.new(this.input))
         .child(
           Button.new("chat-send")
-            .accessibility_label(sendLabel)
-            .tooltip(sendLabel)
+            .accessibility_label("Send")
+            .tooltip("Send")
             .w(24)
             .h(24)
             .p(0)
             .justify_center()
             .text_size(15)
             .text_color(colors.muted)
-            .on_click((_event, cx) => this.submit(cx, active))
-            .child(active ? "■" : "↑")
-            .child(Marker.new("chat-send", "", sendLabel)),
+            .on_click((_event, cx) => this.submit(cx))
+            .child("↑")
+            .child(Marker.new("chat-send", "", "Send")),
         ),
     );
   }

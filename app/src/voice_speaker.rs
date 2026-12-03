@@ -400,10 +400,6 @@ mod tests {
         ) -> Result<(), crate::voice_parts::SendFailure> {
             Ok(())
         }
-
-        fn interrupt(&self) -> Option<String> {
-            None
-        }
     }
 
     struct Rig {

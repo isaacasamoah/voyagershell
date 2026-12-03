@@ -205,9 +205,10 @@ Voyager session, whether that runs on Claude Code or Codex. Its answer shows in
 the chat window when it's done, and it isn't spoken. Voyager answers a typed
 message in writing, so lists and code read well.
 
-While Voyager works on your message, the chat shows Thinking and the send
-button becomes Interrupt. Click Interrupt to stop Voyager's answer. If a
-message can't reach Voyager, the chat says why and keeps your text in the box.
+While Voyager works on your message, the chat shows Thinking. You can send
+another message while it works. It goes to Voyager the same way, as if you
+typed it into Voyager's own window. If a message can't reach Voyager, the chat
+says why and keeps your text in the box.
 
 The chat window also shows Voyager's spoken replies, the voice's own small talk
 and any spoken request that was refused before it reached Voyager.

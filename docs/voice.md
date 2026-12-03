@@ -629,9 +629,13 @@ request. A Claude Voyager gets these rules at every spoken or typed prompt. They
 must stay under 4,532 (`REMINDER_BOUND` in `app/src/voyager_agent/claude_focus.rs`). A
 Codex Voyager gets the same rules once, with the chat rule, in its developer instructions.
 
-A spoken request that Claude Code queues while Voyager works leaves a credit in
-`spoken::TurnLedger`. The next new turn with no prompt event of its own takes it and
-is spoken. The next prompt event of any kind discards an unused credit. A Codex
+A spoken or chat request that Claude Code queues while Voyager works leaves a credit
+of its own kind in `spoken::TurnLedger`. The next new turn with no prompt event of its
+own takes it and gets that kind, so a queued spoken request is spoken and a queued chat
+message is drawn in the chat. The credit is left whatever the kind of the running turn.
+A typed prompt that carries its prompt id is marked too, so a repeat of its id is known
+before the typed turn's first reply. The next prompt event of any kind discards an
+unused credit. A Codex
 Voyager never needs the credit for a request the app held. The app sends it later as
 its own turn, and the server's echo of that message marks the new turn spoken by its
 own id. The rest of a cut request that joins Codex's running turn echoes under that
@@ -757,11 +761,14 @@ profile's canvas still loads.
    it adds the turn's whole last message to the chat. A failed turn adds "That
    didn't work." and its error. Parts that stream before the turn ends are not
    drawn.
-5. While a message the chat sent waits for its answer, the chat shows Thinking,
-   and Interrupt in place of Send. Interrupt calls `Voyager::interrupt`. A Claude
-   Voyager gets Escape through Core, and a Codex Voyager gets the server's
-   interrupt. The chat stops waiting only when the answer stopped. When Core
-   reports that Voyager is still working, the chat says so and keeps waiting.
+5. While a message the chat sent has no answer yet, or a chat turn is running,
+   the chat shows Thinking. Send stays, so another message can go while Voyager
+   works. It goes through `Voyager::say` like the first, and the agent takes it
+   as it takes a message typed into its own window. Thinking clears when one of
+   Voyager's turns ends and no chat turn is running, so one turn that answers two
+   messages clears it. A chat message that Claude Code queues behind a running turn
+   leaves a chat credit in the turn ledger, whatever that turn's kind, so the new
+   turn that answers it is drawn in the chat.
 
 | Send | What the chat does |
 | --- | --- |
@@ -806,7 +813,7 @@ paths and long ids, says plain numbers as words, and stops only at the safety ce
 switch, so two utterances never overlap. It reaches Voyager only through the Voyager
 adapter, `app/src/voyager_adapter.rs`, and no voice code names an agent. The adapter's
 `Voyager` trait reports Voyager's standing, takes the words, prepares the rest of a
-cut request, sends that rest, and interrupts a running turn. Voice tells it whether the
+cut request and sends that rest. Voice tells it whether the
 first part's turn has ended, and the adapter decides what happens to that turn before
 the whole request goes. It answers `Whole`, `Interrupted` with Core's outcome,
 `Continues`, or `Blocked`, and voice then plays the "needs you" line and writes nothing.
@@ -841,10 +848,7 @@ takes its place, and only the whole request is sent. A steer the server refuses,
 the turn already ended, wrote nothing. The app then sends the whole request as a new
 turn, and the join drops the first turn's reply once the new turn has its own reply. A
 request counts as delivered only when the server echoes its id. A turn that ends
-without the echo reads "Not sent.", and the words are never sent again. An interrupt
-goes as `turn/interrupt` for the running turn, and only while the connection reads one.
-Codex 0.167.0 did not answer an interrupt for a turn that had already ended. A run of
-its server with a stand-in model on 1 Dec 2026 showed it.
+without the echo reads "Not sent.", and the words are never sent again.
 The app's side of the agent is a second trait, `Agent`, in
 `app/src/voyager_agent/contract.rs`. Voice never holds it. It gives Voyager's default
 command, the saved record a new Voyager starts with, the session that record keeps, the

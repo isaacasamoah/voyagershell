@@ -355,17 +355,6 @@ impl CodexVoyager {
         }
     }
 
-    pub(crate) fn interrupt(&self) -> Option<String> {
-        let turn = self.link.running()?;
-        match self.link.call(
-            "turn/interrupt",
-            json!({"threadId":self.thread,"turnId":turn}),
-        ) {
-            Answer::Result(_) => Some("interrupted".into()),
-            Answer::Refused(_) | Answer::Unanswered(_) => None,
-        }
-    }
-
     pub(crate) fn dock(&self, note: &str) {
         let mut state = locked(&self.dock);
         state.wanted = Some(note.into());

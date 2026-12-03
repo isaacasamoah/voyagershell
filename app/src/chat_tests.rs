@@ -10,7 +10,6 @@ use voyager_contract::reply::ReplyEvent;
 struct StandIn {
     said: Mutex<Vec<String>>,
     failure: Option<(bool, Phrase)>,
-    stops: Option<&'static str>,
 }
 
 impl Voyager for StandIn {
@@ -40,10 +39,6 @@ impl Voyager for StandIn {
 
     fn say_rest(&self, prompt: &str, _: Prepared) -> Result<(), SendFailure> {
         self.say(prompt)
-    }
-
-    fn interrupt(&self) -> Option<String> {
-        self.stops.map(str::to_owned)
     }
 }
 
@@ -181,35 +176,6 @@ fn a_missing_voyager_command_refuses_the_send_and_sends_nothing() {
 }
 
 #[test]
-fn interrupt_stops_waiting_and_the_stopped_turn_is_never_drawn() {
-    let (chat, _, replies) = chat(StandIn {
-        stops: Some("stopped"),
-        ..StandIn::default()
-    });
-    send(&chat, "write a long answer");
-    replies.accept_with(chunk("p1", "Starting"), |_| Kind::Chat);
-    let reply = chat.call(Request {
-        request_id: chat.request_id(),
-        action: Action::Interrupt,
-    });
-    assert_eq!(reply.delivery, Delivery::Accepted);
-    assert_eq!(chat.snapshot(None).unwrap().phase, Phase::Idle);
-    replies.accept_with(end("p1", "Starting a long answer"), |_| Kind::Chat);
-    assert!(answers(&chat).is_empty());
-}
-
-#[test]
-fn interrupt_with_nothing_running_says_nothing_was_stopped() {
-    let (chat, _, _) = chat(StandIn::default());
-    let reply = chat.call(Request {
-        request_id: chat.request_id(),
-        action: Action::Interrupt,
-    });
-    assert_eq!(reply.delivery, Delivery::Rejected);
-    assert_eq!(reply.error.as_deref(), Some(NOTHING_STOPPED));
-}
-
-#[test]
 fn the_chat_keeps_its_newest_sixty_four_lines_and_counts_the_rest() {
     let (chat, _, _) = chat(StandIn::default());
     for line in 0..70 {
@@ -234,17 +200,29 @@ fn a_snapshot_after_the_current_version_waits_for_the_next_change() {
 }
 
 #[test]
-fn interrupt_that_did_not_stop_voyager_keeps_waiting_and_says_so() {
-    let (chat, _, _) = chat(StandIn {
-        stops: Some("still_working"),
-        ..StandIn::default()
-    });
-    send(&chat, "write a long answer");
-    let reply = chat.call(Request {
-        request_id: chat.request_id(),
-        action: Action::Interrupt,
-    });
-    assert_eq!(reply.delivery, Delivery::Rejected);
-    assert_eq!(reply.error.as_deref(), Some(STILL_WORKING));
+fn two_chat_messages_answered_in_one_turn_clear_thinking() {
+    let (chat, _, replies) = chat(StandIn::default());
+    send(&chat, "check the build");
+    send(&chat, "and the tests");
     assert_eq!(chat.snapshot(None).unwrap().phase, Phase::Working);
+    replies.accept_with(end("p1", "The build and the tests passed."), |_| Kind::Chat);
+    assert_eq!(answers(&chat), vec!["The build and the tests passed."]);
+    assert_eq!(chat.snapshot(None).unwrap().phase, Phase::Idle);
+}
+
+#[test]
+fn a_chat_message_queued_behind_another_turn_is_drawn_when_its_own_turn_ends() {
+    let (chat, _, replies) = chat(StandIn::default());
+    replies.accept_with(chunk("p1", "Working on the spoken request"), |_| {
+        Kind::Spoken
+    });
+    send(&chat, "and the tests");
+    replies.accept_with(end("p1", "Spoken answer."), |_| Kind::Spoken);
+    assert!(answers(&chat).is_empty());
+    replies.accept_with(chunk("q1", "The tests "), |_| Kind::Chat);
+    assert!(answers(&chat).is_empty());
+    assert_eq!(chat.snapshot(None).unwrap().phase, Phase::Working);
+    replies.accept_with(end("q1", "The tests passed."), |_| Kind::Chat);
+    assert_eq!(answers(&chat), vec!["The tests passed."]);
+    assert_eq!(chat.snapshot(None).unwrap().phase, Phase::Idle);
 }

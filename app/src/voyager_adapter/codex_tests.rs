@@ -261,17 +261,3 @@ fn a_closed_connection_while_core_reports_the_program_running_is_unreachable_not
     assert_eq!(ended.standing(), Standing::NotRunning);
     assert_eq!(ended.say("[spoken] hi").unwrap_err().phrase, Phrase::Gone);
 }
-
-#[test]
-fn interrupt_stops_the_running_turn_through_the_server_and_sends_nothing_when_idle() {
-    let (mut turns, voyager) = voyager("interrupt");
-    assert_eq!(voyager.interrupt(), None);
-    assert!(turns.sent("turn/interrupt").is_empty());
-    assert_eq!(voyager.say("[spoken] open the roadmap"), Ok(()));
-    settles(&mut turns, &voyager, Standing::Working);
-    assert_eq!(voyager.interrupt(), Some("interrupted".into()));
-    let sent = turns.sent("turn/interrupt");
-    assert_eq!(sent.len(), 1);
-    assert_eq!(sent[0].params["turnId"], "t1");
-    settles(&mut turns, &voyager, Standing::Idle);
-}

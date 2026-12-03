@@ -256,13 +256,6 @@ fn no_chat_note_carries_a_terminal_address_or_core_text() {
 }
 
 #[test]
-fn interrupting_a_terminal_voyager_presses_escape_once_and_gives_its_outcome() {
-    let voyager = Recorded::reading(&[]);
-    assert_eq!(voyager.interrupt(), Some("stopped".into()));
-    assert_eq!(*voyager.0.written.lock().unwrap(), ["escape"]);
-}
-
-#[test]
 fn the_rest_to_a_terminal_voyager_is_said_like_any_request() {
     let voyager = Recorded::reading(&[Standing::Working]);
     let prepared = voyager.prepare_rest(FirstPart::Running).unwrap();
@@ -291,9 +284,6 @@ impl Voyager for Listener {
     }
     fn say_rest(&self, prompt: &str, _: Prepared) -> Result<(), SendFailure> {
         self.say(prompt)
-    }
-    fn interrupt(&self) -> Option<String> {
-        None
     }
 }
 

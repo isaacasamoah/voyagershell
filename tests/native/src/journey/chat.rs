@@ -19,7 +19,6 @@ cases! {
     AnswerDrawnWhole => "answer-drawn-whole",
     CollapseAndReopen => "collapse-and-reopen",
     HomeWithChatOpen => "home-with-chat-open",
-    Interrupt => "interrupt",
     FailedTurnIsDrawn => "failed-turn-is-drawn",
     RenameWhileVoyagerWorks => "rename-while-voyager-works",
     TypedReplyOnlyInChat => "typed-reply-only-in-chat",
@@ -29,7 +28,6 @@ cases! {
     "scroll-and-follow" needs "send-message",
     "collapse-and-reopen" needs "open-chat",
     "home-with-chat-open" needs "collapse-and-reopen",
-    "interrupt" needs "home-with-chat-open",
     "failed-turn-is-drawn" needs "open-chat",
     "rename-while-voyager-works" needs "open-chat",
     "typed-reply-only-in-chat" needs "send-message",
@@ -40,7 +38,6 @@ pub const CONTROL: Case = Case::AnswerDrawnWhole;
 
 const HEARD: &str = "Stand-in claude heard: ";
 const STREAMED: &str = "Stand-in claude streamed: ";
-const INTERRUPTED: &str = "Stand-in claude was interrupted";
 const CHAT: &str = "[chat] ";
 const FIRST: &str = "Hello from the verifier";
 const HELD: &str = "Answer in two parts, hold";
@@ -96,10 +93,6 @@ impl Chat {
 
     fn sending(&self) -> bool {
         self.send.as_deref() == Some("Send")
-    }
-
-    fn interrupting(&self) -> bool {
-        self.send.as_deref() == Some("Interrupt")
     }
 
     fn last(&self) -> Option<&str> {
@@ -169,6 +162,22 @@ fn type_draft(native: &Native, text: &str) -> Result<Option<String>> {
         |seen| Some(seen.label(&Target::CHAT_COMPOSER).map(str::to_owned)),
         |draft| draft.as_deref() == Some(text),
     )
+}
+
+fn clear_draft(native: &Native, draft: &str) -> Result<()> {
+    native.click(&Target::CHAT_COMPOSER)?;
+    for _ in draft.chars() {
+        native.press(Key::Right)?;
+    }
+    for _ in draft.chars() {
+        native.press(Key::BackSpace)?;
+    }
+    native.settle(
+        "the composer empty again",
+        |seen| Some(seen.label(&Target::CHAT_COMPOSER).map(str::to_owned)),
+        |left| left.as_deref() == Some(""),
+    )?;
+    Ok(())
 }
 
 fn send(native: &Native, text: &str) -> Result<Option<String>> {
@@ -327,8 +336,8 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
         Verdict::new()
             .expect("Voyager streamed the first parts of its answer", parts.is_some())
             .expect(
-                "while the answer streams, no part of it is drawn, and the chat shows Thinking and Interrupt",
-                !held.mentions(CHAT_PARTS[0]) && held.status && held.interrupting(),
+                "while the answer streams, no part of it is drawn, and the chat shows Thinking and Send",
+                !held.mentions(CHAT_PARTS[0]) && held.status && held.sending(),
             )
             .expect(
                 "at the turn end the whole answer is drawn once",
@@ -408,6 +417,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             .document()?
             .context("The layout document is missing")?;
         show_fleet(native)?;
+        clear_draft(native, DRAFT)?;
         Verdict::new()
             .expect(
                 "on Home the chat stays open with the same draft and the latest message",
@@ -418,47 +428,6 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
                 after.context == before.context,
             )
             .observed("home", &home)
-    })?;
-
-    cases.check(native, Case::Interrupt, |native| {
-        native.click(&Target::CHAT_COMPOSER)?;
-        native.press(Key::Return)?;
-        let parts = voyager.sees(native, &streamed(DRAFT))?;
-        let working = drawn(native, "Interrupt drawn while the answer is in progress", |chat| {
-            chat.interrupting() && chat.says(DRAFT)
-        })?;
-        let before = voyager.chat_heard(native)?;
-        native.click(&Target::CHAT_SEND)?;
-        let reached = voyager.sees(native, INTERRUPTED)?;
-        let stopped = drawn(native, "Send drawn again after Interrupt", |chat| {
-            chat.sending() && !chat.status
-        })?;
-        let after = voyager.chat_heard(native)?;
-        let whole = CHAT_PARTS.concat();
-        let only_part = |chat: &Chat| {
-            chat.messages
-                .iter()
-                .any(|shown| shown.contains(CHAT_PARTS[0]) && *shown != whole)
-        };
-        Verdict::new()
-            .expect(
-                "the kept draft was sent and Interrupt is drawn while its answer is in progress",
-                parts.is_some() && working.interrupting() && working.says(DRAFT),
-            )
-            .expect(
-                "a click on Interrupt reaches Voyager and stops the running turn",
-                reached.is_some(),
-            )
-            .expect(
-                "Send is drawn again with no status, no part of the stopped answer, and nothing new sent",
-                stopped.sending()
-                    && !stopped.status
-                    && !only_part(&stopped)
-                    && stopped.count(&whole) == working.count(&whole)
-                    && after == before,
-            )
-            .observed("working", &working)?
-            .observed("stopped", &stopped)
     })?;
 
     cases.check(native, Case::FailedTurnIsDrawn, |native| {
@@ -493,7 +462,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
         })?;
         let elapsed = started.lap();
         let working = drawn(native, "the answer still in progress after the rename", |chat| {
-            chat.interrupting()
+            chat.status
         })?;
         let heard_after = voyager.chat_heard(native)?;
         send(native, CARRY_ON)?;
@@ -503,7 +472,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
         Verdict::new()
             .expect(
                 "the Fleet's saved name is the typed name while Voyager's turn is still in progress",
-                parts.is_some() && saved.is_some() && working.interrupting() && working.status,
+                parts.is_some() && saved.is_some() && working.status,
             )
             .expect("the rename sent nothing to Voyager", heard_after == heard_before)
             .expect(
@@ -612,13 +581,13 @@ mod tests {
     fn the_chat_counts_whole_messages_and_names_the_send_phase() {
         let chat = Chat {
             composer: Some(String::new()),
-            send: Some("Interrupt".into()),
+            send: Some("Send".into()),
             status: true,
             error: None,
             messages: vec![FIRST.into(), CHAT_REPLY.into(), CHAT_REPLY.into()],
         };
         assert_eq!(chat.count(CHAT_REPLY), 2);
-        assert!(chat.says(FIRST) && chat.interrupting() && !chat.sending());
+        assert!(chat.says(FIRST) && chat.sending());
         assert!(chat.mentions("Chat reply") && !chat.says("Chat reply"));
         assert_eq!(chat.last(), Some(CHAT_REPLY));
     }

@@ -164,7 +164,7 @@ union all come from that list.
 | `portal-area` | Voyage id | The area that holds the Voyage's Portals while they are visible | `Workspace.render` in `main.ts` |
 | `chat-toggle` | Empty | The button that opens and closes the chat | `Chat.toggleView` in `chat.ts` |
 | `chat-composer` | Empty | The chat's message editor. Its `label` is the current draft | `Chat.render`, with `ComposerMarker` |
-| `chat-send` | Empty | The Send button, or the Interrupt button while a reply is in progress. Its `label` is `Send` or `Interrupt` | `Chat.render` |
+| `chat-send` | Empty | The Send button. Its `label` is `Send` | `Chat.render` |
 | `chat-messages` | Empty | The chat's message viewport | `Chat.render` |
 | `chat-message` | Message id | One message. Its `label` is the message text | `Chat.render` |
 | `chat-status` | Empty | The Thinking line. Its `label` is the string that it draws | `Chat.render` |
