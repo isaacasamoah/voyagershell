@@ -1120,8 +1120,19 @@ features:
           - 'test:app/src/chat_tests.rs#a_typed_message_goes_to_voyager_once_marked_as_chat_and_is_drawn'
           - 'test:app/src/voyager_adapter/tests.rs#a_typed_message_past_the_input_limit_is_handed_over_as_a_chat_prompt_and_never_as_spoken'
           - 'test:app/src/vessel_socket_wiring_tests.rs#a_chat_prompt_from_voyagers_hook_makes_a_chat_turn_that_is_never_spoken'
+          - 'journey:chat/message-while-voyager-works-goes-at-once'
+          - 'journey:chat/message-taken-into-the-running-turn'
+          - 'journey:codex-voyager/chat-message-steers-the-running-turn'
+          - 'test:app/src/voyager_adapter/codex_tests.rs#a_chat_message_while_a_turn_runs_steers_that_turn_and_nothing_stops_it'
+          - 'test:app/src/voyager_adapter/codex_tests.rs#a_chat_message_is_delivered_when_the_server_accepts_it_without_waiting_for_its_echo'
+          - 'test:app/src/voyager_adapter/codex_tests.rs#a_chat_message_whose_steer_is_refused_goes_once_as_a_new_turn'
+          - 'test:app/src/voyager_adapter/codex_tests.rs#a_spoken_request_while_a_turn_runs_still_waits_after_a_chat_message_steered_it'
+          - 'test:app/src/chat_tests.rs#a_spoken_turn_that_a_chat_message_joined_is_drawn_in_the_chat_and_ends_thinking'
+          - 'test:app/src/chat_tests.rs#a_chat_message_that_joined_a_turn_before_its_first_words_is_drawn_when_it_ends'
+          - 'test:app/src/vessel_socket_wiring_tests.rs#a_chat_prompt_that_joins_a_running_spoken_turn_draws_that_turn_in_the_chat_and_still_speaks_it'
+          - 'test:app/src/client_voyager_tests.rs#a_chat_message_steered_into_a_spoken_codex_turn_draws_that_turn_in_the_chat'
         formal: []
-        journeys: [chat]
+        journeys: [chat, codex-voyager]
       - id: reports-wait-for-the-user
         kind: user
         says: 'Reports to Voyager never interrupt the user''s chat. Only click-yes cards and blockers raise a badge.'
@@ -1479,8 +1490,19 @@ features:
           - 'test:app/src/chat_tests.rs#a_typed_message_goes_to_voyager_once_marked_as_chat_and_is_drawn'
           - 'test:app/src/voyager_adapter/tests.rs#a_typed_message_past_the_input_limit_is_handed_over_as_a_chat_prompt_and_never_as_spoken'
           - 'test:app/src/vessel_socket_wiring_tests.rs#a_chat_prompt_from_voyagers_hook_makes_a_chat_turn_that_is_never_spoken'
+          - 'journey:chat/message-while-voyager-works-goes-at-once'
+          - 'journey:chat/message-taken-into-the-running-turn'
+          - 'journey:codex-voyager/chat-message-steers-the-running-turn'
+          - 'test:app/src/voyager_adapter/codex_tests.rs#a_chat_message_while_a_turn_runs_steers_that_turn_and_nothing_stops_it'
+          - 'test:app/src/voyager_adapter/codex_tests.rs#a_chat_message_is_delivered_when_the_server_accepts_it_without_waiting_for_its_echo'
+          - 'test:app/src/voyager_adapter/codex_tests.rs#a_chat_message_whose_steer_is_refused_goes_once_as_a_new_turn'
+          - 'test:app/src/voyager_adapter/codex_tests.rs#a_spoken_request_while_a_turn_runs_still_waits_after_a_chat_message_steered_it'
+          - 'test:app/src/chat_tests.rs#a_spoken_turn_that_a_chat_message_joined_is_drawn_in_the_chat_and_ends_thinking'
+          - 'test:app/src/chat_tests.rs#a_chat_message_that_joined_a_turn_before_its_first_words_is_drawn_when_it_ends'
+          - 'test:app/src/vessel_socket_wiring_tests.rs#a_chat_prompt_that_joins_a_running_spoken_turn_draws_that_turn_in_the_chat_and_still_speaks_it'
+          - 'test:app/src/client_voyager_tests.rs#a_chat_message_steered_into_a_spoken_codex_turn_draws_that_turn_in_the_chat'
         formal: []
-        journeys: [chat]
+        journeys: [chat, codex-voyager]
     docs: [docs/terminal.md, docs/voice.md, docs/workspace.md]
     sources:
       - desktop/src/speech.rs
