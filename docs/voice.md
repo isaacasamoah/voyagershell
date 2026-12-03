@@ -272,7 +272,8 @@ of the development laptop, mixing included.
 
 Only a turn that the app's ledger marked spoken is ever read aloud. For a Claude
 Voyager, the ledger marks a turn when the focus hook sees the `[spoken]` marker on its
-own prompt id. For a Codex Voyager, it marks the turn whose id the server echoes with
+own prompt id, or on the id of a running turn that takes the request in, as
+[A request said in two parts](#a-request-said-in-two-parts) describes. For a Codex Voyager, it marks the turn whose id the server echoes with
 the person's message, when that message starts with the marker. Either way, a
 reply is never judged spoken by guessing which prompt came last. The voice layer reads
 the same store of Voyager's replies that the chat reads, `app/src/replies.rs`, on its
@@ -631,8 +632,14 @@ must stay under 4,532 (`REMINDER_BOUND` in `app/src/voyager_agent/claude_focus.r
 Codex Voyager gets the same rules once, in its developer instructions.
 
 A spoken request that Claude Code queues while Voyager works leaves a credit in
-`spoken::TurnLedger`. The next new turn with no prompt event of its own takes it and
-is spoken. The next prompt event of any kind discards an unused credit. A Codex
+`spoken::TurnLedger`. Its prompt event carries the running turn's id, whether that turn
+is spoken or typed, such as a message from an agent. Claude Code 2.1.322 then does one
+of two things. It may take the request into the running turn, so one `Stop` answers
+both. A typed running turn is then marked spoken, and its reply is spoken. Or it
+finishes the running turn and answers in a new turn that has no prompt event of its own.
+That new turn takes the credit and is spoken, and a typed running turn that was marked
+for the request goes back to silent. The next prompt event of any kind discards an
+unused credit. A Codex
 Voyager never needs the credit for a request the app held. The app sends it later as
 its own turn, and the server's echo of that message marks the new turn spoken by its
 own id. The rest of a cut request that joins Codex's running turn echoes under that

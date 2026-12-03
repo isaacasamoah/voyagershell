@@ -408,29 +408,37 @@ The prompt id is the `prompt_id` that Claude puts on the same `UserPromptSubmit`
 input and on every `MessageDisplay` and `Stop` input of that prompt. A spoken
 prompt whose input has no `prompt_id` is sent as typed, and the
 hook says so on standard error, because a mark that names no prompt could be
-given to the wrong reply. Every other prompt, and an input the hook cannot read,
-sends the plain focus request, so a typed Home prompt, a Core note and `voyager
-focus` itself are never spoken. `spoken` and `prompt` are omitted when empty. An
+given to the wrong reply. Every other prompt sends
+`{"command":"focus","prompt":"<prompt id>"}`, with no `spoken`, so the app knows
+that id is typed. An input the hook cannot read, or one with no `prompt_id`, sends
+the plain focus request. A typed Home prompt, a Core note and `voyager focus`
+itself are never spoken. `spoken` and `prompt` are omitted when empty. An
 app older than the fields refuses a spoken request, and the hook then prints
 nothing for that prompt.
 
 The app keeps one `spoken::TurnLedger` for its Vessel sockets. A focus request
 with `spoken` true and a `prompt`, answered with the dock and sent from the
-terminal that `voyager.json` names, adds that prompt id as a pending mark for
-that Vessel. The ledger keeps at most 16 pending marks per Vessel and drops the
+terminal that `voyager.json` names, adds that prompt id as a pending spoken mark
+for that Vessel. A focus request with a `prompt` and no `spoken` adds a typed mark. The ledger keeps at most 16 pending marks per Vessel and drops the
 oldest first. `observe` gives a turn id it has not seen for that Vessel
-`Kind::Spoken` when a pending mark names the same id, and `Kind::Typed`
+the kind of the pending mark that names the same id, and `Kind::Typed`
 otherwise. A turn is a prompt, so each reply is spoken only if its own prompt
 was spoken, however many prompts were sent before the first reply. A typed
 prompt between two spoken ones takes no mark, and a spoken prompt that never
 produced a reply leaves a mark that no other turn can take. The verdict stays
-with the turn id, so a late event never changes it. Marks are in memory, belong
+with the turn id, so a late reply event never changes it. A prompt event whose
+id is already a turn or a mark means Claude queued that prompt behind the
+running turn. It leaves a credit, and a spoken one on a typed turn marks that
+turn spoken. The next new turn with no prompt event of its own takes the
+credit. If that credit marked a typed turn, that turn goes back to typed. The
+socket tells `Replies` each change with `mark_spoken` and through
+`Replies::accept_seen`. Marks are in memory, belong
 to one Vessel and are dropped when its socket closes. Nothing is stored. A
 spoken focus request from any other terminal sets no mark, and a spoken request
 with no `prompt` sets none and is logged.
 
 The hook runs before the model starts, so the mark is pending before the turn's
-first event. The reply path calls `observe` through `Replies::accept_with` when
+first event. The reply path calls `observe` through `Replies::accept_seen` when
 a turn's first text arrives. It also calls it when a `Stop` arrives for a turn
 that streamed no text, so a spoken turn with no streamed reply still gets its
 verdict. Each
