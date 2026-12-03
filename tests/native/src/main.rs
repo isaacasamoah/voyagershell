@@ -1,4 +1,6 @@
 mod agent;
+#[cfg(test)]
+mod alone;
 mod audio;
 mod battery;
 mod codex;
@@ -591,6 +593,7 @@ fn drive(plan: Plan) -> Result<i32> {
 const SOURCES: &[(&str, &[u8])] = &[
     ("src/main.rs", include_bytes!("main.rs")),
     ("src/agent.rs", include_bytes!("agent.rs")),
+    ("src/alone.rs", include_bytes!("alone.rs")),
     ("src/audio.rs", include_bytes!("audio.rs")),
     ("src/audio/exchange.rs", include_bytes!("audio/exchange.rs")),
     ("src/audio/engine.rs", include_bytes!("audio/engine.rs")),

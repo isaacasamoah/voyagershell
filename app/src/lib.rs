@@ -1,6 +1,8 @@
 mod activity;
 mod adoption;
 pub mod agent_programs;
+#[cfg(test)]
+mod alone;
 #[cfg(unix)]
 pub mod app_socket;
 #[cfg(unix)]

@@ -2520,6 +2520,7 @@ features:
     sources: ['tests/native/src/**']
     code:
       - tests/native/src/agent.rs
+      - tests/native/src/alone.rs
       - tests/native/src/audio.rs
       - tests/native/src/audio/engine.rs
       - tests/native/src/audio/exchange.rs

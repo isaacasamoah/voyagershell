@@ -146,6 +146,7 @@ pub(crate) fn standing(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::alone::alone;
     use serde_json::json;
 
     fn terminal(state: &str, argv: &[&str]) -> Terminal {
@@ -253,44 +254,41 @@ mod tests {
 
     #[test]
     fn the_command_follows_the_voyager_entry_and_resumes_by_session() {
-        let directory = std::env::temp_dir().join(format!("voyager-start-{}", new_session()));
-        std::fs::create_dir_all(&directory).unwrap();
-        let launches = directory.join("launches.json");
-        let executable = directory.join("claude");
-        std::fs::write(&executable, "").unwrap();
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(&executable, std::fs::Permissions::from_mode(0o755)).unwrap();
-        }
-        let program = executable.to_string_lossy();
-        std::fs::write(
+        alone(|| {
+            let directory = std::env::temp_dir().join(format!("voyager-start-{}", new_session()));
+            std::fs::create_dir_all(&directory).unwrap();
+            let launches = directory.join("launches.json");
+            let executable = directory.join("claude");
+            crate::alone::executable(&executable, "");
+            let program = executable.to_string_lossy();
+            std::fs::write(
             &launches,
             format!(
                 r#"{{"default":"voyager","entries":[{{"id":"voyager","name":"Voyager","launch":{{"kind":"program","argv":["{program}","--model","sonnet"]}}}}]}}"#
             ),
         )
         .unwrap();
-        let fresh = command(Some(&launches), None, SESSION, false, "/").unwrap();
-        assert_eq!(&fresh[1..5], ["--model", "sonnet", "--session-id", SESSION]);
-        let resumed = command(Some(&launches), None, SESSION, true, "/").unwrap();
-        assert_eq!(&resumed[3..5], ["--resume", SESSION]);
-        assert!(
-            resumed
-                .iter()
-                .any(|word| *word == crate::voyager_agent::rules())
-        );
-        assert!(
-            crate::voyager_agent::rules()
-                .starts_with("This is the app's background Voyager session")
-        );
-        std::fs::write(
+            let fresh = command(Some(&launches), None, SESSION, false, "/").unwrap();
+            assert_eq!(&fresh[1..5], ["--model", "sonnet", "--session-id", SESSION]);
+            let resumed = command(Some(&launches), None, SESSION, true, "/").unwrap();
+            assert_eq!(&resumed[3..5], ["--resume", SESSION]);
+            assert!(
+                resumed
+                    .iter()
+                    .any(|word| *word == crate::voyager_agent::rules())
+            );
+            assert!(
+                crate::voyager_agent::rules()
+                    .starts_with("This is the app's background Voyager session")
+            );
+            std::fs::write(
             &launches,
             r#"{"default":"voyager","entries":[{"id":"voyager","name":"Voyager","launch":{"kind":"terminal"}}]}"#,
         )
         .unwrap();
-        assert!(command(Some(&launches), None, SESSION, false, "/").is_err());
-        std::fs::remove_dir_all(directory).unwrap();
+            assert!(command(Some(&launches), None, SESSION, false, "/").is_err());
+            std::fs::remove_dir_all(directory).unwrap();
+        });
     }
 
     #[test]
