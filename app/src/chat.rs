@@ -1,6 +1,6 @@
 use crate::{
     replies::{Ending, Replies, Turn},
-    spoken::{self, Kind},
+    spoken,
     voyager_adapter::Voyager,
 };
 use std::{
@@ -66,7 +66,7 @@ impl Record {
                 continue;
             }
             ended = true;
-            if turn.kind != Kind::Chat {
+            if !turn.in_chat {
                 continue;
             }
             match ending {
@@ -82,7 +82,7 @@ impl Record {
             .retain(|seen| turns.iter().any(|turn| &turn.id == seen));
         let running = turns
             .iter()
-            .any(|turn| turn.kind == Kind::Chat && turn.ending.is_none());
+            .any(|turn| turn.in_chat && turn.ending.is_none());
         if ended && !running {
             self.sent = false;
         }

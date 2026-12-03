@@ -639,7 +639,8 @@ unused credit. A Codex
 Voyager never needs the credit for a request the app held. The app sends it later as
 its own turn, and the server's echo of that message marks the new turn spoken by its
 own id. The rest of a cut request that joins Codex's running turn echoes under that
-turn's id, so it leaves a credit. Every Codex turn has an echo of its own, which is a
+turn's id, so it leaves a credit. So does a chat message steered into the running
+turn, which also marks that turn as drawn in the chat. Every Codex turn has an echo of its own, which is a
 prompt event, so the next one discards that credit.
 
 The numbers were measured on the CPU engine:
@@ -757,18 +758,26 @@ profile's canvas still loads.
    marker, and the turn ledger records a chat turn. The reply store keeps that
    kind with the turn. The speaker speaks only spoken turns, so an answer to a
    typed message is never spoken, and Voyager answers it in its written style.
-4. A follower thread reads the reply store every 100 ms. When a chat turn ends,
-   it adds the turn's whole last message to the chat. A failed turn adds "That
+   When the hook or the echo names a turn that is already running, the message
+   joined that turn. `Replies::chat_joined` then marks that turn as drawn in the
+   chat, and the turn keeps its own kind, so a spoken turn is still spoken.
+4. A follower thread reads the reply store every 100 ms. When a turn that is
+   drawn in the chat ends, it adds the turn's whole last message to the chat. A failed turn adds "That
    didn't work." and its error. Parts that stream before the turn ends are not
    drawn.
-5. While a message the chat sent has no answer yet, or a chat turn is running,
-   the chat shows Thinking. Send stays, so another message can go while Voyager
-   works. It goes through `Voyager::say` like the first, and the agent takes it
-   as it takes a message typed into its own window. Thinking clears when one of
-   Voyager's turns ends and no chat turn is running, so one turn that answers two
-   messages clears it. A chat message that Claude Code queues behind a running turn
-   leaves a chat credit in the turn ledger, whatever that turn's kind, so the new
-   turn that answers it is drawn in the chat.
+5. While a message the chat sent has no answer yet, or a turn drawn in the chat
+   is running, the chat shows Thinking. Send stays, so another message can go
+   while Voyager works. It goes through `Voyager::say` like the first, at once.
+   A Claude Voyager gets it typed into its terminal, as a message typed into its
+   own window, and Claude Code either takes it into the running answer or answers
+   it in a turn of its own after that answer. A Codex Voyager gets it as
+   `turn/steer` into the running turn, as described under Codex below. Nothing
+   stops the running turn. Thinking clears when one of Voyager's turns ends and
+   no turn drawn in the chat is running, so one turn that answers two messages
+   clears it. When a later turn of its own answers a message, Thinking shows
+   again while that turn runs. A chat message that Claude Code queues behind a
+   running turn leaves a chat credit in the turn ledger, whatever that turn's
+   kind, so the new turn that answers it is drawn in the chat.
 
 | Send | What the chat does |
 | --- | --- |
@@ -838,8 +847,8 @@ rest. A closed connection is unknown, because it does not prove the program ende
 a send on it says the connection to Voyager was lost. An approval request that is not
 yet answered means blocked. A running turn, or a request waiting for one, means
 working, and otherwise Voyager is idle. A new request goes as its own `turn/start`
-when no turn runs. While a turn runs, the app holds the request and sends it as its own
-turn when that turn ends, in the order the requests came. One reply comes for each
+when no turn runs. While a turn runs, the app holds a spoken or typed request and sends
+it as its own turn when that turn ends, in the order the requests came. One reply comes for each
 request, as with Claude, so the "Queued for Voyager." line stays true. If the
 connection closes or an approval opens first, the app sends nothing later, and the chat
 says the request was not sent. The rest of a cut request goes as `turn/steer` into the
@@ -849,6 +858,16 @@ the turn already ended, wrote nothing. The app then sends the whole request as a
 turn, and the join drops the first turn's reply once the new turn has its own reply. A
 request counts as delivered only when the server echoes its id. A turn that ends
 without the echo reads "Not sent.", and the words are never sent again.
+
+A chat message is never held. While a turn runs, `CodexVoyager::say_now` sends it at
+once as `turn/steer` into that turn, with no interrupt. That is what Codex's own window
+does with a message typed while it works. Codex takes the message in at its next model
+request, so a running command or answer keeps going, and one answer covers both
+messages. A steer the server refuses, because the turn already ended, goes once as a
+new `turn/start`. A chat message counts as delivered when the server answers its
+`turn/start` or `turn/steer`. It does not wait for the echo, because Codex echoes a
+steer only when it takes the message in, which comes after a running command ends. A
+spoken request mid-turn still waits for the turn to end.
 The app's side of the agent is a second trait, `Agent`, in
 `app/src/voyager_agent/contract.rs`. Voice never holds it. It gives Voyager's default
 command, the saved record a new Voyager starts with, the session that record keeps, the

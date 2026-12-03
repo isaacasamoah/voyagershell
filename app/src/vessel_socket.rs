@@ -446,8 +446,10 @@ fn answer(
                         .lock()
                         .unwrap_or_else(std::sync::PoisonError::into_inner)
                         .marked_prompt(vessel, &prompt, kind);
-                    if kind == Kind::Spoken {
-                        replies.joins().arrived(&prompt);
+                    match kind {
+                        Kind::Spoken => replies.joins().arrived(&prompt),
+                        Kind::Chat => replies.chat_joined(&prompt),
+                        Kind::Typed => {}
                     }
                 }
                 (true, _, None) => {

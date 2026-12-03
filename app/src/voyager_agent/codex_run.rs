@@ -152,6 +152,12 @@ struct Held {
     settled: Settled,
 }
 
+struct Asked {
+    client: String,
+    turn: String,
+    events: Receiver<Event>,
+}
+
 #[derive(Debug, Eq, PartialEq)]
 pub(crate) enum Said {
     Now(Sent),
@@ -276,16 +282,34 @@ impl CodexVoyager {
     fn request(
         &self,
         method: &str,
-        mut params: Value,
+        params: Value,
         text: &str,
         wait: Duration,
         to_the_end: bool,
     ) -> Sent {
+        match self.ask(method, params, text) {
+            Ok(Asked {
+                client,
+                turn,
+                events,
+            }) => settle(&events, &client, &turn, wait, to_the_end),
+            Err(sent) => sent,
+        }
+    }
+
+    fn accepted(&self, method: &str, params: Value, text: &str) -> Sent {
+        match self.ask(method, params, text) {
+            Ok(Asked { turn, .. }) => Sent::Delivered { turn },
+            Err(sent) => sent,
+        }
+    }
+
+    fn ask(&self, method: &str, mut params: Value, text: &str) -> Result<Asked, Sent> {
         if self.link.closed() {
-            return Sent::Refused("The Codex server is not running".into());
+            return Err(Sent::Refused("The Codex server is not running".into()));
         }
         if self.link.approval_pending() {
-            return Sent::NeedsYou;
+            return Err(Sent::NeedsYou);
         }
         let client = format!(
             "voyager-app-{}-{}",
@@ -303,10 +327,24 @@ impl CodexVoyager {
                 .and_then(Value::as_str)
                 .unwrap_or_default()
                 .to_owned(),
-            Answer::Refused(error) => return Sent::Refused(error),
-            Answer::Unanswered(error) => return Sent::Uncertain(error),
+            Answer::Refused(error) => return Err(Sent::Refused(error)),
+            Answer::Unanswered(error) => return Err(Sent::Uncertain(error)),
         };
-        settle(&events, &client, &turn, wait, to_the_end)
+        Ok(Asked {
+            client,
+            turn,
+            events,
+        })
+    }
+
+    pub(crate) fn say_now(&self, text: &str) -> Sent {
+        if let Some(turn) = self.link.running() {
+            match self.accepted("turn/steer", json!({"expectedTurnId":turn}), text) {
+                Sent::Refused(_) if !self.link.closed() && !self.link.approval_pending() => {}
+                sent => return sent,
+            }
+        }
+        self.accepted("turn/start", json!({}), text)
     }
 
     fn send_or_hold(&self, held: &mut VecDeque<Held>, text: &str, settled: Settled) -> Said {

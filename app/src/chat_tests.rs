@@ -1,6 +1,7 @@
 use super::*;
 use crate::{
     speech::{Phrase, Standing},
+    spoken::Kind,
     voice_parts::SendFailure,
     voyager_adapter::{Blocked, FirstPart, Prepared, refusal_note},
 };
@@ -120,6 +121,32 @@ fn spoken_and_typed_turns_are_never_drawn_in_the_chat() {
     replies.accept_with(end("p1", "Spoken answer."), |_| Kind::Spoken);
     replies.accept_with(end("p2", "Typed in the terminal."), |_| Kind::Typed);
     assert!(answers(&chat).is_empty());
+}
+
+#[test]
+fn a_spoken_turn_that_a_chat_message_joined_is_drawn_in_the_chat_and_ends_thinking() {
+    let (chat, _, replies) = chat(StandIn::default());
+    replies.accept_with(chunk("p1", "Tidying the fleet."), |_| Kind::Spoken);
+    send(&chat, "and rename it Docs");
+    replies.chat_joined("p1");
+    assert_eq!(chat.snapshot(None).unwrap().phase, Phase::Working);
+    replies.accept_with(end("p1", "Tidied it and renamed it Docs."), |_| {
+        Kind::Spoken
+    });
+    assert_eq!(answers(&chat), vec!["Tidied it and renamed it Docs."]);
+    assert_eq!(chat.snapshot(None).unwrap().phase, Phase::Idle);
+}
+
+#[test]
+fn a_chat_message_that_joined_a_turn_before_its_first_words_is_drawn_when_it_ends() {
+    let (chat, _, replies) = chat(StandIn::default());
+    send(&chat, "and check the logs");
+    replies.chat_joined("p1");
+    replies.accept_with(chunk("p1", "Ran the build. "), |_| Kind::Spoken);
+    replies.accept_with(end("p1", "Ran the build. The logs are clean."), |_| {
+        Kind::Spoken
+    });
+    assert_eq!(answers(&chat), vec!["Ran the build. The logs are clean."]);
 }
 
 #[test]

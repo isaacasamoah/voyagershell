@@ -206,8 +206,11 @@ the chat window when it's done, and it isn't spoken. Voyager answers a typed
 message in writing, so lists and code read well.
 
 While Voyager works on your message, the chat shows Thinking. You can send
-another message while it works. It goes to Voyager the same way, as if you
-typed it into Voyager's own window. If a message can't reach Voyager, the chat
+another message while it works. It reaches Voyager at once, the same way as a
+message typed into Voyager's own window, and the work under way keeps going.
+Claude Code either takes it into the answer it is working on or answers it next,
+in a turn of its own. Codex takes it into the answer it is working on. The answer
+is drawn when Voyager's turn ends. If a message can't reach Voyager, the chat
 says why and keeps your text in the box.
 
 The chat window also shows Voyager's spoken replies, the voice's own small talk

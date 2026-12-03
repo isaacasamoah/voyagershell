@@ -363,3 +363,21 @@ fn a_chat_prompt_from_voyagers_hook_makes_a_chat_turn_that_is_never_spoken() {
         ]
     );
 }
+
+#[test]
+fn a_chat_prompt_that_joins_a_running_spoken_turn_draws_that_turn_in_the_chat_and_still_speaks_it()
+{
+    let wiring = Wiring::new();
+    wiring.from("t8", "voyager", &focus_line("p1", true));
+    wiring.from("t8", "voyager", &reply_line("p1", "Tidying"));
+    wiring.from(
+        "t8",
+        "voyager",
+        r#"{"command":"focus","kind":"chat","prompt":"p1"}"#,
+    );
+    wiring.from("t8", "voyager", &stop_line("p1", "Tidied and renamed."));
+    let turns = wiring.replies.snapshot().turns;
+    assert_eq!(turns.len(), 1);
+    assert_eq!(turns[0].kind, crate::spoken::Kind::Spoken);
+    assert!(turns[0].in_chat);
+}

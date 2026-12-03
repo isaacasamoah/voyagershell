@@ -442,8 +442,11 @@ first event. The reply path calls `observe` through `Replies::accept_with` when
 a turn's first text arrives. It also calls it when a `Stop` arrives for a turn
 that streamed no text, so a spoken turn with no streamed reply still gets its
 verdict. Each
-`Replies` turn carries it as `kind`. The speaker speaks only `Kind::Spoken` turns,
-and the chat window draws only `Kind::Chat` turns. Only the terminal that `voyager.json`
+`Replies` turn carries it as `kind`. The speaker speaks only `Kind::Spoken` turns.
+The chat window draws `Kind::Chat` turns and any turn that a chat message joined.
+A chat focus request whose prompt id names a turn that is already running calls
+`Replies::chat_joined`, which sets that turn's `in_chat` and leaves its kind as it
+is. Only the terminal that `voyager.json`
 names can send replies, so a turn of any other Vessel is never spoken. A reply
 hook input with no `prompt_id` is sent as `unreadable` and logged, and no turn
 is spoken for it.

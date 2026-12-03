@@ -32,6 +32,7 @@ pub struct Turn {
     pub ending: Option<Ending>,
     pub truncated: bool,
     pub kind: Kind,
+    pub in_chat: bool,
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -74,12 +75,14 @@ struct Slot {
     stop: Option<Stopping>,
     lost: bool,
     kind: Kind,
+    chat_joined: bool,
     miss_noted: bool,
 }
 
 #[derive(Default)]
 struct State {
     turns: VecDeque<Slot>,
+    chat_joined: VecDeque<String>,
     unreadable: Option<Unreadable>,
 }
 
@@ -129,6 +132,18 @@ impl Replies {
         let state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
         state.turns.back().is_some_and(|slot| slot.stop.is_none())
             && done_since.is_some_and(|since| now.saturating_duration_since(since) >= STOP_GRACE)
+    }
+
+    pub fn chat_joined(&self, turn: &str) {
+        let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(slot) = state.turns.iter_mut().find(|slot| slot.id == turn) {
+            slot.chat_joined = true;
+        } else if !state.chat_joined.iter().any(|joined| joined == turn) {
+            state.chat_joined.push_back(turn.into());
+            while state.chat_joined.len() > TURNS_KEPT {
+                state.chat_joined.pop_front();
+            }
+        }
     }
 
     pub fn accept(&self, event: ReplyEvent) -> Step {
@@ -196,7 +211,12 @@ impl State {
             if let Some(previous) = self.turns.back_mut().filter(|slot| slot.stop.is_none()) {
                 previous.lost = true;
             }
-            self.turns.push_back(Slot::new(turn));
+            let mut slot = Slot::new(turn);
+            if let Some(at) = self.chat_joined.iter().position(|joined| joined == turn) {
+                self.chat_joined.remove(at);
+                slot.chat_joined = true;
+            }
+            self.turns.push_back(slot);
             while self.turns.len() > TURNS_KEPT {
                 self.turns.pop_front();
             }
@@ -242,6 +262,7 @@ impl Slot {
             stop: None,
             lost: false,
             kind: Kind::Typed,
+            chat_joined: false,
             miss_noted: false,
         }
     }
@@ -327,6 +348,7 @@ impl Slot {
             ending,
             truncated: self.truncated,
             kind: self.kind,
+            in_chat: self.kind == Kind::Chat || self.chat_joined,
         }
     }
 }
