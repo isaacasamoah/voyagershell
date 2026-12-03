@@ -1686,6 +1686,14 @@
       "minimum": 1,
       "type": "integer"
     },
+    "TurnKind": {
+      "enum": [
+        "spoken",
+        "chat",
+        "typed"
+      ],
+      "type": "string"
+    },
     "VesselRequest": {
       "additionalProperties": false,
       "properties": {
@@ -1741,14 +1749,14 @@
           "const": "focus",
           "type": "string"
         },
+        "kind": {
+          "$ref": "#/definitions/TurnKind"
+        },
         "prompt": {
           "type": [
             "string",
             "null"
           ]
-        },
-        "spoken": {
-          "type": "boolean"
         }
       },
       "required": [

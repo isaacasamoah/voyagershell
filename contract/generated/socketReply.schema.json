@@ -313,13 +313,6 @@
           },
           "type": "array"
         },
-        "preview": {
-          "maxLength": 8192,
-          "type": [
-            "string",
-            "null"
-          ]
-        },
         "revision": {
           "type": "string"
         },
