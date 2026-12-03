@@ -249,6 +249,8 @@ impl Install {
         source: &Path,
         copy: impl Fn(&Path, &Path) -> io::Result<()>,
     ) -> Result<String, String> {
+        #[cfg(test)]
+        crate::alone::must_run_alone("runs a build its own process copied");
         let files = [SHELL, COMMAND].map(|file| source.join(file));
         let mut expected = Vec::with_capacity(files.len());
         for file in &files {

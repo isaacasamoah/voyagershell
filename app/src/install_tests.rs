@@ -1,5 +1,5 @@
 use super::*;
-use std::os::unix::fs::PermissionsExt;
+use crate::alone::{alone, executable};
 
 struct Scratch(PathBuf);
 
@@ -23,12 +23,10 @@ fn source(root: &Path, label: &str, version_exit: u8) -> PathBuf {
     let folder = root.join(format!("source-{label}"));
     fs::create_dir_all(&folder).unwrap();
     let shell = folder.join(SHELL);
-    fs::write(
+    executable(
         &shell,
         format!("#!/bin/sh\necho 'voyager-shell {label}'\nexit {version_exit}\n"),
-    )
-    .unwrap();
-    fs::set_permissions(&shell, fs::Permissions::from_mode(0o755)).unwrap();
+    );
     fs::write(folder.join(COMMAND), format!("command {label}")).unwrap();
     folder
 }
@@ -56,66 +54,74 @@ fn builds(install: &Install) -> Vec<String> {
 
 #[test]
 fn adding_from_a_folder_twice_stages_one_verified_build() {
-    let scratch = Scratch::new("add");
-    let install = Install::at(scratch.0.join("install"));
-    let from = source(&scratch.0, "a", 0);
-    let first = install.add_from(&from).unwrap();
-    assert!(first.starts_with("local-") && first.len() == 14, "{first}");
-    assert_eq!(install.stage(&first).unwrap(), Staged::Next(first.clone()));
-    assert_eq!(install.add_from(&from).unwrap(), first);
-    assert_eq!(install.stage(&first).unwrap(), Staged::Next(first.clone()));
-    assert_eq!(builds(&install), std::slice::from_ref(&first));
-    assert_eq!(links(&install), [None, None, Some(first.clone())]);
-    assert_eq!(
-        fs::read(install.build(&first).join(COMMAND)).unwrap(),
-        b"command a"
-    );
+    alone(|| {
+        let scratch = Scratch::new("add");
+        let install = Install::at(scratch.0.join("install"));
+        let from = source(&scratch.0, "a", 0);
+        let first = install.add_from(&from).unwrap();
+        assert!(first.starts_with("local-") && first.len() == 14, "{first}");
+        assert_eq!(install.stage(&first).unwrap(), Staged::Next(first.clone()));
+        assert_eq!(install.add_from(&from).unwrap(), first);
+        assert_eq!(install.stage(&first).unwrap(), Staged::Next(first.clone()));
+        assert_eq!(builds(&install), std::slice::from_ref(&first));
+        assert_eq!(links(&install), [None, None, Some(first.clone())]);
+        assert_eq!(
+            fs::read(install.build(&first).join(COMMAND)).unwrap(),
+            b"command a"
+        );
+    });
 }
 
 #[test]
 fn a_copy_that_differs_from_its_source_is_refused_and_leaves_next_alone() {
-    let scratch = Scratch::new("mismatch");
-    let install = Install::at(scratch.0.join("install"));
-    let staged = install.add_from(&source(&scratch.0, "a", 0)).unwrap();
-    install.stage(&staged).unwrap();
-    let refusal = install
-        .add_from_with(&source(&scratch.0, "b", 0), |from, to| {
-            fs::copy(from, to)?;
-            if to.ends_with(COMMAND) {
-                fs::write(to, "truncated")?;
-            }
-            Ok(())
-        })
-        .unwrap_err();
-    assert!(refusal.contains("does not match its source"), "{refusal}");
-    assert_eq!(builds(&install), std::slice::from_ref(&staged));
-    assert_eq!(links(&install), [None, None, Some(staged)]);
+    alone(|| {
+        let scratch = Scratch::new("mismatch");
+        let install = Install::at(scratch.0.join("install"));
+        let staged = install.add_from(&source(&scratch.0, "a", 0)).unwrap();
+        install.stage(&staged).unwrap();
+        let refusal = install
+            .add_from_with(&source(&scratch.0, "b", 0), |from, to| {
+                fs::copy(from, to)?;
+                if to.ends_with(COMMAND) {
+                    fs::write(to, "truncated")?;
+                }
+                Ok(())
+            })
+            .unwrap_err();
+        assert!(refusal.contains("does not match its source"), "{refusal}");
+        assert_eq!(builds(&install), std::slice::from_ref(&staged));
+        assert_eq!(links(&install), [None, None, Some(staged)]);
+    });
 }
 
 #[test]
 fn a_build_whose_version_check_fails_is_refused() {
-    let scratch = Scratch::new("version");
-    let install = Install::at(scratch.0.join("install"));
-    let refusal = install
-        .add_from(&source(&scratch.0, "broken", 1))
-        .unwrap_err();
-    assert!(refusal.contains("--version failed"), "{refusal}");
-    assert!(builds(&install).is_empty());
-    assert_eq!(links(&install), [None, None, None]);
+    alone(|| {
+        let scratch = Scratch::new("version");
+        let install = Install::at(scratch.0.join("install"));
+        let refusal = install
+            .add_from(&source(&scratch.0, "broken", 1))
+            .unwrap_err();
+        assert!(refusal.contains("--version failed"), "{refusal}");
+        assert!(builds(&install).is_empty());
+        assert_eq!(links(&install), [None, None, None]);
+    });
 }
 
 #[test]
 fn a_failed_rename_removes_the_partial_folder_and_leaves_next_alone() {
-    let scratch = Scratch::new("rename");
-    let install = Install::at(scratch.0.join("install"));
-    let from = source(&scratch.0, "a", 0);
-    let name = format!("local-{}", &digest(&from.join(SHELL)).unwrap()[..8]);
-    fs::create_dir_all(install.root().join(BUILDS)).unwrap();
-    fs::write(install.build(&name), "a file where the build folder goes").unwrap();
-    let refusal = install.add_from(&from).unwrap_err();
-    assert!(refusal.starts_with("Moving "), "{refusal}");
-    assert_eq!(builds(&install), [name]);
-    assert_eq!(links(&install), [None, None, None]);
+    alone(|| {
+        let scratch = Scratch::new("rename");
+        let install = Install::at(scratch.0.join("install"));
+        let from = source(&scratch.0, "a", 0);
+        let name = format!("local-{}", &digest(&from.join(SHELL)).unwrap()[..8]);
+        fs::create_dir_all(install.root().join(BUILDS)).unwrap();
+        fs::write(install.build(&name), "a file where the build folder goes").unwrap();
+        let refusal = install.add_from(&from).unwrap_err();
+        assert!(refusal.starts_with("Moving "), "{refusal}");
+        assert_eq!(builds(&install), [name]);
+        assert_eq!(links(&install), [None, None, None]);
+    });
 }
 
 #[test]
