@@ -3,8 +3,8 @@
 ## Sub-features
 
 A workspace request ends as applied, refused or uncertain, and the reply says
-which. The canvas, the administrator's workspace tool and the Voyage close
-dialog each show a refusal with its reason. When a request comes back
+which. The canvas and the Voyage close dialog each show a refusal with its
+reason, and Voyager's `voyager do workspace` prints it. When a request comes back
 uncertain, the owner reads Core and settles it, and the canvas asks the app
 about the same request id. A rename and a Voyage close whose Core reply was
 late or lost end as applied, a program start whose reply was late is adopted,
@@ -107,8 +107,8 @@ applied its arm, because the case then did not reach the state it judges.
 
 ## Known gaps
 
-- The cases settle the canvas's requests. The avatar's dock and the
-  administrator's tools use the same ask in `app/src/client.rs`, but no case
+- The cases settle the canvas's requests. The avatar's dock and Voyager's
+  `voyager do workspace` use the same ask in `app/src/client.rs`, but no case
   drives them through a late reply.
 - A request that was still queued when its caller's wait ended is cancelled and
   refused. Unit tests in `app/src/client_reply.rs` cover that. No case queues a

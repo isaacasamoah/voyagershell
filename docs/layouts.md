@@ -23,13 +23,16 @@ retried. These boundaries do not implement process
 restoration, arbitrary Home content duplication or the separate floating-window
 lifecycle.
 
-A private administrator request keeps the focus captured when it was accepted.
-Saving or loading a Fleet arrangement requires that the entire Fleet is in that
-captured scope. Scoped snapshots expose saved arrangements only for complete
-Fleets in the projection. Home changes the displayed view without changing that
-scope, and chat remains available while Home is displayed.
+Voyager acts at whole Workspace scope and names its own targets, with the dock
+as its default target. A Claude Voyager reads the dock through its prompt hook
+when it starts on a request, and a Codex Voyager is told of a dock change before
+its next turn. A request with a narrower scope, such as one from
+another Vessel's socket, can save or load a Fleet arrangement only when that
+whole Fleet is in its scope. Scoped snapshots expose saved arrangements only
+for complete Fleets in the projection. Home changes the displayed view without
+changing the dock, and the chat stays available while Home is displayed.
 
-When the private administrator successfully creates content, the workspace owner
+When Voyager successfully creates content, the workspace owner
 keeps an in-memory list of those exact new content IDs after the document save.
 The native view uses that list only for automatic preparation of currently visible
 content. Home retains the eligibility without starting anything. A successful or

@@ -3,9 +3,7 @@
 The voice layer lets a person click the avatar's voice control, speak, and have
 the words reach Voyager. It runs on the local Omni model. Nothing is sent to a
 cloud service and nothing is billed per use. Voice stays separate from the agent
-runtime. It hears and speaks, and Voyager acts. The Codex realtime helper
-described in [the conversation guide](conversation.md) stays compiled and has no
-control until its own adapter step.
+runtime. It hears and speaks, and Voyager acts.
 
 This guide covers hearing a request, handing it to Voyager and reading Voyager's
 reply aloud.
@@ -52,7 +50,8 @@ silent room, the end of a turn, a reply and a fault all leave it on.
    a request, because such a filter drops real requests it did not foresee.
 6. Small talk is answered by the voice itself and goes no further, as
    [Small talk](#small-talk) describes. Every other request goes to Voyager as `[spoken] <words>`, built by `spoken::prompt`.
-   Text typed in the chat box goes to the separate Codex conversation instead. A
+   A message typed in the chat window takes the same send with the `[chat]`
+   marker instead, as [The chat window](#the-chat-window) describes. A
    Claude Voyager gets the request through the app's send to its Core terminal, and
    its focus hook reads the marker and tells the app that the turn is spoken. A Codex
    Voyager gets it through the app's own connection to the Codex server. The server
@@ -299,8 +298,8 @@ says plain numbers as words, and the engine reads what is left one piece at a ti
 [One piece at a time](#one-piece-at-a-time) describes.
 The turn is marked done, so a repeated `Stop` or turn end, a late chunk of the same
 message and a later reopen never speak it again. A failed turn plays one fixed clip, "That didn't
-work.". Once the audio has started, the same words are added to the private chat as an
-assistant line through `Client::note`, which never starts a turn. That add never delays
+work.". Once the audio has started, the same words are added to the chat window as a
+Voyager line through the chat's `note`, which never sends anything to Voyager. That add never delays
 speech. A spoken reply that arrives after a click-off is not played, and the same words are still added to the chat. The trace marks `reply-unspoken` when that happens. While a spoken
 turn is open and Voyager's standing reads blocked, one fixed clip, "Voyager needs you on Home first.",
 plays once. For a Claude Voyager, Core reports it blocked. For a Codex Voyager, the
@@ -702,9 +701,9 @@ bound moves. On main the cut-off rule adds 51 bytes to the 4,032 that the rest g
 cut-off and whole-request rules add 430. The guide grew from a 3,130-byte hook text, and the voice model and the
 small-talk router read it too. On the voice journey's `acknowledgement-is-prompt`
 case, the longer guide measured a first-sound median of 236 ms against 254 ms for the
-shorter one, and a heard-to-routed median of 885.5 ms against 886 ms. The voice
-model's prompt in `conversation_audio.rs` reads `spoken::TALK` and leaves out "Who
-you are", because the voice model has no `voyager` or `hc` commands.
+shorter one, and a heard-to-routed median of 885.5 ms against 886 ms. The
+small-talk router's prompt in `voice_route.rs` reads `spoken::TALK` and leaves out
+"Who you are", because the voice model has no `voyager` or `hc` commands.
 
 Three checks hold this in place. A unit test in `spoken.rs` holds the joined guide
 to the approved text byte for byte, by length and sha256, so any drift in wording
@@ -725,12 +724,48 @@ is the kept text split into pieces, so no piece is cut mid-sentence by the ceili
 `speech::CEILING_CUT`, each time it cuts, when the reply is spoken. A reply short enough for the guide never
 reaches the ceiling.
 
-The chat was empty for a voice turn because Voyager's replies reach the app only through
-the reply store, which feeds the speaker and the agent socket. The chat is the private
-conversation, a separate surface that held only refusal notes. Nothing wrote a spoken
-reply into it, so the chat could not hold what the voice said. A note never takes the
-place of a user turn. While a first message is starting, notes keep their oldest-first
-trim but never trim out the accepted message.
+The chat window is the app's own record. It holds what you typed, the answers to it,
+and the lines the voice adds. A note never takes the place of a line you typed.
+
+## The chat window
+
+The chat window is a second way to reach Voyager. `app/src/chat.rs` owns its
+record. `desktop/src/chat.rs` gives the canvas script `desktop/canvas/chat.ts`
+the host module `voyager_conversation`, which keeps that name so an older
+profile's canvas still loads.
+
+1. Return in the composer calls `Chat::call`. When the `voyager` command is
+   missing, the chat refuses with the same line the status row shows, and sends
+   nothing.
+2. Otherwise the chat sends `[chat] <text>`, built by `spoken::chat_prompt`,
+   through the same Voyager adapter send that a spoken request uses,
+   `Voyager::say` in `app/src/voyager_adapter.rs`. A message longer than Core's
+   input limit is written to a file in the profile's `voyager/spoken` folder, as
+   a long spoken request is, and the short prompt that names the file keeps the
+   `[chat]` marker.
+3. Voyager's prompt hook, or the Codex server's echo of the message, reads the
+   marker, and the turn ledger records a chat turn. The reply store keeps that
+   kind with the turn. The speaker speaks only spoken turns, so an answer to a
+   typed message is never spoken, and Voyager answers it in its written style.
+4. A follower thread reads the reply store every 100 ms. When a chat turn ends,
+   it adds the turn's whole last message to the chat. A failed turn adds "That
+   didn't work." and its error. Parts that stream before the turn ends are not
+   drawn.
+5. While a message the chat sent waits for its answer, the chat shows Thinking,
+   and Interrupt in place of Send. Interrupt calls `Voyager::interrupt`. A Claude
+   Voyager gets Escape through Core, and a Codex Voyager gets the server's
+   interrupt. The chat stops waiting only when the answer stopped. When Core
+   reports that Voyager is still working, the chat says so and keeps waiting.
+
+| Send | What the chat does |
+| --- | --- |
+| Sent | Draws your line, clears the composer and waits for the answer. |
+| Refused, such as "Not sent. Voyager isn't running." | Shows the reason, keeps your text in the composer and draws nothing. |
+| Unconfirmed | Draws your line, shows the unconfirmed line and clears the composer, so one more Return can't send it twice. |
+
+The record keeps the newest 64 lines and at most 192 KiB of text, and counts
+the lines it dropped. A line typed straight into Voyager's terminal is not a
+chat turn, so its answer never reaches the chat.
 
 ## The seam
 
@@ -749,7 +784,7 @@ The adapter tells the core everything else through `Seam::report` and one `Event
 | --- | --- |
 | `Phase` | Shows the phase and keeps the notice. |
 | `Status` | Shows the phase and the notice, or clears the notice. |
-| `Chat` | Adds the line to the chat as an assistant line, through the chat's own note, which never starts a turn. The local voice sends a chat reply, a spoken reply when its first piece starts, a refusal, and a reply that arrives while voice is off. |
+| `Chat` | Adds the line to the chat window as a Voyager line, through the chat's `note`, which never sends anything to Voyager. The local voice sends a chat reply, a spoken reply when its first piece starts, a refusal, and a reply that arrives while voice is off. |
 
 `voice_adapter::start` runs the adapter on its own thread. When the adapter returns,
 the core shows `Stopped`.

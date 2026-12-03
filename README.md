@@ -45,7 +45,6 @@ Voyager and voice need more. Shells need none of these.
 
 - Claude Code, for Voyager. If you choose a Codex Voyager instead, you need
   Codex.
-- Codex, for typing in the chat window.
 - For voice, `llama-server`, the Omni model files, and `parec` and `paplay`
   from the `pulseaudio-utils` package. [Set up local voice](#set-up-local-voice)
   shows how to install them.
@@ -137,9 +136,9 @@ it on the whole workspace. The status bar names the dock, such as
 
 The dock tells Voyager what you mean by "this" and "here". For example, dock on
 the terminal where a test failed and ask why it failed. Docking never moves your
-keyboard focus and never limits your own clicks. A request keeps the dock it
-was sent with, so docking somewhere else never changes a request that is
-already on its way.
+keyboard focus and never limits your own clicks. Voyager reads the dock when
+it starts on a request, so a request that is still waiting its turn uses the
+dock as it is when Voyager gets to it.
 
 ## Talk to Voyager
 
@@ -200,20 +199,21 @@ Codex Voyager keeps the settings its conversation began with.
 
 ### Use the chat window
 
-Click the chat button to open the chat window. It shows Voyager's spoken
-replies and the voice's own small talk. It also shows any spoken request that
-was refused before it reached Voyager.
+Click the chat button to open the chat window. Type a message and press
+Return. Voyager gets it the same way it gets your voice, through the same
+Voyager session, whether that runs on Claude Code or Codex. Its answer shows in
+the chat window when it's done, and it isn't spoken. Voyager answers a typed
+message in writing, so lists and code read well.
 
-When you type in the chat window, your message goes to a separate, private
-Codex conversation, not to the Voyager session. That conversation can arrange
-panels, read and type into terminals and create Git worktrees, but only inside
-the place where the avatar is docked. It doesn't edit your code. To change its
-model, effort or prompt, write a `conversation.json` in your profile, as
-[Private conversation](docs/conversation.md) describes.
+While Voyager works on your message, the chat shows Thinking and the send
+button becomes Interrupt. Click Interrupt to stop Voyager's answer. If a
+message can't reach Voyager, the chat says why and keeps your text in the box.
 
-Voice reaches Voyager whether it runs on Claude Code or Codex. Typing reaches
-only the private conversation for now. Coming next are typing to Voyager, a
-settings screen and a way to restart Voyager. None of them is available yet.
+The chat window also shows Voyager's spoken replies, the voice's own small talk
+and any spoken request that was refused before it reached Voyager.
+
+Coming next are a settings screen and a way to restart Voyager. Neither is
+available yet.
 
 ## Set up local voice
 
@@ -366,9 +366,9 @@ supported.
 ```mermaid
 flowchart LR
 	UI["Interface scripts<br/>TypeScript"] -->|"typed operations"| App["VoyagerShell<br/>Rust"]
-	Chat["Chat<br/>Codex"] -->|"docked tool calls"| App
 	Voyager["Voyager<br/>Claude Code or Codex, hidden Vessel"] -->|"voyager command"| App
 	Voice["Local voice<br/>Omni"] -->|"heard words"| Voyager
+	Chat["Chat window"] -->|"typed messages"| Voyager
 	App -->|"workspace document and programs"| Core["Herdr Core"]
 	App -->|"layout and terminal output"| View["Native views<br/>GPUI and libghostty"]
 	UI --> View
@@ -376,18 +376,18 @@ flowchart LR
 
 Herdr Core owns programs, terminals and the saved workspace document.
 VoyagerShell's Rust application owns placement, content and the dock. Your
-clicks, the chat's tool calls and the `voyager` command run the same Rust
-operations. The app checks each chat tool call against where the avatar is
-docked. One contract, written in Rust, generates the TypeScript types and
+clicks and the `voyager` command run the same Rust operations. The dock sets
+where Voyager acts by default, and a request that names another target acts
+there. One contract, written in Rust, generates the TypeScript types and
 validators that the interface uses.
 
-| Directory              | Contents                                                                  |
-| ---------------------- | ------------------------------------------------------------------------- |
-| [contract/](contract/) | Shared operations, identities and results, with generated types.          |
-| [app/](app/)           | Workspace, content and dock owners, plus the Core and Codex connectors.   |
-| [desktop/](desktop/)   | Native views, the terminal, the Voyager avatar and the interface scripts. |
-| [content/](content/)   | Built-in Vessel type manifests, agent programs and shared controls.       |
-| [tests/](tests/)       | The native verification environment and the architecture checks.          |
+| Directory              | Contents                                                                              |
+| ---------------------- | ------------------------------------------------------------------------------------- |
+| [contract/](contract/) | Shared operations, identities and results, with generated types.                      |
+| [app/](app/)           | Workspace, content and dock owners, plus the Core connector and the Voyager adapters. |
+| [desktop/](desktop/)   | Native views, the terminal, the Voyager avatar and the interface scripts.             |
+| [content/](content/)   | Built-in Vessel type manifests, agent programs and shared controls.                   |
+| [tests/](tests/)       | The native verification environment and the architecture checks.                      |
 
 ## Documentation
 
@@ -406,8 +406,9 @@ These design notes are for contributors:
   Voyager's command and adds agents beyond Codex and Claude Code.
 - [Vessel types and content](docs/content.md) covers Vessel types, their data
   and profile file updates.
-- [Local voice](docs/voice.md) covers hearing, speaking and the local model.
-- [Private conversation](docs/conversation.md) covers the chat and its tools.
+- [Local voice](docs/voice.md) covers hearing, speaking, the local model and
+  the chat window, since a typed message takes the same path to Voyager as a
+  spoken one.
 - [Avatar](docs/avatar.md) covers docking and motion.
 - [Inspection](docs/inspection.md) covers the `--inspect` report of where
   controls are on screen.

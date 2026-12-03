@@ -1232,7 +1232,32 @@ mod tests {
                     "reopen-portal",
                 ],
             ),
-            (Journey::Chat, "peek-stays-here", &["dock-takes-you-there"]),
+            (Journey::Chat, "send-message", &["open-chat"]),
+            (
+                Journey::Chat,
+                "scroll-and-follow",
+                &["open-chat", "send-message"],
+            ),
+            (Journey::Chat, "answer-drawn-whole", &["open-chat"]),
+            (Journey::Chat, "collapse-and-reopen", &["open-chat"]),
+            (
+                Journey::Chat,
+                "home-with-chat-open",
+                &["open-chat", "collapse-and-reopen"],
+            ),
+            (
+                Journey::Chat,
+                "interrupt",
+                &["open-chat", "collapse-and-reopen", "home-with-chat-open"],
+            ),
+            (Journey::Chat, "failed-turn-is-drawn", &["open-chat"]),
+            (Journey::Chat, "rename-while-voyager-works", &["open-chat"]),
+            (
+                Journey::Chat,
+                "typed-reply-only-in-chat",
+                &["open-chat", "send-message"],
+            ),
+            (Journey::Chat, "peek-stays-here", &["open-chat"]),
             (
                 Journey::AgentSplit,
                 "voyager-resizes-a-split",
