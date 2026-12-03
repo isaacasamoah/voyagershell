@@ -471,7 +471,8 @@ but wait, open the logs" is a steer.
 A turn with no letter or digit in it, such as a cough, resumes the reply as a
 backchannel does. If hearing fails, "I didn't catch that." plays and the reply stays
 stopped. A steer goes through the same send as any request, so Voyager's standing and a
-refusal are handled the same way. It makes no routing call. `spoken::cut_off_prompt`
+refusal are handled the same way. It makes no routing call. Speech that starts before
+the steer's reply plays joins the steer's words, as it joins any request. `spoken::cut_off_prompt`
 builds its prompt in this shape.
 
 `[spoken] [cut off] You were saying: "<the piece cut>". Not heard: <n> more sentences. They say: <the words>`

@@ -435,10 +435,15 @@ impl Exchange<'_> {
         match interjection(&heard) {
             Interjection::Backchannel => self.play_from(held, at),
             Interjection::Stop => Stage::Listening,
-            Interjection::Steer => Stage::Answering(Decided::Voyager(
-                spoken::cut_off_prompt(held.piece(at), held.unheard(at), &heard),
-                Ack::None,
-            )),
+            Interjection::Steer => {
+                self.requests().deciding = Some(HeldRequest {
+                    words: heard.clone(),
+                });
+                Stage::Answering(Decided::Voyager(
+                    spoken::cut_off_prompt(held.piece(at), held.unheard(at), &heard),
+                    Ack::None,
+                ))
+            }
         }
     }
 
