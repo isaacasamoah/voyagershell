@@ -19,7 +19,7 @@ fn a_click_mid_sentence_turns_voice_off_and_sends_what_was_said() {
     let mut steps = frames(quiet, 20);
     steps.extend(spoken(20));
     steps.push(Step::Click);
-    steps.extend(frames(quiet, 80));
+    steps.extend(frames(quiet, TURN_END));
     let rig = clicked_off(steps, &Arc::new(Heard("open the roadmap")));
     assert_eq!(rig.said(), vec!["[spoken] open the roadmap"]);
     assert!(rig.played().is_empty());
@@ -31,7 +31,7 @@ fn a_click_mid_sentence_turns_voice_off_and_sends_what_was_said() {
 fn a_click_before_any_speech_turns_voice_off_and_sends_nothing() {
     let mut steps = frames(quiet, 40);
     steps.push(Step::Click);
-    steps.extend(frames(quiet, 80));
+    steps.extend(frames(quiet, TURN_END));
     let hearing = Arc::new(Pieces::answering(vec![]));
     let rig = clicked_off(steps, &hearing);
     assert!(rig.said().is_empty());
@@ -57,7 +57,7 @@ fn down() -> Fault {
 #[test]
 fn a_request_past_fifteen_seconds_is_heard_in_pieces_and_reaches_voyager_once_in_order() {
     let rig = Rig::new(
-        vec![Mic::Opens(a_long_request(frames(quiet, 80)))],
+        vec![Mic::Opens(a_long_request(frames(quiet, TURN_END)))],
         Standing::Idle,
         false,
     );
@@ -70,7 +70,10 @@ fn a_request_past_fifteen_seconds_is_heard_in_pieces_and_reaches_voyager_once_in
         rig.said(),
         vec!["[spoken] open the roadmap in the build fleet"]
     );
-    assert_eq!(hearing.heard(), vec![5 + PIECE_SPEECH + 15, 5 + 40 + 75]);
+    assert_eq!(
+        hearing.heard(),
+        vec![5 + PIECE_SPEECH + 15, 5 + 40 + PAUSE_FRAMES]
+    );
     assert_eq!(rig.played(), vec![mark(Phrase::OneSec)]);
 }
 
@@ -78,7 +81,7 @@ fn a_request_past_fifteen_seconds_is_heard_in_pieces_and_reaches_voyager_once_in
 fn a_last_piece_that_holds_no_speech_is_never_heard() {
     let mut steps = frames(quiet, 20);
     steps.extend(spoken(PIECE_SPEECH));
-    steps.extend(frames(quiet, 80));
+    steps.extend(frames(quiet, TURN_END));
     let rig = Rig::new(vec![Mic::Opens(steps)], Standing::Idle, false);
     let hearing = Arc::new(Pieces::answering(vec![Ok("open the roadmap")]));
     rig.serve_with(&hearing);
@@ -89,7 +92,7 @@ fn a_last_piece_that_holds_no_speech_is_never_heard() {
 #[test]
 fn a_piece_that_fails_twice_reaches_voyager_as_a_marker_and_nothing_says_it_was_missed() {
     let rig = Rig::new(
-        vec![Mic::Opens(a_long_request(frames(quiet, 80)))],
+        vec![Mic::Opens(a_long_request(frames(quiet, TURN_END)))],
         Standing::Idle,
         false,
     );
@@ -110,7 +113,7 @@ fn a_piece_that_fails_twice_reaches_voyager_as_a_marker_and_nothing_says_it_was_
 #[test]
 fn a_click_mid_piece_sends_the_earlier_pieces_and_the_current_one() {
     let mut then = vec![Step::Click];
-    then.extend(frames(quiet, 80));
+    then.extend(frames(quiet, TURN_END));
     let hearing = Arc::new(Pieces::answering(vec![
         Ok("open the roadmap"),
         Ok("in the build fleet"),
@@ -175,7 +178,7 @@ const QUIT_MARGIN: Duration = Duration::from_secs(1);
 
 fn quit_mid_piece() -> Vec<Step> {
     let mut then = vec![Step::Quit];
-    then.extend(frames(quiet, 80));
+    then.extend(frames(quiet, TURN_END));
     a_long_request(then)
 }
 
@@ -203,7 +206,7 @@ fn a_quit_whose_only_piece_is_unheard_sends_voyager_the_marker_alone() {
     let mut steps = frames(quiet, 20);
     steps.extend(spoken(40));
     steps.push(Step::Quit);
-    steps.extend(frames(quiet, 80));
+    steps.extend(frames(quiet, TURN_END));
     let rig = Rig::new(vec![Mic::Opens(steps)], Standing::Idle, false);
     let hearing = Arc::new(Hangs::after(&[]));
     rig.serve_with(&hearing);

@@ -10,7 +10,7 @@ use std::{
 pub const FRAME: usize = 320;
 const SETTLE_FRAMES: usize = 15;
 const ONSET_FRAMES: usize = 5;
-const PAUSE_FRAMES: usize = 75;
+pub(crate) const PAUSE_FRAMES: usize = 125;
 const PIECE_SPEECH_FRAMES: usize = 750;
 const PIECE_PAUSE_FRAMES: usize = 15;
 pub(crate) const PIECE_MOST_FRAMES: usize = 3000;
