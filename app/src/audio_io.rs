@@ -584,6 +584,20 @@ mod tests {
     }
 
     #[test]
+    fn a_turn_ends_after_two_and_a_half_seconds_of_quiet_and_not_before() {
+        let frames = |millis: usize| millis / 20;
+        let paused = settled()
+            .chain(spoken(20))
+            .chain(std::iter::repeat_n(quiet(), frames(2_480)))
+            .chain(spoken(20));
+        assert_eq!(run(paused).0, vec![Heard::Settled]);
+        let ended = settled()
+            .chain(spoken(20))
+            .chain(std::iter::repeat_n(quiet(), frames(2_500)));
+        assert_eq!(run(ended).0, vec![Heard::Settled, Heard::Ended]);
+    }
+
+    #[test]
     fn a_pause_just_under_the_end_of_turn_silence_does_not_end_it() {
         let words = settled()
             .chain(spoken(20))
