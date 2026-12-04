@@ -332,10 +332,10 @@ pub fn run() -> i32 {
                             Waited::Deadline | Waited::Closed => break,
                         }
                     }
-                    if let Some(whole) = interrupted {
-                        let id = format!("whole-{number}");
-                        turn(&settings, &id, &whole, spoken_reply(&whole));
-                        println!("Stand-in {AGENT_NAME} heard: {whole}");
+                    if let Some(next) = interrupted {
+                        let id = format!("after-escape-{number}");
+                        turn(&settings, &id, &next, spoken_reply(&next));
+                        println!("Stand-in {AGENT_NAME} heard: {next}");
                         report("idle");
                         continue;
                     }

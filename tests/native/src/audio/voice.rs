@@ -1109,13 +1109,6 @@ pub fn resume_during(
     })
 }
 
-pub fn spoken_lines(screen: &str) -> usize {
-    let squashed = |text: &str| -> String { text.chars().filter(|c| !c.is_whitespace()).collect() };
-    squashed(screen)
-        .matches(&squashed("Stand-in claude heard: [spoken]"))
-        .count()
-}
-
 pub type ChatLine = (String, String);
 
 fn in_order(marks: &[Mark], events: &[&str]) -> Option<u64> {
