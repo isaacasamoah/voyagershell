@@ -4,12 +4,9 @@ use std::{
 };
 
 pub const SAMPLE_RATE: u32 = 16_000;
-pub const CEILING_WORDS: usize = 120;
 pub const PIECE_WORDS: usize = 25;
 pub const CUT_AT_LIMIT: &str =
     "A spoken sentence had no comma within the piece limit, so it was cut at the limit.";
-pub const CEILING_CUT: &str =
-    "spoken reply passed the word ceiling and was cut at its last whole sentence";
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Standing {
@@ -284,7 +281,6 @@ pub struct SpokenText {
     text: String,
     pieces: Vec<String>,
     cut_at_limit: bool,
-    cut_at_ceiling: bool,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -307,10 +303,6 @@ impl SpokenText {
 
     pub fn cut_at_limit(&self) -> bool {
         self.cut_at_limit
-    }
-
-    pub fn cut_at_ceiling(&self) -> bool {
-        self.cut_at_ceiling
     }
 
     pub fn from_reply(reply: &str) -> Option<Self> {
@@ -344,20 +336,18 @@ impl SpokenText {
                 last.push('.');
             }
         }
-        let (mut kept, cut) = limit(words);
-        let last = kept.last_mut()?;
+        let last = words.last_mut()?;
         if !last.ends_with(['.', '!', '?']) {
             last.push('.');
         }
         let mut cut_at_limit = false;
-        let pieces = sentences(&kept)
+        let pieces = sentences(&words)
             .flat_map(|sentence| split_long(sentence, &mut cut_at_limit))
             .collect();
         Some(Self {
-            text: kept.join(" "),
+            text: words.join(" "),
             pieces,
             cut_at_limit,
-            cut_at_ceiling: cut,
         })
     }
 }
@@ -581,21 +571,6 @@ fn looks_like_an_id(word: &str) -> bool {
     hex || coded
 }
 
-fn limit(mut words: Vec<String>) -> (Vec<String>, bool) {
-    if words.len() <= CEILING_WORDS {
-        return (words, false);
-    }
-    words.truncate(CEILING_WORDS);
-    if let Some(end) = words
-        .iter()
-        .rposition(|word| word.ends_with(['.', '!', '?']) && !is_abbreviation(word))
-        && end + 1 >= CEILING_WORDS / 2
-    {
-        words.truncate(end + 1);
-    }
-    (words, true)
-}
-
 fn is_abbreviation(word: &str) -> bool {
     let bare = word.trim_end_matches('.');
     bare.len() == 1
@@ -734,31 +709,6 @@ mod tests {
         assert!(text.contains("Other: async, await, dyn, unsafe, where, true, false."));
         assert!(text.ends_with("Do you want me to go through each one and say what it does?"));
         assert!(!text.contains('*') && !text.contains("chat") && !text.contains("say more"));
-    }
-
-    #[test]
-    fn a_reply_of_exactly_the_ceiling_is_spoken_whole() {
-        let reply = vec!["word"; CEILING_WORDS].join(" ");
-        let text = SpokenText::from_reply(&reply).unwrap();
-        assert_eq!(text.as_str(), format!("{reply}."));
-    }
-
-    #[test]
-    fn past_the_ceiling_the_reply_is_cut_at_its_last_whole_sentence_and_adds_nothing() {
-        let sentence = format!("{}.", vec!["word"; 29].join(" "));
-        let sentence = format!("word {sentence}");
-        let long = [sentence.as_str(); 6].join(" ");
-        let text = SpokenText::from_reply(&long).unwrap();
-        assert_eq!(text.as_str(), [sentence.as_str(); 4].join(" "));
-        assert!(!text.as_str().contains("chat") && !text.as_str().contains("say more"));
-    }
-
-    #[test]
-    fn runaway_text_with_no_sentence_end_is_cut_at_the_ceiling() {
-        let long = vec!["word"; 500].join(" ");
-        let text = SpokenText::from_reply(&long).unwrap();
-        assert_eq!(text.as_str().split_whitespace().count(), CEILING_WORDS);
-        assert!(text.as_str().ends_with("word."));
     }
 
     #[test]
@@ -910,32 +860,6 @@ mod tests {
         assert_eq!(counts, [PIECE_WORDS, PIECE_WORDS, 10]);
         assert_eq!(piece_texts(&text).join(" "), text.as_str());
         assert!(text.cut_at_limit());
-    }
-
-    #[test]
-    fn a_run_on_reply_with_no_full_stop_is_cut_at_the_ceiling_and_marked_for_the_log() {
-        let run_on = vec!["word"; 130].join(" ");
-        let text = SpokenText::from_reply(&run_on).unwrap();
-        assert_eq!(text.as_str().split_whitespace().count(), CEILING_WORDS);
-        assert!(text.cut_at_ceiling());
-        let short = SpokenText::from_reply("Done, you're there.").unwrap();
-        assert!(!short.cut_at_ceiling());
-    }
-
-    #[test]
-    fn the_ceiling_cuts_the_whole_reply_before_it_is_split_and_no_piece_is_cut_mid_sentence() {
-        let sentences: Vec<String> = [
-            "alpha", "bravo", "charlie", "delta", "echo", "foxtrot", "golf", "hotel",
-        ]
-        .iter()
-        .map(|last| format!("{} {last}.", vec!["word"; 19].join(" ")))
-        .collect();
-        let text = SpokenText::from_reply(&sentences.join(" ")).unwrap();
-        assert_eq!(piece_texts(&text), sentences[..6]);
-        assert_eq!(text.as_str(), sentences[..6].join(" "));
-        assert!(text.cut_at_ceiling());
-        assert!(!text.cut_at_limit());
-        assert!(!text.as_str().contains("say more"));
     }
 
     #[test]
