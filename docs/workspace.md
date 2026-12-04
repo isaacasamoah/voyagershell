@@ -429,6 +429,12 @@ to one Vessel and are dropped when its socket closes. Nothing is stored. A
 spoken focus request from any other terminal sets no mark, and a spoken request
 with no `prompt` sets none and is logged.
 
+The same spoken focus request also tells `Replies` that the prompt arrived. When
+its id is not yet a turn, a spoken message started that turn, so voice counts it as
+the person's own running turn before its first text, until a turn starts
+(`Replies::spoken_turn_running`). For a Codex Voyager, the server's echo of a
+spoken message does the same.
+
 The hook runs before the model starts, so the mark is pending before the turn's
 first event. The reply path calls `observe` through `Replies::accept_with` when
 a turn's first text arrives. It also calls it when a `Stop` arrives for a turn
