@@ -171,6 +171,27 @@ fn other_words_over_a_reply_reach_voyager_once_as_a_cut_off_prompt() {
 }
 
 #[test]
+fn words_over_a_reply_and_words_after_it_are_two_new_turns_sent_in_order_once_each() {
+    let (reply, _rendering) = reply_from(REPLY, &[SHORT, LONG]);
+    let seen = Arc::default();
+    let mut mics = spoken_over(reply, &seen);
+    mics.push(Mic::Opens(sentence()));
+    let mut rig = Rig::new(mics, Standing::Idle, false);
+    rig.audio.live = true;
+    rig.serve_with(&Arc::new(Hears::new(
+        &["Yeah but wait, open the logs.", "in the build fleet"],
+        Duration::ZERO,
+    )));
+    assert_eq!(
+        rig.said(),
+        vec![
+            "[spoken] [cut off] You were saying: \"Two.\". Not heard: 1 more sentences. They say: Yeah but wait, open the logs.",
+            "[spoken] in the build fleet"
+        ]
+    );
+}
+
+#[test]
 fn words_over_a_reply_that_cannot_be_heard_leave_it_stopped_and_say_so() {
     struct Down;
     impl Hearing for Down {
@@ -265,14 +286,14 @@ fn a_click_off_while_a_reply_plays_with_the_microphone_open_lets_every_piece_fin
     assert_eq!(rig.opened(), 1);
 }
 
-struct Hears {
+pub(super) struct Hears {
     words: Mutex<VecDeque<&'static str>>,
     lengths: Mutex<Vec<usize>>,
     takes: Duration,
 }
 
 impl Hears {
-    fn new(words: &[&'static str], takes: Duration) -> Self {
+    pub(super) fn new(words: &[&'static str], takes: Duration) -> Self {
         Self {
             words: Mutex::new(words.iter().copied().collect()),
             lengths: Mutex::default(),

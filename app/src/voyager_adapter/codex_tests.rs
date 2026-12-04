@@ -275,3 +275,32 @@ fn interrupt_stops_the_running_turn_through_the_server_and_sends_nothing_when_id
     assert_eq!(sent[0].params["turnId"], "t1");
     settles(&mut turns, &voyager, Standing::Idle);
 }
+
+#[test]
+fn a_request_while_another_turn_runs_is_steered_into_that_turn_at_once() {
+    let (mut turns, voyager) = voyager("steer-busy");
+    assert_eq!(voyager.say("agent work"), Ok(()));
+    settles(&mut turns, &voyager, Standing::Working);
+    assert_eq!(voyager.say("[spoken] open the roadmap"), Ok(()));
+    let steered = turns.sent("turn/steer");
+    assert_eq!(steered.len(), 1);
+    assert_eq!(steered[0].params["expectedTurnId"], "t1");
+    assert_eq!(steered[0].text(), "[spoken] open the roadmap");
+    assert!(turns.sent("turn/interrupt").is_empty());
+    assert_eq!(texts(&mut turns, "turn/start"), ["agent work"]);
+}
+
+#[test]
+fn a_request_after_an_interrupt_starts_its_own_turn() {
+    let (mut turns, voyager) = voyager("after-interrupt");
+    assert_eq!(voyager.say("[spoken] open the roadmap"), Ok(()));
+    settles(&mut turns, &voyager, Standing::Working);
+    assert_eq!(voyager.interrupt(), Some("interrupted".into()));
+    assert_eq!(voyager.standing(), Standing::Idle);
+    assert_eq!(voyager.say("[spoken] in the build fleet"), Ok(()));
+    assert!(turns.sent("turn/steer").is_empty());
+    assert_eq!(
+        texts(&mut turns, "turn/start"),
+        ["[spoken] open the roadmap", "[spoken] in the build fleet"]
+    );
+}
