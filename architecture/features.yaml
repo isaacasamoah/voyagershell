@@ -1276,6 +1276,25 @@ features:
           - 'test:app/src/voyager_adapter/tests.rs#a_handoff_while_voyager_works_deletes_no_spoken_file'
         formal: []
         journeys: [voice]
+      - id: voice-is-like-typing-in-a-chat
+        kind: user
+        says: 'Each time the person stops speaking, their words go to Voyager as a new message, like a message typed and sent in a chat. If Voyager is speaking then, its spoken reply stops where it is. If Voyager is working on one of the person''s spoken messages, that turn is stopped through the agent''s own interrupt, as Esc does in Claude, before the words go. If Voyager is working on a typed message or a message from another agent, that work is not stopped, and the words go to Voyager while it works, the way the agent takes a message sent while it is busy. Everything said before stays in the conversation, and Voyager answers all of it. While Voyager is waiting for a permission, the app stops nothing and sends nothing, and the person hears that Voyager needs them.'
+        owner: conversation-provider
+        guards: ['type:app/src/replies.rs#Replies', 'type:app/src/voyager_adapter/contract.rs#Voyager']
+        checks:
+          - 'journey:voice/a-rest-while-voyager-works-stops-it-and-gets-one-reply'
+          - 'journey:codex-voyager/speech-while-the-codex-voyager-works-on-a-spoken-turn-stops-it-and-starts-a-new-turn'
+          - 'test:app/src/voice_layer_tests.rs#speaking_while_voyager_works_on_a_spoken_turn_stops_it_then_sends_the_words_as_a_new_turn'
+          - 'test:app/src/voice_layer_tests.rs#speaking_while_voyager_works_on_an_agents_message_sends_the_words_without_stopping_it'
+          - 'test:app/src/voice_layer_tests.rs#speaking_to_a_voyager_waiting_for_a_permission_stops_nothing_and_sends_nothing'
+          - 'test:app/src/voice_layer_talk_over_tests.rs#words_over_a_reply_and_words_after_it_are_two_new_turns_sent_in_order_once_each'
+          - 'test:app/src/voyager_adapter/codex_tests.rs#a_request_while_another_turn_runs_is_steered_into_that_turn_at_once'
+          - 'test:app/src/voyager_adapter/codex_tests.rs#a_request_after_an_interrupt_starts_its_own_turn'
+          - 'test:app/src/replies.rs#a_spoken_prompt_is_a_running_spoken_turn_from_its_arrival_until_its_stop'
+          - 'test:app/src/replies.rs#a_spoken_prompt_that_reaches_another_turn_does_not_make_it_the_persons_turn'
+          - 'test:app/src/replies.rs#a_later_turn_clears_a_spoken_prompt_that_never_produced_a_turn'
+        formal: []
+        journeys: [codex-voyager, voice]
       - id: voice-reaches-voyager-through-its-adapter
         kind: structure
         says: 'Voice reaches Voyager only through the Voyager adapter, and no voice code names an agent.'
