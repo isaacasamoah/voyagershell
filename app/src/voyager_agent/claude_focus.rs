@@ -206,6 +206,7 @@ mod tests {
         assert!(text.contains(&crate::spoken::reply_rule()));
         assert!(text.contains(&crate::spoken::cut_off_rule()));
         assert!(!text.contains("[whole]"));
+        assert!(!text.contains("[unfinished]"));
         assert!(text.ends_with(&crate::spoken::guide()));
         assert!(text.contains("Run voyager --skill"));
         assert!(!text.to_lowercase().contains("oru"));

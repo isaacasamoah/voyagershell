@@ -468,4 +468,12 @@ mod tests {
         spoken(&replies, end("p1", "[vy] [unfinished]"));
         assert_eq!(tick(&mut watcher, &replies, idle), vec!["go-on"]);
     }
+
+    #[test]
+    fn a_reply_is_never_turned_into_a_go_on_line() {
+        let (replies, mut watcher) = (Replies::default(), Watcher::default());
+        spoken(&replies, end("p1", "[vy] [unfinished]"));
+        let lines = tick(&mut watcher, &replies, idle);
+        assert!(!lines.iter().any(|line| line == "go-on"), "{lines:?}");
+    }
 }
