@@ -7,7 +7,10 @@ use std::{
     path::Path,
     time::{SystemTime, UNIX_EPOCH},
 };
-use voyager_contract::launch::{Launch, LaunchSettings, LaunchSpec};
+use voyager_contract::{
+    launch::{Launch, LaunchSettings, LaunchSpec},
+    settings::VoyagerAgent,
+};
 
 pub(crate) fn new_session() -> String {
     let nanos = SystemTime::now()
@@ -75,13 +78,16 @@ fn entry_argv(launches: Option<&Path>) -> Result<Vec<String>, String> {
 
 pub(crate) fn chosen(
     launches: Option<&Path>,
+    setting: Option<VoyagerAgent>,
 ) -> Result<(&'static dyn voyager_agent::Agent, voyager_agent::Settings), String> {
     let entry = entry(launches)?;
-    let agent = voyager_agent::chosen(entry.spec.as_ref());
+    let agent = voyager_agent::chosen(entry.spec.as_ref(), setting);
+    let kept = voyager_agent::chosen(entry.spec.as_ref(), None).name() == agent.name();
     if agent.name() != voyager_agent::agent().name() {
         let settings = entry
             .spec
             .as_ref()
+            .filter(|_| kept)
             .and_then(voyager_agent::Settings::of)
             .unwrap_or_default();
         if let Some(refusal) = settings.refusal() {
@@ -89,7 +95,8 @@ pub(crate) fn chosen(
         }
         return Ok((agent, settings));
     }
-    if voyager_agent::of(Some(&Launch::Program { argv: entry.argv })).name() != agent.name() {
+    if kept && voyager_agent::of(Some(&Launch::Program { argv: entry.argv })).name() != agent.name()
+    {
         return Err(voyager_agent::PROGRAM_LAUNCH_REFUSED.into());
     }
     Ok((agent, voyager_agent::Settings::default()))
@@ -104,7 +111,7 @@ pub(crate) fn command(
 ) -> Result<Vec<String>, String> {
     let agent = voyager_agent::of(record);
     let entry = entry(launches)?;
-    let base = match voyager_agent::chosen(entry.spec.as_ref()).name() == agent.name() {
+    let base = match voyager_agent::chosen(entry.spec.as_ref(), None).name() == agent.name() {
         true => entry.argv,
         false => agent.default_entry(),
     };
@@ -312,5 +319,72 @@ mod tests {
         .unwrap();
         assert_eq!(entry_argv(Some(&launches)).unwrap(), ["claude"]);
         std::fs::remove_dir_all(directory).unwrap();
+    }
+
+    fn launches_with(name: &str, launch: &str) -> std::path::PathBuf {
+        let directory =
+            std::env::temp_dir().join(format!("voyager-precedence-{name}-{}", new_session()));
+        std::fs::create_dir_all(&directory).unwrap();
+        let launches = directory.join("launches.json");
+        std::fs::write(
+            &launches,
+            format!(
+                r#"{{"default":"voyager","entries":[{{"id":"voyager","name":"Voyager","launch":{launch}}}]}}"#
+            ),
+        )
+        .unwrap();
+        launches
+    }
+
+    #[test]
+    fn the_settings_agent_beats_the_launches_entry_which_beats_claude() {
+        let name = |launches: Option<&Path>, setting| {
+            chosen(launches, setting).map(|(agent, _)| agent.name())
+        };
+        let codex = launches_with("codex", r#"{"kind":"codex"}"#);
+        let claude = launches_with("claude", r#"{"kind":"claude"}"#);
+        assert_eq!(name(None, None), Ok("claude"));
+        assert_eq!(name(None, Some(VoyagerAgent::Codex)), Ok("codex"));
+        assert_eq!(name(Some(&codex), None), Ok("codex"));
+        assert_eq!(name(Some(&codex), Some(VoyagerAgent::Claude)), Ok("claude"));
+        assert_eq!(name(Some(&claude), Some(VoyagerAgent::Codex)), Ok("codex"));
+        assert_eq!(name(Some(&claude), None), Ok("claude"));
+    }
+
+    #[test]
+    fn an_entry_of_the_other_agent_supplies_no_launch_details() {
+        let codex = launches_with("details", r#"{"kind":"codex","permissions":"read-only"}"#);
+        let (agent, settings) = chosen(Some(&codex), Some(VoyagerAgent::Claude)).unwrap();
+        assert_eq!(agent.name(), "claude");
+        assert!(settings.refusal().is_none());
+        let claude = launches_with("other", r#"{"kind":"claude"}"#);
+        let (agent, settings) = chosen(Some(&claude), Some(VoyagerAgent::Codex)).unwrap();
+        assert_eq!(agent.name(), "codex");
+        assert!(settings.refusal().is_none());
+        assert_eq!(
+            settings.thread("/work", "rules")["sandbox"],
+            "danger-full-access"
+        );
+        let kept = chosen(Some(&codex), None);
+        assert!(kept.is_err());
+    }
+
+    #[test]
+    fn the_command_uses_the_entry_only_when_its_kind_matches_the_running_agent() {
+        alone(|| {
+            let executable =
+                std::env::temp_dir().join(format!("voyager-entry-claude-{}", new_session()));
+            crate::alone::executable(&executable, "");
+            let program = executable.to_string_lossy();
+            let entry = launches_with(
+                "command",
+                &format!(r#"{{"kind":"program","argv":["{program}","--model","sonnet"]}}"#),
+            );
+            let from_entry = command(Some(&entry), None, SESSION, false, "/").unwrap();
+            assert!(from_entry.iter().any(|word| word == "sonnet"));
+            let codex = launches_with("command-other", r#"{"kind":"codex"}"#);
+            let default = command(Some(&codex), None, SESSION, false, "/").unwrap();
+            assert!(default.iter().any(|word| word == "claude-sonnet-5-5"));
+        });
     }
 }

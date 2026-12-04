@@ -1,4 +1,7 @@
-use voyager_contract::socket::{SocketReply, SocketRequest};
+use voyager_contract::{
+    settings::VoyagerAgent,
+    socket::{SocketReply, SocketRequest},
+};
 
 #[path = "voyager_agent/claude.rs"]
 mod claude;
@@ -46,10 +49,14 @@ pub(crate) fn of(launch: Option<&voyager_contract::launch::Launch>) -> &'static 
         .unwrap_or(AGENTS[0])
 }
 
-pub(crate) fn chosen(spec: Option<&voyager_contract::launch::LaunchSpec>) -> &'static dyn Agent {
-    match spec.and_then(Settings::of) {
-        Some(_) => AGENTS[1],
-        None => AGENTS[0],
+pub(crate) fn chosen(
+    spec: Option<&voyager_contract::launch::LaunchSpec>,
+    setting: Option<VoyagerAgent>,
+) -> &'static dyn Agent {
+    let entry = spec.and_then(Settings::of).map(|_| VoyagerAgent::Codex);
+    match crate::settings::precedence(setting, entry) {
+        VoyagerAgent::Claude => AGENTS[0],
+        VoyagerAgent::Codex => AGENTS[1],
     }
 }
 

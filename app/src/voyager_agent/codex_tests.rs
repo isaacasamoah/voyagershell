@@ -142,8 +142,11 @@ fn the_setting_chooses_codex_only_for_a_codex_entry_and_maps_its_permissions() {
         })
         .is_none()
     );
-    assert_eq!(crate::voyager_agent::chosen(Some(&spec)).name(), "codex");
-    assert_eq!(crate::voyager_agent::chosen(None).name(), "claude");
+    assert_eq!(
+        crate::voyager_agent::chosen(Some(&spec), None).name(),
+        "codex"
+    );
+    assert_eq!(crate::voyager_agent::chosen(None, None).name(), "claude");
 }
 
 #[test]
@@ -168,7 +171,7 @@ fn a_codex_voyager_runs_only_with_yolo_or_workspace_write_with_network() {
             ),
         )
         .unwrap();
-        crate::voyager_start::chosen(Some(&launches))
+        crate::voyager_start::chosen(Some(&launches), None)
             .map(|(agent, settings)| (agent.name(), settings.thread("/work", "rules")))
     };
     for refused in [

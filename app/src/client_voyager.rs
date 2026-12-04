@@ -98,7 +98,7 @@ impl Owner {
                 return self.bring_up_agent(&vessel, kept, Settings::default());
             }
         }
-        let chosen = voyager_start::chosen(self.launches.as_deref());
+        let chosen = voyager_start::chosen(self.launches.as_deref(), self.client.settings.agent());
         let first = chosen
             .as_ref()
             .map_or(voyager_agent::agent(), |(agent, _)| *agent);

@@ -316,6 +316,7 @@ pub struct Client {
     replies: crate::replies::Replies,
     served: Arc<Mutex<Option<crate::voyager_agent::Served>>>,
     readiness: Arc<ready::Readiness>,
+    settings: crate::settings::Store,
 }
 
 impl Client {

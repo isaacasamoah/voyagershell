@@ -137,6 +137,10 @@ impl Client {
             replies: crate::replies::Replies::default(),
             served: Arc::default(),
             readiness: Arc::new(readiness),
+            settings: profile.as_deref().map_or_else(
+                crate::settings::Store::unbound,
+                crate::settings::Store::load,
+            ),
             identity: format!(
                 "{}-{}",
                 std::process::id(),
