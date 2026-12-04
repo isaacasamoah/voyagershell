@@ -722,7 +722,6 @@ mod tests {
                 "tests/native/controls/voice-queued-credit.patch".to_owned(),
                 "tests/native/controls/voice-escape.patch".to_owned(),
                 "tests/native/controls/voice-escape-read.patch".to_owned(),
-                "tests/native/controls/voice-go-on.patch".to_owned(),
                 "tests/native/controls/voice-hearing-cap.patch".to_owned(),
                 "tests/native/controls/voice-engine-cache.patch".to_owned(),
                 "tests/native/controls/voice-pieces-whole.patch".to_owned(),

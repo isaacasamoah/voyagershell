@@ -7,7 +7,6 @@ use voyager_contract::VesselId;
 pub const MARKER: &str = "[spoken]";
 pub const REPLY_MARKER: &str = "[vy]";
 pub const CUT_OFF: &str = "[cut off]";
-pub const UNFINISHED: &str = "[unfinished]";
 
 pub fn prompt(words: &str) -> String {
     format!("{MARKER} {words}")
@@ -20,9 +19,7 @@ pub fn cut_off_prompt(heard_last: &str, unheard: usize, words: &str) -> String {
 }
 
 pub fn cut_off_rule() -> String {
-    format!(
-        "A {CUT_OFF} prompt continues your previous answer. If a spoken request is plainly unfinished, your whole reply is {UNFINISHED}: never explain, ask, use a tool or act. Example: \"{MARKER} Can you open the\" gets {UNFINISHED}."
-    )
+    format!("A {CUT_OFF} prompt continues your previous answer.")
 }
 
 pub fn handoff_prompt(file: &std::path::Path) -> String {
@@ -30,10 +27,6 @@ pub fn handoff_prompt(file: &std::path::Path) -> String {
         "{MARKER} The person's spoken request is too long to send here, so it is written in full in the file {}. Read that whole file now as the person's whole request, then answer it.",
         file.display()
     )
-}
-
-pub fn is_unfinished(reply: &str) -> bool {
-    reply.trim() == UNFINISHED
 }
 
 pub fn is_spoken(prompt: &str) -> bool {
@@ -357,13 +350,11 @@ mod tests {
     }
 
     #[test]
-    fn the_cut_off_rule_asks_for_only_the_hidden_marker_when_a_request_is_plainly_unfinished() {
+    fn the_cut_off_rule_says_only_that_a_cut_off_prompt_continues_the_answer() {
         assert_eq!(
             cut_off_rule(),
-            "A [cut off] prompt continues your previous answer. If a spoken request is plainly unfinished, your whole reply is [unfinished]: never explain, ask, use a tool or act. Example: \"[spoken] Can you open the\" gets [unfinished]."
+            "A [cut off] prompt continues your previous answer."
         );
-        assert!(is_unfinished(" [unfinished] "));
-        assert!(!is_unfinished("[unfinished] and more"));
     }
 
     #[test]

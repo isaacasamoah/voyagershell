@@ -75,7 +75,6 @@ fn clip_of(parts: &Parts, line: &Line) -> Rendered {
             Ok((clip, piece.as_str().to_owned()))
         }
         Line::Said(phrase) => kept(parts, *phrase),
-        Line::GoOn { .. } => kept(parts, Phrase::GoOn),
         Line::Partial => Err(PARTIAL.to_owned()),
     }
 }
@@ -126,7 +125,7 @@ fn note_unspoken(parts: &Parts, line: &Line) {
 fn label_of(line: &Line, first: &str) -> String {
     match line {
         Line::Reply { text, .. } => text.as_str().to_owned(),
-        Line::Said(_) | Line::Partial | Line::GoOn { .. } => first.to_owned(),
+        Line::Said(_) | Line::Partial => first.to_owned(),
     }
 }
 

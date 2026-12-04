@@ -60,7 +60,6 @@ cases! {
     QueuedRestGetsBothReplies => "a-rest-queued-behind-a-turn-escape-did-not-stop-gets-both-replies",
     RestWhileBlockedSendsNothing => "a-rest-to-a-voyager-waiting-for-a-permission-sends-nothing-and-says-it-needs-you",
     EscapeReadCatchesABlockedVoyager => "the-escape-read-catches-a-voyager-that-turned-blocked",
-    UnfinishedRequestGetsGoOn => "an-unfinished-request-gets-go-on",
     LongRestReachesVoyagerWhole => "a-long-rest-to-a-long-request-reaches-voyager-whole",
     NeverShownVoyagerSpeaks => "a-reply-is-spoken-and-noted-in-the-chat-while-voyager-is-never-shown",
     EngineMemoryStaysFlat => "engine-memory-stays-flat-across-requests",
@@ -106,7 +105,6 @@ const LONG_REST: [&str; 9] = [
     "question-17",
 ];
 const FAIL_QUESTION: &str = "question-08";
-const CUT_SHARE_PERCENT: usize = 70;
 const NEEDS_YOU: &str = "needs-you";
 const OTHER: &str = "Opened the roadmap on the right.";
 pub(super) const REPLY_PIECES: [&str; 2] = ["Docked on this fleet.", "The Fleet was already open."];
@@ -1289,38 +1287,6 @@ fn drive_cases(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
                 rest.resumed.spoken_texts == [BLOCKED_REPLY],
             )
             .observed("rest", &rest)
-    })?;
-    cases.check(native, Case::UnfinishedRequestGetsGoOn, |native| {
-        let cut = RENAME_TO_HARBOR.samples()?.first_share(CUT_SHARE_PERCENT);
-        let chat_before = voice::chat_lines(native)?;
-        let resumed = voice::resume_during(native, &cut, None, "unfinished")?;
-        let screen = voice::terminal_text(native, &voyager)?;
-        let added = voice::new_chat_lines(&chat_before, &voice::chat_lines(native)?);
-        let count = |event: &str| {
-            resumed
-                .marks
-                .iter()
-                .filter(|mark| mark.event == event)
-                .count()
-        };
-        Verdict::new()
-            .expect(
-                "the cut request is sent once and Voyager answers it with only the hidden marker",
-                count("sent") == 1
-                    && squashed(&screen)
-                        .contains(&squashed("Stand-in claude heard: [spoken] Rename")),
-            )
-            .expect(
-                "the person hears only \"Go on?\", and the marker is never spoken",
-                resumed.spoken_texts == ["go-on"],
-            )
-            .expect(
-                "the chat gains nothing",
-                added.anchored && added.lines.is_empty(),
-            )
-            .observed("chatAdded", &added)?
-            .observed("standInScreen", screen)?
-            .observed("resumed", resumed)
     })?;
     cases.check(native, Case::LongRestReachesVoyagerWhole, |native| {
         let first = request(&LONG_FIRST)?;

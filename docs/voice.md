@@ -603,16 +603,10 @@ Work Voyager did before an interrupt stays done, and a tool call it stopped may 
 part done. Voyager sees the stopped call in its history. Nothing asks it to check
 first, and how often that matters has not been measured.
 
-Voyager's cut-off rule (222 bytes) also covers a request that is plainly unfinished:
-
-```text
-A [cut off] prompt continues your previous answer. If a spoken request is plainly unfinished, your whole reply is [unfinished]: never explain, ask, use a tool or act. Example: "[spoken] Can you open the" gets [unfinished].
-```
-
-A reply of only `[unfinished]` is never spoken or shown. When it arrives and the person has not started speaking again since
-their turn ended, the local voice says "Go on?". Speech after that is a new message. A Claude Voyager gets these rules at every prompt. They are 4,255 bytes and
-must stay under 4,532 (`REMINDER_BOUND` in `app/src/voyager_agent/claude_focus.rs`). A
-Codex Voyager gets the same rules once, in its developer instructions.
+A Claude Voyager gets the reply rule, the cut-off rule and the spoken guide at every
+prompt. They are 4,084 bytes and must stay under 4,532 (`REMINDER_BOUND` in
+`app/src/voyager_agent/claude_focus.rs`). A Codex Voyager gets the same rules once, in
+its developer instructions.
 
 A spoken request that Claude Code queues while Voyager works leaves a credit in
 `spoken::TurnLedger`. The next new turn with no prompt event of its own takes it and
@@ -626,13 +620,8 @@ The numbers were measured on the CPU engine:
 
 - One turn heard whole took a median of 440 ms and at most 603 ms from the turn end.
 - Claude Code showed the interrupt 68 to 91 ms after the Escape.
-- "Go on?" plays when the hidden marker arrives, which was 3.2 to 5.1 s after the turn
-  ended, typically about 3.9 s.
 - Claude reports that it is blocked in the same output that draws its permission
   dialog, 5 to 7 ms before the dialog's text.
-- On claude-sonnet-5-5 at low effort, a cut request got only the hidden marker in 3 of
-  5 runs with this cut-off rule. The other 2 said out loud that the question was cut
-  off. Neither of 2 complete requests got the marker.
 
 These limits are known. With talk over Off, the acknowledgement pauses the microphone,
 so speech during it is not heard. With talk over On and loudspeakers, the app can hear

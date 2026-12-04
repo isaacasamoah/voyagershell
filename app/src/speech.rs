@@ -40,11 +40,10 @@ pub enum Phrase {
     Disconnected,
     Unconfirmed,
     NoMicrophone,
-    GoOn,
 }
 
 impl Phrase {
-    pub const ALL: [Phrase; 19] = [
+    pub const ALL: [Phrase; 18] = [
         Phrase::OneSec,
         Phrase::LetMeLook,
         Phrase::Checking,
@@ -63,7 +62,6 @@ impl Phrase {
         Phrase::Disconnected,
         Phrase::Unconfirmed,
         Phrase::NoMicrophone,
-        Phrase::GoOn,
     ];
 
     pub fn words(self) -> &'static str {
@@ -88,7 +86,6 @@ impl Phrase {
                 "I can't tell whether that reached Voyager, so I didn't send it again."
             }
             Phrase::NoMicrophone => "I can't hear your microphone.",
-            Phrase::GoOn => "Go on?",
         }
     }
 
@@ -112,7 +109,6 @@ impl Phrase {
             Phrase::Disconnected => "disconnected",
             Phrase::Unconfirmed => "unconfirmed",
             Phrase::NoMicrophone => "no-microphone",
-            Phrase::GoOn => "go-on",
         }
     }
 
