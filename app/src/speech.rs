@@ -943,6 +943,27 @@ mod tests {
     }
 
     #[test]
+    fn a_long_reply_is_spoken_whole_with_every_sentence_in_order() {
+        let sentences: Vec<String> = [
+            "alpha", "bravo", "charlie", "delta", "echo", "foxtrot", "golf", "hotel",
+        ]
+        .iter()
+        .map(|last| format!("{} {last}.", vec!["word"; 19].join(" ")))
+        .collect();
+        let text = SpokenText::from_reply(&sentences.join(" ")).unwrap();
+        assert_eq!(piece_texts(&text), sentences);
+        assert_eq!(text.as_str(), sentences.join(" "));
+    }
+
+    #[test]
+    fn runaway_text_with_no_sentence_end_is_spoken_whole_in_pieces() {
+        let long = vec!["word"; 500].join(" ");
+        let text = SpokenText::from_reply(&long).unwrap();
+        assert_eq!(text.as_str().split_whitespace().count(), 500);
+        assert_eq!(piece_texts(&text).join(" "), text.as_str());
+    }
+
+    #[test]
     fn a_hex_run_of_seven_or_more_with_a_digit_is_dropped_and_a_shorter_one_is_kept() {
         let long = SpokenText::from_reply("Built 1a2b3c4 first.").unwrap();
         assert_eq!(long.as_str(), "Built first.");
