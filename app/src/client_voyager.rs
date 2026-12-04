@@ -249,7 +249,7 @@ impl Owner {
                     if crate::spoken::is_spoken(text) {
                         ledger.spoken_prompt(&vessel, turn);
                         drop(ledger);
-                        replies.joins().arrived(turn);
+                        replies.spoken_arrived(turn);
                     } else {
                         ledger.typed_prompt(&vessel);
                     }

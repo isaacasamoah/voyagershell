@@ -1,7 +1,7 @@
-use super::contract::{Blocked, Continuation, FirstPart, Prepared, Server, Voyager, refusal_note};
+use super::contract::{Server, Voyager, refusal_note};
 use crate::speech::{Phrase, Standing};
 use crate::voice_parts::SendFailure;
-use crate::voyager_agent::{Said, Sent, Served, Settled};
+use crate::voyager_agent::{Sent, Served};
 
 pub(crate) struct Codex<S>(pub(crate) S);
 
@@ -34,23 +34,6 @@ impl<S: Server + Clone + 'static> Codex<S> {
             (_, Some(served)) => Ok(served),
         }
     }
-
-    fn settled(&self, served: &Served) -> Settled {
-        let server = self.0.clone();
-        let link = served.link().clone();
-        Box::new(move |sent| {
-            if let Some(failure) = failure_of(sent, link.closed()) {
-                server.note(&failure.reason);
-            }
-        })
-    }
-
-    fn outcome(served: &Served, said: Said) -> Result<(), SendFailure> {
-        match said {
-            Said::Held => Ok(()),
-            Said::Now(sent) => failure_of(sent, served.link().closed()).map_or(Ok(()), Err),
-        }
-    }
 }
 
 impl<S: Server + Clone + 'static> Voyager for Codex<S> {
@@ -66,7 +49,7 @@ impl<S: Server + Clone + 'static> Voyager for Codex<S> {
             Standing::Unknown
         } else if link.approval_pending() {
             Standing::Blocked
-        } else if link.running().is_some() || served.holds() {
+        } else if link.running().is_some() {
             Standing::Working
         } else {
             Standing::Idle
@@ -75,27 +58,8 @@ impl<S: Server + Clone + 'static> Voyager for Codex<S> {
 
     fn say(&self, prompt: &str) -> Result<(), SendFailure> {
         let served = self.served()?;
-        let said = served.say(prompt, self.settled(&served));
-        Self::outcome(&served, said)
-    }
-
-    fn prepare_rest(&self, first: FirstPart) -> Result<Prepared, Blocked> {
-        let Some(served) = self.0.served().filter(|_| first == FirstPart::Running) else {
-            return Ok(Prepared::Whole);
-        };
-        if served.link().approval_pending() {
-            return Err(Blocked);
-        }
-        Ok(Prepared::Continues(Continuation(served.link().running())))
-    }
-
-    fn say_rest(&self, prompt: &str, prepared: Prepared) -> Result<(), SendFailure> {
-        let Prepared::Continues(Continuation(turn)) = prepared else {
-            return self.say(prompt);
-        };
-        let served = self.served()?;
-        let said = served.say_rest(prompt, turn.as_deref(), self.settled(&served));
-        Self::outcome(&served, said)
+        let sent = served.say(prompt);
+        failure_of(sent, served.link().closed()).map_or(Ok(()), Err)
     }
 
     fn interrupt(&self) -> Option<String> {

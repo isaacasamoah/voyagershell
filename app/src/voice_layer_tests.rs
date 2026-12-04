@@ -2,7 +2,6 @@ use super::*;
 use crate::{
     audio_io::{FRAME, SpeechDetector},
     speech::{Piece, Standing, Utterance},
-    spoken::Joins,
     voice_adapter::{Shared, Snapshot},
     voice_parts::{Clips, Frames, SendFailure},
     voyager_adapter::{Claude, Terminal},
@@ -219,8 +218,6 @@ impl Speaking for Voiced {
 struct Standin {
     standing: Standing,
     failure: Option<SendFailure>,
-    replies: Option<Joins>,
-    arrivals: Option<Joins>,
     readings: Mutex<VecDeque<Standing>>,
     core_readings: Mutex<Option<VecDeque<Standing>>>,
     writes: Mutex<Vec<String>>,
@@ -232,8 +229,6 @@ impl Standin {
         Self {
             standing,
             failure,
-            replies: None,
-            arrivals: None,
             readings: Mutex::default(),
             core_readings: Mutex::default(),
             writes: Mutex::default(),
@@ -252,15 +247,7 @@ impl Terminal for Standin {
         if let Some(failure) = talk_over::refusal(self) {
             return Err(failure);
         }
-        let mut writes = self.writes.lock().unwrap();
-        writes.push(text.into());
-        let turn = format!("p{}", talk_over::prompts(&writes).len());
-        if let Some(joins) = self.replies.as_ref().or(self.arrivals.as_ref()) {
-            joins.arrived(&turn);
-        }
-        if let Some(joins) = &self.replies {
-            joins.start(&turn, Instant::now());
-        }
+        self.writes.lock().unwrap().push(text.into());
         Ok(())
     }
     fn interrupt(&self) -> Option<String> {
@@ -409,8 +396,7 @@ impl Rig {
             seam: &self.seam,
             floor: &self.floor,
             replies: &self.replies,
-            last: Mutex::new(None),
-            requests: Mutex::default(),
+            backlog: Mutex::default(),
             talk_over: self.talk_over,
             headphones: &self.headphones,
             turns: AtomicU64::new(0),
@@ -468,12 +454,11 @@ fn a_heard_request_is_acknowledged_sent_and_listening_resumes() {
 
 #[test]
 fn two_requests_in_a_row_are_two_turns_without_another_click() {
-    let mut rig = Rig::new(
+    let rig = Rig::new(
         vec![Mic::Opens(sentence()), Mic::Opens(sentence())],
         Standing::Idle,
         false,
     );
-    rig.voyager.0.replies = Some(rig.replies.joins().clone());
     rig.serve("open the roadmap");
     assert_eq!(rig.said().len(), 2);
     assert_eq!(

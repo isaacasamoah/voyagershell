@@ -1,10 +1,9 @@
 use crate::{
     replies::Replies,
     speech::{CEILING_CUT, CUT_AT_LIMIT, Clip, Kept, Phrase, Speaking},
-    spoken::Verdict,
     voice_adapter::{Event, Phase, Seam},
     voice_parts::{Audio, Floor, RATE_CHANGED, Rendered, Reply, Trace},
-    voice_reply::{Line, PARTIAL, Watcher, settle},
+    voice_reply::{Line, PARTIAL, Watcher},
     voice_settings::TalkOver,
     voyager_adapter::Voyager,
 };
@@ -36,54 +35,29 @@ pub(crate) fn spawn(parts: Parts) {
     let mut watcher = Watcher::starting_at(&parts.replies.snapshot().turns);
     thread::spawn(move || {
         let mut asked = Instant::now();
-        let mut deferred: Vec<Line> = Vec::new();
         while !parts.seam.has_stopped() {
             thread::sleep(LOOK);
             let turns = parts.replies.snapshot().turns;
-            let mut lines = std::mem::take(&mut deferred);
-            if watcher.waiting_on_voyager(&turns) {
-                lines.extend(watcher.lines(
-                    &turns,
-                    parts.replies.joins(),
-                    Instant::now(),
-                    |urgent| {
-                        if urgent || asked.elapsed() >= STANDING_EVERY {
-                            asked = Instant::now();
-                            Some(parts.voyager.standing())
-                        } else {
-                            None
-                        }
-                    },
-                ));
+            if !watcher.waiting_on_voyager(&turns) {
+                continue;
             }
+            let lines = watcher.lines(&turns, |urgent| {
+                if urgent || asked.elapsed() >= STANDING_EVERY {
+                    asked = Instant::now();
+                    Some(parts.voyager.standing())
+                } else {
+                    None
+                }
+            });
             for line in lines {
                 if matches!(line, Line::Partial) {
                     eprintln!("{}", PARTIAL);
-                } else if matches!(line, Line::Dropped) {
-                    parts.trace.mark("reply-dropped");
-                } else if let Some(waiting) = say(&parts, line) {
-                    deferred.push(waiting);
+                } else {
+                    say(&parts, &line);
                 }
             }
         }
     });
-}
-
-fn admit(parts: &Parts, line: &Line, start: bool) -> Verdict {
-    let (turn, answers) = match line {
-        Line::Reply { turn, .. } => (turn, true),
-        Line::GoOn { turn } => (turn, false),
-        _ => return Verdict::Speak,
-    };
-    let joins = parts.replies.joins();
-    let verdict = settle(
-        joins.verdict(turn, Instant::now()),
-        &parts.replies.snapshot().turns,
-    );
-    if start && answers && matches!(verdict, Verdict::Speak | Verdict::Drop) {
-        joins.answered(turn);
-    }
-    verdict
 }
 
 fn clip_of(parts: &Parts, line: &Line) -> Rendered {
@@ -102,7 +76,7 @@ fn clip_of(parts: &Parts, line: &Line) -> Rendered {
         }
         Line::Said(phrase) => kept(parts, *phrase),
         Line::GoOn { .. } => kept(parts, Phrase::GoOn),
-        Line::Partial | Line::Dropped => Err(PARTIAL.to_owned()),
+        Line::Partial => Err(PARTIAL.to_owned()),
     }
 }
 
@@ -152,7 +126,7 @@ fn note_unspoken(parts: &Parts, line: &Line) {
 fn label_of(line: &Line, first: &str) -> String {
     match line {
         Line::Reply { text, .. } => text.as_str().to_owned(),
-        Line::Said(_) | Line::Partial | Line::Dropped | Line::GoOn { .. } => first.to_owned(),
+        Line::Said(_) | Line::Partial | Line::GoOn { .. } => first.to_owned(),
     }
 }
 
@@ -162,21 +136,12 @@ fn mic_stays_open(parts: &Parts) -> bool {
         .keeps_microphone_open(|| parts.audio.headphones())
 }
 
-fn say(parts: &Parts, line: Line) -> Option<Line> {
-    match admit(parts, &line, !parts.seam.is_on()) {
-        Verdict::Wait | Verdict::Replaced(_) => return Some(line),
-        Verdict::Drop => {
-            admit(parts, &line, true);
-            parts.trace.mark("reply-dropped");
-            return None;
-        }
-        Verdict::Speak => {}
-    }
+fn say(parts: &Parts, line: &Line) {
     if !parts.seam.is_on() {
-        note_unspoken(parts, &line);
-        return None;
+        note_unspoken(parts, line);
+        return;
     }
-    if let Line::Reply { text, .. } = &line {
+    if let Line::Reply { text, .. } = line {
         if text.cut_at_ceiling() {
             eprintln!("{CEILING_CUT}");
         }
@@ -184,40 +149,34 @@ fn say(parts: &Parts, line: Line) -> Option<Line> {
             eprintln!("{CUT_AT_LIMIT}");
         }
     }
-    let (_floor, first, rest) = match (&line, clip_of(parts, &line)) {
+    let (_floor, first, rest) = match (line, clip_of(parts, line)) {
         (Line::Reply { turn, text }, Ok((first, words))) if mic_stays_open(parts) => {
             let reply = Reply {
                 turn: turn.clone(),
                 text: text.clone(),
                 first,
-                rest: rest_of(parts, &line),
+                rest: rest_of(parts, line),
             };
-            let (floor, reply) = parts.floor.offer(reply)?;
+            let Some((floor, reply)) = parts.floor.offer(reply) else {
+                return;
+            };
             (floor, Ok((reply.first, words)), Some(reply.rest))
         }
         (_, first) => (parts.floor.take(), first, None),
     };
     if parts.seam.has_stopped() {
-        return None;
-    }
-    match admit(parts, &line, true) {
-        Verdict::Wait | Verdict::Replaced(_) => return Some(line),
-        Verdict::Drop => {
-            parts.trace.mark("reply-dropped");
-            return None;
-        }
-        Verdict::Speak => {}
+        return;
     }
     if !parts.seam.is_on() {
-        note_unspoken(parts, &line);
-        return None;
+        note_unspoken(parts, line);
+        return;
     }
     parts.seam.report(Event::Status(Phase::Speaking, None));
     let notice = match first {
         Err(reason) => Some(reason),
         Ok(first) => {
-            let rest = rest.unwrap_or_else(|| rest_of(parts, &line));
-            play_all(parts, &line, first, rest)
+            let rest = rest.unwrap_or_else(|| rest_of(parts, line));
+            play_all(parts, line, first, rest)
         }
     };
     let after = if parts.seam.is_on() {
@@ -226,7 +185,6 @@ fn say(parts: &Parts, line: Line) -> Option<Line> {
         Phase::Ready
     };
     parts.seam.report(Event::Status(after, notice));
-    None
 }
 
 fn play_all(
@@ -383,21 +341,6 @@ mod tests {
         }
 
         fn say(&self, _: &str) -> Result<(), crate::voice_parts::SendFailure> {
-            Ok(())
-        }
-
-        fn prepare_rest(
-            &self,
-            _: crate::voyager_adapter::FirstPart,
-        ) -> Result<crate::voyager_adapter::Prepared, crate::voyager_adapter::Blocked> {
-            Ok(crate::voyager_adapter::Prepared::Whole)
-        }
-
-        fn say_rest(
-            &self,
-            _: &str,
-            _: crate::voyager_adapter::Prepared,
-        ) -> Result<(), crate::voice_parts::SendFailure> {
             Ok(())
         }
 

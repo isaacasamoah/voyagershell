@@ -35,49 +35,6 @@ impl Terminal for Recorded {
     }
 }
 
-#[test]
-fn a_rest_after_the_first_turn_ended_is_sent_whole_with_no_read_and_no_escape() {
-    let voyager = Recorded::reading(&[]);
-    assert_eq!(voyager.prepare_rest(FirstPart::Ended), Ok(Prepared::Whole));
-    assert!(voyager.0.written.lock().unwrap().is_empty());
-}
-
-#[test]
-fn a_running_first_turn_is_interrupted_once_after_one_read() {
-    for standing in [Standing::Working, Standing::Idle, Standing::NotRunning] {
-        let voyager = Recorded::reading(&[standing]);
-        assert_eq!(
-            voyager.prepare_rest(FirstPart::Running),
-            Ok(Prepared::Interrupted("stopped".into())),
-            "{standing:?}"
-        );
-        assert_eq!(*voyager.0.written.lock().unwrap(), ["read", "escape"]);
-    }
-}
-
-#[test]
-fn a_voyager_waiting_for_a_permission_gets_no_escape() {
-    let voyager = Recorded::reading(&[Standing::Blocked]);
-    assert_eq!(voyager.prepare_rest(FirstPart::Running), Err(Blocked));
-    assert_eq!(*voyager.0.written.lock().unwrap(), ["read"]);
-}
-
-#[test]
-fn an_unknown_standing_is_read_once_more_before_the_escape() {
-    let voyager = Recorded::reading(&[Standing::Unknown, Standing::Blocked]);
-    assert_eq!(voyager.prepare_rest(FirstPart::Running), Err(Blocked));
-    assert_eq!(*voyager.0.written.lock().unwrap(), ["read", "read"]);
-    let voyager = Recorded::reading(&[Standing::Unknown, Standing::Unknown]);
-    assert_eq!(
-        voyager.prepare_rest(FirstPart::Running),
-        Ok(Prepared::Interrupted("stopped".into()))
-    );
-    assert_eq!(
-        *voyager.0.written.lock().unwrap(),
-        ["read", "read", "escape"]
-    );
-}
-
 const KINDS: [(&str, Phrase); 7] = [
     ("blocked", Phrase::NeedsYou),
     ("not_found", Phrase::Gone),
@@ -262,17 +219,6 @@ fn interrupting_a_terminal_voyager_presses_escape_once_and_gives_its_outcome() {
     assert_eq!(*voyager.0.written.lock().unwrap(), ["escape"]);
 }
 
-#[test]
-fn the_rest_to_a_terminal_voyager_is_said_like_any_request() {
-    let voyager = Recorded::reading(&[Standing::Working]);
-    let prepared = voyager.prepare_rest(FirstPart::Running).unwrap();
-    assert_eq!(voyager.say_rest("[spoken] [whole] rest", prepared), Ok(()));
-    assert_eq!(
-        *voyager.0.written.lock().unwrap(),
-        ["read", "escape", "say"]
-    );
-}
-
 struct Listener {
     standing: Standing,
     said: Mutex<Vec<String>>,
@@ -285,12 +231,6 @@ impl Voyager for Listener {
     fn say(&self, prompt: &str) -> Result<(), SendFailure> {
         self.said.lock().unwrap().push(prompt.into());
         Ok(())
-    }
-    fn prepare_rest(&self, _: FirstPart) -> Result<Prepared, Blocked> {
-        Ok(Prepared::Whole)
-    }
-    fn say_rest(&self, prompt: &str, _: Prepared) -> Result<(), SendFailure> {
-        self.say(prompt)
     }
     fn interrupt(&self) -> Option<String> {
         None
@@ -343,7 +283,7 @@ fn a_spoken_request_past_the_input_limit_arrives_whole_through_a_file_the_prompt
     let first = spoken_request(MAX_INPUT_BYTES + 1);
     let rest = spoken_request(MAX_INPUT_BYTES * 3);
     handed.say(&first).unwrap();
-    handed.say_rest(&rest, Prepared::Whole).unwrap();
+    handed.say(&rest).unwrap();
     let files = spoken_files(&handed);
     assert_eq!(files.len(), 2, "{files:?}");
     let prompts = said(&handed);

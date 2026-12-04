@@ -448,7 +448,7 @@ fn answer(
                             .lock()
                             .unwrap_or_else(std::sync::PoisonError::into_inner)
                             .spoken_prompt(vessel, &prompt);
-                        replies.joins().arrived(&prompt);
+                        replies.spoken_arrived(&prompt);
                     }
                     None => eprintln!(
                         "A spoken focus request carried no prompt id and was treated as typed"
