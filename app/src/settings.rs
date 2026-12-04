@@ -19,6 +19,17 @@ pub fn precedence(setting: Option<VoyagerAgent>, entry: Option<VoyagerAgent>) ->
     setting.or(entry).unwrap_or(VoyagerAgent::Claude)
 }
 
+pub fn write_schema(profile: &Path) -> io::Result<()> {
+    let path = profile.join(SCHEMA_FILE);
+    let schema = serde_json::to_vec_pretty(&voyager_contract::settings::schema())?;
+    if fs::read(&path).is_ok_and(|current| current == schema) {
+        return Ok(());
+    }
+    let staged = path.with_extension("json.tmp");
+    fs::write(&staged, schema)?;
+    fs::rename(&staged, path)
+}
+
 struct Read {
     revision: String,
     parsed: Result<Settings, String>,
@@ -245,6 +256,17 @@ mod tests {
             agent: None,
             running: false,
         }
+    }
+
+    #[test]
+    fn the_schema_lands_beside_the_file_and_names_the_agent_choices() {
+        let profile = profile("schema");
+        write_schema(&profile).unwrap();
+        write_schema(&profile).unwrap();
+        let schema = fs::read_to_string(profile.join(SCHEMA_FILE)).unwrap();
+        assert!(schema.contains("codex") && schema.contains("claude"));
+        assert!(!profile.join("settings.schema.json.tmp").exists());
+        fs::remove_dir_all(profile).unwrap();
     }
 
     #[test]

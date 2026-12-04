@@ -317,9 +317,50 @@ pub struct Client {
     served: Arc<Mutex<Option<crate::voyager_agent::Served>>>,
     readiness: Arc<ready::Readiness>,
     settings: crate::settings::Store,
+    binding: crate::voyager_binding::Binding,
 }
 
 impl Client {
+    pub fn settings_view(&self) -> voyager_contract::settings::View {
+        self.settings
+            .view(self.settings_entry_agent(), self.voyager_running_on())
+    }
+
+    pub fn settings_change(&self, revision: &str, key: &str, value: &str) -> Result<(), String> {
+        self.settings.change(revision, key, value)
+    }
+
+    pub fn reload_settings(&self) -> bool {
+        self.settings.reload()
+    }
+
+    fn settings_entry_agent(&self) -> Option<voyager_contract::settings::VoyagerAgent> {
+        let launches = self
+            .settings
+            .path()
+            .and_then(std::path::Path::parent)
+            .map(|profile| profile.join("launches.json"));
+        crate::voyager_start::entry_agent(launches.as_deref())
+    }
+
+    fn voyager_running_on(&self) -> voyager_contract::settings::RunningOn {
+        use voyager_contract::settings::{RunningOn, VoyagerAgent};
+        let Some(terminal) = self.binding.terminal() else {
+            return RunningOn {
+                agent: None,
+                running: false,
+            };
+        };
+        let agent = match self.binding.server() {
+            Some(_) => VoyagerAgent::Codex,
+            None => VoyagerAgent::Claude,
+        };
+        RunningOn {
+            agent: Some(agent),
+            running: self.program_running(&terminal.0) == Some(true),
+        }
+    }
+
     pub fn first_connect(&self) -> FirstConnect {
         self.readiness.first_connect()
     }

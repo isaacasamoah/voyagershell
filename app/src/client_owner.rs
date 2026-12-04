@@ -141,6 +141,9 @@ impl Client {
                 crate::settings::Store::unbound,
                 crate::settings::Store::load,
             ),
+            binding: profile
+                .as_deref()
+                .map_or_else(Binding::unbound, Binding::load),
             identity: format!(
                 "{}-{}",
                 std::process::id(),
@@ -195,9 +198,7 @@ impl Owner {
         let observer = client.clone();
         let activities: crate::vessel_socket::Activities =
             Arc::new(move || observer.reported_activity().terminals);
-        let binding = profile
-            .as_deref()
-            .map_or_else(Binding::unbound, Binding::load);
+        let binding = client.binding.clone();
         if profile.is_some() && crate::launch::command_path().is_none() {
             client
                 .replies

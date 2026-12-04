@@ -177,6 +177,8 @@ fn load(
     let process_executor = cx.background_executor().clone();
     let activity_reader = workspace_binding.activity.clone();
     let activity_refresh = client.clone();
+    let settings_reader = client.clone();
+    let settings_writer = client.clone();
     let stop = workspace_binding.lifecycle.clone();
     let quit = workspace_binding.lifecycle.clone();
     let decorated = workspace_binding.decorated.clone();
@@ -238,6 +240,23 @@ fn load(
             Ok(HostValue::from(
                 voyager_app::agent_programs::source().to_owned(),
             ))
+        })
+        .function("settings", move |_| {
+            let raw = serde_json::to_string(&settings_reader.settings_view())
+                .map_err(|error| gpui_shell::HostError::new(error.to_string()))?;
+            Ok(HostValue::from(raw))
+        })
+        .function("settings_change", move |arguments| {
+            settings_writer
+                .settings_change(
+                    arguments.string(0)?,
+                    arguments.string(1)?,
+                    arguments.string(2)?,
+                )
+                .map_err(gpui_shell::HostError::new)?;
+            let raw = serde_json::to_string(&settings_writer.settings_view())
+                .map_err(|error| gpui_shell::HostError::new(error.to_string()))?;
+            Ok(HostValue::from(raw))
         })
         .function("stop_session", move |_| {
             stop.stop_session();
@@ -643,6 +662,7 @@ impl CanvasHost {
         });
         let mut retrying = standard.needed();
         let handle = window.window_handle();
+        let settings_loop = workspace_binding.client.clone();
         let task = cx.spawn(async move |this, cx| {
             let mut prior_theme = Some(initial_theme);
             let mut prior_source = initial_source;
@@ -652,15 +672,17 @@ impl CanvasHost {
                     .await;
                 let theme_path = theme_path.clone();
                 let source_path = retrying.then(|| package.clone());
-                let (theme_bytes, source_bytes) = cx
+                let settings_client = settings_loop.clone();
+                let (theme_bytes, source_bytes, changed_settings) = cx
                     .background_executor()
                     .spawn(async move {
+                        let changed_settings = settings_client.reload_settings();
                         let theme = fs::read(theme_path).ok();
                         let source = source_path.map(|path| {
                             crate::source_snapshot::source_snapshot(&path)
                                 .map_err(|error| format!("{error:#}"))
                         });
-                        (theme, source)
+                        (theme, source, changed_settings)
                     })
                     .await;
                 let changed_theme = theme_bytes != prior_theme;
@@ -679,8 +701,18 @@ impl CanvasHost {
                         crate::diagnostics::redraw::record("a11y_poll_active", u64::from(active));
                         let changed_accessibility = canvas.accessibility != active;
                         canvas.accessibility = active;
-                        if !changed_theme && !changed_source && !changed_accessibility {
+                        if !changed_theme
+                            && !changed_source
+                            && !changed_accessibility
+                            && !changed_settings
+                        {
                             return canvas.on_profile_canvas();
+                        }
+                        if changed_settings
+                            && let Some(root) = &canvas.root
+                            && let Err(error) = runtime.refresh(root, cx)
+                        {
+                            canvas.watch_error = Some(format!("{error:#}"));
                         }
                         let mut valid_theme_change = false;
                         if changed_theme {

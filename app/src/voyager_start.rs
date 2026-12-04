@@ -71,6 +71,12 @@ fn entry(launches: Option<&Path>) -> Result<Entry, String> {
     }
 }
 
+pub(crate) fn entry_agent(launches: Option<&Path>) -> Option<VoyagerAgent> {
+    entry(launches)
+        .ok()
+        .and_then(|entry| voyager_agent::entry_kind(entry.spec.as_ref()))
+}
+
 #[cfg(test)]
 fn entry_argv(launches: Option<&Path>) -> Result<Vec<String>, String> {
     entry(launches).map(|entry| entry.argv)

@@ -49,12 +49,17 @@ pub(crate) fn of(launch: Option<&voyager_contract::launch::Launch>) -> &'static 
         .unwrap_or(AGENTS[0])
 }
 
+pub(crate) fn entry_kind(
+    spec: Option<&voyager_contract::launch::LaunchSpec>,
+) -> Option<VoyagerAgent> {
+    spec.and_then(Settings::of).map(|_| VoyagerAgent::Codex)
+}
+
 pub(crate) fn chosen(
     spec: Option<&voyager_contract::launch::LaunchSpec>,
     setting: Option<VoyagerAgent>,
 ) -> &'static dyn Agent {
-    let entry = spec.and_then(Settings::of).map(|_| VoyagerAgent::Codex);
-    match crate::settings::precedence(setting, entry) {
+    match crate::settings::precedence(setting, entry_kind(spec)) {
         VoyagerAgent::Claude => AGENTS[0],
         VoyagerAgent::Codex => AGENTS[1],
     }
