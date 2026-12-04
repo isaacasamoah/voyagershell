@@ -663,11 +663,10 @@ sends the same text after the dock line at every prompt. A Codex Voyager gets th
 same text once, as its developer instructions, which a resume keeps. The background-session line
 stays beside the marker rule because it is part of the marker mechanism. It lets
 Voyager drop a personal reply prefix that the person's own instructions name. The
-hook text is 4,462 bytes, 4,083 on main, and a test holds it under 4,532, because it is sent on
+hook text is 4,255 bytes, and a test holds it under 4,532, because it is sent on
 every prompt. It adds no tool call or round trip. The bound is the text's length plus
 about 70 bytes, so any longer wording fails the test and is timed again before the
-bound moves. On main the cut-off rule adds 51 bytes to the 4,032 that the rest gives. Here the
-cut-off and whole-request rules add 430. The guide grew from a 3,130-byte hook text, and the voice model and the
+bound moves. The cut-off rule adds 222 bytes to the 4,032 that the rest gives. The guide grew from a 3,130-byte hook text, and the voice model and the
 small-talk router read it too. On the voice journey's `acknowledgement-is-prompt`
 case, the longer guide measured a first-sound median of 236 ms against 254 ms for the
 shorter one, and a heard-to-routed median of 885.5 ms against 886 ms. The voice
@@ -677,8 +676,8 @@ you are", because the voice model has no `voyager` or `hc` commands.
 Three checks hold this in place. A unit test in `spoken.rs` holds the joined guide
 to the approved text byte for byte, by length and sha256, so any drift in wording
 fails. A unit test in `app/src/voyager_agent/claude_focus.rs` holds the hook text under 4,532 bytes and
-checks that it carries the background-session line, the marker rule, the cut-off rule,
-the whole-request rule and the guide.
+checks that it carries the background-session line, the marker rule, the cut-off rule
+and the guide, and no whole-request rule.
 The `adopt-by-label` journey's `focus-hook-names-dock` case reads the stand-in
 agent's scrollback and requires the docked Vessel's name to end the first line of
 the hook's context, so the dock still comes first ahead of the longer guide.
