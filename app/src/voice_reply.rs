@@ -43,7 +43,6 @@ impl Watcher {
                 watcher.said.insert((turn.id.clone(), message.id.clone()));
             }
             if ended {
-                watcher.said.insert((turn.id.clone(), String::new()));
                 watcher.failed.insert(turn.id.clone());
             }
             watcher.blocked.insert(turn.id.clone());
@@ -62,12 +61,6 @@ impl Watcher {
             .map(|message| message.id.as_str())
     }
 
-    fn stop_text_unsaid(&self, turn: &Turn) -> bool {
-        stopped(turn)
-            && turn.messages.is_empty()
-            && !self.said.contains(&(turn.id.clone(), String::new()))
-    }
-
     pub fn lines(
         &mut self,
         turns: &[Turn],
@@ -84,10 +77,6 @@ impl Watcher {
                 }
             }
             match &turn.ending {
-                Some(Ending::Stopped { text, .. }) if self.stop_text_unsaid(turn) => {
-                    self.said.insert((turn.id.clone(), String::new()));
-                    speak(&mut lines, &turn.id, text);
-                }
                 Some(Ending::Failed { .. }) if self.failed.insert(turn.id.clone()) => {
                     lines.push(Line::Said(Phrase::Failed));
                 }
@@ -107,7 +96,6 @@ impl Watcher {
         turns.iter().any(|turn| {
             turn.spoken
                 && (self.unsaid(turn).next().is_some()
-                    || self.stop_text_unsaid(turn)
                     || match &turn.ending {
                         Some(Ending::Failed { .. }) => !self.failed.contains(&turn.id),
                         Some(Ending::Stopped { .. } | Ending::Lost) => false,
@@ -237,11 +225,11 @@ mod tests {
     }
 
     #[test]
-    fn a_turn_that_stops_with_no_message_speaks_its_stop_text_once() {
+    fn a_turn_with_messages_is_spoken_from_its_messages_only() {
         let (replies, mut watcher) = (Replies::default(), Watcher::default());
-        spoken(&replies, end("p1", "[vy] Renamed it."));
+        spoken(&replies, text("p1", "m1", 0, true, "Renamed it."));
+        spoken(&replies, end("p1", "Renamed it, and the stop says more."));
         assert_eq!(tick(&mut watcher, &replies, idle), vec!["Renamed it."]);
-        spoken(&replies, end("p1", "[vy] Renamed it."));
         assert!(tick(&mut watcher, &replies, idle).is_empty());
     }
 

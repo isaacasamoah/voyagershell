@@ -286,8 +286,8 @@ finishes writing it. The rule is `voice_reply::Watcher`. A message is finished w
 store marks it complete. For a Claude Voyager, that is the final chunk of its
 `MessageDisplay` hook. For a Codex Voyager, it is the server's `item/completed`, which
 carries the message's words when the server streamed no deltas for it. A message still
-unfinished when the turn stops is read at the stop. A turn that stops with no message at
-all reads its stop text. Voyager's standing plays no part, so a message is read while
+unfinished when the turn stops is read at the stop. The stop text itself is never read.
+Voyager's standing plays no part, so a message is read while
 Voyager is still working. Then the speech filter takes the message. It
 drops code, tables, paths, hex runs of seven or more characters with a digit,
 and letter-digit identifiers such as `t8s`, `w1:t3`, `fleet-25` and

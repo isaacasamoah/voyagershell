@@ -1309,6 +1309,7 @@ features:
           - 'test:app/src/voice_reply.rs#a_stop_that_arrives_twice_is_spoken_once'
           - 'test:app/src/voice_reply.rs#a_turn_the_ledger_did_not_mark_spoken_stays_silent_whatever_it_says'
           - 'test:app/src/voice_reply.rs#a_prompt_queued_behind_a_running_turn_gets_both_replies_in_order_and_none_dropped'
+          - 'test:app/src/voice_reply.rs#a_turn_with_messages_is_spoken_from_its_messages_only'
           - 'test:app/src/voyager_agent/codex_run_tests.rs#a_message_completed_with_no_deltas_keeps_its_words'
         formal: []
         journeys: [voice]

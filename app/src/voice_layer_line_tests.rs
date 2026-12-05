@@ -154,8 +154,11 @@ fn an_unconfirmed_send_is_spoken_and_shown_once_never_repeated_and_its_reply_sti
     assert_eq!(rig.attempts(), 1);
     assert!(!UNCONFIRMED.contains("Not sent"));
     rig.replies.accept_with(
-        ReplyEvent::TurnEnd {
+        ReplyEvent::Text {
             turn: "p1".into(),
+            message: "m1".into(),
+            index: 0,
+            last: true,
             text: "The roadmap is open.".into(),
         },
         |_| true,
