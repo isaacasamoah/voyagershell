@@ -427,7 +427,7 @@ fn drive_cases(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
                 turn.ended_after_the_feed(),
             )
             .expect(
-                "the turn holds both sentences across a pause just under the end-of-turn silence",
+                "the turn holds both sentences across a pause under the end-of-turn silence",
                 turn.heard.len() == 1 && words_match(&turn.heard[0], PAUSED_WORDS),
             )
             .observed("pauseMs", speech.longest_inner_quiet_ms())?
