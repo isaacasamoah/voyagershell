@@ -2459,6 +2459,42 @@ features:
       - app/src/voyager_agent/codex_run.rs
       - app/src/voyager_binding.rs
       - tests/native/src/codex/voyager.rs
+  - id: agent-switch
+    name: 'Voyager keeps its conversation across an agent switch'
+    summary: 'Change the voyager entry in launches.json from Codex to Claude or back, restart the app, and find the new agent''s first message pointing at the previous agent''s transcript. Remove the transcript first and find Voyager and the status line saying it was not found. Restart again and find no second handoff.'
+    group: assistant
+    owner: application-queue
+    shared_with: [placement, verification]
+    proof: native
+    state: {behavior: covered, performance: none, visual: none, debug: covered}
+    platforms: [linux]
+    checks: []
+    native_journeys: [agent-switch]
+    python_journeys: []
+    invariants: []
+    docs: [docs/workspace.md, tests/native/README.md]
+    sources:
+      - app/src/voyager_handoff.rs
+      - app/src/voyager_agent/transcript.rs
+      - app/src/voyager_agent/claude.rs
+      - app/src/voyager_agent/codex.rs
+      - app/src/client_voyager.rs
+      - app/src/client_terminal.rs
+      - app/src/workspace.rs
+      - app/src/spoken.rs
+      - contract/src/lib.rs
+      - tests/native/src/agent.rs
+    code:
+      - app/src/client_terminal.rs
+      - app/src/client_voyager.rs
+      - app/src/spoken.rs
+      - app/src/voyager_agent/claude.rs
+      - app/src/voyager_agent/codex.rs
+      - app/src/voyager_agent/transcript.rs
+      - app/src/voyager_handoff.rs
+      - app/src/workspace.rs
+      - contract/src/lib.rs
+      - tests/native/src/agent.rs
   - id: verification-environment
     name: 'Verification environment'
     summary: 'Run the verifier''s own unit tests and the journey battery and get a verdict that leaves nothing behind.'
@@ -2521,6 +2557,7 @@ features:
       - tests/native/src/journey.rs
       - tests/native/src/journey/adopt_by_label.rs
       - tests/native/src/journey/agent_split.rs
+      - tests/native/src/journey/agent_switch.rs
       - tests/native/src/journey/arrangement.rs
       - tests/native/src/journey/avatar_drag.rs
       - tests/native/src/journey/canvas_stack.rs

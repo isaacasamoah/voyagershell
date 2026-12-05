@@ -1,0 +1,12 @@
+diff --git a/app/src/client_terminal.rs b/app/src/client_terminal.rs
+index edcc62eb..0bd9a84e 100644
+--- a/app/src/client_terminal.rs
++++ b/app/src/client_terminal.rs
+@@ -305,7 +305,6 @@ fn mark_started(item: &mut voyager_contract::Vessel, address: &str) {
+     item.backend = Some(CoreTerminalId(address.into()));
+     item.start_pending = None;
+     item.shell_intent = None;
+-    item.handoff = None;
+ }
+ 
+ pub(super) fn attach_failure(error: Error, created: bool, address: &str) -> Error {
