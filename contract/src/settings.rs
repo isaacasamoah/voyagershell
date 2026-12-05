@@ -23,9 +23,9 @@ pub struct Settings {
 pub struct VoyagerSettings {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(
-        description = "The agent Voyager runs on: claude or codex. It takes effect at Voyager's next start. Without it, the kind of the voyager entry in launches.json decides, and then Claude."
+        description = "The id of the agent Voyager runs on, one of the choices Settings shows. It takes effect at Voyager's next start. Without it, the kind of the voyager entry in launches.json decides, and then the default agent."
     )]
-    pub agent: Option<VoyagerAgent>,
+    pub agent: Option<String>,
 }
 
 impl VoyagerSettings {
@@ -34,40 +34,29 @@ impl VoyagerSettings {
     }
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, JsonSchema)]
-#[serde(rename_all = "lowercase")]
-pub enum VoyagerAgent {
-    Claude,
-    Codex,
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Choice {
+    pub id: String,
+    pub name: String,
 }
 
-impl VoyagerAgent {
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::Claude => "Claude",
-            Self::Codex => "Codex",
-        }
-    }
-}
-
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, JsonSchema)]
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct RunningOn {
-    pub agent: Option<VoyagerAgent>,
+    pub agent: Option<Choice>,
     pub running: bool,
 }
 
 impl RunningOn {
-    pub fn line(self, chosen: VoyagerAgent) -> String {
-        match (self.agent, self.running) {
-            (Some(running), true) if running == chosen => {
-                format!("Voyager is running on {}.", running.name())
+    pub fn line(&self, chosen: &Choice) -> String {
+        match (&self.agent, self.running) {
+            (Some(running), true) if running.id == chosen.id => {
+                format!("Voyager is running on {}.", running.name)
             }
             (Some(running), true) => format!(
                 "Voyager is still running on {}. Restart Voyager to switch to {}, and {} picks up from this conversation.",
-                running.name(),
-                chosen.name(),
-                chosen.name()
+                running.name, chosen.name, chosen.name
             ),
             _ => "Voyager is not running.".into(),
         }
@@ -79,7 +68,8 @@ impl RunningOn {
 pub struct View {
     pub revision: String,
     pub settings: Settings,
-    pub agent: VoyagerAgent,
+    pub agent: String,
+    pub choices: Vec<Choice>,
     pub error: Option<String>,
     pub path: String,
     pub running_on: RunningOn,
@@ -95,35 +85,34 @@ pub fn schema() -> Schema {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use VoyagerAgent::{Claude, Codex};
 
-    fn on(agent: Option<VoyagerAgent>, running: bool) -> RunningOn {
-        RunningOn { agent, running }
+    fn choice(id: &str) -> Choice {
+        Choice {
+            id: id.into(),
+            name: id.to_uppercase(),
+        }
+    }
+
+    fn on(agent: Option<&str>, running: bool) -> RunningOn {
+        RunningOn {
+            agent: agent.map(choice),
+            running,
+        }
     }
 
     #[test]
     fn the_running_on_line_names_the_running_agent_and_the_switch() {
+        let (one, two) = (choice("one"), choice("two"));
         assert_eq!(
-            on(Some(Claude), true).line(Claude),
-            "Voyager is running on Claude."
+            on(Some("one"), true).line(&one),
+            "Voyager is running on ONE."
         );
         assert_eq!(
-            on(Some(Codex), true).line(Codex),
-            "Voyager is running on Codex."
+            on(Some("one"), true).line(&two),
+            "Voyager is still running on ONE. Restart Voyager to switch to TWO, and TWO picks up from this conversation."
         );
-        assert_eq!(
-            on(Some(Claude), true).line(Codex),
-            "Voyager is still running on Claude. Restart Voyager to switch to Codex, and Codex picks up from this conversation."
-        );
-        assert_eq!(
-            on(Some(Codex), true).line(Claude),
-            "Voyager is still running on Codex. Restart Voyager to switch to Claude, and Claude picks up from this conversation."
-        );
-        assert_eq!(
-            on(Some(Codex), false).line(Claude),
-            "Voyager is not running."
-        );
-        assert_eq!(on(None, false).line(Codex), "Voyager is not running.");
+        assert_eq!(on(Some("two"), false).line(&one), "Voyager is not running.");
+        assert_eq!(on(None, false).line(&two), "Voyager is not running.");
     }
 
     #[test]
@@ -133,12 +122,10 @@ mod tests {
             Settings::default()
         );
         assert_eq!(serde_json::to_string(&Settings::default()).unwrap(), "{}");
-        let chosen: Settings = serde_json::from_str(
-            r#"{"$schema":"settings.schema.json","voyager":{"agent":"codex"}}"#,
-        )
-        .unwrap();
-        assert_eq!(chosen.voyager.agent, Some(Codex));
-        assert!(serde_json::from_str::<Settings>(r#"{"voyager":{"agnet":"codex"}}"#).is_err());
-        assert!(serde_json::from_str::<Settings>(r#"{"voyager":{"agent":"gemini"}}"#).is_err());
+        let chosen: Settings =
+            serde_json::from_str(r#"{"$schema":"settings.schema.json","voyager":{"agent":"one"}}"#)
+                .unwrap();
+        assert_eq!(chosen.voyager.agent.as_deref(), Some("one"));
+        assert!(serde_json::from_str::<Settings>(r#"{"voyager":{"agnet":"one"}}"#).is_err());
     }
 }

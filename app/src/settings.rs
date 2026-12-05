@@ -6,7 +6,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{Arc, Mutex, PoisonError},
 };
-use voyager_contract::settings::{BROKEN, CHANGED, RunningOn, Settings, View, VoyagerAgent};
+use voyager_contract::settings::{BROKEN, CHANGED, Choice, RunningOn, Settings, View};
 
 pub const FILE: &str = "settings.json";
 pub const SCHEMA_FILE: &str = "settings.schema.json";
@@ -15,11 +15,7 @@ pub const AGENT_KEY: &str = "voyager.agent";
 const LIMIT: u64 = 8192;
 const ABSENT: &str = "absent";
 
-pub fn precedence(setting: Option<VoyagerAgent>, entry: Option<VoyagerAgent>) -> VoyagerAgent {
-    setting.or(entry).unwrap_or(VoyagerAgent::Claude)
-}
-
-pub fn write_schema(profile: &Path) -> io::Result<()> {
+fn write_schema(profile: &Path) -> io::Result<()> {
     let path = profile.join(SCHEMA_FILE);
     let schema = serde_json::to_vec_pretty(&voyager_contract::settings::schema())?;
     if fs::read(&path).is_ok_and(|current| current == schema) {
@@ -77,7 +73,28 @@ fn read(path: &Path) -> Result<Option<Vec<u8>>, String> {
 }
 
 fn parse(bytes: &[u8]) -> Result<Settings, String> {
-    serde_json::from_slice(bytes).map_err(|error| error.to_string())
+    let settings: Settings = serde_json::from_slice(bytes).map_err(|error| error.to_string())?;
+    if let Some(id) = settings
+        .voyager
+        .agent
+        .as_deref()
+        .filter(|id| !agent_known(id))
+    {
+        return Err(unknown_agent(id));
+    }
+    Ok(settings)
+}
+
+fn agent_known(id: &str) -> bool {
+    crate::voyager_agent::knows(id)
+}
+
+fn unknown_agent(id: &str) -> String {
+    let ids: Vec<_> = crate::voyager_agent::choices()
+        .into_iter()
+        .map(|choice| choice.id)
+        .collect();
+    format!("{id} is not an agent: choose {}", ids.join(" or "))
 }
 
 fn load_file(path: &Path) -> Read {
@@ -130,12 +147,19 @@ impl Store {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    pub fn write_schema(&self) -> io::Result<()> {
+        match self.path.as_deref().and_then(Path::parent) {
+            Some(profile) => write_schema(profile),
+            None => Ok(()),
+        }
+    }
+
     pub fn path(&self) -> Option<&Path> {
         self.path.as_deref()
     }
 
-    pub fn agent(&self) -> Option<VoyagerAgent> {
-        self.state().good.voyager.agent
+    pub fn agent(&self) -> Option<String> {
+        self.state().good.voyager.agent.clone()
     }
 
     pub fn revision(&self) -> String {
@@ -162,13 +186,20 @@ impl Store {
         true
     }
 
-    pub fn view(&self, entry: Option<VoyagerAgent>, running_on: RunningOn) -> View {
+    pub fn view(
+        &self,
+        choices: Vec<Choice>,
+        resolve: impl FnOnce(Option<&str>) -> Choice,
+        running_on: RunningOn,
+    ) -> View {
         let state = self.state();
-        let agent = precedence(state.good.voyager.agent, entry);
+        let chosen = resolve(state.good.voyager.agent.as_deref());
         View {
             revision: state.revision.clone(),
             settings: state.good.clone(),
-            agent,
+            status: running_on.line(&chosen),
+            agent: chosen.id,
+            choices,
             error: state.error.clone(),
             path: self
                 .path
@@ -176,7 +207,6 @@ impl Store {
                 .map(|path| path.display().to_string())
                 .unwrap_or_default(),
             running_on,
-            status: running_on.line(agent),
         }
     }
 
@@ -216,17 +246,16 @@ impl Store {
 fn set(document: &mut Map<String, Value>, key: &str, value: &str) -> Result<(), String> {
     match key {
         AGENT_KEY => {
-            let agent = match value {
-                "claude" | "codex" => value,
-                other => return Err(format!("{other} is not an agent: choose claude or codex")),
-            };
+            if !agent_known(value) {
+                return Err(unknown_agent(value));
+            }
             let voyager = document
                 .entry("voyager")
                 .or_insert_with(|| Value::Object(Map::new()));
             let Value::Object(voyager) = voyager else {
                 return Err(BROKEN.into());
             };
-            voyager.insert("agent".into(), Value::String(agent.into()));
+            voyager.insert("agent".into(), Value::String(value.into()));
             Ok(())
         }
         other => Err(format!("{other} is not a setting")),
@@ -236,7 +265,7 @@ fn set(document: &mut Map<String, Value>, key: &str, value: &str) -> Result<(), 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use VoyagerAgent::{Claude, Codex};
+    use crate::voyager_agent::choices;
 
     fn profile(name: &str) -> PathBuf {
         let path = std::env::temp_dir().join(format!(
@@ -258,13 +287,34 @@ mod tests {
         }
     }
 
+    fn pair() -> (Choice, Choice) {
+        let mut all = choices().into_iter();
+        (all.next().unwrap(), all.next().unwrap())
+    }
+
+    fn chose(choice: Choice) -> impl FnOnce(Option<&str>) -> Choice {
+        move |setting| {
+            choices()
+                .into_iter()
+                .find(|candidate| Some(candidate.id.as_str()) == setting)
+                .unwrap_or(choice)
+        }
+    }
+
+    fn file(agent: &str) -> String {
+        format!(r#"{{"voyager":{{"agent":"{agent}"}}}}"#)
+    }
+
+    fn view(store: &Store, running_on: RunningOn) -> View {
+        store.view(choices(), chose(pair().0), running_on)
+    }
+
     #[test]
-    fn the_schema_lands_beside_the_file_and_names_the_agent_choices() {
+    fn the_schema_lands_beside_the_file() {
         let profile = profile("schema");
         write_schema(&profile).unwrap();
         write_schema(&profile).unwrap();
-        let schema = fs::read_to_string(profile.join(SCHEMA_FILE)).unwrap();
-        assert!(schema.contains("codex") && schema.contains("claude"));
+        assert!(profile.join(SCHEMA_FILE).exists());
         assert!(!profile.join("settings.schema.json.tmp").exists());
         fs::remove_dir_all(profile).unwrap();
     }
@@ -273,69 +323,72 @@ mod tests {
     fn a_missing_file_means_the_defaults_and_is_never_written_by_loading() {
         let profile = profile("missing");
         let store = Store::load(&profile);
+        let view = view(&store, idle());
         assert_eq!(store.agent(), None);
-        assert_eq!(store.view(None, idle()).error, None);
-        assert_eq!(store.view(None, idle()).agent, Claude);
+        assert_eq!(view.error, None);
+        assert_eq!(view.agent, pair().0.id);
+        assert_eq!(view.choices, choices());
         assert!(!profile.join(FILE).exists());
         fs::remove_dir_all(profile).unwrap();
     }
 
     #[test]
-    fn the_file_chooses_the_agent_and_an_unknown_key_is_an_error() {
+    fn the_file_chooses_the_agent_and_an_unknown_key_or_agent_is_an_error() {
+        let (first, second) = pair();
         let profile = profile("parse");
-        fs::write(
-            profile.join(FILE),
-            r#"{"$schema":"settings.schema.json","voyager":{"agent":"codex"}}"#,
-        )
-        .unwrap();
-        assert_eq!(Store::load(&profile).agent(), Some(Codex));
-        fs::write(profile.join(FILE), r#"{"voyager":{"agnet":"codex"}}"#).unwrap();
+        fs::write(profile.join(FILE), file(&second.id)).unwrap();
+        assert_eq!(Store::load(&profile).agent(), Some(second.id.clone()));
+        fs::write(profile.join(FILE), r#"{"voyager":{"agnet":"x"}}"#).unwrap();
         let store = Store::load(&profile);
         assert_eq!(store.agent(), None);
-        assert!(store.view(None, idle()).error.is_some());
+        assert!(view(&store, idle()).error.is_some());
+        fs::write(profile.join(FILE), file("no-such-agent")).unwrap();
+        let store = Store::load(&profile);
+        assert_eq!(store.agent(), None);
+        let error = view(&store, idle()).error.unwrap();
+        assert!(error.contains("no-such-agent") && error.contains(&first.id));
         fs::remove_dir_all(profile).unwrap();
     }
 
     #[test]
-    fn the_setting_beats_the_launches_entry_which_beats_claude() {
-        assert_eq!(precedence(Some(Claude), Some(Codex)), Claude);
-        assert_eq!(precedence(Some(Codex), None), Codex);
-        assert_eq!(precedence(None, Some(Codex)), Codex);
-        assert_eq!(precedence(None, None), Claude);
-    }
-
-    #[test]
     fn a_change_writes_the_one_key_and_keeps_the_others() {
+        let (first, second) = pair();
         let profile = profile("change");
         fs::write(
             profile.join(FILE),
-            r#"{"$schema":"settings.schema.json","voyager":{"agent":"claude"}}"#,
+            format!(
+                r#"{{"$schema":"settings.schema.json","voyager":{{"agent":"{}"}}}}"#,
+                first.id
+            ),
         )
         .unwrap();
         let store = Store::load(&profile);
         let revision = store.revision();
-        store.change(&revision, AGENT_KEY, "codex").unwrap();
-        assert_eq!(store.agent(), Some(Codex));
+        store.change(&revision, AGENT_KEY, &second.id).unwrap();
+        assert_eq!(store.agent(), Some(second.id.clone()));
         assert_ne!(store.revision(), revision);
         let written: Value =
             serde_json::from_slice(&fs::read(profile.join(FILE)).unwrap()).unwrap();
         assert_eq!(written["$schema"], "settings.schema.json");
-        assert_eq!(written["voyager"]["agent"], "codex");
+        assert_eq!(written["voyager"]["agent"], second.id.as_str());
         assert!(!profile.join("settings.json.tmp").exists());
         fs::remove_dir_all(profile).unwrap();
     }
 
     #[test]
     fn a_change_to_a_missing_file_creates_it_with_only_the_chosen_key() {
+        let (_, second) = pair();
         let profile = profile("create");
         let store = Store::load(&profile);
-        store.change(&store.revision(), AGENT_KEY, "codex").unwrap();
+        store
+            .change(&store.revision(), AGENT_KEY, &second.id)
+            .unwrap();
         let written: Value =
             serde_json::from_slice(&fs::read(profile.join(FILE)).unwrap()).unwrap();
-        assert_eq!(written, serde_json::json!({"voyager":{"agent":"codex"}}));
+        assert_eq!(written, serde_json::json!({"voyager":{"agent":second.id}}));
         assert!(
             store
-                .change(&store.revision(), AGENT_KEY, "gemini")
+                .change(&store.revision(), AGENT_KEY, "no-such-agent")
                 .is_err()
         );
         assert!(
@@ -348,58 +401,68 @@ mod tests {
 
     #[test]
     fn a_stale_revision_is_refused_and_shows_the_new_version() {
+        let (first, second) = pair();
         let profile = profile("stale");
         let store = Store::load(&profile);
         let opened = store.revision();
-        fs::write(profile.join(FILE), r#"{"voyager":{"agent":"codex"}}"#).unwrap();
+        fs::write(profile.join(FILE), file(&second.id)).unwrap();
         let before = fs::read(profile.join(FILE)).unwrap();
         assert_eq!(
-            store.change(&opened, AGENT_KEY, "claude"),
+            store.change(&opened, AGENT_KEY, &first.id),
             Err(CHANGED.into())
         );
         assert_eq!(fs::read(profile.join(FILE)).unwrap(), before);
-        assert_eq!(store.agent(), Some(Codex));
+        assert_eq!(store.agent(), Some(second.id));
         assert_ne!(store.revision(), opened);
         fs::remove_dir_all(profile).unwrap();
     }
 
     #[test]
     fn a_broken_file_keeps_the_last_good_refuses_writes_and_recovers_on_a_fix() {
+        let (first, second) = pair();
         let profile = profile("broken");
-        fs::write(profile.join(FILE), r#"{"voyager":{"agent":"codex"}}"#).unwrap();
+        fs::write(profile.join(FILE), file(&second.id)).unwrap();
         let store = Store::load(&profile);
         fs::write(profile.join(FILE), "{ not json").unwrap();
         assert!(store.reload());
-        let view = store.view(None, idle());
-        assert_eq!(view.settings.voyager.agent, Some(Codex));
-        assert_eq!(view.agent, Codex);
-        assert!(view.error.is_some());
+        let shown = view(&store, idle());
+        assert_eq!(shown.settings.voyager.agent, Some(second.id.clone()));
+        assert_eq!(shown.agent, second.id);
+        assert!(shown.error.is_some());
         let broken = fs::read(profile.join(FILE)).unwrap();
         assert_eq!(
-            store.change(&store.revision(), AGENT_KEY, "claude"),
+            store.change(&store.revision(), AGENT_KEY, &first.id),
             Err(BROKEN.into())
         );
         assert_eq!(fs::read(profile.join(FILE)).unwrap(), broken);
-        fs::write(profile.join(FILE), r#"{"voyager":{"agent":"claude"}}"#).unwrap();
+        fs::write(profile.join(FILE), file("no-such-agent")).unwrap();
         assert!(store.reload());
-        assert_eq!(store.agent(), Some(Claude));
-        assert_eq!(store.view(None, idle()).error, None);
+        assert_eq!(store.agent(), Some(second.id.clone()));
+        assert!(view(&store, idle()).error.is_some());
+        fs::write(profile.join(FILE), file(&first.id)).unwrap();
+        assert!(store.reload());
+        assert_eq!(store.agent(), Some(first.id));
+        assert_eq!(view(&store, idle()).error, None);
         assert!(!store.reload());
         fs::remove_dir_all(profile).unwrap();
     }
 
     #[test]
     fn the_view_status_follows_the_chosen_agent() {
+        let (first, second) = pair();
         let profile = profile("status");
-        fs::write(profile.join(FILE), r#"{"voyager":{"agent":"codex"}}"#).unwrap();
+        fs::write(profile.join(FILE), file(&second.id)).unwrap();
         let store = Store::load(&profile);
         let running = RunningOn {
-            agent: Some(Claude),
+            agent: Some(first.clone()),
             running: true,
         };
         assert_eq!(
-            store.view(None, running).status,
-            "Voyager is still running on Claude. Restart Voyager to switch to Codex, and Codex picks up from this conversation."
+            view(&store, running).status,
+            format!(
+                "Voyager is still running on {}. Restart Voyager to switch to {}, and {} picks up from this conversation.",
+                first.name, second.name, second.name
+            )
         );
         fs::remove_dir_all(profile).unwrap();
     }

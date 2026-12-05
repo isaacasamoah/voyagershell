@@ -1,7 +1,4 @@
-use voyager_contract::{
-    settings::VoyagerAgent,
-    socket::{SocketReply, SocketRequest},
-};
+use voyager_contract::socket::{SocketReply, SocketRequest};
 
 #[path = "voyager_agent/claude.rs"]
 mod claude;
@@ -49,20 +46,51 @@ pub(crate) fn of(launch: Option<&voyager_contract::launch::Launch>) -> &'static 
         .unwrap_or(AGENTS[0])
 }
 
-pub(crate) fn entry_kind(
-    spec: Option<&voyager_contract::launch::LaunchSpec>,
-) -> Option<VoyagerAgent> {
-    spec.and_then(Settings::of).map(|_| VoyagerAgent::Codex)
+pub(crate) fn choice(agent: &dyn Agent) -> voyager_contract::settings::Choice {
+    let id = agent.name();
+    let name = crate::agent_programs::find(id).map_or(id, |program| program.name.as_str());
+    voyager_contract::settings::Choice {
+        id: id.into(),
+        name: name.into(),
+    }
+}
+
+pub(crate) fn choices() -> Vec<voyager_contract::settings::Choice> {
+    AGENTS.into_iter().map(choice).collect()
+}
+
+pub(crate) fn running(served: bool) -> &'static dyn Agent {
+    AGENTS
+        .into_iter()
+        .find(|agent| agent.served() == served)
+        .unwrap_or(AGENTS[0])
+}
+
+pub(crate) fn knows(id: &str) -> bool {
+    AGENTS.into_iter().any(|agent| agent.name() == id)
+}
+
+pub(crate) fn entry_kind(spec: Option<&voyager_contract::launch::LaunchSpec>) -> Option<String> {
+    match spec? {
+        voyager_contract::launch::LaunchSpec::Agent { kind, .. } if knows(kind) => {
+            Some(kind.clone())
+        }
+        _ => None,
+    }
+}
+
+pub(crate) fn resolve(setting: Option<&str>, entry: Option<&str>) -> &'static dyn Agent {
+    setting
+        .or(entry)
+        .and_then(|id| AGENTS.into_iter().find(|agent| agent.name() == id))
+        .unwrap_or(AGENTS[0])
 }
 
 pub(crate) fn chosen(
     spec: Option<&voyager_contract::launch::LaunchSpec>,
-    setting: Option<VoyagerAgent>,
+    setting: Option<&str>,
 ) -> &'static dyn Agent {
-    match crate::settings::precedence(setting, entry_kind(spec)) {
-        VoyagerAgent::Claude => AGENTS[0],
-        VoyagerAgent::Codex => AGENTS[1],
-    }
+    resolve(setting, entry_kind(spec).as_deref())
 }
 
 pub fn hook(

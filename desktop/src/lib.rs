@@ -149,9 +149,6 @@ pub fn run(profile: PathBuf, session: String, inspect: Option<PathBuf>) -> Resul
         &launches_path,
         &serde_json::to_string_pretty(&voyager_app::agent_programs::default_settings())?,
     )?;
-    if let Err(error) = voyager_app::settings::write_schema(&profile) {
-        eprintln!("settings.schema.json was not written: {error}");
-    }
     let client = Client::with_content_and_profile(
         session.clone(),
         env::current_dir()?.to_string_lossy().into_owned(),
@@ -160,6 +157,9 @@ pub fn run(profile: PathBuf, session: String, inspect: Option<PathBuf>) -> Resul
     );
     let ready_client = client.clone();
     let animations = avatar_pack::prepare(&profile.join("avatar"))?;
+    if let Err(error) = client.write_settings_schema() {
+        eprintln!("settings.schema.json was not written: {error}");
+    }
     let viewers = terminal::Viewers::default();
     let conversation = voyager_app::conversation_client::Client::with_audio(
         profile.clone(),

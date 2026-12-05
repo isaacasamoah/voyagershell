@@ -322,19 +322,32 @@ pub struct Client {
 
 impl Client {
     pub fn settings_view(&self) -> voyager_contract::settings::View {
-        self.settings
-            .view(self.settings_entry_agent(), self.voyager_running_on())
+        let entry = self.settings_entry_agent();
+        self.settings.view(
+            crate::voyager_agent::choices(),
+            |setting| {
+                crate::voyager_agent::choice(crate::voyager_agent::resolve(
+                    setting,
+                    entry.as_deref(),
+                ))
+            },
+            self.voyager_running_on(),
+        )
     }
 
     pub fn settings_change(&self, revision: &str, key: &str, value: &str) -> Result<(), String> {
         self.settings.change(revision, key, value)
     }
 
+    pub fn write_settings_schema(&self) -> std::io::Result<()> {
+        self.settings.write_schema()
+    }
+
     pub fn reload_settings(&self) -> bool {
         self.settings.reload()
     }
 
-    fn settings_entry_agent(&self) -> Option<voyager_contract::settings::VoyagerAgent> {
+    fn settings_entry_agent(&self) -> Option<String> {
         let launches = self
             .settings
             .path()
@@ -344,19 +357,16 @@ impl Client {
     }
 
     fn voyager_running_on(&self) -> voyager_contract::settings::RunningOn {
-        use voyager_contract::settings::{RunningOn, VoyagerAgent};
+        use voyager_contract::settings::RunningOn;
         let Some(terminal) = self.binding.terminal() else {
             return RunningOn {
                 agent: None,
                 running: false,
             };
         };
-        let agent = match self.binding.server() {
-            Some(_) => VoyagerAgent::Codex,
-            None => VoyagerAgent::Claude,
-        };
+        let agent = crate::voyager_agent::running(self.binding.server().is_some());
         RunningOn {
-            agent: Some(agent),
+            agent: Some(crate::voyager_agent::choice(agent)),
             running: self.program_running(&terminal.0) == Some(true),
         }
     }

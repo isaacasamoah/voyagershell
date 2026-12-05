@@ -8,11 +8,6 @@ import { actionButton, dialogActions } from "./ui.js";
 import type { NativeElement } from "gpui-kit";
 import type { View } from "../../contract/generated/settingsView";
 
-const AGENTS = [
-  { value: "claude", name: "Claude" },
-  { value: "codex", name: "Codex" },
-] as const;
-
 function read(): View {
   const view: unknown = JSON.parse(settings());
   if (!validateView(view)) throw Error("Invalid settings from the application");
@@ -81,7 +76,7 @@ class Settings {
           .flex()
           .gap(8)
           .children(
-            AGENTS.map(({ value, name }) =>
+            view.choices.map(({ id: value, name }) =>
               actionButton(`settings-agent-${value}`, `Voyager agent ${name}`)
                 .child(view.agent === value ? `${name} (chosen)` : name)
                 .child(

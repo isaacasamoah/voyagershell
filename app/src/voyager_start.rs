@@ -7,10 +7,7 @@ use std::{
     path::Path,
     time::{SystemTime, UNIX_EPOCH},
 };
-use voyager_contract::{
-    launch::{Launch, LaunchSettings, LaunchSpec},
-    settings::VoyagerAgent,
-};
+use voyager_contract::launch::{Launch, LaunchSettings, LaunchSpec};
 
 pub(crate) fn new_session() -> String {
     let nanos = SystemTime::now()
@@ -71,7 +68,7 @@ fn entry(launches: Option<&Path>) -> Result<Entry, String> {
     }
 }
 
-pub(crate) fn entry_agent(launches: Option<&Path>) -> Option<VoyagerAgent> {
+pub(crate) fn entry_agent(launches: Option<&Path>) -> Option<String> {
     entry(launches)
         .ok()
         .and_then(|entry| voyager_agent::entry_kind(entry.spec.as_ref()))
@@ -84,7 +81,7 @@ fn entry_argv(launches: Option<&Path>) -> Result<Vec<String>, String> {
 
 pub(crate) fn chosen(
     launches: Option<&Path>,
-    setting: Option<VoyagerAgent>,
+    setting: Option<&str>,
 ) -> Result<(&'static dyn voyager_agent::Agent, voyager_agent::Settings), String> {
     let entry = entry(launches)?;
     let agent = voyager_agent::chosen(entry.spec.as_ref(), setting);
@@ -347,24 +344,32 @@ mod tests {
         let name = |launches: Option<&Path>, setting| {
             chosen(launches, setting).map(|(agent, _)| agent.name())
         };
-        let codex = launches_with("codex", r#"{"kind":"codex"}"#);
-        let claude = launches_with("claude", r#"{"kind":"claude"}"#);
-        assert_eq!(name(None, None), Ok("claude"));
-        assert_eq!(name(None, Some(VoyagerAgent::Codex)), Ok("codex"));
-        assert_eq!(name(Some(&codex), None), Ok("codex"));
-        assert_eq!(name(Some(&codex), Some(VoyagerAgent::Claude)), Ok("claude"));
-        assert_eq!(name(Some(&claude), Some(VoyagerAgent::Codex)), Ok("codex"));
-        assert_eq!(name(Some(&claude), None), Ok("claude"));
+        let (first, second) = (
+            voyager_agent::agent().name(),
+            voyager_agent::choices()[1].id.clone(),
+        );
+        let second = second.as_str();
+        let kind = |id: &str| format!(r#"{{"kind":"{id}"}}"#);
+        let other = launches_with("second", &kind(second));
+        let default = launches_with("first", &kind(first));
+        assert_eq!(name(None, None), Ok(first));
+        assert_eq!(name(None, Some(second)), Ok(second));
+        assert_eq!(name(Some(&other), None), Ok(second));
+        assert_eq!(name(Some(&other), Some(first)), Ok(first));
+        assert_eq!(name(Some(&default), Some(second)), Ok(second));
+        assert_eq!(name(Some(&default), None), Ok(first));
     }
 
     #[test]
     fn an_entry_of_the_other_agent_supplies_no_launch_details() {
+        let ids = voyager_agent::choices();
+        let (claude_id, codex_id) = (ids[0].id.as_str(), ids[1].id.as_str());
         let codex = launches_with("details", r#"{"kind":"codex","permissions":"read-only"}"#);
-        let (agent, settings) = chosen(Some(&codex), Some(VoyagerAgent::Claude)).unwrap();
+        let (agent, settings) = chosen(Some(&codex), Some(claude_id)).unwrap();
         assert_eq!(agent.name(), "claude");
         assert!(settings.refusal().is_none());
         let claude = launches_with("other", r#"{"kind":"claude"}"#);
-        let (agent, settings) = chosen(Some(&claude), Some(VoyagerAgent::Codex)).unwrap();
+        let (agent, settings) = chosen(Some(&claude), Some(codex_id)).unwrap();
         assert_eq!(agent.name(), "codex");
         assert!(settings.refusal().is_none());
         assert_eq!(
