@@ -113,7 +113,7 @@ server's terminal too, and its own `voyager` commands keep Voyager's authority.
 The app never types into Codex's screen. Everything it sends goes through the
 server. A message carries its own id, and counts as delivered only when the
 server echoes that id on the user's message. The app sends Codex Voyager's first
-message and the person's spoken requests. While the app's connection holds an
+message, as an app message that starts with `[app]`, and the person's spoken requests. While the app's connection holds an
 approval request that is not yet answered, the app refuses a message before it
 reaches the server. For the first message, Voyager does not start, and the status
 line says so. For a spoken request, voice plays the needs-you line. The dock note goes in as a developer item when the dock changes.

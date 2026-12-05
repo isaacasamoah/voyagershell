@@ -282,6 +282,15 @@ Voyager starts every reply with, and any text ahead of the first marker, so neit
 the filter below nor the chat note holds them. The reply is only what follows the
 first marker. That text alone is spoken and shown, and the marker never is.
 
+The app also sends Voyager messages of its own, such as the first message of a Codex
+start. They begin with `[app]`, built by `spoken::app_prompt`. The ledger holds such a turn as
+an app turn, apart from a spoken turn and from the person's typed one. Its reply is never
+read aloud and never added to the chat, and the message is never added to the chat as the
+person's. It does not clear the spoken requests the ledger has queued. For a Claude Voyager,
+the focus hook reads the marker and sends the prompt id without the spoken flag, which the
+socket records as an app turn. For a Codex Voyager, `route_served` in
+`app/src/client_voyager.rs` records the turn whose echoed text starts with the marker.
+
 A spoken turn is read aloud once. The rule is `voice_reply::Watcher`. A turn is a
 candidate when its end is recorded and Voyager's standing, which the watcher reads
 through the adapter, says Voyager is not working. For a Claude Voyager, the end is
