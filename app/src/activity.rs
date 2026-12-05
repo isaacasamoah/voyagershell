@@ -78,6 +78,7 @@ pub(crate) enum Report {
     Snapshot {
         seen: Vec<Sighting>,
         labelled: Vec<Labelled>,
+        tracked: BTreeSet<String>,
     },
     Seen(ReportedActivity),
     Labelled {
@@ -263,10 +264,14 @@ impl Activity {
             .terminal
             .filter(|address| self.entries.contains_key(address));
         match (event.report, placed) {
-            (Report::Snapshot { seen, .. }, _) => {
+            (Report::Snapshot { seen, tracked, .. }, _) => {
                 self.unavailable = None;
                 self.changed();
-                for entry in self.entries.values_mut() {
+                for (_, entry) in self
+                    .entries
+                    .iter_mut()
+                    .filter(|(address, _)| tracked.contains(*address))
+                {
                     entry.fact = unknown(ABSENT);
                     entry.revision = self.revision;
                 }
@@ -460,6 +465,7 @@ impl Activity {
         self.stalled = false;
         let mut seen = Vec::new();
         let mut labelled = Vec::new();
+        let tracked = self.entries.keys().cloned().collect();
         for terminal in snapshot.terminals {
             if self.entries.contains_key(&terminal.address) {
                 seen.push(Sighting {
@@ -477,7 +483,11 @@ impl Activity {
         self.push(Event {
             sequence: snapshot.seq,
             terminal: None,
-            report: Report::Snapshot { seen, labelled },
+            report: Report::Snapshot {
+                seen,
+                labelled,
+                tracked,
+            },
         });
     }
 
@@ -736,6 +746,26 @@ mod tests {
             .unwrap();
         settle(&mut facts);
         facts
+    }
+
+    #[test]
+    fn a_terminal_tracked_after_the_snapshot_was_taken_is_not_called_absent_by_it() {
+        let mut facts = Activity::default();
+        facts.bind(["t1"]);
+        facts.begin();
+        facts
+            .install(json!({"seq":0,"channel":9,"terminals":[]}))
+            .unwrap();
+        let idle = json!({"status":{"state":"idle","app":"stand-in"},"reported":true});
+        facts
+            .notification(event(1, "created", "t2", json!({"state":"live"})))
+            .unwrap();
+        facts.notification(event(2, "status", "t2", idle)).unwrap();
+        facts.bind(["t1", "t2"]);
+        settle(&mut facts);
+        assert_eq!(facts.running("t1"), Some(false));
+        assert_eq!(facts.running("t2"), None);
+        assert_eq!(facts.get("t2").reason.as_deref(), Some("Not yet observed"));
     }
 
     #[test]

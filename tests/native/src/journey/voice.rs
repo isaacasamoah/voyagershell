@@ -79,7 +79,7 @@ const CREW_MESSAGE: &str = "Ask the build crew to run the tests.";
 const LOOK_LINES: [&str; 4] = ["one-sec", "let-me-look", "checking", "okay-checking"];
 const SURE_LINES: [&str; 4] = ["sure", "okay", "got-it", "sure-thing"];
 const SPOKEN_AS: &str = "Docked on this fleet. The Fleet was already open.";
-const RESUMED_PAUSE_MS: u32 = 2000;
+const RESUMED_PAUSE_MS: u32 = 3000;
 const CREW_QUESTION: &str = "question-06";
 const CREW_COMMAND: &str = "command-36";
 const STOP_COMMAND: &str = "command-30";
@@ -427,7 +427,7 @@ fn drive_cases(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
                 turn.ended_after_the_feed(),
             )
             .expect(
-                "the turn holds both sentences across a pause just under the end-of-turn silence",
+                "the turn holds both sentences across a pause under the end-of-turn silence",
                 turn.heard.len() == 1 && words_match(&turn.heard[0], PAUSED_WORDS),
             )
             .observed("pauseMs", speech.longest_inner_quiet_ms())?

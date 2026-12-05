@@ -355,6 +355,9 @@ impl Owner {
             &request,
         )?;
         let started = CoreTerminalId(terminal.address);
+        if let Ok(core) = self.core.as_mut() {
+            let _ = core.terminal_get(&started.0);
+        }
         self.bind_voyager(&started, server.as_ref());
         self.live_bindings.push(started);
         Ok(())
