@@ -93,6 +93,10 @@ const FILES: &[(&str, &[u8])] = &[
         include_bytes!("../canvas/stop-session.js").as_slice(),
     ),
     (
+        "canvas/settings.js",
+        include_bytes!("../canvas/settings.js").as_slice(),
+    ),
+    (
         "canvas/validate.js",
         include_bytes!("../../contract/generated/validate.js").as_slice(),
     ),

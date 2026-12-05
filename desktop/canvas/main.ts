@@ -68,6 +68,7 @@ import {
   terminalBacked,
   typeLabel,
 } from "./panels.js";
+import { settingsDialog } from "./settings.js";
 import type { PanelGroup } from "./panels.js";
 import type { MenuItem } from "./menu.js";
 import type { Projection as ActivityProjection } from "../../contract/generated/reportedActivity";
@@ -1237,6 +1238,17 @@ export default class Canvas extends View {
         this.run(action, cx);
         cx.stop_propagation();
       }
+      return;
+    }
+    if (
+      ((control && !platform) || (platform && !control)) &&
+      !shift &&
+      !alt &&
+      !event.modifiers.function &&
+      event.key === ","
+    ) {
+      settingsDialog.show();
+      cx.stop_propagation();
       return;
     }
     if (
