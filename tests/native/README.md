@@ -2057,7 +2057,7 @@ launch bring up Voyager without checking for the command. `command-missing-line-
 then fails, because the status line never says Voyager cannot reply.
 
 The `settings` journey runs with a Claude Voyager live and opens Settings from the Home menu.
-`settings-stops-nothing.patch` makes a change also stop Voyager's terminal, so
+`settings.patch` makes a change also stop Voyager's terminal, so
 `choosing-an-agent-writes-the-file-and-stops-nothing` fails on the expectation
 that Voyager's terminal is still live at the same address.
 `settings-last-good.patch` makes a parse error reset the last good settings to

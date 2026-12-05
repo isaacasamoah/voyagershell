@@ -767,7 +767,6 @@ mod tests {
                 "tests/native/controls/codex-voyager-steer.patch".to_owned(),
                 "tests/native/controls/rename-keeps-keyboard.patch".to_owned(),
                 "tests/native/controls/folder-at-once.patch".to_owned(),
-                "tests/native/controls/settings-stops-nothing.patch".to_owned(),
                 "tests/native/controls/settings-last-good.patch".to_owned(),
             ]);
         for patch in patches {

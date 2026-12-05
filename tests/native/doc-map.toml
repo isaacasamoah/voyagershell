@@ -756,7 +756,7 @@ sources = ["app/src/client_voyager.rs", "app/src/voyager_start.rs", "app/src/voy
 
 [[section]]
 doc = "docs/workspace.md#settings"
-sources = ["app/src/settings.rs", "contract/src/settings.rs", "app/src/voyager_start.rs", "desktop/canvas/settings.ts", "desktop/src/host.rs", "tests/native/src/journey/settings.rs", "tests/native/controls/settings-stops-nothing.patch", "tests/native/controls/settings-last-good.patch"]
+sources = ["app/src/settings.rs", "contract/src/settings.rs", "app/src/voyager_start.rs", "desktop/canvas/settings.ts", "desktop/src/host.rs", "tests/native/src/journey/settings.rs", "tests/native/controls/settings.patch", "tests/native/controls/settings-last-good.patch"]
 
 [[section]]
 doc = "docs/workspace.md#voyagers-replies"
