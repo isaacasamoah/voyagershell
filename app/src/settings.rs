@@ -6,7 +6,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{Arc, Mutex, PoisonError},
 };
-use voyager_contract::settings::{BROKEN, CHANGED, Choice, RunningOn, Settings, View};
+use voyager_contract::settings::{BROKEN, CHANGED, Choice, Restart, RunningOn, Settings, View};
 
 pub const FILE: &str = "settings.json";
 pub const SCHEMA_FILE: &str = "settings.schema.json";
@@ -191,6 +191,7 @@ impl Store {
         choices: Vec<Choice>,
         resolve: impl FnOnce(Option<&str>) -> Choice,
         running_on: RunningOn,
+        restart: Restart,
     ) -> View {
         let state = self.state();
         let chosen = resolve(state.good.voyager.agent.as_deref());
@@ -207,6 +208,7 @@ impl Store {
                 .map(|path| path.display().to_string())
                 .unwrap_or_default(),
             running_on,
+            restart,
         }
     }
 
@@ -306,7 +308,7 @@ mod tests {
     }
 
     fn view(store: &Store, running_on: RunningOn) -> View {
-        store.view(choices(), chose(pair().0), running_on)
+        store.view(choices(), chose(pair().0), running_on, Restart::default())
     }
 
     #[test]

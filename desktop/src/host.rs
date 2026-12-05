@@ -80,6 +80,7 @@ struct WorkspaceBinding {
     activity: Rc<RefCell<voyager_contract::activity::Projection>>,
     lifecycle: crate::lifecycle::Requests,
     decorated: crate::window_frame::Decorated,
+    turn: voyager_app::client::TurnRead,
 }
 
 fn load(
@@ -376,7 +377,8 @@ fn load(
                 ),
             ]))
         });
-    let workspace = settings_bridge::register(workspace, client).finish()?;
+    let workspace =
+        settings_bridge::register(workspace, client, &workspace_binding.turn).finish()?;
     let policy = Policy::new()
         .with_capabilities(Capabilities::new().window(true))
         .with_host_module(module)?
@@ -438,6 +440,7 @@ pub struct Setup {
     pub conversation: voyager_app::conversation_client::Client,
     pub avatar: crate::avatar::Binding,
     pub lifecycle: crate::lifecycle::Requests,
+    pub turn: voyager_app::client::TurnRead,
     pub profile_updates: Vec<voyager_app::content::install::Update>,
     pub kept_files: Vec<String>,
 }
@@ -461,6 +464,7 @@ impl CanvasHost {
             conversation,
             avatar,
             lifecycle,
+            turn,
             profile_updates,
             kept_files,
         } = setup;
@@ -475,6 +479,7 @@ impl CanvasHost {
             )),
             lifecycle,
             decorated: crate::window_frame::Decorated::new(window),
+            turn,
         };
         let decorated = workspace_binding.decorated.clone();
         let current = Rc::new(RefCell::new(theme(&initial_theme)));

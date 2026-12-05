@@ -24,7 +24,8 @@ impl Owner {
         }
     }
 
-    fn say(&self, message: String) {
+    pub(super) fn say(&self, message: String) {
+        self.client.restart.said(&message);
         if let Ok(mut notice) = self.client.placement_notice.lock() {
             *notice = Some(message);
         }
@@ -38,16 +39,22 @@ impl Owner {
             return;
         }
         self.voyager_started = true;
-        self.sockets.binding().forget();
-        if self.client.replies.unbound().is_some() {
-            return;
-        }
-        if let Err(error) = self.bring_up_voyager() {
-            self.say(format!("Voyager was not started: {error:?}"));
-        }
+        let _ = self.start_voyager();
     }
 
-    fn voyager_vessel(&self) -> Result<Vessel, Error> {
+    pub(super) fn start_voyager(&mut self) -> Result<(), Error> {
+        self.sockets.binding().forget();
+        if self.client.replies.unbound().is_some() {
+            return Ok(());
+        }
+        let started = self.bring_up_voyager();
+        if let Err(error) = &started {
+            self.say(format!("Voyager was not started: {error:?}"));
+        }
+        started
+    }
+
+    pub(super) fn voyager_vessel(&self) -> Result<Vessel, Error> {
         self.layout
             .vessels
             .iter()
@@ -133,14 +140,20 @@ impl Owner {
 
     fn live_server(&mut self, server: &Server) -> Result<Option<CoreTerminalId>, Error> {
         let core = self.core.as_mut().map_err(|error| error.clone())?;
+        Ok(Self::serving(core, server)?.map(|terminal| CoreTerminalId(terminal.address)))
+    }
+
+    pub(super) fn serving(
+        core: &mut crate::core::Core,
+        server: &Server,
+    ) -> Result<Option<crate::core_shapes::Terminal>, Error> {
         let listed = core
             .begin_labelled_list(HashMap::from([server.label.clone()]))?
             .wait()?;
         Ok(listed
             .terminals
-            .iter()
-            .find(|terminal| voyager_agent::serves(terminal, server))
-            .map(|terminal| CoreTerminalId(terminal.address.clone())))
+            .into_iter()
+            .find(|terminal| voyager_agent::serves(terminal, server)))
     }
 
     fn bring_up_server(
@@ -171,7 +184,7 @@ impl Owner {
                         Served::start(&socket, &settings, &cwd, &instructions, FIRST_MESSAGE)
                     }
                 });
-            let _ = wake.try_send(Message::ServerReady {
+            let _ = wake.send_blocking(Message::ServerReady {
                 server: address,
                 result,
             });
