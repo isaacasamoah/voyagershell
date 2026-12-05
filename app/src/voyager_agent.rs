@@ -17,6 +17,8 @@ mod codex_run;
 pub(crate) mod codex_standin;
 #[path = "voyager_agent/contract.rs"]
 mod contract;
+#[path = "voyager_agent/transcript.rs"]
+mod transcript;
 
 pub(crate) use claude_focus::{rules, skills_text};
 pub(crate) use contract::Agent;
@@ -30,6 +32,7 @@ pub(crate) use codex_run::{
     wait_for_socket,
 };
 pub(crate) use contract::Server;
+pub(crate) use transcript::Lookup;
 
 pub(crate) const PROGRAM_LAUNCH_REFUSED: &str =
     "A Codex Voyager is set with {\"kind\":\"codex\"} in launches.json, not a program launch";
@@ -74,3 +77,7 @@ pub fn hook(
 #[cfg(test)]
 #[path = "voyager_agent/tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "voyager_agent/transcript_tests.rs"]
+mod transcript_tests;

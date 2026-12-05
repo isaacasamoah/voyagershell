@@ -1,7 +1,9 @@
 use super::contract::{Agent, Ask, Hook, Hooked, Read, Server};
+use super::transcript::{self, Lookup};
 use super::{claude_focus, claude_reply};
 use serde_json::json;
-use std::path::Path;
+use std::ffi::OsString;
+use std::path::{Path, PathBuf};
 use voyager_contract::{Vessel, launch::Launch};
 
 const PROGRAM: &str = "claude";
@@ -11,6 +13,8 @@ const NAME: &str = "voyager";
 const DEFAULT_ARGV: [&str; 5] = [PROGRAM, "--model", "claude-sonnet-5-5", "--effort", "low"];
 const TASK_TOOLS: &str = "TaskCreate,TaskUpdate,TaskList,TaskGet,TodoWrite";
 const BACKGROUND: &str = "VOYAGER_BACKGROUND";
+const CONFIG: &str = "CLAUDE_CONFIG_DIR";
+const PROJECTS: &str = "projects";
 
 pub(crate) struct ClaudeCode;
 
@@ -43,6 +47,12 @@ fn settings(command: Option<&Path>) -> serde_json::Value {
         settings["hooks"] = hooks(command);
     }
     settings
+}
+
+pub(super) fn config_in(set: Option<OsString>, home: Option<OsString>) -> Option<PathBuf> {
+    set.filter(|folder| !folder.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| home.map(|home| PathBuf::from(home).join(".claude")))
 }
 
 impl Agent for ClaudeCode {
@@ -116,5 +126,24 @@ impl Agent for ClaudeCode {
 
     fn server(&self, _: &Vessel) -> Option<Server> {
         None
+    }
+
+    fn config_folder(&self) -> Option<PathBuf> {
+        config_in(std::env::var_os(CONFIG), std::env::var_os("HOME"))
+    }
+
+    fn transcript(&self, config: &Path, id: &str) -> Lookup {
+        let projects = config.join(PROJECTS);
+        if !transcript::plain(id) {
+            return Lookup::NotFound {
+                looked_in: projects,
+            };
+        }
+        let wanted = format!("{id}.jsonl");
+        let candidates = transcript::subfolders(&projects)
+            .into_iter()
+            .map(|project| project.join(&wanted))
+            .filter(|path| path.is_file());
+        transcript::found(candidates, projects.clone())
     }
 }

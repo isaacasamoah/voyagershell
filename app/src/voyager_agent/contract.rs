@@ -1,3 +1,4 @@
+use super::transcript::Lookup;
 use std::path::{Path, PathBuf};
 use voyager_contract::{
     Vessel,
@@ -44,6 +45,8 @@ pub(crate) trait Agent: Sync {
     ) -> Vec<String>;
     fn runs(&self, terminal: &crate::core_shapes::Terminal, session: &str) -> bool;
     fn server(&self, vessel: &Vessel) -> Option<Server>;
+    fn config_folder(&self) -> Option<PathBuf>;
+    fn transcript(&self, config: &Path, id: &str) -> Lookup;
     fn ready_to_serve(&self) -> Result<(), String> {
         Ok(())
     }
