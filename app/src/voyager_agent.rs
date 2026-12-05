@@ -26,8 +26,7 @@ pub use contract::Hooked;
 pub(crate) use codex::{Settings, serves, with_thread};
 pub(crate) use codex_link::Event as ServedEvent;
 pub(crate) use codex_run::{
-    CodexVoyager as Served, Replies as ServedReplies, SOCKET_WAIT, Said, Sent, Settled,
-    wait_for_socket,
+    CodexVoyager as Served, Replies as ServedReplies, SOCKET_WAIT, Sent, wait_for_socket,
 };
 pub(crate) use contract::Server;
 

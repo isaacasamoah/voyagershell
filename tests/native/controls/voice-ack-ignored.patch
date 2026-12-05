@@ -1,10 +1,9 @@
 diff --git a/app/src/voice_layer.rs b/app/src/voice_layer.rs
-index 9c2e7e61..6b7cbed7 100644
 --- a/app/src/voice_layer.rs
 +++ b/app/src/voice_layer.rs
-@@ -552,7 +552,7 @@ impl Exchange<'_> {
-                     (Some(_), Standing::Working) => Standing::Idle,
-                     (_, standing) => standing,
+@@ -508,7 +508,7 @@
+                     true => Standing::Idle,
+                     false => standing,
                  };
 -                let held = acknowledge(standing, ack, turn);
 +                let held = acknowledge(standing, Ack::Look, turn);

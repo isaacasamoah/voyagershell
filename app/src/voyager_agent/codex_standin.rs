@@ -60,7 +60,6 @@ enum Input {
     Gone,
     Complete,
     Approval,
-    Resolve,
     Swallow,
     Close,
 }
@@ -186,7 +185,6 @@ impl Server {
                     &mut self.stream,
                     &json!({"id":"a1","method":"item/commandExecution/requestApproval","params":{}}),
                 ),
-                Input::Resolve => self.notify("serverRequest/resolved", json!({"requestId":"a1"})),
                 Input::Swallow => self.swallow = true,
                 Input::Close | Input::Gone => {
                     let _ = self.stream.shutdown(std::net::Shutdown::Both);
@@ -239,10 +237,6 @@ impl Turns {
         )
     }
 
-    pub(crate) fn complete(&self) {
-        let _ = self.input.send(Input::Complete);
-    }
-
     pub(crate) fn complete_after(&self, wait: Duration) {
         let input = self.input.clone();
         std::thread::spawn(move || {
@@ -253,10 +247,6 @@ impl Turns {
 
     pub(crate) fn approval(&self) {
         let _ = self.input.send(Input::Approval);
-    }
-
-    pub(crate) fn resolve(&self) {
-        let _ = self.input.send(Input::Resolve);
     }
 
     pub(crate) fn swallow(&self) {

@@ -1753,6 +1753,15 @@ every reply the app spoke in the whole run, fails.
 
 `auto-on-speakers-keeps-the-microphone-paused` runs right after the three small-talk cases. `tests/native/controls/voice-talk-over-auto.patch` reads Auto as headphones whatever the output is, so the microphone stays open while a reply plays. The fed speech then cuts the reply and becomes a turn, and `auto-on-speakers-keeps-the-microphone-paused` fails on it. The cases before it feed no speech while a reply plays, so an open microphone does not change what they observe.
 
+A case that checks what the chat gained reads the chat lines drawn before and after it.
+The new lines are the ones after the last line drawn before. The chat draws only its
+most recent messages, so a long reply can push that line out of view. Then the new
+lines are the drawn lines whose key number is higher than that line's, in order. A
+stray line that scrolled out above the new ones can't be seen this way. A case that
+checks what Voyager received reads the stand-in's terminal. The terminal echoes each
+prompt before the stand-in prints what it heard, so each request is read only up to
+the next echoed `[spoken]` or the next stand-in line.
+
 When `voice` or `voice-talk-over` ends, pass or fail, it keeps the last 4000 lines of the engine program's own terminal in `voice-engine.log` in the evidence, so a slow or odd turn can be read against the engine's requests. The words-reach-voyager case already holds that scrollback free of audio payloads. The journey does not cover a stalled engine. The battery does not run `voice` or `voice-talk-over`, because it has no engine folder to give them. The sandbox launches Voyager as the verifier's stand-in `claude`, which reports idle to Core when it starts, working while it handles a line and idle again when it is done, through the OSC 7501 report that a foreground program prints, as real Claude does. It answers a prompt that starts with the spoken marker with a typed turn and then a spoken turn through the hooks in its launch settings, and the sandbox binds the `voyager` command beside the candidate so those settings carry the reply hooks.
 
 ### Talking over a reply

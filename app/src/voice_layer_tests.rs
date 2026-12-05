@@ -2,7 +2,6 @@ use super::*;
 use crate::{
     audio_io::{FRAME, PAUSE_FRAMES, SpeechDetector},
     speech::{Piece, Standing, Utterance},
-    spoken::Joins,
     voice_adapter::{Shared, Snapshot},
     voice_parts::{Clips, Frames, SendFailure},
     voyager_adapter::{Claude, Terminal},
@@ -221,8 +220,6 @@ impl Speaking for Voiced {
 struct Standin {
     standing: Standing,
     failure: Option<SendFailure>,
-    replies: Option<Joins>,
-    arrivals: Option<Joins>,
     readings: Mutex<VecDeque<Standing>>,
     core_readings: Mutex<Option<VecDeque<Standing>>>,
     writes: Mutex<Vec<String>>,
@@ -234,8 +231,6 @@ impl Standin {
         Self {
             standing,
             failure,
-            replies: None,
-            arrivals: None,
             readings: Mutex::default(),
             core_readings: Mutex::default(),
             writes: Mutex::default(),
@@ -254,15 +249,7 @@ impl Terminal for Standin {
         if let Some(failure) = talk_over::refusal(self) {
             return Err(failure);
         }
-        let mut writes = self.writes.lock().unwrap();
-        writes.push(text.into());
-        let turn = format!("p{}", talk_over::prompts(&writes).len());
-        if let Some(joins) = self.replies.as_ref().or(self.arrivals.as_ref()) {
-            joins.arrived(&turn);
-        }
-        if let Some(joins) = &self.replies {
-            joins.start(&turn, Instant::now());
-        }
+        self.writes.lock().unwrap().push(text.into());
         Ok(())
     }
     fn interrupt(&self) -> Option<String> {
@@ -411,8 +398,7 @@ impl Rig {
             seam: &self.seam,
             floor: &self.floor,
             replies: &self.replies,
-            last: Mutex::new(None),
-            requests: Mutex::default(),
+            backlog: Mutex::default(),
             talk_over: self.talk_over,
             headphones: &self.headphones,
             turns: AtomicU64::new(0),
@@ -470,12 +456,11 @@ fn a_heard_request_is_acknowledged_sent_and_listening_resumes() {
 
 #[test]
 fn two_requests_in_a_row_are_two_turns_without_another_click() {
-    let mut rig = Rig::new(
+    let rig = Rig::new(
         vec![Mic::Opens(sentence()), Mic::Opens(sentence())],
         Standing::Idle,
         false,
     );
-    rig.voyager.0.replies = Some(rig.replies.joins().clone());
     rig.serve("open the roadmap");
     assert_eq!(rig.said().len(), 2);
     assert_eq!(
@@ -734,92 +719,6 @@ fn wait_until(ready: impl Fn() -> bool) {
     assert!(ready());
 }
 
-const SURE_CHAT: &str = r#"{"kind": "chat", "say": "I'm good, thanks."}"#;
-
-#[test]
-fn small_talk_is_answered_by_the_voice_and_nothing_reaches_voyager() {
-    let mut rig = Rig::new(vec![Mic::Opens(sentence())], Standing::Idle, false);
-    rig.model = Model::Says(SURE_CHAT);
-    rig.serve("How are you?");
-    assert!(rig.said().is_empty());
-    assert_eq!(rig.played().last(), Some(&CHAT_CLIP));
-    assert_eq!(rig.notes(), vec!["I'm good, thanks."]);
-    assert!(rig.snapshot().on);
-}
-
-#[test]
-fn small_talk_is_answered_whatever_voyagers_state() {
-    for standing in [Standing::Working, Standing::Blocked, Standing::NotRunning] {
-        let mut rig = Rig::new(vec![Mic::Opens(sentence())], standing, false);
-        rig.model = Model::Says(SURE_CHAT);
-        rig.serve("Hello.");
-        assert!(rig.said().is_empty(), "{standing:?}");
-        assert_eq!(rig.played().last(), Some(&CHAT_CLIP), "{standing:?}");
-    }
-}
-
-#[test]
-fn help_what_can_you_do_never_mind_and_cancel_reach_voyager_even_when_the_model_says_chat() {
-    for heard in ["Help.", "What can you do?", "Never mind.", "Cancel that."] {
-        let mut rig = Rig::new(vec![Mic::Opens(sentence())], Standing::Idle, false);
-        rig.model = Model::Says(SURE_CHAT);
-        rig.serve(heard);
-        assert_eq!(rig.said(), vec![format!("[spoken] {heard}")]);
-        assert!(!rig.played().contains(&CHAT_CLIP), "{heard}");
-    }
-}
-
-#[test]
-fn a_chat_reply_that_promises_an_action_is_not_spoken_and_the_words_reach_voyager() {
-    let mut rig = Rig::new(vec![Mic::Opens(sentence())], Standing::Idle, false);
-    rig.model = Model::Says(r#"{"kind": "chat", "say": "Sure, I'll rename it."}"#);
-    rig.serve("Rename it to Harbor.");
-    assert_eq!(rig.said(), vec!["[spoken] Rename it to Harbor."]);
-    assert!(rig.played().is_empty());
-    assert!(rig.notes().is_empty());
-}
-
-#[test]
-fn a_failed_route_or_a_chat_reply_that_cannot_be_spoken_still_reaches_voyager() {
-    let mut failed = Rig::new(vec![Mic::Opens(sentence())], Standing::Idle, false);
-    failed.model = Model::Fails;
-    failed.serve("Hello.");
-    let mut silent = Rig::new(vec![Mic::Opens(sentence())], Standing::Idle, false);
-    silent.model = Model::Says(SURE_CHAT);
-    silent.voiced = Voiced { speaks: false };
-    silent.serve("Hello.");
-    for rig in [failed, silent] {
-        assert_eq!(rig.said(), vec!["[spoken] Hello."]);
-        assert!(rig.played().is_empty());
-    }
-}
-
-#[test]
-fn a_fast_decision_plays_only_the_chat_reply() {
-    let mut rig = Rig::new(vec![Mic::Opens(sentence())], Standing::Idle, false);
-    rig.model = Model::Says(SURE_CHAT);
-    rig.serve("Hello.");
-    assert_eq!(rig.played(), vec![CHAT_CLIP]);
-}
-
-#[test]
-fn a_slow_decision_plays_only_the_chat_reply_once_it_is_ready() {
-    let mut rig = Rig::new(vec![Mic::Opens(sentence())], Standing::Idle, false);
-    rig.model = Model::Slow(SURE_CHAT);
-    rig.serve("Hello.");
-    assert_eq!(rig.played(), vec![CHAT_CLIP]);
-    assert!(rig.said().is_empty());
-}
-
-#[test]
-fn a_chat_reply_of_two_sentences_plays_each_sentence_in_order() {
-    let mut rig = Rig::new(vec![Mic::Opens(sentence())], Standing::Idle, false);
-    rig.model = Model::Says(r#"{"kind": "chat", "say": "I'm good, thanks. You?"}"#);
-    rig.serve("How are you?");
-    assert_eq!(rig.played(), vec![CHAT_CLIP, CHAT_CLIP]);
-    assert!(rig.said().is_empty());
-}
-
 #[derive(Default)]
 struct Gated {
     released: Mutex<bool>,
@@ -998,3 +897,9 @@ fn a_request_for_voyager_plays_only_its_chosen_line_and_never_gets_a_chat_reply(
 
 #[path = "voice_layer_line_tests.rs"]
 mod lines;
+
+#[path = "voice_layer_route_tests.rs"]
+mod route;
+
+#[path = "voice_layer_busy_tests.rs"]
+mod busy;
