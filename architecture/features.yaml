@@ -1257,7 +1257,7 @@ features:
           - 'journey:voice/a-paused-request-reaches-voyager-as-two-messages-in-order'
           - 'journey:voice/a-long-rest-to-a-long-request-reaches-voyager-whole'
           - 'journey:voice/a-rest-queued-behind-a-turn-escape-did-not-stop-gets-both-replies'
-          - 'test:app/src/voice_layer_tests.rs#speech_after_a_send_is_a_new_turn_and_each_part_is_sent_once_in_order'
+          - 'test:app/src/voice_layer_busy_tests.rs#speech_after_a_send_is_a_new_turn_and_each_part_is_sent_once_in_order'
           - 'test:app/src/voice_layer_talk_over_tests.rs#speech_that_resumes_while_the_turn_is_heard_is_the_next_turn_and_no_audio_is_heard_twice'
           - 'journey:voice/a-request-with-pauses-only-between-sentences-reaches-voyager-whole'
           - 'journey:voice/an-unheard-piece-is-marked-and-the-rest-arrives'
@@ -1284,9 +1284,9 @@ features:
         checks:
           - 'journey:voice/a-rest-while-voyager-works-stops-it-and-gets-one-reply'
           - 'journey:codex-voyager/speech-while-the-codex-voyager-works-on-a-spoken-turn-stops-it-and-starts-a-new-turn'
-          - 'test:app/src/voice_layer_tests.rs#speaking_while_voyager_works_on_a_spoken_turn_stops_it_then_sends_the_words_as_a_new_turn'
-          - 'test:app/src/voice_layer_tests.rs#speaking_while_voyager_works_on_an_agents_message_sends_the_words_without_stopping_it'
-          - 'test:app/src/voice_layer_tests.rs#speaking_to_a_voyager_waiting_for_a_permission_stops_nothing_and_sends_nothing'
+          - 'test:app/src/voice_layer_busy_tests.rs#speaking_while_voyager_works_on_a_spoken_turn_stops_it_then_sends_the_words_as_a_new_turn'
+          - 'test:app/src/voice_layer_busy_tests.rs#speaking_while_voyager_works_on_an_agents_message_sends_the_words_without_stopping_it'
+          - 'test:app/src/voice_layer_busy_tests.rs#speaking_to_a_voyager_waiting_for_a_permission_stops_nothing_and_sends_nothing'
           - 'test:app/src/voice_layer_talk_over_tests.rs#words_over_a_reply_and_words_after_it_are_two_new_turns_sent_in_order_once_each'
           - 'test:app/src/voyager_adapter/codex_tests.rs#a_request_while_another_turn_runs_is_steered_into_that_turn_at_once'
           - 'test:app/src/voyager_adapter/codex_tests.rs#a_request_after_an_interrupt_starts_its_own_turn'
@@ -1309,7 +1309,7 @@ features:
         owner: conversation-provider
         guards: ['type:app/src/voyager_agent/codex_run.rs#Sent', 'type:app/src/speech.rs#Acknowledgement']
         checks:
-          - 'test:app/src/voice_layer_tests.rs#speaking_to_a_voyager_waiting_for_a_permission_stops_nothing_and_sends_nothing'
+          - 'test:app/src/voice_layer_busy_tests.rs#speaking_to_a_voyager_waiting_for_a_permission_stops_nothing_and_sends_nothing'
           - 'test:app/src/voice_layer_talk_over_tests.rs#a_voyager_blocked_when_its_spoken_turn_would_be_stopped_gets_no_escape_and_nothing_is_sent'
           - 'test:app/src/voice_layer_line_tests.rs#a_blocked_voyager_is_told_and_receives_nothing'
           - 'journey:voice/a-rest-to-a-voyager-waiting-for-a-permission-sends-nothing-and-says-it-needs-you'
@@ -1383,9 +1383,9 @@ features:
           - 'test:app/src/voice_route.rs#a_chat_reply_that_promises_or_describes_an_action_goes_to_voyager'
           - 'test:app/src/voice_route.rs#a_chat_reply_that_offers_to_do_something_goes_to_voyager'
           - 'test:app/src/voice_route.rs#saying_yes_i_can_hear_you_is_still_small_talk'
-          - 'test:app/src/voice_layer_tests.rs#small_talk_is_answered_by_the_voice_and_nothing_reaches_voyager'
-          - 'test:app/src/voice_layer_tests.rs#help_what_can_you_do_never_mind_and_cancel_reach_voyager_even_when_the_model_says_chat'
-          - 'test:app/src/voice_layer_tests.rs#a_chat_reply_that_promises_an_action_is_not_spoken_and_the_words_reach_voyager'
+          - 'test:app/src/voice_layer_route_tests.rs#small_talk_is_answered_by_the_voice_and_nothing_reaches_voyager'
+          - 'test:app/src/voice_layer_route_tests.rs#help_what_can_you_do_never_mind_and_cancel_reach_voyager_even_when_the_model_says_chat'
+          - 'test:app/src/voice_layer_route_tests.rs#a_chat_reply_that_promises_an_action_is_not_spoken_and_the_words_reach_voyager'
         formal: []
         journeys: [voice]
       - id: voice-first-sound-is-the-answer-or-the-chosen-line
@@ -1397,8 +1397,8 @@ features:
           - 'journey:voice/small-talk-is-answered-by-the-voice'
           - 'journey:voice/request-gets-no-chat-reply'
           - 'journey:voice/acknowledgement-is-prompt'
-          - 'test:app/src/voice_layer_tests.rs#a_fast_decision_plays_only_the_chat_reply'
-          - 'test:app/src/voice_layer_tests.rs#a_slow_decision_plays_only_the_chat_reply_once_it_is_ready'
+          - 'test:app/src/voice_layer_route_tests.rs#a_fast_decision_plays_only_the_chat_reply'
+          - 'test:app/src/voice_layer_route_tests.rs#a_slow_decision_plays_only_the_chat_reply_once_it_is_ready'
           - 'test:app/src/voice_layer_tests.rs#a_request_for_voyager_plays_only_its_chosen_line_and_never_gets_a_chat_reply'
           - 'test:app/src/voice_layer_tests.rs#nothing_plays_while_slow_hearing_decides_the_turn'
           - 'test:app/src/speech.rs#an_idle_voyager_gets_nothing_for_none_and_a_varied_line_for_look_and_sure'
@@ -1430,9 +1430,11 @@ features:
       - app/src/voice_adapter.rs
       - app/src/voice_host.rs
       - app/src/voice_layer.rs
+      - app/src/voice_layer_busy_tests.rs
       - app/src/voice_layer_decide.rs
       - app/src/voice_layer_line_tests.rs
       - app/src/voice_layer_piece_tests.rs
+      - app/src/voice_layer_route_tests.rs
       - app/src/voice_layer_talk_over_tests.rs
       - app/src/voice_layer_tests.rs
       - app/src/voice_parts.rs
