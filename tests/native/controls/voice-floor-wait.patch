@@ -1,13 +1,14 @@
 diff --git a/app/src/voice_speaker.rs b/app/src/voice_speaker.rs
+index d7c41fa7..efd34d27 100644
 --- a/app/src/voice_speaker.rs
 +++ b/app/src/voice_speaker.rs
-@@ -148,6 +148,9 @@
-         if text.cut_at_limit() {
-             eprintln!("{CUT_AT_LIMIT}");
-         }
-+    }
+@@ -146,6 +146,9 @@ fn say(parts: &Parts, line: &Line) {
+     {
+         eprintln!("{CUT_AT_LIMIT}");
+     }
 +    if matches!(line, Line::Reply { text, .. } if text.as_str().starts_with("Docked on this fleet")) {
 +        std::thread::sleep(std::time::Duration::from_secs(100));
-     }
++    }
      let (_floor, first, rest) = match (line, clip_of(parts, line)) {
          (Line::Reply { turn, text }, Ok((first, words))) if mic_stays_open(parts) => {
+             let reply = Reply {
