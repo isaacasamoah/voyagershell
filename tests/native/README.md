@@ -2056,6 +2056,15 @@ command beside the candidate, which every other journey has. Its patch makes the
 launch bring up Voyager without checking for the command. `command-missing-line-drawn`
 then fails, because the status line never says Voyager cannot reply.
 
+The `settings` journey runs with a Claude Voyager live and opens Settings from the Home menu.
+`settings.patch` makes a change also stop Voyager's terminal, so
+`choosing-an-agent-writes-the-file-and-stops-nothing` fails on the expectation
+that Voyager's terminal is still live at the same address.
+`settings-last-good.patch` makes a parse error reset the last good settings to
+the defaults, so `a-broken-hand-edit-shows-its-error-and-keeps-the-last-good`
+fails on the expectation that Codex stays marked as chosen. Both cases are written
+and not yet run.
+
 The `agent-split` patch offers `create-vessel` only to Voyager again.
 `create-vessel-splits-beside` then fails on the expectation `voyager do
 workspace applied create-vessel beside a placement from that Vessel and exited

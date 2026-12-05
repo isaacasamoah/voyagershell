@@ -192,11 +192,16 @@ Voyager a Codex Voyager. Its `permissions` decide whether it starts.
 - `read-only`, and `workspace-write` without network, are refused. The status
   line says why. Codex would block Voyager's own commands in those modes.
 
-Switching to the other agent takes effect at Voyager's next start after the
-running one ends, as a new conversation. A Claude Code Voyager also picks up
-other changes, such as the model, at that start and keeps its conversation. A
-Codex Voyager keeps the settings its conversation began with.
-[Agent launch](docs/agent-launch.md) describes the entry in full.
+Choose the agent in Settings, which opens from the Home button's menu or with
+Ctrl+comma, or write `{"voyager": {"agent": "codex"}}` in `settings.json` in
+your profile. The choice wins over the entry's kind. Without one, the entry's
+kind decides, and then Claude. Choosing stops nothing. The running Voyager
+keeps going, Settings says which agent it runs on now, and the chosen agent
+starts at Voyager's next start, as a new conversation. A Claude Code Voyager
+also picks up other changes, such as the model, at that start and keeps its
+conversation. A Codex Voyager keeps the settings its conversation began with.
+[Agent launch](docs/agent-launch.md) describes the entry in full and
+[Settings](docs/workspace.md#settings) describes the file.
 
 ### Use the chat window
 

@@ -1,0 +1,37 @@
+export interface View {
+  agent: string;
+  choices: Choice[];
+  error?: string | null;
+  path: string;
+  revision: string;
+  runningOn: RunningOn;
+  settings: Settings;
+  status: string;
+}
+export interface Choice {
+  id: string;
+  name: string;
+}
+export interface RunningOn {
+  agent?: Choice | null;
+  running: boolean;
+}
+/**
+ * VoyagerShell's settings. A missing file or key means the default, and the app never writes defaults out.
+ */
+export interface Settings {
+  /**
+   * The schema that editors use to check this file.
+   */
+  $schema?: string | null;
+  /**
+   * Settings for Voyager, the app's own agent.
+   */
+  voyager?: VoyagerSettings;
+}
+export interface VoyagerSettings {
+  /**
+   * The id of the agent Voyager runs on, one of the choices Settings shows. It takes effect at Voyager's next start. Without it, the kind of the voyager entry in launches.json decides, and then the default agent.
+   */
+  agent?: string | null;
+}
