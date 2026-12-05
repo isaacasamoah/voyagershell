@@ -161,7 +161,7 @@ fn an_unconfirmed_send_is_spoken_and_shown_once_never_repeated_and_its_reply_sti
         |_| true,
     );
     let lines = crate::voice_reply::Watcher::default()
-        .lines(&rig.replies.snapshot().turns, |_| Some(Standing::Idle));
+        .lines(&rig.replies.snapshot().turns, || Some(Standing::Idle));
     assert!(matches!(
         lines.as_slice(),
         [crate::voice_reply::Line::Reply { text, .. }] if text.as_str() == "The roadmap is open."

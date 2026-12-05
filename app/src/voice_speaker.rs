@@ -3,7 +3,7 @@ use crate::{
     speech::{CUT_AT_LIMIT, Kept, Phrase, Speaking},
     voice_adapter::{Event, Seam},
     voice_parts::{Rendered, Reply, Trace, Waiting},
-    voice_reply::{Line, PARTIAL, Watcher},
+    voice_reply::{Line, Watcher},
     voyager_adapter::Voyager,
 };
 use std::{
@@ -38,8 +38,8 @@ pub(crate) fn spawn(parts: Parts) {
             if !watcher.waiting_on_voyager(&turns) {
                 continue;
             }
-            let lines = watcher.lines(&turns, |urgent| {
-                if urgent || asked.elapsed() >= STANDING_EVERY {
+            let lines = watcher.lines(&turns, || {
+                if asked.elapsed() >= STANDING_EVERY {
                     asked = Instant::now();
                     Some(parts.voyager.standing())
                 } else {
@@ -47,11 +47,7 @@ pub(crate) fn spawn(parts: Parts) {
                 }
             });
             for line in lines {
-                if matches!(line, Line::Partial) {
-                    eprintln!("{}", PARTIAL);
-                } else {
-                    say(&parts, &line);
-                }
+                say(&parts, &line);
             }
         }
     });
@@ -72,7 +68,6 @@ fn clip_of(parts: &Parts, line: &Line) -> Rendered {
             Ok((clip, piece.as_str().to_owned()))
         }
         Line::Said(phrase) => kept(parts, *phrase),
-        Line::Partial => Err(PARTIAL.to_owned()),
     }
 }
 
@@ -120,7 +115,7 @@ pub(crate) fn unspoken(seam: &Seam, trace: &Trace, text: &str) {
 fn say(parts: &Parts, line: &Line) {
     let text = match line {
         Line::Reply { text, .. } => Some(text),
-        Line::Said(_) | Line::Partial => None,
+        Line::Said(_) => None,
     };
     if !parts.seam.is_on() {
         if let Some(text) = text {
@@ -373,7 +368,10 @@ mod tests {
         });
         let queued = rig.queued(1);
         let lengths: Vec<Vec<usize>> = queued.into_iter().map(lengths).collect();
-        assert_eq!(lengths, vec![vec![clip_length(Phrase::Failed)]]);
+        assert_eq!(
+            lengths,
+            vec![vec!["Working.".len()], vec![clip_length(Phrase::Failed)]]
+        );
     }
 
     #[test]
@@ -396,19 +394,18 @@ mod tests {
     }
 
     #[test]
-    fn a_stateless_answer_from_core_never_speaks() {
+    fn a_complete_message_is_queued_even_when_core_cannot_say_how_voyager_stands() {
         let rig = Rig::start(crate::voyager_adapter::standing_of(true, None));
         assert_eq!(
             crate::voyager_adapter::standing_of(true, None),
             Standing::Unknown
         );
         rig.say("p1", true, "Done.");
-        thread::sleep(Duration::from_millis(400));
-        assert!(rig.queued(1).is_empty());
+        assert_eq!(rig.queued(1).len(), 1);
     }
 
     #[test]
-    fn a_flicker_that_speaks_the_first_stop_then_reopening_speaks_nothing_more() {
+    fn a_turn_that_carries_on_after_its_stop_queues_only_its_new_message() {
         let rig = Rig::start(Standing::Idle);
         rig.say("p1", true, "Part one.");
         let first = rig.queued(1);
@@ -424,6 +421,6 @@ mod tests {
             text: "Part one. Part two.".into(),
         });
         thread::sleep(Duration::from_millis(400));
-        assert_eq!(first.len() + rig.queued(1).len(), 1);
+        assert_eq!(first.len() + rig.queued(1).len(), 2);
     }
 }

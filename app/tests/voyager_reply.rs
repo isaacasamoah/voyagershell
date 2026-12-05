@@ -136,10 +136,7 @@ mod linux {
             let snapshot = until(&client, |snapshot| snapshot.turns[0].ending.is_some());
             assert_eq!(
                 snapshot.turns[0].ending,
-                Some(Ending::Stopped {
-                    text: "abc".into(),
-                    matched: true
-                })
+                Some(Ending::Stopped { text: "abc".into() })
             );
             drop(stalled);
             wait(client.end(Lifecycle::StopSession)).unwrap();
