@@ -126,7 +126,10 @@ its Vessel closes when its program exits, like any other.
 An invalid value, a side that is not one of the four, a placement that is not
 in the named Fleet, an unknown Fleet or Voyage, or a closed one places nothing.
 The owner writes the reason, which names the terminal, to the canvas status
-line through `take_placement_notice`. It never guesses another place.
+line through `take_placement_notice`. It never guesses another place. A notice
+stays on the status line until the canvas gets the reply to a workspace request
+it sent after the notice appeared, and that reply's message, or nothing,
+replaces it.
 
 The adoption's layout save settles like every other save, through
 `settle_save` (see Settling an uncertain result below). When the save is

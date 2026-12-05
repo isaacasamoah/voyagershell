@@ -37,16 +37,26 @@ export function changedBesidesRevision(next: Notice, seen: Notice): boolean {
   );
 }
 
-export function outcome(reply: Reply): string {
+let heldOver: string | null = null;
+
+export function outcome(reply: Reply, shown?: { status: string }): string {
   if (reply.status === "refused")
     return `Refused. ${reply.message || "Nothing changed."}`;
   if (reply.status === "uncertain")
     return `Uncertain. ${reply.message || "The result was not confirmed."}`;
-  return reply.message || "";
+  const said = reply.message || "";
+  if (!shown) return said;
+  const kept = !said && heldOver !== null && shown.status === heldOver;
+  heldOver = null;
+  return kept ? shown.status : said;
 }
 
-export function noticed(owner: { status: string }): string {
-  owner.status = take_placement_notice() ?? owner.status;
+export function noticed(owner: { status: string; busy: boolean }): string {
+  const taken = take_placement_notice();
+  if (taken !== null) {
+    owner.status = taken;
+    heldOver = owner.busy ? taken : null;
+  }
   return owner.status;
 }
 

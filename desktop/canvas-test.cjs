@@ -3027,3 +3027,82 @@ test("a Fleet selection answered after a double-click opened the name editor lea
     "a selection with no editor open still gives the keyboard to the open chat",
   );
 });
+
+function noticeCanvas(notes) {
+  const { Canvas, noticed } = new Function(
+    "View",
+    "div",
+    "takeNotice",
+    workspaceSource("VOYAGER_WORKSPACE_SOURCE", "const Canvas = class").replace(
+      "const take_placement_notice = () => null;",
+      "const take_placement_notice = () => takeNotice();",
+    ) + "\nreturn { Canvas, noticed };",
+  )(class {}, element, () => notes.shift() ?? null);
+  const layout = { context: { kind: "workspace" }, voyages: [] };
+  const view = Object.assign(new Canvas(), {
+    version: "2",
+    layout,
+    contextFacts: null,
+    names: new Map(),
+    status: "Opening workspace",
+  });
+  view.readProcesses = async () => {};
+  view.readObservation = async () => {};
+  view.readContext = async () => {};
+  const cx = { spawn() {}, notify() {}, focus_handle: () => ({}) };
+  const applied = (version) => ({
+    version,
+    layout,
+    fresh: true,
+    status: "applied",
+  });
+  return { view, noticed, cx, applied };
+}
+
+test("a reply to a request sent before a notice was taken leaves the notice on screen", () => {
+  const line = "Voyager was not started: the stand-in refused";
+  const { view, noticed, cx, applied } = noticeCanvas([line]);
+  view.busy = true;
+  assert.equal(noticed(view), line);
+  view.acceptSnapshot(applied("2"), cx);
+  view.busy = false;
+  assert.equal(noticed(view), line);
+  view.acceptSnapshot(applied("3"), cx);
+  assert.equal(noticed(view), "");
+});
+
+test("a reply to a request sent after a notice was taken clears it, as before", () => {
+  const line = "Voyager's binding was not written: disk full";
+  const { view, noticed, cx, applied } = noticeCanvas([line]);
+  assert.equal(noticed(view), line);
+  view.acceptSnapshot(applied("2"), cx);
+  assert.equal(noticed(view), "");
+});
+
+test("a refused or behind reply still shows its own message over a held notice", () => {
+  const line = "Voyager was not started: the stand-in refused";
+  const refused = noticeCanvas([line]);
+  refused.view.busy = true;
+  refused.noticed(refused.view);
+  refused.view.acceptSnapshot(
+    { status: "refused", message: "Workspace busy" },
+    refused.cx,
+  );
+  assert.equal(refused.noticed(refused.view), "Refused. Workspace busy");
+  const behind = noticeCanvas([line]);
+  behind.view.busy = true;
+  behind.noticed(behind.view);
+  behind.view.acceptSnapshot(
+    { ...behind.applied("1"), status: "refused", message: "Stale version" },
+    behind.cx,
+  );
+  assert.equal(behind.noticed(behind.view), "Refused. Stale version");
+});
+
+test("the opening line still clears on the first reply when no notice came", () => {
+  const { view, noticed, cx, applied } = noticeCanvas([]);
+  view.busy = true;
+  assert.equal(noticed(view), "Opening workspace");
+  view.acceptSnapshot(applied("2"), cx);
+  assert.equal(noticed(view), "");
+});
