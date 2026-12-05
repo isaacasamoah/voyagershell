@@ -715,15 +715,8 @@ The `adopt-by-label` journey's `focus-hook-names-dock` case reads the stand-in
 agent's scrollback and requires the docked Vessel's name to end the first line of
 the hook's context, so the dock still comes first ahead of the longer guide.
 
-The filter keeps only a safety ceiling for runaway text, `CEILING_WORDS`, 120 words. It
-is a target to measure, and not a measured limit. The engine's 30 s limit per request
-now applies to one piece. The ceiling acts on the whole reply, before it is split into
-pieces. Past it the filter cuts at the last whole sentence within the ceiling, when that
-sentence ends in the second half of the kept words, or at the ceiling when there is
-none. A run-on reply with no full stop in the second half is cut at word 120. Only then
-is the kept text split into pieces, so no piece is cut mid-sentence by the ceiling. It adds no words and no pointer to the chat, and it writes one log line,
-`speech::CEILING_CUT`, each time it cuts, when the reply is spoken. A reply short enough for the guide never
-reaches the ceiling.
+The filter has no word ceiling. A long reply is spoken whole, one piece at a time, and
+the engine's 30 s limit per request applies to one piece.
 
 The chat was empty for a voice turn because Voyager's replies reach the app only through
 the reply store, which feeds the speaker and the agent socket. The chat is the private
@@ -759,7 +752,7 @@ them, the clip table and the speech filter. `app/src/voice_route.rs` holds `Rout
 `Route` it gives and the routing prompt.
 `SpokenText` and its `Piece`s can only be built by the filter, so unfiltered reply text
 never reaches an engine. The filter keeps every paragraph, drops code, tables, links,
-paths and long ids, says plain numbers as words, and stops only at the safety ceiling.
+paths and long ids, and says plain numbers as words.
 
 `app/src/voice_layer.rs` owns the local exchange. One listening thread converges on the
 switch, so two utterances never overlap. It reaches Voyager only through the Voyager
