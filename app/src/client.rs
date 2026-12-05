@@ -10,7 +10,7 @@ use std::{
     time::Duration,
 };
 use voyager_contract::administrator::{ProcessRequest, ProcessResponse};
-use voyager_contract::{Action, Context, CoreTerminalId, Layout, Request, Response, VesselId};
+use voyager_contract::{Action, Context, CoreTerminalId, Request, Response, VesselId};
 
 #[path = "client_core.rs"]
 mod core_calls;
@@ -37,10 +37,6 @@ const _: () = assert!(crate::core::DEADLINE.as_secs() < WORKSPACE_WAIT.as_secs()
 const _: () = assert!(service::WAIT.as_secs() < WORKSPACE_WAIT.as_secs());
 
 enum Message {
-    PrepareContext {
-        scope: Context,
-        version: u64,
-    },
     CloseDone {
         request: Request,
         scope: Option<Context>,
@@ -229,8 +225,7 @@ impl Message {
             | Self::ServerReady { .. }
             | Self::WorktreeRemoveReady { .. }
             | Self::WorktreeDone { .. } => return true,
-            Self::PrepareContext { .. }
-            | Self::CoreReported
+            Self::CoreReported
             | Self::RefreshActivity { .. }
             | Self::Subscribed
             | Self::RemovalListed { .. }
@@ -310,7 +305,6 @@ pub struct Client {
     package_revision: Arc<AtomicU64>,
     identity: String,
     activity: Arc<Mutex<Activity>>,
-    prepared_context: Arc<Mutex<Option<crate::context::Prepared>>>,
     placement_notice: Arc<Mutex<Option<String>>>,
     workspace_words: Arc<Mutex<Vec<String>>>,
     replies: crate::replies::Replies,
@@ -342,20 +336,6 @@ impl Client {
 
     pub(crate) fn wait_ready(&self, within: std::time::Duration) -> bool {
         self.readiness.wait_ready(within)
-    }
-
-    pub(crate) fn conversation_focus(
-        &self,
-        layout: &Layout,
-        version: u64,
-    ) -> Result<voyager_contract::context::Focus, String> {
-        let mut focus = crate::context::focus(layout, version)?;
-        focus.preview = self.prepared_context.lock().ok().and_then(|prepared| {
-            prepared
-                .as_ref()
-                .and_then(|prepared| prepared.preview(&focus))
-        });
-        Ok(focus)
     }
 
     pub fn service(&self, request: ProgramRequest) -> Result<ProgramReply, Error> {
@@ -622,18 +602,6 @@ impl Client {
                 )
             })?;
         answer(&receive, Duration::from_secs(25), &claim, "Process")
-    }
-
-    pub(crate) fn queue_inspection(&self) -> Result<PendingCall, CallError> {
-        self.queue_workspace(
-            None,
-            None,
-            Request {
-                request_id: self.request_id(),
-                expected_version: 0,
-                action: Action::Inspect,
-            },
-        )
     }
 
     fn queue_workspace(

@@ -202,3 +202,67 @@ fn a_codex_voyager_runs_only_with_yolo_or_workspace_write_with_network() {
     );
     std::fs::remove_dir_all(folder).unwrap();
 }
+
+#[test]
+fn codex_dotenv_follows_codex_home_then_the_home_directory() {
+    let some = |value: &str| Some(OsString::from(value));
+    assert_eq!(codex_dotenv(some("/c"), some("/h")), Some("/c/.env".into()));
+    assert_eq!(
+        codex_dotenv(some(""), some("/h")),
+        Some("/h/.codex/.env".into())
+    );
+    assert_eq!(
+        codex_dotenv(None, some("/h")),
+        Some("/h/.codex/.env".into())
+    );
+    assert_eq!(codex_dotenv(None, None), None);
+}
+
+fn dotenv(name: &str, text: Option<&str>) -> (PathBuf, PathBuf) {
+    let root = std::env::temp_dir().join(format!(
+        "voyager-codex-dotenv-{name}-{}",
+        std::process::id()
+    ));
+    fs::create_dir_all(&root).unwrap();
+    let file = root.join(".env");
+    if let Some(text) = text {
+        fs::write(&file, text).unwrap();
+    }
+    (root, file)
+}
+
+#[test]
+fn a_dotenv_naming_an_api_key_stops_voyager_starting_on_codex_and_never_shows_the_key() {
+    let planted = "# note\nOTHER=1\nexport OPENAI_API_KEY=\"sk-planted-value\"\n";
+    let (root, file) = dotenv("refuse", Some(planted));
+    let message = refuse_dotenv_api_key(&file).expect_err("a key in the dotenv refuses to start");
+    fs::remove_dir_all(&root).unwrap();
+    assert!(message.contains(&file.display().to_string()), "{message}");
+    assert!(message.contains("OPENAI_API_KEY"), "{message}");
+    assert!(message.contains("per use"), "{message}");
+    assert!(!message.contains("sk-planted-value"), "{message}");
+}
+
+#[test]
+fn a_dotenv_without_an_api_key_or_no_dotenv_lets_voyager_start_on_codex() {
+    let unrelated = "OPENAI_BASE_URL=https://example.invalid\n# OPENAI_API_KEY=sk-commented\nMY_OPENAI_API_KEY=x\n";
+    let (root, file) = dotenv("start", Some(unrelated));
+    let with_file = refuse_dotenv_api_key(&file);
+    fs::remove_file(&file).unwrap();
+    let without_file = refuse_dotenv_api_key(&file);
+    fs::remove_dir_all(&root).unwrap();
+    assert_eq!(with_file, Ok(()));
+    assert_eq!(without_file, Ok(()));
+}
+
+#[test]
+fn an_api_key_line_is_found_with_or_without_export_in_any_case() {
+    assert_eq!(api_key_name("CODEX_API_KEY=x"), Some("CODEX_API_KEY"));
+    assert_eq!(
+        api_key_name("  export openai_api_key = x"),
+        Some("OPENAI_API_KEY")
+    );
+    assert_eq!(api_key_name("exportOPENAI_API_KEY=x"), None);
+    assert_eq!(api_key_name("MY_OPENAI_API_KEY=x"), None);
+    assert_eq!(api_key_name("# OPENAI_API_KEY"), None);
+}

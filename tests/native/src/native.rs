@@ -11,13 +11,13 @@ pub use avatar::{Reference, Sharpness};
 pub use input::{Held, Moved, Wheel};
 pub use install::{Build, InstallLayout, Linked, STAND_IN_LINE, Site};
 pub use settle::{
-    AGENTS_ROW, CANVAS_REFRESH, CLICK_INTO_SPEECH, CLIPS_KEPT, CORE_DEADLINE, CORE_SILENT,
-    DOCK_FOLLOW_MARGIN, DRAG_REST, ENGINE_START, Elapsed, FLOAT_SPACING, FLOOR_WAIT, FOLDER_SHOWN,
-    GRAB_AFTER_SWITCH, KEY_SPACING, LONG_REPLY_WAIT, LONG_SILENCE, Owed, PAST_CANVAS_REFRESH,
-    PAST_CORE_DEADLINE, PIECE_LOOK, POPOVER_AFTER_HOVER, PRINT_AT_REST, PROBE_AFTER_DOCK,
-    PROBE_LATEST, QUIET_MIC, REPLY_WAIT, ROOM_FEED, SEND_WAIT, STATUS_AFTER_CLICK, STRIPS_AT_REST,
-    Stopwatch, UNHEARD_PIECE_MARKED, VESSEL_CLOSED, after_entry, clock, epoch_millis, hold,
-    now_millis,
+    AGENTS_ROW, CANVAS_REFRESH, CHAT_FOLLOW_LOOK, CLICK_INTO_SPEECH, CLIPS_KEPT, CORE_DEADLINE,
+    CORE_SILENT, DOCK_FOLLOW_MARGIN, DRAG_REST, ENGINE_START, Elapsed, FLOAT_SPACING, FLOOR_WAIT,
+    FOLDER_SHOWN, GRAB_AFTER_SWITCH, KEY_SPACING, LONG_REPLY_WAIT, LONG_SILENCE, Owed,
+    PAST_CANVAS_REFRESH, PAST_CORE_DEADLINE, PIECE_LOOK, POPOVER_AFTER_HOVER, PRINT_AT_REST,
+    PROBE_AFTER_DOCK, PROBE_LATEST, QUIET_MIC, REPLY_WAIT, ROOM_FEED, SEND_WAIT,
+    STATUS_AFTER_CLICK, STRIPS_AT_REST, Stopwatch, UNHEARD_PIECE_MARKED, VESSEL_CLOSED,
+    after_entry, clock, epoch_millis, hold, now_millis,
 };
 pub use settle::{MODEL_WORK_WAIT, PAST_FIRST_CHECK};
 pub use terminal::{EXPECTATION, LOOK, Lines, Patch, Program, Terminal, boxes, changed, repainted};
@@ -28,7 +28,6 @@ use crate::audio::Stack;
 use crate::frames;
 use crate::inspection::{self, Target, Unseen, drawn_for};
 use crate::profile;
-use crate::provider::Script;
 use crate::sandbox;
 use crate::system::{
     Identity, Owned, PATIENCE, Pinned, Stopped, System, TimedOut, digest, interrupted, poll, save,
@@ -256,7 +255,6 @@ pub struct Native {
     quit_folder: Option<Folder>,
     seeded_at: Option<u128>,
     pub hc: Pinned,
-    pub script: Option<Script>,
     pub probe_frames: bool,
     pub trace_tools: bool,
     pub audio_requested: bool,
@@ -320,7 +318,6 @@ impl Native {
             quit_folder: None,
             seeded_at: None,
             hc,
-            script: None,
             probe_frames: false,
             trace_tools: false,
             audio_requested: false,

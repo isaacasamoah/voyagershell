@@ -2,7 +2,7 @@
 
 This repository is the standalone successor to the core-workspace prototype in voyagershellapp. The native candidate uses Rust application code and GPUI views. The Electron workspace and its local Vessel packages remain under experiments/electron-reference/. Herdr Core is an external dependency, not copied implementation code.
 
-Use Node 24 and the hc command on PATH. The generated Core input is pinned to 0.1.18, the oldest supported release; see [the Core adapter](docs/terminal.md#core-adapter) for its evidence. Newer releases are tested additive upgrades, not a guarantee for every future release. Claude Code is needed only to run Voyager and Codex only for the chat panel. Voice runs on a local model. Ordinary tests use stand-ins and do not call a model.
+Use Node 24 and the hc command on PATH. The generated Core input is pinned to 0.1.18, the oldest supported release; see [the Core adapter](docs/terminal.md#core-adapter) for its evidence. Newer releases are tested additive upgrades, not a guarantee for every future release. Claude Code is needed only to run Voyager, or Codex if Voyager runs on Codex. Voice runs on a local model. Ordinary tests use stand-ins and do not call a model.
 
 From the repository root, for the retained Electron reference:
 

@@ -5,9 +5,6 @@ known:
   - id: 'no-child-cycles: rs:voyager_app::content <-> rs:voyager_app::content::description'
     owner: isaac
     reason: 'The parent module uses its child and the child uses the parent. Moving the shared items to a third module clears it.'
-  - id: 'no-child-cycles: rs:voyager_app::conversation_client <-> rs:voyager_app::conversation_client::audio'
-    owner: isaac
-    reason: 'The parent module uses its child and the child uses the parent. Moving the shared items to a third module clears it.'
   - id: 'no-child-cycles: rs:voyager_app::core <-> rs:voyager_app::core::hello'
     owner: isaac
     reason: 'The parent module uses its child and the child uses the parent. Moving the shared items to a third module clears it.'
@@ -29,14 +26,6 @@ known:
   - id: 'no-child-cycles: rs:voyager_desktop::terminal <-> rs:voyager_desktop::terminal::row_paint'
     owner: isaac
     reason: 'The parent module uses its child and the child uses the parent. Moving the shared items to a third module clears it.'
-  - id: 'file-size: app/src/administrator.rs'
-    limit: 1340
-    owner: isaac
-    reason: 'File is over 1000 lines. It may shrink, and lowering this limit with it keeps it from growing back. Splitting it below 1000 lines clears it.'
-  - id: 'file-size: app/src/conversation_client.rs'
-    limit: 1019
-    owner: isaac
-    reason: 'File is over 1000 lines. It may shrink, and lowering this limit with it keeps it from growing back. Splitting it below 1000 lines clears it.'
   - id: 'file-size: app/src/tests.rs'
     limit: 1537
     owner: isaac
@@ -52,15 +41,3 @@ known:
   - id: 'no-script-cycles: ts:desktop/canvas/main.ts <-> ts:desktop/canvas/navigation-view.ts <-> ts:desktop/canvas/panel-view.ts'
     owner: isaac
     reason: 'Modules in this group import each other. Breaking the loop clears it.'
-  - id: 'agent-names-stay-in-adapters: codex in app/src/conversation_audio.rs'
-    limit: 1
-    owner: isaac
-    reason: 'S19a, Give voice its own adapter layer. The Codex voice host moves into that adapter.'
-  - id: 'agent-names-stay-in-adapters: codex in app/src/provider_settings.rs'
-    limit: 12
-    owner: isaac
-    reason: 'Avatar unit 9, retire the in-app conversation (decision D). That removes the Codex provider path and this name.'
-  - id: 'agent-names-stay-in-adapters: codex in app/src/voice_host.rs'
-    limit: 8
-    owner: isaac
-    reason: 'S19a, Give voice its own adapter layer. The Codex voice host moves into that adapter.'

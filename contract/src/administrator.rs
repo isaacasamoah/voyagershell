@@ -1,4 +1,4 @@
-use crate::{Action, Context, CoreTerminalId, Status, VesselId};
+use crate::{CoreTerminalId, Status, VesselId};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -7,21 +7,6 @@ pub(crate) fn standard_integer(schema: &mut schemars::Schema) {
     if schema.get("maximum").is_none() {
         schema.insert("maximum".into(), serde_json::json!(u32::MAX));
     }
-}
-
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, JsonSchema)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct WorkspaceInput {
-    #[serde(with = "crate::decimal")]
-    #[schemars(with = "String")]
-    pub expected_version: u64,
-    pub action: Action,
-}
-
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, JsonSchema)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PeekInput {
-    pub target: Context,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, JsonSchema)]
@@ -151,19 +136,4 @@ pub struct ProcessResponse {
     pub fresh: bool,
     pub output: Option<ProcessOutput>,
     pub message: Option<String>,
-}
-
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, JsonSchema)]
-#[serde(
-    tag = "tool",
-    content = "action",
-    rename_all = "lowercase",
-    deny_unknown_fields
-)]
-pub enum ToolAction {
-    Workspace(Action),
-    Peek(Context),
-    Process(ProcessAction),
-    Content(crate::content::Receipt),
-    Worktree(crate::worktree::Input),
 }

@@ -1,7 +1,11 @@
 use super::{Cases, Verdict, cases};
 use crate::audio::speech::{DOCK_ON_THIS_FLEET, OPEN_THE_ROADMAP};
 use crate::audio::voice;
-use crate::codex::voyager::{FIRST_REPLY, SPOKEN_REPLY, STATUS_ASK, Seen, WHOLE_REPLY};
+use crate::codex::voyager::{
+    CHAT_BOTH_REPLY, CHAT_DONE, CHAT_FIRST_REPLY, CHAT_HOLD, CHAT_STEER, FIRST_REPLY, SPOKEN_REPLY,
+    STATUS_ASK, Seen, WHOLE_REPLY,
+};
+use crate::inspection::Target;
 use crate::native::{Native, voyages};
 use anyhow::{Context as _, Result, ensure};
 use serde_json::{Value, json};
@@ -13,6 +17,7 @@ cases! {
     RulesFirst => "rules-and-skills-reach-the-first-turn" setup,
     Authority => "voyager-commands-on-the-server-keep-authority",
     DockNote => "dock-note-reaches-the-next-turn",
+    ChatSteers => "chat-message-steers-the-running-turn",
     SpokenReachesVoyager => "spoken-words-reach-the-codex-voyager-and-its-reply-is-spoken",
     RestJoinsTheRunningTurn => "the-rest-of-a-cut-request-joins-the-running-turn",
     Relaunch => "relaunch-resumes-the-same-conversation";
@@ -20,6 +25,7 @@ cases! {
 }
 
 pub const CONTROL: Case = Case::Authority;
+pub const CHAT_HOLD_CONTROL: (&str, Case) = ("codex-voyager-chat-hold", Case::ChatSteers);
 
 const SERVER_LABEL: &str = "voyager-codex-server";
 const SESSION_LINE: &str = "This is the app's background Voyager session";
@@ -277,6 +283,75 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
                 }),
             )
             .observed("developer items", later.map(|request| request.developers))
+    })?;
+    cases.check(native, Case::ChatSteers, |native| {
+        let before = seen(native)?.len();
+        voice::chat_lines(native)?;
+        super::chat::send(native, CHAT_HOLD)?;
+        let holding = native.watch(|native| {
+            Ok(seen(native)?.into_iter().skip(before).find(|request| {
+                request
+                    .users
+                    .last()
+                    .is_some_and(|text| text.contains(CHAT_HOLD))
+            }))
+        })?;
+        super::chat::send(native, CHAT_STEER)?;
+        let working = native.observe("the chat while the command runs", |seen| {
+            Some(seen.shows(&Target::CHAT_STATUS))
+        })?;
+        let both = said_as(CHAT_BOTH_REPLY);
+        let done = native.settle(
+            "the chat's answer drawn with Thinking gone",
+            |seen| {
+                let lines: Vec<String> = seen
+                    .frame
+                    .elements
+                    .iter()
+                    .filter(|element| {
+                        element.role == voyager_contract::inspection::Role::ChatMessage
+                    })
+                    .map(|element| element.label.clone().unwrap_or_default())
+                    .collect();
+                Some((lines, seen.shows(&Target::CHAT_STATUS)))
+            },
+            |(lines, thinking)| !thinking && lines.last() == Some(&both),
+        )?;
+        let after = seen(native)?;
+        let first_after_command = after
+            .iter()
+            .skip(before)
+            .find(|request| request.outputs.iter().any(|output| output.contains(CHAT_DONE)));
+        let (lines, thinking) = &done;
+        let count = |text: &str| lines.iter().filter(|line| *line == text).count();
+        Verdict::new()
+            .expect(
+                "the first message started a turn that ran a command",
+                holding.is_some(),
+            )
+            .expect(
+                "the command ran to its end, so nothing stopped the work under way",
+                first_after_command.is_some(),
+            )
+            .expect(
+                "the second message joined the running turn, so the model's first request after the command holds both messages",
+                first_after_command.is_some_and(|request| {
+                    request.users.iter().any(|text| text.contains(CHAT_STEER))
+                }),
+            )
+            .expect("the chat showed Thinking while the command ran", working)
+            .expect(
+                "the chat draws one answer, the one that covers both messages, after both messages",
+                count(&said_as(CHAT_FIRST_REPLY)) == 0
+                    && count(&both) == 1
+                    && lines.ends_with(&[CHAT_HOLD.to_owned(), CHAT_STEER.to_owned(), both.clone()]),
+            )
+            .expect("Thinking is gone once the turn has ended", !thinking)
+            .observed("chat", lines)?
+            .observed(
+                "firstAfterCommand",
+                first_after_command.map(|request| request.users.clone()),
+            )
     })?;
     cases.check(native, Case::SpokenReachesVoyager, |native| {
         super::voice::needs_the_engine(native)?;

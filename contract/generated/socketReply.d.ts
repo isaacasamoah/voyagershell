@@ -223,7 +223,6 @@ export interface PortalsOverview {
 export interface Focus {
   cwd?: string | null;
   path: string[];
-  preview?: string | null;
   revision: string;
   scope: Context;
 }

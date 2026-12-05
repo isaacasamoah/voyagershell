@@ -4,13 +4,11 @@ export function contentCatalog(data: unknown): data is import("./contentCatalog"
 export function contentManifest(data: unknown): data is import("./contentManifest").Manifest;
 export function contentRequest(data: unknown): data is import("./contentRequest").Request;
 export function contentResponse(data: unknown): data is import("./contentResponse").Response;
-export function contentTool(data: unknown): data is import("./contentTool").Input;
 export function contextFacts(data: unknown): data is import("./contextFacts").Facts;
 export function conversationReply(data: unknown): data is import("./conversationReply").Reply;
 export function conversationRequest(data: unknown): data is import("./conversationRequest").Request;
 export function conversationSnapshot(data: unknown): data is import("./conversationSnapshot").Snapshot;
 export function launchCatalog(data: unknown): data is import("./launchCatalog").Catalog;
-export function peekTool(data: unknown): data is import("./peekTool").PeekInput;
 export function place(data: unknown): data is import("./place").Place;
 export function processResponse(data: unknown): data is import("./processResponse").ProcessResponse;
 export function processTool(data: unknown): data is import("./processTool").ProcessInput;
@@ -21,9 +19,6 @@ export function socketReply(data: unknown): data is import("./socketReply").Sock
 export function socketRequest(data: unknown): data is import("./socketRequest").SocketRequest;
 export function terminalRequest(data: unknown): data is import("./terminalRequest").TerminalRequest;
 export function terminalResponse(data: unknown): data is import("./terminalResponse").TerminalResponse;
-export function voiceState(data: unknown): data is import("./voiceState").State;
 export function workspaceObservation(data: unknown): data is import("./workspaceObservation").WorkspaceObservation;
-export function workspaceTool(data: unknown): data is import("./workspaceTool").WorkspaceInput;
 export function worktreeRequest(data: unknown): data is import("./worktreeRequest").Request;
 export function worktreeResponse(data: unknown): data is import("./worktreeResponse").Response;
-export function worktreeTool(data: unknown): data is import("./worktreeTool").Input;

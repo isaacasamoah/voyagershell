@@ -33,7 +33,6 @@ pub trait Voyager: Send + Sync {
     fn say(&self, prompt: &str) -> Result<(), SendFailure>;
     fn prepare_rest(&self, first: FirstPart) -> Result<Prepared, Blocked>;
     fn say_rest(&self, prompt: &str, prepared: Prepared) -> Result<(), SendFailure>;
-    fn interrupt(&self) -> Option<String>;
 }
 
 pub trait Terminal: Send + Sync {

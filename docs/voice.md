@@ -3,9 +3,7 @@
 The voice layer lets a person click the avatar's voice control, speak, and have
 the words reach Voyager. It runs on the local Omni model. Nothing is sent to a
 cloud service and nothing is billed per use. Voice stays separate from the agent
-runtime. It hears and speaks, and Voyager acts. The Codex realtime helper
-described in [the conversation guide](conversation.md) stays compiled and has no
-control until its own adapter step.
+runtime. It hears and speaks, and Voyager acts.
 
 This guide covers hearing a request, handing it to Voyager and reading Voyager's
 reply aloud.
@@ -52,7 +50,8 @@ silent room, the end of a turn, a reply and a fault all leave it on.
    a request, because such a filter drops real requests it did not foresee.
 6. Small talk is answered by the voice itself and goes no further, as
    [Small talk](#small-talk) describes. Every other request goes to Voyager as `[spoken] <words>`, built by `spoken::prompt`.
-   Text typed in the chat box goes to the separate Codex conversation instead. A
+   A message typed in the chat window takes the same send with the `[chat]`
+   marker instead, as [The chat window](#the-chat-window) describes. A
    Claude Voyager gets the request through the app's send to its Core terminal, and
    its focus hook reads the marker and tells the app that the turn is spoken. A Codex
    Voyager gets it through the app's own connection to the Codex server. The server
@@ -299,8 +298,8 @@ says plain numbers as words, and the engine reads what is left one piece at a ti
 [One piece at a time](#one-piece-at-a-time) describes.
 The turn is marked done, so a repeated `Stop` or turn end, a late chunk of the same
 message and a later reopen never speak it again. A failed turn plays one fixed clip, "That didn't
-work.". Once the audio has started, the same words are added to the private chat as an
-assistant line through `Client::note`, which never starts a turn. That add never delays
+work.". Once the audio has started, the same words are added to the chat window as a
+Voyager line through the chat's `note`, which never sends anything to Voyager. That add never delays
 speech. A spoken reply that arrives after a click-off is not played, and the same words are still added to the chat. The trace marks `reply-unspoken` when that happens. While a spoken
 turn is open and Voyager's standing reads blocked, one fixed clip, "Voyager needs you on Home first.",
 plays once. For a Claude Voyager, Core reports it blocked. For a Codex Voyager, the
@@ -626,17 +625,22 @@ A [cut off] prompt continues your previous answer. If a spoken request is plainl
 
 A reply of only `[unfinished]` is never spoken or shown. When it arrives and the person has not started speaking again since
 their turn ended, the local voice says "Go on?". Speech after that still joins the
-request. A Claude Voyager gets these rules at every prompt. They are 4,462 bytes and
+request. A Claude Voyager gets these rules at every spoken or typed prompt. They are 4,462 bytes and
 must stay under 4,532 (`REMINDER_BOUND` in `app/src/voyager_agent/claude_focus.rs`). A
-Codex Voyager gets the same rules once, in its developer instructions.
+Codex Voyager gets the same rules once, with the chat rule, in its developer instructions.
 
-A spoken request that Claude Code queues while Voyager works leaves a credit in
-`spoken::TurnLedger`. The next new turn with no prompt event of its own takes it and
-is spoken. The next prompt event of any kind discards an unused credit. A Codex
+A spoken or chat request that Claude Code queues while Voyager works leaves a credit
+of its own kind in `spoken::TurnLedger`. The next new turn with no prompt event of its
+own takes it and gets that kind, so a queued spoken request is spoken and a queued chat
+message is drawn in the chat. The credit is left whatever the kind of the running turn.
+A typed prompt that carries its prompt id is marked too, so a repeat of its id is known
+before the typed turn's first reply. The next prompt event of any kind discards an
+unused credit. A Codex
 Voyager never needs the credit for a request the app held. The app sends it later as
 its own turn, and the server's echo of that message marks the new turn spoken by its
 own id. The rest of a cut request that joins Codex's running turn echoes under that
-turn's id, so it leaves a credit. Every Codex turn has an echo of its own, which is a
+turn's id, so it leaves a credit. So does a chat message steered into the running
+turn, which also marks that turn as drawn in the chat. Every Codex turn has an echo of its own, which is a
 prompt event, so the next one discards that credit.
 
 The numbers were measured on the CPU engine:
@@ -691,26 +695,32 @@ The background Voyager reads the guide in two places. Its launch prompt is the
 background-session line, the reply-marker rule `spoken::reply_rule`, the cut-off rule
 `spoken::cut_off_rule` and the guide.
 Claude Code ignores the launch prompt on a resumed conversation, so the focus hook
-sends the same text after the dock line at every prompt. A Codex Voyager gets the
-same text once, as its developer instructions, which a resume keeps. The background-session line
+sends its rules after the dock line at every prompt, picked by the prompt's marker. A
+Codex Voyager gets every rule once, the chat rule included, as its developer
+instructions, which a resume keeps. The background-session line
 stays beside the marker rule because it is part of the marker mechanism. It lets
 Voyager drop a personal reply prefix that the person's own instructions name. The
-hook text is 4,462 bytes, 4,083 on main, and a test holds it under 4,532, because it is sent on
-every prompt. It adds no tool call or round trip. The bound is the text's length plus
+hook text for a spoken or typed prompt is 4,462 bytes, 4,083 on main, and a test holds it under
+4,532, because it is sent on every prompt. A `[chat]` prompt gets `spoken::chat_rule` in
+place of the cut-off rule, the whole-request rule and the guide's "By voice" section,
+which only a spoken request needs, so its hook text is 3,971 bytes. With the chat rule
+added to the spoken text instead, it would be 4,579 bytes, over the bound. It adds no tool call or round trip. The bound is the text's length plus
 about 70 bytes, so any longer wording fails the test and is timed again before the
 bound moves. On main the cut-off rule adds 51 bytes to the 4,032 that the rest gives. Here the
 cut-off and whole-request rules add 430. The guide grew from a 3,130-byte hook text, and the voice model and the
 small-talk router read it too. On the voice journey's `acknowledgement-is-prompt`
 case, the longer guide measured a first-sound median of 236 ms against 254 ms for the
-shorter one, and a heard-to-routed median of 885.5 ms against 886 ms. The voice
-model's prompt in `conversation_audio.rs` reads `spoken::TALK` and leaves out "Who
-you are", because the voice model has no `voyager` or `hc` commands.
+shorter one, and a heard-to-routed median of 885.5 ms against 886 ms. The
+small-talk router's prompt in `voice_route.rs` reads `spoken::TALK` and leaves out
+"Who you are", because the voice model has no `voyager` or `hc` commands.
 
 Three checks hold this in place. A unit test in `spoken.rs` holds the joined guide
 to the approved text byte for byte, by length and sha256, so any drift in wording
-fails. A unit test in `app/src/voyager_agent/claude_focus.rs` holds the hook text under 4,532 bytes and
-checks that it carries the background-session line, the marker rule, the cut-off rule,
-the whole-request rule and the guide.
+fails. Unit tests in `app/src/voyager_agent/claude_focus.rs` hold each prompt kind's hook text
+at its size, 4,462 bytes for spoken and typed and 3,971 for chat, all under 4,532. They check
+that a spoken or typed prompt's text carries the background-session line, the marker rule,
+the cut-off rule, the whole-request rule and the guide, and that a chat prompt's text
+carries the chat rule and every guide section but "By voice".
 The `adopt-by-label` journey's `focus-hook-names-dock` case reads the stand-in
 agent's scrollback and requires the docked Vessel's name to end the first line of
 the hook's context, so the dock still comes first ahead of the longer guide.
@@ -718,12 +728,59 @@ the hook's context, so the dock still comes first ahead of the longer guide.
 The filter has no word ceiling. A long reply is spoken whole, one piece at a time, and
 the engine's 30 s limit per request applies to one piece.
 
-The chat was empty for a voice turn because Voyager's replies reach the app only through
-the reply store, which feeds the speaker and the agent socket. The chat is the private
-conversation, a separate surface that held only refusal notes. Nothing wrote a spoken
-reply into it, so the chat could not hold what the voice said. A note never takes the
-place of a user turn. While a first message is starting, notes keep their oldest-first
-trim but never trim out the accepted message.
+The chat window is the app's own record. It holds what you typed, the answers to it,
+and the lines the voice adds. A note never takes the place of a line you typed.
+
+## The chat window
+
+The chat window is a second way to reach Voyager. `app/src/chat.rs` owns its
+record. `desktop/src/chat.rs` gives the canvas script `desktop/canvas/chat.ts`
+the host module `voyager_conversation`, which keeps that name so an older
+profile's canvas still loads.
+
+1. Return in the composer calls `Chat::call`. When the `voyager` command is
+   missing, the chat refuses with the same line the status row shows, and sends
+   nothing.
+2. Otherwise the chat sends `[chat] <text>`, built by `spoken::chat_prompt`,
+   through the same Voyager adapter send that a spoken request uses,
+   `Voyager::say` in `app/src/voyager_adapter.rs`. A message longer than Core's
+   input limit is written to a file in the profile's `voyager/spoken` folder, as
+   a long spoken request is, and the short prompt that names the file keeps the
+   `[chat]` marker.
+3. Voyager's prompt hook, or the Codex server's echo of the message, reads the
+   marker, and the turn ledger records a chat turn. The reply store keeps that
+   kind with the turn. The speaker speaks only spoken turns, so an answer to a
+   typed message is never spoken, and Voyager answers it in its written style.
+   When the hook or the echo names a turn that is already running, the message
+   joined that turn. `Replies::chat_joined` then marks that turn as drawn in the
+   chat, and the turn keeps its own kind, so a spoken turn is still spoken.
+4. A follower thread reads the reply store every 100 ms. When a turn that is
+   drawn in the chat ends, it adds the turn's whole last message to the chat. A failed turn adds "That
+   didn't work." and its error. Parts that stream before the turn ends are not
+   drawn.
+5. While a message the chat sent has no answer yet, or a turn drawn in the chat
+   is running, the chat shows Thinking. Send stays, so another message can go
+   while Voyager works. It goes through `Voyager::say` like the first, at once.
+   A Claude Voyager gets it typed into its terminal, as a message typed into its
+   own window, and Claude Code either takes it into the running answer or answers
+   it in a turn of its own after that answer. A Codex Voyager gets it as
+   `turn/steer` into the running turn, as described under Codex below. Nothing
+   stops the running turn. Thinking clears when one of Voyager's turns ends and
+   no turn drawn in the chat is running, so one turn that answers two messages
+   clears it. When a later turn of its own answers a message, Thinking shows
+   again while that turn runs. A chat message that Claude Code queues behind a
+   running turn leaves a chat credit in the turn ledger, whatever that turn's
+   kind, so the new turn that answers it is drawn in the chat.
+
+| Send | What the chat does |
+| --- | --- |
+| Sent | Draws your line, clears the composer and waits for the answer. |
+| Refused, such as "Not sent. Voyager isn't running." | Shows the reason, keeps your text in the composer and draws nothing. |
+| Unconfirmed | Draws your line, shows the unconfirmed line and clears the composer, so one more Return can't send it twice. |
+
+The record keeps the newest 64 lines and at most 192 KiB of text, and counts
+the lines it dropped. A line typed straight into Voyager's terminal is not a
+chat turn, so its answer never reaches the chat.
 
 ## The seam
 
@@ -742,7 +799,7 @@ The adapter tells the core everything else through `Seam::report` and one `Event
 | --- | --- |
 | `Phase` | Shows the phase and keeps the notice. |
 | `Status` | Shows the phase and the notice, or clears the notice. |
-| `Chat` | Adds the line to the chat as an assistant line, through the chat's own note, which never starts a turn. The local voice sends a chat reply, a spoken reply when its first piece starts, a refusal, and a reply that arrives while voice is off. |
+| `Chat` | Adds the line to the chat window as a Voyager line, through the chat's `note`, which never sends anything to Voyager. The local voice sends a chat reply, a spoken reply when its first piece starts, a refusal, and a reply that arrives while voice is off. |
 
 `voice_adapter::start` runs the adapter on its own thread. When the adapter returns,
 the core shows `Stopped`.
@@ -758,7 +815,7 @@ paths and long ids, and says plain numbers as words.
 switch, so two utterances never overlap. It reaches Voyager only through the Voyager
 adapter, `app/src/voyager_adapter.rs`, and no voice code names an agent. The adapter's
 `Voyager` trait reports Voyager's standing, takes the words, prepares the rest of a
-cut request, sends that rest, and interrupts a running turn. Voice tells it whether the
+cut request and sends that rest. Voice tells it whether the
 first part's turn has ended, and the adapter decides what happens to that turn before
 the whole request goes. It answers `Whole`, `Interrupted` with Core's outcome,
 `Continues`, or `Blocked`, and voice then plays the "needs you" line and writes nothing.
@@ -783,8 +840,8 @@ rest. A closed connection is unknown, because it does not prove the program ende
 a send on it says the connection to Voyager was lost. An approval request that is not
 yet answered means blocked. A running turn, or a request waiting for one, means
 working, and otherwise Voyager is idle. A new request goes as its own `turn/start`
-when no turn runs. While a turn runs, the app holds the request and sends it as its own
-turn when that turn ends, in the order the requests came. One reply comes for each
+when no turn runs. While a turn runs, the app holds a spoken or typed request and sends
+it as its own turn when that turn ends, in the order the requests came. One reply comes for each
 request, as with Claude, so the "Queued for Voyager." line stays true. If the
 connection closes or an approval opens first, the app sends nothing later, and the chat
 says the request was not sent. The rest of a cut request goes as `turn/steer` into the
@@ -793,10 +850,17 @@ takes its place, and only the whole request is sent. A steer the server refuses,
 the turn already ended, wrote nothing. The app then sends the whole request as a new
 turn, and the join drops the first turn's reply once the new turn has its own reply. A
 request counts as delivered only when the server echoes its id. A turn that ends
-without the echo reads "Not sent.", and the words are never sent again. An interrupt
-goes as `turn/interrupt` for the running turn, and only while the connection reads one.
-Codex 0.167.0 did not answer an interrupt for a turn that had already ended. A run of
-its server with a stand-in model on 1 Dec 2026 showed it.
+without the echo reads "Not sent.", and the words are never sent again.
+
+A chat message is never held. While a turn runs, `CodexVoyager::say_now` sends it at
+once as `turn/steer` into that turn, with no interrupt. That is what Codex's own window
+does with a message typed while it works. Codex takes the message in at its next model
+request, so a running command or answer keeps going, and one answer covers both
+messages. A steer the server refuses, because the turn already ended, goes once as a
+new `turn/start`. A chat message counts as delivered when the server answers its
+`turn/start` or `turn/steer`. It does not wait for the echo, because Codex echoes a
+steer only when it takes the message in, which comes after a running command ends. A
+spoken request mid-turn still waits for the turn to end.
 The app's side of the agent is a second trait, `Agent`, in
 `app/src/voyager_agent/contract.rs`. Voice never holds it. It gives Voyager's default
 command, the saved record a new Voyager starts with, the session that record keeps, the

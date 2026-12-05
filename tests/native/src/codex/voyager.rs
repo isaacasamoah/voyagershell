@@ -11,6 +11,12 @@ pub const STATUS_ASK: &str = "case voyager status";
 pub const SPOKEN_REPLY: &str = "[vy] The stand-in heard you.";
 pub const WHOLE_REPLY: &str = "[vy] The stand-in heard the whole request.";
 pub const FIRST_PART_REPLY: &str = "[vy] The stand-in answered only the first part.";
+pub const CHAT_HOLD: &str = "case chat hold";
+pub const CHAT_STEER: &str = "case chat steer";
+pub const CHAT_BOTH_REPLY: &str = "[vy] The stand-in read both chat messages.";
+pub const CHAT_FIRST_REPLY: &str = "[vy] The stand-in answered only the first chat message.";
+pub const CHAT_DONE: &str = "chat-hold-slept";
+const CHAT_COMMAND: &str = "sleep 8; echo chat-hold-slept";
 const SLOW_WORD: &str = "roadmap";
 const SLOW_COMMAND: &str = "sleep 8; echo first-part-slept";
 const SLOW_DONE: &str = "first-part-slept";
@@ -70,6 +76,10 @@ impl Model {
                     .outputs
                     .iter()
                     .any(|output| output.contains(SLOW_DONE));
+                let chat_slept = entry
+                    .outputs
+                    .iter()
+                    .any(|output| output.contains(CHAT_DONE));
                 kept.lock()
                     .unwrap_or_else(PoisonError::into_inner)
                     .push(entry);
@@ -84,6 +94,12 @@ impl Model {
                     request.command(&next, false)
                 } else if last.contains("Reply with only [vy] ready") {
                     request.reply(FIRST_REPLY)
+                } else if last.contains(CHAT_STEER) {
+                    request.reply(CHAT_BOTH_REPLY)
+                } else if last.contains(CHAT_HOLD) && !chat_slept {
+                    request.command(CHAT_COMMAND, false)
+                } else if last.contains(CHAT_HOLD) {
+                    request.reply(CHAT_FIRST_REPLY)
                 } else if last.contains("[spoken] [whole]") {
                     request.reply(WHOLE_REPLY)
                 } else if last.starts_with("[spoken]") && last.to_lowercase().contains(SLOW_WORD) {

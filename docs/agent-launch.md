@@ -56,7 +56,7 @@ A new profile's Claude entry is `{"kind":"claude"}`. Its row has no model,
 effort or permission settings, so add any flags you want with a `program`
 launch instead. Codex permission names are not translated into Claude's.
 Settings apply to Vessels you create later. They never change a running program
-or the permissions of the private conversation.
+or Voyager's own launch.
 
 ## Voyager's entry
 

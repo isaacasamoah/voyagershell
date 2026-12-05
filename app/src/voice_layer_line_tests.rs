@@ -161,7 +161,7 @@ fn an_unconfirmed_send_is_spoken_and_shown_once_never_repeated_and_its_reply_sti
             turn: "p1".into(),
             text: "The roadmap is open.".into(),
         },
-        |_| true,
+        |_| crate::spoken::Kind::Spoken,
     );
     let lines = crate::voice_reply::Watcher::default().lines(
         &rig.replies.snapshot().turns,

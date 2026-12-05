@@ -62,6 +62,7 @@ enum Input {
     Approval,
     Resolve,
     Swallow,
+    Forget,
     Close,
 }
 
@@ -188,6 +189,7 @@ impl Server {
                 ),
                 Input::Resolve => self.notify("serverRequest/resolved", json!({"requestId":"a1"})),
                 Input::Swallow => self.swallow = true,
+                Input::Forget => self.running = None,
                 Input::Close | Input::Gone => {
                     let _ = self.stream.shutdown(std::net::Shutdown::Both);
                     return;
@@ -261,6 +263,10 @@ impl Turns {
 
     pub(crate) fn swallow(&self) {
         let _ = self.input.send(Input::Swallow);
+    }
+
+    pub(crate) fn forget(&self) {
+        let _ = self.input.send(Input::Forget);
     }
 
     pub(crate) fn close(&self) {

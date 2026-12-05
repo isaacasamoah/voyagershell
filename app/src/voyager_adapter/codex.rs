@@ -1,5 +1,6 @@
 use super::contract::{Blocked, Continuation, FirstPart, Prepared, Server, Voyager, refusal_note};
 use crate::speech::{Phrase, Standing};
+use crate::spoken::{Kind, kind_of};
 use crate::voice_parts::SendFailure;
 use crate::voyager_agent::{Said, Sent, Served, Settled};
 
@@ -75,6 +76,9 @@ impl<S: Server + Clone + 'static> Voyager for Codex<S> {
 
     fn say(&self, prompt: &str) -> Result<(), SendFailure> {
         let served = self.served()?;
+        if kind_of(prompt) == Kind::Chat {
+            return Self::outcome(&served, Said::Now(served.say_now(prompt)));
+        }
         let said = served.say(prompt, self.settled(&served));
         Self::outcome(&served, said)
     }
@@ -96,9 +100,5 @@ impl<S: Server + Clone + 'static> Voyager for Codex<S> {
         let served = self.served()?;
         let said = served.say_rest(prompt, turn.as_deref(), self.settled(&served));
         Self::outcome(&served, said)
-    }
-
-    fn interrupt(&self) -> Option<String> {
-        self.0.served()?.interrupt()
     }
 }

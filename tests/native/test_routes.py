@@ -317,7 +317,6 @@ class Routes(unittest.TestCase):
             ):
                 for journey in (
                     "workspace-ux",
-                    "conversation-voice",
                     "terminal-reported-status",
                     "arrangement",
                 ):
@@ -393,8 +392,6 @@ class Routes(unittest.TestCase):
 
     def test_each_explicit_route_keeps_its_driver_help(self):
         for route, option in [
-            ("--foundation", "conversation-stop"),
-            ("--foundation", "conversation-ux"),
             ("--foundation", "avatar"),
             ("--foundation", "portal-avatar"),
             ("--foundation", "workspace-ux"),
@@ -442,7 +439,6 @@ class Routes(unittest.TestCase):
             for route in (
                 "avatar",
                 "portal-avatar",
-                "conversation-ux",
                 "workspace-ux",
                 "terminal-reported-status",
             ):
@@ -488,12 +484,9 @@ class Routes(unittest.TestCase):
         for name in (
             "proof_workspace",
             "proof_terminal",
-            "proof_selected_stop",
             "proof_avatar",
             "proof_split_resize",
             "proof_workspace_ux",
-            "proof_conversation",
-            "proof_conversation_scroll",
         ):
             self.assertEqual(
                 Path(importlib.import_module(name).__file__).parent, directory

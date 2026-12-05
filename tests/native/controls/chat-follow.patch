@@ -1,0 +1,26 @@
+diff --git a/desktop/canvas/chat.js b/desktop/canvas/chat.js
+index 0cc579f1..69d99b34 100644
+--- a/desktop/canvas/chat.js
++++ b/desktop/canvas/chat.js
+@@ -214,7 +214,7 @@ export class Chat {
+         .child(
+           FollowScroll.new(
+             "voyager-chat-messages",
+-            `${this.state?.version || "0"}:${this.heights.messages || 0}:${this.heights.sidebar || 0}`,
++            "fixed",
+           )
+             .flex_1()
+             .min_h(0)
+diff --git a/desktop/canvas/chat.ts b/desktop/canvas/chat.ts
+index fcf8cdba..43f7805d 100644
+--- a/desktop/canvas/chat.ts
++++ b/desktop/canvas/chat.ts
+@@ -242,7 +242,7 @@ export class Chat {
+         .child(
+           FollowScroll.new(
+             "voyager-chat-messages",
+-            `${this.state?.version || "0"}:${this.heights.messages || 0}:${this.heights.sidebar || 0}`,
++            "fixed",
+           )
+             .flex_1()
+             .min_h(0)

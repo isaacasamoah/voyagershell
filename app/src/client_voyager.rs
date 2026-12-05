@@ -3,11 +3,13 @@ use super::{Message, Owner, Start};
 use crate::core::Error;
 use crate::core_shapes::RunParams;
 use crate::layout_store::{rejected, save};
-use crate::voyager_agent::{self, Agent, Served, ServedReplies, Server, Settings};
+use crate::replies::Replies;
+use crate::spoken::{Kind, TurnLedger, kind_of};
+use crate::voyager_agent::{self, Agent, Served, ServedEvent, ServedReplies, Server, Settings};
 use crate::voyager_start::{self, Standing};
 use crate::workspace::Model;
 use std::collections::HashMap;
-use std::sync::{Arc, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 use voyager_contract::{CoreTerminalId, TerminalRequest, Vessel, VesselId};
 
 const FIRST_MESSAGE: &str =
@@ -240,29 +242,10 @@ impl Owner {
         let events = voyager.link().subscribe();
         let replies = self.sockets.replies();
         let turns = self.sockets.turns();
-        let vessel = VesselId(crate::workspace::VOYAGER_VESSEL.into());
         std::thread::spawn(move || {
             let mut mapped = ServedReplies::default();
             for event in events {
-                if let voyager_agent::ServedEvent::UserMessage { turn, text, .. } = &event {
-                    let mut ledger = turns.lock().unwrap_or_else(PoisonError::into_inner);
-                    if crate::spoken::is_spoken(text) {
-                        ledger.spoken_prompt(&vessel, turn);
-                        drop(ledger);
-                        replies.joins().arrived(turn);
-                    } else {
-                        ledger.typed_prompt(&vessel);
-                    }
-                }
-                for reply in mapped.of(&event) {
-                    replies.accept_with(reply, |turn| {
-                        turns
-                            .lock()
-                            .unwrap_or_else(PoisonError::into_inner)
-                            .observe(&vessel, turn)
-                            == crate::spoken::Kind::Spoken
-                    });
-                }
+                follow_served_event(&turns, &replies, &mut mapped, &event);
             }
         });
     }
@@ -359,3 +342,36 @@ impl Owner {
         Ok(())
     }
 }
+
+fn follow_served_event(
+    turns: &Mutex<TurnLedger>,
+    replies: &Replies,
+    mapped: &mut ServedReplies,
+    event: &ServedEvent,
+) {
+    let vessel = VesselId(crate::workspace::VOYAGER_VESSEL.into());
+    if let ServedEvent::UserMessage { turn, text, .. } = event {
+        let kind = kind_of(text);
+        turns
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .marked_prompt(&vessel, turn, kind);
+        match kind {
+            Kind::Spoken => replies.joins().arrived(turn),
+            Kind::Chat => replies.chat_joined(turn),
+            Kind::Typed => {}
+        }
+    }
+    for reply in mapped.of(event) {
+        replies.accept_with(reply, |turn| {
+            turns
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .observe(&vessel, turn)
+        });
+    }
+}
+
+#[cfg(test)]
+#[path = "client_voyager_tests.rs"]
+mod tests;

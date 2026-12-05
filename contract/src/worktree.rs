@@ -5,16 +5,6 @@ use crate::VoyageId;
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct Input {
-    #[serde(with = "crate::decimal")]
-    #[schemars(with = "String")]
-    pub expected_version: u64,
-    pub voyage: VoyageId,
-    pub action: Action,
-}
-
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, JsonSchema)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Request {
     pub request_id: String,
     #[serde(with = "crate::decimal")]

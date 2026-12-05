@@ -18,7 +18,6 @@ pub const PROVIDER: &str = "/voyager/bin/codex";
 pub const CORE_RELAY: &str = "/voyager/bin/hc-delay";
 pub const AGENT: &str = "/voyager/bin/claude";
 pub const COMMAND: &str = "/voyager/bin/voyager";
-pub const PROVIDER_SOCKET: &str = "/voyager/runtime/provider.sock";
 pub const DISPLAY: &str = ":99";
 const SHELL_STARTUP: [&str; 4] = [".bashrc", ".bash_profile", ".profile", ".inputrc"];
 

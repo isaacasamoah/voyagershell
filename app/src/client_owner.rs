@@ -131,7 +131,6 @@ impl Client {
             sequence: Arc::new(AtomicU64::new(0)),
             package_revision: package_revision.clone(),
             activity: Arc::default(),
-            prepared_context: Arc::default(),
             placement_notice: Arc::default(),
             workspace_words: Arc::default(),
             replies: crate::replies::Replies::default(),
@@ -358,7 +357,6 @@ impl Owner {
 
     fn handle(&mut self, message: Message) {
         match message {
-            Message::PrepareContext { scope, version } => self.prepare_context(&scope, version),
             Message::CloseDone {
                 request,
                 scope,
@@ -508,26 +506,6 @@ impl Owner {
                 if claim.take() {
                     self.terminal(content, request_id, expected_version, &reply);
                 }
-            }
-        }
-    }
-
-    fn prepare_context(&mut self, scope: &Context, expected: u64) {
-        if self.fresh
-            && self.version.structure == expected
-            && self.layout.context == *scope
-            && let Ok(core) = self.core.as_mut()
-        {
-            let started = std::time::Instant::now();
-            let result = crate::context::prepare(&self.layout, self.version.structure, core);
-            if let Ok(mut prepared) = self.client.prepared_context.lock() {
-                *prepared = result.ok();
-            }
-            if std::env::var_os("VOYAGER_TRACE_TOOLS").is_some() {
-                eprintln!(
-                    "voyager_timing operation=dock-preview elapsed_us={}",
-                    started.elapsed().as_micros()
-                );
             }
         }
     }

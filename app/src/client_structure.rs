@@ -492,7 +492,6 @@ impl Owner {
             docked,
             previous_close,
         );
-        let prepare_dock = docked && self.fresh;
         let receipt = Receipt::Workspace(Settled {
             status: response.status.clone(),
             message: response.message.clone(),
@@ -506,15 +505,6 @@ impl Owner {
         }
         if !deferred {
             let _ = reply.send(response);
-        }
-        if prepare_dock {
-            if let Ok(mut prepared) = self.client.prepared_context.lock() {
-                *prepared = None;
-            }
-            let _ = self.sender.try_send(Message::PrepareContext {
-                scope: self.layout.context.clone(),
-                version: self.version.structure,
-            });
         }
     }
 

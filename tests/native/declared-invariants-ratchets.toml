@@ -50,7 +50,6 @@ orphans = [
   "journey:adopt-by-label/unplaced-stay-hidden",
   "journey:arrangement/move-cancelled",
   "journey:chat/open-chat",
-  "journey:chat/send-message",
   "journey:core-events/exit-shown-after-core-pause",
   "journey:core-events/foreground-reaches-agents-list",
   "journey:portals/open-portal",

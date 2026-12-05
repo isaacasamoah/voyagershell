@@ -3,7 +3,6 @@ use gpui::{App, AsyncApp, WeakEntity};
 use std::{cell::RefCell, rc::Rc};
 use voyager_app::{
     client::{Client, Lifecycle},
-    conversation_client,
     core::Error,
     voice_adapter::Layer,
 };
@@ -31,7 +30,6 @@ struct Ending {
     relaunch: Rc<dyn Fn() -> std::io::Result<()>>,
     canvas: WeakEntity<CanvasHost>,
     workspace: Client,
-    conversation: conversation_client::Client,
     voice: Layer,
     state: Rc<RefCell<State>>,
 }
@@ -40,7 +38,6 @@ pub fn register(
     relaunch: Rc<dyn Fn() -> std::io::Result<()>>,
     canvas: WeakEntity<CanvasHost>,
     workspace: Client,
-    conversation: conversation_client::Client,
     voice: Layer,
     requests: async_channel::Receiver<Lifecycle>,
     cx: &mut App,
@@ -49,7 +46,6 @@ pub fn register(
         relaunch,
         canvas,
         workspace,
-        conversation,
         voice,
         state: Rc::new(RefCell::new(State::Ready)),
     };
@@ -90,20 +86,15 @@ impl Ending {
         );
         let ending = self.clone();
         cx.spawn(async move |cx: &mut AsyncApp| {
-            let conversation = ending.conversation.clone();
             let workspace = ending.workspace.clone();
             let executor = cx.background_executor().clone();
-            let private = executor.spawn(async move { conversation.quit().await });
             let voice = ending.voice.clone();
             executor
                 .spawn(async move { voice.shutdown(std::time::Duration::from_secs(10)) })
                 .await;
             let owner = executor.spawn(async move { workspace.end(operation).await });
-            let (private, owner) = (private.await, owner.await);
+            let owner = owner.await;
             let mut errors = Vec::new();
-            if let Err(error) = private {
-                errors.push(format!("Private conversation shutdown: {error}"));
-            }
             match owner {
                 Ok(()) => (),
                 Err(Error::Rejected { message, .. }) => {

@@ -140,13 +140,17 @@ start](workspace.md#voyagers-start) describes the launch.
   stays in the prompt. Answer it to be heard, as the spoken guide in your launch
   prompt says. [How Voyager talks](voice.md#how-voyager-talks) describes that
   guide.
+- A prompt that starts with the marker `[chat]` was typed in the chat window.
+  Answer it in writing, in your usual written style. The app never speaks it.
 - Start every reply with the reply marker `[vy]`. The app keeps only the text
   after the first `[vy]` and removes every later one, so nothing before the
   marker is shown or spoken. `[vy]` replaces any other reply marker that your
   instructions name.
 - When the app knows the `voyager` command's path, the focus hook repeats
-  these rules at every prompt, because Claude Code ignores
-  `--append-system-prompt` when it resumes a conversation.
+  the rules at every prompt, because Claude Code ignores
+  `--append-system-prompt` when it resumes a conversation. A `[chat]` prompt
+  gets the chat rule and the guide without its voice part. Any other prompt
+  gets the spoken rules and the whole guide.
 
 [How a turn is marked spoken](workspace.md#how-a-turn-is-marked-spoken) describes
 how the app decides which replies to read aloud.

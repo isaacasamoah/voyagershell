@@ -68,7 +68,7 @@ impl<V: Voyager> Handed<V> {
         if self.voyager.standing() == Standing::Idle {
             keep_latest_spoken(&self.spoken);
         }
-        Ok(Cow::Owned(spoken::handoff_prompt(&file)))
+        Ok(Cow::Owned(spoken::handoff_prompt(prompt, &file)))
     }
 }
 
@@ -87,10 +87,6 @@ impl<V: Voyager> Voyager for Handed<V> {
 
     fn say_rest(&self, prompt: &str, prepared: Prepared) -> Result<(), SendFailure> {
         self.voyager.say_rest(&self.handed(prompt)?, prepared)
-    }
-
-    fn interrupt(&self) -> Option<String> {
-        self.voyager.interrupt()
     }
 }
 
@@ -157,10 +153,6 @@ impl Voyager for Chosen {
 
     fn say_rest(&self, prompt: &str, prepared: Prepared) -> Result<(), SendFailure> {
         self.arm().say_rest(prompt, prepared)
-    }
-
-    fn interrupt(&self) -> Option<String> {
-        self.arm().interrupt()
     }
 }
 

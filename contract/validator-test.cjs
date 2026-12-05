@@ -35,9 +35,10 @@ test("new-shell intent names its current content and backend without a saved lau
   assert.equal(terminalResponse({ ...outcome, reason: "lost" }), false);
 });
 
-test("content tools contain an action and revision but no actor authority", async () => {
-  const { contentTool } = await import("./generated/validate.js");
-  const input = {
+test("a Vessel request from the voyager command carries an action and revision but no actor authority", async () => {
+  const { socketRequest } = await import("./generated/validate.js");
+  const request = {
+    requestId: "one",
     expectedVersion: "7",
     action: {
       operation: "invoke",
@@ -47,7 +48,8 @@ test("content tools contain an action and revision but no actor authority", asyn
       args: {},
     },
   };
-  assert.equal(contentTool(input), true);
+  const line = { command: "vessel", request };
+  assert.equal(socketRequest(line), true);
   for (const key of [
     "role",
     "path",
@@ -56,9 +58,15 @@ test("content tools contain an action and revision but no actor authority", asyn
     "threadId",
     "turnId",
   ])
-    assert.equal(contentTool({ ...input, [key]: "forged" }), false);
+    assert.equal(
+      socketRequest({ ...line, request: { ...request, [key]: "forged" } }),
+      false,
+    );
   assert.equal(
-    contentTool({ ...input, action: { ...input.action, vesselId: 4 } }),
+    socketRequest({
+      ...line,
+      request: { ...request, action: { ...request.action, vesselId: 4 } },
+    }),
     false,
   );
 });

@@ -514,7 +514,7 @@ fn an_offered_reply_the_whole_request_replaced_is_never_played_or_noted() {
             turn: "t2".into(),
             text: "[vy] The whole answer.".into(),
         },
-        |_| true,
+        |_| crate::spoken::Kind::Spoken,
     );
     rig.serve("nothing");
     assert!(rig.played().is_empty());
@@ -746,7 +746,7 @@ fn a_rest_after_the_first_part_ended_sends_the_whole_request_without_escape() {
             turn: "p1".into(),
             text: "[vy] The roadmap is open.".into(),
         },
-        |_| true,
+        |_| crate::spoken::Kind::Spoken,
     );
     rig.serve_with(&Arc::new(Hears::new(
         &["open the roadmap", "in the build fleet"],

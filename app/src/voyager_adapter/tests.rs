@@ -256,13 +256,6 @@ fn no_chat_note_carries_a_terminal_address_or_core_text() {
 }
 
 #[test]
-fn interrupting_a_terminal_voyager_presses_escape_once_and_gives_its_outcome() {
-    let voyager = Recorded::reading(&[]);
-    assert_eq!(voyager.interrupt(), Some("stopped".into()));
-    assert_eq!(*voyager.0.written.lock().unwrap(), ["escape"]);
-}
-
-#[test]
 fn the_rest_to_a_terminal_voyager_is_said_like_any_request() {
     let voyager = Recorded::reading(&[Standing::Working]);
     let prepared = voyager.prepare_rest(FirstPart::Running).unwrap();
@@ -291,9 +284,6 @@ impl Voyager for Listener {
     }
     fn say_rest(&self, prompt: &str, _: Prepared) -> Result<(), SendFailure> {
         self.say(prompt)
-    }
-    fn interrupt(&self) -> Option<String> {
-        None
     }
 }
 
@@ -354,6 +344,32 @@ fn a_spoken_request_past_the_input_limit_arrives_whole_through_a_file_the_prompt
         assert!(prompt.contains(&path.display().to_string()), "{prompt}");
         assert_eq!(&fs::read_to_string(&path).unwrap(), request);
     }
+    let _ = fs::remove_dir_all(handed.spoken.parent().unwrap());
+}
+
+#[test]
+fn a_typed_message_past_the_input_limit_is_handed_over_as_a_chat_prompt_and_never_as_spoken() {
+    let handed = handed("typed", Standing::Idle);
+    let mut message = crate::spoken::chat_prompt("summarise the roadmap");
+    while message.len() <= MAX_INPUT_BYTES {
+        message.push_str(" and the rest");
+    }
+    handed.say(&message).unwrap();
+    let files = spoken_files(&handed);
+    assert_eq!(files.len(), 1, "{files:?}");
+    let prompts = said(&handed);
+    let path = handed.spoken.join(&files[0]);
+    assert_eq!(prompts.len(), 1);
+    assert!(prompts[0].len() <= MAX_INPUT_BYTES);
+    assert_eq!(
+        crate::spoken::kind_of(&prompts[0]),
+        crate::spoken::Kind::Chat,
+        "{}",
+        prompts[0]
+    );
+    assert!(!crate::spoken::is_spoken(&prompts[0]), "{}", prompts[0]);
+    assert!(prompts[0].contains(&path.display().to_string()));
+    assert_eq!(fs::read_to_string(&path).unwrap(), message);
     let _ = fs::remove_dir_all(handed.spoken.parent().unwrap());
 }
 

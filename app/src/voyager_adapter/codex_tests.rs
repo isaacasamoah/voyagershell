@@ -247,6 +247,84 @@ fn a_request_whose_turn_ends_without_its_echo_reads_not_sent_and_is_never_replay
 }
 
 #[test]
+fn a_chat_message_while_a_turn_runs_steers_that_turn_and_nothing_stops_it() {
+    let (mut turns, voyager) = voyager("chat-steer");
+    assert_eq!(voyager.say("[spoken] tidy the fleet"), Ok(()));
+    settles(&mut turns, &voyager, Standing::Working);
+    assert_eq!(voyager.say("[chat] and rename it Docs"), Ok(()));
+    let steered = turns.sent("turn/steer");
+    assert_eq!(steered.len(), 1);
+    assert_eq!(steered[0].params["expectedTurnId"], "t1");
+    assert_eq!(steered[0].text(), "[chat] and rename it Docs");
+    assert!(turns.sent("turn/interrupt").is_empty());
+    assert_eq!(texts(&mut turns, "turn/start"), ["[spoken] tidy the fleet"]);
+    turns.complete();
+    settles(&mut turns, &voyager, Standing::Idle);
+    std::thread::sleep(std::time::Duration::from_millis(50));
+    assert_eq!(texts(&mut turns, "turn/start"), ["[spoken] tidy the fleet"]);
+    assert!(notes(&voyager).is_empty());
+}
+
+#[test]
+fn a_chat_message_is_delivered_when_the_server_accepts_it_without_waiting_for_its_echo() {
+    let (mut turns, voyager) = voyager("chat-unechoed");
+    assert_eq!(voyager.say("first"), Ok(()));
+    settles(&mut turns, &voyager, Standing::Working);
+    turns.swallow();
+    let started = std::time::Instant::now();
+    assert_eq!(voyager.say("[chat] also check the logs"), Ok(()));
+    assert!(
+        started.elapsed() < std::time::Duration::from_secs(2),
+        "the chat message waited {:?} for its echo",
+        started.elapsed()
+    );
+    assert_eq!(turns.sent("turn/steer").len(), 1);
+}
+
+#[test]
+fn a_chat_message_whose_steer_is_refused_goes_once_as_a_new_turn() {
+    let (mut turns, voyager) = voyager("chat-late");
+    assert_eq!(voyager.say("first"), Ok(()));
+    settles(&mut turns, &voyager, Standing::Working);
+    turns.forget();
+    assert_eq!(voyager.say("[chat] open the roadmap"), Ok(()));
+    assert_eq!(turns.sent("turn/steer").len(), 1);
+    assert_eq!(
+        texts(&mut turns, "turn/start"),
+        ["first", "[chat] open the roadmap"]
+    );
+}
+
+#[test]
+fn a_spoken_request_while_a_turn_runs_still_waits_after_a_chat_message_steered_it() {
+    let (mut turns, voyager) = voyager("chat-then-spoken");
+    assert_eq!(voyager.say("first"), Ok(()));
+    settles(&mut turns, &voyager, Standing::Working);
+    assert_eq!(voyager.say("[chat] and the second"), Ok(()));
+    assert_eq!(voyager.say("[spoken] open the roadmap"), Ok(()));
+    std::thread::sleep(std::time::Duration::from_millis(50));
+    assert_eq!(turns.sent("turn/steer").len(), 1);
+    assert_eq!(texts(&mut turns, "turn/start"), ["first"]);
+    turns.complete();
+    turns.until("the held spoken request's own turn", |turns| {
+        turns.sent("turn/start").len() == 2
+    });
+    assert_eq!(
+        texts(&mut turns, "turn/start"),
+        ["first", "[spoken] open the roadmap"]
+    );
+}
+
+#[test]
+fn a_chat_message_while_voyager_is_idle_starts_a_turn() {
+    let (mut turns, voyager) = voyager("chat-idle");
+    settles(&mut turns, &voyager, Standing::Idle);
+    assert_eq!(voyager.say("[chat] hello"), Ok(()));
+    assert!(turns.sent("turn/steer").is_empty());
+    assert_eq!(texts(&mut turns, "turn/start"), ["[chat] hello"]);
+}
+
+#[test]
 fn a_closed_connection_while_core_reports_the_program_running_is_unreachable_not_stopped() {
     let (mut turns, voyager) = voyager("unreachable");
     settles(&mut turns, &voyager, Standing::Idle);
@@ -260,18 +338,4 @@ fn a_closed_connection_while_core_reports_the_program_running_is_unreachable_not
     });
     assert_eq!(ended.standing(), Standing::NotRunning);
     assert_eq!(ended.say("[spoken] hi").unwrap_err().phrase, Phrase::Gone);
-}
-
-#[test]
-fn interrupt_stops_the_running_turn_through_the_server_and_sends_nothing_when_idle() {
-    let (mut turns, voyager) = voyager("interrupt");
-    assert_eq!(voyager.interrupt(), None);
-    assert!(turns.sent("turn/interrupt").is_empty());
-    assert_eq!(voyager.say("[spoken] open the roadmap"), Ok(()));
-    settles(&mut turns, &voyager, Standing::Working);
-    assert_eq!(voyager.interrupt(), Some("interrupted".into()));
-    let sent = turns.sent("turn/interrupt");
-    assert_eq!(sent.len(), 1);
-    assert_eq!(sent[0].params["turnId"], "t1");
-    settles(&mut turns, &voyager, Standing::Idle);
 }

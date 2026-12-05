@@ -1,12 +1,10 @@
-use super::chat::{ask, conclude};
 use super::manifest_vessel::TYPE;
 use super::voyager_do::{Called, Voyager};
 use super::{Cases, Verdict, cases};
 use crate::inspection::Target;
 use crate::native::{Native, Terminal, fleets, voyages};
-use crate::provider::Provider;
 use crate::sandbox::SECOND_PROJECT;
-use crate::system::{Identity, until};
+use crate::system::Identity;
 use anyhow::{Context as _, Result};
 use serde_json::{Value, json};
 use std::fs;
@@ -23,13 +21,12 @@ cases! {
     Refused => "invalid-stack-refused-unchanged",
     Inspected => "update-carries-inspected-version",
     Kept => "terminal-and-content-kept",
-    Quit => "conversation-stops-on-quit",
+    Quit => "quit" setup,
     Reopened => "selection-after-relaunch",
 }
 
 pub const CONTROL: Case = Case::Refused;
 
-const QUIT_ITEM: &str = "stand-in-before-quit";
 const VOYAGE: &str = "Stack trial";
 const MARKER: &str = "STACK-$((6*7))";
 const PRINTED: &str = "STACK-42";
@@ -204,37 +201,11 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
     })?;
     let quit = cases.make(native, Case::Quit, |native| {
         let before = document(native)?;
-        let provider = open_chat(native)?;
-        let turn = ask(
-            native,
-            &provider,
-            "Start the private conversation before Quit",
-        )?;
-        conclude(native, &provider, &turn, QUIT_ITEM)?;
-        native.click(&Target::CHAT_TOGGLE)?;
-        native.settle(
-            "the chat closed again",
-            |seen| Some(!seen.shows(&Target::CHAT_COMPOSER)),
-            |closed| *closed,
-        )?;
-        let conversation = provider.relay_pid().map(Identity::read).transpose()?;
         native.close()?;
-        let ended = conversation.as_ref().map(|identity| {
-            until("the private conversation process ended", || {
-                Ok(identity.verify().is_err().then_some(()))
-            })
-            .is_ok()
-        });
+        let core = native.system.watch("server.status", json!({}));
         let verdict = Verdict::new()
-            .expect(
-                "Voyager's private conversation process ran before Quit",
-                conversation.is_some(),
-            )
-            .expect(
-                "that process ended after Quit, while Core and its programs carry on",
-                ended == Some(true),
-            )
-            .observed("conversation", &conversation)?;
+            .expect("Core still answers after Quit", core.is_ok())
+            .observed("core", core.ok())?;
         Ok((verdict, Some(before)))
     })?;
     let Some((version, before)) = quit else {
@@ -273,20 +244,6 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             .observed("after", &layout.canvas)?
             .observed("toggleLeftEdge", json!({"firstView":first_edge,"expected":expected,"afterRelaunch":edge}))
     })
-}
-
-fn open_chat(native: &mut Native) -> Result<Provider> {
-    let provider = Provider::listen(&native.system.evidence)?;
-    native
-        .system
-        .record(json!({"event":"stand-in","ledger":provider.ledger()}))?;
-    native.click(&Target::CHAT_TOGGLE)?;
-    native.settle(
-        "the chat composer drawn",
-        |seen| Some(seen.shows(&Target::CHAT_COMPOSER)),
-        |shown| *shown,
-    )?;
-    Ok(provider)
 }
 
 fn create(native: &mut Native, voyager: &Voyager) -> Result<(Verdict, Option<Setup>)> {

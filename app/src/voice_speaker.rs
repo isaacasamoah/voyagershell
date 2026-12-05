@@ -397,10 +397,6 @@ mod tests {
         ) -> Result<(), crate::voice_parts::SendFailure> {
             Ok(())
         }
-
-        fn interrupt(&self) -> Option<String> {
-            None
-        }
     }
 
     struct Rig {
@@ -512,7 +508,13 @@ mod tests {
                 turn: turn.into(),
                 text: words.into(),
             };
-            self.replies.accept_with(text, |_| spoken);
+            self.replies.accept_with(text, |_| {
+                if spoken {
+                    crate::spoken::Kind::Spoken
+                } else {
+                    crate::spoken::Kind::Typed
+                }
+            });
             self.replies.accept(end);
         }
 
@@ -687,7 +689,7 @@ mod tests {
                 last: true,
                 text: "Working.".into(),
             },
-            |_| true,
+            |_| crate::spoken::Kind::Spoken,
         );
         rig.replies.accept(ReplyEvent::TurnFailed {
             turn: Some("p1".into()),
@@ -713,7 +715,7 @@ mod tests {
                 last: false,
                 text: "Starting.".into(),
             },
-            |_| true,
+            |_| crate::spoken::Kind::Spoken,
         );
         rig.wait_for(1);
         thread::sleep(Duration::from_millis(800));

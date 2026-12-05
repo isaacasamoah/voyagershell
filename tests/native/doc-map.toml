@@ -36,7 +36,7 @@ sources = ["app/src/voyager_agent/codex.rs", "app/src/voyager_agent.rs", "app/sr
 
 [[section]]
 doc = "README.md#use-the-chat-window"
-sources = ["desktop/canvas/chat.ts", "app/src/conversation_client.rs", "app/src/provider_settings.rs", "app/src/voyager_adapter/**", "app/src/voyager_agent/codex.rs", "app/src/voyager_agent/codex_link.rs", "app/src/voyager_agent/codex_run.rs", "app/src/voyager_agent/codex_standin.rs", "app/src/voice_speaker.rs", "app/src/voyager_adapter.rs"]
+sources = ["desktop/canvas/chat.ts", "app/src/chat.rs", "desktop/src/chat.rs", "app/src/voyager_adapter/**", "app/src/voyager_agent/codex.rs", "app/src/voyager_agent/codex_link.rs", "app/src/voyager_agent/codex_run.rs", "app/src/voyager_agent/codex_standin.rs", "app/src/voice_speaker.rs", "app/src/voyager_adapter.rs"]
 
 [[section]]
 doc = "README.md#set-up-local-voice"
@@ -44,7 +44,7 @@ sources = ["app/src/omni.rs", "app/src/audio_io.rs", "app/src/voice_settings.rs"
 
 [[section]]
 doc = "README.md#watch-your-agents-from-home"
-sources = ["desktop/canvas/agents.ts", "desktop/canvas/creation.ts", "app/src/agent_programs.rs", "app/src/workspace.rs", "desktop/canvas/processes.ts"]
+sources = ["desktop/canvas/agents.ts", "desktop/canvas/creation.ts", "app/src/agent_programs.rs", "app/src/workspace.rs", "desktop/canvas/processes.ts", "contract/src/administrator.rs"]
 
 [[section]]
 doc = "README.md#work-in-git-worktrees"
@@ -72,7 +72,7 @@ sources = [".github/workflows/release.yml"]
 
 [[section]]
 doc = "README.md#how-it-works"
-sources = ["contract/build.cjs", "app/src/administrator.rs", "content/ui.js"]
+sources = ["contract/build.cjs", "content/ui.js"]
 
 [[section]]
 doc = "README.md#documentation"
@@ -128,7 +128,7 @@ sources = ["tests/native/src/journey/manifest_vessel.rs", "tests/native/fixtures
 
 [[section]]
 doc = "tests/native/README.md#canvas-stack"
-sources = ["tests/native/src/journey/canvas_stack.rs", "tests/native/controls/canvas-stack-created.patch", "tests/native/controls/canvas-stack-folder.patch", "tests/native/controls/canvas-stack.patch", "tests/native/controls/canvas-stack-applied.patch", "tests/native/controls/canvas-stack-inspected.patch", "tests/native/controls/canvas-stack-kept.patch", "tests/native/controls/canvas-stack-quit.patch", "tests/native/controls/canvas-stack-reopened.patch", "tests/native/controls/canvas-stack-untouched.patch", "tests/native/controls/canvas-stack-once.patch", "tests/native/src/provider.rs"]
+sources = ["tests/native/src/journey/canvas_stack.rs", "tests/native/controls/canvas-stack-created.patch", "tests/native/controls/canvas-stack-folder.patch", "tests/native/controls/canvas-stack.patch", "tests/native/controls/canvas-stack-applied.patch", "tests/native/controls/canvas-stack-inspected.patch", "tests/native/controls/canvas-stack-kept.patch", "tests/native/controls/canvas-stack-reopened.patch", "tests/native/controls/canvas-stack-untouched.patch", "tests/native/controls/canvas-stack-once.patch"]
 
 [[section]]
 doc = "tests/native/README.md#profile-updates"
@@ -139,8 +139,8 @@ doc = "tests/native/README.md#client-decorations-and-window-requests"
 sources = ["tests/native/src/x11.rs", "tests/native/src/x11/requests.rs", "tests/native/src/x11/compositor.rs"]
 
 [[section]]
-doc = "tests/native/README.md#stand-in-provider"
-sources = ["tests/native/src/provider.rs", "tests/native/src/journey/chat.rs", "app/src/codex_protocol.rs"]
+doc = "tests/native/README.md#stand-in-voyager"
+sources = ["tests/native/src/agent.rs", "tests/native/src/journey/chat.rs"]
 
 [[section]]
 doc = "tests/native/README.md#codex-stand-in"
@@ -256,7 +256,7 @@ sources = ["desktop/src/banner.rs", "desktop/src/shipped.rs", "desktop/src/sourc
 
 [[section]]
 doc = "docs/README.md#step-9-follow-one-click-through-the-code"
-sources = ["desktop/canvas/creation.ts", "contract/generated/workspace.ts", "desktop/src/host.rs", "contract/src/lib.rs", "app/src/client.rs", "app/src/scope.rs", "app/src/workspace.rs", "app/src/panels.rs", "app/src/core.rs", "app/src/administrator.rs", "app/src/client_terminal.rs", "desktop/src/terminal.rs"]
+sources = ["desktop/canvas/creation.ts", "contract/generated/workspace.ts", "desktop/src/host.rs", "contract/src/lib.rs", "app/src/client.rs", "app/src/scope.rs", "app/src/workspace.rs", "app/src/panels.rs", "app/src/core.rs", "app/src/client_terminal.rs", "desktop/src/terminal.rs"]
 
 [[section]]
 doc = "docs/README.md#step-10-run-the-checks"
@@ -268,11 +268,11 @@ sources = []
 
 [[section]]
 doc = "docs/README.md#who-owns-what"
-sources = ["contract/src/lib.rs", "contract/src/content.rs", "app/src/content/description.rs", "app/src/content/manifest/registry.rs", "app/src/content/package.rs", "app/src/administrator.rs", "app/src/scope.rs"]
+sources = ["contract/src/lib.rs", "contract/src/content.rs", "app/src/content/description.rs", "app/src/content/manifest/registry.rs", "app/src/content/package.rs", "app/src/scope.rs"]
 
 [[section]]
 doc = "docs/README.md#next-steps"
-sources = ["contract/src/lib.rs", "app/src/workspace.rs", "desktop/src/lib.rs", "app/src/content/manifest/check.rs", "app/src/content/description.rs", "app/src/administrator.rs", "app/src/spoken.rs", "app/src/core.rs", "app/core-schema.cjs"]
+sources = ["contract/src/lib.rs", "app/src/workspace.rs", "desktop/src/lib.rs", "app/src/content/manifest/check.rs", "app/src/content/description.rs", "app/src/spoken.rs", "app/src/core.rs", "app/core-schema.cjs"]
 
 [[section]]
 doc = "docs/agent-launch.md"
@@ -392,7 +392,7 @@ sources = ["app/src/content/package.rs", "app/src/client_structure.rs", "app/src
 
 [[section]]
 doc = "docs/content.md#content-envelope-and-retention-bounds"
-sources = ["app/src/content.rs", "app/src/content/requests.rs", "app/src/codex.rs", "app/src/conversation_client.rs", "app/src/conversation.rs", "app/src/front_door.rs"]
+sources = ["app/src/content.rs", "app/src/content/requests.rs", "app/src/front_door.rs"]
 
 [[section]]
 doc = "docs/content.md#first-party-profile-files"
@@ -433,22 +433,6 @@ sources = ["app/src/content/manifest/invoke.rs", "app/src/content/manifest/effec
 [[section]]
 doc = "docs/content.md#the-terminal-and-agent-types"
 sources = ["content/types/terminal.json", "content/types/agent.json", "app/src/content/manifest/builtin.rs"]
-
-[[section]]
-doc = "docs/conversation.md"
-sources = ["app/src/conversation.rs", "app/src/conversation_client.rs", "app/src/provider.rs", "app/src/provider_settings.rs", "app/src/codex.rs", "app/src/codex_protocol.rs", "app/src/administrator.rs", "app/src/administrator/**", "app/src/families/terminal.rs", "app/src/context.rs", "app/core-schema.cjs", "desktop/src/conversation.rs", "desktop/canvas/chat.ts", "contract/src/administrator.rs", "contract/src/conversation.rs"]
-
-[[section]]
-doc = "docs/conversation.md#typed-provider-conversion"
-sources = ["app/src/provider.rs", "app/src/provider_settings.rs", "app/src/codex.rs", "app/src/codex_protocol.rs", "app/src/conversation_client.rs"]
-
-[[section]]
-doc = "docs/conversation.md#native-speech-integration"
-sources = ["app/src/codex.rs", "app/src/codex_protocol.rs", "app/src/voice_host.rs", "app/src/voice_session.rs", "app/src/voice_wire.rs", "app/src/voice_transcript.rs", "app/src/voice.rs", "app/src/conversation_audio.rs", "desktop/src/speech.rs", "desktop/src/platform.rs", "contract/src/voice.rs", "app/src/client.rs"]
-
-[[section]]
-doc = "docs/conversation.md#messaging-and-dock-context-investigation"
-sources = ["app/src/administrator.rs", "app/src/administrator/**", "app/src/context.rs", "app/src/families/terminal.rs", "app/src/conversation_client.rs", "app/src/client_structure.rs"]
 
 [[section]]
 doc = "docs/inspection.md"
@@ -528,7 +512,7 @@ sources = ["app/src/activity.rs", "app/src/core_reader.rs", "app/src/client_core
 
 [[section]]
 doc = "docs/terminal.md#stop-session-transaction"
-sources = ["desktop/src/quit.rs", "app/src/core_session.rs", "app/src/core_viewer.rs", "app/src/core_reader.rs", "app/src/core.rs", "app/src/client_terminal.rs", "app/src/conversation_client.rs", "desktop/src/terminal.rs", "desktop/src/terminal_screen.rs", "desktop/src/terminal_view.rs", "desktop/src/terminal_input.rs", "desktop/src/terminal_click.rs", "desktop/src/avatar/drag.rs"]
+sources = ["desktop/src/quit.rs", "app/src/core_session.rs", "app/src/core_viewer.rs", "app/src/core_reader.rs", "app/src/core.rs", "app/src/client_terminal.rs", "desktop/src/terminal.rs", "desktop/src/terminal_screen.rs", "desktop/src/terminal_view.rs", "desktop/src/terminal_input.rs", "desktop/src/terminal_click.rs", "desktop/src/avatar/drag.rs"]
 
 [[section]]
 doc = "docs/terminal.md#core-adapter"
@@ -628,7 +612,11 @@ sources = ["app/src/spoken.rs", "app/src/voice_layer_join.rs", "app/src/voice_la
 
 [[section]]
 doc = "docs/voice.md#how-voyager-talks"
-sources = ["app/src/spoken.rs", "app/src/spoken_talk.md", "app/src/spoken_who.md", "app/src/voyager_agent/claude_focus.rs", "app/src/speech.rs", "app/src/conversation_audio.rs"]
+sources = ["app/src/spoken.rs", "app/src/spoken_talk.md", "app/src/spoken_who.md", "app/src/voyager_agent/claude_focus.rs", "app/src/speech.rs"]
+
+[[section]]
+doc = "docs/voice.md#the-chat-window"
+sources = ["app/src/chat.rs", "app/src/voyager_adapter.rs", "app/src/spoken.rs", "desktop/canvas/chat.ts", "desktop/src/chat.rs", "contract/src/conversation.rs"]
 
 [[section]]
 doc = "docs/voice.md#the-seam"
@@ -844,7 +832,7 @@ sources = ["app/src/profile_lock.rs", "app/src/client_ready.rs", "app/src/app_so
 
 [[section]]
 doc = "docs/workspace.md#navigation-and-the-structure-revision"
-sources = ["contract/src/lib.rs", "app/src/layout_store.rs", "app/src/families/structure.rs", "app/src/workspace.rs", "app/src/client_structure.rs", "app/src/administrator.rs", "desktop/canvas/panel-view.ts", "desktop/canvas/panels.ts"]
+sources = ["contract/src/lib.rs", "app/src/layout_store.rs", "app/src/families/structure.rs", "app/src/workspace.rs", "app/src/client_structure.rs", "desktop/canvas/panel-view.ts", "desktop/canvas/panels.ts"]
 
 [[section]]
 doc = "docs/workspace.md#each-part-has-its-own-revision"

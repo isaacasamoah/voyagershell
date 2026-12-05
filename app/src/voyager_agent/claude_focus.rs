@@ -1,4 +1,4 @@
-use crate::spoken::is_spoken;
+use crate::spoken::{Kind, kind_of};
 use serde::Deserialize;
 use serde_json::json;
 use std::{
@@ -18,12 +18,31 @@ const SESSION_LINE: &str =
     "This is the app's background Voyager session, which runs with VOYAGER_BACKGROUND=1.";
 pub(crate) fn rules() -> String {
     format!(
-        "{SESSION_LINE} {} {} {}\n{}",
+        "{SESSION_LINE} {} {} {} {}\n{}",
         crate::spoken::reply_rule(),
         crate::spoken::cut_off_rule(),
         crate::spoken::whole_rule(),
+        crate::spoken::chat_rule(),
         crate::spoken::guide()
     )
+}
+
+fn prompt_rules(kind: Kind) -> String {
+    match kind {
+        Kind::Chat => format!(
+            "{SESSION_LINE} {} {}\n{}",
+            crate::spoken::reply_rule(),
+            crate::spoken::chat_rule(),
+            crate::spoken::written_guide()
+        ),
+        Kind::Spoken | Kind::Typed => format!(
+            "{SESSION_LINE} {} {} {}\n{}",
+            crate::spoken::reply_rule(),
+            crate::spoken::cut_off_rule(),
+            crate::spoken::whole_rule(),
+            crate::spoken::guide()
+        ),
+    }
 }
 
 const SKILLS: [(&str, &str); 2] = [
@@ -32,12 +51,12 @@ const SKILLS: [(&str, &str); 2] = [
 ];
 const SKILL_PLUGIN: &str = "pstack@";
 
-pub fn claude_output(focus: &Focus) -> String {
+pub fn claude_output(focus: &Focus, kind: Kind) -> String {
     let record = serde_json::to_string(focus).unwrap_or_default();
     let text = format!(
         "VoyagerShell focus at this prompt: The user is docked on {}. This is the app's dock context now, so no tool call is needed to learn it.\n{record}\n{}",
         focus.path.join(" > "),
-        rules()
+        prompt_rules(kind)
     );
     json!({"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":text}})
         .to_string()
@@ -50,16 +69,17 @@ struct Submitted {
     prompt_id: Option<String>,
 }
 
-fn spoken(input: &str) -> Option<String> {
+fn marked(input: &str) -> Option<(Kind, String)> {
     let submitted = serde_json::from_str::<Submitted>(input).ok()?;
-    if !is_spoken(&submitted.prompt) {
+    let kind = kind_of(&submitted.prompt);
+    if kind == Kind::Typed {
         return None;
     }
     let id = submitted.prompt_id.filter(|id| !id.is_empty());
     if id.is_none() {
-        eprintln!("A spoken prompt arrived with no prompt_id, so it is treated as typed");
+        eprintln!("A marked prompt arrived with no prompt_id, so it is treated as typed");
     }
-    id
+    id.map(|id| (kind, id))
 }
 
 pub fn claude_hook(
@@ -69,18 +89,16 @@ pub fn claude_hook(
     let started = std::time::Instant::now();
     let (prompt_sender, prompt_receiver) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
-        let _ = prompt_sender.send(spoken(&read()));
+        let _ = prompt_sender.send(marked(&read()));
     });
     let prompt = prompt_receiver.recv_timeout(PROMPT_WAIT).ok().flatten();
+    let (kind, prompt) = prompt.map_or((Kind::Typed, None), |(kind, id)| (kind, Some(id)));
     let (sender, receiver) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
-        let _ = sender.send(ask(SocketRequest::Focus {
-            spoken: prompt.is_some(),
-            prompt,
-        }));
+        let _ = sender.send(ask(SocketRequest::Focus { kind, prompt }));
     });
     match receiver.recv_timeout(DEADLINE.saturating_sub(started.elapsed())) {
-        Ok(Some(SocketReply::Focus { focus })) => claude_output(&focus),
+        Ok(Some(SocketReply::Focus { focus })) => claude_output(&focus, kind),
         _ => String::new(),
     }
 }
@@ -177,6 +195,8 @@ mod tests {
     use super::*;
 
     const REMINDER_BOUND: usize = 4532;
+    const SPOKEN_RULES_BYTES: usize = 4462;
+    const CHAT_RULES_BYTES: usize = 3971;
     use voyager_contract::Context;
 
     fn focus() -> Focus {
@@ -185,32 +205,82 @@ mod tests {
             path: vec!["Home".into(), "Crew".into(), "crew".into()],
             cwd: Some("/work".into()),
             revision: 7,
-            preview: None,
         }
     }
 
     #[test]
     fn the_output_is_a_user_prompt_submit_context_that_names_the_dock() {
-        let output: serde_json::Value = serde_json::from_str(&claude_output(&focus())).unwrap();
+        let output: serde_json::Value =
+            serde_json::from_str(&claude_output(&focus(), Kind::Typed)).unwrap();
         let hook = &output["hookSpecificOutput"];
         assert_eq!(hook["hookEventName"], "UserPromptSubmit");
         let text = hook["additionalContext"].as_str().unwrap();
         assert!(text.contains("Home > Crew > crew"));
         assert!(text.contains("\"revision\":\"7\""));
-        assert!(text.ends_with(&rules()));
+        assert!(text.ends_with(&prompt_rules(Kind::Typed)));
     }
 
     #[test]
     fn the_per_prompt_rules_carry_the_session_line_the_marker_rule_and_the_guide() {
-        let text = rules();
+        for kind in [Kind::Spoken, Kind::Typed] {
+            let text = prompt_rules(kind);
+            assert!(text.starts_with(SESSION_LINE));
+            assert!(text.contains(&crate::spoken::reply_rule()));
+            assert!(text.contains(&crate::spoken::cut_off_rule()));
+            assert!(text.contains(&crate::spoken::whole_rule()));
+            assert!(!text.contains(&crate::spoken::chat_rule()));
+            assert!(text.ends_with(&crate::spoken::guide()));
+            assert!(text.contains("Run voyager --skill"));
+            assert!(!text.to_lowercase().contains("oru"));
+        }
+    }
+
+    #[test]
+    fn a_chat_prompt_gets_the_chat_rule_in_place_of_the_spoken_reply_rules() {
+        let text = prompt_rules(Kind::Chat);
         assert!(text.starts_with(SESSION_LINE));
         assert!(text.contains(&crate::spoken::reply_rule()));
-        assert!(text.contains(&crate::spoken::cut_off_rule()));
-        assert!(text.contains(&crate::spoken::whole_rule()));
-        assert!(text.ends_with(&crate::spoken::guide()));
+        assert!(text.contains(&crate::spoken::chat_rule()));
+        assert!(!text.contains(&crate::spoken::cut_off_rule()));
+        assert!(!text.contains(&crate::spoken::whole_rule()));
+        assert!(!text.contains("came by voice"));
+        assert!(text.ends_with(&crate::spoken::written_guide()));
+        for kept in [
+            "## Who you are",
+            "## How you talk",
+            "## What matters",
+            "## How long",
+            "## Truth and actions",
+            "## Examples",
+        ] {
+            assert!(text.contains(kept), "{kept}");
+        }
         assert!(text.contains("Run voyager --skill"));
         assert!(!text.to_lowercase().contains("oru"));
-        assert!(text.len() < REMINDER_BOUND);
+    }
+
+    #[test]
+    fn each_prompt_kind_gets_its_own_rules_inside_the_reminder_bound() {
+        let sizes = [Kind::Spoken, Kind::Chat, Kind::Typed].map(|kind| prompt_rules(kind).len());
+        assert_eq!(
+            sizes,
+            [SPOKEN_RULES_BYTES, CHAT_RULES_BYTES, SPOKEN_RULES_BYTES]
+        );
+        assert!(sizes.iter().all(|size| *size < REMINDER_BOUND), "{sizes:?}");
+    }
+
+    #[test]
+    fn the_launch_rules_carry_every_rule_for_every_kind() {
+        let text = rules();
+        for rule in [
+            crate::spoken::reply_rule(),
+            crate::spoken::cut_off_rule(),
+            crate::spoken::whole_rule(),
+            crate::spoken::chat_rule(),
+        ] {
+            assert!(text.contains(&rule), "{rule}");
+        }
+        assert!(text.ends_with(&crate::spoken::guide()));
     }
 
     #[test]
@@ -240,7 +310,7 @@ mod tests {
             assert_eq!(
                 request,
                 SocketRequest::Focus {
-                    spoken: false,
+                    kind: Kind::Typed,
                     prompt: None
                 }
             );
@@ -268,18 +338,27 @@ mod tests {
     }
 
     #[test]
-    fn a_spoken_prompt_sends_the_spoken_flag_and_a_typed_one_does_not() {
+    fn a_marked_prompt_sends_its_kind_and_a_typed_one_sends_none() {
         assert_eq!(
             asked(submitted(&crate::spoken::prompt("rename the build tab"))),
             SocketRequest::Focus {
-                spoken: true,
+                kind: Kind::Spoken,
+                prompt: Some("p1".into())
+            }
+        );
+        assert_eq!(
+            asked(submitted(&crate::spoken::chat_prompt(
+                "rename the build tab"
+            ))),
+            SocketRequest::Focus {
+                kind: Kind::Chat,
                 prompt: Some("p1".into())
             }
         );
         assert_eq!(
             asked(submitted("rename the build tab")),
             SocketRequest::Focus {
-                spoken: false,
+                kind: Kind::Typed,
                 prompt: None
             }
         );
@@ -293,7 +372,7 @@ mod tests {
         assert_eq!(
             asked(input),
             SocketRequest::Focus {
-                spoken: false,
+                kind: Kind::Typed,
                 prompt: None
             }
         );
@@ -304,21 +383,21 @@ mod tests {
         assert_eq!(
             asked("not json".into()),
             SocketRequest::Focus {
-                spoken: false,
+                kind: Kind::Typed,
                 prompt: None
             }
         );
         assert_eq!(
             asked(String::new()),
             SocketRequest::Focus {
-                spoken: false,
+                kind: Kind::Typed,
                 prompt: None
             }
         );
         assert_eq!(
             asked("{}".into()),
             SocketRequest::Focus {
-                spoken: false,
+                kind: Kind::Typed,
                 prompt: None
             }
         );
@@ -343,7 +422,7 @@ mod tests {
         assert_eq!(
             receiver.recv().unwrap(),
             SocketRequest::Focus {
-                spoken: false,
+                kind: Kind::Typed,
                 prompt: None
             }
         );
@@ -371,7 +450,7 @@ mod tests {
     fn a_typed_focus_request_keeps_its_older_wire_form() {
         assert_eq!(
             serde_json::to_string(&SocketRequest::Focus {
-                spoken: false,
+                kind: Kind::Typed,
                 prompt: None
             })
             .unwrap(),
@@ -379,16 +458,16 @@ mod tests {
         );
         assert_eq!(
             serde_json::to_string(&SocketRequest::Focus {
-                spoken: true,
+                kind: Kind::Spoken,
                 prompt: Some("p1".into())
             })
             .unwrap(),
-            r#"{"command":"focus","spoken":true,"prompt":"p1"}"#
+            r#"{"command":"focus","kind":"spoken","prompt":"p1"}"#
         );
         assert_eq!(
             serde_json::from_str::<SocketRequest>(r#"{"command":"focus"}"#).unwrap(),
             SocketRequest::Focus {
-                spoken: false,
+                kind: Kind::Typed,
                 prompt: None
             }
         );

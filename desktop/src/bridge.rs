@@ -261,10 +261,7 @@ mod tests {
                 include_str!("host.rs"),
                 &[&operations::THEME, &operations::WORKSPACE],
             ),
-            (
-                include_str!("conversation.rs"),
-                &[&operations::CONVERSATION],
-            ),
+            (include_str!("chat.rs"), &[&operations::CONVERSATION]),
             (include_str!("avatar.rs"), &[&operations::AVATAR]),
             (
                 include_str!("content_host.rs"),

@@ -1,12 +1,12 @@
 diff --git a/app/src/spoken.rs b/app/src/spoken.rs
+index 8a7167ef..4fe48969 100644
 --- a/app/src/spoken.rs
 +++ b/app/src/spoken.rs
-@@ -122,7 +122,7 @@
-             (Some(_), _) => Kind::Spoken,
-             (None, Some(count)) => {
-                 *count -= 1;
--                Kind::Spoken
-+                Kind::Typed
-             }
-             (None, None) => Kind::Typed,
+@@ -162,6 +162,7 @@ impl TurnLedger {
+                 .queued
+                 .get_mut(&vessel.0)
+                 .and_then(VecDeque::pop_front)
++                .map(|_| Kind::Typed)
+                 .unwrap_or(Kind::Typed),
          };
+         turns.insert(turn.into(), kind);

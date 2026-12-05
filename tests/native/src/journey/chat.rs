@@ -1,75 +1,68 @@
+use super::socket_dock::{show_fleet, voyager_caller};
 use super::workspace::{Finish, Open, rename};
 use super::{Cases, Verdict, cases};
+use crate::agent::{
+    CHAT_FAILURE, CHAT_FOLDED_REPLY, CHAT_PARTS, CHAT_REPLY, TYPED_LINE, chat_long_reply,
+};
 use crate::inspection::Target;
-use crate::native::{Native, Seen, Stopwatch};
-use crate::provider::{Provider, Script, Turn};
-use crate::system::PATIENCE;
+use crate::native::{CHAT_FOLLOW_LOOK, Native, Seen, Stopwatch, Wheel, bound_terminal, hold};
+use crate::sandbox::COMMAND;
 use crate::x11::Key;
 use anyhow::{Context as _, Result};
 use serde::Serialize;
 use serde_json::{Value, json};
-use std::fs;
-use voyager_contract::context::Focus;
 use voyager_contract::inspection::Role;
-use voyager_contract::{Context as Dock, FleetId, RenameTarget};
+use voyager_contract::{FleetId, RenameTarget, WorkspaceView};
 
 cases! {
     OpenChat => "open-chat",
     SendMessage => "send-message",
-    StreamedReply => "streamed-reply",
-    ProviderError => "provider-error",
-    RenameWhileProviderWorks => "rename-while-provider-works",
-    ToolCallInspect => "tool-call-inspect",
-    ToolCallEffect => "tool-call-effect",
-    DockTakesYouThere => "dock-takes-you-there",
+    ScrollAndFollow => "scroll-and-follow",
+    AnswerDrawnWhole => "answer-drawn-whole",
+    MessageWhileWorking => "message-while-voyager-works-goes-at-once",
+    MessageTakenIn => "message-taken-into-the-running-turn",
+    CollapseAndReopen => "collapse-and-reopen",
+    HomeWithChatOpen => "home-with-chat-open",
+    FailedTurnIsDrawn => "failed-turn-is-drawn",
+    RenameWhileVoyagerWorks => "rename-while-voyager-works",
+    TypedReplyOnlyInChat => "typed-reply-only-in-chat",
     PeekStaysHere => "peek-stays-here";
-    "peek-stays-here" needs "dock-takes-you-there",
+    "send-message" needs "open-chat",
+    "answer-drawn-whole" needs "open-chat",
+    "message-while-voyager-works-goes-at-once" needs "open-chat",
+    "message-taken-into-the-running-turn" needs "open-chat",
+    "scroll-and-follow" needs "send-message",
+    "collapse-and-reopen" needs "open-chat",
+    "home-with-chat-open" needs "collapse-and-reopen",
+    "failed-turn-is-drawn" needs "open-chat",
+    "rename-while-voyager-works" needs "open-chat",
+    "typed-reply-only-in-chat" needs "send-message",
+    "peek-stays-here" needs "open-chat",
 }
 
-pub const CONTROL: Case = Case::StreamedReply;
+pub const CONTROL: Case = Case::AnswerDrawnWhole;
 
+const HEARD: &str = "Stand-in claude heard: ";
+const HEARD_MID_TURN: &str = "Stand-in claude heard mid-turn: ";
+const INTERRUPTED: &str = "Stand-in claude was interrupted";
+const STREAMED: &str = "Stand-in claude streamed: ";
+const CHAT: &str = "[chat] ";
 const FIRST: &str = "Hello from the verifier";
-const REPLY_ITEM: &str = "stand-in-reply-1";
-const FIRST_DELTA: &str = "oru: the quiet ";
-const SECOND_DELTA: &str = "ocean";
-const FAILING: &str = "Fail this turn";
-const REFUSAL: &str = "Stand-in refused this turn";
-const AGAIN: &str = "Are you there?";
-const AGAIN_ITEM: &str = "stand-in-reply-2";
-const AGAIN_REPLY: &str = "oru: yes.";
-const INSPECT: &str = "Inspect the workspace";
-const INSPECT_ITEM: &str = "stand-in-inspect";
-const EFFECT: &str = "Rename the Fleet";
-const EFFECT_ITEM: &str = "stand-in-effect";
-const DOCK: &str = "Take me to the other Fleet";
-const DOCK_ITEM: &str = "stand-in-dock";
-const PEEK: &str = "Look at the other Fleet";
-const PEEK_ITEM: &str = "stand-in-peek";
-const PEEK_TOOL: &str = "voyager_peek";
-const DONE: &str = "oru: done.";
-const RENAMED: &str = "Scripted Fleet";
-const PROMPT: &str = "You are the verifier's configured administrator.";
-const WORKING: &str = "Keep working";
-const WORKING_ITEM: &str = "stand-in-working";
+const HELD: &str = "Answer in two parts, hold";
+const FIRST_HELD: &str = "Start a long answer, hold";
+const MID_TURN: &str = "Then answer this too, hold";
+const FOLD_HELD: &str = "Wait for my next line, hold and fold";
+const FOLD_NEXT: &str = "Here is that next line";
+const LONG: &str = "Tell me about the ocean at long length";
+const FOLLOW: &str = "And one more thing";
+const SCROLL_CLICKS: usize = 40;
+const DRAFT: &str = "Write an essay later, hold";
+const FAILING: &str = "Please fail this turn";
+const FAILED: &str = "That didn't work.";
+const WORKING: &str = "Keep working, hold";
+const CARRY_ON: &str = "Carry on";
 const RENAMED_BY_HAND: &str = "Renamed while working";
-const WORKSPACE: &str = "voyager_workspace";
-
-pub(super) fn inspect_script() -> Script {
-    Script::parse(&format!(
-        r#"{{"calls":[{{"tool":"{WORKSPACE}","arguments":{{"expectedVersion":"0","action":{{"operation":"inspect"}}}}}}]}}"#
-    ))
-    .expect("the built-in inspect script is valid")
-}
-
-fn effect_script() -> Script {
-    Script::parse(&format!(
-        r#"{{"calls":[
-            {{"tool":"{WORKSPACE}","arguments":{{"expectedVersion":"0","action":{{"operation":"inspect"}}}}}},
-            {{"atMs":100,"tool":"{WORKSPACE}","arguments":{{"expectedVersion":{{"$result":[0,"/version"]}},"action":{{"operation":"rename","target":{{"kind":"fleet","id":{{"$result":[0,"/layout/selectedFleet"]}}}},"name":"{RENAMED}"}}}}}}
-        ]}}"#
-    ))
-    .expect("the built-in effect script is valid")
-}
+const TYPED_ANSWER: &str = "The typed answer";
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
 struct Chat {
@@ -77,7 +70,7 @@ struct Chat {
     send: Option<String>,
     status: bool,
     error: Option<String>,
-    messages: Vec<(String, String)>,
+    messages: Vec<String>,
 }
 
 impl Chat {
@@ -92,246 +85,461 @@ impl Chat {
                 .elements
                 .iter()
                 .filter(|element| element.role == Role::ChatMessage)
-                .map(|element| {
-                    (
-                        element.key.clone(),
-                        element.label.clone().unwrap_or_default(),
-                    )
-                })
+                .map(|element| element.label.clone().unwrap_or_default())
                 .collect(),
         }
     }
 
-    fn reply(&self, item: &str) -> Option<&str> {
-        self.messages
-            .iter()
-            .find(|(key, _)| key == item)
-            .map(|(_, text)| text.as_str())
+    fn says(&self, text: &str) -> bool {
+        self.count(text) > 0
     }
 
-    fn says(&self, text: &str) -> bool {
-        self.messages.iter().any(|(_, shown)| shown == text)
+    fn count(&self, text: &str) -> usize {
+        self.messages.iter().filter(|shown| *shown == text).count()
+    }
+
+    fn mentions(&self, part: &str) -> bool {
+        self.messages.iter().any(|shown| shown.contains(part))
     }
 
     fn sending(&self) -> bool {
         self.send.as_deref() == Some("Send")
     }
 
-    fn interrupting(&self) -> bool {
-        self.send.as_deref() == Some("Interrupt")
+    fn last(&self) -> Option<&str> {
+        self.messages.last().map(String::as_str)
     }
 }
 
-pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
-    let provider = Provider::listen(&native.system.evidence)?;
-    native
-        .system
-        .record(json!({"event":"stand-in","ledger":provider.ledger()}))?;
-    let settings = json!({ "prompt": PROMPT });
-    fs::write(
-        native.profile_path("conversation.json"),
-        settings.to_string(),
+struct Voyager(String);
+
+impl Voyager {
+    fn count(&self, native: &Native, line: &str) -> Result<usize> {
+        let read = native
+            .system
+            .watch("terminal.read", json!({"terminal":self.0,"lines":10_000}))?;
+        Ok(squashed(read["text"].as_str().unwrap_or_default())
+            .matches(&squashed(line))
+            .count())
+    }
+
+    fn sees(&self, native: &Native, line: &str) -> Result<Option<usize>> {
+        native.watch(|native| Ok(Some(self.count(native, line)?).filter(|seen| *seen > 0)))
+    }
+
+    fn chat_heard(&self, native: &Native) -> Result<usize> {
+        self.count(native, &format!("{HEARD}{CHAT}"))
+    }
+
+    fn type_line(&self, native: &Native, text: &str) -> Result<()> {
+        native
+            .system
+            .execute("hc", &["send", &self.0, text], None)
+            .map(drop)
+    }
+
+    fn peek(&self, native: &Native, target: &Value) -> Result<Value> {
+        Ok(serde_json::from_str(&native.system.execute(
+            "env",
+            &[
+                &voyager_caller(&self.0),
+                COMMAND,
+                "do",
+                "peek",
+                &target.to_string(),
+            ],
+            None,
+        )?)?)
+    }
+}
+
+fn squashed(text: &str) -> String {
+    text.chars().filter(|c| !c.is_whitespace()).collect()
+}
+
+fn heard(words: &str) -> String {
+    format!("{HEARD}{CHAT}{words}")
+}
+
+fn streamed(words: &str) -> String {
+    format!("{STREAMED}{CHAT}{words}")
+}
+
+fn heard_mid_turn(words: &str) -> String {
+    format!("{HEARD_MID_TURN}{CHAT}{words}")
+}
+
+fn ends_with(chat: &Chat, lines: &[&str]) -> bool {
+    chat.messages.len() >= lines.len()
+        && chat.messages[chat.messages.len() - lines.len()..]
+            .iter()
+            .zip(lines)
+            .all(|(shown, line)| shown == line)
+}
+
+fn type_draft(native: &Native, text: &str) -> Result<Option<String>> {
+    native.click(&Target::CHAT_COMPOSER)?;
+    native.type_text(text)?;
+    native.settle(
+        "the composer holding the typed text",
+        |seen| Some(seen.label(&Target::CHAT_COMPOSER).map(str::to_owned)),
+        |draft| draft.as_deref() == Some(text),
+    )
+}
+
+fn clear_draft(native: &Native, draft: &str) -> Result<()> {
+    native.click(&Target::CHAT_COMPOSER)?;
+    for _ in draft.chars() {
+        native.press(Key::Right)?;
+    }
+    for _ in draft.chars() {
+        native.press(Key::BackSpace)?;
+    }
+    native.settle(
+        "the composer empty again",
+        |seen| Some(seen.label(&Target::CHAT_COMPOSER).map(str::to_owned)),
+        |left| left.as_deref() == Some(""),
     )?;
-    native
-        .system
-        .record(json!({"event":"conversation-settings","settings":settings}))?;
-    let opened = cases.make(native, Case::OpenChat, |native| {
+    Ok(())
+}
+
+pub(super) fn send(native: &Native, text: &str) -> Result<Option<String>> {
+    let draft = type_draft(native, text)?;
+    native.press(Key::Return)?;
+    Ok(draft)
+}
+
+fn drawn(native: &Native, what: &str, done: impl Fn(&Chat) -> bool) -> Result<Chat> {
+    native.settle(what, |seen| Some(Chat::of(seen)), done)
+}
+
+pub(super) fn saved_name(native: &Native, fleet: &FleetId) -> Result<Option<String>> {
+    Ok(native.document()?.and_then(|(_, layout)| {
+        layout
+            .voyages
+            .iter()
+            .flat_map(|voyage| &voyage.fleets)
+            .find(|found| &found.id == fleet)
+            .map(|found| found.name.clone())
+    }))
+}
+
+fn latest(native: &Native) -> Result<Option<String>> {
+    native.observe("the latest message", |seen| {
+        Some(Chat::of(seen).last().map(str::to_owned))
+    })
+}
+
+fn kept(chat: &Chat, last: Option<&str>) -> bool {
+    chat.composer.as_deref() == Some(DRAFT) && chat.last() == last
+}
+
+pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
+    let Some(voyager) = cases.make(native, Case::OpenChat, |native| {
+        let terminal = native.watch(|native| {
+            Ok(bound_terminal(native).filter(|terminal| {
+                native
+                    .system
+                    .watch("terminal.get", json!({"terminal":terminal}))
+                    .is_ok_and(|found| found["state"] == "live")
+            }))
+        })?;
         native.click(&Target::CHAT_TOGGLE)?;
-        let chat = native.settle(
-            "the chat drawn with an empty composer",
-            |seen| seen.shows(&Target::CHAT_COMPOSER).then(|| Chat::of(seen)),
-            |chat| chat.composer.as_deref() == Some("") && chat.sending(),
-        )?;
+        let chat = drawn(native, "the chat drawn with an empty composer", |chat| {
+            chat.composer.as_deref() == Some("") && chat.sending()
+        })?;
+        let voyager = terminal.clone().map(Voyager);
+        let sent = match &voyager {
+            Some(voyager) => voyager.chat_heard(native)?,
+            None => 0,
+        };
         let verdict = Verdict::new()
+            .expect("the app bound a live Voyager at launch", voyager.is_some())
             .expect(
                 "the composer is drawn and empty",
                 chat.composer.as_deref() == Some(""),
             )
             .expect("the send control reads Send", chat.sending())
             .expect("no message is drawn", chat.messages.is_empty())
-            .expect(
-                "opening the chat starts no provider",
-                provider.connections() == 0,
-            )
-            .observed("chat", &chat)?;
-        Ok((verdict, Some(())))
-    })?;
-    if opened.is_none() {
+            .expect("opening the chat sends nothing to Voyager", sent == 0)
+            .observed("chat", &chat)?
+            .observed("voyager", &terminal)?;
+        Ok((verdict, voyager))
+    })?
+    else {
         return Ok(());
-    }
-    let Some(turn) = cases.make(native, Case::SendMessage, |native| {
-        let draft = type_draft(native, FIRST)?;
+    };
+
+    cases.check(native, Case::SendMessage, |native| {
         let pressed = Stopwatch::start();
-        native.press(Key::Return)?;
-        let turn = provider.next_turn(PATIENCE)?;
-        let send_to_turn = pressed.lap();
-        let chat = native.settle(
-            "the message drawn with the reply in progress",
-            |seen| Some(Chat::of(seen)),
-            |chat| {
-                chat.composer.as_deref() == Some("")
-                    && chat.says(FIRST)
-                    && chat.status
-                    && chat.interrupting()
-            },
-        )?;
-        let (_, layout) = native
-            .document()?
-            .context("The layout document is missing")?;
-        let threads = provider.thread_starts();
-        let thread = threads.first().cloned().unwrap_or(Value::Null);
-        let folder = native.system.evidence.join("profile").join("conversation");
-        let focus = focus_of(&turn);
-        let parent = provider.relay_pid().and_then(parent_of);
-        let verdict = Verdict::new()
+        let draft = send(native, FIRST)?;
+        let reached = voyager.sees(native, &heard(FIRST))?;
+        let send_to_heard = pressed.lap();
+        let chat = drawn(native, "the answer drawn after the message", |chat| {
+            chat.sending() && chat.says(CHAT_REPLY)
+        })?;
+        let times = voyager.count(native, &heard(FIRST))?;
+        Verdict::new()
             .expect(
                 "the composer held the typed text before Return",
                 draft.as_deref() == Some(FIRST),
             )
             .expect(
-                "exactly one stand-in provider started, as a child of the app",
-                provider.connections() == 1 && parent == Some(native.candidate()?.pid),
+                "Voyager's terminal received the message once, marked as a chat message",
+                reached.is_some() && times == 1,
             )
             .expect(
-                "the conversation asks for a read-only sandbox, no approvals, five tools and the profile's conversation folder",
-                threads.len() == 1
-                    && thread["sandbox"] == "read-only"
-                    && thread["approvalPolicy"] == "never"
-                    && thread["dynamicTools"].as_array().map(Vec::len) == Some(5)
-                    && thread["cwd"].as_str() == folder.to_str(),
+                "the composer cleared and the message is drawn once",
+                chat.composer.as_deref() == Some("") && chat.count(FIRST) == 1,
             )
             .expect(
-                "the conversation's instructions are the prompt configured in the profile",
-                thread["baseInstructions"] == PROMPT,
-            )
-            .expect(
-                "the turn carries the typed text and the saved context as its focus",
-                turn.text == FIRST
-                    && focus.as_ref().map(|focus| &focus.scope) == Some(&layout.context),
-            )
-            .expect(
-                "the composer cleared and the message is drawn while the reply is in progress",
-                chat.composer.as_deref() == Some("")
-                    && chat.messages.iter().filter(|(_, text)| text == FIRST).count() == 1
-                    && chat.status
-                    && chat.interrupting(),
+                "Voyager's answer is drawn once below the message, with Send drawn again",
+                chat.count(CHAT_REPLY) == 1 && chat.last() == Some(CHAT_REPLY) && chat.sending(),
             )
             .observed("chat", &chat)?
-            .observed("threadStart", &thread)?
-            .observed("turn", &turn)?
-            .observed("sendToTurnMs", send_to_turn)?;
-        Ok((verdict, Some(turn)))
-    })?
-    else {
-        return Ok(());
-    };
-    let replied = cases.make(native, Case::StreamedReply, |native| {
-        provider.started(&turn)?;
-        provider.item_started(&turn, REPLY_ITEM)?;
-        let streamed = Stopwatch::start();
-        provider.delta(&turn, REPLY_ITEM, FIRST_DELTA)?;
-        let first = native.settle(
-            "the first part of the reply drawn",
-            |seen| Some(Chat::of(seen)),
-            |chat| chat.reply(REPLY_ITEM) == Some(FIRST_DELTA) && chat.interrupting(),
+            .observed("sendToHeardMs", send_to_heard)
+    })?;
+
+    cases.check(native, Case::ScrollAndFollow, |native| {
+        send(native, LONG)?;
+        let whole = chat_long_reply();
+        let followed = drawn(native, "the long answer drawn at the end of the chat", |chat| {
+            chat.sending() && chat.says(&whole) && !chat.says(FIRST)
+        })?;
+        let (_, before) = native
+            .document()?
+            .context("The layout document is missing")?;
+        native.wheel(&Target::CHAT_MESSAGES, Wheel::Up, SCROLL_CLICKS)?;
+        let scrolled = drawn(
+            native,
+            "the first message drawn after the wheel moved the chat up",
+            |chat| chat.says(FIRST),
         )?;
-        let delta_to_drawn = streamed.lap();
-        provider.delta(&turn, REPLY_ITEM, SECOND_DELTA)?;
-        let whole = format!("{FIRST_DELTA}{SECOND_DELTA}");
-        let second = native.settle(
-            "the reply extended by the second part",
-            |seen| Some(Chat::of(seen)),
-            |chat| chat.reply(REPLY_ITEM) == Some(whole.as_str()) && chat.interrupting(),
-        )?;
-        provider.finish(&turn, REPLY_ITEM, &whole)?;
-        provider.complete(&turn)?;
-        let done = native.settle(
-            "the reply complete with Send drawn",
-            |seen| Some(Chat::of(seen)),
-            |chat| chat.sending() && !chat.status,
-        )?;
-        let verdict = Verdict::new()
+        let (_, after) = native
+            .document()?
+            .context("The layout document is missing")?;
+        send(native, FOLLOW)?;
+        let again = drawn(native, "the next answer drawn at the end of the chat", |chat| {
+            chat.sending() && chat.says(FOLLOW) && chat.last() == Some(CHAT_REPLY)
+        })?;
+        Verdict::new()
             .expect(
-                "the first part of the reply is drawn while the reply is in progress",
-                first.reply(REPLY_ITEM) == Some(FIRST_DELTA) && first.interrupting(),
+                "a long answer is drawn at the end of the chat, with the first message scrolled out of view",
+                followed.says(&whole) && !followed.says(FIRST),
             )
             .expect(
-                "the second part extends the first while the reply is in progress",
-                second.reply(REPLY_ITEM) == Some(whole.as_str()) && second.interrupting(),
+                "the wheel scrolls the chat back to its first message",
+                scrolled.says(FIRST),
             )
             .expect(
-                "after completion the reply is unchanged, Send is drawn, and no status or error is drawn",
-                done.reply(REPLY_ITEM) == Some(whole.as_str())
-                    && done.sending()
-                    && !done.status
-                    && done.error.is_none(),
+                "scrolling the chat changes nothing in the workspace",
+                after == before,
+            )
+            .expect(
+                "the next answer is drawn at the end of the chat, with the first message scrolled out again",
+                again.last() == Some(CHAT_REPLY) && !again.says(FIRST),
+            )
+            .observed("followed", &followed)?
+            .observed("scrolled", &scrolled)?
+            .observed("again", &again)
+    })?;
+
+    cases.check(native, Case::AnswerDrawnWhole, |native| {
+        send(native, HELD)?;
+        let parts = voyager.sees(native, &streamed(HELD))?;
+        hold(CHAT_FOLLOW_LOOK)?;
+        let held = drawn(native, "the chat while Voyager's answer streams", |chat| {
+            chat.says(HELD)
+        })?;
+        let whole = CHAT_PARTS.concat();
+        let done = drawn(native, "the held answer drawn at its turn end", |chat| {
+            chat.sending() && !chat.status && chat.last() == Some(whole.as_str())
+        })?;
+        Verdict::new()
+            .expect("Voyager streamed the first parts of its answer", parts.is_some())
+            .expect(
+                "while the answer streams, no part of it is drawn, and the chat shows Thinking and Send",
+                !held.mentions(CHAT_PARTS[0]) && held.status && held.sending(),
+            )
+            .expect(
+                "at the turn end the whole answer is drawn once",
+                done.count(&whole) == 1,
+            )
+            .expect("Thinking is gone once the turn has ended", !done.status)
+            .observed("held", &held)?
+            .observed("done", &done)
+    })?;
+
+    cases.check(native, Case::MessageWhileWorking, |native| {
+        send(native, FIRST_HELD)?;
+        let parts = voyager.sees(native, &streamed(FIRST_HELD))?;
+        let interrupted = voyager.count(native, INTERRUPTED)?;
+        send(native, MID_TURN)?;
+        let mid_turn = voyager.sees(native, &heard_mid_turn(MID_TURN))?;
+        let whole = CHAT_PARTS.concat();
+        let first = drawn(
+            native,
+            "the first answer drawn and the second turn running",
+            |chat| ends_with(chat, &[MID_TURN, &whole]) && chat.status,
+        )?;
+        let done = drawn(native, "both answers drawn", |chat| {
+            chat.sending() && !chat.status && ends_with(chat, &[MID_TURN, &whole, &whole])
+        })?;
+        let stopped = voyager.count(native, INTERRUPTED)? - interrupted;
+        Verdict::new()
+            .expect("Voyager was streaming its first answer", parts.is_some())
+            .expect(
+                "Voyager read the second message while its first answer was still running",
+                mid_turn.is_some(),
+            )
+            .expect(
+                "nothing stopped the first answer, which is drawn whole",
+                stopped == 0 && ends_with(&first, &[FIRST_HELD, MID_TURN, &whole]),
+            )
+            .expect(
+                "once the first answer is drawn, the chat shows Thinking again while Voyager answers the second message in a turn of its own",
+                first.status && ends_with(&first, &[MID_TURN, &whole]),
+            )
+            .expect(
+                "the second answer is drawn after the first, and Thinking is gone when its turn ends",
+                ends_with(&done, &[FIRST_HELD, MID_TURN, &whole, &whole]) && !done.status,
             )
             .observed("first", &first)?
-            .observed("deltaToDrawnMs", delta_to_drawn)?
-            .observed("second", &second)?
-            .observed("done", &done)?;
-        Ok((verdict, Some(())))
+            .observed("done", &done)
     })?;
-    if replied.is_none() {
-        return Ok(());
-    }
-    let answered = cases.make(native, Case::ProviderError, |native| {
-        type_draft(native, FAILING)?;
-        native.press(Key::Return)?;
-        let failing = provider.next_turn(PATIENCE)?;
-        provider.started(&failing)?;
-        provider.fail(&failing, REFUSAL)?;
-        let refused = native.settle(
-            "the provider's error drawn",
-            |seen| Some(Chat::of(seen)),
-            |chat| chat.error.as_deref() == Some(REFUSAL) && chat.sending(),
-        )?;
-        type_draft(native, AGAIN)?;
-        native.press(Key::Return)?;
-        let again = provider.next_turn(PATIENCE)?;
-        provider.started(&again)?;
-        provider.delta(&again, AGAIN_ITEM, AGAIN_REPLY)?;
-        provider.complete(&again)?;
-        let answered = native.settle(
-            "the next reply drawn",
-            |seen| Some(Chat::of(seen)),
-            |chat| chat.reply(AGAIN_ITEM) == Some(AGAIN_REPLY) && chat.sending(),
-        )?;
-        let verdict = Verdict::new()
+
+    cases.check(native, Case::MessageTakenIn, |native| {
+        send(native, FOLD_HELD)?;
+        let parts = voyager.sees(native, &streamed(FOLD_HELD))?;
+        send(native, FOLD_NEXT)?;
+        let mid_turn = voyager.sees(native, &heard_mid_turn(FOLD_NEXT))?;
+        let done = drawn(native, "the one answer drawn", |chat| {
+            chat.sending() && !chat.status && chat.says(CHAT_FOLDED_REPLY)
+        })?;
+        hold(CHAT_FOLLOW_LOOK)?;
+        let after = drawn(native, "the chat a moment after the answer", |_| true)?;
+        Verdict::new()
+            .expect("Voyager was streaming its answer", parts.is_some())
             .expect(
-                "the provider's error is drawn, Send is drawn, and the message is kept",
-                refused.error.as_deref() == Some(REFUSAL)
-                    && refused.sending()
-                    && refused.says(FAILING),
+                "Voyager read the second message while its answer was still running",
+                mid_turn.is_some(),
             )
             .expect(
-                "the next message is a new turn on the same conversation and provider",
-                provider.connections() == 1
-                    && provider.thread_starts().len() == 1
-                    && again.thread == turn.thread
-                    && again.text == AGAIN,
+                "one answer that covers both messages is drawn once, after both",
+                ends_with(&done, &[FOLD_HELD, FOLD_NEXT, CHAT_FOLDED_REPLY])
+                    && done.count(CHAT_FOLDED_REPLY) == 1,
             )
             .expect(
-                "the next reply is drawn",
-                answered.reply(AGAIN_ITEM) == Some(AGAIN_REPLY) && answered.sending(),
+                "no further answer follows, and Thinking is gone once the turn has ended",
+                after.messages == done.messages && !after.status && !done.status,
             )
-            .observed("refused", &refused)?
-            .observed("answered", &answered)?
-            .observed("turns", provider.turn_starts().len())?;
-        Ok((verdict, Some(())))
+            .observed("done", &done)?
+            .observed("after", &after)
     })?;
-    if answered.is_none() {
-        return Ok(());
-    }
-    let renamed = cases.make(native, Case::RenameWhileProviderWorks, |native| {
+
+    cases.check(native, Case::CollapseAndReopen, |native| {
+        let last = latest(native)?;
+        let draft = type_draft(native, DRAFT)?;
+        native.click(&Target::SIDEBAR_TOGGLE)?;
+        let collapsed = native.settle(
+            "the chat drawn beside the collapsed sidebar",
+            |seen| (!seen.shows(&Target::WORKSPACE_DOCK)).then(|| Chat::of(seen)),
+            |chat| kept(chat, last.as_deref()),
+        )?;
+        native.click(&Target::CHAT_TOGGLE)?;
+        let closed = native.settle(
+            "the chat closed",
+            |seen| Some(seen.shows(&Target::CHAT_COMPOSER)),
+            |shown| !*shown,
+        )?;
+        native.click(&Target::CHAT_TOGGLE)?;
+        let reopened = native.settle(
+            "the chat reopened",
+            |seen| seen.shows(&Target::CHAT_COMPOSER).then(|| Chat::of(seen)),
+            |chat| kept(chat, last.as_deref()),
+        )?;
+        native.click(&Target::SIDEBAR_TOGGLE)?;
+        let expanded = native.settle(
+            "the chat drawn in the expanded sidebar",
+            |seen| seen.shows(&Target::WORKSPACE_DOCK).then(|| Chat::of(seen)),
+            |chat| kept(chat, last.as_deref()),
+        )?;
+        Verdict::new()
+            .expect(
+                "the composer held the typed draft",
+                draft.as_deref() == Some(DRAFT),
+            )
+            .expect(
+                "with the sidebar collapsed the chat still shows the draft and the latest message",
+                kept(&collapsed, last.as_deref()),
+            )
+            .expect("the chat toggle closes the chat", !closed)
+            .expect(
+                "reopened, the chat shows the same draft and the latest message",
+                kept(&reopened, last.as_deref()),
+            )
+            .expect(
+                "with the sidebar expanded again the chat shows the same draft and the latest message",
+                kept(&expanded, last.as_deref()),
+            )
+            .observed("latest", &last)?
+            .observed("collapsed", &collapsed)?
+            .observed("reopened", &reopened)?
+            .observed("expanded", &expanded)
+    })?;
+
+    cases.check(native, Case::HomeWithChatOpen, |native| {
+        let last = latest(native)?;
+        let (_, before) = native
+            .document()?
+            .context("The layout document is missing")?;
+        native.click(&Target::HOME)?;
+        let home = native.settle(
+            "Home drawn with the chat open",
+            |seen| (seen.document.view == WorkspaceView::Home).then(|| Chat::of(seen)),
+            |chat| kept(chat, last.as_deref()),
+        )?;
+        let (_, after) = native
+            .document()?
+            .context("The layout document is missing")?;
+        show_fleet(native)?;
+        clear_draft(native, DRAFT)?;
+        Verdict::new()
+            .expect(
+                "on Home the chat stays open with the same draft and the latest message",
+                kept(&home, last.as_deref()),
+            )
+            .expect(
+                "opening Home keeps the dock where it was",
+                after.context == before.context,
+            )
+            .observed("home", &home)
+    })?;
+
+    cases.check(native, Case::FailedTurnIsDrawn, |native| {
+        send(native, FAILING)?;
+        let shown = format!("{FAILED} {CHAT_FAILURE}");
+        let failed = drawn(native, "the failed turn drawn", |chat| {
+            chat.sending() && chat.says(&shown)
+        })?;
+        Verdict::new()
+            .expect(
+                "a turn that failed is drawn as That didn't work with its error, and Send is drawn again",
+                failed.count(&shown) == 1 && failed.sending() && !failed.status,
+            )
+            .observed("failed", &failed)
+    })?;
+
+    cases.check(native, Case::RenameWhileVoyagerWorks, |native| {
         let (_, layout) = native
             .document()?
             .context("The layout document is missing")?;
         let fleet = layout
             .selected_fleet
             .context("The layout has no selected Fleet")?;
-        let turn = ask(native, &provider, WORKING)?;
-        let turns = provider.turn_starts().len();
+        send(native, WORKING)?;
+        let parts = voyager.sees(native, &streamed(WORKING))?;
+        let heard_before = voyager.chat_heard(native)?;
         let started = Stopwatch::start();
         let subject = RenameTarget::Fleet { id: fleet.clone() };
         rename(native, &subject, Open::DoubleClick, RENAMED_BY_HAND, Finish::Enter)?;
@@ -339,113 +547,55 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             Ok(saved_name(native, &fleet)?.filter(|name| name == RENAMED_BY_HAND))
         })?;
         let elapsed = started.lap();
-        let working = native.settle(
-            "the reply still in progress after the rename",
-            |seen| Some(Chat::of(seen)),
-            |chat| chat.interrupting(),
-        )?;
-        let quiet = provider.turn_starts().len() == turns && provider.connections() == 1;
-        conclude(native, &provider, &turn, WORKING_ITEM)?;
-        Ok((
-            Verdict::new()
-                .expect(
-                    "the Fleet's saved name is the typed name while the provider's turn is still in progress",
-                    saved.is_some() && working.interrupting() && working.status,
-                )
-                .expect(
-                    "the rename started no provider turn and no second provider",
-                    quiet,
-                )
-                .observed("renameMs", elapsed)?
-                .observed("working", &working)?,
-            Some(()),
-        ))
-    })?;
-    if renamed.is_none() {
-        return Ok(());
-    }
-    let inspected = cases.make(native, Case::ToolCallInspect, |native| {
-        let turn = ask(native, &provider, INSPECT)?;
-        let played = provider.play(&turn, &inspect_script())?;
-        conclude(native, &provider, &turn, INSPECT_ITEM)?;
-        let (_, layout) = native
-            .document()?
-            .context("The layout document is missing")?;
-        let result = played.first().map(|call| &call.result);
-        let text = result.and_then(returned_text);
-        let verdict = Verdict::new()
+        let working = drawn(native, "the answer still in progress after the rename", |chat| {
+            chat.status
+        })?;
+        let heard_after = voyager.chat_heard(native)?;
+        send(native, CARRY_ON)?;
+        let done = drawn(native, "both answers drawn", |chat| {
+            chat.sending() && chat.says(CARRY_ON) && chat.last() == Some(CHAT_REPLY)
+        })?;
+        Verdict::new()
             .expect(
-                "one call reached the app's workspace tool and the app returned a successful result",
-                played.len() == 1
-                    && result.is_some_and(|result| result["result"]["success"] == true),
+                "the Fleet's saved name is the typed name while Voyager's turn is still in progress",
+                parts.is_some() && saved.is_some() && working.status,
             )
+            .expect("the rename sent nothing to Voyager", heard_after == heard_before)
             .expect(
-                "the returned result is the app's Applied reply naming the saved layout's selected Fleet",
-                text.as_ref().is_some_and(|text| {
-                    text["status"] == "applied"
-                        && text["layout"]["selectedFleet"]
-                            == json!(layout.selected_fleet.as_ref().map(|fleet| &fleet.0))
-                }),
+                "the held answer ends and the next message is answered",
+                done.mentions(CHAT_PARTS[1]) && done.last() == Some(CHAT_REPLY),
             )
-            .observed("played", &played)?
-            .observed("returned", &text)?;
-        Ok((verdict, Some(())))
-    })?;
-    if inspected.is_none() {
-        return Ok(());
-    }
-    cases.check(native, Case::ToolCallEffect, |native| {
-        let custom = native.script.clone();
-        let script = custom.clone().unwrap_or_else(effect_script);
-        let (_, before) = native
-            .document()?
-            .context("The layout document is missing")?;
-        let fleet = before
-            .selected_fleet
-            .clone()
-            .context("The layout has no selected Fleet")?;
-        script.require_calls()?;
-        let turn = ask(native, &provider, EFFECT)?;
-        let played = provider.play(&turn, &script)?;
-        conclude(native, &provider, &turn, EFFECT_ITEM)?;
-        let mut verdict = Verdict::new().expect(
-            "every scripted call received a result from the app, in script order",
-            played.len() == script.calls.len()
-                && played
-                    .iter()
-                    .zip(&script.calls)
-                    .all(|(call, scripted)| call.tool == scripted.tool && is_return(&call.result)),
-        );
-        if custom.is_none() {
-            let drawn = native.settle(
-                "the renamed Fleet drawn",
-                |seen| {
-                    Some(
-                        seen.label(&Target::name(&RenameTarget::Fleet { id: fleet.clone() }))
-                            .map(str::to_owned),
-                    )
-                },
-                |name| name.as_deref() == Some(RENAMED),
-            )?;
-            let saved = saved_name(native, &fleet)?;
-            verdict = verdict
-                .expect(
-                    "the built-in rename's result was Applied",
-                    played
-                        .get(1)
-                        .and_then(|call| returned_text(&call.result))
-                        .is_some_and(|text| text["status"] == "applied"),
-                )
-                .expect(
-                    "the Fleet's drawn name and its saved name are the scripted name",
-                    drawn.as_deref() == Some(RENAMED) && saved.as_deref() == Some(RENAMED),
-                )
-                .observed("drawn", &drawn)?;
-        }
-        verdict.observed("played", &played)
+            .observed("renameMs", elapsed)?
+            .observed("working", &working)
     })?;
 
-    cases.check(native, Case::DockTakesYouThere, |native| {
+    cases.check(native, Case::TypedReplyOnlyInChat, |native| {
+        let before = native.observe("the chat before the typed turn", |seen| {
+            Some(Chat::of(seen))
+        })?;
+        voyager.type_line(native, &format!("{TYPED_LINE} {TYPED_ANSWER}"))?;
+        let ended = voyager.sees(native, &format!("{HEARD}{TYPED_LINE} {TYPED_ANSWER}"))?;
+        hold(CHAT_FOLLOW_LOOK)?;
+        let after = native.observe("the chat after the typed turn", |seen| Some(Chat::of(seen)))?;
+        Verdict::new()
+            .expect(
+                "Voyager answered a line typed straight into its terminal",
+                ended.is_some(),
+            )
+            .expect(
+                "that answer is not put in the chat, and the chat is unchanged",
+                !after.mentions(TYPED_ANSWER) && after.messages == before.messages,
+            )
+            .expect(
+                "the last chat answer is drawn once, never again as a voice note",
+                after.last() == Some(CHAT_REPLY)
+                    && after.count(CHAT_REPLY) == before.count(CHAT_REPLY),
+            )
+            .observed("before", &before)?
+            .observed("after", &after)
+    })?;
+
+    cases.check(native, Case::PeekStaysHere, |native| {
         let (_, before) = native
             .document()?
             .context("The layout document is missing")?;
@@ -480,226 +630,83 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             |seen| Some(seen.document.selected_fleet.clone()),
             |selected| selected.as_ref() == Some(&here),
         )?;
-        let target = Dock::Vessel { id: vessel.clone() };
-        let script = Script::parse(
-            &json!({"calls":[
-                {"tool":WORKSPACE,"arguments":{"expectedVersion":"0","action":{"operation":"inspect"}}},
-                {"atMs":100,"tool":WORKSPACE,"arguments":{
-                    "expectedVersion":{"$result":[0,"/version"]},
-                    "action":{"operation":"dock","context":{"kind":"vessel","id":vessel.0}}}}
-            ]})
-            .to_string(),
-        )?;
-        let turn = ask(native, &provider, DOCK)?;
-        let played = provider.play(&turn, &script)?;
-        conclude(native, &provider, &turn, DOCK_ITEM)?;
-        let there = native.settle(
-            "the other Fleet selected and its Vessel drawn, with the dock on that Vessel",
-            |seen| {
-                Some((
-                    seen.document.selected_fleet.clone(),
-                    seen.document.context.clone(),
-                    seen.document
-                        .last_vessels
-                        .iter()
-                        .find(|entry| Some(&entry.fleet) == seen.document.selected_fleet.as_ref())
-                        .map(|entry| entry.vessel.clone()),
-                    seen.shows(&Target::terminal(&vessel)),
-                ))
-            },
-            |(selected, context, last, drawn)| {
-                selected.as_ref() == Some(&other)
-                    && context == &target
-                    && last.as_ref() == Some(&vessel)
-                    && *drawn
-            },
-        )?;
-        Verdict::new()
-            .expect(
-                "both scripted calls received a result from the app",
-                played.len() == 2 && played.iter().all(|call| is_return(&call.result)),
-            )
-            .expect(
-                "the dock call's result was Applied",
-                played
-                    .get(1)
-                    .and_then(|call| returned_text(&call.result))
-                    .is_some_and(|text| text["status"] == "applied"),
-            )
-            .expect(
-                "the other Fleet is selected, drawn with its Vessel, and remembers that Vessel",
-                there.0.as_ref() == Some(&other) && there.3 && there.2.as_ref() == Some(&vessel),
-            )
-            .expect("the dock is on that Vessel", there.1 == target)
-            .observed("there", &there)?
-            .observed("played", &played)
-    })?;
-
-    cases.check(native, Case::PeekStaysHere, |native| {
-        let (_, before) = native
+        let (_, still) = native
             .document()?
             .context("The layout document is missing")?;
-        let elsewhere = before
-            .voyages
-            .iter()
-            .flat_map(|voyage| &voyage.fleets)
-            .find(|fleet| before.selected_fleet.as_ref() != Some(&fleet.id))
-            .context("The layout has no other Fleet")?
-            .clone();
-        let vessel = elsewhere
-            .placements
-            .first()
-            .context("The other Fleet has no Vessel")?
-            .id
-            .clone();
-        let script = Script::parse(
-            &json!({"calls":[
-                {"tool":PEEK_TOOL,"arguments":{"target":{"kind":"fleet","id":elsewhere.id.0}}},
-                {"atMs":100,"tool":PEEK_TOOL,"arguments":{"target":{"kind":"vessel","id":vessel.0}}}
-            ]})
-            .to_string(),
-        )?;
-        let turn = ask(native, &provider, PEEK)?;
-        let played = provider.play(&turn, &script)?;
-        conclude(native, &provider, &turn, PEEK_ITEM)?;
+        let peeks = [
+            voyager.peek(native, &json!({"kind":"fleet","id":other.0}))?,
+            voyager.peek(native, &json!({"kind":"vessel","id":vessel.0}))?,
+        ];
         let (_, after) = native
             .document()?
             .context("The layout document is missing")?;
         Verdict::new()
             .expect(
-                "both scripted calls received a result from the app",
-                played.len() == 2 && played.iter().all(|call| is_return(&call.result)),
-            )
-            .expect(
-                "each peek returned an Applied read that names the target",
-                played.iter().all(|call| {
-                    returned_text(&call.result).is_some_and(|text| {
-                        text["status"] == "applied" && text.to_string().contains(&elsewhere.id.0)
-                    })
+                "each peek from Voyager's terminal returned an Applied read that names the other Fleet",
+                peeks.iter().all(|peek| {
+                    peek["reply"]["status"] == "applied" && peek.to_string().contains(&other.0)
                 }),
             )
             .expect(
                 "the selected Fleet, the dock, the view and every remembered Vessel are unchanged",
-                after.selected_fleet == before.selected_fleet
-                    && after.context == before.context
-                    && after.view == before.view
-                    && after.last_vessels == before.last_vessels
-                    && after.navigation == before.navigation,
+                after.selected_fleet == still.selected_fleet
+                    && after.context == still.context
+                    && after.view == still.view
+                    && after.last_vessels == still.last_vessels
+                    && after.navigation == still.navigation,
             )
-            .observed("played", &played)
+            .observed("peeks", &peeks)
     })
-}
-
-pub(super) fn ask(native: &Native, provider: &Provider, text: &str) -> Result<Turn> {
-    type_draft(native, text)?;
-    native.press(Key::Return)?;
-    let turn = provider.next_turn(PATIENCE)?;
-    provider.started(&turn)?;
-    Ok(turn)
-}
-
-pub(super) fn conclude(
-    native: &Native,
-    provider: &Provider,
-    turn: &Turn,
-    item: &str,
-) -> Result<()> {
-    provider.item_started(turn, item)?;
-    provider.finish(turn, item, DONE)?;
-    provider.complete(turn)?;
-    native.settle(
-        "the turn complete with Send drawn",
-        |seen| Some(Chat::of(seen)),
-        |chat| chat.sending() && !chat.status && chat.reply(item) == Some(DONE),
-    )?;
-    Ok(())
-}
-
-fn is_return(frame: &Value) -> bool {
-    frame.get("result").is_some() || frame.get("error").is_some()
-}
-
-pub(super) fn returned_text(frame: &Value) -> Option<Value> {
-    serde_json::from_str(frame.pointer("/result/contentItems/0/text")?.as_str()?).ok()
-}
-
-pub(super) fn saved_name(native: &Native, fleet: &FleetId) -> Result<Option<String>> {
-    Ok(native.document()?.and_then(|(_, layout)| {
-        layout
-            .voyages
-            .iter()
-            .flat_map(|voyage| &voyage.fleets)
-            .find(|found| &found.id == fleet)
-            .map(|found| found.name.clone())
-    }))
-}
-
-fn type_draft(native: &Native, text: &str) -> Result<Option<String>> {
-    native.click(&Target::CHAT_COMPOSER)?;
-    native.type_text(text)?;
-    native.settle(
-        "the composer holding the typed text",
-        |seen| Some(seen.label(&Target::CHAT_COMPOSER).map(str::to_owned)),
-        |draft| draft.as_deref() == Some(text),
-    )
-}
-
-fn focus_of(turn: &Turn) -> Option<Focus> {
-    let value = turn
-        .params
-        .pointer("/additionalContext/voyager.focus/value")?
-        .as_str()?;
-    serde_json::from_str(value).ok()
-}
-
-fn parent_of(pid: u32) -> Option<u32> {
-    let stat = fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
-    let after = stat.rsplit_once(')')?.1;
-    after.split_whitespace().nth(1)?.parse().ok()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use voyager_contract::Context;
 
     #[test]
-    fn a_reply_is_found_by_its_item_and_the_send_label_names_the_phase() {
+    fn the_chat_counts_whole_messages_and_names_the_send_phase() {
         let chat = Chat {
             composer: Some(String::new()),
-            send: Some("Interrupt".into()),
+            send: Some("Send".into()),
             status: true,
             error: None,
-            messages: vec![
-                ("request-1".into(), FIRST.into()),
-                (REPLY_ITEM.into(), FIRST_DELTA.into()),
-            ],
+            messages: vec![FIRST.into(), CHAT_REPLY.into(), CHAT_REPLY.into()],
         };
-        assert_eq!(chat.reply(REPLY_ITEM), Some(FIRST_DELTA));
-        assert!(chat.says(FIRST) && chat.interrupting() && !chat.sending());
-        assert_eq!(chat.reply("other"), None);
+        assert_eq!(chat.count(CHAT_REPLY), 2);
+        assert!(chat.says(FIRST) && chat.sending());
+        assert!(chat.mentions("Chat reply") && !chat.says("Chat reply"));
+        assert_eq!(chat.last(), Some(CHAT_REPLY));
     }
 
     #[test]
-    fn a_process_parent_is_read_after_the_command_name() {
-        assert_eq!(
-            parent_of(std::process::id()),
-            Some(std::os::unix::process::parent_id())
+    fn terminal_lines_match_across_wrapping() {
+        let screen = squashed("Stand-in claude heard: [chat] Hello from\n the verifier");
+        assert!(screen.contains(&squashed(&heard(FIRST))));
+    }
+
+    #[test]
+    fn only_the_held_messages_ask_the_stand_in_to_hold() {
+        let held = |text: &str| {
+            text.to_lowercase()
+                .split([' ', ','])
+                .any(|word| word == "hold")
+        };
+        assert!(held(HELD) && held(DRAFT) && held(WORKING));
+        assert!(held(FIRST_HELD) && held(MID_TURN) && held(FOLD_HELD));
+        assert!(
+            !held(FIRST) && !held(FOLD_NEXT) && !held(LONG) && !held(FOLLOW) && !held(CARRY_ON)
         );
-    }
-
-    #[test]
-    fn the_focus_is_read_from_the_turn_context() {
-        let focus = json!({"scope":{"kind":"workspace"},"path":[],"cwd":null,"revision":"3"});
-        let turn = Turn {
-            thread: "t".into(),
-            id: "u".into(),
-            text: FIRST.into(),
-            params: json!({"additionalContext":{"voyager.focus":{"kind":"application","value":focus.to_string()}}}),
+        assert!(!held(FAILING));
+        let folded = |text: &str| {
+            text.to_lowercase()
+                .split([' ', ','])
+                .any(|word| word == "fold")
         };
-        assert_eq!(
-            focus_of(&turn).map(|focus| focus.scope),
-            Some(Context::Workspace)
+        assert!(folded(FOLD_HELD));
+        assert!(
+            ![HELD, FIRST_HELD, MID_TURN, FOLD_NEXT, WORKING, DRAFT]
+                .iter()
+                .any(|text| folded(text))
         );
     }
 }

@@ -10,7 +10,7 @@ Herdr Core owns the shell process and canonical terminal state. Voyager stores a
 Core terminal address on a Vessel, separate from its placement. Its
 single framed Core connection carries RPC, viewer data, input, focus and credit.
 Closing a viewer sends CLOSE. It does not stop the terminal. Quitting closes
-viewers and private assistant resources while Core programs remain running.
+viewers while Core programs, Voyager among them, remain running.
 Only an explicit stop-session stops the Core session. Confirmed Close Voyage is
 the separate operation that stops that Voyage's verified programs. See
 [lifecycle](#lifecycle).
@@ -114,9 +114,8 @@ These definitions describe what each user action does.
 - **Quitting the app.** Ctrl+Q and closing the window are quit-and-keep. The
   owner closes terminal input admission, marks reported activity unavailable,
   releases its own Core connection (the `hc connect` child) and waits up to
-  five seconds for it to exit. It sends nothing to Core. The private
-  conversation shuts down at the same time. Core, its programs and the saved
-  layout stay as they were, and the next launch reattaches to the same
+  five seconds for it to exit. It sends nothing to Core. Core, its programs
+  and the saved layout stay as they were, and the next launch reattaches to the same
   programs. The layout is saved after every applied action, so quitting adds
   no save.
 - **Stopping the session.** Stop session… in the Home button's context menu
@@ -158,7 +157,7 @@ Core connection. Its native protocol journey is pending. Existing Vessel and
 Portal title bars show the program's reported working, blocked, idle, done or error
 word. Unknown has an explicit reason. The ever-reported flag is the exact Core
 true/false when observed, and null when its source is unavailable. Reported done
-is not process exit or a verified task result. Private conversation progress remains separate.
+is not process exit or a verified task result.
 
 The owner applies subscription snapshots, ordered events and Core's missed
 replacement snapshots, which the Core reader queues for it as reports. It does not classify output or infer activity from
@@ -214,22 +213,6 @@ additional metadata do not identify a different Core. Core owns its programs,
 holders and descendant cleanup. The app then stops and reaps its own connector
 child, allowing five seconds for confirmed exit. A lost or malformed result
 remains uncertain, and no second session stop is sent automatically.
-
-The private conversation receives shutdown on its existing bounded queue. It
-rejects later requests and discards undispatched callbacks. Already dispatched
-application work keeps its original owner result. It cancels the current native
-audio generation and closes its actual app-server child. Provider and connector
-exit checks each allow five seconds. The audio owner allows six seconds for the
-existing worker's completion flag. That worker writes completion after closing
-and waiting for its actual helper, before sending Finished to the conversation
-queue. Shutdown therefore does not wait for an event that only its blocked
-queue could process. Audio stop alone is not treated as confirmed helper exit.
-The private owner retains a provider child when exit confirmation fails.
-
-The private queue keeps its existing eight-slot bound. It uses the already
-available asynchronous channel so Quit can wait for queue admission without
-blocking GPUI or falsely treating a full queue as completed shutdown. Ordinary
-conversation calls retain their existing nonblocking admission behavior.
 
 GPUI's final on_app_quit hook is limited to 200 ms and cannot cancel shutdown,
 so it does not perform this transaction. The existing native Quit action waits
@@ -508,8 +491,7 @@ read work this way.
   than the list waits for the next list. Voyage renames and live bindings change only
   when the list began at the current version. A Vessel whose program the list
   shows exited closes either way, because an exit is final.
-- **Process List and Read**, from the administrator, the Agents list and the
-  content chooser (`app/src/families/terminal.rs`). List begins `terminal.list`. Read
+- **Process List and Read**, from the Agents list and the content chooser (`app/src/families/terminal.rs`). List begins `terminal.list`. Read
   begins `terminal.get` and `terminal.read` together. The request stays
   pending in the front door's ledger, and the answer is recorded when the
   reply arrives. The answer names the workspace version it was dispatched at,
@@ -518,8 +500,7 @@ read work this way.
   they finish. At most three reads are pending at once, beside the eight
   process effects. Each reader that waits for its answer before it reads again
   accounts for one. A caller waits 25 s, longer than Core's 20 s deadline, so a
-  read settles before its reader can send another. The administrator runs one
-  tool call at a time. The Agents list reads again only after its last read
+  read settles before its reader can send another. The Agents list reads again only after its last read
   returns. The content chooser reads once when it opens, and a canvas read at
   the version of a pending one shares it. A fourth read is refused as busy and
   nothing is sent to Core.

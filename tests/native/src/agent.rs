@@ -1,10 +1,12 @@
-use std::io::{BufRead, Write};
+use std::io::{BufRead, Read, Write};
 use std::path::Path;
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
 const AGENT_NAME: &str = "claude";
+const CODEX_NAME: &str = "codex";
 pub const REPORTS: &str = "STAND_IN_REPORTS";
 pub const REPLY_MARKER: &str = "[vy]";
 pub const SPOKEN_REPLY: &str = "Docked on this fleet.\n\nThe Fleet was already open.";
@@ -13,6 +15,17 @@ pub const SLOW_REPLY: &str = "The build crew is running the tests.";
 pub const QUEUED_REPLY: &str = "And the rest is done.";
 pub const BLOCKED_REPLY: &str = "The second program is stopped.";
 pub const UNFINISHED: &str = "[unfinished]";
+pub const CHAT_MARKER: &str = "[chat]";
+pub const CHAT_REPLY: &str = "Chat reply from the stand-in.";
+pub const CHAT_PARTS: [&str; 2] = ["The first part of a held answer, ", "and the second part."];
+pub const CHAT_FAILURE: &str = "stand-in failure";
+pub const CHAT_FOLDED_REPLY: &str = "Both of your messages, answered in one reply.";
+pub const TYPED_LINE: &str = "Typed:";
+const CHAT_HOLD_WORD: &str = "hold";
+const CHAT_FOLD_WORD: &str = "fold";
+const CHAT_LONG_WORD: &str = "long";
+const CHAT_FAIL_WORD: &str = "fail";
+pub const CHAT_LONG_LINES: usize = 30;
 const SLOW_WORDS: [&str; 2] = ["crew", "working"];
 const BLOCKED_WORDS: [&str; 2] = ["stop", "program"];
 const ESCAPE_IGNORED_WORD: &str = "tests";
@@ -25,6 +38,8 @@ const UNFINISHED_ENDS: [&str; 2] = ["to", "fleet"];
 const CUT_NAME: &str = "harbor";
 const ESCAPE: char = '\x1b';
 const SLOW_TURN: Duration = Duration::from_secs(8);
+const ESCAPE_LOOK: Duration = Duration::from_millis(50);
+static ESCAPED: AtomicBool = AtomicBool::new(false);
 pub const LONG_REPLY: &str = "Here's where things stand.\n\nThe canvas change is merged, and the build passed on the second try. The voice work is split into three pieces, and the first one is in review, the second is being tested right now, and the third is waiting for a build slot that should free up soon. The run changed 1,200 lines in 4 minutes, about 50% faster than yesterday, and memory peaked at 6.5 gigabytes. Two tests were slow on the last run but they passed in the end so I left them alone and nothing about them needs you to do anything at all today.\n\nWant me to walk through any of it?";
 
 pub fn invoked_as_agent() -> bool {
@@ -32,6 +47,18 @@ pub fn invoked_as_agent() -> bool {
         .next()
         .and_then(|name| Path::new(&name).file_name().map(|name| name == AGENT_NAME))
         .unwrap_or(false)
+}
+
+pub fn invoked_as_codex() -> bool {
+    std::env::args_os()
+        .next()
+        .and_then(|name| Path::new(&name).file_name().map(|name| name == CODEX_NAME))
+        .unwrap_or(false)
+}
+
+pub fn codex() -> i32 {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    started(CODEX_NAME, &args)
 }
 
 pub fn started(name: &str, args: &[String]) -> i32 {
@@ -104,6 +131,168 @@ pub fn reply_inputs(prompt_id: &str, text: &str) -> [(&'static str, serde_json::
     ]
 }
 
+pub fn chat_long_reply() -> String {
+    (1..=CHAT_LONG_LINES)
+        .map(|line| format!("{line}. The ocean is quiet at line {line}."))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+fn run_hooks(settings: &str, event: &str, prompt_id: &str, input: &serde_json::Value) {
+    for command in commands_for(settings, event) {
+        let status = feed(&command, input).map_or_else(
+            || "did not run".to_owned(),
+            |output| {
+                format!(
+                    "exit {:?} {}",
+                    output.status.code(),
+                    String::from_utf8_lossy(&output.stderr).trim()
+                )
+            },
+        );
+        println!("Stand-in {AGENT_NAME} ran the {event} hook for {prompt_id}: {status}");
+    }
+}
+
+fn chat_submit(settings: &str, prompt_id: &str, prompt: &str) {
+    run_hooks(
+        settings,
+        "UserPromptSubmit",
+        prompt_id,
+        &serde_json::json!({"hook_event_name":"UserPromptSubmit","prompt_id":prompt_id,"prompt":prompt}),
+    );
+}
+
+fn chat_parts(settings: &str, prompt_id: &str, prompt: &str, parts: &[&str], submit: bool) {
+    if submit {
+        chat_submit(settings, prompt_id, prompt);
+    }
+    for (index, part) in parts.iter().enumerate() {
+        let delta = if index == 0 {
+            format!("{REPLY_MARKER} {part}")
+        } else {
+            (*part).to_owned()
+        };
+        run_hooks(
+            settings,
+            "MessageDisplay",
+            prompt_id,
+            &serde_json::json!({"hook_event_name":"MessageDisplay","prompt_id":prompt_id,"message_id":format!("message-{prompt_id}"),"index":index,"final":index + 1 == parts.len(),"delta":delta}),
+        );
+    }
+}
+
+fn chat_stop(settings: &str, prompt_id: &str, words: &str) {
+    run_hooks(
+        settings,
+        "Stop",
+        prompt_id,
+        &serde_json::json!({"hook_event_name":"Stop","prompt_id":prompt_id,"last_assistant_message":format!("{REPLY_MARKER} {words}")}),
+    );
+}
+
+fn held_line(lines: &mpsc::Receiver<std::io::Result<String>>, until: Instant) -> Option<Waited> {
+    loop {
+        if ESCAPED.swap(false, Ordering::SeqCst) {
+            return None;
+        }
+        let Some(left) = until.checked_duration_since(Instant::now()) else {
+            return Some(Waited::Deadline);
+        };
+        match lines.recv_timeout(left.min(ESCAPE_LOOK)) {
+            Ok(Ok(line)) => return Some(Waited::Line(line)),
+            Ok(Err(_)) => return Some(Waited::Failed),
+            Err(RecvTimeoutError::Timeout) => {}
+            Err(RecvTimeoutError::Disconnected) => return Some(Waited::Closed),
+        }
+    }
+}
+
+struct Queued {
+    line: String,
+    submitted: bool,
+}
+
+fn chat_turn(
+    settings: &str,
+    number: u32,
+    line: &str,
+    submit: bool,
+    lines: &mpsc::Receiver<std::io::Result<String>>,
+) -> Option<Queued> {
+    let id = format!("chat-{number}");
+    let asked = plain_words(line);
+    let has = |wanted: &str| asked.iter().any(|word| word == wanted);
+    if has(CHAT_FAIL_WORD) {
+        if submit {
+            chat_submit(settings, &id, line);
+        }
+        run_hooks(
+            settings,
+            "StopFailure",
+            &id,
+            &serde_json::json!({"hook_event_name":"StopFailure","prompt_id":id,"error":CHAT_FAILURE}),
+        );
+        println!("Stand-in {AGENT_NAME} heard: {line}");
+        return None;
+    }
+    if has(CHAT_LONG_WORD) {
+        let whole = chat_long_reply();
+        chat_parts(settings, &id, line, &[&whole], submit);
+        chat_stop(settings, &id, &whole);
+        println!("Stand-in {AGENT_NAME} heard: {line}");
+        return None;
+    }
+    if !has(CHAT_HOLD_WORD) {
+        chat_parts(settings, &id, line, &[CHAT_REPLY], submit);
+        chat_stop(settings, &id, CHAT_REPLY);
+        println!("Stand-in {AGENT_NAME} heard: {line}");
+        return None;
+    }
+    ESCAPED.store(false, Ordering::SeqCst);
+    chat_parts(settings, &id, line, &CHAT_PARTS, submit);
+    println!("Stand-in {AGENT_NAME} streamed: {line}");
+    let whole = CHAT_PARTS.concat();
+    let Some(waited) = held_line(lines, Instant::now() + SLOW_TURN) else {
+        println!("Stand-in {AGENT_NAME} was interrupted");
+        return None;
+    };
+    match waited {
+        Waited::Line(next) if next.contains(ESCAPE) => {
+            println!("Stand-in {AGENT_NAME} was interrupted");
+            None
+        }
+        Waited::Line(next) if next.trim_start().starts_with(CHAT_MARKER) => {
+            chat_submit(settings, &id, &next);
+            println!("Stand-in {AGENT_NAME} heard mid-turn: {next}");
+            if has(CHAT_FOLD_WORD) {
+                chat_stop(settings, &id, CHAT_FOLDED_REPLY);
+                println!("Stand-in {AGENT_NAME} heard: {line}");
+                return None;
+            }
+            chat_stop(settings, &id, &whole);
+            println!("Stand-in {AGENT_NAME} heard: {line}");
+            Some(Queued {
+                line: next,
+                submitted: true,
+            })
+        }
+        Waited::Line(next) => {
+            chat_stop(settings, &id, &whole);
+            println!("Stand-in {AGENT_NAME} heard: {line}");
+            Some(Queued {
+                line: next,
+                submitted: false,
+            })
+        }
+        Waited::Deadline | Waited::Closed | Waited::Failed => {
+            chat_stop(settings, &id, &whole);
+            println!("Stand-in {AGENT_NAME} heard: {line}");
+            None
+        }
+    }
+}
+
 fn hooks_for(settings: &str, prompt_id: &str, prompt: &str, words: &str, events: &[&str]) {
     let text = format!("{REPLY_MARKER} {words}");
     for (event, mut input) in reply_inputs(prompt_id, &text) {
@@ -113,19 +302,7 @@ fn hooks_for(settings: &str, prompt_id: &str, prompt: &str, words: &str, events:
         if event == "UserPromptSubmit" {
             input["prompt"] = serde_json::json!(prompt);
         }
-        for command in commands_for(settings, event) {
-            let status = feed(&command, &input).map_or_else(
-                || "did not run".to_owned(),
-                |output| {
-                    format!(
-                        "exit {:?} {}",
-                        output.status.code(),
-                        String::from_utf8_lossy(&output.stderr).trim()
-                    )
-                },
-            );
-            println!("Stand-in {AGENT_NAME} ran the {event} hook for {prompt_id}: {status}");
-        }
+        run_hooks(settings, event, prompt_id, &input);
     }
 }
 
@@ -256,6 +433,34 @@ fn context_of(command: &str, prompt: &str) -> Option<String> {
         .map(str::to_owned)
 }
 
+const END_OF_INPUT: u8 = 0x04;
+
+struct Cooked(Option<String>);
+
+impl Cooked {
+    fn save() -> Self {
+        let saved = Command::new("stty")
+            .arg("-g")
+            .stdin(Stdio::inherit())
+            .output()
+            .ok()
+            .filter(|output| output.status.success())
+            .map(|output| String::from_utf8_lossy(&output.stdout).trim().to_owned());
+        Self(saved)
+    }
+}
+
+impl Drop for Cooked {
+    fn drop(&mut self) {
+        if let Some(saved) = &self.0 {
+            let _ = Command::new("stty")
+                .arg(saved)
+                .stdin(Stdio::inherit())
+                .status();
+        }
+    }
+}
+
 pub fn run() -> i32 {
     let mut task: Vec<String> = std::env::args().skip(1).collect();
     let mut hooks = Vec::new();
@@ -271,22 +476,71 @@ pub fn run() -> i32 {
     if let Some(state) = first_report() {
         report(state);
     }
+    let _cooked = Cooked::save();
+    let _ = Command::new("stty")
+        .args(["-icanon", "min", "1", "time", "0"])
+        .stdin(Stdio::inherit())
+        .status();
     let (send, lines) = mpsc::channel();
     std::thread::spawn(move || {
-        for line in std::io::stdin().lock().lines() {
-            if send.send(line).is_err() {
-                return;
+        let mut line = Vec::new();
+        for byte in std::io::stdin().lock().bytes() {
+            match byte {
+                Ok(b'\n') => {
+                    let text = String::from_utf8_lossy(&line).into_owned();
+                    line.clear();
+                    if send.send(Ok(text)).is_err() {
+                        return;
+                    }
+                }
+                Ok(END_OF_INPUT) if line.is_empty() => return,
+                Ok(END_OF_INPUT) => {
+                    let text = String::from_utf8_lossy(&line).into_owned();
+                    line.clear();
+                    if send.send(Ok(text)).is_err() {
+                        return;
+                    }
+                }
+                Ok(byte) => {
+                    if byte == 0x1b {
+                        ESCAPED.store(true, Ordering::SeqCst);
+                    }
+                    line.push(byte);
+                }
+                Err(error) => {
+                    let _ = send.send(Err(error));
+                    return;
+                }
             }
         }
     });
     let mut turns = 0u32;
-    while let Ok(line) = lines.recv() {
+    let mut queued_line: Option<Queued> = None;
+    loop {
+        let (line, submitted) = match queued_line.take() {
+            Some(queued) => (Ok(queued.line), queued.submitted),
+            None => match lines.recv() {
+                Ok(line) => (line, false),
+                Err(_) => break,
+            },
+        };
         match line {
             Ok(line) => {
                 let line = line.trim_start_matches(ESCAPE).to_owned();
                 let number = turns + 1;
                 turns = number;
                 report("working");
+                if line.trim_start().starts_with(CHAT_MARKER) {
+                    queued_line = chat_turn(&settings, number, &line, !submitted, &lines);
+                    report("idle");
+                    continue;
+                }
+                if let Some(words) = line.trim_start().strip_prefix(TYPED_LINE) {
+                    turn(&settings, &format!("typed-{number}"), &line, words.trim());
+                    println!("Stand-in {AGENT_NAME} heard: {line}");
+                    report("idle");
+                    continue;
+                }
                 if line.trim_start().starts_with("[spoken]") && slow(&line) {
                     turn(
                         &settings,

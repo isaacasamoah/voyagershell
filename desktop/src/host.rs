@@ -149,7 +149,7 @@ fn load(
     package: &Path,
     current: &SharedTheme,
     workspace_binding: &WorkspaceBinding,
-    conversation: &voyager_app::conversation_client::Client,
+    chat: &voyager_app::chat::Chat,
     window: &mut Window,
     cx: &mut App,
 ) -> Result<Entity<ShellRoot>> {
@@ -444,7 +444,7 @@ fn load(
         .with_host_module(module)?
         .with_host_module(workspace)?;
     let policy = policy.with_host_module(workspace_binding.content_host.module()?)?;
-    let policy = policy.with_host_module(crate::conversation::module(conversation.clone())?)?;
+    let policy = policy.with_host_module(crate::chat::module(chat.clone())?)?;
     let _guard = LoadGuard::enter(policy.with_host_module(workspace_binding.avatar.module()?)?)?;
     runtime.try_load(package, window, cx)
 }
@@ -453,7 +453,7 @@ fn load_shipped(
     runtime: &Rc<ShellRuntime>,
     current: &SharedTheme,
     workspace_binding: &WorkspaceBinding,
-    conversation: &voyager_app::conversation_client::Client,
+    chat: &voyager_app::chat::Chat,
     window: &mut Window,
     cx: &mut App,
 ) -> Result<(Entity<ShellRoot>, Fallback)> {
@@ -463,7 +463,7 @@ fn load_shipped(
         fallback.path(),
         current,
         workspace_binding,
-        conversation,
+        chat,
         window,
         cx,
     )?;
@@ -497,7 +497,7 @@ pub struct Setup {
     pub viewers: Viewers,
     pub notices: Listener,
     pub content_host: crate::content_host::Host,
-    pub conversation: voyager_app::conversation_client::Client,
+    pub chat: voyager_app::chat::Chat,
     pub avatar: crate::avatar::Binding,
     pub lifecycle: crate::lifecycle::Requests,
     pub profile_updates: Vec<voyager_app::content::install::Update>,
@@ -520,7 +520,7 @@ impl CanvasHost {
             viewers,
             notices,
             content_host,
-            conversation,
+            chat,
             avatar,
             lifecycle,
             profile_updates,
@@ -554,20 +554,14 @@ impl CanvasHost {
             &package,
             &current,
             &workspace_binding,
-            &conversation,
+            &chat,
             window,
             cx,
         ) {
             Ok(root) => (Some(root), None, StandardCanvas::NotNeeded),
             Err(error) => {
-                let shipped = load_shipped(
-                    &runtime,
-                    &current,
-                    &workspace_binding,
-                    &conversation,
-                    window,
-                    cx,
-                );
+                let shipped =
+                    load_shipped(&runtime, &current, &workspace_binding, &chat, window, cx);
                 let (root, standard) = match shipped {
                     Ok((root, fallback)) => (Some(root), StandardCanvas::Drawn { _copy: fallback }),
                     Err(second) => (None, StandardCanvas::Failed(format!("{second:#}"))),
@@ -718,7 +712,7 @@ impl CanvasHost {
                                 &package,
                                 &current,
                                 &workspace_binding,
-                                &conversation,
+                                &chat,
                                 window,
                                 cx,
                             ) {
