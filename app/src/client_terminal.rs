@@ -163,7 +163,11 @@ pub(super) fn start_with(
                     session,
                     new_shell,
                     &cwd,
-                    target.handoff.as_ref(),
+                    target
+                        .handoff
+                        .as_ref()
+                        .map(crate::voyager_handoff::opening)
+                        .as_ref(),
                 )
             })
     } else {

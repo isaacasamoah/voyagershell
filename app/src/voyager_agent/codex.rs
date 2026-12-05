@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use voyager_contract::{
-    Handoff, Vessel,
+    Vessel,
     launch::{Effort, Launch, LaunchSpec, Permissions},
 };
 
@@ -187,7 +187,7 @@ impl Agent for CodexCli {
         session: &str,
         _: bool,
         _: Option<&Path>,
-        _: Option<&Handoff>,
+        _: Option<&super::contract::Opening>,
     ) -> Vec<String> {
         vec![
             entry.into_iter().next().unwrap_or_else(|| PROGRAM.into()),

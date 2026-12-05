@@ -101,7 +101,7 @@ pub(crate) fn command(
     session: &str,
     resume: bool,
     cwd: &str,
-    handoff: Option<&voyager_contract::Handoff>,
+    opening: Option<&voyager_agent::Opening>,
 ) -> Result<Vec<String>, String> {
     let agent = voyager_agent::of(record);
     let entry = entry(launches)?;
@@ -114,7 +114,7 @@ pub(crate) fn command(
         session,
         resume,
         crate::launch::command_path().as_deref(),
-        handoff,
+        opening,
     );
     crate::launch::command(&Launch::Program { argv }, cwd)
 }

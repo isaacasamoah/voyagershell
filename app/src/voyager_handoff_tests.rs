@@ -179,7 +179,13 @@ fn the_codex_first_message_keeps_the_rules_sentence_and_is_an_app_message() {
 }
 
 fn claude_words(resume: bool, handoff: Option<&Handoff>) -> Vec<String> {
-    voyager_agent::agent().command(vec!["claude".into()], "s-9", resume, None, handoff)
+    voyager_agent::agent().command(
+        vec!["claude".into()],
+        "s-9",
+        resume,
+        None,
+        handoff.map(super::opening).as_ref(),
+    )
 }
 
 const VARIADIC: [&str; 3] = ["--add-dir", "--disallowedTools", "--allowedTools"];

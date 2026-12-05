@@ -1,4 +1,4 @@
-use crate::voyager_agent::{self, Lookup};
+use crate::voyager_agent::{self, Lookup, Opening};
 use std::path::Path;
 use voyager_contract::{Handoff, Transcript, Vessel};
 
@@ -44,6 +44,18 @@ pub(crate) fn words(handoff: &Handoff) -> String {
             "You are taking over as Voyager from {from}. {from}'s transcript of your conversation with the person ({}) was not found under {looked_in}, so you start without it. In your first reply to the person, say in one sentence that you could not read the earlier conversation. {READY}",
             handoff.id
         ),
+    }
+}
+
+pub(crate) fn opening(handoff: &Handoff) -> Opening {
+    Opening {
+        prompt: crate::spoken::app_prompt(&words(handoff)),
+        folder: match &handoff.transcript {
+            Transcript::Found { path } => Path::new(path)
+                .parent()
+                .map(|folder| folder.to_string_lossy().into_owned()),
+            Transcript::NotFound { .. } => None,
+        },
     }
 }
 

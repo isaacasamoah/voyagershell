@@ -21,9 +21,9 @@ mod contract;
 mod transcript;
 
 pub(crate) use claude_focus::{rules, skills_text};
-pub(crate) use contract::Agent;
 use contract::Hook;
 pub use contract::Hooked;
+pub(crate) use contract::{Agent, Opening};
 
 pub(crate) use codex::{Settings, serves, with_thread};
 pub(crate) use codex_link::Event as ServedEvent;

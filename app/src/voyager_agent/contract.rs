@@ -1,10 +1,16 @@
 use super::transcript::Lookup;
 use std::path::{Path, PathBuf};
 use voyager_contract::{
-    Handoff, Vessel,
+    Vessel,
     launch::Launch,
     socket::{SocketReply, SocketRequest},
 };
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct Opening {
+    pub(crate) prompt: String,
+    pub(crate) folder: Option<String>,
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Hook {
@@ -43,7 +49,7 @@ pub(crate) trait Agent: Sync {
         session: &str,
         resume: bool,
         command: Option<&Path>,
-        handoff: Option<&Handoff>,
+        opening: Option<&Opening>,
     ) -> Vec<String>;
     fn runs(&self, terminal: &crate::core_shapes::Terminal, session: &str) -> bool;
     fn server(&self, vessel: &Vessel) -> Option<Server>;

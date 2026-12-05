@@ -1,10 +1,10 @@
-use super::contract::{Agent, Ask, Hook, Hooked, Read, Server};
+use super::contract::{Agent, Ask, Hook, Hooked, Opening, Read, Server};
 use super::transcript::{self, Lookup};
 use super::{claude_focus, claude_reply};
 use serde_json::json;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
-use voyager_contract::{Handoff, Transcript, Vessel, launch::Launch};
+use voyager_contract::{Vessel, launch::Launch};
 
 const PROGRAM: &str = "claude";
 const FRESH: &str = "--session-id";
@@ -47,15 +47,6 @@ fn settings(command: Option<&Path>) -> serde_json::Value {
         settings["hooks"] = hooks(command);
     }
     settings
-}
-
-fn readable_folder(handoff: &Handoff) -> Option<String> {
-    match &handoff.transcript {
-        Transcript::Found { path } => Path::new(path)
-            .parent()
-            .map(|folder| folder.to_string_lossy().into_owned()),
-        Transcript::NotFound { .. } => None,
-    }
 }
 
 pub(super) fn config_in(set: Option<OsString>, home: Option<OsString>) -> Option<PathBuf> {
@@ -111,9 +102,9 @@ impl Agent for ClaudeCode {
         session: &str,
         resume: bool,
         command: Option<&Path>,
-        handoff: Option<&Handoff>,
+        opening: Option<&Opening>,
     ) -> Vec<String> {
-        let handed = handoff.filter(|_| !resume);
+        let handed = opening.filter(|_| !resume);
         entry.extend([
             if resume { RESUME } else { FRESH }.to_owned(),
             session.to_owned(),
@@ -122,7 +113,7 @@ impl Agent for ClaudeCode {
             "--append-system-prompt".into(),
             claude_focus::rules(),
         ]);
-        if let Some(folder) = handed.and_then(readable_folder) {
+        if let Some(folder) = handed.and_then(|opening| opening.folder.as_deref()) {
             entry.push(format!("--add-dir={folder}"));
         }
         entry.extend([
@@ -131,11 +122,8 @@ impl Agent for ClaudeCode {
             "--disallowedTools".into(),
             TASK_TOOLS.into(),
         ]);
-        if let Some(handoff) = handed {
-            entry.extend([
-                "--".into(),
-                crate::spoken::app_prompt(&crate::voyager_handoff::words(handoff)),
-            ]);
+        if let Some(opening) = handed {
+            entry.extend(["--".into(), opening.prompt.clone()]);
         }
         entry
     }
