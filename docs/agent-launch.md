@@ -107,7 +107,8 @@ which is the Vessel's backend and is shown only if the user places it. The app
 connects to the server itself, in `app/src/voyager_agent/codex_link.rs`. On a
 first start it begins the conversation with the rules and both skills as
 developer instructions and one first message, then saves the conversation id in
-Voyager's record. Later starts resume that id, on a fresh server if the old one
+Voyager's record. After a switch from Claude Code, the first message also names
+the Claude Code transcript. Later starts resume that id, on a fresh server if the old one
 ended. The model's commands run on the server, so Voyager's binding names the
 server's terminal too, and its own `voyager` commands keep Voyager's authority.
 The app never types into Codex's screen. Everything it sends goes through the
@@ -128,7 +129,9 @@ from the server's events. Voice reaches a Codex Voyager through
 
 A kept Voyager of the other agent keeps running under its own agent. The app
 starts and stops nothing, and the chosen agent starts at Voyager's next start
-after it ends, as a new conversation.
+after it ends. Its first message points it at the previous agent's transcript, so
+it picks up that conversation. [History handoff](workspace.md#history-handoff)
+describes the lookup and the two texts.
 
 ## One application and process owner
 

@@ -752,7 +752,11 @@ sources = ["app/src/voyager_binding.rs", "app/src/vessel_socket.rs", "app/src/fa
 
 [[section]]
 doc = "docs/workspace.md#voyagers-start"
-sources = ["app/src/client_voyager.rs", "app/src/voyager_handoff.rs", "app/src/voyager_agent/transcript.rs", "app/src/voyager_start.rs", "app/src/voyager_agent.rs", "app/src/voyager_agent/contract.rs", "app/src/voyager_agent/claude.rs", "app/src/voyager_agent/claude_focus.rs", "app/src/voyager_agent/codex.rs", "app/src/voyager_agent/codex_link.rs", "app/src/voyager_agent/codex_run.rs", "app/src/voyager_agent/codex_standin.rs", "app/src/agent_programs.rs", "app/src/spoken.rs", "desktop/canvas/panel-view.ts", "app/src/launch.rs", "app/src/workspace/voyager.rs"]
+sources = ["app/src/client_voyager.rs", "app/src/voyager_start.rs", "app/src/voyager_agent.rs", "app/src/voyager_agent/contract.rs", "app/src/voyager_agent/claude.rs", "app/src/voyager_agent/claude_focus.rs", "app/src/voyager_agent/codex.rs", "app/src/voyager_agent/codex_link.rs", "app/src/voyager_agent/codex_run.rs", "app/src/voyager_agent/codex_standin.rs", "app/src/agent_programs.rs", "app/src/spoken.rs", "desktop/canvas/panel-view.ts", "app/src/launch.rs", "app/src/workspace/voyager.rs"]
+
+[[section]]
+doc = "docs/workspace.md#history-handoff"
+sources = ["app/src/voyager_handoff.rs", "app/src/voyager_agent/transcript.rs"]
 
 [[section]]
 doc = "docs/workspace.md#voyagers-replies"

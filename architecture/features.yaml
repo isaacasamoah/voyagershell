@@ -2434,12 +2434,17 @@ features:
         journeys: []
       - id: voyager-keeps-one-conversation
         kind: user
-        says: 'Voyager keeps one conversation with the person. Quitting and opening the app again, or Voyager''s agent ending and starting again, carries on the same conversation, and the app never starts a new one in its place.'
+        says: 'Voyager keeps one conversation with the person. Quitting and opening the app again, or Voyager''s agent ending and starting again, carries on the same conversation, and the app never starts a new one in its place. When Voyager''s agent changes, the new agent''s first message points it at the previous agent''s transcript, so it picks up from that conversation. If that transcript is not found, Voyager and the status line say so.'
         owner: application-queue
         guards: ['type:app/src/voyager_agent/contract.rs#Agent']
-        checks: ['journey:codex-voyager/relaunch-resumes-the-same-conversation']
+        checks:
+          - 'journey:codex-voyager/relaunch-resumes-the-same-conversation'
+          - 'journey:agent-switch/codex-to-claude-points-at-codexs-rollout'
+          - 'journey:agent-switch/claude-to-codex-points-at-claudes-transcript'
+          - 'journey:agent-switch/a-missing-transcript-is-said-not-hidden'
+          - 'journey:agent-switch/the-handoff-is-sent-once'
         formal: []
-        journeys: [codex-voyager]
+        journeys: [agent-switch, codex-voyager]
     docs: [docs/conversation.md, docs/workspace.md, tests/native/README.md]
     sources:
       - app/src/voyager_agent/codex.rs
@@ -2471,7 +2476,20 @@ features:
     checks: []
     native_journeys: [agent-switch]
     python_journeys: []
-    invariants: []
+    invariants:
+      - id: voyager-keeps-one-conversation
+        kind: user
+        says: 'Voyager keeps one conversation with the person. Quitting and opening the app again, or Voyager''s agent ending and starting again, carries on the same conversation, and the app never starts a new one in its place. When Voyager''s agent changes, the new agent''s first message points it at the previous agent''s transcript, so it picks up from that conversation. If that transcript is not found, Voyager and the status line say so.'
+        owner: application-queue
+        guards: ['type:app/src/voyager_agent/contract.rs#Agent']
+        checks:
+          - 'journey:codex-voyager/relaunch-resumes-the-same-conversation'
+          - 'journey:agent-switch/codex-to-claude-points-at-codexs-rollout'
+          - 'journey:agent-switch/claude-to-codex-points-at-claudes-transcript'
+          - 'journey:agent-switch/a-missing-transcript-is-said-not-hidden'
+          - 'journey:agent-switch/the-handoff-is-sent-once'
+        formal: []
+        journeys: [agent-switch, codex-voyager]
     docs: [docs/workspace.md, tests/native/README.md]
     sources:
       - app/src/voyager_handoff.rs
