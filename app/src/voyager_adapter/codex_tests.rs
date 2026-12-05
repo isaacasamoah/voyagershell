@@ -133,3 +133,30 @@ fn a_request_after_an_interrupt_starts_its_own_turn() {
         ["[spoken] open the roadmap", "[spoken] in the build fleet"]
     );
 }
+
+#[test]
+fn a_codex_screen_tracked_after_the_snapshot_was_taken_does_not_refuse_a_prompt_as_not_running() {
+    let mut facts = crate::activity::Activity::default();
+    facts.begin();
+    facts
+        .install(serde_json::json!({"seq":0,"channel":9,"terminals":[]}))
+        .unwrap();
+    facts
+        .notification(
+            serde_json::json!({"jsonrpc":"2.0","method":"event","params":{
+            "seq":1,"type":"created","terminal":"t2","data":{"state":"live"}}}),
+        )
+        .unwrap();
+    facts.bind(["t2"]);
+    for event in facts.take() {
+        facts.apply(event);
+    }
+    let (mut turns, voyager) = voyager("tracked-late");
+    settles(&mut turns, &voyager, Standing::Idle);
+    let screen = Codex(Fake {
+        running: facts.running("t2"),
+        ..voyager.0.clone()
+    });
+    assert_eq!(screen.say("[spoken] open the roadmap"), Ok(()));
+    assert_ne!(screen.standing(), Standing::NotRunning);
+}
