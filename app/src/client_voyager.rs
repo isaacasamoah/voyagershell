@@ -184,7 +184,7 @@ impl Owner {
                         Served::start(&socket, &settings, &cwd, &instructions, FIRST_MESSAGE)
                     }
                 });
-            let _ = wake.try_send(Message::ServerReady {
+            let _ = wake.send_blocking(Message::ServerReady {
                 server: address,
                 result,
             });

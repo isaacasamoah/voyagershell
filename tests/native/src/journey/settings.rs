@@ -26,8 +26,8 @@ pub const CONTROL: Case = Case::ChoosingAnAgent;
 const FILE: &str = "settings.json";
 const RUNNING_ON_CLAUDE: &str = "Voyager is running on Claude.";
 const RUNNING_ON_CODEX: &str = "Voyager is running on Codex.";
-const SLOW_REQUEST: &str = "[spoken] the crew is working";
-const HEARD: &str = "heard: [spoken] the crew is working";
+const SLOW_REQUEST: &str = "[spoken] the build is working";
+const HEARD: &str = "heard: [spoken] the build is working";
 const FIRST_MESSAGE: &str = "Reply with only [vy] ready";
 const NEEDS_CODEX: &str =
     "A restart onto Codex needs the Codex package; pass --codex and --codex-sha256";
