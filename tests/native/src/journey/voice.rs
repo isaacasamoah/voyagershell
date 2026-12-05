@@ -74,7 +74,7 @@ const CPU_FIXTURE_BOUND_MS: i64 = 2100;
 const QUESTION: &str = "What is in this fleet?";
 const CREW_MESSAGE: &str = "Ask the build crew to run the tests.";
 const SPOKEN_AS: &str = "Docked on this fleet. The Fleet was already open.";
-const RESUMED_PAUSE_MS: u32 = 2000;
+const RESUMED_PAUSE_MS: u32 = 3000;
 const CREW_QUESTION: &str = "question-06";
 const CREW_COMMAND: &str = "command-36";
 const STOP_COMMAND: &str = "command-30";
@@ -406,7 +406,7 @@ fn drive_cases(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
                 turn.ended_after_the_feed(),
             )
             .expect(
-                "the turn holds both sentences across a pause just under the end-of-turn silence",
+                "the turn holds both sentences across a pause under the end-of-turn silence",
                 turn.heard.len() == 1 && words_match(&turn.heard[0], PAUSED_WORDS),
             )
             .observed("pauseMs", speech.longest_inner_quiet_ms())?
@@ -1832,6 +1832,7 @@ fn requests_in(screen: &str) -> Vec<String> {
         .split(&heard)
         .skip(1)
         .filter_map(|request| request.split("Stand-in").next())
+        .filter_map(|request| request.split("[spoken]").next())
         .map(str::to_owned)
         .collect()
 }
@@ -2133,9 +2134,11 @@ mod tests {
     fn two_messages_must_each_arrive_once_in_the_order_spoken() {
         let parts = [OPEN_THE_ROADMAP.words, DOCK_ON_THIS_FLEET.words];
         let first_only = format!(
-            "{BEFORE}\nStand-in claude ran the Stop hook for spoken-3: exit Some(0)\nStand-in claude heard: [spoken] Open the\nroadmap."
+            "{BEFORE}\n[spoken] Open the roadmap.\nStand-in claude ran the Stop hook for spoken-3: exit Some(0)\nStand-in claude heard: [spoken] Open the\nroadmap."
         );
-        let both = format!("{first_only}\nStand-in claude heard: [spoken] Dock on this fleet.");
+        let both = format!(
+            "{first_only}\n[spoken] Dock on this fleet.\nStand-in claude ran the Stop hook for spoken-4: exit Some(0)\nStand-in claude heard: [spoken] Dock on this fleet."
+        );
         assert!(requests_are(BEFORE, &both, &parts));
         assert!(!requests_are(BEFORE, &first_only, &parts));
         let joined = format!("{BEFORE}\nStand-in claude heard: [spoken] {PAUSED_WORDS}");
@@ -2146,5 +2149,19 @@ mod tests {
         assert!(!requests_are(BEFORE, &reversed, &parts));
         let twice = format!("{both}\nStand-in claude heard: [spoken] Dock on this fleet.");
         assert!(!requests_are(BEFORE, &twice, &parts));
+    }
+
+    #[test]
+    fn with_echoed_prompts_a_missing_or_reversed_second_message_still_fails() {
+        let parts = [OPEN_THE_ROADMAP.words, DOCK_ON_THIS_FLEET.words];
+        let first = "[spoken] Open the roadmap.\nStand-in claude heard: [spoken] Open the roadmap.";
+        let second =
+            "[spoken] Dock on this fleet.\nStand-in claude heard: [spoken] Dock on this fleet.";
+        let only_first = format!("{BEFORE}\n{first}");
+        assert!(!requests_are(BEFORE, &only_first, &parts));
+        let second_echoed_never_heard = format!("{BEFORE}\n{first}\n[spoken] Dock on this fleet.");
+        assert!(!requests_are(BEFORE, &second_echoed_never_heard, &parts));
+        let reversed = format!("{BEFORE}\n{second}\n{first}");
+        assert!(!requests_are(BEFORE, &reversed, &parts));
     }
 }

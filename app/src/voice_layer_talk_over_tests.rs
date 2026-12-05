@@ -75,7 +75,7 @@ fn spoken_over(replies: Vec<Reply>, seen: &Arc<Mutex<Vec<Phase>>>) -> Vec<Mic> {
     steps.push(Step::Wait(Duration::from_millis(40)));
     steps.extend(spoken(20));
     steps.push(Step::See(seen.clone()));
-    steps.extend(frames(quiet, 80));
+    steps.extend(frames(quiet, TURN_END));
     steps.extend(frames(quiet, 2));
     vec![Mic::Opens(steps)]
 }
@@ -183,7 +183,7 @@ fn speech_over_a_reply_past_sixty_seconds_is_heard_in_pieces_and_reaches_voyager
     steps.extend(frames(quiet, 2));
     steps.push(Step::Wait(Duration::from_millis(40)));
     steps.extend(spoken(PAST_A_PIECE));
-    steps.extend(frames(quiet, 80));
+    steps.extend(frames(quiet, TURN_END));
     let rig = talking_over(vec![Mic::Opens(steps)]);
     let hearing = Arc::new(Pieces::answering(vec![
         Ok("open the roadmap"),
@@ -285,9 +285,9 @@ impl Hearing for Hears {
 fn paused_then_resumed() -> Vec<Step> {
     let mut steps = frames(quiet, 20);
     steps.extend(spoken(20));
-    steps.extend(frames(quiet, 75));
+    steps.extend(frames(quiet, PAUSE_FRAMES));
     steps.extend(spoken(20));
-    steps.extend(frames(quiet, 80));
+    steps.extend(frames(quiet, TURN_END));
     steps
 }
 
@@ -390,11 +390,11 @@ impl Audio for Lasting<'_> {
 fn during_the_clip(gap: Option<Duration>) -> Vec<Step> {
     let mut steps = frames(quiet, 20);
     steps.extend(spoken(20));
-    steps.extend(frames(quiet, 75));
+    steps.extend(frames(quiet, PAUSE_FRAMES));
     steps.extend(gap.map(Step::Wait));
     steps.extend(frames(quiet, 2));
     steps.extend(spoken(20));
-    steps.extend(frames(quiet, 80));
+    steps.extend(frames(quiet, TURN_END));
     steps
 }
 

@@ -1,6 +1,6 @@
 use super::*;
 use crate::{
-    audio_io::{FRAME, SpeechDetector},
+    audio_io::{FRAME, PAUSE_FRAMES, SpeechDetector},
     speech::{Piece, SpokenText, Standing, Utterance},
     voice_adapter::{Shared, Snapshot},
     voice_parts::{Clips, Frames, SendFailure},
@@ -15,6 +15,8 @@ use std::{
     },
     time::Instant,
 };
+
+const TURN_END: usize = PAUSE_FRAMES + 5;
 
 #[path = "voice_layer_talk_over_tests.rs"]
 mod talk_over;
@@ -262,7 +264,7 @@ fn spoken(count: usize) -> Vec<Step> {
 fn sentence() -> Vec<Step> {
     let mut steps = frames(quiet, 20);
     steps.extend(spoken(20));
-    steps.extend(frames(quiet, 80));
+    steps.extend(frames(quiet, TURN_END));
     steps
 }
 
@@ -580,7 +582,7 @@ fn a_reply_waits_through_a_short_gap_after_the_first_word() {
     steps.push(Step::WaitingReply);
     steps.extend(frames(quiet, 9));
     steps.extend(spoken(30));
-    steps.extend(frames(quiet, 80));
+    steps.extend(frames(quiet, TURN_END));
     let rig = Rig::new(vec![Mic::Opens(steps)], Standing::Idle, false);
     rig.shared.update(|state| state.snapshot.on = true);
     let vocabulary: Vocabulary = Arc::new(Vec::new);
@@ -609,7 +611,7 @@ fn a_reply_waits_while_the_person_is_mid_sentence() {
     steps.extend(spoken(12));
     steps.push(Step::WaitingReply);
     steps.extend(spoken(10));
-    steps.extend(frames(quiet, 80));
+    steps.extend(frames(quiet, TURN_END));
     let rig = Rig::new(vec![Mic::Opens(steps)], Standing::Idle, false);
     rig.shared.update(|state| state.snapshot.on = true);
     let vocabulary: Vocabulary = Arc::new(Vec::new);
