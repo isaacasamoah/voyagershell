@@ -127,6 +127,10 @@ These definitions describe what each user action does.
   the programs it started in the session. A program that detached from its
   terminal, for example with `setsid`, may survive, because Core cannot see it;
   stop-session does not claim otherwise. The app then exits.
+- **Restarting Voyager.** Restart Voyager after this turn, in Settings, stops
+  Voyager's own verified programs once its turn ends and starts Voyager again.
+  It stops no other program and never calls `server.stop`.
+  [Voyager's start](workspace.md#voyagers-start) describes it.
 
 When Core never connected, quit-and-keep has no connection to release and
 succeeds, so the app can always close. Stop-session reports the connection

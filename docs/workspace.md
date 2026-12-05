@@ -298,6 +298,36 @@ the owner's last good settings, so a broken edit of the file never changes which
 agent starts. Changing the setting while Voyager runs stops and starts nothing.
 [Settings](#settings) describes the file.
 
+Restart Voyager after this turn, in Settings, runs this step again while the app
+runs. `app/src/client_restart.rs` holds the restart's state and its stop rules,
+and `app/src/client_restart_calls.rs` runs it inside the owner. A restart has
+three phases.
+
+- **Waiting.** A waiter thread asks the adapter for Voyager's standing every
+  500 ms. Idle and not running let the restart go ahead. Working, blocked and
+  unknown keep it waiting, and Cancel restart ends the wait. A second press
+  while a restart is pending changes nothing.
+- **Stopping.** The owner reloads the layout and reads Voyager's record. It
+  reads the saved terminal and checks it as the launch does, and for a served
+  agent it finds the server by its label. It reads every program before it stops
+  any. It then stops the screen first and the server second, each by its
+  terminal and the pid of that read, through `stop_verified` in
+  `app/src/families/terminal.rs`. That function is the check, the kill and the
+  read that Process Stop uses. A program that already ended, or a terminal that
+  Core no longer has, counts as stopped.
+- **Starting.** The owner drops the served agent's link and runs the launch step
+  described below, so the chosen agent starts. On the same agent the owner
+  keeps the saved record and the conversation resumes.
+
+Three results end the restart, and the app retries none of them. Another program
+or another pid on Voyager's terminal refuses the restart, and the app stops
+nothing. A read that gets no answer ends it before any stop. A stop whose read still shows
+the program live, or gets no answer, ends it with nothing started, so no second
+Voyager runs. Pressing the button again starts from a fresh read. While the
+restart stops and starts Voyager, the adapter refuses a prompt with its
+not-running note, so a request spoken in that time is refused and not cut off.
+A start that fails keeps the launch's own status line.
+
 At launch the app forgets what `voyager.json` held and decides again from two
 records that must agree. They are the `voyager` Vessel's saved terminal and
 Core's own record for that terminal. A terminal counts as Voyager only when Core reports
@@ -641,12 +671,26 @@ The view carries one line that says what Voyager runs on now. It says that Voyag
 the chosen agent, that it still runs on the other agent and the chosen one
 starts at Voyager's next start, or that Voyager is not running.
 
+Under that line the dialog has the Restart Voyager after this turn button. The
+view's `restart` field carries the button's words, the restart's phase, the line
+under the button and the label of Cancel restart, which is present only while
+the restart waits. `contract/src/settings.rs` holds every one of those words, so
+the dialog and the owner use the same text. The line names the phase while a
+restart is pending. After a refused or unconfirmed restart it holds the result,
+which the status line also shows. After a restart that started Voyager it is
+empty, because the line above already names the agent. `restart_voyager()` and
+`cancel_restart()` queue the request and return at once, and the 250 ms loop
+redraws the dialog when the restart changes.
+[Voyager's start](#voyagers-start) describes what a restart stops and starts.
+
 The dialog has its sections down the left, which hold one section, Voyager. The
-right side shows the agent as two choices, then the line above, then the path of
-the file, then any error. It opens from the Home button's menu and with
-Ctrl+comma, and Escape closes it. `desktop/canvas/settings.ts` draws it, and the
-roles `settings`, `settings-section`, `settings-agent`, `settings-status`,
-`settings-path` and `settings-error` mark its parts for inspection.
+right side shows the agent as two choices, then the running-on line, then the
+restart button and its line, then the path of the file, then any error. It opens
+from the Home button's menu and with Ctrl+comma, and Escape closes it.
+`desktop/canvas/settings.ts` draws it, and the roles `settings`,
+`settings-section`, `settings-agent`, `settings-status`, `settings-restart`,
+`settings-restart-line`, `settings-restart-cancel`, `settings-path` and
+`settings-error` mark its parts for inspection.
 
 ## Shared panel arrangements
 
