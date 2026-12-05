@@ -1,8 +1,8 @@
 diff --git a/app/src/client.rs b/app/src/client.rs
-index 81bf5e50..964ef0b3 100644
+index 08eaa8c0..2444f8c9 100644
 --- a/app/src/client.rs
 +++ b/app/src/client.rs
-@@ -327,7 +327,15 @@ impl Client {
+@@ -336,7 +336,15 @@ impl Client {
      }
  
      pub fn settings_change(&self, revision: &str, key: &str, value: &str) -> Result<(), String> {
@@ -18,7 +18,7 @@ index 81bf5e50..964ef0b3 100644
 +        Ok(())
      }
  
-     pub fn reload_settings(&self) -> bool {
+     pub fn write_settings_schema(&self) -> std::io::Result<()> {
 diff --git a/app/src/client_service.rs b/app/src/client_service.rs
 index 715b0a61..718afa25 100644
 --- a/app/src/client_service.rs
