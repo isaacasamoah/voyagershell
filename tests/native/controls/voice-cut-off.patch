@@ -1,8 +1,8 @@
 diff --git a/app/src/voice_layer.rs b/app/src/voice_layer.rs
-index 9e77450e..2192bf4d 100644
+index b147a24b..ca2e3825 100644
 --- a/app/src/voice_layer.rs
 +++ b/app/src/voice_layer.rs
-@@ -114,6 +114,7 @@ impl Exchange<'_> {
+@@ -108,6 +108,7 @@ impl Exchange<'_> {
          let mut gate = Gate::new(self.audio.detector());
          let mut waited = 0;
          let mut sounding: Option<Sounding> = None;
@@ -10,25 +10,33 @@ index 9e77450e..2192bf4d 100644
          loop {
              let wanted = self.seam.wanted();
              if wanted != Wanted::On {
-@@ -178,7 +179,16 @@ impl Exchange<'_> {
+@@ -170,11 +171,20 @@ impl Exchange<'_> {
+                     if self.talk_over == TalkOver::Auto {
+                         self.headphones.ask();
                      }
-                     let heard = Turn {
-                         standing,
+-                    let heard = Turn {
+-                        standing,
 -                        decided: self.hear(hearer, &mut microphone),
-+                        decided: match (
-+                            std::mem::take(&mut cut_reply),
-+                            self.hear(hearer, &mut microphone),
-+                        ) {
-+                            (true, Decided::Voyager(prompt, ack)) => Decided::Voyager(
-+                                prompt.replacen("[spoken]", "[spoken] [cut off]", 1),
-+                                ack,
-+                            ),
-+                            (_, decided) => decided,
-+                        },
-                         speaker: speaker.take(),
-                     };
+-                        speaker: speaker.take(),
+-                    };
++                    let heard =
++                        Turn {
++                            standing,
++                            decided: match (
++                                std::mem::take(&mut cut_reply),
++                                self.hear(hearer, &mut microphone),
++                            ) {
++                                (true, Decided::Voyager(prompt)) => Decided::Voyager(
++                                    prompt.replacen("[spoken]", "[spoken] [cut off]", 1),
++                                ),
++                                (_, decided) => decided,
++                            },
++                            speaker: speaker.take(),
++                        };
                      if !self.microphone_stays_open() {
-@@ -200,6 +210,7 @@ impl Exchange<'_> {
+                         return Listened::Turn(heard);
+                     }
+@@ -193,6 +203,7 @@ impl Exchange<'_> {
                  playing.stop();
                  if reply {
                      self.trace.mark("speech-cut");
