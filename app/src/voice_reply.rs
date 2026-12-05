@@ -197,6 +197,41 @@ mod tests {
     }
 
     #[test]
+    fn a_message_is_spoken_as_soon_as_it_is_complete_while_voyager_still_works() {
+        let (replies, mut watcher) = (Replies::default(), Watcher::default());
+        spoken(&replies, text("p1", "m1", 0, true, "Docked it."));
+        assert_eq!(tick(&mut watcher, &replies, working), vec!["Docked it."]);
+        assert!(tick(&mut watcher, &replies, working).is_empty());
+    }
+
+    #[test]
+    fn each_message_of_a_turn_is_spoken_once_in_order() {
+        let (replies, mut watcher) = (Replies::default(), Watcher::default());
+        spoken(&replies, text("p1", "m1", 0, true, "Checking the fleet."));
+        spoken(&replies, text("p1", "m2", 0, false, "It has "));
+        assert_eq!(
+            tick(&mut watcher, &replies, working),
+            vec!["Checking the fleet."]
+        );
+        spoken(&replies, text("p1", "m2", 1, true, "three tabs."));
+        assert_eq!(
+            tick(&mut watcher, &replies, working),
+            vec!["It has three tabs."]
+        );
+        spoken(&replies, end("p1", "It has three tabs."));
+        assert!(tick(&mut watcher, &replies, idle).is_empty());
+    }
+
+    #[test]
+    fn a_message_still_unfinished_when_the_turn_stops_is_spoken_at_the_stop() {
+        let (replies, mut watcher) = (Replies::default(), Watcher::default());
+        spoken(&replies, text("p1", "m1", 0, false, "Renamed it."));
+        assert!(tick(&mut watcher, &replies, working).is_empty());
+        spoken(&replies, end("p1", "Renamed it."));
+        assert_eq!(tick(&mut watcher, &replies, working), vec!["Renamed it."]);
+    }
+
+    #[test]
     fn a_stop_that_arrives_twice_is_spoken_once() {
         let (replies, mut watcher) = (Replies::default(), Watcher::default());
         spoken(&replies, text("p1", "m1", 0, true, "Done."));
