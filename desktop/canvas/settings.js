@@ -1,7 +1,12 @@
 import { div } from "gpui-kit";
 import { Button } from "gpui-base";
 import { Marker } from "voyager_native";
-import { settings, settings_change } from "voyager_workspace";
+import {
+  cancel_restart,
+  restart_voyager,
+  settings,
+  settings_change,
+} from "voyager_workspace";
 import { settingsView as validateView } from "./validate.js";
 import { errorMessage } from "./status.js";
 import { actionButton, dialogActions } from "./ui.js";
@@ -31,18 +36,59 @@ class Settings {
     window.close_dialog();
     window.refresh();
   }
-  choose(value) {
+  ask(effect) {
     try {
-      const view = JSON.parse(
-        settings_change(this.revision, "voyager.agent", value),
-      );
-      if (!validateView(view))
-        throw Error("Invalid settings from the application");
+      effect();
       this.refusal = "";
     } catch (error) {
       this.refusal = errorMessage(error);
     }
     window.refresh();
+  }
+  choose(value) {
+    this.ask(() => {
+      const view = JSON.parse(
+        settings_change(this.revision, "voyager.agent", value),
+      );
+      if (!validateView(view))
+        throw Error("Invalid settings from the application");
+    });
+  }
+  restart(view) {
+    const { button, phase, line, cancel } = view.restart;
+    const section = div()
+      .flex()
+      .flex_col()
+      .gap(6)
+      .child(
+        div()
+          .flex()
+          .child(
+            actionButton("settings-restart", button)
+              .child(button)
+              .child(Marker.new("settings-restart", "", phase ?? ""))
+              .on_click(() => this.ask(restart_voyager)),
+          ),
+      );
+    if (!line) return section;
+    const under = div()
+      .flex()
+      .items_center()
+      .gap(8)
+      .child(
+        div()
+          .text_size(12)
+          .child(line)
+          .child(Marker.new("settings-restart-line", "", line)),
+      );
+    if (cancel)
+      under.child(
+        actionButton("settings-restart-cancel", cancel)
+          .child(cancel)
+          .child(Marker.new("settings-restart-cancel"))
+          .on_click(() => this.ask(cancel_restart)),
+      );
+    return section.child(under);
   }
   render() {
     if (!this.open) return null;
@@ -90,6 +136,7 @@ class Settings {
           .child(view.status)
           .child(Marker.new("settings-status", "", view.status)),
       )
+      .child(this.restart(view))
       .child(
         div()
           .text_size(11)
