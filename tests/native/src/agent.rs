@@ -277,6 +277,9 @@ fn flag_value<'a>(task: &'a [String], flags: &[&str]) -> Option<&'a str> {
 fn positional_prompt(task: &[String]) -> Option<String> {
     let mut words = task.iter();
     while let Some(word) = words.next() {
+        if word == "--" {
+            return words.next().cloned();
+        }
         if VALUE_FLAGS.contains(&word.as_str()) {
             words.next();
         } else if !word.starts_with('-') {
@@ -622,11 +625,11 @@ mod tests {
             "voyager",
             "--append-system-prompt",
             "rules",
-            "--add-dir",
-            "/scratch/folder",
-            "[app] take over",
+            "--add-dir=/scratch/folder",
             "--disallowedTools",
             "TaskCreate",
+            "--",
+            "[app] take over",
         ]);
         assert_eq!(positional_prompt(&task).as_deref(), Some("[app] take over"));
         assert_eq!(

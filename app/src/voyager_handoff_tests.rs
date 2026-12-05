@@ -182,8 +182,29 @@ fn claude_words(resume: bool, handoff: Option<&Handoff>) -> Vec<String> {
     voyager_agent::agent().command(vec!["claude".into()], "s-9", resume, None, handoff)
 }
 
-fn position(words: &[String], word: &str) -> usize {
-    words.iter().position(|seen| seen == word).unwrap()
+const VARIADIC: [&str; 3] = ["--add-dir", "--disallowedTools", "--allowedTools"];
+
+fn prompts(words: &[String]) -> Vec<&str> {
+    let mut found = Vec::new();
+    let mut variadic = false;
+    let mut takes_value = false;
+    let mut rest = words.iter().skip(1);
+    while let Some(word) = rest.next() {
+        if word == "--" {
+            found.extend(rest.map(String::as_str));
+            break;
+        }
+        if word.starts_with('-') {
+            let name = word.split('=').next().unwrap_or(word);
+            variadic = !word.contains('=') && VARIADIC.contains(&name);
+            takes_value = !word.contains('=') && !variadic;
+        } else if takes_value {
+            takes_value = false;
+        } else if !variadic {
+            found.push(word.as_str());
+        }
+    }
+    found
 }
 
 #[test]
@@ -194,20 +215,28 @@ fn a_claude_handoff_start_carries_the_folder_and_the_message_as_its_prompt() {
         "/scratch/sessions/2026/12/05/rollout-th-1.jsonl",
     );
     let words = claude_words(false, Some(&handoff));
-    let folder = position(&words, "--add-dir");
-    assert_eq!(words[folder + 1], "/scratch/sessions/2026/12/05");
-    let settings = position(&words, "--settings");
-    let tools = position(&words, "--disallowedTools");
-    assert!(
-        folder + 1 < settings,
-        "the folder ends before the next option"
-    );
-    assert_eq!(
-        words[settings + 2],
-        crate::spoken::app_prompt(&super::words(&handoff))
-    );
-    assert_eq!(settings + 3, tools);
-    assert_eq!(words.iter().filter(|word| *word == "--add-dir").count(), 1);
+    let message = crate::spoken::app_prompt(&super::words(&handoff));
+    assert!(words.contains(&"--add-dir=/scratch/sessions/2026/12/05".to_owned()));
+    assert!(!words.iter().any(|word| word == "--add-dir"));
+    assert_eq!(prompts(&words), [message.as_str()]);
+    assert_eq!(words.last(), Some(&message));
+}
+
+#[test]
+fn a_prompt_after_a_spaced_add_dir_would_be_swallowed_as_a_folder() {
+    let swallowed: Vec<String> = ["claude", "--add-dir", "/scratch/folder", "[app] take over"]
+        .map(String::from)
+        .to_vec();
+    assert!(prompts(&swallowed).is_empty());
+    let kept: Vec<String> = [
+        "claude",
+        "--add-dir=/scratch/folder",
+        "--",
+        "[app] take over",
+    ]
+    .map(String::from)
+    .to_vec();
+    assert_eq!(prompts(&kept), ["[app] take over"]);
 }
 
 #[test]
@@ -221,18 +250,14 @@ fn a_claude_start_without_a_handoff_is_unchanged() {
     let words = claude_words(false, None);
     assert!(!words.iter().any(|word| word == "--add-dir"));
     assert!(!words.iter().any(|word| crate::spoken::is_app(word)));
-    let settings = position(&words, "--settings");
-    assert_eq!(settings + 2, position(&words, "--disallowedTools"));
+    assert!(prompts(&words).is_empty());
 }
 
 #[test]
 fn a_claude_not_found_start_sends_the_message_and_adds_no_folder() {
     let handoff = missing("codex", "th-1", "/scratch/sessions");
     let words = claude_words(false, Some(&handoff));
-    assert!(!words.iter().any(|word| word == "--add-dir"));
-    let settings = position(&words, "--settings");
-    assert_eq!(
-        words[settings + 2],
-        crate::spoken::app_prompt(&super::words(&handoff))
-    );
+    assert!(!words.iter().any(|word| word.starts_with("--add-dir")));
+    let message = crate::spoken::app_prompt(&super::words(&handoff));
+    assert_eq!(prompts(&words), [message.as_str()]);
 }

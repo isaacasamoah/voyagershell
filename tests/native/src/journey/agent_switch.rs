@@ -169,6 +169,13 @@ fn claude_voyager(
     )
 }
 
+fn added_folder(words: &[String]) -> Option<String> {
+    words
+        .iter()
+        .find_map(|word| word.strip_prefix("--add-dir="))
+        .map(str::to_owned)
+}
+
 fn app_word(words: &[String]) -> Option<String> {
     words.iter().find(|word| word.starts_with(APP)).cloned()
 }
@@ -224,7 +231,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             )
             .expect(
                 "Claude was given the rollout's folder to read",
-                folder.is_some() && word_after(&words, "--add-dir") == folder,
+                folder.is_some() && added_folder(&words) == folder,
             )
             .observed("argv", words)?
             .observed("rollouts", rollouts)
@@ -310,7 +317,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             )
             .expect(
                 "Claude was given no folder to read",
-                word_after(&words, "--add-dir").is_none(),
+                added_folder(&words).is_none(),
             )
             .observed("status line", drawn)?
             .observed("argv", words)
@@ -341,7 +348,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             )
             .expect(
                 "the new start carries no handoff message and no folder to read",
-                app_word(&words).is_none() && word_after(&words, "--add-dir").is_none(),
+                app_word(&words).is_none() && added_folder(&words).is_none(),
             )
             .expect(
                 "the saved record still holds no handoff",

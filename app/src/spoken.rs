@@ -42,6 +42,10 @@ pub fn handoff_prompt(file: &std::path::Path) -> String {
     )
 }
 
+pub fn app_rule() -> String {
+    format!("An {APP_MARKER} prompt is from the app, not the person.")
+}
+
 pub fn whole_rule() -> String {
     format!(
         "A {WHOLE} prompt replaces your previous spoken request, which was cut short. Answer it in one reply. Before acting again, check the state of anything the earlier part started, and say what was already done."

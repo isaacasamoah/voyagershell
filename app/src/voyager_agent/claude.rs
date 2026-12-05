@@ -123,15 +123,20 @@ impl Agent for ClaudeCode {
             claude_focus::rules(),
         ]);
         if let Some(folder) = handed.and_then(readable_folder) {
-            entry.extend(["--add-dir".into(), folder]);
+            entry.push(format!("--add-dir={folder}"));
         }
-        entry.extend(["--settings".into(), settings(command).to_string()]);
+        entry.extend([
+            "--settings".into(),
+            settings(command).to_string(),
+            "--disallowedTools".into(),
+            TASK_TOOLS.into(),
+        ]);
         if let Some(handoff) = handed {
-            entry.push(crate::spoken::app_prompt(&crate::voyager_handoff::words(
-                handoff,
-            )));
+            entry.extend([
+                "--".into(),
+                crate::spoken::app_prompt(&crate::voyager_handoff::words(handoff)),
+            ]);
         }
-        entry.extend(["--disallowedTools".into(), TASK_TOOLS.into()]);
         entry
     }
 

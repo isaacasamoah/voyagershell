@@ -361,10 +361,10 @@ Both texts end with `Reply with only [vy] ready.`
 A Codex Voyager gets the text after the rules sentence of its usual first
 message, through the same turn, and the message counts as delivered only when
 the server echoes its id. A Claude Code Voyager gets it as the positional prompt
-of its first start, with `--add-dir` naming the transcript's folder so that
-reading it needs no approval. The prompt follows the `--settings` value, because
-`--add-dir` takes several values and would take the prompt as one. A resume adds
-neither.
+of its first start, with `--add-dir=<folder>` naming the transcript's folder so
+that reading it needs no approval. The prompt comes last, after `--`, because
+`--add-dir` and `--disallowedTools` take several values and would take a prompt
+that followed them as one more. A resume adds neither.
 
 The handoff is never sent twice. It is cleared in the save that records the
 first start, which is the save that binds the terminal for Claude Code and the
