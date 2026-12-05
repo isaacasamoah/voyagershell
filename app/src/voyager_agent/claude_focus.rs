@@ -18,9 +18,8 @@ const SESSION_LINE: &str =
     "This is the app's background Voyager session, which runs with VOYAGER_BACKGROUND=1.";
 pub(crate) fn rules() -> String {
     format!(
-        "{SESSION_LINE} {} {}\n{}",
+        "{SESSION_LINE} {}\n{}",
         crate::spoken::reply_rule(),
-        crate::spoken::cut_off_rule(),
         crate::spoken::guide()
     )
 }
@@ -204,7 +203,7 @@ mod tests {
         let text = rules();
         assert!(text.starts_with(SESSION_LINE));
         assert!(text.contains(&crate::spoken::reply_rule()));
-        assert!(text.contains(&crate::spoken::cut_off_rule()));
+        assert!(!text.contains("[cut off]"));
         assert!(!text.contains("[whole]"));
         assert!(!text.contains("[unfinished]"));
         assert!(text.ends_with(&crate::spoken::guide()));

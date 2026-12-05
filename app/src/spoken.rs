@@ -6,20 +6,9 @@ use voyager_contract::VesselId;
 
 pub const MARKER: &str = "[spoken]";
 pub const REPLY_MARKER: &str = "[vy]";
-pub const CUT_OFF: &str = "[cut off]";
 
 pub fn prompt(words: &str) -> String {
     format!("{MARKER} {words}")
-}
-
-pub fn cut_off_prompt(heard_last: &str, unheard: usize, words: &str) -> String {
-    format!(
-        "{MARKER} {CUT_OFF} You were saying: \"{heard_last}\". Not heard: {unheard} more sentences. They say: {words}"
-    )
-}
-
-pub fn cut_off_rule() -> String {
-    format!("A {CUT_OFF} prompt continues your previous answer.")
 }
 
 pub fn handoff_prompt(file: &std::path::Path) -> String {
@@ -194,16 +183,6 @@ mod tests {
     }
 
     #[test]
-    fn a_cut_off_prompt_says_where_the_reply_stopped_and_what_the_person_said() {
-        let prompt = cut_off_prompt("Then I tidied the tabs.", 2, "open the logs instead");
-        assert_eq!(
-            prompt,
-            "[spoken] [cut off] You were saying: \"Then I tidied the tabs.\". Not heard: 2 more sentences. They say: open the logs instead"
-        );
-        assert!(is_spoken(&prompt));
-    }
-
-    #[test]
     fn a_reply_has_the_marker_when_it_appears_anywhere() {
         assert!(has_reply_marker("[vy] Done."));
         assert!(has_reply_marker("[vy]"));
@@ -347,14 +326,6 @@ mod tests {
         }
         assert_eq!(ledger.observe(&voyager, "p0"), Kind::Typed);
         assert_eq!(ledger.observe(&voyager, "p1"), Kind::Spoken);
-    }
-
-    #[test]
-    fn the_cut_off_rule_says_only_that_a_cut_off_prompt_continues_the_answer() {
-        assert_eq!(
-            cut_off_rule(),
-            "A [cut off] prompt continues your previous answer."
-        );
     }
 
     #[test]

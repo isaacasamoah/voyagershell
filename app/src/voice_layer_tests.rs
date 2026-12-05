@@ -26,7 +26,7 @@ enum Step {
     Frame(Vec<i16>),
     Click,
     Quit,
-    WantFloor,
+    WaitingReply,
     Fail,
     Reply(Reply),
     Wait(Duration),
@@ -42,7 +42,25 @@ enum Mic {
 struct Script {
     steps: VecDeque<Step>,
     shared: Arc<Shared>,
-    floor: Arc<Floor>,
+    waiting: Arc<Waiting>,
+}
+
+const WAITING_CLIP: usize = 7;
+
+fn waiting_reply() -> Reply {
+    let (_, rest) = std::sync::mpsc::channel();
+    Reply {
+        text: SpokenText::from_reply("Done."),
+        label: "Done.".into(),
+        first: (
+            Clip {
+                rate: 24_000,
+                pcm: vec![0; WAITING_CLIP],
+            },
+            "Done.".into(),
+        ),
+        rest,
+    }
 }
 
 impl Frames for Script {
@@ -52,15 +70,9 @@ impl Frames for Script {
                 Some(Step::Frame(frame)) => return Ok(frame),
                 Some(Step::Click) => click(&self.shared),
                 Some(Step::Quit) => self.shared.update(|state| state.shutdown = true),
-                Some(Step::WantFloor) => self.floor.wanted.store(true, Ordering::SeqCst),
+                Some(Step::WaitingReply) => self.waiting.push(waiting_reply()),
                 Some(Step::Fail) => return Err(io::Error::other("ended")),
-                Some(Step::Reply(reply)) => {
-                    let floor = self.floor.clone();
-                    thread::spawn(move || drop(floor.offer(reply)));
-                    while !self.floor.is_wanted() {
-                        thread::yield_now();
-                    }
-                }
+                Some(Step::Reply(reply)) => self.waiting.push(reply),
                 Some(Step::Wait(time)) => thread::sleep(time),
                 Some(Step::See(seen)) => {
                     let phase = self.shared.state.lock().unwrap().snapshot.phase.clone();
@@ -101,7 +113,7 @@ struct Fake {
     opened: AtomicUsize,
     speakers: AtomicUsize,
     shared: Arc<Shared>,
-    floor: Arc<Floor>,
+    waiting: Arc<Waiting>,
     live: bool,
 }
 
@@ -133,12 +145,12 @@ impl Audio for Fake {
             Some(Mic::Opens(steps)) => Ok(Box::new(Script {
                 steps: steps.into(),
                 shared: self.shared.clone(),
-                floor: self.floor.clone(),
+                waiting: self.waiting.clone(),
             })),
             None => Ok(Box::new(Script {
                 steps: VecDeque::new(),
                 shared: self.shared.clone(),
-                floor: self.floor.clone(),
+                waiting: self.waiting.clone(),
             })),
         }
     }
@@ -328,7 +340,7 @@ struct Rig {
     shared: Arc<Shared>,
     seam: Seam,
     noted: Arc<Mutex<Vec<String>>>,
-    floor: Arc<Floor>,
+    waiting: Arc<Waiting>,
     replies: Replies,
     talk_over: TalkOver,
     headphones: Headphones,
@@ -346,7 +358,7 @@ impl Rig {
 
     fn failing(mics: Vec<Mic>, standing: Standing, failure: Option<SendFailure>) -> Self {
         let shared = Arc::new(Shared::new(Phase::Ready));
-        let floor = Arc::new(Floor::default());
+        let waiting = Arc::new(Waiting::default());
         let noted: Arc<Mutex<Vec<String>>> = Arc::default();
         let noting = noted.clone();
         let seam = Seam {
@@ -364,7 +376,7 @@ impl Rig {
                 opened: AtomicUsize::new(0),
                 speakers: AtomicUsize::new(0),
                 shared: shared.clone(),
-                floor: floor.clone(),
+                waiting: waiting.clone(),
                 live: false,
             },
             voyager: Claude(Standin::new(standing, failure)),
@@ -372,7 +384,7 @@ impl Rig {
             shared,
             seam,
             noted,
-            floor,
+            waiting,
             replies: Replies::default(),
             talk_over: TalkOver::Off,
             headphones: Headphones::fixed(false),
@@ -394,7 +406,7 @@ impl Rig {
             vocabulary,
             trace: &TRACE,
             seam: &self.seam,
-            floor: &self.floor,
+            waiting: &self.waiting,
             replies: &self.replies,
             backlog: Mutex::default(),
             talk_over: self.talk_over,
@@ -528,21 +540,20 @@ fn a_shutdown_while_the_acknowledgement_plays_cuts_it() {
 }
 
 #[test]
-fn a_click_off_while_a_reply_holds_the_floor_never_opens_the_microphone_again() {
+fn a_click_off_while_a_reply_plays_with_the_microphone_paused_never_opens_the_microphone_again() {
     let rig = Rig::new(vec![Mic::Opens(sentence())], Standing::Idle, false);
-    let held = rig.floor.hold();
+    rig.waiting.push(waiting_reply());
+    *rig.audio.while_playing.lock().unwrap() = Some(click);
     thread::scope(|scope| {
         scope.spawn(|| rig.serve("open the roadmap"));
-        thread::sleep(Duration::from_millis(100));
-        click(&rig.shared);
-        drop(held);
-        thread::sleep(Duration::from_millis(150));
         wait_until(|| {
             let snapshot = rig.snapshot();
             !snapshot.on && snapshot.phase == Phase::Ready
         });
         rig.shared.update(|state| state.shutdown = true);
     });
+    assert_eq!(rig.played(), vec![WAITING_CLIP]);
+    assert_eq!(rig.audio.cut.lock().unwrap().clone(), vec![false]);
     assert_eq!(rig.opened(), 0);
     assert!(rig.said().is_empty());
 }
@@ -603,7 +614,7 @@ fn a_hearing_fault_says_it_did_not_catch_that_and_listening_resumes() {
 #[test]
 fn a_reply_waiting_for_the_floor_closes_the_microphone_before_speech_starts() {
     let mut steps = frames(quiet, 20);
-    steps.push(Step::WantFloor);
+    steps.push(Step::WaitingReply);
     steps.extend(frames(quiet, 20));
     let rig = Rig::new(vec![Mic::Opens(steps)], Standing::Idle, false);
     rig.shared.update(|state| state.snapshot.on = true);
@@ -616,7 +627,7 @@ fn a_reply_waiting_for_the_floor_closes_the_microphone_before_speech_starts() {
 fn a_reply_waits_through_a_short_gap_after_the_first_word() {
     let mut steps = frames(quiet, 20);
     steps.extend(spoken(8));
-    steps.push(Step::WantFloor);
+    steps.push(Step::WaitingReply);
     steps.extend(frames(quiet, 9));
     steps.extend(spoken(30));
     steps.extend(frames(quiet, 80));
@@ -630,7 +641,7 @@ fn a_reply_waits_through_a_short_gap_after_the_first_word() {
 #[test]
 fn a_reply_waits_at_most_three_seconds_in_a_room_that_is_never_quiet() {
     let mut steps = frames(quiet, 20);
-    steps.push(Step::WantFloor);
+    steps.push(Step::WaitingReply);
     for _ in 0..60 {
         steps.extend(spoken(3));
         steps.extend(frames(quiet, 3));
@@ -646,7 +657,7 @@ fn a_reply_waits_at_most_three_seconds_in_a_room_that_is_never_quiet() {
 fn a_reply_waits_while_the_person_is_mid_sentence() {
     let mut steps = frames(quiet, 20);
     steps.extend(spoken(12));
-    steps.push(Step::WantFloor);
+    steps.push(Step::WaitingReply);
     steps.extend(spoken(10));
     steps.extend(frames(quiet, 80));
     let rig = Rig::new(vec![Mic::Opens(steps)], Standing::Idle, false);
