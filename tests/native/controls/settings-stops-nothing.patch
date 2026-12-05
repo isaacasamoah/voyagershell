@@ -1,0 +1,34 @@
+diff --git a/app/src/client.rs b/app/src/client.rs
+index 81bf5e50..964ef0b3 100644
+--- a/app/src/client.rs
++++ b/app/src/client.rs
+@@ -327,7 +327,15 @@ impl Client {
+     }
+ 
+     pub fn settings_change(&self, revision: &str, key: &str, value: &str) -> Result<(), String> {
+-        self.settings.change(revision, key, value)
++        self.settings.change(revision, key, value)?;
++        if let Some(terminal) = self.binding.terminal() {
++            let _ = self.service(service::ProgramRequest::Stop {
++                terminal: terminal.0,
++                service: String::new(),
++                program: String::new(),
++            });
++        }
++        Ok(())
+     }
+ 
+     pub fn reload_settings(&self) -> bool {
+diff --git a/app/src/client_service.rs b/app/src/client_service.rs
+index 715b0a61..718afa25 100644
+--- a/app/src/client_service.rs
++++ b/app/src/client_service.rs
+@@ -143,7 +143,7 @@ fn perform_now(core: &mut Core, request: ProgramRequest) -> Result<ProgramReply,
+             program,
+         } => {
+             let found = core.terminal_get(&terminal)?;
+-            if runs(&found, &service, &program) {
++            if found.is_live() || runs(&found, &service, &program) {
+                 core.terminal_kill(&terminal)?;
+             }
+             Ok(ProgramReply::Stopped)
