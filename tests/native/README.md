@@ -2077,9 +2077,8 @@ Vessel started before the restart still runs its own program.
 `restart-on-the-same-agent-resumes-the-same-conversation` restarts the Codex
 Voyager. `restart-resumes.patch` makes a served start ignore the recorded
 conversation, so the case fails on the expectation that the same conversation is
-kept. The first two restart cases are written for the declared invariant
-`stop-is-explicit` and the third for `voyager-keeps-one-conversation`.
-`declared-invariants.toml` does not list them as checks yet.
+kept. The first two restart cases are checks of the declared invariant
+`stop-is-explicit` and the third a check of `voyager-keeps-one-conversation`.
 
 The two cases that run Codex need `--codex` and `--codex-sha256`. That input also
 writes a `voyager` entry of kind `codex` into `launches.json`, so a full run adds
