@@ -21,7 +21,7 @@ silent room, the end of a turn, a reply and a fault all leave it on.
 2. The turn rule is in `audio_io::Gate`. Each 20 ms frame goes to a speech
    detector, which gives the probability that the frame holds speech. A turn starts
    after 0.1 s of frames at or above 0.3, so a click, a thump as the microphone
-   opens, a fan, typing or a door is never a turn. It ends after 1.5 s of frames
+   opens, a fan, typing or a door is never a turn. It ends after 2.5 s of frames
    below 0.15. A turn has no length limit. A silent room is never a turn and
    never turns voice off. The utterance keeps the 1 s before
    speech started, so its first word is not cut. The plain level of the whole
@@ -29,11 +29,12 @@ silent room, the end of a turn, a reply and a fault all leave it on.
    compared against three times the quietest frame of the last 2 s, and never
    against less than 200. The detector is
    described in [The speech detector](#the-speech-detector).
-3. The 1.5 s comes from 94 synthetic requests with a pause of 0.4 to 1.5 s
+3. The 2.5 s is the user's trial value. It is not measured. The value before it,
+   1.5 s, came from 94 synthetic requests with a pause of 0.4 to 1.5 s
    mid-sentence. A silence of 0.6 s ended 71 of them early, 1.0 s ended 32, 1.2 s
-   ended 23 and 1.5 s ended 10. It is the shortest of those that ends at most 15
-   early. Waiting 1.5 s instead of 0.6 s adds 0.9 s between the end of speech and
-   the acknowledgement. The time from the end of the turn to the clip's first sound is
+   ended 23 and 1.5 s ended 10. It was the shortest of those that ends at most 15
+   early. Waiting 1.5 s instead of 0.6 s added 0.9 s between the end of speech and
+   the acknowledgement, and 2.5 s adds 1 s more. The time from the end of the turn to the clip's first sound is
    unchanged. In ten runs of the voice journey on the CPU engine it was 187 to 206 ms,
    with a median of 201 ms. A model that judges the end of a turn is later work.
    Interruptions are described in [Talking over Voyager](#talking-over-voyager).
@@ -255,11 +256,11 @@ The real-voice proof is 47 recordings of a real voice, used under their owner's
 terms. They
 were made on a laptop microphone and are not in the repository. They were checked
 once in place on the development machine. A harness outside the repository ran the
-app's own `audio_io.rs` and `silero.rs` over them and kept only scores and timings. Each was fed with 1 s of silence before and 3 s
+app's own `audio_io.rs` and `silero.rs` over them and kept only scores and timings. They ran with the earlier turn end of 1.5 s of quiet, so the last column shows that turn end, not the 2.5 s trial. Each was fed with 1 s of silence before and 3 s
 after, at its natural level and mixed with the room fixture's soft fan and loud
 fan.
 
-| Condition | One turn | Not cut | First syllable kept | Turn end after speech |
+| Condition | One turn | Not cut | First syllable kept | Turn end after speech, at 1.5 s |
 | --- | --- | --- | --- | --- |
 | Natural level | 47 of 47 | 47 of 47 | 47 of 47 | 1.50 to 2.02 s, median 1.72 s |
 | Soft fan | 47 of 47 | 47 of 47 | 47 of 47 | 1.68 to 2.14 s, median 1.88 s |
@@ -323,7 +324,7 @@ speak again, which keeps the rule "at most once"; the partial reply that was spo
 stays spoken.
 
 A reply is spoken only while voice is on. It takes the audio floor from the listener.
-The listener closes the microphone and steps aside only after 1.5 s with no sound, the
+The listener closes the microphone and steps aside only after 2.5 s with no sound, the
 same silence that ends a turn. So a reply never cuts in on a person who has started to
 speak, even between their first words, and plays at the next quiet moment. If the room
 is never quiet but the listener does not take the sound as speech, a reply waits 3 s and
@@ -513,7 +514,7 @@ middle. These are two of the measurements. A 62 s clip was heard whole. A 91 s c
 lost words. Pieces of 15 to 20 s, cut at 0.3 s pauses, lost no word over 1, 10 and 30
 minutes of speech, 7,124 words in all. A piece took at most 1.52 s to hear. After the
 turn ended, hearing the last piece took 0.8 to 1.3 s however long the person talked.
-The person also waits through the 1.5 s of quiet that ends a turn, and then for
+The person also waits through the 2.5 s of quiet that ends a turn, and then for
 routing. A piece cut at a short gap inside a sentence can
 lose its first words. That happened at 1 boundary in 36 when pieces were cut at gaps of
 about 60 ms, and is why a piece waits for a 0.3 s pause. The 60 s cut protects hearing
@@ -570,7 +571,7 @@ folder from growing without end.
 
 ### A request said in two parts
 
-A pause of 1.5 s ends a turn even when the person has not finished. Speech that starts
+A pause of 2.5 s ends a turn even when the person has not finished. Speech that starts
 again after that turn ends, and before its reply starts playing, is the rest of the
 same request. Voyager gives one reply, to the whole request. `spoken::Joins` holds this
 record. `Replies` shares it with the socket thread and the reply thread.

@@ -10,7 +10,7 @@ use std::{
 pub const FRAME: usize = 320;
 const SETTLE_FRAMES: usize = 15;
 const ONSET_FRAMES: usize = 5;
-const PAUSE_FRAMES: usize = 75;
+pub(crate) const PAUSE_FRAMES: usize = 125;
 const PIECE_SPEECH_FRAMES: usize = 750;
 const PIECE_PAUSE_FRAMES: usize = 15;
 pub(crate) const PIECE_MOST_FRAMES: usize = 3000;
@@ -581,6 +581,20 @@ mod tests {
         let (heard, mut gate) = run(speech);
         assert_eq!(heard, vec![Heard::Settled, Heard::Ended]);
         assert_eq!(gate.take().len(), (20 + PAUSE_FRAMES) * FRAME);
+    }
+
+    #[test]
+    fn a_turn_ends_after_two_and_a_half_seconds_of_quiet_and_not_before() {
+        let frames = |millis: usize| millis / 20;
+        let paused = settled()
+            .chain(spoken(20))
+            .chain(std::iter::repeat_n(quiet(), frames(2_480)))
+            .chain(spoken(20));
+        assert_eq!(run(paused).0, vec![Heard::Settled]);
+        let ended = settled()
+            .chain(spoken(20))
+            .chain(std::iter::repeat_n(quiet(), frames(2_500)));
+        assert_eq!(run(ended).0, vec![Heard::Settled, Heard::Ended]);
     }
 
     #[test]
