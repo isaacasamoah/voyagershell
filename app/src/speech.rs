@@ -760,14 +760,17 @@ mod tests {
     }
 
     #[test]
-    fn a_long_reply_is_spoken_whole_with_every_sentence_in_order() {
+    fn a_four_hundred_word_reply_is_spoken_whole_in_pieces_with_every_sentence_in_order() {
         let sentences: Vec<String> = [
-            "alpha", "bravo", "charlie", "delta", "echo", "foxtrot", "golf", "hotel",
+            "alpha", "bravo", "charlie", "delta", "echo", "foxtrot", "golf", "hotel", "india",
+            "juliet", "kilo", "lima", "mike", "november", "oscar", "papa", "quebec", "romeo",
+            "sierra", "tango",
         ]
         .iter()
         .map(|last| format!("{} {last}.", vec!["word"; 19].join(" ")))
         .collect();
         let text = SpokenText::from_reply(&sentences.join(" ")).unwrap();
+        assert_eq!(text.as_str().split_whitespace().count(), 400);
         assert_eq!(piece_texts(&text), sentences);
         assert_eq!(text.as_str(), sentences.join(" "));
     }

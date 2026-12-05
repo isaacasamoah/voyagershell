@@ -1,8 +1,8 @@
 diff --git a/app/src/speech.rs b/app/src/speech.rs
-index 197867c9..dec7e188 100644
+index 3847bd51..5def0721 100644
 --- a/app/src/speech.rs
 +++ b/app/src/speech.rs
-@@ -343,7 +343,9 @@ impl SpokenText {
+@@ -260,7 +260,9 @@ impl SpokenText {
          let mut cut_at_limit = false;
          let pieces = sentences(&words)
              .flat_map(|sentence| split_long(sentence, &mut cut_at_limit))

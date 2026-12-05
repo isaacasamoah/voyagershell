@@ -1,8 +1,8 @@
 diff --git a/app/src/voice_speaker.rs b/app/src/voice_speaker.rs
-index 0b97e85b..747a0ae3 100644
+index 1bb8ea1e..412d653c 100644
 --- a/app/src/voice_speaker.rs
 +++ b/app/src/voice_speaker.rs
-@@ -145,6 +145,9 @@ fn say(parts: &Parts, line: &Line) {
+@@ -140,6 +140,9 @@ fn say(parts: &Parts, line: &Line) {
          Some(text) => text.as_str().to_owned(),
          None => first.1.clone(),
      };
