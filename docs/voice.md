@@ -256,11 +256,11 @@ The real-voice proof is 47 recordings of a real voice, used under their owner's
 terms. They
 were made on a laptop microphone and are not in the repository. They were checked
 once in place on the development machine. A harness outside the repository ran the
-app's own `audio_io.rs` and `silero.rs` over them and kept only scores and timings. Each was fed with 1 s of silence before and 3 s
+app's own `audio_io.rs` and `silero.rs` over them and kept only scores and timings. They ran with the earlier turn end of 1.5 s of quiet, so the last column shows that turn end, not the 2.5 s trial. Each was fed with 1 s of silence before and 3 s
 after, at its natural level and mixed with the room fixture's soft fan and loud
 fan.
 
-| Condition | One turn | Not cut | First syllable kept | Turn end after speech |
+| Condition | One turn | Not cut | First syllable kept | Turn end after speech, at 1.5 s |
 | --- | --- | --- | --- | --- |
 | Natural level | 47 of 47 | 47 of 47 | 47 of 47 | 1.50 to 2.02 s, median 1.72 s |
 | Soft fan | 47 of 47 | 47 of 47 | 47 of 47 | 1.68 to 2.14 s, median 1.88 s |
