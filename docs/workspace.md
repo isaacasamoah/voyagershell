@@ -349,10 +349,10 @@ app turn that is never spoken and never counted as the person's typed message,
 and its reply to that message is neither spoken nor added to the chat.
 Both texts end with `Reply with only [vy] ready.`
 
-- Found: `You are taking over as Voyager from <from>. Your conversation with the
+- When the transcript is found, the text is `You are taking over as Voyager from <from>. Your conversation with the
   person so far is in <from>'s transcript at <path>. Read it, newest messages
   last, and carry on from where it ends.`
-- Not found: `You are taking over as Voyager from <from>. <from>'s transcript of
+- When it is not found, the text is `You are taking over as Voyager from <from>. <from>'s transcript of
   your conversation with the person (<id>) was not found under <folder>, so you
   start without it. In your first reply to the person, say in one sentence that
   you could not read the earlier conversation.` The status line also says

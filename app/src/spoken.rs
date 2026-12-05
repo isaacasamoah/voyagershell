@@ -472,7 +472,7 @@ mod tests {
         assert_eq!(ledger.observe(&voyager, "a1"), Kind::App);
         assert_eq!(ledger.observe(&voyager, "s1"), Kind::Spoken);
         assert_eq!(ledger.observe(&voyager, "t1"), Kind::Typed);
-        assert_eq!(ledger.observe(&vessel("crew"), "a1"), Kind::Typed);
+        assert_eq!(ledger.observe(&vessel("worker"), "a1"), Kind::Typed);
     }
 
     #[test]
