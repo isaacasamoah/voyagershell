@@ -1,0 +1,35 @@
+diff --git a/app/src/voice_layer.rs b/app/src/voice_layer.rs
+index 9e77450e..3eb69cca 100644
+--- a/app/src/voice_layer.rs
++++ b/app/src/voice_layer.rs
+@@ -114,6 +114,7 @@ impl Exchange<'_> {
+         let mut gate = Gate::new(self.audio.detector());
+         let mut waited = 0;
+         let mut sounding: Option<Sounding> = None;
++        let mut cut_reply = false;
+         loop {
+             let wanted = self.seam.wanted();
+             if wanted != Wanted::On {
+@@ -178,7 +179,13 @@ impl Exchange<'_> {
+                     }
+                     let heard = Turn {
+                         standing,
+-                        decided: self.hear(hearer, &mut microphone),
++                        decided: match std::mem::take(&mut cut_reply) {
++                            true => {
++                                let _ = self.hear(hearer, &mut microphone);
++                                Decided::Nothing
++                            }
++                            false => self.hear(hearer, &mut microphone),
++                        },
+                         speaker: speaker.take(),
+                     };
+                     if !self.microphone_stays_open() {
+@@ -200,6 +207,7 @@ impl Exchange<'_> {
+                 playing.stop();
+                 if reply {
+                     self.trace.mark("speech-cut");
++                    cut_reply = true;
+                     self.drop_waiting();
+                 } else {
+                     self.trace.mark("acknowledgement-cut");

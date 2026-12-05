@@ -160,7 +160,7 @@ sources = ["tests/native/src/journey/voice.rs", "tests/native/src/audio/voice.rs
 
 [[section]]
 doc = "tests/native/README.md#talking-over-a-reply"
-sources = ["tests/native/src/journey/voice_talk_over.rs", "tests/native/src/audio/voice.rs", "tests/native/src/journey.rs", "tests/native/src/native.rs", "tests/native/controls/voice-talk-over.patch", "tests/native/controls/voice-backchannel.patch", "tests/native/controls/voice-cut-off.patch", "tests/native/controls/voice-stop.patch"]
+sources = ["tests/native/src/journey/voice_talk_over.rs", "tests/native/src/audio/voice.rs", "tests/native/src/journey.rs", "tests/native/src/native.rs", "tests/native/controls/voice-talk-over.patch", "tests/native/controls/voice-no-cut.patch", "tests/native/controls/voice-cut-off.patch", "tests/native/controls/voice-cut-unsent.patch"]
 
 [[section]]
 doc = "tests/native/README.md#daily-start"

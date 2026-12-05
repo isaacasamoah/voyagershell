@@ -1,0 +1,13 @@
+diff --git a/app/src/voice_layer.rs b/app/src/voice_layer.rs
+index 9e77450e..d3d4fc2c 100644
+--- a/app/src/voice_layer.rs
++++ b/app/src/voice_layer.rs
+@@ -194,7 +194,7 @@ impl Exchange<'_> {
+             }
+             if !was_speaking
+                 && gate.speaking()
+-                && let Some(playing) = sounding.take()
++                && let Some(playing) = sounding.take_if(|playing| !playing.is_reply())
+             {
+                 let reply = playing.is_reply();
+                 playing.stop();

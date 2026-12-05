@@ -1,14 +1,14 @@
 diff --git a/app/src/voice_speaker.rs b/app/src/voice_speaker.rs
-index 2631b524..51050e74 100644
+index 0b97e85b..747a0ae3 100644
 --- a/app/src/voice_speaker.rs
 +++ b/app/src/voice_speaker.rs
 @@ -145,6 +145,9 @@ fn say(parts: &Parts, line: &Line) {
-     {
-         eprintln!("{CUT_AT_LIMIT}");
-     }
+         Some(text) => text.as_str().to_owned(),
+         None => first.1.clone(),
+     };
 +    if matches!(line, Line::Reply { text, .. } if text.as_str().starts_with("Docked on this fleet")) {
 +        std::thread::sleep(std::time::Duration::from_secs(100));
 +    }
-     let (_floor, first, rest) = match (line, clip_of(parts, line)) {
-         (Line::Reply { turn, text }, Ok((first, words))) if mic_stays_open(parts) => {
-             let reply = Reply {
+     parts.waiting.push(Reply {
+         text: text.cloned(),
+         label,

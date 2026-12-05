@@ -1742,7 +1742,7 @@ every reply the app spoke in the whole run, fails.
 `tests/native/controls/voice-quiet.patch` puts back the speech-band onset that came before the detector, a pre-emphasis level against its own floor for 0.2 s, in front of the detector, so a turn starts only when both hear speech. A candidate built with it must fail `quiet-voice-is-a-turn`.
 `tests/native/controls/voice-floor-wait.patch` holds the reply to "Dock on this fleet." for 100 s before it is rendered, so the next voice case that turns voice on reaches its floor wait with that reply still owed. A candidate built with it must fail that case with the reason "previous reply still playing after 60 s", with nothing fed after it, and the voice trace kept beside the failure. The failure is blamed on the product, because the trace shows a reply owed or playing, and on the fixture only when the trace shows neither.
 `tests/native/controls/voice-click-cuts.patch` cuts the reply's audio at a click again, and a candidate built with it must fail `click-off-lets-the-reply-finish`.
-`tests/native/controls/voice-mic-reopens.patch` takes out the guard that checks the switch once the listener holds the floor, so the microphone opens again after a click-off during a reply, and a candidate built with it must fail `click-off-keeps-the-microphone-closed`.
+`tests/native/controls/voice-mic-reopens.patch` takes out the guard that checks the switch after the waiting replies have played, so the microphone opens again after a click-off during a reply, and a candidate built with it must fail `click-off-keeps-the-microphone-closed`.
 `tests/native/controls/voice-sentences.patch` speaks the whole reply as one piece, one synthesis as before this rule. A candidate built with it must fail `long-reply-is-clear`. Its one long synthesis has no quiet stretch to cut in, so its windows are cut at 15 s. It fails on garbled words inside that synthesis. On one run it had 26 of 117 words wrong, with "but they passed in the end so I left them" heard twice and its last sentences not heard.
 `tests/native/controls/voice-comma.patch` never splits a long sentence at a comma, only at the limit. A candidate built with it must fail `long-sentence-splits-at-a-comma`.
 `tests/native/controls/voice-limit.patch` leaves a long sentence with no comma whole. A candidate built with it must fail `long-sentence-is-cut-at-the-limit`.
@@ -1770,8 +1770,7 @@ never hears its own reply here.
 `talk_during_reply` in `src/audio/voice.rs` is the shared action. It records the
 speaker, clicks voice on, feeds a request and waits for the app's `speech-started` mark,
 as `click_off_during_reply` does. The marks it returns begin at the click, so they hold the
-request's own `sent`. A case counts `sent` only after the reply's `speech-started` mark. The stop case reads the stand-in's screen from before its request, so it
-expects exactly one more `[spoken]` line there, the request itself. It then feeds the case's speech over the reply, waits
+request's own `sent`. A case counts `sent` only after the reply's `speech-started` mark. It then feeds the case's speech over the reply, waits
 for the case's end marks in order, watches for 2 s more and clicks voice off. At each
 look it records the control's drawn label and whether the app records the microphone.
 
@@ -1780,21 +1779,21 @@ look it records the control's drawn label and whether the app records the microp
 | `engine-ready` (setup) | As in `voice`. |
 | `voyager-is-bound` (setup) | As in `voice`. |
 | `wave-is-green-while-a-reply-plays` | "Dock on this fleet." is fed, and the stand-in's reply of two sentences plays. While it plays, the control reads Listening while speaking at least once and never Busy, the app records the microphone at every look, and the reply plays to its end. This is the control case. |
-| `backchannel-resumes-the-sentence` | "Yeah." is fed while the reply plays. The reply is cut at one of its two pieces. A new speaker stream then plays from the start of that piece to the end of the reply, and nothing is sent. The time from the onset of the fed speech to the start of the first 1 s of quiet at the speaker is recorded, and so is the time to the app's `speech-cut` mark. Both count from the start of the feed plus the clip's own lead of quiet, so they include the time the player takes to start. If the words are not heard as "Yeah.", the case ends inconclusive with the blame on hearing. |
-| `steer-reaches-voyager-as-cut-off` | "What about the tests?" is fed while the reply plays. The stand-in prints exactly one `[spoken] [cut off] You were saying: "<the piece cut>". Not heard: <n> more sentences. They say: <the words heard>` prompt, built from the app's `speech-cut` and `heard` marks, and it has one more cut-off prompt than before the case. The app marks `sent` once, and no piece of the cut reply starts again before the answer. The stand-in's screen is compared with its whitespace removed, so a wrapped line still matches. |
-| `stop-leaves-it-stopped` | "Open the roadmap." gets the 117-word reply, and "Stop." is fed while it plays. The reply is cut and does not resume, nothing is sent, and the control reads Listening. The speaker goes quiet for 1 s after the fed speech's onset and has no window above the onset level again to the end of the capture, and the capture reaches the last look of the 2 s watch, so a recorder that stopped early cannot pass as quiet. The recorder writes a little behind real time, 5 to 34 ms in the first run with this check, so `talk_during_reply` keeps recording after the watch until the capture reaches that look, for at most 500 ms, and records that drain time. A capture that never gets there within 500 ms still fails the case. The opened chat holds the whole reply, and its last sentence was never spoken. If the request is not heard as the roadmap, or "Stop." is heard as other words, the case ends inconclusive with the blame on hearing. It opens the chat, so it runs last. |
+| `a-cut-reply-stays-stopped-with-the-rest-in-the-chat` | "Open the roadmap." gets the 117-word reply, and "Stop." is fed while it plays. The reply is cut, no piece of it plays again, and the speaker goes quiet for 1 s after the fed speech's onset. "Stop." is an ordinary new turn, so the stand-in's answer to it may play after that. The opened chat holds the whole reply, and its last sentence was never spoken. If the request is not heard as the roadmap, or "Stop." is heard as other words, the case ends inconclusive with the blame on hearing. It runs right after the wave case, so each of the three controls below fails its own case first. |
+| `a-backchannel-cuts-the-reply-and-is-sent-as-a-new-turn` | "Yeah." is fed while the reply plays. The reply is cut, no piece of it plays again before the words are sent, and the app marks `sent` once. The time from the onset of the fed speech to the start of the first 1 s of quiet at the speaker is recorded, and so is the time to the app's `speech-cut` mark. Both count from the start of the feed plus the clip's own lead of quiet, so they include the time the player takes to start. If the words are not heard as "Yeah.", the case ends inconclusive with the blame on hearing. |
+| `words-over-a-reply-reach-voyager-as-a-new-turn` | "What about the tests?" is fed while the reply plays. The stand-in prints exactly one more `[spoken] <the words heard>` line than before the case, and no `[cut off]` prompt. The app marks `sent` once, and no piece of the cut reply starts again before the answer. The stand-in's screen is compared with its whitespace removed, so a wrapped line still matches. |
 
 Each case has its control, and each control changes only the branch that its case reads,
 so the cases before it still pass.
 `tests/native/controls/voice-talk-over.patch` reads `on` as Auto, so the fixture's
 speakers pause the microphone. The control then reads Busy while the reply plays and the
 app stops recording, and `wave-is-green-while-a-reply-plays` fails.
-`tests/native/controls/voice-backchannel.patch` leaves the reply stopped after a
-backchannel, and `backchannel-resumes-the-sentence` fails.
-`tests/native/controls/voice-cut-off.patch` sends a steer as a plain spoken prompt, and
-`steer-reaches-voyager-as-cut-off` fails.
-`tests/native/controls/voice-stop.patch` plays the reply again after a stop, and
-`stop-leaves-it-stopped` fails.
+`tests/native/controls/voice-no-cut.patch` lets speech over a reply leave it playing, and
+`a-cut-reply-stays-stopped-with-the-rest-in-the-chat` fails.
+`tests/native/controls/voice-cut-unsent.patch` sends nothing for words heard right after
+a cut, and `a-backchannel-cuts-the-reply-and-is-sent-as-a-new-turn` fails.
+`tests/native/controls/voice-cut-off.patch` sends words heard right after a cut with a
+`[cut off]` mark, and `words-over-a-reply-reach-voyager-as-a-new-turn` fails.
 
 The three clips were made with Edge text to speech, as the other Edge phrases were. "Yeah." is padded with quiet to 1.2 s, because every committed phrase is longer than 1 s:
 
