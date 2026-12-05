@@ -13,7 +13,7 @@ mod linux {
         core::Core,
         core_shapes::{RunParams, Terminal},
     };
-    use voyager_contract::{Action, Request, Response};
+    use voyager_contract::{Action, Request, Response, activity::ReportedActivity};
 
     fn wait<T>(future: impl Future<Output = T>) -> T {
         let mut future = Box::pin(future);
@@ -388,6 +388,54 @@ mod linux {
                     .iter()
                     .all(|terminal| !terminal.is_live()),
                 "no Voyager runs with a bad launches.json"
+            );
+            wait(client.end(Lifecycle::StopSession)).unwrap();
+        }));
+        let _ = core.server_stop();
+        let _ = std::fs::remove_dir_all(&profile);
+        checked.unwrap();
+    }
+
+    fn observed(client: &Client, terminal: &str) -> Option<ReportedActivity> {
+        client.reported_activity().terminals.remove(terminal)
+    }
+
+    fn reads(client: &Client, terminal: &str, wanted: impl Fn(&ReportedActivity) -> bool) -> bool {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while !observed(client, terminal).is_some_and(|fact| wanted(&fact)) {
+            if Instant::now() >= deadline {
+                return false;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        true
+    }
+
+    #[test]
+    fn a_hidden_voyager_reads_running_from_its_start_and_not_running_once_it_ends() {
+        let suffix = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_millis();
+        let session = format!("voyager-start-read-{}-{suffix}", std::process::id());
+        let profile = profile(&session);
+        let mut core = Core::connect(&session).unwrap();
+        let checked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let client = Client::open_with_profile(session.clone(), "/tmp".into(), profile.clone());
+            inspect(&client);
+            let voyager = bound(&profile);
+            assert!(core.terminal_get(&voyager).unwrap().is_live());
+            assert!(
+                reads(&client, &voyager, |fact| fact.observed_ms.is_some()),
+                "a live Voyager with no view was never read from Core: {:?}",
+                observed(&client, &voyager)
+            );
+            core.terminal_kill(&voyager).unwrap();
+            assert!(
+                reads(&client, &voyager, |fact| fact.reason.as_deref()
+                    == Some("Program observation ended or was lost")),
+                "an ended Voyager does not read as ended: {:?}",
+                observed(&client, &voyager)
             );
             wait(client.end(Lifecycle::StopSession)).unwrap();
         }));
