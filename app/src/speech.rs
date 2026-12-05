@@ -19,15 +19,7 @@ pub enum Standing {
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum Phrase {
-    OneSec,
-    LetMeLook,
-    Checking,
-    OkayChecking,
-    Sure,
-    Okay,
-    GotIt,
-    SureThing,
-    Queued,
+    Sent,
     NeedsYou,
     NotRunning,
     Missed,
@@ -40,16 +32,8 @@ pub enum Phrase {
 }
 
 impl Phrase {
-    pub const ALL: [Phrase; 18] = [
-        Phrase::OneSec,
-        Phrase::LetMeLook,
-        Phrase::Checking,
-        Phrase::OkayChecking,
-        Phrase::Sure,
-        Phrase::Okay,
-        Phrase::GotIt,
-        Phrase::SureThing,
-        Phrase::Queued,
+    pub const ALL: [Phrase; 10] = [
+        Phrase::Sent,
         Phrase::NeedsYou,
         Phrase::NotRunning,
         Phrase::Missed,
@@ -63,15 +47,7 @@ impl Phrase {
 
     pub fn words(self) -> &'static str {
         match self {
-            Phrase::OneSec => "One sec.",
-            Phrase::LetMeLook => "Let me look.",
-            Phrase::Checking => "Checking.",
-            Phrase::OkayChecking => "Okay, checking.",
-            Phrase::Sure => "Sure.",
-            Phrase::Okay => "Okay.",
-            Phrase::GotIt => "Got it.",
-            Phrase::SureThing => "Sure thing.",
-            Phrase::Queued => "Queued for Voyager.",
+            Phrase::Sent => "Sent.",
             Phrase::NeedsYou => "Voyager needs you on Home first.",
             Phrase::NotRunning => "I couldn't pass that to Voyager.",
             Phrase::Missed => "I didn't catch that.",
@@ -88,15 +64,7 @@ impl Phrase {
 
     pub fn key(self) -> &'static str {
         match self {
-            Phrase::OneSec => "one-sec",
-            Phrase::LetMeLook => "let-me-look",
-            Phrase::Checking => "checking",
-            Phrase::OkayChecking => "okay-checking",
-            Phrase::Sure => "sure",
-            Phrase::Okay => "okay",
-            Phrase::GotIt => "got-it",
-            Phrase::SureThing => "sure-thing",
-            Phrase::Queued => "queued",
+            Phrase::Sent => "sent",
             Phrase::NeedsYou => "needs-you",
             Phrase::NotRunning => "not-running",
             Phrase::Missed => "missed",
@@ -120,68 +88,17 @@ impl Phrase {
     }
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Ack {
-    None,
-    Look,
-    Sure,
-}
-
-impl Ack {
-    pub const ALL: [Ack; 3] = [Ack::None, Ack::Look, Ack::Sure];
-
-    pub fn key(self) -> &'static str {
-        match self {
-            Ack::None => "none",
-            Ack::Look => "look",
-            Ack::Sure => "sure",
-        }
-    }
-
-    pub fn pool(self) -> &'static [Phrase] {
-        match self {
-            Ack::None => &[],
-            Ack::Look => &[
-                Phrase::OneSec,
-                Phrase::LetMeLook,
-                Phrase::Checking,
-                Phrase::OkayChecking,
-            ],
-            Ack::Sure => &[Phrase::Sure, Phrase::Okay, Phrase::GotIt, Phrase::SureThing],
-        }
-    }
-
-    fn pick(self, turn: u64) -> Option<Phrase> {
-        let pool = self.pool();
-        (!pool.is_empty()).then(|| pool[turn as usize % pool.len()])
-    }
-}
-
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct Acknowledgement {
-    pub phrase: Option<Phrase>,
-    pub send: bool,
+pub enum Acknowledgement {
+    Send,
+    Refuse(Phrase),
 }
 
-pub fn acknowledge(standing: Standing, ack: Ack, turn: u64) -> Acknowledgement {
+pub fn acknowledge(standing: Standing) -> Acknowledgement {
     match standing {
-        Standing::Idle | Standing::Unknown => Acknowledgement {
-            phrase: ack.pick(turn),
-            send: true,
-        },
-        Standing::Working => Acknowledgement {
-            phrase: Some(Phrase::Queued),
-            send: true,
-        },
-        Standing::Blocked => Acknowledgement {
-            phrase: Some(Phrase::NeedsYou),
-            send: false,
-        },
-        Standing::NotRunning => Acknowledgement {
-            phrase: Some(Phrase::Gone),
-            send: false,
-        },
+        Standing::Idle | Standing::Unknown | Standing::Working => Acknowledgement::Send,
+        Standing::Blocked => Acknowledgement::Refuse(Phrase::NeedsYou),
+        Standing::NotRunning => Acknowledgement::Refuse(Phrase::Gone),
     }
 }
 
@@ -611,26 +528,6 @@ fn hint_words(names: &[String]) -> Vec<&str> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn an_idle_voyager_gets_nothing_for_none_and_a_varied_line_for_look_and_sure() {
-        let none: Vec<_> = (0..4)
-            .map(|turn| acknowledge(Standing::Idle, Ack::None, turn))
-            .collect();
-        assert!(none.iter().all(|held| held.phrase.is_none() && held.send));
-        for ack in [Ack::Look, Ack::Sure] {
-            let lines: Vec<_> = (0..4)
-                .map(|turn| acknowledge(Standing::Idle, ack, turn))
-                .collect();
-            assert!(lines.iter().all(|held| held.send));
-            let phrases: Vec<_> = lines.iter().filter_map(|held| held.phrase).collect();
-            assert_eq!(phrases, ack.pool(), "{ack:?}");
-            assert_eq!(
-                acknowledge(Standing::Idle, ack, 4).phrase,
-                Some(ack.pool()[0])
-            );
-        }
-    }
 
     #[test]
     fn text_with_no_letter_or_digit_is_nothing_heard() {

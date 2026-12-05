@@ -32,53 +32,9 @@ fn token(word: &str, others: &[(&str, f64)]) -> Value {
 }
 
 #[test]
-fn the_chat_probability_is_read_at_the_kind_token_and_not_at_the_words_after_it() {
-    let answer = json!({"choices": [{"logprobs": {"content": [
-        token("{\"", &[]),
-        token("kind", &[]),
-        token("chat", &[("chat", 0.9), ("work", 0.1)]),
-        token("work", &[("work", 1.0)]),
-    ]}}]});
-    let chance = chat_probability(&answer).unwrap();
-    assert!((chance - 0.9).abs() < 1e-9, "{chance}");
-}
-
 #[test]
-fn an_answer_without_logprobs_has_no_probability() {
-    assert_eq!(chat_probability(&json!({"choices": [{}]})), None);
-}
-
 #[test]
-fn a_work_answer_has_no_room_for_words_only_a_closed_acknowledgement() {
-    let body: Value = serde_json::from_str(&route_body("Open the roadmap.")).unwrap();
-    let shapes = body["response_format"]["json_schema"]["schema"]["anyOf"]
-        .as_array()
-        .unwrap();
-    let work = shapes
-        .iter()
-        .find(|shape| shape["properties"]["kind"]["enum"][0] == "work")
-        .unwrap();
-    assert_eq!(work["required"], json!(["kind", "ack"]));
-    assert_eq!(work["additionalProperties"], json!(false));
-    assert_eq!(work["properties"].as_object().unwrap().len(), 2);
-    assert_eq!(
-        work["properties"]["ack"]["enum"],
-        json!(Ack::ALL.map(Ack::key))
-    );
-    assert_eq!(body["messages"], route_messages("Open the roadmap."));
-    assert_eq!(body["temperature"], 0);
-}
-
 #[test]
-fn the_model_writes_the_kind_before_the_acknowledgement() {
-    let body = route_body("Open the roadmap.");
-    assert!(body.contains(r#""properties":{"kind":{"enum":["work"]},"ack":"#));
-    assert_eq!(
-        answer_text(Example::Work(Ack::Look)),
-        r#"{"kind":"work","ack":"look"}"#
-    );
-}
-
 #[test]
 fn a_minute_of_joined_speech_may_be_written_down_in_more_than_the_short_turn_allowance() {
     let seconds = |count: usize| Utterance {
@@ -92,16 +48,6 @@ fn a_minute_of_joined_speech_may_be_written_down_in_more_than_the_short_turn_all
 }
 
 #[test]
-fn the_route_request_is_the_prompt_then_the_examples_then_the_words() {
-    let messages = route_messages("Hello.");
-    let list = messages.as_array().unwrap();
-    assert_eq!(list.len(), 2 + 2 * ROUTE_EXAMPLES.len());
-    assert_eq!(list[0]["content"], route_prompt());
-    assert_eq!(list[1]["content"], ROUTE_EXAMPLES[0].0);
-    assert_eq!(list[4]["content"], r#"{"kind":"work","ack":"none"}"#);
-    assert_eq!(list[list.len() - 1]["content"], "Hello.");
-}
-
 #[test]
 fn nothing_installed_names_every_missing_part() {
     let root = scratch("none");
