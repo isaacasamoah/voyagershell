@@ -141,7 +141,9 @@ fn speech_over_a_reply_drops_the_replies_waiting_behind_it_and_keeps_them_in_the
 fn words_over_a_reply_and_words_after_it_are_two_new_turns_sent_in_order_once_each() {
     let (reply, _rendering) = reply_from(REPLY, &[SHORT, LONG]);
     let mut mics = spoken_over(vec![reply], &Arc::default());
-    mics.push(Mic::Opens(sentence()));
+    if let Some(Mic::Opens(steps)) = mics.first_mut() {
+        steps.extend(sentence());
+    }
     let rig = talking_over(mics);
     rig.serve_with(&Arc::new(Hears::new(
         &["Yeah but wait, open the logs.", "in the build fleet"],
@@ -212,9 +214,9 @@ fn a_reply_nobody_talks_over_plays_to_its_end_and_the_same_microphone_hears_the_
     let rig = talking_over(vec![Mic::Opens(steps)]);
     rig.serve("open the roadmap");
     assert_eq!(rig.played(), vec![SHORT, LONG, LAST, mark(Phrase::OneSec)]);
-    assert_eq!(rig.audio.cut.lock().unwrap().clone(), vec![false, false]);
+    assert_eq!(rig.audio.cut.lock().unwrap().first(), Some(&false));
     assert_eq!(rig.said(), vec!["[spoken] open the roadmap"]);
-    assert_eq!(rig.opened(), 2);
+    assert_eq!(rig.opened(), 1);
 }
 
 #[test]
@@ -234,6 +236,7 @@ fn a_click_off_while_a_reply_plays_with_the_microphone_open_lets_every_piece_fin
             !snapshot.on && snapshot.phase == Phase::Speaking && rig.played().len() == 2
         });
         rendering.send(Ok((piece(LAST), String::new()))).unwrap();
+        drop(rendering);
         let off = reaches(|| rig.snapshot().phase == Phase::Ready);
         rig.shared.update(|state| state.shutdown = true);
         assert!(paused, "the reply did not go on with the microphone paused");

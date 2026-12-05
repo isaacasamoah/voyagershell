@@ -1,12 +1,16 @@
 use crate::speech::Clip;
-use crate::voice_parts::{Clips, RATE_CHANGED, Reply, Speaker, Trace};
+use crate::voice_parts::{Clips, RATE_CHANGED, Rendered, Reply, Speaker, Trace};
 use std::{
     sync::{
         Arc, Mutex, PoisonError,
         atomic::{AtomicBool, Ordering},
+        mpsc::{Receiver, RecvTimeoutError},
     },
     thread::{self, JoinHandle},
+    time::Duration,
 };
+
+const PIECE_LOOK: Duration = Duration::from_millis(20);
 
 type Failure = Arc<Mutex<Option<String>>>;
 
@@ -17,17 +21,28 @@ pub(crate) struct Sounding {
     reply: bool,
 }
 
+fn until_cut(rest: Receiver<Rendered>, cut: Arc<AtomicBool>) -> impl Iterator<Item = Rendered> {
+    std::iter::from_fn(move || {
+        while !cut.load(Ordering::SeqCst) {
+            match rest.recv_timeout(PIECE_LOOK) {
+                Ok(rendered) => return Some(rendered),
+                Err(RecvTimeoutError::Timeout) => {}
+                Err(RecvTimeoutError::Disconnected) => return None,
+            }
+        }
+        None
+    })
+}
+
 impl Sounding {
     pub fn start(speaker: Box<dyn Speaker>, clip: Clip) -> Self {
-        Self::play(
-            speaker,
-            Box::new(std::iter::once(clip)),
-            Failure::default(),
-            false,
-        )
+        let cut = Arc::new(AtomicBool::new(false));
+        let clips = Box::new(std::iter::once(clip));
+        Self::play(speaker, clips, cut, Failure::default(), false)
     }
 
     pub fn reply(speaker: Box<dyn Speaker>, reply: Reply, trace: &Trace) -> Self {
+        let cut = Arc::new(AtomicBool::new(false));
         let failure = Failure::default();
         let reported = failure.clone();
         let marking = trace.clone();
@@ -37,7 +52,7 @@ impl Sounding {
         if spoken {
             trace.mark_words("piece-started", &words);
         }
-        let rest = reply.rest.into_iter().map_while(move |rendered| {
+        let rest = until_cut(reply.rest, cut.clone()).map_while(move |rendered| {
             let reason = match rendered {
                 Ok((clip, words)) if clip.rate == rate => {
                     if spoken {
@@ -51,17 +66,18 @@ impl Sounding {
             *reported.lock().unwrap_or_else(PoisonError::into_inner) = Some(reason);
             None
         });
-        Self::play(
-            speaker,
-            Box::new(std::iter::once(first).chain(rest)),
-            failure,
-            true,
-        )
+        let clips = Box::new(std::iter::once(first).chain(rest));
+        Self::play(speaker, clips, cut, failure, true)
     }
 
-    fn play(speaker: Box<dyn Speaker>, clips: Clips, failure: Failure, reply: bool) -> Self {
+    fn play(
+        speaker: Box<dyn Speaker>,
+        clips: Clips,
+        cut: Arc<AtomicBool>,
+        failure: Failure,
+        reply: bool,
+    ) -> Self {
         let finish = speaker.play(clips);
-        let cut = Arc::new(AtomicBool::new(false));
         let asked = cut.clone();
         let ended = thread::spawn(move || finish(&|| asked.load(Ordering::SeqCst)));
         Self {

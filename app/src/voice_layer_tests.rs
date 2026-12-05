@@ -544,6 +544,7 @@ fn a_click_off_while_a_reply_plays_with_the_microphone_paused_never_opens_the_mi
     let rig = Rig::new(vec![Mic::Opens(sentence())], Standing::Idle, false);
     rig.waiting.push(waiting_reply());
     *rig.audio.while_playing.lock().unwrap() = Some(click);
+    rig.shared.update(|state| state.snapshot.on = true);
     thread::scope(|scope| {
         scope.spawn(|| rig.serve("open the roadmap"));
         wait_until(|| {
