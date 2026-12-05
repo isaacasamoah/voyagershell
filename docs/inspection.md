@@ -153,9 +153,15 @@ union all come from that list.
 | `voyage-close-cancel` | Voyage id | The Cancel or Dismiss button of the close dialog | `VoyageClose.render` |
 | `voyage-close-confirm` | Voyage id | The Close Voyage button of the close dialog | `VoyageClose.render` |
 | `voyage-close-status` | Voyage id | The message line of the Voyage close dialog, drawn only while it has text. Its `label` is the text | `VoyageClose.render` |
-| `home-navigation` | Empty | The Home button, whose context menu holds Stop session | `renderSidebar` in `navigation-view.ts` |
+| `home-navigation` | Empty | The Home button, whose context menu holds Settings and Stop session | `renderSidebar` in `navigation-view.ts` |
 | `stop-session` | Empty | The Stop session entry of the Home button's context menu | `renderSidebar`, through `MenuItem.marker` |
 | `stop-session-confirm` | Empty | The Stop session button of the stop dialog | `StopSession.render` in `stop-session.ts` |
+| `settings` | Empty, or `dialog` | The Settings entry of the Home button's context menu, and with `dialog` the Settings dialog | `renderSidebar`, through `MenuItem.marker`, and `Settings.frame` in `settings.ts` |
+| `settings-section` | Section name | One section in the list down the left of the dialog | `Settings.frame` |
+| `settings-agent` | `claude` or `codex` | One agent choice. Its `label` is `chosen` on the choice in force | `Settings.render` |
+| `settings-status` | Empty | The line that says what Voyager runs on now. Its `label` is the text | `Settings.render` |
+| `settings-path` | Empty | The path of `settings.json`. Its `label` is the path | `Settings.render` |
+| `settings-error` | Empty | The file's error or the last refusal, drawn only while there is one. Its `label` is the text | `Settings.render` |
 | `toggle-portals` | Voyage id | The button that shows or hides the Portals | `portalControls` in `navigation-view.ts` |
 | `close-panel` | Placement id | The close button of a Vessel or Portal, which keeps its process running | `renderPanel` in `panel-view.ts` |
 | `hidden-panels` | Empty | The Hidden Vessels or Hidden Portals entry of the creation menu | `CreationPicker.render` in `creation.ts` |
