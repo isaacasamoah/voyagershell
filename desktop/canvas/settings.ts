@@ -68,6 +68,7 @@ class Settings {
           .child(Marker.new("settings-error", "", errorMessage(error))),
       );
     }
+    if (view.revision !== this.revision) this.refusal = "";
     this.revision = view.revision;
     const content = div()
       .flex_1()

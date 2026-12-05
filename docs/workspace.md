@@ -637,7 +637,7 @@ The dialog reads the view through `settings()` and writes through
 is not the file's current one, which shows the new version, and when the file has
 an error, which asks the person to fix it first. A change writes the whole file
 through a staged copy and keeps every other key. Choosing an agent stops nothing.
-The view carries one line that says what Voyager runs on now: that it runs on
+The view carries one line that says what Voyager runs on now. It says that Voyager runs on
 the chosen agent, that it still runs on the other agent and the chosen one
 starts at Voyager's next start, or that Voyager is not running.
 
