@@ -281,44 +281,28 @@ Voyager starts every reply with, and any text ahead of the first marker, so neit
 the filter below nor the chat note holds them. The reply is only what follows the
 first marker. That text alone is spoken and shown, and the marker never is.
 
-A spoken turn is read aloud once. The rule is `voice_reply::Watcher`. A turn is a
-candidate when its end is recorded and Voyager's standing, which the watcher reads
-through the adapter, says Voyager is not working. For a Claude Voyager, the end is
-its final `Stop` and the standing is Core's answer. Only an answered "idle", "done"
-or "error" counts. A failed read of Core counts as unknown. So does an answer for a
-live program that carries no state word, and a state word the app cannot read. A
-Codex Voyager has no `Stop` hook. Its end is the server's turn end on the app's own
-connection, and the standing comes from that connection too. A running turn counts
-as working, and a closed or missing connection counts as unknown. The rule waits on an unknown standing and never speaks. Then the speech filter takes the final message. It
+Each message Voyager writes in a spoken turn is read aloud once, as soon as Voyager
+finishes writing it. The rule is `voice_reply::Watcher`. A message is finished when the
+store marks it complete. For a Claude Voyager, that is the final chunk of its
+`MessageDisplay` hook. For a Codex Voyager, it is the server's `item/completed`, which
+carries the message's words when the server streamed no deltas for it. A message still
+unfinished when the turn stops is read at the stop. A turn that stops with no message at
+all reads its stop text. Voyager's standing plays no part, so a message is read while
+Voyager is still working. Then the speech filter takes the message. It
 drops code, tables, paths, hex runs of seven or more characters with a digit,
 and letter-digit identifiers such as `t8s`, `w1:t3`, `fleet-25` and
 `terminal-34`. It gives each list item, heading and paragraph a sentence end. It
 says plain numbers as words, and the engine reads what is left one piece at a time, as
 [One piece at a time](#one-piece-at-a-time) describes.
-The turn is marked done, so a repeated `Stop` or turn end, a late chunk of the same
-message and a later reopen never speak it again. A failed turn plays one fixed clip, "That didn't
+Each message is marked done, so a repeated `Stop` or turn end and a late chunk of the
+same message never speak it again. A turn that carries on after its `Stop`, because a
+`Stop` hook in the person's own setup asked it to, reads only its new messages. A failed turn plays one fixed clip, "That didn't
 work.". Once the audio has started, the same words are added to the private chat as an
 assistant line through `Client::note`, which never starts a turn. That add never delays
 speech. A spoken reply that arrives after a click-off is not played, and the same words are still added to the chat. The trace marks `reply-unspoken` when that happens. While a spoken
 turn is open and Voyager's standing reads blocked, one fixed clip, "Voyager needs you on Home first.",
 plays once. For a Claude Voyager, Core reports it blocked. For a Codex Voyager, the
 app's connection holds an approval request that is not yet answered.
-
-There is no fixed hold before speech. Claude can continue a turn after `Stop` when
-a `Stop` hook in the person's own setup asks it to, so the store can settle one turn
-twice. A real run shows that case does not look settled to Core. In seven runs of
-Claude Code 2.1.322 under Core, each with a `Stop` hook that continued the turn once,
-Core reported the program working from before the first `Stop` to 42 to 66 ms after the
-last one, a gap of 0.9 to 1.0 s between the two `Stop` events with no change of
-status. Three runs without a continuation gave 52 to 69 ms from `Stop` to Core's
-`done`. For a Claude Voyager, the rule therefore waits on Core and not on a timer. The first `Stop` of a
-continued turn is not read aloud, because Core still says working, and the final one
-is read within about 0.1 to 0.2 s of Core's change. The residual case is a continuation
-that starts after Core already reports Voyager not working. It was not seen. If it
-happened, the first settle would be spoken and the later one never would. The app logs
-exactly one line for that turn, "spoken reply was partial; turn reopened", and does not
-speak again, which keeps the rule "at most once"; the partial reply that was spoken
-stays spoken.
 
 A reply is spoken only while voice is on. One thread owns the microphone and the
 speaker. The reply thread renders a reply's first piece and puts the reply in
@@ -701,7 +685,6 @@ Core's own send, which refuses a blocked program and never forces. With no
 binding, or a program that Core reports ended or gone, Voyager counts as not running and
 nothing is sent. A failed read of Core, or a live program that has not reported a state
 yet, is unknown. The words are sent anyway, and Core's send refuses honestly if it must.
-Speech does the opposite and waits on an unknown standing.
 For a Codex Voyager, `app/src/voyager_adapter/codex.rs` talks to the app's own
 connection to the Codex server. It never goes through Core. The application queue
 shares that connection when Voyager starts. Core's record of the Vessel's program,

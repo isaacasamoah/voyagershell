@@ -460,6 +460,19 @@ gap = "The journey cases have not run at this head. A spoken message that arrive
 confidence = "stated"
 
 [[invariant]]
+id = "voice-speaks-each-message"
+says = "While voice is on, each message Voyager writes in a turn that one of the person's spoken messages started or reached is spoken once, as soon as Voyager finishes writing it. A turn that answers only messages typed in the chat window or sent by other agents is never spoken."
+kind = "user"
+owner = "conversation-provider"
+source = "The user, 4 Dec 2026: speak each message of a spoken turn, and only replies to the person's spoken messages are spoken, because typing expects written replies; the user via Voyager, 5 Dec 2026: this entry approved word for word."
+features = ["voice"]
+guard = ["type:app/src/voice_reply.rs#Watcher", "type:app/src/replies.rs#Message"]
+type_gap = "The watcher speaks a message once it is complete, or at its turn's stop, and remembers each message it spoke by turn and message id. Which turns are spoken comes from the reply store's spoken flag, which the turn ledger sets; nothing in the types ties the flag to the person's own messages."
+check = ["journey:voice/reply-is-spoken", "journey:voice/typed-reply-is-silent", "test:app/src/voice_reply.rs#a_message_is_spoken_as_soon_as_it_is_complete_while_voyager_still_works", "test:app/src/voice_reply.rs#each_message_of_a_turn_is_spoken_once_in_order", "test:app/src/voice_reply.rs#a_message_still_unfinished_when_the_turn_stops_is_spoken_at_the_stop", "test:app/src/voice_reply.rs#a_turn_that_carries_on_after_its_stop_speaks_only_its_new_messages", "test:app/src/voice_reply.rs#a_stop_that_arrives_twice_is_spoken_once", "test:app/src/voice_reply.rs#a_turn_the_ledger_did_not_mark_spoken_stays_silent_whatever_it_says", "test:app/src/voice_reply.rs#a_prompt_queued_behind_a_running_turn_gets_both_replies_in_order_and_none_dropped", "test:app/src/voyager_agent/codex_run_tests.rs#a_message_completed_with_no_deltas_keeps_its_words"]
+gap = "The journey cases have not run at this head. A turn that a spoken message reached is spoken only when the ledger credits it: a spoken message Claude queues into a running turn credits the next turn that has no prompt event, and a turn behind an agent's message can be judged wrongly until the type map replaces the ledger. A turn that stops with no message speaks its stop text. How long Voyager takes to finish a message is not measured."
+confidence = "stated"
+
+[[invariant]]
 id = "voice-reaches-voyager-through-its-adapter"
 says = "Voice reaches Voyager only through the Voyager adapter, and no voice code names an agent."
 kind = "structure"
