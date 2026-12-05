@@ -8,7 +8,7 @@ index c1e8e2bc..149dfb9b 100644
  const SETTLE_FRAMES: usize = 15;
 -const ONSET_FRAMES: usize = 5;
 +const ONSET_FRAMES: usize = 10;
- const PAUSE_FRAMES: usize = 75;
+ pub(crate) const PAUSE_FRAMES: usize = 125;
  const PIECE_SPEECH_FRAMES: usize = 750;
  const PIECE_PAUSE_FRAMES: usize = 15;
 @@ -78,9 +78,9 @@ impl Gate {

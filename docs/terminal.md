@@ -185,8 +185,13 @@ separate from that 2.25 MiB retained observation budget. Oversized observation
 becomes limited/unknown and does not limit workspace creation or terminal input.
 The projection carries a cache-limit reason when bound addresses exceed the
 cache allowance. Uncovered Portal title bars show unknown with a limit label. A terminal
-absent from a snapshot remains unknown with a null reported flag; a present
-terminal's explicit false remains false.
+the owner tracked when a snapshot was taken and that is absent from it remains
+unknown with a null reported flag; a present terminal's explicit false remains
+false. A snapshot taken before the owner tracked a terminal says nothing about
+it, so that terminal keeps its own fact. Core's events about a new terminal can
+arrive before the owner tracks it, and those are not kept. So a terminal with no
+view is read once from Core when the app starts it, the same read that attaching
+a view makes.
 
 One coalesced owner wake announces queued reports, and the owner also takes
 them before every message, so a full mailbox loses none.

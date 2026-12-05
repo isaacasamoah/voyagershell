@@ -1,6 +1,6 @@
 use crate::{
     replies::Replies,
-    speech::{CEILING_CUT, CUT_AT_LIMIT, Clip, Kept, Phrase, Speaking},
+    speech::{CUT_AT_LIMIT, Clip, Kept, Phrase, Speaking},
     spoken::Verdict,
     voice_adapter::{Event, Phase, Seam},
     voice_parts::{Audio, Floor, RATE_CHANGED, Rendered, Reply, Trace},
@@ -176,13 +176,10 @@ fn say(parts: &Parts, line: Line) -> Option<Line> {
         note_unspoken(parts, &line);
         return None;
     }
-    if let Line::Reply { text, .. } = &line {
-        if text.cut_at_ceiling() {
-            eprintln!("{CEILING_CUT}");
-        }
-        if text.cut_at_limit() {
-            eprintln!("{CUT_AT_LIMIT}");
-        }
+    if let Line::Reply { text, .. } = &line
+        && text.cut_at_limit()
+    {
+        eprintln!("{CUT_AT_LIMIT}");
     }
     let (_floor, first, rest) = match (&line, clip_of(parts, &line)) {
         (Line::Reply { turn, text }, Ok((first, words))) if mic_stays_open(parts) => {
