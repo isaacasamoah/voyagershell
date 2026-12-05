@@ -347,10 +347,6 @@ impl Client {
             .map_err(|_| BUSY.to_owned())
     }
 
-    pub fn restart_moved(&self) -> bool {
-        self.restart.take_moved()
-    }
-
     pub(crate) fn restart(&self) -> Restart {
         self.restart.clone()
     }
@@ -379,7 +375,7 @@ impl Client {
     }
 
     pub fn reload_settings(&self) -> bool {
-        self.settings.reload()
+        self.settings.reload() | self.restart.take_moved()
     }
 
     fn settings_entry_agent(&self) -> Option<String> {

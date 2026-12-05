@@ -600,8 +600,7 @@ impl CanvasHost {
                 let (theme_bytes, source_bytes, changed_settings) = cx
                     .background_executor()
                     .spawn(async move {
-                        let changed_settings =
-                            settings_client.reload_settings() | settings_client.restart_moved();
+                        let changed_settings = settings_client.reload_settings();
                         let theme = fs::read(theme_path).ok();
                         let source = source_path.map(|path| {
                             crate::source_snapshot::source_snapshot(&path)
