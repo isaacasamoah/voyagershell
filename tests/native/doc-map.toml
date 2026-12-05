@@ -488,7 +488,7 @@ sources = []
 
 [[section]]
 doc = "docs/native-content.md#what-the-host-provides"
-sources = ["desktop/src/shipped.rs", "desktop/src/host.rs", "desktop/themes/voyager.json", "desktop/canvas/canvas.json"]
+sources = ["desktop/src/shipped.rs", "desktop/src/host.rs", "desktop/themes/voyager.json", "desktop/canvas/canvas.json", "desktop/src/theme_file.rs"]
 
 [[section]]
 doc = "docs/native-content.md#build-and-run"
@@ -756,7 +756,7 @@ sources = ["app/src/client_voyager.rs", "app/src/voyager_start.rs", "app/src/voy
 
 [[section]]
 doc = "docs/workspace.md#settings"
-sources = ["app/src/settings.rs", "contract/src/settings.rs", "app/src/voyager_start.rs", "desktop/canvas/settings.ts", "desktop/src/host.rs", "tests/native/src/journey/settings.rs", "tests/native/controls/settings.patch", "tests/native/controls/settings-last-good.patch"]
+sources = ["app/src/settings.rs", "contract/src/settings.rs", "app/src/voyager_start.rs", "desktop/canvas/settings.ts", "desktop/src/host.rs", "tests/native/src/journey/settings.rs", "tests/native/controls/settings.patch", "tests/native/controls/settings-last-good.patch", "desktop/src/settings_bridge.rs"]
 
 [[section]]
 doc = "docs/workspace.md#voyagers-replies"
@@ -792,7 +792,7 @@ sources = ["app/src/panels.rs", "contract/src/panels.rs", "app/src/adoption.rs",
 
 [[section]]
 doc = "docs/workspace.md#outer-canvas"
-sources = ["contract/src/canvas.rs", "app/src/canvas.rs", "app/src/panels.rs", "desktop/src/split.rs", "desktop/canvas/canvas.json", "desktop/canvas/main.ts", "desktop/canvas/navigation-view.ts", "desktop/canvas/panels.ts", "desktop/canvas/regions.ts", "desktop/canvas/panel-view.ts"]
+sources = ["contract/src/canvas.rs", "app/src/canvas.rs", "app/src/panels.rs", "desktop/src/split.rs", "desktop/canvas/canvas.json", "desktop/canvas/main.ts", "desktop/canvas/navigation-view.ts", "desktop/canvas/panels.ts", "desktop/canvas/regions.ts", "desktop/canvas/panel-view.ts", "desktop/canvas/shortcuts.ts"]
 
 [[section]]
 doc = "docs/workspace.md#native-overlay-input"

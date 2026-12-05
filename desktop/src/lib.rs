@@ -20,6 +20,7 @@ mod notice_listener;
 mod occluding;
 mod platform;
 mod quit;
+mod settings_bridge;
 mod shipped;
 mod source_snapshot;
 mod speech;
@@ -28,6 +29,7 @@ mod status;
 mod terminal;
 mod terminal_screen;
 mod text;
+mod theme_file;
 mod window_frame;
 
 use anyhow::{Context as _, Result, bail};
@@ -155,11 +157,11 @@ pub fn run(profile: PathBuf, session: String, inspect: Option<PathBuf>) -> Resul
         content_owner,
         profile.clone(),
     );
-    let ready_client = client.clone();
-    let animations = avatar_pack::prepare(&profile.join("avatar"))?;
     if let Err(error) = client.write_settings_schema() {
         eprintln!("settings.schema.json was not written: {error}");
     }
+    let ready_client = client.clone();
+    let animations = avatar_pack::prepare(&profile.join("avatar"))?;
     let viewers = terminal::Viewers::default();
     let conversation = voyager_app::conversation_client::Client::with_audio(
         profile.clone(),

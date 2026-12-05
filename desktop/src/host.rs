@@ -17,7 +17,6 @@ use gpui_shell::{
     Capabilities, HostValue, ShellRoot, ShellRuntime, Watcher,
     policy::{self, Policy},
 };
-use serde::Deserialize;
 use voyager_app::{
     client::{Client, WorkspaceNotice},
     core::{Error, Viewer},
@@ -30,8 +29,10 @@ use voyager_contract::{Context as WorkspaceContext, Request};
 
 use crate::banner;
 use crate::bridge::{Bridge, decimal};
+use crate::settings_bridge;
 use crate::shipped::{Fallback, StandardCanvas};
 use crate::terminal::Viewers;
+use crate::theme_file::{Theme, apply_theme, projection, theme};
 
 thread_local! { static LOADING: Cell<bool> = const { Cell::new(false) }; }
 
@@ -68,69 +69,6 @@ impl Drop for LoadGuard {
         policy::set_default(Policy::new());
         LOADING.with(|loading| loading.set(false));
     }
-}
-
-#[derive(Deserialize)]
-struct Theme {
-    background: String,
-    foreground: String,
-    muted: String,
-    #[serde(default = "accent")]
-    accent: String,
-}
-
-fn accent() -> String {
-    "#c4b5fd".into()
-}
-
-fn theme(bytes: &[u8]) -> Result<Theme> {
-    let value: Theme = serde_json::from_slice(bytes).context("Parsing theme")?;
-    for (key, color) in [
-        ("background", &value.background),
-        ("foreground", &value.foreground),
-        ("muted", &value.muted),
-        ("accent", &value.accent),
-    ] {
-        if color.len() != 7
-            || !color.starts_with('#')
-            || !color[1..].bytes().all(|byte| byte.is_ascii_hexdigit())
-        {
-            bail!("Theme {key} must be a six-digit color");
-        }
-    }
-    Ok(value)
-}
-
-fn apply_theme(value: &Theme, cx: &mut App) -> Result<()> {
-    let parse = |color: &str| u32::from_str_radix(&color[1..], 16);
-    let background = rgb(parse(&value.background)?).into();
-    let foreground = rgb(parse(&value.foreground)?).into();
-    let muted = rgb(parse(&value.muted)?).into();
-    let base = gpui_base::Theme::global_mut(cx);
-    base.appearance = ThemeAppearance::Dark;
-    base.tokens.colors = ColorTokens::dark();
-    base.tokens.colors.background = background;
-    base.tokens.colors.surface = background;
-    base.tokens.colors.foreground = foreground;
-    base.tokens.colors.surface_foreground = foreground;
-    base.tokens.colors.muted_foreground = muted;
-    base.tokens.colors.border = muted;
-    Ok(())
-}
-
-fn projection(value: &Theme) -> HostValue {
-    HostValue::Object(vec![
-        (
-            "background".into(),
-            HostValue::from(value.background.clone()),
-        ),
-        (
-            "foreground".into(),
-            HostValue::from(value.foreground.clone()),
-        ),
-        ("muted".into(), HostValue::from(value.muted.clone())),
-        ("accent".into(), HostValue::from(value.accent.clone())),
-    ])
 }
 
 struct WorkspaceBinding {
@@ -177,8 +115,6 @@ fn load(
     let process_executor = cx.background_executor().clone();
     let activity_reader = workspace_binding.activity.clone();
     let activity_refresh = client.clone();
-    let settings_reader = client.clone();
-    let settings_writer = client.clone();
     let stop = workspace_binding.lifecycle.clone();
     let quit = workspace_binding.lifecycle.clone();
     let decorated = workspace_binding.decorated.clone();
@@ -240,23 +176,6 @@ fn load(
             Ok(HostValue::from(
                 voyager_app::agent_programs::source().to_owned(),
             ))
-        })
-        .function("settings", move |_| {
-            let raw = serde_json::to_string(&settings_reader.settings_view())
-                .map_err(|error| gpui_shell::HostError::new(error.to_string()))?;
-            Ok(HostValue::from(raw))
-        })
-        .function("settings_change", move |arguments| {
-            settings_writer
-                .settings_change(
-                    arguments.string(0)?,
-                    arguments.string(1)?,
-                    arguments.string(2)?,
-                )
-                .map_err(gpui_shell::HostError::new)?;
-            let raw = serde_json::to_string(&settings_writer.settings_view())
-                .map_err(|error| gpui_shell::HostError::new(error.to_string()))?;
-            Ok(HostValue::from(raw))
         })
         .function("stop_session", move |_| {
             stop.stop_session();
@@ -456,8 +375,8 @@ fn load(
                     HostValue::from(notice.revision.to_string()),
                 ),
             ]))
-        })
-        .finish()?;
+        });
+    let workspace = settings_bridge::register(workspace, client).finish()?;
     let policy = Policy::new()
         .with_capabilities(Capabilities::new().window(true))
         .with_host_module(module)?
@@ -859,7 +778,7 @@ impl Render for CanvasHost {
 
 #[cfg(test)]
 mod tests {
-    use super::{LoadGuard, ShellRuntime, install_viewer, theme};
+    use super::{LoadGuard, ShellRuntime, install_viewer};
     use gpui_shell::{
         Capabilities,
         policy::{self, Policy},
@@ -925,19 +844,6 @@ mod tests {
         let loaded = runtime.load_application(&directory, "main.js");
         fs::remove_dir_all(directory).unwrap();
         loaded.map(drop).unwrap();
-    }
-
-    #[test]
-    fn theme_accepts_colors_and_reports_json_errors() {
-        assert!(
-            theme(br##"{"background":"#111316","foreground":"#d4d5dc","muted":"#878994"}"##)
-                .is_ok()
-        );
-        assert!(
-            theme(br##"{"background":"#bad","foreground":"#d4d5dc","muted":"#878994"}"##).is_err()
-        );
-        let error = theme(b"{ broken").err().expect("invalid JSON");
-        assert!(format!("{error:#}").contains("line 1"));
     }
 
     #[test]
