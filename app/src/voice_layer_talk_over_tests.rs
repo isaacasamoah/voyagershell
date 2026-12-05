@@ -560,3 +560,12 @@ fn a_reply_with_the_microphone_paused_plays_every_piece_in_order_and_listening_r
     assert_eq!(rig.notes(), vec![REPLY]);
     assert_eq!(rig.said(), vec!["[spoken] open the roadmap"]);
 }
+
+#[test]
+fn with_the_microphone_open_a_reply_cut_by_a_backchannel_stays_stopped() {
+    let (rig, _) = talked_over("Yeah.");
+    let played = rig.played();
+    let long = played.iter().filter(|length| **length == LONG).count();
+    assert_eq!(long, 1, "the cut piece played again: {played:?}");
+    assert_eq!(rig.audio.cut.lock().unwrap().first(), Some(&true));
+}

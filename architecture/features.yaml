@@ -1286,6 +1286,7 @@ features:
           - 'test:app/src/voice_layer_busy_tests.rs#speaking_while_voyager_works_on_an_agents_message_sends_the_words_without_stopping_it'
           - 'test:app/src/voice_layer_busy_tests.rs#speaking_to_a_voyager_waiting_for_a_permission_stops_nothing_and_sends_nothing'
           - 'test:app/src/voice_layer_talk_over_tests.rs#words_over_a_reply_and_words_after_it_are_two_new_turns_sent_in_order_once_each'
+          - 'test:app/src/voice_layer_talk_over_tests.rs#with_the_microphone_open_a_reply_cut_by_a_backchannel_stays_stopped'
           - 'test:app/src/voyager_adapter/codex_tests.rs#a_request_while_another_turn_runs_is_steered_into_that_turn_at_once'
           - 'test:app/src/voyager_adapter/codex_tests.rs#a_request_after_an_interrupt_starts_its_own_turn'
           - 'test:app/src/replies.rs#a_spoken_prompt_is_a_running_spoken_turn_from_its_arrival_until_its_stop'
