@@ -20,6 +20,7 @@ const entries = [
   "desktop/canvas/voyage-close.ts",
   "desktop/canvas/stop-session.ts",
   "desktop/canvas/settings.ts",
+  "desktop/canvas/shortcuts.ts",
   "desktop/canvas/status.ts",
   "desktop/canvas/processes.ts",
   "desktop/canvas/menu.ts",

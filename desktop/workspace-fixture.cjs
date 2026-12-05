@@ -25,6 +25,7 @@ module.exports = function workspaceSource(
           "voyage-close.js",
           "stop-session.js",
           "settings.js",
+          "shortcuts.js",
           "status.js",
           "voyage-colours.js",
           "process-icons.js",
