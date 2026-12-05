@@ -1,7 +1,6 @@
-export type VoyagerAgent = "claude" | "codex";
-
 export interface View {
-  agent: VoyagerAgent;
+  agent: string;
+  choices: Choice[];
   error?: string | null;
   path: string;
   revision: string;
@@ -9,8 +8,12 @@ export interface View {
   settings: Settings;
   status: string;
 }
+export interface Choice {
+  id: string;
+  name: string;
+}
 export interface RunningOn {
-  agent?: VoyagerAgent | null;
+  agent?: Choice | null;
   running: boolean;
 }
 /**
@@ -28,7 +31,7 @@ export interface Settings {
 }
 export interface VoyagerSettings {
   /**
-   * The agent Voyager runs on: claude or codex. It takes effect at Voyager's next start. Without it, the kind of the voyager entry in launches.json decides, and then Claude.
+   * The id of the agent Voyager runs on, one of the choices Settings shows. It takes effect at Voyager's next start. Without it, the kind of the voyager entry in launches.json decides, and then the default agent.
    */
-  agent?: VoyagerAgent | null;
+  agent?: string | null;
 }

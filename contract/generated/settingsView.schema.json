@@ -2,13 +2,29 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "additionalProperties": false,
   "definitions": {
+    "Choice": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ],
+      "type": "object"
+    },
     "RunningOn": {
       "additionalProperties": false,
       "properties": {
         "agent": {
           "anyOf": [
             {
-              "$ref": "#/definitions/VoyagerAgent"
+              "$ref": "#/definitions/Choice"
             },
             {
               "type": "null"
@@ -46,26 +62,15 @@
       },
       "type": "object"
     },
-    "VoyagerAgent": {
-      "enum": [
-        "claude",
-        "codex"
-      ],
-      "type": "string"
-    },
     "VoyagerSettings": {
       "additionalProperties": false,
       "properties": {
         "agent": {
-          "anyOf": [
-            {
-              "$ref": "#/definitions/VoyagerAgent"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "description": "The agent Voyager runs on: claude or codex. It takes effect at Voyager's next start. Without it, the kind of the voyager entry in launches.json decides, and then Claude."
+          "description": "The id of the agent Voyager runs on, one of the choices Settings shows. It takes effect at Voyager's next start. Without it, the kind of the voyager entry in launches.json decides, and then the default agent.",
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "type": "object"
@@ -73,7 +78,13 @@
   },
   "properties": {
     "agent": {
-      "$ref": "#/definitions/VoyagerAgent"
+      "type": "string"
+    },
+    "choices": {
+      "items": {
+        "$ref": "#/definitions/Choice"
+      },
+      "type": "array"
     },
     "error": {
       "type": [
@@ -101,6 +112,7 @@
     "revision",
     "settings",
     "agent",
+    "choices",
     "path",
     "runningOn",
     "status"

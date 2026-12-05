@@ -5,10 +5,6 @@ import { settings, settings_change } from "voyager_workspace";
 import { settingsView as validateView } from "./validate.js";
 import { errorMessage } from "./status.js";
 import { actionButton, dialogActions } from "./ui.js";
-const AGENTS = [
-  { value: "claude", name: "Claude" },
-  { value: "codex", name: "Codex" },
-];
 function read() {
   const view = JSON.parse(settings());
   if (!validateView(view)) throw Error("Invalid settings from the application");
@@ -74,7 +70,7 @@ class Settings {
           .flex()
           .gap(8)
           .children(
-            AGENTS.map(({ value, name }) =>
+            view.choices.map(({ id: value, name }) =>
               actionButton(`settings-agent-${value}`, `Voyager agent ${name}`)
                 .child(view.agent === value ? `${name} (chosen)` : name)
                 .child(
