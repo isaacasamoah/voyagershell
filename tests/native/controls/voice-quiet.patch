@@ -8,7 +8,7 @@ index c1e8e2bc..628eb187 100644
  const SETTLE_FRAMES: usize = 15;
 -const ONSET_FRAMES: usize = 5;
 +const ONSET_FRAMES: usize = 10;
- const PAUSE_FRAMES: usize = 75;
+ pub(crate) const PAUSE_FRAMES: usize = 125;
  const PIECE_SPEECH_FRAMES: usize = 750;
  const PIECE_PAUSE_FRAMES: usize = 15;
 @@ -20,6 +20,7 @@ const MIN_THRESHOLD: f32 = 200.0;
