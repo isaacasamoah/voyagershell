@@ -64,6 +64,7 @@ import {
   terminalBacked,
   typeLabel,
 } from "./panels.js";
+import { settingsDialog } from "./settings.js";
 const CONTEXT_REFRESH_MS = 3000;
 const PROCESS_QUIET_MS = 250;
 export default class Canvas extends View {
@@ -1062,6 +1063,17 @@ export default class Canvas extends View {
         this.run(action, cx);
         cx.stop_propagation();
       }
+      return;
+    }
+    if (
+      ((control && !platform) || (platform && !control)) &&
+      !shift &&
+      !alt &&
+      !event.modifiers.function &&
+      event.key === ","
+    ) {
+      settingsDialog.show();
+      cx.stop_propagation();
       return;
     }
     if (

@@ -1,0 +1,110 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "additionalProperties": false,
+  "definitions": {
+    "RunningOn": {
+      "additionalProperties": false,
+      "properties": {
+        "agent": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/VoyagerAgent"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "running": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "running"
+      ],
+      "type": "object"
+    },
+    "Settings": {
+      "additionalProperties": false,
+      "description": "VoyagerShell's settings. A missing file or key means the default, and the app never writes defaults out.",
+      "properties": {
+        "$schema": {
+          "description": "The schema that editors use to check this file.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "voyager": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/VoyagerSettings"
+            }
+          ],
+          "description": "Settings for Voyager, the app's own agent."
+        }
+      },
+      "type": "object"
+    },
+    "VoyagerAgent": {
+      "enum": [
+        "claude",
+        "codex"
+      ],
+      "type": "string"
+    },
+    "VoyagerSettings": {
+      "additionalProperties": false,
+      "properties": {
+        "agent": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/VoyagerAgent"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The agent Voyager runs on: claude or codex. It takes effect at Voyager's next start. Without it, the kind of the voyager entry in launches.json decides, and then Claude."
+        }
+      },
+      "type": "object"
+    }
+  },
+  "properties": {
+    "agent": {
+      "$ref": "#/definitions/VoyagerAgent"
+    },
+    "error": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "path": {
+      "type": "string"
+    },
+    "revision": {
+      "type": "string"
+    },
+    "runningOn": {
+      "$ref": "#/definitions/RunningOn"
+    },
+    "settings": {
+      "$ref": "#/definitions/Settings"
+    },
+    "status": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "revision",
+    "settings",
+    "agent",
+    "path",
+    "runningOn",
+    "status"
+  ],
+  "title": "View",
+  "type": "object"
+}
