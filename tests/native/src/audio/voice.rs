@@ -1172,18 +1172,31 @@ pub struct ChatAdded {
     pub lines: Vec<String>,
 }
 
+fn key_number(key: &str) -> Option<u64> {
+    key.rsplit('-').next()?.parse().ok()
+}
+
 pub fn new_chat_lines(before: &[ChatLine], after: &[ChatLine]) -> ChatAdded {
     let anchor = before.last().map(|(key, _)| key.clone());
     let at = anchor
         .as_ref()
         .and_then(|anchor| after.iter().position(|(key, _)| key == anchor));
-    ChatAdded {
-        anchored: at.is_some(),
-        lines: at.map_or_else(Vec::new, |at| {
-            after[at + 1..]
+    let newer = match (at, anchor.as_deref().and_then(key_number)) {
+        (Some(at), _) => Some(after[at + 1..].to_vec()),
+        (None, Some(number)) => Some(
+            after
                 .iter()
-                .map(|(_, label)| label.clone())
-                .collect()
+                .filter(|(key, _)| key_number(key).is_some_and(|key| key > number))
+                .cloned()
+                .collect::<Vec<_>>(),
+        )
+        .filter(|newer| !newer.is_empty()),
+        (None, None) => None,
+    };
+    ChatAdded {
+        anchored: newer.is_some(),
+        lines: newer.map_or_else(Vec::new, |newer| {
+            newer.into_iter().map(|(_, label)| label).collect()
         }),
         anchor,
         before: before.to_vec(),
@@ -2026,6 +2039,41 @@ fn engine_screen(native: &Native) -> Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn chat(lines: &[(&str, &str)]) -> Vec<ChatLine> {
+        lines
+            .iter()
+            .map(|(key, label)| ((*key).to_owned(), (*label).to_owned()))
+            .collect()
+    }
+
+    const EARLIER: (&str, &str) = ("conversation-4", "An earlier reply.");
+    const LONG: &str = "Here's where things stand.";
+    const DOCKED: &str = "Docked on this fleet.";
+
+    #[test]
+    fn new_chat_lines_reads_the_lines_after_an_anchor_that_scrolled_out() {
+        let before = chat(&[("conversation-3", "Older."), EARLIER]);
+        let after = chat(&[("conversation-5", LONG), ("conversation-6", DOCKED)]);
+        let added = new_chat_lines(&before, &after);
+        assert!(added.anchored);
+        assert_eq!(added.lines, [LONG, DOCKED]);
+    }
+
+    #[test]
+    fn after_the_anchor_scrolls_out_a_missing_or_reversed_reply_is_not_both_in_order() {
+        let before = chat(&[EARLIER]);
+        let in_order = |after: &[ChatLine]| {
+            let added = new_chat_lines(&before, after);
+            added.anchored && added.lines == [LONG, DOCKED]
+        };
+        assert!(!in_order(&chat(&[("conversation-5", LONG)])));
+        assert!(!in_order(&chat(&[("conversation-5", DOCKED)])));
+        assert!(!in_order(&chat(&[
+            ("conversation-5", DOCKED),
+            ("conversation-6", LONG)
+        ])));
+    }
 
     #[test]
     fn a_kept_clip_that_opens_on_its_first_sound_is_told_apart_from_one_that_opens_quiet() {
