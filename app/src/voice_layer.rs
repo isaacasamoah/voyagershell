@@ -4,14 +4,13 @@ use crate::{
     omni::{self, Clips, Settings},
     replies::Replies,
     speech::{
-        Ack, Clip, Fault, Hearing, Kept, Phrase, Speaking, SpokenText, Standing, acknowledge,
+        Acknowledgement, Clip, Fault, Hearing, Kept, Phrase, Speaking, Standing, acknowledge,
         heard_nothing,
     },
     spoken,
     voice_adapter::{Adapter, Event, Phase, Seam, Wanted},
     voice_parts::{Audio, Finish, Frames, Headphones, Reply, SendFailure, Speaker, Trace, Waiting},
     voice_pieces::{Ear, Hearer, Tries},
-    voice_route::{self, Route, Routing},
     voice_settings::TalkOver,
     voice_speaker,
     voice_talk_over::Sounding,
@@ -21,7 +20,6 @@ use std::{
     collections::VecDeque,
     sync::{
         Arc, Mutex, MutexGuard, PoisonError,
-        atomic::{AtomicU64, Ordering},
         mpsc::{self, RecvTimeoutError},
     },
     thread,
@@ -39,8 +37,6 @@ const PROMPT_QUIT_HEARING: Duration = Duration::from_secs(5);
 
 struct Exchange<'a> {
     hearing: Arc<dyn Hearing>,
-    routing: &'a dyn Routing,
-    speaking: &'a dyn Speaking,
     clips: &'a Kept,
     audio: &'a dyn Audio,
     voyager: &'a dyn Voyager,
@@ -52,14 +48,12 @@ struct Exchange<'a> {
     backlog: Mutex<VecDeque<Vec<i16>>>,
     talk_over: TalkOver,
     headphones: &'a Headphones,
-    turns: AtomicU64,
 }
 
 enum Decided {
     Nothing,
     Missed(Fault),
-    Chat(SpokenText, Vec<Clip>),
-    Voyager(String, Ack),
+    Voyager(String),
 }
 
 enum Listened {
@@ -184,8 +178,7 @@ impl Exchange<'_> {
                     if !self.microphone_stays_open() {
                         return Listened::Turn(heard);
                     }
-                    let turn = self.turns.fetch_add(1, Ordering::SeqCst);
-                    match self.act(turn, heard, true) {
+                    match self.act(heard, true) {
                         Acted::Listening(playing) => sounding = playing,
                         Acted::Away => return Listened::Handled,
                     }
@@ -249,7 +242,7 @@ impl Exchange<'_> {
             return otherwise;
         }
         let decided = match record.unheard() {
-            Some(_) if quitting => Decided::Voyager(spoken::prompt(&record.text("")), Ack::None),
+            Some(_) if quitting => Decided::Voyager(spoken::prompt(&record.text(""))),
             _ => self.decide(record),
         };
         self.seam.report(Event::Status(Phase::Hearing, None));
@@ -434,7 +427,7 @@ impl Exchange<'_> {
         finish
     }
 
-    fn act(&self, turn: u64, heard: Turn, listening: bool) -> Acted {
+    fn act(&self, heard: Turn, listening: bool) -> Acted {
         let Turn {
             standing,
             decided,
@@ -454,50 +447,34 @@ impl Exchange<'_> {
                     .mark_words("acknowledgement-started", Phrase::Missed.key());
                 finish
             }
-            Decided::Chat(text, clips) => {
-                let finish = self.play_clips(clips, speaker);
-                self.trace.mark_words("chat-started", text.as_str());
-                self.seam.report(Event::Chat(text.as_str().to_owned()));
-                finish
-            }
-            Decided::Voyager(prompt, ack) => {
-                self.trace.mark_words("acknowledgement-chosen", ack.key());
+            Decided::Voyager(prompt) => {
                 let interrupting =
                     standing == Standing::Working && self.replies.spoken_turn_running();
                 let standing = match interrupting {
                     true => Standing::Idle,
                     false => standing,
                 };
-                let held = acknowledge(standing, ack, turn);
-                let (sounding, mut finish) = match held.phrase {
-                    Some(phrase) if listening => (self.sound(phrase, speaker), None),
-                    Some(phrase) => (None, self.play_acknowledgement(phrase, speaker)),
-                    None => (None, None),
+                let said = match acknowledge(standing) {
+                    Acknowledgement::Send => {
+                        self.deliver(&prompt, interrupting).map(|()| Phrase::Sent)
+                    }
+                    Acknowledgement::Refuse(phrase) => Ok(phrase),
                 };
-                let sent = match held.send {
-                    true => self.deliver(&prompt, interrupting),
-                    false => Ok(()),
-                };
-                match sent {
+                match said {
                     Err(failure) => {
-                        if let Some(playing) = sounding {
-                            playing.wait();
-                        }
-                        self.finish(finish.take());
                         notice = Some(failure.reason.clone());
                         self.refused(&failure)
                     }
-                    Ok(()) => {
-                        if listening {
-                            let phase = match sounding {
-                                Some(_) => Phase::SpeakingOpen,
-                                None => Phase::Listening,
-                            };
-                            self.seam.report(Event::Status(phase, notice));
-                            return Acted::Listening(sounding);
-                        }
-                        finish
+                    Ok(phrase) if listening => {
+                        let sounding = self.sound(phrase, speaker);
+                        let phase = match sounding {
+                            Some(_) => Phase::SpeakingOpen,
+                            None => Phase::Listening,
+                        };
+                        self.seam.report(Event::Status(phase, notice));
+                        return Acted::Listening(sounding);
                     }
+                    Ok(phrase) => self.play_acknowledgement(phrase, speaker),
                 }
             }
         };
@@ -527,7 +504,7 @@ impl Exchange<'_> {
         loop {
             if self.seam.wanted() == Wanted::Off {
                 if let Some(heard) = self.heard_backlog() {
-                    self.act(self.turns.fetch_add(1, Ordering::SeqCst), heard, false);
+                    self.act(heard, false);
                 }
                 self.unspoken_waiting();
                 self.seam.report(Event::Status(Phase::Ready, None));
@@ -536,7 +513,7 @@ impl Exchange<'_> {
             }
             if self.seam.wait_while_off() == Wanted::Shutdown {
                 if let Some(heard) = self.heard_backlog() {
-                    self.act(self.turns.fetch_add(1, Ordering::SeqCst), heard, false);
+                    self.act(heard, false);
                 }
                 return;
             }
@@ -555,7 +532,7 @@ impl Exchange<'_> {
                 Listened::Shutdown => return,
                 Listened::Turn(heard) => {
                     said_no_microphone = false;
-                    self.act(self.turns.fetch_add(1, Ordering::SeqCst), heard, false);
+                    self.act(heard, false);
                 }
                 Listened::NoMicrophone(reason) => {
                     self.seam.report(Event::Status(
@@ -589,7 +566,7 @@ struct Ready<E> {
 
 fn serve_ready<E>(seam: &Seam, ready: Ready<E>)
 where
-    E: Hearing + Routing + Speaking + Send + Sync + 'static,
+    E: Hearing + Speaking + Send + Sync + 'static,
 {
     let kept = Kept::default();
     let (engine, filling, marking) = (ready.engine.clone(), kept.clone(), ready.trace.clone());
@@ -617,8 +594,6 @@ where
     });
     Exchange {
         hearing: ready.engine.clone(),
-        routing: ready.engine.as_ref(),
-        speaking: ready.engine.as_ref(),
         clips: &kept,
         audio: ready.audio.as_ref(),
         voyager: ready.voyager.as_ref(),
@@ -630,7 +605,6 @@ where
         backlog: Mutex::default(),
         talk_over: ready.talk_over,
         headphones: &headphones,
-        turns: AtomicU64::new(0),
     }
     .serve(MICROPHONE_RETRY);
 }

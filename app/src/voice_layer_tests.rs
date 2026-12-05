@@ -1,7 +1,7 @@
 use super::*;
 use crate::{
     audio_io::{FRAME, SpeechDetector},
-    speech::{Piece, Standing, Utterance},
+    speech::{Piece, SpokenText, Standing, Utterance},
     voice_adapter::{Shared, Snapshot},
     voice_parts::{Clips, Frames, SendFailure},
     voyager_adapter::{Claude, Terminal},
@@ -184,48 +184,7 @@ impl Hearing for Heard {
     }
 }
 
-enum Model {
-    Says(&'static str),
-    Slow(&'static str),
-    Fails,
-}
-
-impl Routing for Model {
-    fn route(&self, heard: &str) -> Result<Route, Fault> {
-        match self {
-            Model::Says(answer) => Ok(Route::parse(heard, answer, Some(1.0))),
-            Model::Slow(answer) => {
-                thread::sleep(SLOW);
-                Ok(Route::parse(heard, answer, Some(1.0)))
-            }
-            Model::Fails => Err(Fault::Failed("no route".into())),
-        }
-    }
-}
-
-const CHAT_CLIP: usize = 100;
 const SLOW: Duration = Duration::from_millis(150);
-const LOOK: &str = r#"{"kind": "work", "ack": "look"}"#;
-
-struct Voiced {
-    speaks: bool,
-}
-
-impl Speaking for Voiced {
-    fn render(&self, _: Phrase) -> Result<Clip, Fault> {
-        Err(Fault::Failed("not rendered here".into()))
-    }
-
-    fn speak(&self, _: Piece<'_>) -> Result<Clip, Fault> {
-        if !self.speaks {
-            return Err(Fault::Failed("no speech".into()));
-        }
-        Ok(Clip {
-            rate: 24_000,
-            pcm: vec![0; CHAT_CLIP],
-        })
-    }
-}
 
 struct Standin {
     standing: Standing,
@@ -332,8 +291,6 @@ fn mark(phrase: Phrase) -> usize {
 }
 
 struct Rig {
-    model: Model,
-    voiced: Voiced,
     audio: Fake,
     voyager: Claude<Standin>,
     clips: Kept,
@@ -366,8 +323,6 @@ impl Rig {
             chat: Arc::new(move |line: &str| noting.lock().unwrap().push(line.into())),
         };
         Self {
-            model: Model::Says(LOOK),
-            voiced: Voiced { speaks: true },
             audio: Fake {
                 mics: Mutex::new(mics.into()),
                 played: Arc::default(),
@@ -398,8 +353,6 @@ impl Rig {
     ) -> Exchange<'a> {
         Exchange {
             hearing,
-            routing: &self.model,
-            speaking: &self.voiced,
             clips: &self.clips,
             audio: &self.audio,
             voyager: &self.voyager,
@@ -411,7 +364,6 @@ impl Rig {
             backlog: Mutex::default(),
             talk_over: self.talk_over,
             headphones: &self.headphones,
-            turns: AtomicU64::new(0),
         }
     }
 
@@ -459,7 +411,7 @@ fn a_heard_request_is_acknowledged_sent_and_listening_resumes() {
     rig.serve("Rename this fleet to Harbor.");
     assert_eq!(rig.said(), vec!["[spoken] Rename this fleet to Harbor."]);
     assert!(crate::spoken::is_spoken(&rig.said()[0]));
-    assert_eq!(rig.played(), vec![mark(Phrase::OneSec)]);
+    assert_eq!(rig.played(), vec![mark(Phrase::Sent)]);
     assert_eq!(rig.opened(), 2);
     assert!(rig.snapshot().on);
 }
@@ -473,10 +425,7 @@ fn two_requests_in_a_row_are_two_turns_without_another_click() {
     );
     rig.serve("open the roadmap");
     assert_eq!(rig.said().len(), 2);
-    assert_eq!(
-        rig.played(),
-        vec![mark(Phrase::OneSec), mark(Phrase::LetMeLook)]
-    );
+    assert_eq!(rig.played(), vec![mark(Phrase::Sent), mark(Phrase::Sent)]);
     assert!(rig.snapshot().on);
 }
 
@@ -569,7 +518,7 @@ fn a_microphone_that_cannot_open_is_announced_once_and_retried_until_it_hears() 
     rig.serve("open the roadmap");
     assert_eq!(
         rig.played(),
-        vec![mark(Phrase::NoMicrophone), mark(Phrase::OneSec)]
+        vec![mark(Phrase::NoMicrophone), mark(Phrase::Sent)]
     );
     assert_eq!(rig.said().len(), 1);
     assert!(rig.snapshot().on);
@@ -675,10 +624,7 @@ fn a_refused_send_is_said_aloud_once_and_put_in_the_chat_and_never_retried() {
     let notice = rig.snapshot().notice.unwrap();
     assert_eq!(notice, "Not sent. Voyager needs you on Home");
     assert!(rig.said().is_empty());
-    assert_eq!(
-        rig.played(),
-        vec![mark(Phrase::OneSec), mark(Phrase::NotRunning)]
-    );
+    assert_eq!(rig.played(), vec![mark(Phrase::NotRunning)]);
     assert_eq!(
         rig.noted.lock().unwrap().clone(),
         vec!["Not sent. Voyager needs you on Home"]
@@ -746,12 +692,6 @@ impl Gated {
 impl Hearing for Gated {
     fn hear(&self, _: &Utterance, _: &[String]) -> Result<String, Fault> {
         Ok(String::new())
-    }
-}
-
-impl Routing for Gated {
-    fn route(&self, _: &str) -> Result<Route, Fault> {
-        Ok(Route::Voyager(Ack::None))
     }
 }
 
@@ -881,35 +821,22 @@ fn nothing_plays_while_slow_hearing_decides_the_turn() {
         hearing.before_hearing.lock().unwrap().clone(),
         Some(Vec::new())
     );
-    assert_eq!(rig.played(), vec![mark(Phrase::OneSec)]);
+    assert_eq!(rig.played(), vec![mark(Phrase::Sent)]);
     assert_eq!(rig.said(), vec!["[spoken] open the roadmap"]);
 }
 
 #[test]
-fn a_request_for_voyager_plays_only_its_chosen_line_and_never_gets_a_chat_reply() {
-    for (answer, played) in [
-        (r#"{"kind": "work", "ack": "none"}"#, vec![]),
-        (LOOK, vec![mark(Phrase::OneSec)]),
-        (
-            r#"{"kind": "work", "ack": "sure"}"#,
-            vec![mark(Phrase::Sure)],
-        ),
-    ] {
-        for model in [Model::Says(answer), Model::Slow(answer)] {
-            let mut rig = Rig::new(vec![Mic::Opens(sentence())], Standing::Idle, false);
-            rig.model = model;
-            rig.serve("Open the roadmap.");
-            assert_eq!(rig.played(), played, "{answer}");
-            assert_eq!(rig.said(), vec!["[spoken] Open the roadmap."], "{answer}");
-        }
+fn every_request_is_sent_to_voyager_and_then_the_voice_says_sent() {
+    for heard in ["Open the roadmap.", "Hello.", "How are you?", "never mind"] {
+        let rig = Rig::new(vec![Mic::Opens(sentence())], Standing::Idle, false);
+        rig.serve(heard);
+        assert_eq!(rig.said(), vec![format!("[spoken] {heard}")], "{heard}");
+        assert_eq!(rig.played(), vec![mark(Phrase::Sent)], "{heard}");
     }
 }
 
 #[path = "voice_layer_line_tests.rs"]
 mod lines;
-
-#[path = "voice_layer_route_tests.rs"]
-mod route;
 
 #[path = "voice_layer_busy_tests.rs"]
 mod busy;

@@ -32,7 +32,6 @@ const READY_WITHIN: Duration = Duration::from_secs(120);
 const REQUEST_WITHIN: Duration = Duration::from_secs(30);
 const HEARING_TOKENS_AT_LEAST: usize = 120;
 const HEARING_TOKENS_PER_SECOND: usize = 8;
-const ROUTE_WITHIN: Duration = Duration::from_secs(3);
 const HEALTH_WITHIN: Duration = Duration::from_millis(800);
 const WARM_SAMPLES: usize = 8_000;
 const LIVENESS_EVERY: Duration = Duration::from_secs(1);
@@ -285,7 +284,6 @@ impl Omni {
 
     pub fn warm(&self) -> Result<(), Fault> {
         self.speech("Ready.", None)?;
-        let _ = self.route("Hello.");
         self.hear(
             &Utterance {
                 samples: vec![0; WARM_SAMPLES],

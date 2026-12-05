@@ -71,7 +71,7 @@ fn a_request_past_fifteen_seconds_is_heard_in_pieces_and_reaches_voyager_once_in
         vec!["[spoken] open the roadmap in the build fleet"]
     );
     assert_eq!(hearing.heard(), vec![5 + PIECE_SPEECH + 15, 5 + 40 + 75]);
-    assert_eq!(rig.played(), vec![mark(Phrase::OneSec)]);
+    assert_eq!(rig.played(), vec![mark(Phrase::Sent)]);
 }
 
 #[test]
@@ -104,7 +104,7 @@ fn a_piece_that_fails_twice_reaches_voyager_as_a_marker_and_nothing_says_it_was_
                   in the build fleet";
     assert_eq!(rig.said(), vec![marked]);
     assert_eq!(hearing.heard().len(), 3);
-    assert_eq!(rig.played(), vec![mark(Phrase::OneSec)]);
+    assert_eq!(rig.played(), vec![mark(Phrase::Sent)]);
 }
 
 #[test]

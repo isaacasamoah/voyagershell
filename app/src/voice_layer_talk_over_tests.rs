@@ -102,7 +102,7 @@ fn speech_over_a_reply_stops_it_where_it_is_and_the_words_go_as_a_new_turn() {
         let (rig, seen) = talked_over(heard);
         assert_eq!(
             rig.played(),
-            vec![SHORT, LONG, mark(Phrase::OneSec)],
+            vec![SHORT, LONG, mark(Phrase::Sent)],
             "{heard}"
         );
         assert_eq!(
@@ -132,7 +132,7 @@ fn speech_over_a_reply_drops_the_replies_waiting_behind_it_and_keeps_them_in_the
     let (next, _next_rendering) = reply_from(NEXT, &[SHORT, LAST]);
     let rig = talking_over(spoken_over(vec![reply, next], &Arc::default()));
     rig.serve("Open the logs.");
-    assert_eq!(rig.played(), vec![SHORT, LONG, mark(Phrase::OneSec)]);
+    assert_eq!(rig.played(), vec![SHORT, LONG, mark(Phrase::Sent)]);
     assert_eq!(rig.said(), vec!["[spoken] Open the logs."]);
     assert_eq!(rig.notes(), vec![REPLY, NEXT]);
 }
@@ -198,7 +198,7 @@ fn speech_over_a_reply_past_sixty_seconds_is_heard_in_pieces_and_reaches_voyager
         rig.said(),
         vec!["[spoken] open the roadmap in the build fleet"]
     );
-    assert_eq!(rig.played(), vec![SHORT, LONG, mark(Phrase::OneSec)]);
+    assert_eq!(rig.played(), vec![SHORT, LONG, mark(Phrase::Sent)]);
     assert_eq!(rig.notes(), vec![REPLY]);
 }
 
@@ -213,7 +213,7 @@ fn a_reply_nobody_talks_over_plays_to_its_end_and_the_same_microphone_hears_the_
     steps.extend(sentence());
     let rig = talking_over(vec![Mic::Opens(steps)]);
     rig.serve("open the roadmap");
-    assert_eq!(rig.played(), vec![SHORT, LONG, LAST, mark(Phrase::OneSec)]);
+    assert_eq!(rig.played(), vec![SHORT, LONG, LAST, mark(Phrase::Sent)]);
     assert_eq!(rig.audio.cut.lock().unwrap().first(), Some(&false));
     assert_eq!(rig.said(), vec!["[spoken] open the roadmap"]);
     assert_eq!(rig.opened(), 1);
@@ -342,10 +342,7 @@ fn speech_after_the_first_reply_started_is_a_new_request() {
         rig.said(),
         vec!["[spoken] open the roadmap", "[spoken] rename the fleet"]
     );
-    assert_eq!(
-        rig.played(),
-        vec![mark(Phrase::OneSec), mark(Phrase::LetMeLook)]
-    );
+    assert_eq!(rig.played(), vec![mark(Phrase::Sent), mark(Phrase::Sent)]);
 }
 
 struct Until {
@@ -496,10 +493,7 @@ fn a_voyager_blocked_when_its_spoken_turn_would_be_stopped_gets_no_escape_and_no
     rig.reads(&[Standing::Working]);
     rig.serve("rename the fleet");
     assert!(rig.writes().is_empty());
-    assert_eq!(
-        rig.played(),
-        vec![mark(Phrase::OneSec), mark(Phrase::NeedsYou)]
-    );
+    assert_eq!(rig.played(), vec![mark(Phrase::NeedsYou)]);
 }
 
 #[test]
@@ -556,7 +550,7 @@ fn a_reply_with_the_microphone_paused_plays_every_piece_in_order_and_listening_r
         rest,
     });
     rig.serve("open the roadmap");
-    assert_eq!(rig.played(), vec![7, 11, 13, mark(Phrase::OneSec)]);
+    assert_eq!(rig.played(), vec![7, 11, 13, mark(Phrase::Sent)]);
     assert_eq!(rig.notes(), vec![REPLY]);
     assert_eq!(rig.said(), vec!["[spoken] open the roadmap"]);
 }
