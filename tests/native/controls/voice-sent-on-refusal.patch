@@ -1,0 +1,12 @@
+diff --git a/app/src/voice_layer.rs b/app/src/voice_layer.rs
+index b147a24b..c8765985 100644
+--- a/app/src/voice_layer.rs
++++ b/app/src/voice_layer.rs
+@@ -463,6 +463,7 @@ impl Exchange<'_> {
+                 match said {
+                     Err(failure) => {
+                         notice = Some(failure.reason.clone());
++                        let _ = self.play_acknowledgement(Phrase::Sent, None);
+                         self.refused(&failure)
+                     }
+                     Ok(phrase) if listening => {

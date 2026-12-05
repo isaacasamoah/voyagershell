@@ -247,7 +247,7 @@ fn drive_cases(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
         )?;
         anyhow::ensure!(
             resumed.resumed_at_ms.is_some(),
-            "Inconclusive, blame on routing: the question chose no acknowledgement, so nothing was fed during one"
+            "Inconclusive, blame on the clip: the Sent. clip never started, so nothing was fed during one"
         );
         let screen = voice::terminal_text(native, &voyager)?;
         let added = voice::new_chat_lines(&chat_before, &voice::chat_lines(native)?);
