@@ -1,0 +1,13 @@
+diff --git a/app/src/voyager_adapter.rs b/app/src/voyager_adapter.rs
+index 07ee1d45..dc8b1c62 100644
+--- a/app/src/voyager_adapter.rs
++++ b/app/src/voyager_adapter.rs
+@@ -59,7 +59,7 @@ pub fn turn(voyager: Arc<dyn Voyager>) -> TurnRead {
+ fn turn_of(standing: Standing) -> Turn {
+     match standing {
+         Standing::Idle | Standing::NotRunning => Turn::Over,
+-        Standing::Working | Standing::Blocked | Standing::Unknown => Turn::Running,
++        Standing::Working | Standing::Blocked | Standing::Unknown => Turn::Over,
+     }
+ }
+ 
