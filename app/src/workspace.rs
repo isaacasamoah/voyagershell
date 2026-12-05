@@ -113,6 +113,7 @@ impl Model {
             launch,
             shell_intent: None,
             adopted: false,
+            handoff: None,
         });
         Ok(Placement {
             id: placement,
@@ -167,6 +168,7 @@ impl Model {
             launch: Some(launch),
             shell_intent: None,
             adopted: false,
+            handoff: None,
         });
         Ok(true)
     }
@@ -182,6 +184,31 @@ impl Model {
             (content.backend, content.shell_intent) = (None, None);
         }
         Ok(())
+    }
+
+    fn set_voyager_handoff(
+        &mut self,
+        handoff: Option<voyager_contract::Handoff>,
+    ) -> Result<(), String> {
+        let found = self.layout.vessels.iter_mut().find(|item| is_voyager(item));
+        found.ok_or("Voyager's Vessel is missing")?.handoff = handoff;
+        Ok(())
+    }
+
+    pub(crate) fn switch_voyager(
+        &mut self,
+        fresh: Launch,
+        handoff: Option<voyager_contract::Handoff>,
+    ) -> Result<(), String> {
+        self.set_voyager_launch(fresh, false)?;
+        self.set_voyager_handoff(handoff)
+    }
+
+    pub(crate) fn record_voyager_thread(&mut self, launch: Option<Launch>) -> Result<(), String> {
+        if let Some(launch) = launch {
+            self.set_voyager_launch(launch, true)?;
+        }
+        self.set_voyager_handoff(None)
     }
 
     pub fn start_new_shell(

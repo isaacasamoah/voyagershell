@@ -3,6 +3,7 @@ use crate::speech::Standing;
 use crate::spoken::{app_prompt, is_app, is_spoken, prompt};
 use crate::voice_reply::{Line, Watcher};
 use crate::voyager_agent::ServedEvent;
+use crate::voyager_handoff;
 use std::time::Instant;
 
 fn voyager() -> VesselId {
@@ -83,7 +84,7 @@ impl Rig {
 
 #[test]
 fn the_first_message_is_an_app_message_with_its_words_after_the_marker() {
-    let message = first_message();
+    let message = voyager_handoff::first_message(None);
     assert!(is_app(&message));
     assert!(!is_spoken(&message));
     assert_eq!(
@@ -95,7 +96,7 @@ fn the_first_message_is_an_app_message_with_its_words_after_the_marker() {
 #[test]
 fn an_app_message_is_neither_spoken_nor_the_persons_typed_message() {
     let mut rig = Rig::new();
-    rig.feed(&[said("t1", &first_message())]);
+    rig.feed(&[said("t1", &voyager_handoff::first_message(None))]);
     assert_eq!(
         rig.turns.lock().unwrap().observe(&voyager(), "t1"),
         Kind::App
@@ -105,7 +106,7 @@ fn an_app_message_is_neither_spoken_nor_the_persons_typed_message() {
 #[test]
 fn the_ready_reply_to_an_app_message_is_never_spoken_or_noted_in_the_chat() {
     let mut rig = Rig::new();
-    rig.feed(&[said("t1", &first_message())]);
+    rig.feed(&[said("t1", &voyager_handoff::first_message(None))]);
     rig.feed(&answered("t1", "[vy] ready"));
     let turns = rig.replies.snapshot().turns;
     assert_eq!(turns.len(), 1);
@@ -140,7 +141,7 @@ fn an_app_message_does_not_clear_the_spoken_requests_that_are_queued() {
 #[test]
 fn a_typed_message_after_an_app_message_is_still_typed() {
     let mut rig = Rig::new();
-    rig.feed(&[said("t1", &first_message())]);
+    rig.feed(&[said("t1", &voyager_handoff::first_message(None))]);
     rig.feed(&[said("t2", "rename the tab")]);
     assert_eq!(
         rig.turns.lock().unwrap().observe(&voyager(), "t2"),

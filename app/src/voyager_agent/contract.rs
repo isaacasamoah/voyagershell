@@ -1,7 +1,7 @@
 use super::transcript::Lookup;
 use std::path::{Path, PathBuf};
 use voyager_contract::{
-    Vessel,
+    Handoff, Vessel,
     launch::Launch,
     socket::{SocketReply, SocketRequest},
 };
@@ -31,6 +31,7 @@ pub type Ask = Box<dyn FnOnce(SocketRequest) -> Option<SocketReply> + Send>;
 
 pub(crate) trait Agent: Sync {
     fn name(&self) -> &'static str;
+    fn title(&self) -> &'static str;
     fn hook(&self, hook: Hook, read: Read, ask: Ask) -> Option<Hooked>;
     fn default_entry(&self) -> Vec<String>;
     fn owns(&self, launch: &Launch) -> bool;
@@ -42,6 +43,7 @@ pub(crate) trait Agent: Sync {
         session: &str,
         resume: bool,
         command: Option<&Path>,
+        handoff: Option<&Handoff>,
     ) -> Vec<String>;
     fn runs(&self, terminal: &crate::core_shapes::Terminal, session: &str) -> bool;
     fn server(&self, vessel: &Vessel) -> Option<Server>;

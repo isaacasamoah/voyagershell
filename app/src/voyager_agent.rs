@@ -43,6 +43,10 @@ pub(crate) fn agent() -> &'static dyn Agent {
     AGENTS[0]
 }
 
+pub(crate) fn named(name: &str) -> Option<&'static dyn Agent> {
+    AGENTS.into_iter().find(|agent| agent.name() == name)
+}
+
 pub(crate) fn of(launch: Option<&voyager_contract::launch::Launch>) -> &'static dyn Agent {
     launch
         .and_then(|launch| AGENTS.into_iter().find(|agent| agent.owns(launch)))

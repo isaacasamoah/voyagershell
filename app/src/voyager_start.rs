@@ -101,6 +101,7 @@ pub(crate) fn command(
     session: &str,
     resume: bool,
     cwd: &str,
+    handoff: Option<&voyager_contract::Handoff>,
 ) -> Result<Vec<String>, String> {
     let agent = voyager_agent::of(record);
     let entry = entry(launches)?;
@@ -113,6 +114,7 @@ pub(crate) fn command(
         session,
         resume,
         crate::launch::command_path().as_deref(),
+        handoff,
     );
     crate::launch::command(&Launch::Program { argv }, cwd)
 }
@@ -247,6 +249,7 @@ mod tests {
             launch: Some(voyager_agent::agent().fresh(SESSION)),
             shell_intent: None,
             adopted: false,
+            handoff: None,
         };
         assert!(crate::workspace::is_voyager(&vessel));
         assert_eq!(voyager_agent::agent().session(&vessel), Some(SESSION));
@@ -268,9 +271,9 @@ mod tests {
             ),
         )
         .unwrap();
-            let fresh = command(Some(&launches), None, SESSION, false, "/").unwrap();
+            let fresh = command(Some(&launches), None, SESSION, false, "/", None).unwrap();
             assert_eq!(&fresh[1..5], ["--model", "sonnet", "--session-id", SESSION]);
-            let resumed = command(Some(&launches), None, SESSION, true, "/").unwrap();
+            let resumed = command(Some(&launches), None, SESSION, true, "/", None).unwrap();
             assert_eq!(&resumed[3..5], ["--resume", SESSION]);
             assert!(
                 resumed
@@ -286,7 +289,7 @@ mod tests {
             r#"{"default":"voyager","entries":[{"id":"voyager","name":"Voyager","launch":{"kind":"terminal"}}]}"#,
         )
         .unwrap();
-            assert!(command(Some(&launches), None, SESSION, false, "/").is_err());
+            assert!(command(Some(&launches), None, SESSION, false, "/", None).is_err());
             std::fs::remove_dir_all(directory).unwrap();
         });
     }

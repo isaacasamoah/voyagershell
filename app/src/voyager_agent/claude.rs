@@ -4,7 +4,7 @@ use super::{claude_focus, claude_reply};
 use serde_json::json;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
-use voyager_contract::{Vessel, launch::Launch};
+use voyager_contract::{Handoff, Transcript, Vessel, launch::Launch};
 
 const PROGRAM: &str = "claude";
 const FRESH: &str = "--session-id";
@@ -49,6 +49,15 @@ fn settings(command: Option<&Path>) -> serde_json::Value {
     settings
 }
 
+fn readable_folder(handoff: &Handoff) -> Option<String> {
+    match &handoff.transcript {
+        Transcript::Found { path } => Path::new(path)
+            .parent()
+            .map(|folder| folder.to_string_lossy().into_owned()),
+        Transcript::NotFound { .. } => None,
+    }
+}
+
 pub(super) fn config_in(set: Option<OsString>, home: Option<OsString>) -> Option<PathBuf> {
     set.filter(|folder| !folder.is_empty())
         .map(PathBuf::from)
@@ -58,6 +67,10 @@ pub(super) fn config_in(set: Option<OsString>, home: Option<OsString>) -> Option
 impl Agent for ClaudeCode {
     fn name(&self) -> &'static str {
         PROGRAM
+    }
+
+    fn title(&self) -> &'static str {
+        "Claude"
     }
 
     fn hook(&self, hook: Hook, read: Read, ask: Ask) -> Option<Hooked> {
@@ -98,7 +111,9 @@ impl Agent for ClaudeCode {
         session: &str,
         resume: bool,
         command: Option<&Path>,
+        handoff: Option<&Handoff>,
     ) -> Vec<String> {
+        let handed = handoff.filter(|_| !resume);
         entry.extend([
             if resume { RESUME } else { FRESH }.to_owned(),
             session.to_owned(),
@@ -106,11 +121,17 @@ impl Agent for ClaudeCode {
             NAME.into(),
             "--append-system-prompt".into(),
             claude_focus::rules(),
-            "--settings".into(),
-            settings(command).to_string(),
-            "--disallowedTools".into(),
-            TASK_TOOLS.into(),
         ]);
+        if let Some(folder) = handed.and_then(readable_folder) {
+            entry.extend(["--add-dir".into(), folder]);
+        }
+        entry.extend(["--settings".into(), settings(command).to_string()]);
+        if let Some(handoff) = handed {
+            entry.push(crate::spoken::app_prompt(&crate::voyager_handoff::words(
+                handoff,
+            )));
+        }
+        entry.extend(["--disallowedTools".into(), TASK_TOOLS.into()]);
         entry
     }
 
