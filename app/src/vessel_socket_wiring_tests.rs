@@ -29,7 +29,7 @@ fn focus_line(prompt: &str, spoken: bool) -> String {
     if spoken {
         format!(r#"{{"command":"focus","spoken":true,"prompt":"{prompt}"}}"#)
     } else {
-        r#"{"command":"focus"}"#.into()
+        format!(r#"{{"command":"focus","prompt":"{prompt}"}}"#)
     }
 }
 
@@ -132,6 +132,49 @@ fn a_spoken_turn_with_no_stop_or_no_reply_does_not_pass_its_mark_to_a_typed_turn
             ("p3".into(), false),
             ("p2".into(), true)
         ]
+    );
+}
+
+#[test]
+fn an_agent_message_turn_that_takes_in_spoken_requests_is_spoken_at_its_one_stop() {
+    let wiring = Wiring::new();
+    wiring.from("t8", "voyager", &focus_line("x", false));
+    wiring.from("t8", "voyager", &reply_line("x", "Looking."));
+    wiring.from("t8", "voyager", &focus_line("x", true));
+    wiring.from("t8", "voyager", &focus_line("x", true));
+    wiring.from(
+        "t8",
+        "voyager",
+        &stop_line("x", "Done, and the roadmap is open."),
+    );
+    assert_eq!(wiring.spoken(), vec![("x".into(), true)]);
+}
+
+#[test]
+fn a_spoken_request_answered_in_a_new_turn_after_an_agent_message_leaves_that_message_silent() {
+    let wiring = Wiring::new();
+    wiring.from("t8", "voyager", &focus_line("x", false));
+    wiring.from("t8", "voyager", &reply_line("x", "Relayed."));
+    wiring.from("t8", "voyager", &focus_line("x", true));
+    wiring.from("t8", "voyager", &stop_line("x", "Relayed."));
+    wiring.from("t8", "voyager", &stop_line("y", "The roadmap is open."));
+    assert_eq!(
+        wiring.spoken(),
+        vec![("x".into(), false), ("y".into(), true)]
+    );
+}
+
+#[test]
+fn a_spoken_request_queued_before_an_agent_message_replies_follows_whichever_turn_answers_it() {
+    let wiring = Wiring::new();
+    wiring.from("t8", "voyager", &focus_line("x", false));
+    wiring.from("t8", "voyager", &focus_line("x", true));
+    wiring.from("t8", "voyager", &reply_line("x", "Relayed."));
+    wiring.from("t8", "voyager", &stop_line("x", "Relayed."));
+    wiring.from("t8", "voyager", &reply_line("y", "The roadmap is open."));
+    assert_eq!(
+        wiring.spoken(),
+        vec![("x".into(), false), ("y".into(), true)]
     );
 }
 

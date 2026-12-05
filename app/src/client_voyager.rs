@@ -3,6 +3,7 @@ use super::{Message, Owner, Start};
 use crate::core::Error;
 use crate::core_shapes::RunParams;
 use crate::layout_store::{rejected, save};
+use crate::spoken::Kind;
 use crate::voyager_agent::{self, Agent, Served, ServedReplies, Server, Settings};
 use crate::voyager_start::{self, Standing};
 use crate::workspace::Model;
@@ -247,20 +248,23 @@ impl Owner {
                 if let voyager_agent::ServedEvent::UserMessage { turn, text, .. } = &event {
                     let mut ledger = turns.lock().unwrap_or_else(PoisonError::into_inner);
                     if crate::spoken::is_spoken(text) {
-                        ledger.spoken_prompt(&vessel, turn);
+                        let took_in = ledger.marked_prompt(&vessel, turn, Kind::Spoken);
                         drop(ledger);
+                        if let Some(turn) = took_in {
+                            replies.mark_spoken(&turn);
+                        }
                         replies.joins().arrived(turn);
                     } else {
-                        ledger.typed_prompt(&vessel);
+                        ledger.marked_prompt(&vessel, turn, Kind::Typed);
                     }
                 }
                 for reply in mapped.of(&event) {
-                    replies.accept_with(reply, |turn| {
-                        turns
-                            .lock()
-                            .unwrap_or_else(PoisonError::into_inner)
-                            .observe(&vessel, turn)
-                            == crate::spoken::Kind::Spoken
+                    replies.accept_seen(reply, |turn| {
+                        let mut ledger = turns.lock().unwrap_or_else(PoisonError::into_inner);
+                        crate::replies::Seen {
+                            spoken: ledger.observe(&vessel, turn) == Kind::Spoken,
+                            released: ledger.take_released(&vessel),
+                        }
                     });
                 }
             }

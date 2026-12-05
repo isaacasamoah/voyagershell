@@ -1,0 +1,12 @@
+diff --git a/app/src/spoken.rs b/app/src/spoken.rs
+--- a/app/src/spoken.rs
++++ b/app/src/spoken.rs
+@@ -121,7 +121,7 @@ impl TurnLedger {
+                 .find(|(mark, _)| mark == prompt)
+                 .map(|(_, earlier)| earlier),
+         };
+-        let Some(earlier) = earlier else {
++        let Some(earlier) = earlier.filter(|earlier| **earlier == Kind::Spoken) else {
+             self.queued.remove(&vessel.0);
+             marks.push_back((prompt.into(), kind));
+             while marks.len() > PENDING_LIMIT {

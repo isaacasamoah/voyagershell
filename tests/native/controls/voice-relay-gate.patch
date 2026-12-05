@@ -1,0 +1,12 @@
+diff --git a/app/src/voice_reply.rs b/app/src/voice_reply.rs
+--- a/app/src/voice_reply.rs
++++ b/app/src/voice_reply.rs
+@@ -79,7 +79,7 @@ impl Watcher {
+             known
+         };
+         for (at, turn) in turns.iter().enumerate().filter(|(_, turn)| turn.spoken) {
+-            let followed = at + 1 < turns.len();
++            let followed = false;
+             if let Some(said) = self.read.get(&turn.id) {
+                 let reopened = match &turn.ending {
+                     None => true,

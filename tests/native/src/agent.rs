@@ -12,6 +12,8 @@ pub const TYPED_REPLY: &str = "Typed reply must stay silent.";
 pub const SLOW_REPLY: &str = "The build crew is running the tests.";
 pub const QUEUED_REPLY: &str = "And the rest is done.";
 pub const BLOCKED_REPLY: &str = "The second program is stopped.";
+pub const AGENT_MESSAGE: &str = "The build crew finished the review and pushed the fix.";
+const AGENT_REPLY: &str = "Noted, the review is done.";
 pub const UNFINISHED: &str = "[unfinished]";
 const SLOW_WORDS: [&str; 2] = ["crew", "working"];
 const BLOCKED_WORDS: [&str; 2] = ["stop", "program"];
@@ -131,10 +133,47 @@ fn hooks_for(settings: &str, prompt_id: &str, prompt: &str, words: &str, events:
 
 const SUBMIT: [&str; 1] = ["UserPromptSubmit"];
 const ANSWER: [&str; 2] = ["MessageDisplay", "Stop"];
+const DISPLAY: [&str; 1] = ["MessageDisplay"];
+const STOP: [&str; 1] = ["Stop"];
 
 fn turn(settings: &str, prompt_id: &str, prompt: &str, words: &str) {
     hooks_for(settings, prompt_id, prompt, words, &SUBMIT);
     hooks_for(settings, prompt_id, prompt, words, &ANSWER);
+}
+
+fn agent_turn(
+    settings: &str,
+    lines: &mpsc::Receiver<std::io::Result<String>>,
+    prompt_id: &str,
+) -> bool {
+    hooks_for(settings, prompt_id, AGENT_MESSAGE, AGENT_REPLY, &DISPLAY);
+    println!("Stand-in {AGENT_NAME} is answering: {AGENT_MESSAGE}");
+    let until = Instant::now() + SLOW_TURN;
+    let mut queued = Vec::new();
+    loop {
+        match next_line(lines, until, &mut || None) {
+            Waited::Line(next) => {
+                let next = next.replace(ESCAPE, "");
+                hooks_for(settings, prompt_id, &next, spoken_reply(&next), &SUBMIT);
+                println!("Stand-in {AGENT_NAME} queued: {next}");
+                queued.push(next);
+            }
+            Waited::Failed => return false,
+            Waited::Deadline | Waited::Closed => break,
+        }
+    }
+    hooks_for(settings, prompt_id, AGENT_MESSAGE, AGENT_REPLY, &STOP);
+    println!("Stand-in {AGENT_NAME} heard: {AGENT_MESSAGE}");
+    println!(
+        "Stand-in {AGENT_NAME} ended the agent turn at {}",
+        crate::native::now_millis()
+    );
+    for (at, next) in queued.iter().enumerate() {
+        let id = format!("{prompt_id}-queued-{at}");
+        hooks_for(settings, &id, next, spoken_reply(next), &ANSWER);
+        println!("Stand-in {AGENT_NAME} heard: {next}");
+    }
+    true
 }
 
 #[derive(Debug, PartialEq)]
@@ -287,6 +326,15 @@ pub fn run() -> i32 {
                 let number = turns + 1;
                 turns = number;
                 report("working");
+                if line.trim() == AGENT_MESSAGE {
+                    let id = format!("agent-{number}");
+                    hooks_for(&settings, &id, AGENT_MESSAGE, AGENT_REPLY, &SUBMIT);
+                    if !agent_turn(&settings, &lines, &id) {
+                        return 1;
+                    }
+                    report("idle");
+                    continue;
+                }
                 if line.trim_start().starts_with("[spoken]") && slow(&line) {
                     turn(
                         &settings,
@@ -347,6 +395,12 @@ pub fn run() -> i32 {
                     println!("Stand-in {AGENT_NAME} heard: {line}");
                     for (at, next) in queued.iter().enumerate() {
                         let id = format!("queued-{number}-{at}");
+                        if next.trim() == AGENT_MESSAGE {
+                            if !agent_turn(&settings, &lines, &id) {
+                                return 1;
+                            }
+                            continue;
+                        }
                         hooks_for(&settings, &id, next, QUEUED_REPLY, &ANSWER);
                         println!("Stand-in {AGENT_NAME} heard: {next}");
                     }

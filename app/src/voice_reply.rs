@@ -78,7 +78,8 @@ impl Watcher {
             }
             known
         };
-        for turn in turns.iter().filter(|turn| turn.spoken) {
+        for (at, turn) in turns.iter().enumerate().filter(|(_, turn)| turn.spoken) {
+            let followed = at + 1 < turns.len();
             if let Some(said) = self.read.get(&turn.id) {
                 let reopened = match &turn.ending {
                     None => true,
@@ -95,10 +96,12 @@ impl Watcher {
             }
             match &turn.ending {
                 Some(Ending::Stopped { text, .. }) => {
-                    if matches!(
-                        ask(true),
-                        None | Some(Standing::Working | Standing::Unknown)
-                    ) {
+                    if !followed
+                        && matches!(
+                            ask(true),
+                            None | Some(Standing::Working | Standing::Unknown)
+                        )
+                    {
                         continue;
                     }
                     match settle(joins.verdict(&turn.id, now), turns) {
@@ -130,10 +133,12 @@ impl Watcher {
                     }
                 }
                 Some(Ending::Failed { .. }) => {
-                    if matches!(
-                        ask(true),
-                        None | Some(Standing::Working | Standing::Unknown)
-                    ) {
+                    if !followed
+                        && matches!(
+                            ask(true),
+                            None | Some(Standing::Working | Standing::Unknown)
+                        )
+                    {
                         continue;
                     }
                     match settle(joins.verdict(&turn.id, now), turns) {
@@ -597,6 +602,18 @@ mod tests {
         spoken(&replies, end("p1", "[vy] [unfinished]"));
         assert_eq!(tick(&mut watcher, &replies, idle), vec!["go-on"]);
         assert!(joins.open(first).is_some());
+    }
+
+    #[test]
+    fn a_spoken_reply_is_read_once_a_relayed_turn_has_started_even_while_voyager_works() {
+        let (replies, mut watcher) = (Replies::default(), Watcher::default());
+        spoken(&replies, text("w1", "m1", 0, true, "The roadmap is open."));
+        spoken(&replies, end("w1", "The roadmap is open."));
+        typed(&replies, text("relay", "m2", 0, false, "Noted. "));
+        assert_eq!(
+            tick(&mut watcher, &replies, working),
+            vec!["The roadmap is open."]
+        );
     }
 
     #[test]
