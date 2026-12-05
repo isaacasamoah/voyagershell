@@ -658,7 +658,7 @@ export default class Canvas extends View {
       task.spawn((cx) => this.readContext(cx));
     }
     this.fresh = result.fresh;
-    this.status = outcome(result);
+    this.status = outcome(result, this);
     const retain = (target, name) => {
       const key = JSON.stringify(target);
       const retained = this.names.get(key);
