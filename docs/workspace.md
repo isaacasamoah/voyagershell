@@ -273,6 +273,9 @@ the session, and reopening a Voyage never converts this Vessel to a shell.
 The step in `app/src/client_voyager.rs` runs inside the owner and holds no
 viewer. It starts Voyager through the same start marker, Core run and workspace
 save as any terminal, so an unconfirmed start is reported and never repeated.
+Right after the start it reads Voyager's terminal once from Core. Voyager has no
+view to attach, so that read is what makes its activity known before Voyager
+next reports a status.
 Core runs Voyager directly, not through the Bash wrapper that worker agents
 use, so Voyager ending ends its Core terminal. The command is the `voyager`
 entry of `launches.json`, or `claude --model claude-sonnet-5-5 --effort low`
