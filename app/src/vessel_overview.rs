@@ -251,6 +251,7 @@ mod tests {
                 launch: None,
                 shell_intent: None,
                 adopted: false,
+                handoff: None,
             });
             voyage.portals.push(Placement {
                 id: id.clone(),
@@ -270,6 +271,7 @@ mod tests {
             launch: None,
             shell_intent: None,
             adopted: false,
+            handoff: None,
         });
         voyage.portals.push(Placement {
             id: PlacementId("portal-c".into()),

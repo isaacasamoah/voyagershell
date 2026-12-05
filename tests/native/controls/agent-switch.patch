@@ -1,0 +1,13 @@
+diff --git a/app/src/client_voyager.rs b/app/src/client_voyager.rs
+index 9711625c..d3fa12ee 100644
+--- a/app/src/client_voyager.rs
++++ b/app/src/client_voyager.rs
+@@ -180,7 +180,7 @@ impl Owner {
+                             &settings,
+                             &cwd,
+                             &instructions,
+-                            &voyager_handoff::first_message(handoff.as_ref()),
++                            &voyager_handoff::first_message(handoff.as_ref().and(None)),
+                         )
+                     }
+                 });

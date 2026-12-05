@@ -227,6 +227,26 @@
       ],
       "type": "object"
     },
+    "Handoff": {
+      "additionalProperties": false,
+      "properties": {
+        "from": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "transcript": {
+          "$ref": "#/definitions/Transcript"
+        }
+      },
+      "required": [
+        "from",
+        "id",
+        "transcript"
+      ],
+      "type": "object"
+    },
     "LastUsed": {
       "additionalProperties": false,
       "properties": {
@@ -937,6 +957,44 @@
       "minimum": 1,
       "type": "integer"
     },
+    "Transcript": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "found",
+              "type": "string"
+            },
+            "path": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "path"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "not-found",
+              "type": "string"
+            },
+            "lookedIn": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "lookedIn"
+          ],
+          "type": "object"
+        }
+      ]
+    },
     "Unanswered": {
       "additionalProperties": false,
       "properties": {
@@ -985,6 +1043,16 @@
         },
         "cwd": {
           "type": "string"
+        },
+        "handoff": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Handoff"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "id": {
           "type": "string"

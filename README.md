@@ -193,7 +193,8 @@ Voyager a Codex Voyager. Its `permissions` decide whether it starts.
   line says why. Codex would block Voyager's own commands in those modes.
 
 Switching to the other agent takes effect at Voyager's next start after the
-running one ends, as a new conversation. A Claude Code Voyager also picks up
+running one ends. The new agent picks up from the previous agent's transcript. If
+that transcript is not found, Voyager and the status line say so. A Claude Code Voyager also picks up
 other changes, such as the model, at that start and keeps its conversation. A
 Codex Voyager keeps the settings its conversation began with.
 [Agent launch](docs/agent-launch.md) describes the entry in full.

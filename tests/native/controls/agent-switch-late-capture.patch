@@ -1,0 +1,17 @@
+diff --git a/app/src/client_voyager.rs b/app/src/client_voyager.rs
+index 9711625c..d4931f3d 100644
+--- a/app/src/client_voyager.rs
++++ b/app/src/client_voyager.rs
+@@ -111,7 +111,11 @@ impl Owner {
+         let old_agent = voyager_agent::of(old.launch.as_ref());
+         if old_agent.name() != chosen.name() {
+             let fresh = chosen.fresh(&voyager_start::new_session());
+-            let handoff = voyager_handoff::capture(&old, old_agent.config_folder().as_deref());
++            let late = Vessel {
++                launch: Some(fresh.clone()),
++                ..old.clone()
++            };
++            let handoff = voyager_handoff::capture(&late, old_agent.config_folder().as_deref());
+             self.save_model(|model| model.switch_voyager(fresh, handoff.clone()).map(|()| true))?;
+             if let Some(note) = handoff
+                 .as_ref()

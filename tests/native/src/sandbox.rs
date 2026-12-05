@@ -12,6 +12,8 @@ use std::process::{Child, Command, Stdio};
 pub const HOME: &str = "/voyager/home";
 pub const PROJECT: &str = "/voyager/home/project";
 pub const SECOND_PROJECT: &str = "/voyager/home/second-project";
+pub const CLAUDE_CONFIG: &str = "/voyager/home/.claude";
+pub const CODEX_CONFIG: &str = "/voyager/home/.codex";
 pub const RUNTIME: &str = "/voyager/runtime";
 pub const CORE: &str = "/voyager/bin/hc";
 pub const PROVIDER: &str = "/voyager/bin/codex";
@@ -25,6 +27,8 @@ const SHELL_STARTUP: [&str; 4] = [".bashrc", ".bash_profile", ".profile", ".inpu
 pub const ENVIRONMENT: &[(&str, &str)] = &[
     ("PATH", "/voyager/bin:/usr/bin"),
     ("HOME", HOME),
+    ("CLAUDE_CONFIG_DIR", CLAUDE_CONFIG),
+    ("CODEX_HOME", CODEX_CONFIG),
     ("SHELL", "/bin/bash"),
     ("LANG", "C.UTF-8"),
     ("XDG_RUNTIME_DIR", RUNTIME),

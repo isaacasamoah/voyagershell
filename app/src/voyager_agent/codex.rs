@@ -1,6 +1,8 @@
 use super::contract::{Agent, Ask, Hook, Hooked, Read, Server};
+use super::transcript::{self, Lookup};
 use crate::core_shapes::Terminal;
 use serde_json::{Value, json};
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use voyager_contract::{
     Vessel,
@@ -12,6 +14,8 @@ const RESUME: &str = "resume";
 const REMOTE: &str = "--remote";
 const SCHEME: &str = "unix://";
 pub(crate) const SERVER_LABEL: &str = "voyager-codex-server";
+const CONFIG: &str = "CODEX_HOME";
+const SESSIONS: &str = "sessions";
 const API_KEYS: [&str; 2] = ["OPENAI_API_KEY", "CODEX_API_KEY"];
 pub(crate) const SANDBOX_REFUSED: &str = "Voyager can't run on Codex in read-only or workspace-write mode without network access, because Codex would then block Voyager's own commands. Change Voyager's permissions in launches.json to workspace-write with network on, or yolo.";
 
@@ -119,9 +123,30 @@ fn is_codex(program: &str) -> bool {
         .is_some_and(|name| name == PROGRAM)
 }
 
+pub(super) fn config_in(set: Option<OsString>, home: Option<OsString>) -> Option<PathBuf> {
+    set.filter(|folder| !folder.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| home.map(|home| PathBuf::from(home).join(".codex")))
+}
+
+fn rollouts(day: &Path, ending: &str) -> Vec<PathBuf> {
+    transcript::files(day)
+        .into_iter()
+        .filter(|path| {
+            path.file_name()
+                .and_then(|name| name.to_str())
+                .is_some_and(|name| name.starts_with("rollout-") && name.ends_with(ending))
+        })
+        .collect()
+}
+
 impl Agent for CodexCli {
     fn name(&self) -> &'static str {
         PROGRAM
+    }
+
+    fn title(&self) -> &'static str {
+        "Codex"
     }
 
     fn hook(&self, _: Hook, _: Read, _: Ask) -> Option<Hooked> {
@@ -156,7 +181,14 @@ impl Agent for CodexCli {
         }
     }
 
-    fn command(&self, entry: Vec<String>, session: &str, _: bool, _: Option<&Path>) -> Vec<String> {
+    fn command(
+        &self,
+        entry: Vec<String>,
+        session: &str,
+        _: bool,
+        _: Option<&Path>,
+        _: Option<&super::contract::Opening>,
+    ) -> Vec<String> {
         vec![
             entry.into_iter().next().unwrap_or_else(|| PROGRAM.into()),
             RESUME.into(),
@@ -197,6 +229,26 @@ impl Agent for CodexCli {
             label: (SERVER_LABEL.into(), vessel.id.0.clone()),
             socket,
         })
+    }
+
+    fn config_folder(&self) -> Option<PathBuf> {
+        config_in(std::env::var_os(CONFIG), std::env::var_os("HOME"))
+    }
+
+    fn transcript(&self, config: &Path, id: &str) -> Lookup {
+        let sessions = config.join(SESSIONS);
+        if !transcript::plain(id) {
+            return Lookup::NotFound {
+                looked_in: sessions,
+            };
+        }
+        let ending = format!("-{id}.jsonl");
+        let candidates = transcript::subfolders(&sessions)
+            .into_iter()
+            .flat_map(|year| transcript::subfolders(&year))
+            .flat_map(|month| transcript::subfolders(&month))
+            .flat_map(|day| rollouts(&day, &ending));
+        transcript::found(candidates, sessions.clone())
     }
 }
 

@@ -75,6 +75,11 @@ Owns files:
 - `app/src/voyager_binding.rs`
 - `app/src/voyager_start.rs`
 - `app/src/client_voyager.rs`
+- `app/src/client_voyager_tests.rs`
+- `app/src/voyager_agent/transcript.rs`
+- `app/src/voyager_agent/transcript_tests.rs`
+- `app/src/voyager_handoff.rs`
+- `app/src/voyager_handoff_tests.rs`
 - `app/tests/voyager_start.rs`
 - `app/src/replies.rs`
 - `app/tests/voyager_reply.rs`
@@ -150,6 +155,7 @@ Owns files:
 - `contract/src/place.rs`
 - `contract/src/layout_document.rs`
 - `contract/tests/layout_compat.rs`
+- `contract/tests/handoff.rs`
 - `contract/tests/layout_document.rs`
 - `contract/tests/reply.rs`
 - `contract/src/panels.rs`

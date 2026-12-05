@@ -1,4 +1,5 @@
 mod adopt_by_label;
+mod agent_switch;
 mod agent_split;
 mod arrangement;
 mod avatar_drag;
@@ -175,6 +176,7 @@ journeys! {
     Voice => "voice" in voice, sidebar: Some(Sidebar::Open), window: Some((1180, 1000));
     VoyagerCommand => "voyager-command" in voyager_command, sidebar: None, window: None;
     CodexVoyager => "codex-voyager" in codex_voyager, sidebar: None, window: None;
+    AgentSwitch => "agent-switch" in agent_switch, sidebar: None, window: None;
     AvatarDrag => "avatar-drag" in avatar_drag, sidebar: Some(Sidebar::Open), window: Some((1800, 1000));
     VoiceTalkOver => "voice-talk-over" in voice_talk_over, sidebar: Some(Sidebar::Open), window: Some((1180, 1000));
     DailyStart => "daily-start" in daily_start, sidebar: None, window: None;
@@ -763,6 +765,9 @@ mod tests {
                 "tests/native/controls/codex-voyager-dock.patch".to_owned(),
                 "tests/native/controls/codex-voyager-voice.patch".to_owned(),
                 "tests/native/controls/codex-voyager-steer.patch".to_owned(),
+                "tests/native/controls/agent-switch-late-capture.patch".to_owned(),
+                "tests/native/controls/agent-switch-not-found.patch".to_owned(),
+                "tests/native/controls/agent-switch-repeats.patch".to_owned(),
                 "tests/native/controls/rename-keeps-keyboard.patch".to_owned(),
                 "tests/native/controls/folder-at-once.patch".to_owned(),
             ]);

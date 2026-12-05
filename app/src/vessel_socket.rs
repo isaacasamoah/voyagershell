@@ -436,10 +436,13 @@ fn answer(
             let reply = focus(&services.call, vessel);
             let bound = binding.names(terminal) && matches!(reply, SocketReply::Focus { .. });
             if bound && !spoken {
-                turns
+                let mut ledger = turns
                     .lock()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner)
-                    .typed_prompt(vessel);
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                match &prompt {
+                    Some(turn) => ledger.app_prompt(vessel, turn),
+                    None => ledger.typed_prompt(vessel),
+                }
             }
             if spoken && bound {
                 match prompt {

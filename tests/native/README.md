@@ -98,7 +98,7 @@ The environment is not yet accepted as a complete implementation of that design.
 | Portal, provider, content and authority journeys | The `portals` and `chat` journeys are native. Content and authority coverage stays in the retained Python drivers; Rust migration and parity incomplete. |
 | Client decorations and window-manager requests (move, resize, minimise, maximise) | Implemented as `--decorations client` and the observer. `quit-restore` asserts the window buttons, the corner grip and the close button, and `workspace` asserts the drag, the double-click and the tab drag. See Client decorations and window requests below. |
 | Speech in and speech out on Linux | Implemented by `audio-selftest` and `run --audio on`. Samples only, no microphone or speaker. See Audio below. |
-| The real Codex program against a stand-in model | Implemented by `codex-selftest`, and by a `run` given `--codex`, which the `codex-voyager` journey needs. See Codex stand-in below. |
+| The real Codex program against a stand-in model | Implemented by `codex-selftest`, and by a `run` given `--codex`, which the `codex-voyager` and `agent-switch` journeys need. See Codex stand-in below. |
 | Window-manager behavior, IME, other OS and performance | Not established by this pilot. Coordinate existing repair and input ownership. |
 | Configurable architecture YAML and typed Jev review | Separate later work. |
 
@@ -1222,6 +1222,11 @@ client gets the request when Codex's own screen is attached with `--remote`, and
 Core then sees a blocked status, are not shown. A second client on one thread is not
 part of the self-test.
 
+The `agent-switch` journey changes Voyager's agent between Claude and Codex and needs `--codex` like `codex-voyager`. Each case quits the app, ends Voyager's programs through Core, rewrites the
+`voyager` entry in `launches.json` and launches the app again, because the app switches agent only at its next start. The sandbox sets `CLAUDE_CONFIG_DIR` and `CODEX_HOME` to folders under
+its own home, so no run reads the person's real Claude or Codex folders. The Claude stand-in records each prompt it handles, and its positional prompt, in a transcript under `CLAUDE_CONFIG_DIR/projects`,
+and runs a turn for the positional prompt through the real hooks. The real pinned Codex writes its own rollouts under `CODEX_HOME/sessions`. The battery does not run this journey.
+
 ### Core reply relay
 
 `run --core-delay METHOD=MS[,METHOD=MS]` holds Core's replies to the named
@@ -2132,6 +2137,13 @@ The `home-terminal-every-load` patch makes `prepare` add the terminal on every
 load. `a-fresh-profile-starts-home-with-one-plain-terminal` then fails on the
 expectation `a fresh profile's Home Fleet holds exactly one terminal Vessel`, with
 two terminals observed.
+
+The `agent-switch` patch makes a Codex Voyager's first message the one it had before a handoff existed, with no pointer to the previous transcript.
+`claude-to-codex-points-at-claudes-transcript` then fails on the expectation `the model received the rules sentence and the approved text naming that transcript`. The
+`agent-switch-late-capture` patch reads the conversation id after the fresh record replaced the old one, so the handoff names the new agent. `codex-to-claude-points-at-codexs-rollout`
+then fails on the expectation `Claude's first message is the approved text and names that rollout`. The `agent-switch-not-found` patch sends the found text with the folder searched
+as the path when no transcript was found. `a-missing-transcript-is-said-not-hidden` then fails on the expectation `the status line on screen says Voyager is on Claude but Codex's transcript was not found, and where it looked`. The
+`agent-switch-repeats` patch never clears the handoff when a start is confirmed. `the-handoff-is-sent-once` then fails on the expectation `the saved record held no handoff once the first start was confirmed`. These four results are predictions until the controls run.
 
 `--fault kill:SECONDS` and `--fault stop:SECONDS` remain the controls for a
 candidate that crashes or hangs. They work with every journey, before and

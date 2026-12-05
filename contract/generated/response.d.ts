@@ -79,6 +79,15 @@ export type Context =
       kind: "portal";
     };
 export type NameOrigin = "automatic" | "deliberate";
+export type Transcript =
+  | {
+      kind: "found";
+      path: string;
+    }
+  | {
+      kind: "not-found";
+      lookedIn: string;
+    };
 export type Launch =
   | {
       kind: "terminal";
@@ -193,11 +202,17 @@ export interface Vessel {
     [k: string]: unknown;
   } | null;
   cwd: string;
+  handoff?: Handoff | null;
   id: string;
   launch?: Launch | null;
   shellIntent?: string | null;
   startPending?: string | null;
   typeId: string;
+}
+export interface Handoff {
+  from: string;
+  id: string;
+  transcript: Transcript;
 }
 export interface Unanswered {
   message: string;
