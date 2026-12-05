@@ -1,0 +1,12 @@
+diff --git a/app/src/voice_layer.rs b/app/src/voice_layer.rs
+index b147a24b..3f3ac053 100644
+--- a/app/src/voice_layer.rs
++++ b/app/src/voice_layer.rs
+@@ -456,6 +456,7 @@ impl Exchange<'_> {
+                 };
+                 let said = match acknowledge(standing) {
+                     Acknowledgement::Send => {
++                        let _ = self.play_acknowledgement(Phrase::Sent, None);
+                         self.deliver(&prompt, interrupting).map(|()| Phrase::Sent)
+                     }
+                     Acknowledgement::Refuse(phrase) => Ok(phrase),

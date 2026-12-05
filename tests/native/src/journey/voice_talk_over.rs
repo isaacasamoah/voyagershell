@@ -1,11 +1,9 @@
-use super::voice::{
-    REPLY_PIECES, bind_voyager, engine_ready, needs_the_engine, pieces_of, while_playing,
-};
+use super::voice::{bind_voyager, engine_ready, needs_the_engine, pieces_of, while_playing};
 use super::{Cases, Verdict, cases};
 use crate::audio::speech::{
     self as speech, DOCK_ON_THIS_FLEET, OPEN_THE_ROADMAP, STOP, Speech, WHAT_ABOUT_THE_TESTS, YEAH,
 };
-use crate::audio::voice::{self, LISTENING, Mark, SPEAKING_OPEN, TalkedOver, words_match};
+use crate::audio::voice::{self, Mark, SPEAKING_OPEN, TalkedOver, words_match};
 use crate::inspection::Target;
 use crate::native::Native;
 use anyhow::{Context as _, Result};
@@ -15,16 +13,16 @@ cases! {
     EngineReady => "engine-ready" setup,
     VoyagerIsBound => "voyager-is-bound" setup,
     WaveIsGreen => "wave-is-green-while-a-reply-plays",
-    BackchannelResumes => "backchannel-resumes-the-sentence",
-    SteerReachesVoyager => "steer-reaches-voyager-as-cut-off",
-    StopLeavesItStopped => "stop-leaves-it-stopped",
+    CutReplyStaysStopped => "a-cut-reply-stays-stopped-with-the-rest-in-the-chat",
+    BackchannelIsSent => "a-backchannel-cuts-the-reply-and-is-sent-as-a-new-turn",
+    WordsAreANewTurn => "words-over-a-reply-reach-voyager-as-a-new-turn",
     SpeechDuringTheAcknowledgement => "speech-during-the-acknowledgement-cuts-it-and-gets-both-replies",
 }
 
 pub const CONTROL: Case = Case::WaveIsGreen;
 
 const HEARD: &str = "Stand-in claude heard: ";
-const CUT_OFF: &str = "[spoken] [cut off]";
+const CUT_OFF: &str = "[cut off]";
 const SPOKEN: &str = "[spoken]";
 const LONG_START: &str = "Here's where things stand.";
 const LONG_LAST: &str = "Want me to walk through any of it?";
@@ -103,101 +101,7 @@ fn drive_cases(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             )
             .observed("talkedOver", talked)
     })?;
-    cases.check(native, Case::BackchannelResumes, |native| {
-        let talked = voice::talk_during_reply(
-            native,
-            &DOCK_ON_THIS_FLEET,
-            Some(&YEAH),
-            "backchannel",
-            &["speech-ended"],
-        )?;
-        let heard = heard_over(&talked, &YEAH)?;
-        let cut = first(&talked.marks, "speech-cut").and_then(|mark| mark.words.clone());
-        let resumed = after(&talked.marks, "speech-cut");
-        let replayed = pieces_of(resumed);
-        let from = cut
-            .as_deref()
-            .and_then(|cut| REPLY_PIECES.iter().position(|piece| *piece == cut));
-        Verdict::new()
-            .expect(
-                "the backchannel cuts the reply at a piece of it",
-                from.is_some(),
-            )
-            .expect(
-                "the reply plays again from the start of the piece it cut, through a new speaker stream",
-                first(resumed, "speaker-opened").is_some()
-                    && replayed.first().map(String::as_str) == cut.as_deref(),
-            )
-            .expect(
-                "and plays every piece from there to its end",
-                from.is_some_and(|from| replayed == REPLY_PIECES[from..])
-                    && first(resumed, "speech-ended").is_some(),
-            )
-            .expect(
-                "nothing is sent to Voyager",
-                count(after(&talked.marks, "speech-started"), "sent") == 0,
-            )
-            .observed("heard", heard)?
-            .observed("onsetToSilenceAtSpeakerMs", talked.onset_to_silence_ms)?
-            .observed("onsetToCutMs", talked.onset_to_cut_ms)?
-            .observed("talkedOver", talked)
-    })?;
-    cases.check(native, Case::SteerReachesVoyager, |native| {
-        let before = voice::terminal_text(native, &voyager)?;
-        let talked = voice::talk_during_reply(
-            native,
-            &DOCK_ON_THIS_FLEET,
-            Some(&WHAT_ABOUT_THE_TESTS),
-            "steer",
-            &["sent", "speech-ended"],
-        )?;
-        let screen = voice::terminal_text(native, &voyager)?;
-        let cut = first(&talked.marks, "speech-cut").and_then(|mark| mark.words.clone());
-        let heard = first(after(&talked.marks, "speech-cut"), "heard")
-            .and_then(|mark| mark.words.clone());
-        anyhow::ensure!(
-            cut.is_none() || heard.is_some(),
-            "Inconclusive, blame on hearing: the sentence fed over the reply cut it but was never heard"
-        );
-        let heard = heard.unwrap_or_default();
-        let at = cut
-            .as_deref()
-            .and_then(|cut| REPLY_PIECES.iter().position(|piece| *piece == cut));
-        let prompt = at.zip(cut.as_deref()).map(|(at, cut)| {
-            format!(
-                "{CUT_OFF} You were saying: \"{cut}\". Not heard: {} more sentences. They say: {heard}",
-                REPLY_PIECES.len() - at - 1
-            )
-        });
-        let received = prompt
-            .as_deref()
-            .map_or(0, |prompt| occurrences(&screen, &format!("{HEARD}{prompt}")));
-        let stopped = after(&talked.marks, "speech-cut");
-        let until_answer = stopped
-            .iter()
-            .position(|mark| mark.event == "speech-started")
-            .map_or(stopped, |at| &stopped[..at]);
-        Verdict::new()
-            .expect("the sentence cuts the reply at a piece of it", at.is_some())
-            .expect(
-                "the stand-in receives exactly one cut-off prompt, the piece cut, the count not heard and the words",
-                received == 1
-                    && heard_lines(&screen, CUT_OFF) == heard_lines(&before, CUT_OFF) + 1,
-            )
-            .expect(
-                "the app sends it once",
-                count(after(&talked.marks, "speech-started"), "sent") == 1,
-            )
-            .expect(
-                "the cut reply never resumes",
-                count(until_answer, "piece-started") == 0,
-            )
-            .observed("expectedPrompt", &prompt)?
-            .observed("standInScreen", screen)?
-            .observed("talkedOver", talked)
-    })?;
-    cases.check(native, Case::StopLeavesItStopped, |native| {
-        let before = voice::terminal_text(native, &voyager)?;
+    cases.check(native, Case::CutReplyStaysStopped, |native| {
         let talked = voice::talk_during_reply(
             native,
             &OPEN_THE_ROADMAP,
@@ -205,14 +109,14 @@ fn drive_cases(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             "stop",
             &["heard"],
         )?;
+        let long = first(&talked.marks, "speech-started")
+            .and_then(|mark| mark.words.clone())
+            .unwrap_or_default();
         anyhow::ensure!(
-            first(&talked.marks, "speech-started")
-                .and_then(|mark| mark.words.as_deref())
-                .is_some_and(|words| words.starts_with(LONG_START)),
+            long.starts_with(LONG_START),
             "Inconclusive, blame on hearing: the request was not heard as the roadmap, so the long reply was never spoken"
         );
         let heard = heard_over(&talked, &STOP)?;
-        let screen = voice::terminal_text(native, &voyager)?;
         let stopped = after(&talked.marks, "speech-cut");
         native.click(&Target::CHAT_TOGGLE)?;
         let lines = native.settle(
@@ -229,35 +133,18 @@ fn drive_cases(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             },
             |lines| lines.iter().any(|label| label.contains(LONG_START)),
         )?;
-        let last_look = talked.looks.last().map(|look| look.label.clone());
         Verdict::new()
             .expect(
                 "the stop cuts the reply",
                 first(&talked.marks, "speech-cut").is_some(),
             )
             .expect(
-                "the reply does not resume",
-                count(stopped, "piece-started") == 0
-                    && count(stopped, "speaker-opened") == 0
-                    && count(stopped, "speech-ended") == 0,
+                "no piece of the cut reply plays again",
+                pieces_of(stopped).iter().all(|piece| !long.contains(piece.as_str())),
             )
             .expect(
-                "nothing is sent to Voyager",
-                count(after(&talked.marks, "speech-started"), "sent") == 0
-                    && heard_lines(&screen, SPOKEN) == heard_lines(&before, SPOKEN) + 1,
-            )
-            .expect(
-                "the speaker goes quiet after the stop and stays quiet",
-                talked.silent_at_speaker_ms.is_some()
-                    && talked.sound_after_silence_ms.is_none()
-                    && talked
-                        .looks
-                        .last()
-                        .is_some_and(|look| talked.captured_until_ms >= look.at_ms),
-            )
-            .expect(
-                "the control is drawn listening again",
-                last_look.as_deref() == Some(LISTENING),
+                "the speaker goes quiet after the stop",
+                talked.silent_at_speaker_ms.is_some(),
             )
             .expect(
                 "the reply's last sentence, never spoken, is in the chat",
@@ -268,6 +155,80 @@ fn drive_cases(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             )
             .observed("heard", heard)?
             .observed("chatLines", lines)?
+            .observed("talkedOver", talked)
+    })?;
+    cases.check(native, Case::BackchannelIsSent, |native| {
+        let talked = voice::talk_during_reply(
+            native,
+            &DOCK_ON_THIS_FLEET,
+            Some(&YEAH),
+            "backchannel",
+            &["sent"],
+        )?;
+        let heard = heard_over(&talked, &YEAH)?;
+        let cut = first(&talked.marks, "speech-cut").and_then(|mark| mark.words.clone());
+        let stopped = after(&talked.marks, "speech-cut");
+        let until_sent = stopped
+            .iter()
+            .position(|mark| mark.event == "sent")
+            .map_or(stopped, |at| &stopped[..at]);
+        Verdict::new()
+            .expect("the backchannel cuts the reply", cut.is_some())
+            .expect(
+                "the cut reply does not play again before the words are sent",
+                count(until_sent, "piece-started") == 0 && count(until_sent, "speaker-opened") == 0,
+            )
+            .expect(
+                "the backchannel is sent to Voyager once, as a new turn",
+                count(stopped, "sent") == 1,
+            )
+            .observed("heard", heard)?
+            .observed("onsetToSilenceAtSpeakerMs", talked.onset_to_silence_ms)?
+            .observed("onsetToCutMs", talked.onset_to_cut_ms)?
+            .observed("talkedOver", talked)
+    })?;
+    cases.check(native, Case::WordsAreANewTurn, |native| {
+        let before = voice::terminal_text(native, &voyager)?;
+        let talked = voice::talk_during_reply(
+            native,
+            &DOCK_ON_THIS_FLEET,
+            Some(&WHAT_ABOUT_THE_TESTS),
+            "steer",
+            &["sent", "speech-ended"],
+        )?;
+        let screen = voice::terminal_text(native, &voyager)?;
+        let cut = first(&talked.marks, "speech-cut").is_some();
+        let heard = first(after(&talked.marks, "speech-cut"), "heard")
+            .and_then(|mark| mark.words.clone());
+        anyhow::ensure!(
+            !cut || heard.is_some(),
+            "Inconclusive, blame on hearing: the sentence fed over the reply cut it but was never heard"
+        );
+        let heard = heard.unwrap_or_default();
+        let prompt = format!("{SPOKEN} {heard}");
+        let received = occurrences(&screen, &format!("{HEARD}{prompt}"))
+            - occurrences(&before, &format!("{HEARD}{prompt}"));
+        let stopped = after(&talked.marks, "speech-cut");
+        let until_answer = stopped
+            .iter()
+            .position(|mark| mark.event == "speech-started")
+            .map_or(stopped, |at| &stopped[..at]);
+        Verdict::new()
+            .expect("the sentence cuts the reply", cut)
+            .expect(
+                "the stand-in receives the words once, as a plain spoken message",
+                received == 1 && occurrences(&screen, CUT_OFF) == occurrences(&before, CUT_OFF),
+            )
+            .expect(
+                "the app sends it once",
+                count(after(&talked.marks, "speech-started"), "sent") == 1,
+            )
+            .expect(
+                "the cut reply never resumes",
+                count(until_answer, "piece-started") == 0,
+            )
+            .observed("expectedPrompt", &prompt)?
+            .observed("standInScreen", screen)?
             .observed("talkedOver", talked)
     })?;
     cases.check(native, Case::SpeechDuringTheAcknowledgement, |native| {
@@ -286,7 +247,7 @@ fn drive_cases(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
         )?;
         anyhow::ensure!(
             resumed.resumed_at_ms.is_some(),
-            "Inconclusive, blame on routing: the question chose no acknowledgement, so nothing was fed during one"
+            "Inconclusive, blame on the clip: the Sent. clip never started, so nothing was fed during one"
         );
         let screen = voice::terminal_text(native, &voyager)?;
         let added = voice::new_chat_lines(&chat_before, &voice::chat_lines(native)?);

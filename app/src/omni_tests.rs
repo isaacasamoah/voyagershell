@@ -1,5 +1,4 @@
 use super::*;
-use crate::speech::Ack;
 use std::sync::Mutex;
 
 fn settings(root: &Path) -> Settings {
@@ -24,61 +23,6 @@ fn scratch(name: &str) -> PathBuf {
     root
 }
 
-fn token(word: &str, others: &[(&str, f64)]) -> Value {
-    json!({"token": word, "logprob": 0.0, "top_logprobs": others
-        .iter()
-        .map(|(other, chance)| json!({"token": other, "logprob": chance.ln()}))
-        .collect::<Vec<_>>()})
-}
-
-#[test]
-fn the_chat_probability_is_read_at_the_kind_token_and_not_at_the_words_after_it() {
-    let answer = json!({"choices": [{"logprobs": {"content": [
-        token("{\"", &[]),
-        token("kind", &[]),
-        token("chat", &[("chat", 0.9), ("work", 0.1)]),
-        token("work", &[("work", 1.0)]),
-    ]}}]});
-    let chance = chat_probability(&answer).unwrap();
-    assert!((chance - 0.9).abs() < 1e-9, "{chance}");
-}
-
-#[test]
-fn an_answer_without_logprobs_has_no_probability() {
-    assert_eq!(chat_probability(&json!({"choices": [{}]})), None);
-}
-
-#[test]
-fn a_work_answer_has_no_room_for_words_only_a_closed_acknowledgement() {
-    let body: Value = serde_json::from_str(&route_body("Open the roadmap.")).unwrap();
-    let shapes = body["response_format"]["json_schema"]["schema"]["anyOf"]
-        .as_array()
-        .unwrap();
-    let work = shapes
-        .iter()
-        .find(|shape| shape["properties"]["kind"]["enum"][0] == "work")
-        .unwrap();
-    assert_eq!(work["required"], json!(["kind", "ack"]));
-    assert_eq!(work["additionalProperties"], json!(false));
-    assert_eq!(work["properties"].as_object().unwrap().len(), 2);
-    assert_eq!(
-        work["properties"]["ack"]["enum"],
-        json!(Ack::ALL.map(Ack::key))
-    );
-    assert_eq!(body["messages"], route_messages("Open the roadmap."));
-    assert_eq!(body["temperature"], 0);
-}
-
-#[test]
-fn the_model_writes_the_kind_before_the_acknowledgement() {
-    let body = route_body("Open the roadmap.");
-    assert!(body.contains(r#""properties":{"kind":{"enum":["work"]},"ack":"#));
-    assert_eq!(
-        answer_text(Example::Work(Ack::Look)),
-        r#"{"kind":"work","ack":"look"}"#
-    );
-}
-
 #[test]
 fn a_minute_of_joined_speech_may_be_written_down_in_more_than_the_short_turn_allowance() {
     let seconds = |count: usize| Utterance {
@@ -89,17 +33,6 @@ fn a_minute_of_joined_speech_may_be_written_down_in_more_than_the_short_turn_all
     assert_eq!(allowance(15), Some(120));
     assert_eq!(allowance(51), Some(408));
     assert_eq!(allowance(60), Some(480));
-}
-
-#[test]
-fn the_route_request_is_the_prompt_then_the_examples_then_the_words() {
-    let messages = route_messages("Hello.");
-    let list = messages.as_array().unwrap();
-    assert_eq!(list.len(), 2 + 2 * ROUTE_EXAMPLES.len());
-    assert_eq!(list[0]["content"], route_prompt());
-    assert_eq!(list[1]["content"], ROUTE_EXAMPLES[0].0);
-    assert_eq!(list[4]["content"], r#"{"kind":"work","ack":"none"}"#);
-    assert_eq!(list[list.len() - 1]["content"], "Hello.");
 }
 
 #[test]
@@ -181,7 +114,7 @@ fn clips_are_kept_once_and_read_back() {
         projector: root.join("p"),
     };
     let clips = Clips::new(&settings, &files);
-    assert!(clips.load(Phrase::LetMeLook).is_none());
+    assert!(clips.load(Phrase::Sent).is_none());
     let rendered = Mutex::new(Vec::new());
     struct Counting<'a>(&'a Mutex<Vec<Phrase>>);
     impl Speaking for Counting<'_> {
@@ -199,7 +132,7 @@ fn clips_are_kept_once_and_read_back() {
     prepare_clips(&Counting(&rendered), &clips, &Kept::default()).unwrap();
     prepare_clips(&Counting(&rendered), &clips, &Kept::default()).unwrap();
     assert_eq!(rendered.lock().unwrap().len(), Phrase::ALL.len());
-    assert_eq!(clips.load(Phrase::Queued).unwrap().pcm, vec![1, 0, 2, 0]);
+    assert_eq!(clips.load(Phrase::Sent).unwrap().pcm, vec![1, 0, 2, 0]);
 }
 
 #[test]
@@ -319,7 +252,7 @@ impl Speaking for Renders {
     fn render(&self, phrase: Phrase) -> Result<Clip, Fault> {
         self.rendered.lock().unwrap().push(phrase);
         let millis = match phrase {
-            Phrase::OneSec => self.one_sec.lock().unwrap().pop().unwrap_or(28_880),
+            Phrase::Sent => self.one_sec.lock().unwrap().pop().unwrap_or(28_880),
             _ => 1_000,
         };
         Ok(lasting(millis))
@@ -357,21 +290,21 @@ fn a_run_on_render_is_rendered_again_and_only_the_one_that_fits_is_kept() {
     let renders = Renders::one_sec(&[28_880, 1_120]);
     let kept = Kept::default();
     prepare_clips(&renders, &clips, &kept).unwrap();
-    assert_eq!(renders.of(Phrase::OneSec), 2);
-    assert_eq!(kept.get(Phrase::OneSec), Some(lasting(1_120)));
-    assert_eq!(clips.load(Phrase::OneSec), Some(lasting(1_120)));
+    assert_eq!(renders.of(Phrase::Sent), 2);
+    assert_eq!(kept.get(Phrase::Sent), Some(lasting(1_120)));
+    assert_eq!(clips.load(Phrase::Sent), Some(lasting(1_120)));
 }
 
 #[test]
 fn a_kept_run_on_clip_is_dropped_on_load_and_rendered_again() {
     let clips = kept_clips("cached-run-on");
-    clips.store(Phrase::OneSec, &lasting(28_880)).unwrap();
-    assert_eq!(clips.load(Phrase::OneSec), None);
+    clips.store(Phrase::Sent, &lasting(28_880)).unwrap();
+    assert_eq!(clips.load(Phrase::Sent), None);
     let renders = Renders::one_sec(&[960]);
     let kept = Kept::default();
     prepare_clips(&renders, &clips, &kept).unwrap();
-    assert_eq!(renders.of(Phrase::OneSec), 1);
-    assert_eq!(clips.load(Phrase::OneSec), Some(lasting(960)));
+    assert_eq!(renders.of(Phrase::Sent), 1);
+    assert_eq!(clips.load(Phrase::Sent), Some(lasting(960)));
 }
 
 #[test]
@@ -380,13 +313,13 @@ fn a_phrase_that_never_fits_keeps_nothing_and_every_other_clip_is_kept() {
     let renders = Renders::one_sec(&[]);
     let kept = Kept::default();
     prepare_clips(&renders, &clips, &kept).unwrap();
-    assert_eq!(renders.of(Phrase::OneSec), RENDERS_PER_CLIP);
-    assert_eq!(kept.get(Phrase::OneSec), None);
-    assert_eq!(clips.load(Phrase::OneSec), None);
+    assert_eq!(renders.of(Phrase::Sent), RENDERS_PER_CLIP);
+    assert_eq!(kept.get(Phrase::Sent), None);
+    assert_eq!(clips.load(Phrase::Sent), None);
     assert!(
         Phrase::ALL
             .into_iter()
-            .filter(|phrase| *phrase != Phrase::OneSec)
+            .filter(|phrase| *phrase != Phrase::Sent)
             .all(|phrase| kept.get(phrase).is_some() && clips.load(phrase).is_some())
     );
 }
@@ -437,15 +370,15 @@ fn endless_speech() -> (u16, std::thread::JoinHandle<usize>) {
 #[test]
 fn a_clip_render_that_runs_on_is_cut_once_it_passes_the_clip_limit() {
     let (port, server) = endless_speech();
-    let clip = Omni::new(port).render(Phrase::OneSec).unwrap();
-    let limit = bytes_within(longest(Phrase::OneSec.words()), 24_000);
+    let clip = Omni::new(port).render(Phrase::Sent).unwrap();
+    let limit = bytes_within(longest(Phrase::Sent.words()), 24_000);
     assert!(clip.pcm.len() > limit, "{} <= {limit}", clip.pcm.len());
     assert!(
         clip.pcm.len() <= limit + 3_840,
         "{} past {limit}",
         clip.pcm.len()
     );
-    assert!(!fits(Phrase::OneSec, &clip));
+    assert!(!fits(Phrase::Sent, &clip));
     assert!(server.join().unwrap() < 24_000 * 2 * 41);
 }
 
@@ -485,10 +418,8 @@ fn trimming_twice_is_trimming_once() {
 #[test]
 fn a_kept_clip_with_a_long_silence_before_its_sound_is_trimmed_on_load_and_when_rendered() {
     let clips = kept_clips("lead");
-    clips
-        .store(Phrase::LetMeLook, &opening(340, 20, 900))
-        .unwrap();
-    assert_eq!(clips.load(Phrase::LetMeLook), Some(opening(125, 20, 900)));
+    clips.store(Phrase::Sent, &opening(340, 20, 900)).unwrap();
+    assert_eq!(clips.load(Phrase::Sent), Some(opening(125, 20, 900)));
     struct Late;
     impl Speaking for Late {
         fn render(&self, _: Phrase) -> Result<Clip, Fault> {
@@ -501,6 +432,6 @@ fn a_kept_clip_with_a_long_silence_before_its_sound_is_trimmed_on_load_and_when_
     let fresh = kept_clips("lead-render");
     let kept = Kept::default();
     prepare_clips(&Late, &fresh, &kept).unwrap();
-    assert_eq!(kept.get(Phrase::OneSec), Some(opening(135, 10, 600)));
-    assert_eq!(fresh.load(Phrase::OneSec), Some(opening(135, 10, 600)));
+    assert_eq!(kept.get(Phrase::Sent), Some(opening(135, 10, 600)));
+    assert_eq!(fresh.load(Phrase::Sent), Some(opening(135, 10, 600)));
 }

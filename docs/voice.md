@@ -38,12 +38,8 @@ silent room, the end of a turn, a reply and a fault all leave it on.
    unchanged. In ten runs of the voice journey on the CPU engine it was 187 to 206 ms,
    with a median of 201 ms. A model that judges the end of a turn is later work.
    Interruptions are described in [Talking over Voyager](#talking-over-voyager).
-4. Hearing and routing start the moment the turn ends, and nothing plays while they
-   run. The control shows Hearing. The routing call chooses the acknowledgement for a
-   request for Voyager from a closed set, and the app owns its words, as
-   [Small talk](#small-talk) describes. Voyager's standing can replace the line with
-   one that says it is queued, blocked or gone. No line names an action or claims a
-   result.
+4. Hearing starts the moment the turn ends, and nothing plays while it runs. The
+   control shows Hearing.
 5. Omni turns the samples into words. The prompt names the
    product words and the user's own Voyage and Fleet names, read from the workspace
    state the owner already holds, so hearing adds no inspection call. Right
@@ -51,8 +47,10 @@ silent room, the end of a turn, a reply and a fault all leave it on.
    digit. Nothing more is said and nothing is sent. If hearing fails, "I didn't
    catch that." follows and nothing is sent. No filter over the heard words drops
    a request, because such a filter drops real requests it did not foresee.
-6. Small talk is answered by the voice itself and goes no further, as
-   [Small talk](#small-talk) describes. Every other request goes to Voyager as `[spoken] <words>`, built by `spoken::prompt`.
+6. Every turn goes to Voyager as `[spoken] <words>`, built by `spoken::prompt`, small
+   talk included. Once the send is accepted, the voice says "Sent.", its one fixed line
+   for words that reached Voyager. A refusal or an unconfirmed send plays its own line
+   instead, and a Voyager that is blocked or gone gets nothing and its line plays.
    Text typed in the chat box goes to the separate Codex conversation instead. A
    Claude Voyager gets the request through the app's send to its Core terminal, and
    its focus hook reads the marker and tells the app that the turn is spoken. A Codex
@@ -84,15 +82,7 @@ short hash of its words. The voice speaks as "I" and never as Voyager.
 
 | Key | Words | Played when | Words sent |
 | --- | --- | --- | --- |
-| `one-sec` | "One sec." | The routing call chose look, and Voyager is idle or done, or has no state yet, on the first of every four turns | Yes |
-| `let-me-look` | "Let me look." | The same, on the second | Yes |
-| `checking` | "Checking." | The same, on the third | Yes |
-| `okay-checking` | "Okay, checking." | The same, on the fourth | Yes |
-| `sure` | "Sure." | The routing call chose sure, with the same standing, on the first of every four turns | Yes |
-| `okay` | "Okay." | The same, on the second | Yes |
-| `got-it` | "Got it." | The same, on the third | Yes |
-| `sure-thing` | "Sure thing." | The same, on the fourth | Yes |
-| `queued` | "Queued for Voyager." | Voyager is working | Yes |
+| `sent` | "Sent." | The words were sent to Voyager, whether it was idle or working | Yes |
 | `needs-you` | "Voyager needs you on Home first." | Voyager is blocked, when the words arrive or while a spoken turn is open, or Core refuses a send with kind `blocked` | No |
 | `not-running` | "I couldn't pass that to Voyager." | Core refuses a send with a kind not listed in this table, including `conflict`, except `unavailable`. For a Codex Voyager, the server refuses the request, or the request's turn ends without the server echoing it | No |
 | `gone` | "Voyager isn't running." | No Voyager is bound, Core reports the program ended or gone, or Core refuses a send with kind `not_found` or `finished`. For a Codex Voyager, the app also holds no connection to its server yet | No |
@@ -103,8 +93,8 @@ short hash of its words. The voice speaks as "I" and never as Voyager.
 | `no-microphone` | "I can't hear your microphone." | The microphone cannot be opened or its stream ends, once for each outage | No |
 | `failed` | "That didn't work." | A spoken turn ends in failure | No |
 
-The words in the table never name an action or claim a result, except the unconfirmed line, which says only that the app did not send the request again, and none points to the chat. When the routing call chose none and Voyager is idle, done or has no state yet,
-nothing plays and the words are sent.
+The words in the table never name an action or claim a result, except the unconfirmed line, which says only that the app did not send the request again, and none points to the chat. "Sent." plays only after the send is accepted, never
+before it.
 
 ## Without the voyager command
 
@@ -125,58 +115,17 @@ it can't run Voyager's own commands.
 
 ## Small talk
 
-After hearing, one text call to the Omni engine decides who answers. `voice_route::Route`
-is the result. It is either `Chat`, which holds the voice's own reply, or `Voyager`.
-Only `Route::parse` builds one, and every way it can go wrong gives `Voyager`, so a
-request is never dropped.
+There is no small talk. The voice model only hears, and nothing decides who answers.
+Every turn, a greeting or a "never mind" included, goes to Voyager, and the voice says
+"Sent." once the send is accepted. Voyager answers small talk in its own words, through
+the same spoken guide as everything else. The voice never speaks words a model wrote,
+except Voyager's own.
 
-The call sends `voice_route::route_prompt` with a few worked examples and then the heard
-words. The prompt is a short routing rule followed by `spoken::TALK`, read from its one
-owner, so the voice's replies follow the same spoken guide as Voyager's. The answer is
-held to one of two JSON shapes, `{"kind":"work","ack":"none"}` with `ack` one of `none`,
-`look` and `sure`, or `{"kind":"chat","say":"..."}`. The schema lists `kind` before
-`ack`, so the model writes the kind first, and the body is written by hand because
-`serde_json` sorts the keys of a `Value`. A work answer has no room for words, so the
-voice never writes an acknowledgement for work and cannot promise to do it. It only
-chooses one. The routing rule asks for `none` for a plain command whose effect
-the person will see, and for never mind or cancel. It asks for `look` for a
-question, a lookup, a status check or a summary. It asks for `sure` for a
-message to the crew or a start or stop of work. Every way the
-route can go wrong gives none. The call has 3 s, a target to measure.
-
-The prompt is the routing rule, then the spoken guide, then one closing rule for chat,
-`voice_route::CHAT_CLOSING`. A chat reply must never offer, ask whether to do something
-or say what Voyager will do, so the closing rule comes last and says it wins for chat.
-
-The model's kind and its confidence decide. The answer is `Chat` only when the model
-says chat and the probability of chat at the kind token is at least 0.99, the gate from
-the voice experiment's round 7. Three word lists stand behind the gate as belts. None
-decides on its own, and each can only move a turn to Voyager. A chat reply that
-offers to do something goes to Voyager. Such offers include "want me to", "shall
-I", "I can help", "I can show", "can I get", "what can I do", "I'm here to
-help", "what would you like", "I'll" and "let me". A chat reply that holds an
-action word, such as "on it", "done",
-"opening" or "ask", or a workspace word such as "Fleet" or "build", goes to Voyager too.
-A bare "I can" is not an offer, so "Yes, I can hear you." stays small talk. Heard words that hold
-"help", "can you do", "never mind" or "cancel" go to Voyager, whatever the model
-said.
-
-A `Chat` turn is spoken through the speech endpoint, one sentence piece at a time as Voyager's replies are, and sends nothing to Voyager, and
-the reply is added to the chat. It is answered whatever Voyager's standing. If the
-route call fails or the reply cannot be spoken, the turn goes to Voyager as any other
-request.
-
-The first sound of a turn is the chat reply, the line the routing choice names, or for
-none Voyager's spoken reply. Nothing plays before the turn is decided. A request for
-Voyager never gets a chat reply.
-
-The voice journey's `acknowledgement-is-prompt` case holds the median first sound for
-look and for sure each under 2,100 ms. That is the test fixture's CPU-engine bound, not
-what a person hears. In the sandbox's CPU engine on 23 Nov, hearing took about 0.39 s and
-routing about 1.19 s, and the first sound came at a median of 1,730 ms for look and
-1,901 ms for sure, against 211 ms for the hum it replaced. The bound sits about 200 ms
-above the slower median, about twice that run's widest spread of 125 ms. None is
-recorded only, because its first sound is Voyager's reply.
+The first sound of a turn is "Sent." after the send, or the refusal line that takes its
+place. The time from the end of the turn to "Sent." is not measured yet. Before this
+change, a routing call chose one of eight app-owned lines or a chat reply, and on the
+sandbox's CPU engine on 23 Nov the first sound came at a median of 1,730 ms for a look
+line, with routing taking about 1.19 s of it.
 
 ## The speech detector
 
@@ -282,22 +231,22 @@ Voyager starts every reply with, and any text ahead of the first marker, so neit
 the filter below nor the chat note holds them. The reply is only what follows the
 first marker. That text alone is spoken and shown, and the marker never is.
 
-A spoken turn is read aloud once. The rule is `voice_reply::Watcher`. A turn is a
-candidate when its end is recorded and Voyager's standing, which the watcher reads
-through the adapter, says Voyager is not working. For a Claude Voyager, the end is
-its final `Stop` and the standing is Core's answer. Only an answered "idle", "done"
-or "error" counts. A failed read of Core counts as unknown. So does an answer for a
-live program that carries no state word, and a state word the app cannot read. A
-Codex Voyager has no `Stop` hook. Its end is the server's turn end on the app's own
-connection, and the standing comes from that connection too. A running turn counts
-as working, and a closed or missing connection counts as unknown. The rule waits on an unknown standing and never speaks. Then the speech filter takes the final message. It
+Each message Voyager writes in a spoken turn is read aloud once, as soon as Voyager
+finishes writing it. The rule is `voice_reply::Watcher`. A message is finished when the
+store marks it complete. For a Claude Voyager, that is the final chunk of its
+`MessageDisplay` hook. For a Codex Voyager, it is the server's `item/completed`, which
+carries the message's words when the server streamed no deltas for it. A message still
+unfinished when the turn stops is read at the stop. The stop text itself is never read.
+Voyager's standing plays no part, so a message is read while
+Voyager is still working. Then the speech filter takes the message. It
 drops code, tables, paths, hex runs of seven or more characters with a digit,
 and letter-digit identifiers such as `t8s`, `w1:t3`, `fleet-25` and
 `terminal-34`. It gives each list item, heading and paragraph a sentence end. It
 says plain numbers as words, and the engine reads what is left one piece at a time, as
 [One piece at a time](#one-piece-at-a-time) describes.
-The turn is marked done, so a repeated `Stop` or turn end, a late chunk of the same
-message and a later reopen never speak it again. A failed turn plays one fixed clip, "That didn't
+Each message is marked done, so a repeated `Stop` or turn end and a late chunk of the
+same message never speak it again. A turn that carries on after its `Stop`, because a
+`Stop` hook in the person's own setup asked it to, reads only its new messages. A failed turn plays one fixed clip, "That didn't
 work.". Once the audio has started, the same words are added to the private chat as an
 assistant line through `Client::note`, which never starts a turn. That add never delays
 speech. A spoken reply that arrives after a click-off is not played, and the same words are still added to the chat. The trace marks `reply-unspoken` when that happens. While a spoken
@@ -305,34 +254,21 @@ turn is open and Voyager's standing reads blocked, one fixed clip, "Voyager need
 plays once. For a Claude Voyager, Core reports it blocked. For a Codex Voyager, the
 app's connection holds an approval request that is not yet answered.
 
-There is no fixed hold before speech. Claude can continue a turn after `Stop` when
-a `Stop` hook in the person's own setup asks it to, so the store can settle one turn
-twice. A real run shows that case does not look settled to Core. In seven runs of
-Claude Code 2.1.322 under Core, each with a `Stop` hook that continued the turn once,
-Core reported the program working from before the first `Stop` to 42 to 66 ms after the
-last one, a gap of 0.9 to 1.0 s between the two `Stop` events with no change of
-status. Three runs without a continuation gave 52 to 69 ms from `Stop` to Core's
-`done`. For a Claude Voyager, the rule therefore waits on Core and not on a timer. The first `Stop` of a
-continued turn is not read aloud, because Core still says working, and the final one
-is read within about 0.1 to 0.2 s of Core's change. The residual case is a continuation
-that starts after Core already reports Voyager not working. It was not seen. If it
-happened, the first settle would be spoken and the later one never would. The app logs
-exactly one line for that turn, "spoken reply was partial; turn reopened", and does not
-speak again, which keeps the rule "at most once"; the partial reply that was spoken
-stays spoken.
-
-A reply is spoken only while voice is on. It takes the audio floor from the listener.
-The listener closes the microphone and steps aside only after 2.5 s with no sound, the
-same silence that ends a turn. So a reply never cuts in on a person who has started to
+A reply is spoken only while voice is on. One thread owns the microphone and the
+speaker. The reply thread renders a reply's first piece and puts the reply in
+`voice_parts::Waiting`, and the voice thread plays it. The voice thread plays a waiting
+reply only after 2.5 s with no sound, the same silence that ends a turn. So a reply never cuts in on a person who has started to
 speak, even between their first words, and plays at the next quiet moment. If the room
 is never quiet but the listener does not take the sound as speech, a reply waits 3 s and
 then plays. If the listener takes the sound as speech, such as a steady loud sound, the
 reply waits until that turn ends, or until the person clicks voice off. The 3 s is a
 target. It has not been measured in a real room.
-The listener checks the switch again once it holds the floor, so a click-off while a reply plays never opens the microphone again. Listening resumes when it ends. With
-talk over off, the reply thread plays the reply and the floor lock keeps the microphone
-closed. With talk over on, the listening thread plays it and keeps the microphone open,
-as [Talking over Voyager](#talking-over-voyager) describes.
+With talk over off, the voice thread closes the microphone, plays every waiting reply
+and then listens again. It checks the switch before it opens the microphone, so a
+click-off while a reply plays never opens the microphone again. A reply still waiting
+when voice is clicked off is added to the chat and not played. With talk over on, the
+voice thread plays the reply and keeps the microphone open, as
+[Talking over Voyager](#talking-over-voyager) describes.
 
 ### One piece at a time
 
@@ -364,13 +300,12 @@ as words, so "1,200" is "one thousand two hundred", "6.5" is "six point five" an
 is "fifty percent". It leaves other text with digits as it is, such as a time like
 "4:20", an ordinal like "3rd" or a list of numbers like "1,2,3".
 
-The reply thread renders the first piece before it takes the floor, as it did the whole
-reply before. While a piece plays, a second thread renders the next one, so only the
+The reply thread renders the first piece before it puts the reply in the queue. While a piece plays, a second thread renders the next one, so only the
 first render comes before the first sound. The whole reply plays through one speaker
 stream. `Speaker::play` takes the reply as a stream of clips, `voice_parts::Clips`, and
 writes each clip to the same player as soon as it is rendered. A reply therefore starts
-one player, with no process start between sentences. The floor stays taken until the
-last clip has played. The speaker never pauses while the next sentence is ready. A slow engine can
+one player, with no process start between sentences. Nothing else plays until the last
+clip has played. The speaker never pauses while the next sentence is ready. A slow engine can
 still leave a pause while the next sentence renders, most often after a short first
 sentence. On the development laptop's CPU engine one such wait was 1.0 s at a load of 12
 and 0.5 s at a low load, and a run at a load of up to 66 had waits of 7.7 and 3.9 s. No
@@ -414,68 +349,28 @@ way to change it.
 headphones when its `device.form_factor` is `headset`, `headphone` or `hands-free`, or
 when its active port has the type `Headphones`. A failed command, an answer that cannot
 be read and a missing default sink all count as speakers, so the microphone is paused.
-The reply thread asks once for each reply, after the first piece is rendered, so
-plugging headphones in or out takes effect at the next reply. A Bluetooth or USB
+The voice thread asks when it opens the microphone and again at the end of each turn,
+and uses the latest answer, so plugging headphones in or out takes effect by the next
+turn. A Bluetooth or USB
 speaker that reports no form factor is read as a speaker. Headphones that the system
 does not label need `On`.
 
-The reply thread never plays a talk-over reply itself. It offers the reply to the
-listening thread through `voice_parts::Floor`, as a `Reply` that holds the spoken text,
-the first rendered clip and the stream of the clips still rendering. The listening
-thread takes the offer at the moment it would have stepped aside, which is the same
-quiet moment a reply waits for with talk over off. It then plays the reply and keeps
-reading the microphone, so one thread owns both. Sometimes no listener holds
-the floor, because voice was clicked off or the microphone is out. Then the
-reply thread takes its offer back, and plays or notes the reply as it does with
-talk over off. Only a reply is
-offered. A fixed clip still takes the floor, and so does a reply while talk over is
-off.
+With the microphone open, the voice thread plays a waiting reply at the same quiet
+moment and keeps reading the microphone. The gate's speech onset, 0.1 s of frames at or
+above 0.3, stops the reply where it is. `voice_talk_over::Sounding` runs the speaker's
+finish on a helper thread and asks it to cut, which kills the player. The helper looks
+for that request every 20 ms, and the reply's stream of clips ends within 20 ms of the
+cut, so a piece still rendering never holds up the stop. The voice interruption
+experiment of 23 Nov 2026 measured the onset at a median of 140 ms and a killed player
+silent within 12 ms, both on synthetic speech outside the app. Neither is measured in
+the app or on a real voice.
 
-The listening thread moves the reply through four states, `Stage` in `voice_layer.rs`.
-
-| State | Meaning | What ends it |
-| --- | --- | --- |
-| `Playing` | The reply sounds and the microphone is read. | Speech starts, which gives `Cut`, or the last piece ends, which gives `Listening`. |
-| `Cut` | The reply is stopped at a piece and the person is speaking. | Their turn ends and is heard, which gives any of the other three. |
-| `Listening` | The reply is over, and listening goes on with the same microphone. | Nothing. It is the end. |
-| `Answering` | The reply is over, and the person's words need an answer. | Nothing. The turn is answered as any other. |
-
-The gate's speech onset, 0.1 s of frames at or above 0.3, stops the reply at once.
-`voice_talk_over::Playing` runs the speaker's finish on a helper thread and asks it to
-cut, which kills the player. The helper looks for that request every 20 ms. The voice
-interruption experiment of 23 Nov 2026 measured the onset at a median of 140 ms and a
-killed player silent within 12 ms, both on synthetic speech outside the app. Neither is
-measured in the app or on a real voice.
-
-The reply's clips stay in memory while it is talked over, in `voice_talk_over::Held`,
-so a resume replays them without another render. `Playing` records when each piece it
-hands to the player starts to sound. That is the time the piece before it ends, or the
-time of the hand-off when the player had run dry. The piece cut is the last one whose
-start has passed. The player's own 40 ms buffer is not counted.
-
-When the person's turn ends, the engine hears it and `voice_talk_over::interjection`
-sorts the words. It lowercases them, keeps only letters and digits, and compares the
-whole utterance with two tables. It never looks for a word inside a sentence, so "yeah
-but wait, open the logs" is a steer.
-
-| Kind | Whole utterance | What follows |
-| --- | --- | --- |
-| Backchannel | yeah, mm-hm, mm-hmm, mhm, uh-huh, okay, ok, right, sure, got it | The reply plays again from the start of the piece it was cut in. |
-| Stop | stop, wait, hang on, hold on, never mind, shush | The reply stays stopped and nothing is sent. |
-| Steer | Anything else | The words go to Voyager and the reply stays stopped. |
-
-A turn with no letter or digit in it, such as a cough, resumes the reply as a
-backchannel does. If hearing fails, "I didn't catch that." plays and the reply stays
-stopped. A steer goes through the same send as any request, so Voyager's standing and a
-refusal are handled the same way. It makes no routing call. `spoken::cut_off_prompt`
-builds its prompt in this shape.
-
-`[spoken] [cut off] You were saying: "<the piece cut>". Not heard: <n> more sentences. They say: <the words>`
-
-The count is of the pieces after the one cut. The rules Voyager reads
-carry `spoken::cut_off_rule`, which says that such a prompt continues its previous
-answer. The whole reply is added to the chat when its first piece starts, as with talk
-over off, so the part that was not spoken is in the chat after a cut.
+The cut also drops every reply still waiting to play. The chat keeps all of it. A reply
+is added to the chat when its first piece starts, and a dropped reply is added when it
+is dropped. A cut reply is never resumed. When the person's turn ends, it is an ordinary
+turn. It is heard, decided and sent as [Speaking again](#speaking-again) describes, with
+its acknowledgement. A turn with no letter or digit in it, such as a cough, sends
+nothing, and the reply stays stopped. If hearing fails, "I didn't catch that." plays.
 
 The control shows `Phase::SpeakingOpen` while a reply plays with the microphone open.
 It is green, and its tooltip reads "Listening. Talk any time to interrupt.". With the
@@ -489,13 +384,15 @@ and lets every piece finish, as it does with talk over off. The control shows
 microphone stream that ends does the same and then shows "Can't hear the microphone".
 
 These limits are known. The acknowledgement pauses the microphone only with talk over
-Off. With `On`, or `Auto` with headphones, it plays with the microphone open. Every
-fixed clip still pauses the microphone. For the first 0.3 s after the microphone opens the gate is settling and
+Off. With `On`, or `Auto` with headphones, it plays with the microphone open. A fixed
+line from the reply thread, such as "That didn't work.", waits and plays as a reply
+does. For the first 0.3 s after the microphone opens the gate is settling and
 hears no onset. With `On` and loudspeakers the app hears its own reply as speech and
-cuts it. The backchannel and stop words are matched as the engine spells them, and its
-spelling of sounds such as "mm-hm" is not measured. No real voice or room has been
-tried, so how often a cough, a keyboard or another person stops a reply is not known.
-The trace marks `speech-cut` with the words of the piece cut.
+cuts it. No real voice or room has been tried, so how often a cough, a keyboard or
+another person stops a reply is not known. A "yeah" over a reply stops it too, and
+Voyager carries on in its own words only after the round trip. The trace marks
+`speech-cut` when speech cuts a reply and `reply-dropped` for each waiting reply the cut
+drops.
 
 ### A long request
 
@@ -513,7 +410,7 @@ lost words. Pieces of 15 to 20 s, cut at 0.3 s pauses, lost no word over 1, 10 a
 minutes of speech, 7,124 words in all. A piece took at most 1.52 s to hear. After the
 turn ended, hearing the last piece took 0.8 to 1.3 s however long the person talked.
 The person also waits through the 2.5 s of quiet that ends a turn, and then for
-routing. A piece cut at a short gap inside a sentence can
+the send. A piece cut at a short gap inside a sentence can
 lose its first words. That happened at 1 boundary in 36 when pieces were cut at gaps of
 about 60 ms, and is why a piece waits for a 0.3 s pause. The 60 s cut protects hearing
 quality and never limits how long the person talks.
@@ -530,7 +427,7 @@ marker in its place, with its length, its position and the words on each side:
 ```
 
 The marker carries the request to ask for the missing part, so it reaches both agents
-in the prompt itself and survives a resume. Claude's per-prompt rules have 70 bytes left
+in the prompt itself and survives a resume. Claude's per-prompt rules have 500 bytes left
 under their 4,532-byte bound, and a resumed Claude doesn't read its start instructions
 again. Whether Voyager then asks is up to the model, and no check proves it. The person
 hears "I didn't catch that." only when no piece of the turn was heard.
@@ -551,12 +448,10 @@ to hear it.
 
 Three quit cases are not covered by that 5 s wait:
 
-- If the app quits while a turn that already ended is still being heard or routed, the
+- If the app quits while a turn that already ended is still being heard, the
   quit waits with the normal limits. Each hearing attempt has 30 s, and a failed one is
   tried again.
 - Speech over a reply that is still going on when the app quits is dropped, as before.
-- After the 5 s wait, the words still go to the engine for routing. That can add up to
-  about 3 s, inside the 10 s the app gives itself to quit.
 
 One send to Voyager holds at most 65,536 bytes (`core::MAX_INPUT_BYTES`), about 70
 minutes of speech at 9.2 KB per 10 minutes. Past that, the adapter writes the whole
@@ -574,7 +469,7 @@ go to Voyager as one new `[spoken]` message, like a message typed and sent in a 
 Nothing is held, joined to an earlier message, sent again or dropped. Everything said
 before stays in Voyager's conversation, and Voyager answers all of it.
 
-Speech that starts while the turn is still being heard or routed is kept as audio, in
+Speech that starts while the turn is still being heard is kept as audio, in
 order, and becomes the next turn once the first is decided. No audio is heard twice.
 With talk over off, the acknowledgement closes the microphone, and that kept audio
 waits for the next listen. A click-off or a quit hears it at once and sends it, so no
@@ -597,23 +492,17 @@ turn, or a turn the reply store marked spoken.
 - If Voyager is working on a typed message or a message from another agent, the app
   stops nothing. The words go while it works, the way the agent takes a message sent
   while it is busy. Claude Code queues them. A Codex Voyager takes them into the
-  running turn through `turn/steer`. The acknowledgement says the words are queued.
+  running turn through `turn/steer`. The voice says "Sent." once they are taken.
 - If Voyager is idle, the words start a new turn.
 
 Work Voyager did before an interrupt stays done, and a tool call it stopped may be left
 part done. Voyager sees the stopped call in its history. Nothing asks it to check
 first, and how often that matters has not been measured.
 
-Voyager's cut-off rule (222 bytes) also covers a request that is plainly unfinished:
-
-```text
-A [cut off] prompt continues your previous answer. If a spoken request is plainly unfinished, your whole reply is [unfinished]: never explain, ask, use a tool or act. Example: "[spoken] Can you open the" gets [unfinished].
-```
-
-A reply of only `[unfinished]` is never spoken or shown. When it arrives and the person has not started speaking again since
-their turn ended, the local voice says "Go on?". Speech after that is a new message. A Claude Voyager gets these rules at every prompt. They are 4,255 bytes and
-must stay under 4,532 (`REMINDER_BOUND` in `app/src/voyager_agent/claude_focus.rs`). A
-Codex Voyager gets the same rules once, in its developer instructions.
+A Claude Voyager gets the reply rule and the spoken guide at every
+prompt. They are 4,032 bytes and must stay under 4,532 (`REMINDER_BOUND` in
+`app/src/voyager_agent/claude_focus.rs`). A Codex Voyager gets the same rules once, in
+its developer instructions.
 
 A spoken request that Claude Code queues while Voyager works leaves a credit in
 `spoken::TurnLedger`. The next new turn with no prompt event of its own takes it and
@@ -627,13 +516,8 @@ The numbers were measured on the CPU engine:
 
 - One turn heard whole took a median of 440 ms and at most 603 ms from the turn end.
 - Claude Code showed the interrupt 68 to 91 ms after the Escape.
-- "Go on?" plays when the hidden marker arrives, which was 3.2 to 5.1 s after the turn
-  ended, typically about 3.9 s.
 - Claude reports that it is blocked in the same output that draws its permission
   dialog, 5 to 7 ms before the dialog's text.
-- On claude-sonnet-5-5 at low effort, a cut request got only the hidden marker in 3 of
-  5 runs with this cut-off rule. The other 2 said out loud that the question was cut
-  off. Neither of 2 complete requests got the marker.
 
 These limits are known. With talk over Off, the acknowledgement pauses the microphone,
 so speech during it is not heard. With talk over On and loudspeakers, the app can hear
@@ -668,18 +552,18 @@ what failed and why. A spoken answer is the whole answer, with no lists, symbols
 paths or code, and it never points to the chat.
 
 The background Voyager reads the guide in two places. Its launch prompt is the
-background-session line, the reply-marker rule `spoken::reply_rule`, the cut-off rule
-`spoken::cut_off_rule` and the guide.
+background-session line, the reply-marker rule `spoken::reply_rule` and the guide.
 Claude Code ignores the launch prompt on a resumed conversation, so the focus hook
 sends the same text after the dock line at every prompt. A Codex Voyager gets the
 same text once, as its developer instructions, which a resume keeps. The background-session line
 stays beside the marker rule because it is part of the marker mechanism. It lets
 Voyager drop a personal reply prefix that the person's own instructions name. The
-hook text is 4,255 bytes, and a test holds it under 4,532, because it is sent on
-every prompt. It adds no tool call or round trip. The bound is the text's length plus
-about 70 bytes, so any longer wording fails the test and is timed again before the
-bound moves. The cut-off rule adds 222 bytes to the 4,032 that the rest gives. The guide grew from a 3,130-byte hook text, and the voice model and the
-small-talk router read it too. On the voice journey's `acknowledgement-is-prompt`
+hook text is 4,032 bytes, and a test holds it under 4,532, because it is sent on
+every prompt. It adds no tool call or round trip. The bound was the text's length plus
+about 70 bytes before the whole-request, unfinished and cut-off rules left, so it now
+has 500 bytes of room. Wording past the bound fails the test and is timed again before
+the bound moves. The guide grew from a 3,130-byte hook text, and the voice model and the
+small-talk router, since removed, read it too. On the voice journey's `acknowledgement-is-prompt`
 case, the longer guide measured a first-sound median of 236 ms against 254 ms for the
 shorter one, and a heard-to-routed median of 885.5 ms against 886 ms. The voice
 model's prompt in `conversation_audio.rs` reads `spoken::TALK` and leaves out "Who
@@ -688,8 +572,8 @@ you are", because the voice model has no `voyager` or `hc` commands.
 Three checks hold this in place. A unit test in `spoken.rs` holds the joined guide
 to the approved text byte for byte, by length and sha256, so any drift in wording
 fails. A unit test in `app/src/voyager_agent/claude_focus.rs` holds the hook text under 4,532 bytes and
-checks that it carries the background-session line, the marker rule, the cut-off rule
-and the guide, and no whole-request rule.
+checks that it carries the background-session line, the marker rule and the guide, and
+no whole-request, unfinished or cut-off rule.
 The `adopt-by-label` journey's `focus-hook-names-dock` case reads the stand-in
 agent's scrollback and requires the docked Vessel's name to end the first line of
 the hook's context, so the dock still comes first ahead of the longer guide.
@@ -721,14 +605,13 @@ The adapter tells the core everything else through `Seam::report` and one `Event
 | --- | --- |
 | `Phase` | Shows the phase and keeps the notice. |
 | `Status` | Shows the phase and the notice, or clears the notice. |
-| `Chat` | Adds the line to the chat as an assistant line, through the chat's own note, which never starts a turn. The local voice sends a chat reply, a spoken reply when its first piece starts, a refusal, and a reply that arrives while voice is off. |
+| `Chat` | Adds the line to the chat as an assistant line, through the chat's own note, which never starts a turn. The local voice sends a spoken reply when its first piece starts, a refusal, and a reply that arrives while voice is off. |
 
 `voice_adapter::start` runs the adapter on its own thread. When the adapter returns,
 the core shows `Stopped`.
 
 `app/src/speech.rs` holds the traits `Hearing` and `Speaking`, the `Engine` that pairs
-them, the clip table and the speech filter. `app/src/voice_route.rs` holds `Routing`, the
-`Route` it gives and the routing prompt.
+them, the clip table and the speech filter.
 `SpokenText` and its `Piece`s can only be built by the filter, so unfiltered reply text
 never reaches an engine. The filter keeps every paragraph, drops code, tables, links,
 paths and long ids, and says plain numbers as words.
@@ -749,7 +632,6 @@ Core's own send, which refuses a blocked program and never forces. With no
 binding, or a program that Core reports ended or gone, Voyager counts as not running and
 nothing is sent. A failed read of Core, or a live program that has not reported a state
 yet, is unknown. The words are sent anyway, and Core's send refuses honestly if it must.
-Speech does the opposite and waits on an unknown standing.
 For a Codex Voyager, `app/src/voyager_adapter/codex.rs` talks to the app's own
 connection to the Codex server. It never goes through Core. The application queue
 shares that connection when Voyager starts. Core's record of the Vessel's program,
@@ -857,9 +739,9 @@ The app starts the server with `--cache-ram 0`. By default llama-server keeps a 
 of each request it has seen in memory, up to 8 GiB, and the voice sends a new request
 every turn, so the engine kept growing. On the CPU stand-in engine, 99 pieces of
 distinct speech took it from 1.75 GB to 3.19 GB, and with the flag it stayed at about
-2.0 GB. Routing still reuses its shared opening from the engine's own slots, so the
-flag cost no time there. Over 40 turns, routing took a median of 0.500 s with it and
-0.498 s without. The acknowledgement medians stayed within their run-to-run spread. The
+2.0 GB. Routing, since removed, reused its shared opening from the engine's own slots,
+so the flag cost no time there. Over 40 turns, routing took a median of 0.500 s with it
+and 0.498 s without. The acknowledgement medians stayed within their run-to-run spread. The
 `engine-memory-stays-flat-across-requests` voice case checks that the engine's memory
 stops growing.
 
@@ -881,7 +763,7 @@ nothing. The turn goes on without it, and a reply clip such as "That didn't work
 reported as not kept. A kept clip then costs no model run before it starts.
 
 A kept clip must fit its words. The engine sometimes rendered "Mm-hm.", the hum that the
-chosen lines have since replaced, as a long murmur.
+chosen lines and then "Sent." have since replaced, as a long murmur.
 In 66 renders with the app's request on the journey's CPU engine, 20 ran past 2.44 s and
 the longest stopped at the engine's 40.96 s limit. A run-on is sound almost to its end
 (40.96 s became 40.80 s with its leading and trailing silence trimmed), so trimming does
@@ -949,7 +831,7 @@ no words.
 The native `voice` journey in [the verification guide](../tests/native/README.md#the-voice-journey)
 clicks the real control, feeds committed synthetic speech to the microphone and records the
 speaker. It checks that nothing records the microphone without a click, that the words come
-back exactly as spoken, that only the line the routing choice names reaches the speaker and that no audio payload
+back exactly as spoken, that only "Sent." reaches the speaker for a request and that no audio payload
 appears in any log. It also checks the turn rule:
 
 - A thump as the microphone opens is not a turn.
@@ -969,6 +851,5 @@ cuts it nor becomes a turn.
 
 The `voice-talk-over` journey in [the verification guide](../tests/native/README.md#talking-over-a-reply)
 launches the app with talk over on. While a reply plays the wave is in the open-microphone
-state. "Yeah." cuts the reply, which then plays again from the start of the piece it cut.
-"Stop." leaves it stopped, sends nothing and leaves the whole reply in the chat. A sentence
-reaches Voyager's stand-in as one cut-off prompt.
+state. Speech cuts the reply where it is, the whole reply stays in the chat, and the
+words reach Voyager's stand-in as a new `[spoken]` turn.

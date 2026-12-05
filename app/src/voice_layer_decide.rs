@@ -16,21 +16,7 @@ impl Exchange<'_> {
             self.trace.mark("dropped");
             return Decided::Nothing;
         }
-        let text = match voice_route::route_traced(self.routing, self.trace, heard) {
-            Route::Chat(text) => text,
-            Route::Voyager(ack) => return Decided::Voyager(spoken::prompt(heard), ack),
-        };
-        let clips: Result<Vec<Clip>, Fault> = text
-            .pieces()
-            .map(|piece| self.speaking.speak(piece))
-            .collect();
-        match clips {
-            Ok(clips) => Decided::Chat(text, clips),
-            Err(fault) => {
-                self.trace.mark_words("chat-failed", &fault.to_string());
-                Decided::Voyager(spoken::prompt(heard), Ack::None)
-            }
-        }
+        Decided::Voyager(spoken::prompt(heard))
     }
 
     pub(super) fn deliver(&self, prompt: &str, interrupting: bool) -> Result<(), SendFailure> {

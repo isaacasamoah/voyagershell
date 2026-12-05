@@ -12,7 +12,6 @@ pub const TYPED_REPLY: &str = "Typed reply must stay silent.";
 pub const SLOW_REPLY: &str = "The build crew is running the tests.";
 pub const QUEUED_REPLY: &str = "And the rest is done.";
 pub const BLOCKED_REPLY: &str = "The second program is stopped.";
-pub const UNFINISHED: &str = "[unfinished]";
 const SLOW_WORDS: [&str; 2] = ["crew", "working"];
 const BLOCKED_WORDS: [&str; 2] = ["stop", "program"];
 const ESCAPE_IGNORED_WORD: &str = "tests";
@@ -20,9 +19,6 @@ const BLOCKED_AT_THE_NEXT_TURN_END_WORD: &str = "fail";
 const TRACE_VARIABLE: &str = "VOYAGER_VOICE_TRACE";
 const TURN_END_MARK: &str = "\"event\":\"utterance-ended\"";
 const TRACE_LOOK: Duration = Duration::from_millis(10);
-const UNFINISHED_WORDS: [&str; 2] = ["rename", "fleet"];
-const UNFINISHED_ENDS: [&str; 2] = ["to", "fleet"];
-const CUT_NAME: &str = "harbor";
 const ESCAPE: char = '\x1b';
 const SLOW_TURN: Duration = Duration::from_secs(8);
 pub const LONG_REPLY: &str = "Here's where things stand.\n\nThe canvas change is merged, and the build passed on the second try. The voice work is split into three pieces, and the first one is in review, the second is being tested right now, and the third is waiting for a build slot that should free up soon. The run changed 1,200 lines in 4 minutes, about 50% faster than yesterday, and memory peaked at 6.5 gigabytes. Two tests were slow on the last run but they passed in the end so I left them alone and nothing about them needs you to do anything at all today.\n\nWant me to walk through any of it?";
@@ -216,13 +212,6 @@ fn slow(line: &str) -> bool {
     has_all(line, &SLOW_WORDS)
 }
 
-fn unfinished(line: &str) -> bool {
-    let words = plain_words(line);
-    let last = words.last().map(String::as_str).unwrap_or_default();
-    let cut = last.len() < CUT_NAME.len() && CUT_NAME.starts_with(last);
-    has_all(line, &UNFINISHED_WORDS) && (UNFINISHED_ENDS.contains(&last) || cut)
-}
-
 fn plain_words(text: &str) -> Vec<String> {
     text.to_lowercase()
         .chars()
@@ -234,9 +223,6 @@ fn plain_words(text: &str) -> Vec<String> {
 }
 
 fn spoken_reply(line: &str) -> &'static str {
-    if unfinished(line) {
-        return UNFINISHED;
-    }
     let asked = plain_words(line);
     let has = |wanted: &str| asked.iter().any(|word| word == wanted);
     let roadmap = has("roadmap") || (has("road") && has("map"));
@@ -407,33 +393,6 @@ mod tests {
         assert_eq!(display["final"], true);
         assert_eq!(display["delta"], "Done.");
         assert_eq!(stop["last_assistant_message"], "Done.");
-    }
-
-    #[test]
-    fn only_a_rename_of_the_fleet_cut_before_its_name_gets_the_unfinished_marker() {
-        for heard in [
-            "Rename this fleet to",
-            "Rename this fleet to Har",
-            "rename this fleet",
-        ] {
-            assert_eq!(
-                spoken_reply(&format!("[spoken] {heard}")),
-                UNFINISHED,
-                "{heard}"
-            );
-        }
-        for heard in [
-            crate::audio::speech::RENAME_THE_FLEET.words,
-            crate::audio::speech::RENAME_TO_HARBOR.words,
-            "Rename this fleet to Harbour.",
-            "Rename this fleet to harbor",
-        ] {
-            assert_ne!(
-                spoken_reply(&format!("[spoken] {heard}")),
-                UNFINISHED,
-                "{heard}"
-            );
-        }
     }
 
     #[test]

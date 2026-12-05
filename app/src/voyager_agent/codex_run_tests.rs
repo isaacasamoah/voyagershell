@@ -64,6 +64,26 @@ fn deltas_become_numbered_chunks_and_the_turn_end_carries_the_last_message() {
 }
 
 #[test]
+fn a_message_completed_with_no_deltas_keeps_its_words() {
+    let mut replies = Replies::default();
+    let out = replies.of(&Event::AgentMessage {
+        turn: "t".into(),
+        item: "m".into(),
+        text: "[vy] Done.".into(),
+    });
+    assert_eq!(
+        out,
+        vec![ReplyEvent::Text {
+            turn: "t".into(),
+            message: "m".into(),
+            index: 0,
+            last: true,
+            text: "[vy] Done.".into()
+        }]
+    );
+}
+
+#[test]
 fn a_failed_turn_closes_with_its_error() {
     let mut replies = Replies::default();
     assert_eq!(

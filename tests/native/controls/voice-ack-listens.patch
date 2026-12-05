@@ -1,13 +1,13 @@
 diff --git a/app/src/voice_layer.rs b/app/src/voice_layer.rs
+index b147a24b..843a37da 100644
 --- a/app/src/voice_layer.rs
 +++ b/app/src/voice_layer.rs
-@@ -196,8 +196,7 @@
+@@ -175,7 +175,7 @@ impl Exchange<'_> {
                          decided: self.hear(hearer, &mut microphone),
                          speaker: speaker.take(),
                      };
--                    let headphones = || self.headphones.latest();
--                    if !self.talk_over.keeps_microphone_open(headphones) {
+-                    if !self.microphone_stays_open() {
 +                    if true {
                          return Listened::Turn(heard);
                      }
-                     let turn = self.turns.fetch_add(1, Ordering::SeqCst);
+                     match self.act(heard, true) {

@@ -6,7 +6,6 @@ use crate::{
         Clip, Fault, Hearing, Kept, Phrase, Piece, SAMPLE_RATE, Speaking, Utterance, clean_heard,
         hearing_prompt,
     },
-    voice_route::{Example, ROUTE_EXAMPLES, Route, Routing, route_prompt},
 };
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -33,7 +32,6 @@ const READY_WITHIN: Duration = Duration::from_secs(120);
 const REQUEST_WITHIN: Duration = Duration::from_secs(30);
 const HEARING_TOKENS_AT_LEAST: usize = 120;
 const HEARING_TOKENS_PER_SECOND: usize = 8;
-const ROUTE_WITHIN: Duration = Duration::from_secs(3);
 const HEALTH_WITHIN: Duration = Duration::from_millis(800);
 const WARM_SAMPLES: usize = 8_000;
 const LIVENESS_EVERY: Duration = Duration::from_secs(1);
@@ -286,7 +284,6 @@ impl Omni {
 
     pub fn warm(&self) -> Result<(), Fault> {
         self.speech("Ready.", None)?;
-        let _ = self.route("Hello.");
         self.hear(
             &Utterance {
                 samples: vec![0; WARM_SAMPLES],
@@ -343,81 +340,6 @@ fn hearing_body(utterance: &Utterance, vocabulary: &[String]) -> Value {
             }]}
         ]
     })
-}
-
-fn answer_text(example: Example) -> String {
-    match example {
-        Example::Chat(say) => json!({"kind": "chat", "say": say}).to_string(),
-        Example::Work(ack) => format!(r#"{{"kind":"work","ack":"{}"}}"#, ack.key()),
-    }
-}
-
-fn route_messages(heard: &str) -> Value {
-    let mut messages = vec![json!({"role": "system", "content": route_prompt()})];
-    for (said, example) in ROUTE_EXAMPLES {
-        messages.push(json!({"role": "user", "content": said}));
-        messages.push(json!({"role": "assistant", "content": answer_text(example)}));
-    }
-    messages.push(json!({"role": "user", "content": heard}));
-    Value::Array(messages)
-}
-
-const ROUTE_FORMAT: &str = r#"{"type":"json_schema","json_schema":{"name":"route","strict":true,"schema":{"anyOf":[{"type":"object","properties":{"kind":{"enum":["work"]},"ack":{"enum":["none","look","sure"]}},"required":["kind","ack"],"additionalProperties":false},{"type":"object","properties":{"kind":{"enum":["chat"]},"say":{"type":"string"}},"required":["kind","say"],"additionalProperties":false}]}}}"#;
-
-fn route_body(heard: &str) -> String {
-    format!(
-        r#"{{"temperature":0,"max_tokens":60,"logprobs":true,"top_logprobs":8,"response_format":{ROUTE_FORMAT},"messages":{}}}"#,
-        route_messages(heard)
-    )
-}
-
-fn chat_probability(answer: &Value) -> Option<f64> {
-    let tokens = answer["choices"][0]["logprobs"]["content"].as_array()?;
-    let kind = tokens.iter().find(|token| {
-        matches!(
-            token["token"]
-                .as_str()
-                .map(|word| word.trim().trim_matches('"')),
-            Some("chat" | "work")
-        )
-    })?;
-    let mut chat = 0.0;
-    let mut work = 0.0;
-    for option in kind["top_logprobs"].as_array()? {
-        let chance = option["logprob"].as_f64()?.exp();
-        match option["token"].as_str()?.trim().trim_matches('"') {
-            "chat" => chat += chance,
-            "work" => work += chance,
-            _ => {}
-        }
-    }
-    (chat + work > 0.0).then(|| chat / (chat + work))
-}
-
-impl Routing for Omni {
-    fn route(&self, heard: &str) -> Result<Route, Fault> {
-        let body = route_body(heard);
-        let response = http1::request(
-            self.port,
-            "POST",
-            "/v1/chat/completions",
-            body.as_bytes(),
-            ROUTE_WITHIN,
-        )
-        .map_err(|error| Fault::Failed(format!("The voice engine did not route: {error}")))?;
-        if response.status != 200 {
-            return Err(Fault::Failed(format!(
-                "The voice engine refused routing with status {}",
-                response.status
-            )));
-        }
-        let answer: Value = serde_json::from_slice(&response.body)
-            .map_err(|_| Fault::Failed("The voice engine sent an unreadable route".into()))?;
-        let content = answer["choices"][0]["message"]["content"]
-            .as_str()
-            .unwrap_or_default();
-        Ok(Route::parse(heard, content, chat_probability(&answer)))
-    }
 }
 
 impl Speaking for Omni {
