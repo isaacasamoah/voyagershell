@@ -63,6 +63,79 @@ impl RunningOn {
     }
 }
 
+pub const RESTART_BUTTON: &str = "Restart Voyager after this turn";
+pub const RESTART_CANCEL: &str = "Cancel restart";
+pub const RESTART_WAITING: &str = "Restart waits for Voyager's turn to end.";
+pub const RESTART_STOPPING: &str = "Restart is stopping Voyager.";
+pub const RESTART_REFUSED: &str =
+    "Restart refused: Voyager's terminal now runs another program. Nothing was stopped.";
+pub const RESTART_UNREAD: &str =
+    "Restart not confirmed: the app got no answer. Nothing was stopped.";
+
+pub fn restart_starting(agent: &str) -> String {
+    format!("Restart is starting Voyager on {agent}.")
+}
+
+pub fn restart_unstopped(program: &str) -> String {
+    format!("Restart not confirmed: the app still reports {program} running. Nothing was started.")
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum RestartPhase {
+    Waiting,
+    Stopping,
+    Starting,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Restart {
+    pub button: String,
+    pub phase: Option<RestartPhase>,
+    pub line: Option<String>,
+    pub cancel: Option<String>,
+}
+
+impl Restart {
+    pub fn waiting() -> Self {
+        Self {
+            cancel: Some(RESTART_CANCEL.into()),
+            ..Self::pending(RestartPhase::Waiting, RESTART_WAITING.into())
+        }
+    }
+
+    pub fn stopping() -> Self {
+        Self::pending(RestartPhase::Stopping, RESTART_STOPPING.into())
+    }
+
+    pub fn starting(agent: &str) -> Self {
+        Self::pending(RestartPhase::Starting, restart_starting(agent))
+    }
+
+    pub fn settled(line: Option<String>) -> Self {
+        Self {
+            button: RESTART_BUTTON.into(),
+            phase: None,
+            line,
+            cancel: None,
+        }
+    }
+
+    fn pending(phase: RestartPhase, line: String) -> Self {
+        Self {
+            phase: Some(phase),
+            ..Self::settled(Some(line))
+        }
+    }
+}
+
+impl Default for Restart {
+    fn default() -> Self {
+        Self::settled(None)
+    }
+}
+
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct View {
@@ -74,6 +147,7 @@ pub struct View {
     pub path: String,
     pub running_on: RunningOn,
     pub status: String,
+    pub restart: Restart,
 }
 
 pub fn schema() -> Schema {
@@ -113,6 +187,48 @@ mod tests {
         );
         assert_eq!(on(Some("two"), false).line(&one), "Voyager is not running.");
         assert_eq!(on(None, false).line(&two), "Voyager is not running.");
+    }
+
+    #[test]
+    fn a_pending_restart_shows_its_phase_line_and_only_the_wait_offers_cancel() {
+        let waiting = Restart::waiting();
+        assert_eq!(waiting.phase, Some(RestartPhase::Waiting));
+        assert_eq!(waiting.line.as_deref(), Some(RESTART_WAITING));
+        assert_eq!(waiting.cancel.as_deref(), Some(RESTART_CANCEL));
+        let stopping = Restart::stopping();
+        assert_eq!(stopping.phase, Some(RestartPhase::Stopping));
+        assert_eq!(stopping.line.as_deref(), Some(RESTART_STOPPING));
+        assert_eq!(stopping.cancel, None);
+        let starting = Restart::starting("TWO");
+        assert_eq!(starting.phase, Some(RestartPhase::Starting));
+        assert_eq!(starting.line, Some(restart_starting("TWO")));
+        assert!(starting.line.is_some_and(|line| line.contains("TWO")));
+        assert_eq!(starting.cancel, None);
+    }
+
+    #[test]
+    fn a_settled_restart_keeps_the_button_and_shows_only_its_result_line() {
+        assert_eq!(
+            Restart::default(),
+            Restart {
+                button: RESTART_BUTTON.into(),
+                phase: None,
+                line: None,
+                cancel: None,
+            }
+        );
+        let refused = Restart::settled(Some(RESTART_REFUSED.into()));
+        assert_eq!(refused.phase, None);
+        assert_eq!(refused.line.as_deref(), Some(RESTART_REFUSED));
+        assert_eq!(refused.cancel, None);
+        for pending in [
+            Restart::waiting(),
+            Restart::stopping(),
+            Restart::starting("TWO"),
+        ] {
+            assert_eq!(pending.button, RESTART_BUTTON);
+        }
+        assert!(restart_unstopped("a-program").contains("a-program"));
     }
 
     #[test]

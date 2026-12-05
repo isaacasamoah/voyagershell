@@ -1,5 +1,5 @@
 use crate::{
-    client::{Client, ProgramError, ProgramReply, ProgramRequest},
+    client::{Client, ProgramError, ProgramReply, ProgramRequest, Restart, Turn, TurnRead},
     core::MAX_INPUT_BYTES,
     speech::{Phrase, Standing},
     spoken,
@@ -34,18 +34,78 @@ const SPOKEN_KEPT: usize = 5;
 
 pub fn bound(client: Client, profile: PathBuf, note: Note) -> Arc<dyn Voyager> {
     let spoken = profile.join(SPOKEN_FOLDER);
+    let restart = client.restart();
     let bound = Bound {
         client,
         profile,
         note,
     };
-    Arc::new(Handed {
-        voyager: Chosen {
-            claude: claude::Claude(bound.clone()),
-            codex: codex::Codex(bound),
+    Arc::new(Restarting {
+        voyager: Handed {
+            voyager: Chosen {
+                claude: claude::Claude(bound.clone()),
+                codex: codex::Codex(bound),
+            },
+            spoken,
         },
-        spoken,
+        restart,
     })
+}
+
+pub fn turn(voyager: Arc<dyn Voyager>) -> TurnRead {
+    Arc::new(move || turn_of(voyager.standing()))
+}
+
+fn turn_of(standing: Standing) -> Turn {
+    match standing {
+        Standing::Idle | Standing::NotRunning => Turn::Over,
+        Standing::Working | Standing::Blocked | Standing::Unknown => Turn::Running,
+    }
+}
+
+struct Restarting<V> {
+    voyager: V,
+    restart: Restart,
+}
+
+impl<V> Restarting<V> {
+    fn open(&self) -> Result<(), SendFailure> {
+        if self.restart.closed() {
+            return Err(SendFailure {
+                reason: refusal_note(Phrase::Gone),
+                refused: true,
+                phrase: Phrase::Gone,
+            });
+        }
+        Ok(())
+    }
+}
+
+impl<V: Voyager> Voyager for Restarting<V> {
+    fn standing(&self) -> Standing {
+        if self.restart.closed() {
+            return Standing::NotRunning;
+        }
+        self.voyager.standing()
+    }
+
+    fn say(&self, prompt: &str) -> Result<(), SendFailure> {
+        self.open()?;
+        self.voyager.say(prompt)
+    }
+
+    fn prepare_rest(&self, first: FirstPart) -> Result<Prepared, Blocked> {
+        self.voyager.prepare_rest(first)
+    }
+
+    fn say_rest(&self, prompt: &str, prepared: Prepared) -> Result<(), SendFailure> {
+        self.open()?;
+        self.voyager.say_rest(prompt, prepared)
+    }
+
+    fn interrupt(&self) -> Option<String> {
+        self.voyager.interrupt()
+    }
 }
 
 struct Handed<V> {

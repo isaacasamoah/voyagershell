@@ -2447,8 +2447,8 @@ features:
         formal: []
         journeys: [manifest-vessel, profile, settings]
     docs: [docs/terminal.md, docs/workspace.md]
-    sources: [app/src/settings.rs, contract/src/settings.rs, app/src/voyager_start.rs, desktop/canvas/settings.ts]
-    code: [app/src/settings.rs, app/src/voyager_start.rs, contract/src/settings.rs, desktop/canvas/settings.ts]
+    sources: [app/src/settings.rs, contract/src/settings.rs, app/src/voyager_start.rs, desktop/canvas/settings.ts, app/src/client_restart.rs, app/src/client_restart_calls.rs]
+    code: [app/src/client_restart.rs, app/src/client_restart_calls.rs, app/src/settings.rs, app/src/voyager_start.rs, contract/src/settings.rs, desktop/canvas/settings.ts]
   - id: codex-voyager
     name: 'Codex Voyager'
     summary: 'Set Voyager''s entry to Codex, start the app, and find Codex''s server and screen running on Core with Voyager''s rules in the first turn, the dock note in the next, and Voyager''s own commands keeping its authority. Speak a request and hear Codex''s reply, then pause mid-request while Codex works and hear one reply to the whole request. Relaunch and find the same conversation.'

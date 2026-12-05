@@ -32,6 +32,8 @@ use voyager_contract::{
 
 const UNREADY: usize = 1;
 
+#[path = "client_restart_calls.rs"]
+mod restart_calls;
 #[path = "client_structure.rs"]
 mod structure_calls;
 #[path = "client_voyager.rs"]
@@ -144,6 +146,7 @@ impl Client {
             binding: profile
                 .as_deref()
                 .map_or_else(Binding::unbound, Binding::load),
+            restart: super::Restart::default(),
             identity: format!(
                 "{}-{}",
                 std::process::id(),
@@ -414,7 +417,13 @@ impl Owner {
                 }
             }
             Message::Listed { terminals } => self.listed(terminals),
-            Message::ServerReady { server, result } => self.served_ready(server, result),
+            Message::ServerReady { server, result } => {
+                self.served_ready(server, result);
+                self.restart_started();
+            }
+            Message::RestartVoyager { turn } => self.restart_voyager(turn),
+            Message::CancelRestart => self.client.restart.cancel(),
+            Message::RestartTurnOver => self.restart_turn_over(),
             Message::WorkspaceChanges { after, reply } => {
                 let (send, receive) = async_channel::bounded(1);
                 let current = self.notices.current(self.version, self.closing.revision);

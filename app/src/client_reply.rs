@@ -134,6 +134,7 @@ mod tests {
             readiness: Arc::new(super::super::ready::Readiness::open()),
             settings: crate::settings::Store::unbound(),
             binding: crate::voyager_binding::Binding::unbound(),
+            restart: crate::client::Restart::default(),
         };
         (client, queue)
     }

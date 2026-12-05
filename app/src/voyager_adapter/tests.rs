@@ -397,3 +397,81 @@ fn a_handoff_while_voyager_works_deletes_no_spoken_file() {
     assert_eq!(kept[..7], older[..]);
     let _ = fs::remove_dir_all(handed.spoken.parent().unwrap());
 }
+
+#[test]
+fn a_restart_goes_ahead_on_idle_or_not_running_and_waits_on_every_other_standing() {
+    for standing in [Standing::Idle, Standing::NotRunning] {
+        assert_eq!(turn_of(standing), Turn::Over, "{standing:?}");
+    }
+    for standing in [Standing::Working, Standing::Blocked, Standing::Unknown] {
+        assert_eq!(turn_of(standing), Turn::Running, "{standing:?}");
+    }
+}
+
+#[test]
+fn the_turn_read_is_the_adapters_own_standing() {
+    let voyager: Arc<dyn Voyager> =
+        Arc::new(Recorded::reading(&[Standing::Working, Standing::Idle]));
+    let read = turn(voyager);
+    assert_eq!(read(), Turn::Running);
+    assert_eq!(read(), Turn::Over);
+}
+
+fn restarting(restart: &Restart) -> Restarting<Claude<Recorded>> {
+    Restarting {
+        voyager: Recorded::reading(&[Standing::Working]),
+        restart: restart.clone(),
+    }
+}
+
+fn written(voyager: &Restarting<Claude<Recorded>>) -> Vec<&'static str> {
+    voyager.voyager.0.written.lock().unwrap().clone()
+}
+
+fn stopping() -> Restart {
+    let restart = Restart::default();
+    let wait = restart.press().unwrap();
+    let over: TurnRead = Arc::new(|| Turn::Over);
+    assert!(restart.wait(wait, &over, std::time::Duration::ZERO));
+    restart
+}
+
+#[test]
+fn a_waiting_restart_still_passes_prompts_and_the_standing_through() {
+    let restart = Restart::default();
+    restart.press().unwrap();
+    let voyager = restarting(&restart);
+    assert_eq!(voyager.standing(), Standing::Working);
+    assert_eq!(voyager.say("hello"), Ok(()));
+    assert_eq!(voyager.say_rest("more", Prepared::Whole), Ok(()));
+    assert_eq!(written(&voyager), ["read", "say", "say"]);
+}
+
+#[test]
+fn a_restart_that_is_stopping_or_starting_refuses_prompts_with_the_not_running_note() {
+    let starting = stopping();
+    starting.starting("TWO");
+    for restart in [stopping(), starting] {
+        let voyager = restarting(&restart);
+        let refusal = SendFailure {
+            reason: refusal_note(Phrase::Gone),
+            refused: true,
+            phrase: Phrase::Gone,
+        };
+        assert_eq!(voyager.say("hello"), Err(refusal.clone()));
+        assert_eq!(voyager.say_rest("more", Prepared::Whole), Err(refusal));
+        assert_eq!(voyager.standing(), Standing::NotRunning);
+        assert!(written(&voyager).is_empty());
+    }
+}
+
+#[test]
+fn prompts_pass_again_once_the_restart_has_started_voyager() {
+    let restart = stopping();
+    restart.starting("TWO");
+    let voyager = restarting(&restart);
+    assert!(voyager.say("early").is_err());
+    restart.started(true);
+    assert_eq!(voyager.say("hello"), Ok(()));
+    assert_eq!(written(&voyager), ["say"]);
+}
