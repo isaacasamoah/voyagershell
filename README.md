@@ -2,7 +2,9 @@ VoyagerShell is a canvas for humans and agents to collaborate.
 
 You run terminals and coding agents side by side and arrange them in spaces
 and tabs. An assistant called Voyager helps you find, arrange and check your
-work. You talk to Voyager out loud. The voice model runs on your own computer.
+work. You talk to Voyager out loud. Voice runs on your own computer and needs a
+one-time download of the LFM3 Omni model, about 1.4 GB.
+[Set up local voice](#set-up-local-voice) shows how.
 
 VoyagerShell is built first for Linux. Mac and Windows support is planned.
 
