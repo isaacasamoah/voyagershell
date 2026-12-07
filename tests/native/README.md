@@ -2065,7 +2065,10 @@ The `settings` journey runs with a Claude Voyager live and opens Settings from t
 that Voyager's terminal is still live at the same address.
 `settings-last-good.patch` makes a parse error reset the last good settings to
 the defaults, so `a-broken-hand-edit-shows-its-error-and-keeps-the-last-good`
-fails on the expectation that Codex stays marked as chosen.
+fails on the expectation that Claude stays marked as chosen. The case first
+makes Claude the last good by a hand edit. With `--codex`, Voyager's launch
+entry is Codex, which is the agent the defaults resolve to, so a forgotten last
+good shows Codex. The case refuses to run without `--codex`.
 
 Its three restart cases press Restart Voyager after this turn in the dialog.
 `restart-waits-for-the-turn` types an `hc send` into the first shell Vessel. Its

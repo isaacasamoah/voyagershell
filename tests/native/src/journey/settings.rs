@@ -33,7 +33,8 @@ const NEEDS_CODEX: &str =
     "A restart onto Codex needs the Codex package; pass --codex and --codex-sha256";
 const SWITCH_TO_CODEX: &str = "Voyager is still running on Claude. Restart Voyager to switch to Codex, and Codex picks up from this conversation.";
 const BROKEN: &[u8] = b"{\"voyager\": {\"agent\": ";
-const FIXED: &[u8] = b"{\"voyager\": {\"agent\": \"claude\"}}\n";
+const LAST_GOOD: &[u8] = b"{\"voyager\": {\"agent\": \"claude\"}}\n";
+const FIXED: &[u8] = b"{\"voyager\": {\"agent\": \"codex\"}}\n";
 
 fn chosen_in_file(native: &Native) -> Option<String> {
     let stored: Value = serde_json::from_slice(&fs::read(native.profile_path(FILE)).ok()?).ok()?;
@@ -235,12 +236,17 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             .observed("terminal", json!({"before": reported, "after": after}))
     })?;
     cases.check(native, Case::BrokenHandEdit, |native| {
+        ensure!(native.codex, NEEDS_CODEX);
+        native.edit_profile_file(FILE, LAST_GOOD)?;
+        native.observe("the hand edit to Claude marked as chosen", |seen| {
+            (seen.label(&Target::settings_agent("claude")) == Some("chosen")).then_some(())
+        })?;
         native.edit_profile_file(FILE, BROKEN)?;
         let error = native.drawn_label(&Target::SETTINGS_ERROR, "the file's error", |label| {
             !label.is_empty()
         })?;
-        let kept = marked(native, "codex")?;
-        native.click(&Target::settings_agent("claude"))?;
+        let kept = marked(native, "claude")?;
+        native.click(&Target::settings_agent("codex"))?;
         let refused = native.drawn_label(&Target::SETTINGS_ERROR, "the refusal", |label| {
             !label.is_empty()
         })?;
@@ -249,18 +255,18 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
         native.edit_profile_file(FILE, FIXED)?;
         let redrawn = native.observe("the dialog after the fix", |seen| {
             (!seen.shows(&Target::SETTINGS_ERROR)
-                && seen.label(&Target::settings_agent("claude")) == Some("chosen"))
+                && seen.label(&Target::settings_agent("codex")) == Some("chosen"))
             .then_some(())
         });
         Verdict::new()
             .expect("the dialog shows the file's error", !error.is_empty())
-            .expect("Codex stays marked as chosen", kept)
+            .expect("Claude stays marked as chosen", kept)
             .expect(
-                "a click on Claude is refused and the file's bytes are unchanged",
+                "a click on Codex is refused and the file's bytes are unchanged",
                 !refused.is_empty() && bytes == BROKEN,
             )
             .expect(
-                "a fixed hand edit redraws the open dialog with no error and Claude chosen",
+                "a fixed hand edit redraws the open dialog with no error and Codex chosen",
                 redrawn.is_ok(),
             )
             .observed("error", json!({"first": error, "refused": refused}))
