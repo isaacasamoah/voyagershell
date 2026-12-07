@@ -21,6 +21,7 @@ mod profile_updates;
 mod quit_restore;
 mod release_update;
 mod scrolling;
+mod settings;
 mod slow_list;
 mod slow_save;
 mod socket_dock;
@@ -179,6 +180,7 @@ journeys! {
     VoiceTalkOver => "voice-talk-over" in voice_talk_over, sidebar: Some(Sidebar::Open), window: Some((1180, 1000));
     DailyStart => "daily-start" in daily_start, sidebar: None, window: None;
     ReleaseUpdate => "release-update" in release_update, sidebar: None, window: None;
+    Settings => "settings" in settings, sidebar: None, window: None;
 }
 
 impl Journey {
@@ -765,6 +767,10 @@ mod tests {
                 "tests/native/controls/codex-voyager-steer.patch".to_owned(),
                 "tests/native/controls/rename-keeps-keyboard.patch".to_owned(),
                 "tests/native/controls/folder-at-once.patch".to_owned(),
+                "tests/native/controls/settings-last-good.patch".to_owned(),
+                "tests/native/controls/restart-waits.patch".to_owned(),
+                "tests/native/controls/restart-only-voyager.patch".to_owned(),
+                "tests/native/controls/restart-resumes.patch".to_owned(),
             ]);
         for patch in patches {
             let check = Command::new("git")
@@ -1310,6 +1316,24 @@ mod tests {
                     "starts-installed-build",
                     "update-and-restart-keeps-programs",
                     "rollback-runs-the-previous-build",
+                ],
+            ),
+            (
+                Journey::Settings,
+                "a-broken-hand-edit-shows-its-error-and-keeps-the-last-good",
+                &["choosing-an-agent-writes-the-file-and-stops-nothing"],
+            ),
+            (
+                Journey::Settings,
+                "restart-stops-only-voyager-and-starts-the-chosen-agent",
+                &["restart-waits-for-the-turn"],
+            ),
+            (
+                Journey::Settings,
+                "restart-on-the-same-agent-resumes-the-same-conversation",
+                &[
+                    "restart-waits-for-the-turn",
+                    "restart-stops-only-voyager-and-starts-the-chosen-agent",
                 ],
             ),
         ];

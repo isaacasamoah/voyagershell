@@ -1,10 +1,11 @@
 diff --git a/app/src/client_owner.rs b/app/src/client_owner.rs
+index c32d8770..aa4b763d 100644
 --- a/app/src/client_owner.rs
 +++ b/app/src/client_owner.rs
-@@ -171,11 +171,6 @@ impl Owner {
-         let binding = profile
-             .as_deref()
-             .map_or_else(Binding::unbound, Binding::load);
+@@ -199,11 +199,6 @@ impl Owner {
+         let activities: crate::vessel_socket::Activities =
+             Arc::new(move || observer.reported_activity().terminals);
+         let binding = client.binding.clone();
 -        if profile.is_some() && crate::launch::command_path().is_none() {
 -            client
 -                .replies

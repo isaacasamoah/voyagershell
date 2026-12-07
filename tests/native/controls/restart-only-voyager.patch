@@ -1,0 +1,16 @@
+diff --git a/app/src/client_restart_calls.rs b/app/src/client_restart_calls.rs
+index 7dfe86f4..9dbab728 100644
+--- a/app/src/client_restart_calls.rs
++++ b/app/src/client_restart_calls.rs
+@@ -26,6 +26,11 @@ impl Programs for Live<'_> {
+     }
+ 
+     fn stop(&mut self, terminal: &CoreTerminalId, pid: u32) -> Result<Stopped, Error> {
++        for other in self.core.terminal_list()? {
++            if other.is_live() && other.address != terminal.0 {
++                self.core.terminal_kill(&other.address)?;
++            }
++        }
+         stop_verified(self.core, self.vessel, terminal, self.layout, pid)
+     }
+ }

@@ -96,7 +96,7 @@ short hash of its words. The voice speaks as "I" and never as Voyager.
 | `queued` | "Queued for Voyager." | Voyager is working | Yes |
 | `needs-you` | "Voyager needs you on Home first." | Voyager is blocked, when the words arrive or while a spoken turn is open, or Core refuses a send with kind `blocked` | No |
 | `not-running` | "I couldn't pass that to Voyager." | Core refuses a send with a kind not listed in this table, including `conflict`, except `unavailable`. For a Codex Voyager, the server refuses the request, or the request's turn ends without the server echoing it | No |
-| `gone` | "Voyager isn't running." | No Voyager is bound, Core reports the program ended or gone, or Core refuses a send with kind `not_found` or `finished`. For a Codex Voyager, the app also holds no connection to its server yet | No |
+| `gone` | "Voyager isn't running." | No Voyager is bound, a restart is stopping or starting Voyager, Core reports the program ended or gone, or Core refuses a send with kind `not_found` or `finished`. For a Codex Voyager, the app also holds no connection to its server yet | No |
 | `busy` | "Voyager can't take that right now. Try again in a moment." | Core refuses a send with kind `busy` | No |
 | `disconnected` | "I lost the connection to Voyager." | Core refuses a send with kind `disconnected`, or a send to a Codex Voyager meets a closed connection to its server | No |
 | `unconfirmed` | "I can't tell whether that reached Voyager, so I didn't send it again." | A send ends without showing whether the words were typed, because there was no answer, a connection was lost after the request was queued, or Core answered with kind `unavailable`, `cancelled` or `internal`. For a Codex Voyager, the server didn't answer, closed before it echoed the request, or didn't echo it in time | No |
@@ -143,7 +143,10 @@ chooses one. The routing rule asks for `none` for a plain command whose effect
 the person will see, and for never mind or cancel. It asks for `look` for a
 question, a lookup, a status check or a summary. It asks for `sure` for a
 message to the crew or a start or stop of work. Every way the
-route can go wrong gives none. The call has 3 s, a target to measure.
+route can go wrong gives none. The call has 3 s, a target to measure. The warm-up when
+the engine starts sends one route too and waits up to 30 s for it, because the engine's
+first read of the route prompt took 3.55 s on the CPU. Every route after that reuses
+what the warm-up read.
 
 The prompt is the routing rule, then the spoken guide, then one closing rule for chat,
 `voice_route::CHAT_CLOSING`. A chat reply must never offer, ask whether to do something
@@ -286,8 +289,8 @@ first marker. That text alone is spoken and shown, and the marker never is.
 A spoken turn is read aloud once. The rule is `voice_reply::Watcher`. A turn is a
 candidate when its end is recorded and Voyager's standing, which the watcher reads
 through the adapter, says Voyager is not working. For a Claude Voyager, the end is
-its final `Stop` and the standing is Core's answer. Only an answered "idle", "done"
-or "error" counts. A failed read of Core counts as unknown. So does an answer for a
+its final `Stop` and the standing is Core's answer. An answered "idle", "done", "error" or "blocked" counts, and so does a
+Voyager that is not running, including while a restart stops or starts it. A failed read of Core counts as unknown. So does an answer for a
 live program that carries no state word, and a state word the app cannot read. A
 Codex Voyager has no `Stop` hook. Its end is the server's turn end on the app's own
 connection, and the standing comes from that connection too. A running turn or a
@@ -695,12 +698,11 @@ Claude Code ignores the launch prompt on a resumed conversation, so the focus ho
 sends the same text after the dock line at every prompt. A Codex Voyager gets the
 same text once, as its developer instructions, which a resume keeps. The background-session line
 stays beside the marker rule because it is part of the marker mechanism. It lets
-Voyager drop a personal reply prefix that the person's own instructions name. The
-hook text is 4,462 bytes, 4,083 on main, and a test holds it under 4,532, because it is sent on
-every prompt. It adds no tool call or round trip. The bound is the text's length plus
+Voyager drop a personal reply prefix that the person's own instructions name. The hook text is 4,462 bytes, and a test holds it under 4,532, because it is
+sent on every prompt. It adds no tool call or round trip. The bound is the text's length plus
 about 70 bytes, so any longer wording fails the test and is timed again before the
-bound moves. On main the cut-off rule adds 51 bytes to the 4,032 that the rest gives. Here the
-cut-off and whole-request rules add 430. The guide grew from a 3,130-byte hook text, and the voice model and the
+bound moves. The cut-off and whole-request rules add 430 bytes to the
+4,032 that the rest gives. The guide grew from a 3,130-byte hook text, and the voice model and the
 small-talk router read it too. On the voice journey's `acknowledgement-is-prompt`
 case, the longer guide measured a first-sound median of 236 ms against 254 ms for the
 shorter one, and a heard-to-routed median of 885.5 ms against 886 ms. The voice
@@ -812,6 +814,8 @@ developer item, and its replies from the server, and the agent names the server 
 Core runs beside Voyager's screen.
 A send refused after the acknowledgement is a known refusal. For a Claude Voyager,
 Core refuses it. For a Codex Voyager, the server or the app's connection to it does.
+For either agent, the adapter refuses it itself while a restart stops or starts
+Voyager.
 The app plays one cached clip chosen by the refusal, adds a line to the chat that
 starts with "Not sent." and repeats the clip's words, and shows it in the voice
 control's tooltip. Neither Core's own message nor the Codex server's reaches either
@@ -852,7 +856,9 @@ voyagershell.", and Voyager received that answer as the request.
 The 40 committed Edge requests in `tests/native/fixtures/hearing/` are 20 questions
 and 20 commands. Word error is counted as the voice experiment's round 4 counted
 it. A request counts as answered when its word errors are more than half its
-words. The first three rows send the app's request straight to a CPU engine. The
+words, unless its letters and digits, in order, match the words spoken, ignoring spaces,
+punctuation and case. A run heard "Open the road map." for "Open the roadmap.", which is 2 word errors in 3 words.
+Those errors still count toward the word error rate. The first three rows send the app's request straight to a CPU engine. The
 last two feed the same 40 through the microphone in the voice journey's
 `requests-are-written-down` case, with the app's own live names. That case fails
 when any request is answered.
