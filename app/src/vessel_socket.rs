@@ -432,7 +432,11 @@ fn answer(
         },
         Ok(SocketRequest::Status) => status(&services.call, vessel, terminal),
         Ok(SocketRequest::Overview) => overview(services, vessel, terminal),
-        Ok(SocketRequest::Focus { spoken, prompt }) => {
+        Ok(SocketRequest::Focus {
+            spoken,
+            app,
+            prompt,
+        }) => {
             let reply = focus(&services.call, vessel);
             let bound = binding.names(terminal) && matches!(reply, SocketReply::Focus { .. });
             if bound && let Some(id) = prompt.as_deref() {
@@ -442,9 +446,9 @@ fn answer(
                 let mut ledger = turns
                     .lock()
                     .unwrap_or_else(std::sync::PoisonError::into_inner);
-                match &prompt {
-                    Some(turn) => ledger.app_prompt(vessel, turn),
-                    None => ledger.typed_prompt(vessel),
+                match prompt.as_deref() {
+                    Some(turn) if app => ledger.app_prompt(vessel, turn),
+                    _ => ledger.typed_prompt(vessel),
                 }
             }
             if spoken && bound {

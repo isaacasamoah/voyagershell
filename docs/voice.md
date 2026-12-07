@@ -291,8 +291,8 @@ start. They begin with `[app]`, built by `spoken::app_prompt`. The ledger holds 
 an app turn, apart from a spoken turn and from the person's typed one. Its reply is never
 read aloud and never added to the chat, and the message is never added to the chat as the
 person's. It does not clear the spoken requests the ledger has queued. For a Claude Voyager,
-the focus hook reads the marker and sends the prompt id without the spoken flag, which the
-socket records as an app turn. For a Codex Voyager, `route_served` in
+the focus hook reads the marker and sends the prompt id with the `app` flag, and the socket
+records a turn as an app turn only when that flag is set. For a Codex Voyager, `served_event` in
 `app/src/client_voyager.rs` records the turn whose echoed text starts with the marker.
 
 A spoken turn is read aloud once. The rule is `voice_reply::Watcher`. A turn is a

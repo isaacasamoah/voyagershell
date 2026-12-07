@@ -522,15 +522,17 @@ The hook reads the prompt from the `UserPromptSubmit` input it receives on
 stdin and waits at most 50 ms for it, inside the 200 ms deadline of the whole
 hook. A prompt that has not arrived by then is treated as typed and the dock is
 still printed. A prompt that starts
-with the marker sends `{"command":"focus","spoken":true,"prompt":"<prompt id>"}`,
-The prompt id is the `prompt_id` that Claude puts on the same `UserPromptSubmit`
+with the marker sends `{"command":"focus","spoken":true,"prompt":"<prompt id>"}`.
+A prompt that starts with `[app]` sends
+`{"command":"focus","app":true,"prompt":"<prompt id>"}`. The hook never sets both
+flags on one prompt. The prompt id is the `prompt_id` that Claude puts on the same `UserPromptSubmit`
 input and on every `MessageDisplay` and `Stop` input of that prompt. A spoken
-prompt whose input has no `prompt_id` is sent as typed, and the
+or app prompt whose input has no `prompt_id` is sent as typed, and the
 hook says so on standard error, because a mark that names no prompt could be
 given to the wrong reply. A typed prompt sends the focus request with its
 `prompt` and no `spoken`, and an input the hook cannot read sends the plain
 focus request, so a typed Home prompt, a Core note and `voyager focus` itself
-are never spoken. `spoken` and `prompt` are omitted when empty. An
+are never spoken. `spoken`, `app` and `prompt` are omitted when empty. An
 app older than the fields refuses a spoken request, and the hook then prints
 nothing for that prompt.
 

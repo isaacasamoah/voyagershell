@@ -339,6 +339,42 @@ fn reply_line(event: serde_json::Value) -> String {
 }
 
 #[test]
+fn a_typed_claude_prompt_with_an_id_is_recorded_as_typed_never_as_app() {
+    use crate::spoken::Kind;
+    let call = answering(workspace());
+    let turns = Mutex::new(TurnLedger::default());
+    let voyager = VesselId("voyager".into());
+    ask(
+        &call,
+        &turns,
+        &voyager,
+        r#"{"command":"focus","prompt":"typed-1"}"#,
+    );
+    assert_eq!(
+        turns.lock().unwrap().observe(&voyager, "typed-1"),
+        Kind::Typed
+    );
+}
+
+#[test]
+fn a_spoken_claude_prompt_with_an_id_is_recorded_as_spoken_never_as_app() {
+    use crate::spoken::Kind;
+    let call = answering(workspace());
+    let turns = Mutex::new(TurnLedger::default());
+    let voyager = VesselId("voyager".into());
+    ask(
+        &call,
+        &turns,
+        &voyager,
+        r#"{"command":"focus","spoken":true,"prompt":"spoken-1"}"#,
+    );
+    assert_eq!(
+        turns.lock().unwrap().observe(&voyager, "spoken-1"),
+        Kind::Spoken
+    );
+}
+
+#[test]
 fn a_claude_app_prompt_and_its_ready_reply_are_never_spoken_or_noted_in_the_chat() {
     use crate::speech::Standing;
     use crate::spoken::Kind;
@@ -360,7 +396,7 @@ fn a_claude_app_prompt_and_its_ready_reply_are_never_spoken_or_noted_in_the_chat
             line,
         )
     };
-    let focus = send(r#"{"command":"focus","prompt":"app-1"}"#);
+    let focus = send(r#"{"command":"focus","app":true,"prompt":"app-1"}"#);
     assert!(matches!(focus, SocketReply::Focus { .. }));
     send(&reply_line(serde_json::json!(
         {"kind":"text","turn":"app-1","message":"m1","index":0,"last":true,"text":"[vy] ready"}
@@ -397,7 +433,7 @@ fn a_claude_app_prompt_leaves_the_queued_spoken_requests_alone() {
         &call,
         &turns,
         &voyager,
-        r#"{"command":"focus","prompt":"app-1"}"#,
+        r#"{"command":"focus","app":true,"prompt":"app-1"}"#,
     );
     assert_eq!(
         turns.lock().unwrap().observe(&voyager, "later"),
