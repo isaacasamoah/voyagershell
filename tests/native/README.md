@@ -1733,8 +1733,10 @@ Fifteen more controls follow the same rule. `tests/native/controls/voice-turn.pa
 the turn constants from before this rule. It has no settling and ends a turn after 0.6 s of quiet. A candidate built with it must fail `turn-waits-for-the-sentence`. `tests/native/controls/voice-handoff.patch` sends the
 words without the spoken marker. The app then makes no spoken turn of them, so no reply line comes for the request that was sent, and a candidate built with it fails the first request's wait for its owed reply, in `request-gets-no-chat-reply`, with the reason "previous reply still playing after 60 s".
 `tests/native/controls/voice-speak.patch` speaks every turn, whether the ledger marked it
-spoken or not. The stand-in's typed turn is then spoken, so `typed-reply-is-silent`, which reads
-every reply the app spoke in the whole run, fails.
+spoken or not. The stand-in writes a typed turn just before each spoken one, so the typed reply
+plays first and takes the spoken reply's place, and `reply-is-spoken` fails on it. No control
+reaches `typed-reply-is-silent` directly, because every way of breaking the silence of typed
+replies shows up first at `reply-is-spoken`.
 `tests/native/controls/voice-first-paragraph.patch` speaks only the first line of the reply, as the filter did before it spoke the whole answer, and `reply-is-spoken` fails on it.
 `tests/native/controls/voice-hearing.patch` puts back the hearing instruction from before this rule, which asked in its own words for a transcript. A candidate built with it must fail `requests-are-written-down`.
 `tests/native/controls/voice-reply-marker.patch` stops the reply store from removing the reply marker `[vy]` that the stand-in starts every reply with. The marker is then spoken and noted in the chat, so `reply-is-spoken` fails on it.
