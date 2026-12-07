@@ -2068,12 +2068,15 @@ the defaults, so `a-broken-hand-edit-shows-its-error-and-keeps-the-last-good`
 fails on the expectation that Codex stays marked as chosen.
 
 Its three restart cases press Restart Voyager after this turn in the dialog.
-`restart-waits-for-the-turn` types an `hc send` into the first shell Vessel, which
-gives the Claude stand-in a turn of 8 s. It presses the button while Core reports
-Voyager working and later reads the stand-in's own `heard` line from the ended
-terminal. `restart-waits.patch` makes every standing count as a turn that is
-over, so the case fails on the expectation that Voyager finished that turn before
-its terminal ended. `restart-stops-only-voyager-and-starts-the-chosen-agent`
+`restart-waits-for-the-turn` types an `hc send` into the first shell Vessel. Its
+request has the words "crew" and "working", which the Claude stand-in needs
+before it takes a turn of 8 s. Without both, the stand-in answers within a few
+milliseconds and the case cannot see the wait. It presses the button while Core
+reports Voyager working and later reads the stand-in's own `heard` line from the
+ended terminal. `restart-waits.patch` makes every standing count as a turn that
+is over, so the case fails on the expectations that the dialog said the restart
+waits and offered Cancel restart, and that Voyager finished that turn before its
+terminal ended. `restart-stops-only-voyager-and-starts-the-chosen-agent`
 chooses Codex and restarts. `restart-only-voyager.patch` makes the stop end every
 other live terminal too, so the case fails on the expectation that the Terminal
 Vessel started before the restart still runs its own program.
