@@ -546,7 +546,7 @@ impl Signals {
 
     fn arrive(&self, turn: &str) {
         match self.agent {
-            Agent::Claude => self.replies.prompt_arrived(Some(turn)),
+            Agent::Claude => self.replies.prompt_arrived(turn),
             Agent::Codex => self.served(crate::voyager_agent::ServedEvent::UserMessage {
                 turn: turn.into(),
                 client: None,

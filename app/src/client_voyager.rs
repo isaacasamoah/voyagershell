@@ -369,7 +369,7 @@ pub(crate) fn served_event(
     vessel: &VesselId,
 ) {
     if let voyager_agent::ServedEvent::UserMessage { turn, text, .. } = event {
-        replies.prompt_arrived(Some(turn));
+        replies.prompt_arrived(turn);
         let mut ledger = turns
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);

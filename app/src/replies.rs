@@ -133,10 +133,10 @@ impl Replies {
             && done_since.is_some_and(|since| now.saturating_duration_since(since) >= STOP_GRACE)
     }
 
-    pub fn prompt_arrived(&self, turn: Option<&str>) {
+    pub fn prompt_arrived(&self, turn: &str) {
         let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
         state.arrivals += 1;
-        state.latest = turn.map(str::to_owned);
+        state.latest = Some(turn.to_owned());
     }
 
     pub fn arrivals(&self) -> u64 {
@@ -148,14 +148,12 @@ impl Replies {
 
     pub fn latest_ended(&self) -> bool {
         let state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
-        match (&state.latest, state.arrivals) {
-            (_, 0) => true,
-            (None, _) => false,
-            (Some(turn), _) => state
+        state.latest.as_ref().is_none_or(|turn| {
+            state
                 .turns
                 .iter()
-                .any(|slot| &slot.id == turn && (slot.stop.is_some() || slot.lost)),
-        }
+                .any(|slot| &slot.id == turn && (slot.stop.is_some() || slot.lost))
+        })
     }
 
     pub fn accept(&self, event: ReplyEvent) -> Step {
