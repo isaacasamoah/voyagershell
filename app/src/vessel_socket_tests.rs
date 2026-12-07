@@ -392,3 +392,17 @@ fn voyagers_own_dock_read_is_not_an_arrival_and_never_holds_a_restart() {
     assert_eq!(replies.arrivals(), 0);
     assert!(restart.prompts_settled());
 }
+
+#[test]
+fn a_prompt_whose_focus_read_fails_still_counts_as_arrived() {
+    let refused: Call =
+        Arc::new(|_, _, request| Err(Unanswered::refused(request.request_id, "no".into())));
+    let replies = Replies::default();
+    let reply = ask_with(
+        &refused,
+        &replies,
+        r#"{"command":"focus","spoken":true,"prompt":"turn-1"}"#,
+    );
+    assert!(matches!(reply, SocketReply::Workspace { .. }));
+    assert_eq!(replies.arrivals(), 1);
+}

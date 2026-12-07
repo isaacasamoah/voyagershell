@@ -315,10 +315,16 @@ three phases.
   restart ends the wait. A second press while a restart is pending changes
   nothing.
   - The adapter counts each prompt it accepts in `Restarting::say` and
-    `say_rest`, under the restart's lock, whoever sends it. A prompt Core
-    refuses is taken off the count.
+    `say_rest`, under the restart's lock, whoever sends it. A refused send
+    gives its count back.
+  - The app presses Escape only just before a follow-up prompt, in
+    `Restarting::prepare_rest` or `Restarting::interrupt`. Each counts that
+    follow-up ahead under the same lock before the Escape, and the send that
+    follows uses that count. A prepare that is blocked gives it back. While the
+    restart is stopping or starting, neither presses Escape.
   - A prompt arrives when Claude's prompt hook reaches the app's socket
-    with the prompt's id, or when Codex reports the user message. A focus
+    with the prompt's id, whatever the focus read returns, or when Codex reports
+    the user message. A focus
     request with no id, such as Voyager's own `voyager focus`, is not an
     arrival. The reply record in `app/src/replies.rs` counts arrivals and keeps
     the latest prompt id.
@@ -328,11 +334,15 @@ three phases.
     found the turn over. A prompt sent just as a turn ends is either waited for
     or refused once the restart is stopping.
 
-  Two limits follow. A prompt the adapter sent whose id the app never receives
-  keeps the restart waiting, which the dialog shows and Cancel restart ends. A prompt from outside
-  the app, such as an agent's `hc send`, that arrives after an app prompt was
-  accepted and before that prompt arrives counts as its arrival, and the restart
-  still waits for the latest turn to end.
+  Cancel restart, and each restart that finishes, clears the count and waives
+  the latest arrived turn. A later press then waits only for prompts accepted
+  after that and for newer turns, as well as Voyager's standing.
+
+  Two limits follow. A prompt the adapter sent whose arrival or turn end never
+  comes keeps that restart waiting, which the dialog shows, until Cancel
+  restart. A prompt from outside the app, such as an agent's `hc send`, that
+  arrives after an app prompt was accepted and before that prompt arrives counts
+  as its arrival, and the restart still waits for the latest turn to end.
 - **Stopping.** The owner reloads the layout and reads Voyager's record. It
   reads the saved terminal and checks it as the launch does, and for a served
   agent it finds the server by its label. It reads every program before it stops

@@ -114,7 +114,14 @@ impl<V: Voyager> Voyager for Restarting<V> {
     }
 
     fn prepare_rest(&self, first: FirstPart) -> Result<Prepared, Blocked> {
-        self.voyager.prepare_rest(first)
+        if !self.restart.admit_ahead() {
+            return Ok(Prepared::Whole);
+        }
+        let prepared = self.voyager.prepare_rest(first);
+        if prepared.is_err() {
+            self.restart.release_ahead();
+        }
+        prepared
     }
 
     fn say_rest(&self, prompt: &str, prepared: Prepared) -> Result<(), SendFailure> {
@@ -123,6 +130,9 @@ impl<V: Voyager> Voyager for Restarting<V> {
     }
 
     fn interrupt(&self) -> Option<String> {
+        if !self.restart.admit_ahead() {
+            return None;
+        }
         self.voyager.interrupt()
     }
 }

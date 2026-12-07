@@ -36,6 +36,8 @@ struct State {
     moved: bool,
     admitted: u64,
     arrivals_needed: u64,
+    ahead: u64,
+    waived: Option<String>,
 }
 
 impl State {
@@ -86,14 +88,45 @@ impl Restart {
         }
     }
 
+    fn owe(&self, state: &mut State) {
+        state.admitted += 1;
+        state.arrivals_needed = state.arrivals_needed.max(self.replies.arrivals()) + 1;
+    }
+
+    fn forget(&self, state: &mut State) {
+        state.arrivals_needed = 0;
+        state.ahead = 0;
+        state.waived = self.replies.latest();
+    }
+
     pub(crate) fn admit(&self) -> bool {
         let mut state = self.state();
         if state.closed() {
             return false;
         }
-        state.admitted += 1;
-        state.arrivals_needed = state.arrivals_needed.max(self.replies.arrivals()) + 1;
+        if state.ahead > 0 {
+            state.ahead -= 1;
+            state.admitted += 1;
+        } else {
+            self.owe(&mut state);
+        }
         true
+    }
+
+    pub(crate) fn admit_ahead(&self) -> bool {
+        let mut state = self.state();
+        if state.closed() {
+            return false;
+        }
+        self.owe(&mut state);
+        state.ahead += 1;
+        true
+    }
+
+    pub(crate) fn release_ahead(&self) {
+        let mut state = self.state();
+        state.ahead = state.ahead.saturating_sub(1);
+        state.arrivals_needed = state.arrivals_needed.saturating_sub(1);
     }
 
     pub(crate) fn release(&self) {
@@ -103,7 +136,9 @@ impl Restart {
 
     pub(crate) fn prompts_settled(&self) -> bool {
         let arrivals = self.replies.arrivals();
-        self.state().arrivals_needed <= arrivals && self.replies.latest_ended()
+        let state = self.state();
+        state.arrivals_needed <= arrivals
+            && (self.replies.latest_ended() || state.waived == self.replies.latest())
     }
 
     pub(crate) fn press(&self) -> Option<Wait> {
@@ -121,6 +156,7 @@ impl Restart {
         let mut state = self.state();
         if state.view.phase == Some(RestartPhase::Waiting) {
             state.show(View::settled(None));
+            self.forget(&mut state);
         }
     }
 
@@ -153,6 +189,7 @@ impl Restart {
         let mut state = self.state();
         if state.view.phase == Some(RestartPhase::Stopping) {
             state.show(View::settled(Some(line)));
+            self.forget(&mut state);
         }
     }
 
@@ -175,6 +212,7 @@ impl Restart {
         if state.view.phase == Some(RestartPhase::Starting) {
             let line = state.said.take().filter(|_| !bound);
             state.show(View::settled(line));
+            self.forget(&mut state);
         }
     }
 }

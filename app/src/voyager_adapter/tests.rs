@@ -865,3 +865,118 @@ fn an_interrupt_and_its_follow_up_keep_the_restart_waiting_for_codex() {
         Agent::Codex,
     );
 }
+
+fn cancelled_after(restart: &Restart, reads: usize) -> (TurnRead, Arc<Mutex<usize>>) {
+    let mut steps: Vec<Box<dyn Fn() + Send + Sync>> = (1..reads)
+        .map(|_| Box::new(|| {}) as Box<dyn Fn() + Send + Sync>)
+        .collect();
+    let cancelling = restart.clone();
+    steps.push(Box::new(move || cancelling.cancel()));
+    let voyager: Arc<dyn Voyager> = idle_voyager(restart);
+    scripted(read_turn(voyager, restart.clone()), steps)
+}
+
+#[test]
+fn a_lost_arrival_holds_only_the_restart_it_was_sent_under_and_cancel_then_a_new_press_goes_ahead()
+{
+    let replies = Replies::default();
+    let restart = Restart::new(replies.clone());
+    let voyager = idle_voyager(&restart);
+    let first = restart.press().unwrap();
+    assert_eq!(voyager.say("[spoken] lost on the way"), Ok(()));
+    let (turn, _) = cancelled_after(&restart, 3);
+    assert!(!restart.wait(first, &turn, std::time::Duration::ZERO));
+    let second = restart.press().unwrap();
+    let (turn, reads) = cancelled_after(&restart, 3);
+    assert!(restart.wait(second, &turn, std::time::Duration::ZERO));
+    assert_eq!(*reads.lock().unwrap(), 1);
+}
+
+#[test]
+fn a_lost_turn_end_holds_only_the_restart_it_was_seen_under_and_cancel_then_a_new_press_goes_ahead()
+{
+    for agent in [Agent::Claude, Agent::Codex] {
+        let replies = Replies::default();
+        let restart = Restart::new(replies.clone());
+        let voyager = idle_voyager(&restart);
+        let signals = Signals::of(agent, &replies);
+        let first = restart.press().unwrap();
+        assert_eq!(voyager.say("[spoken] its end is lost"), Ok(()));
+        signals.arrive("turn-1");
+        let (turn, _) = cancelled_after(&restart, 3);
+        assert!(
+            !restart.wait(first, &turn, std::time::Duration::ZERO),
+            "{agent:?}"
+        );
+        let second = restart.press().unwrap();
+        let (turn, reads) = cancelled_after(&restart, 3);
+        assert!(
+            restart.wait(second, &turn, std::time::Duration::ZERO),
+            "{agent:?}"
+        );
+        assert_eq!(*reads.lock().unwrap(), 1, "{agent:?}");
+    }
+}
+
+fn a_restart_read_between_an_escape_and_its_follow_up_keeps_waiting(
+    agent: Agent,
+    escape: fn(&Restarting<Still>),
+) {
+    let replies = Replies::default();
+    let restart = Restart::new(replies.clone());
+    let voyager = idle_voyager(&restart);
+    let signals = Signals::of(agent, &replies);
+    signals.arrive("turn-0");
+    let wait = restart.press().unwrap();
+    let read = read_turn(voyager.clone(), restart.clone());
+    let (escaping, sending) = (voyager.clone(), voyager.clone());
+    let (interrupted, arriving, ending) = (signals.clone(), signals.clone(), signals.clone());
+    let (turn, _) = scripted(
+        read,
+        vec![
+            Box::new(move || {
+                escape(&escaping);
+                interrupted.end("turn-0");
+            }),
+            Box::new(|| {}),
+            Box::new(move || {
+                assert_eq!(
+                    sending.say_rest("[spoken] [whole] all of it", Prepared::Whole),
+                    Ok(())
+                );
+            }),
+            Box::new(move || arriving.arrive("turn-1")),
+            Box::new(move || ending.end("turn-1")),
+        ],
+    );
+    assert!(restart.wait(wait, &turn, std::time::Duration::ZERO));
+    assert_eq!(
+        replies.arrivals(),
+        2,
+        "{agent:?}: stopped between the Escape and its follow-up"
+    );
+    assert!(
+        replies.latest_ended(),
+        "{agent:?}: stopped before the follow-up's turn ended"
+    );
+}
+
+fn prepared(voyager: &Restarting<Still>) {
+    assert!(voyager.prepare_rest(FirstPart::Running).is_ok());
+}
+
+fn interrupted(voyager: &Restarting<Still>) {
+    voyager.interrupt();
+}
+
+#[test]
+fn a_restart_read_between_a_voice_escape_and_its_follow_up_keeps_waiting_for_claude() {
+    a_restart_read_between_an_escape_and_its_follow_up_keeps_waiting(Agent::Claude, prepared);
+    a_restart_read_between_an_escape_and_its_follow_up_keeps_waiting(Agent::Claude, interrupted);
+}
+
+#[test]
+fn a_restart_read_between_a_voice_escape_and_its_follow_up_keeps_waiting_for_codex() {
+    a_restart_read_between_an_escape_and_its_follow_up_keeps_waiting(Agent::Codex, prepared);
+    a_restart_read_between_an_escape_and_its_follow_up_keeps_waiting(Agent::Codex, interrupted);
+}

@@ -146,6 +146,14 @@ impl Replies {
             .arrivals
     }
 
+    pub fn latest(&self) -> Option<String> {
+        self.state
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .latest
+            .clone()
+    }
+
     pub fn latest_ended(&self) -> bool {
         let state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
         state.latest.as_ref().is_none_or(|turn| {
