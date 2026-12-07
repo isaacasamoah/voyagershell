@@ -21,25 +21,29 @@ export function changedBesidesRevision(next, seen) {
     next.packageRevision !== seen.packageRevision
   );
 }
-let heldOver = null;
+let held = null;
 export function outcome(reply, shown) {
   if (reply.status === "refused")
     return `Refused. ${reply.message || "Nothing changed."}`;
   if (reply.status === "uncertain")
     return `Uncertain. ${reply.message || "The result was not confirmed."}`;
   const said = reply.message || "";
-  if (!shown) return said;
-  const kept = !said && heldOver !== null && shown.status === heldOver;
-  heldOver = null;
-  return kept ? shown.status : said;
+  return !said && shown && holding(shown) ? shown.status : said;
 }
 export function noticed(owner) {
   const taken = take_placement_notice();
   if (taken !== null) {
     owner.status = taken;
-    heldOver = owner.busy ? taken : null;
+    held = taken;
   }
   return owner.status;
+}
+export function holding(owner) {
+  return held !== null && owner.status === held;
+}
+export function released(owner) {
+  if (holding(owner)) owner.status = "";
+  held = null;
 }
 export function unboundLine() {
   return voyager_unbound() ?? "";
