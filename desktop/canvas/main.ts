@@ -68,6 +68,7 @@ import {
   terminalBacked,
   typeLabel,
 } from "./panels.js";
+import { settingsDialog } from "./settings.js";
 import type { PanelGroup } from "./panels.js";
 import type { MenuItem } from "./menu.js";
 import type { Projection as ActivityProjection } from "../../contract/generated/reportedActivity";
@@ -75,6 +76,7 @@ import type { WorkspaceObservation } from "../../contract/generated/workspaceObs
 import type { DirectorySource } from "../../contract/generated/request";
 import type { Facts } from "../../contract/generated/contextFacts";
 
+import { isMaximizeShortcut, shortcutOf } from "./shortcuts.js";
 import type {
   AsyncContext,
   Context as UIContext,
@@ -1178,17 +1180,7 @@ export default class Canvas extends View {
 
   maximizeShortcut(id: string, event: KeyEvent, cx: UIContext) {
     if (this.editing || this.layoutName || this.menus?.current) return;
-    const { control, shift, alt, platform } = event.modifiers;
-    if (
-      !shift ||
-      alt ||
-      event.modifiers.function ||
-      !(
-        (control && !platform && event.key.toLowerCase() === "z") ||
-        (platform && !control && event.key.toLowerCase() === "enter")
-      )
-    )
-      return;
+    if (!isMaximizeShortcut(event)) return;
     const group = this.panelGroup(id);
     if (
       !group ||
@@ -1215,46 +1207,25 @@ export default class Canvas extends View {
 
   shortcut(event: KeyEvent, cx: UIContext) {
     if (this.editing || this.layoutName || this.menus?.current) return;
-    const { control, shift, alt, platform } = event.modifiers;
-    if (
-      ((control && !platform) || (platform && !control)) &&
-      alt &&
-      event.key.toLowerCase() === "p"
-    ) {
+    const shortcut = shortcutOf(event);
+    if (!shortcut) return;
+    if (shortcut.kind === "portals") {
       const voyage = this.layout ? currentVoyage(this.layout) : undefined;
-      if (voyage?.portalLayout) {
-        if (!shift) {
-          this.togglePortals(voyage, cx);
-          cx.stop_propagation();
-          return;
-        }
-        const action: Action = {
-          operation: "set-portal-presentation",
-          voyage: voyage.id,
-          mode:
-            voyage.portalLayout.mode === "overlay" ? "make-room" : "overlay",
-        };
-        this.run(action, cx);
-        cx.stop_propagation();
-      }
-      return;
-    }
-    if (
-      (!control && !platform) ||
-      (control && platform) ||
-      !shift ||
-      alt ||
-      event.modifiers.function
-    )
-      return;
-    const key = event.key.toLowerCase();
-    if (!["o", "e", "t"].includes(key)) return;
-    if (this.busy) {
-      this.pendingShortcuts.push(key);
-      cx.stop_propagation();
-      return;
-    }
-    this.dispatchShortcut(key, cx);
+      if (!voyage?.portalLayout) return;
+      if (shortcut.presentation)
+        this.run(
+          {
+            operation: "set-portal-presentation",
+            voyage: voyage.id,
+            mode:
+              voyage.portalLayout.mode === "overlay" ? "make-room" : "overlay",
+          },
+          cx,
+        );
+      else this.togglePortals(voyage, cx);
+    } else if (shortcut.kind === "settings") settingsDialog.show();
+    else if (this.busy) this.pendingShortcuts.push(shortcut.key);
+    else this.dispatchShortcut(shortcut.key, cx);
     cx.stop_propagation();
   }
 

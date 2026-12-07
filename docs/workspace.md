@@ -295,6 +295,12 @@ to the conversation, on a fresh start or on a resume. The `voyager` entry is
 read for
 Voyager alone and does not appear in the content chooser.
 
+Voyager's agent comes from `voyager.agent` in `settings.json` when that file
+sets it, then from the kind of the `voyager` entry, then Claude. The step reads
+the owner's last good settings, so a broken edit of the file never changes which
+agent starts. Changing the setting while Voyager runs stops and starts nothing.
+[Settings](#settings) describes the file.
+
 At launch the app forgets what `voyager.json` held and decides again from two
 records that must agree. They are the `voyager` Vessel's saved terminal and
 Core's own record for that terminal. A terminal counts as Voyager only when Core reports
@@ -612,6 +618,41 @@ every request behind those.
 
 The envelope names a terminal by a machine and a Core address, and the Core
 caller names its machine. Only the local machine exists today.
+
+## Settings
+
+`settings.json` in the profile holds the app's own choices. In this version it
+holds one, `voyager.agent`, which is `claude` or `codex`. A missing file or key
+means the default, and the app never writes a default out. A person can write
+the file by hand or choose in the Settings dialog. `settings.schema.json`, which
+the app writes beside it, lets an editor check the file.
+
+`app/src/settings.rs` owns the file. It reads the file's bytes and names them by a
+revision. A valid read becomes the last good settings, and the app keeps a copy
+of its bytes beside the file as `settings.last-good.json`, which it removes when
+the file is missing. A read that fails to parse or exceeds its size limit keeps
+the last good settings in force and holds the error beside them. At start, that
+copy is the last good settings, so a file broken while the app was closed still
+starts the agent it last chose. The 250 ms loop of the desktop host reloads the file, so
+a hand edit shows in a running app without a relaunch, and a fixed edit clears
+the error. `contract/src/settings.rs` holds the types and the wording of the
+refusals.
+
+The dialog reads the view through `settings()` and writes through
+`settings_change(revision, key, value)`. The change is refused when the revision
+is not the file's current one, which shows the new version, and when the file has
+an error, which asks the person to fix it first. A change writes the whole file
+through a staged copy and keeps every other key. Choosing an agent stops nothing.
+The view carries one line that says what Voyager runs on now. It says that Voyager runs on
+the chosen agent, that it still runs on the other agent and the chosen one
+starts at Voyager's next start, or that Voyager is not running.
+
+The dialog has its sections down the left, which hold one section, Voyager. The
+right side shows the agent as two choices, then the line above, then the path of
+the file, then any error. It opens from the Home button's menu and with
+Ctrl+comma, and Escape closes it. `desktop/canvas/settings.ts` draws it, and the
+roles `settings`, `settings-section`, `settings-agent`, `settings-status`,
+`settings-path` and `settings-error` mark its parts for inspection.
 
 ## Shared panel arrangements
 
