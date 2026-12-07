@@ -826,7 +826,10 @@ message goes as `turn/steer` into that turn, the way Codex takes a message sent 
 is busy, and the app never holds it. A steer counts as delivered once the server accepts
 it, because the message is then in the Codex process's own hands, as Core's write is for
 Claude. It does not wait for the echo, because Codex echoes a steer only when it takes
-the message in, which comes after a running command ends. A steer the server refuses,
+the message in, which comes after a running command ends. So the app counts a steer that
+Codex's server accepts as sent. If that turn ends before Codex takes the steer in, the
+app has said "Sent." without knowing the message arrived. What Codex 0.167.0 does with
+such a steer is not proved. A steer the server refuses,
 because the turn already ended, wrote nothing, and the app then sends the message as a
 new turn. A steer whose answer never comes reads as unconfirmed and is never sent again.
 The restart counts a message as arrived only from its echo, so a restart waits for a

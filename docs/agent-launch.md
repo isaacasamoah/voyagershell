@@ -117,7 +117,9 @@ server's terminal too, and its own `voyager` commands keep Voyager's authority.
 The app never types into Codex's screen. Everything it sends goes through the
 server. A message carries its own id. One that starts a turn counts as delivered
 only when the server echoes that id on the user's message, and one steered into a
-running turn counts as delivered once the server accepts the steer. The app sends
+running turn counts as delivered once the server accepts the steer. If that turn ends
+before Codex takes the steer in, the app has said "Sent." without knowing the message
+arrived. Its arrival still gates a restart, which waits for the echo. The app sends
 Codex Voyager's first message, the person's spoken requests and their chat messages. While the app's connection holds an
 approval request that is not yet answered, the app refuses a message before it
 reaches the server. For the first message, Voyager does not start, and the status
