@@ -314,14 +314,14 @@ three phases.
   arrive has ended. Working, blocked and unknown keep it waiting, and Cancel
   restart ends the wait. A second press while a restart is pending changes
   nothing.
-  - The adapter counts each prompt it accepts in `Restarting::say` and
-    `say_rest`, under the restart's lock, whoever sends it. A refused send
-    gives its count back.
-  - The app presses Escape only just before a follow-up prompt, in
-    `Restarting::prepare_rest` or `Restarting::interrupt`. Each counts that
-    follow-up ahead under the same lock before the Escape, and the send that
-    follows uses that count. A prepare that is blocked gives it back. While the
-    restart is stopping or starting, neither presses Escape.
+  - The adapter counts each prompt it accepts in `Restarting::say`, under the
+    restart's lock, whoever sends it. That includes the rest of a spoken turn
+    sent as a new turn. A prompt Core refuses is taken off the count.
+  - The app presses Escape only in `Restarting::interrupt`, and only just
+    before it says the follow-up as a new turn. Interrupt counts that follow-up
+    ahead under the same lock before the Escape, and the next `say` uses that
+    count instead of adding one, so the follow-up is counted once. While the
+    restart is stopping or starting, it does not press Escape.
   - A prompt arrives when Claude's prompt hook reaches the app's socket
     with the prompt's id, whatever the focus read returns, or when Codex reports
     the user message. A focus
@@ -501,6 +501,12 @@ with the turn id, so a late event never changes it. Marks are in memory, belong
 to one Vessel and are dropped when its socket closes. Nothing is stored. A
 spoken focus request from any other terminal sets no mark, and a spoken request
 with no `prompt` sets none and is logged.
+
+The same spoken focus request also tells `Replies` that the prompt arrived. When
+its id is not yet a turn, a spoken message started that turn, so voice counts it as
+the person's own running turn before its first text, until a turn starts
+(`Replies::spoken_turn_running`). For a Codex Voyager, the server's echo of a
+spoken message does the same.
 
 The hook runs before the model starts, so the mark is pending before the turn's
 first event. The reply path calls `observe` through `Replies::accept_with` when

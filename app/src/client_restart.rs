@@ -123,12 +123,6 @@ impl Restart {
         true
     }
 
-    pub(crate) fn release_ahead(&self) {
-        let mut state = self.state();
-        state.ahead = state.ahead.saturating_sub(1);
-        state.arrivals_needed = state.arrivals_needed.saturating_sub(1);
-    }
-
     pub(crate) fn release(&self) {
         let mut state = self.state();
         state.arrivals_needed = state.arrivals_needed.saturating_sub(1);

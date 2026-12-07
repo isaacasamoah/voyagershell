@@ -36,49 +36,6 @@ impl Terminal for Recorded {
     }
 }
 
-#[test]
-fn a_rest_after_the_first_turn_ended_is_sent_whole_with_no_read_and_no_escape() {
-    let voyager = Recorded::reading(&[]);
-    assert_eq!(voyager.prepare_rest(FirstPart::Ended), Ok(Prepared::Whole));
-    assert!(voyager.0.written.lock().unwrap().is_empty());
-}
-
-#[test]
-fn a_running_first_turn_is_interrupted_once_after_one_read() {
-    for standing in [Standing::Working, Standing::Idle, Standing::NotRunning] {
-        let voyager = Recorded::reading(&[standing]);
-        assert_eq!(
-            voyager.prepare_rest(FirstPart::Running),
-            Ok(Prepared::Interrupted("stopped".into())),
-            "{standing:?}"
-        );
-        assert_eq!(*voyager.0.written.lock().unwrap(), ["read", "escape"]);
-    }
-}
-
-#[test]
-fn a_voyager_waiting_for_a_permission_gets_no_escape() {
-    let voyager = Recorded::reading(&[Standing::Blocked]);
-    assert_eq!(voyager.prepare_rest(FirstPart::Running), Err(Blocked));
-    assert_eq!(*voyager.0.written.lock().unwrap(), ["read"]);
-}
-
-#[test]
-fn an_unknown_standing_is_read_once_more_before_the_escape() {
-    let voyager = Recorded::reading(&[Standing::Unknown, Standing::Blocked]);
-    assert_eq!(voyager.prepare_rest(FirstPart::Running), Err(Blocked));
-    assert_eq!(*voyager.0.written.lock().unwrap(), ["read", "read"]);
-    let voyager = Recorded::reading(&[Standing::Unknown, Standing::Unknown]);
-    assert_eq!(
-        voyager.prepare_rest(FirstPart::Running),
-        Ok(Prepared::Interrupted("stopped".into()))
-    );
-    assert_eq!(
-        *voyager.0.written.lock().unwrap(),
-        ["read", "read", "escape"]
-    );
-}
-
 const KINDS: [(&str, Phrase); 7] = [
     ("blocked", Phrase::NeedsYou),
     ("not_found", Phrase::Gone),
@@ -263,17 +220,6 @@ fn interrupting_a_terminal_voyager_presses_escape_once_and_gives_its_outcome() {
     assert_eq!(*voyager.0.written.lock().unwrap(), ["escape"]);
 }
 
-#[test]
-fn the_rest_to_a_terminal_voyager_is_said_like_any_request() {
-    let voyager = Recorded::reading(&[Standing::Working]);
-    let prepared = voyager.prepare_rest(FirstPart::Running).unwrap();
-    assert_eq!(voyager.say_rest("[spoken] [whole] rest", prepared), Ok(()));
-    assert_eq!(
-        *voyager.0.written.lock().unwrap(),
-        ["read", "escape", "say"]
-    );
-}
-
 struct Listener {
     standing: Standing,
     said: Mutex<Vec<String>>,
@@ -286,12 +232,6 @@ impl Voyager for Listener {
     fn say(&self, prompt: &str) -> Result<(), SendFailure> {
         self.said.lock().unwrap().push(prompt.into());
         Ok(())
-    }
-    fn prepare_rest(&self, _: FirstPart) -> Result<Prepared, Blocked> {
-        Ok(Prepared::Whole)
-    }
-    fn say_rest(&self, prompt: &str, _: Prepared) -> Result<(), SendFailure> {
-        self.say(prompt)
     }
     fn interrupt(&self) -> Option<String> {
         None
@@ -344,7 +284,7 @@ fn a_spoken_request_past_the_input_limit_arrives_whole_through_a_file_the_prompt
     let first = spoken_request(MAX_INPUT_BYTES + 1);
     let rest = spoken_request(MAX_INPUT_BYTES * 3);
     handed.say(&first).unwrap();
-    handed.say_rest(&rest, Prepared::Whole).unwrap();
+    handed.say(&rest).unwrap();
     let files = spoken_files(&handed);
     assert_eq!(files.len(), 2, "{files:?}");
     let prompts = said(&handed);
@@ -444,8 +384,7 @@ fn a_waiting_restart_still_passes_prompts_and_the_standing_through() {
     let voyager = restarting(&restart);
     assert_eq!(voyager.standing(), Standing::Working);
     assert_eq!(voyager.say("hello"), Ok(()));
-    assert_eq!(voyager.say_rest("more", Prepared::Whole), Ok(()));
-    assert_eq!(written(&voyager), ["read", "say", "say"]);
+    assert_eq!(written(&voyager), ["read", "say"]);
 }
 
 #[test]
@@ -459,8 +398,7 @@ fn a_restart_that_is_stopping_or_starting_refuses_prompts_with_the_not_running_n
             refused: true,
             phrase: Phrase::Gone,
         };
-        assert_eq!(voyager.say("hello"), Err(refusal.clone()));
-        assert_eq!(voyager.say_rest("more", Prepared::Whole), Err(refusal));
+        assert_eq!(voyager.say("hello"), Err(refusal));
         assert_eq!(voyager.standing(), Standing::NotRunning);
         assert!(written(&voyager).is_empty());
     }
@@ -497,12 +435,6 @@ impl Voyager for Still {
         }
         self.said.lock().unwrap().push(prompt.into());
         Ok(())
-    }
-    fn prepare_rest(&self, _: FirstPart) -> Result<Prepared, Blocked> {
-        Ok(Prepared::Whole)
-    }
-    fn say_rest(&self, prompt: &str, _: Prepared) -> Result<(), SendFailure> {
-        self.say(prompt)
     }
     fn interrupt(&self) -> Option<String> {
         None
@@ -771,13 +703,6 @@ fn a_voyager_that_is_not_running_restarts_with_a_prompt_still_owed() {
     assert!(restart.wait(wait, &read, std::time::Duration::ZERO));
 }
 
-fn served_into(replies: &Replies, events: Vec<crate::voyager_agent::ServedEvent>) {
-    let signals = Signals::of(Agent::Codex, replies);
-    for event in events {
-        signals.served(event);
-    }
-}
-
 fn user_message(turn: &str, text: &str) -> crate::voyager_agent::ServedEvent {
     crate::voyager_agent::ServedEvent::UserMessage {
         turn: turn.into(),
@@ -801,17 +726,16 @@ fn every_codex_user_message_records_its_turn_as_arrived_and_its_completion_as_en
 }
 
 #[test]
-fn only_a_spoken_codex_message_joins_the_voice_send_before_it() {
+fn only_a_spoken_codex_message_starts_the_persons_spoken_turn() {
     let replies = Replies::default();
-    let first = replies.joins().sending();
-    served_into(
-        &replies,
-        vec![
-            user_message("turn-1", "rename the build tab"),
-            user_message("turn-2", &spoken::prompt("rename the build tab")),
-        ],
-    );
-    assert_eq!(replies.joins().window_of(first), ["turn-2"]);
+    let signals = Signals::of(Agent::Codex, &replies);
+    signals.served(user_message("turn-1", "rename the build tab"));
+    assert!(!replies.spoken_turn_running());
+    signals.served(user_message(
+        "turn-2",
+        &spoken::prompt("rename the build tab"),
+    ));
+    assert!(replies.spoken_turn_running());
 }
 
 fn an_interrupt_and_its_follow_up_keep_the_restart_waiting_until_the_follow_up_turn_ends(
@@ -831,10 +755,7 @@ fn an_interrupt_and_its_follow_up_keep_the_restart_waiting_until_the_follow_up_t
             Box::new(move || {
                 voyager.interrupt();
                 interrupting.end("turn-0");
-                assert_eq!(
-                    voyager.say_rest("[spoken] [whole] all of it", Prepared::Whole),
-                    Ok(())
-                );
+                assert_eq!(voyager.say("[spoken] all of it"), Ok(()));
             }),
             Box::new(move || arriving.arrive("turn-1")),
             Box::new(move || ending.end("turn-1")),
@@ -918,9 +839,8 @@ fn a_lost_turn_end_holds_only_the_restart_it_was_seen_under_and_cancel_then_a_ne
     }
 }
 
-fn a_restart_read_between_an_escape_and_its_follow_up_keeps_waiting(
+fn a_restart_goes_ahead_once_the_follow_up_said_after_an_escape_has_arrived_and_ended(
     agent: Agent,
-    escape: fn(&Restarting<Still>),
 ) {
     let replies = Replies::default();
     let restart = Restart::new(replies.clone());
@@ -931,25 +851,26 @@ fn a_restart_read_between_an_escape_and_its_follow_up_keeps_waiting(
     let read = read_turn(voyager.clone(), restart.clone());
     let (escaping, sending) = (voyager.clone(), voyager.clone());
     let (interrupted, arriving, ending) = (signals.clone(), signals.clone(), signals.clone());
-    let (turn, _) = scripted(
+    let cancelling = restart.clone();
+    let (turn, reads) = scripted(
         read,
         vec![
             Box::new(move || {
-                escape(&escaping);
+                escaping.interrupt();
                 interrupted.end("turn-0");
             }),
             Box::new(|| {}),
-            Box::new(move || {
-                assert_eq!(
-                    sending.say_rest("[spoken] [whole] all of it", Prepared::Whole),
-                    Ok(())
-                );
-            }),
+            Box::new(move || assert_eq!(sending.say("[spoken] all of it"), Ok(()))),
             Box::new(move || arriving.arrive("turn-1")),
             Box::new(move || ending.end("turn-1")),
+            Box::new(|| {}),
+            Box::new(move || cancelling.cancel()),
         ],
     );
-    assert!(restart.wait(wait, &turn, std::time::Duration::ZERO));
+    assert!(
+        restart.wait(wait, &turn, std::time::Duration::ZERO),
+        "{agent:?}: the restart never went ahead after the follow-up's turn ended"
+    );
     assert_eq!(
         replies.arrivals(),
         2,
@@ -959,24 +880,80 @@ fn a_restart_read_between_an_escape_and_its_follow_up_keeps_waiting(
         replies.latest_ended(),
         "{agent:?}: stopped before the follow-up's turn ended"
     );
-}
-
-fn prepared(voyager: &Restarting<Still>) {
-    assert!(voyager.prepare_rest(FirstPart::Running).is_ok());
-}
-
-fn interrupted(voyager: &Restarting<Still>) {
-    voyager.interrupt();
+    assert_eq!(
+        *reads.lock().unwrap(),
+        6,
+        "{agent:?}: did not go ahead on the first read after the follow-up's turn ended"
+    );
 }
 
 #[test]
-fn a_restart_read_between_a_voice_escape_and_its_follow_up_keeps_waiting_for_claude() {
-    a_restart_read_between_an_escape_and_its_follow_up_keeps_waiting(Agent::Claude, prepared);
-    a_restart_read_between_an_escape_and_its_follow_up_keeps_waiting(Agent::Claude, interrupted);
+fn a_restart_goes_ahead_once_the_follow_up_said_after_an_escape_has_arrived_and_ended_for_claude() {
+    a_restart_goes_ahead_once_the_follow_up_said_after_an_escape_has_arrived_and_ended(
+        Agent::Claude,
+    );
 }
 
 #[test]
-fn a_restart_read_between_a_voice_escape_and_its_follow_up_keeps_waiting_for_codex() {
-    a_restart_read_between_an_escape_and_its_follow_up_keeps_waiting(Agent::Codex, prepared);
-    a_restart_read_between_an_escape_and_its_follow_up_keeps_waiting(Agent::Codex, interrupted);
+fn a_restart_goes_ahead_once_the_follow_up_said_after_an_escape_has_arrived_and_ended_for_codex() {
+    a_restart_goes_ahead_once_the_follow_up_said_after_an_escape_has_arrived_and_ended(
+        Agent::Codex,
+    );
+}
+
+fn a_restart_goes_ahead_once_the_escaped_turn_ends_when_the_follow_up_is_refused(agent: Agent) {
+    let replies = Replies::default();
+    let restart = Restart::new(replies.clone());
+    let refusing = Arc::new(Restarting {
+        voyager: Still {
+            standing: Standing::Idle,
+            said: Mutex::default(),
+            refusal: Some(Phrase::NotRunning),
+        },
+        restart: restart.clone(),
+    });
+    let signals = Signals::of(agent, &replies);
+    signals.arrive("turn-0");
+    let wait = restart.press().unwrap();
+    let read = read_turn(idle_voyager(&restart), restart.clone());
+    let (escaping, sending) = (refusing.clone(), refusing);
+    let interrupted = signals.clone();
+    let cancelling = restart.clone();
+    let (turn, reads) = scripted(
+        read,
+        vec![
+            Box::new(move || {
+                escaping.interrupt();
+                interrupted.end("turn-0");
+            }),
+            Box::new(move || {
+                assert!(
+                    sending
+                        .say("[spoken] all of it")
+                        .is_err_and(|failure| failure.refused)
+                );
+            }),
+            Box::new(|| {}),
+            Box::new(move || cancelling.cancel()),
+        ],
+    );
+    assert!(
+        restart.wait(wait, &turn, std::time::Duration::ZERO),
+        "{agent:?}: a refused follow-up kept the Escape's count owed"
+    );
+    assert_eq!(
+        *reads.lock().unwrap(),
+        3,
+        "{agent:?}: did not go ahead on the first read after the follow-up was refused"
+    );
+}
+
+#[test]
+fn a_restart_goes_ahead_once_the_escaped_turn_ends_when_the_follow_up_is_refused_for_claude() {
+    a_restart_goes_ahead_once_the_escaped_turn_ends_when_the_follow_up_is_refused(Agent::Claude);
+}
+
+#[test]
+fn a_restart_goes_ahead_once_the_escaped_turn_ends_when_the_follow_up_is_refused_for_codex() {
+    a_restart_goes_ahead_once_the_escaped_turn_ends_when_the_follow_up_is_refused(Agent::Codex);
 }

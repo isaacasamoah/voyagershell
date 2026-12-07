@@ -9,7 +9,6 @@ pub const FIRST_REPLY: &str = "[vy] ready";
 pub const REPLY: &str = "[vy] Stand-in reply.";
 pub const STATUS_ASK: &str = "case voyager status";
 pub const SPOKEN_REPLY: &str = "[vy] The stand-in heard you.";
-pub const WHOLE_REPLY: &str = "[vy] The stand-in heard the whole request.";
 pub const FIRST_PART_REPLY: &str = "[vy] The stand-in answered only the first part.";
 const SLOW_WORD: &str = "roadmap";
 const SLOW_COMMAND: &str = "sleep 8; echo first-part-slept";
@@ -84,8 +83,6 @@ impl Model {
                     request.command(&next, false)
                 } else if last.contains("Reply with only [vy] ready") {
                     request.reply(FIRST_REPLY)
-                } else if last.contains("[spoken] [whole]") {
-                    request.reply(WHOLE_REPLY)
                 } else if last.starts_with("[spoken]") && last.to_lowercase().contains(SLOW_WORD) {
                     if !slept {
                         request.command(SLOW_COMMAND, false)
