@@ -786,3 +786,174 @@ fn an_interrupt_and_its_follow_up_keep_the_restart_waiting_for_codex() {
         Agent::Codex,
     );
 }
+
+fn cancelled_after(restart: &Restart, reads: usize) -> (TurnRead, Arc<Mutex<usize>>) {
+    let mut steps: Vec<Box<dyn Fn() + Send + Sync>> = (1..reads)
+        .map(|_| Box::new(|| {}) as Box<dyn Fn() + Send + Sync>)
+        .collect();
+    let cancelling = restart.clone();
+    steps.push(Box::new(move || cancelling.cancel()));
+    let voyager: Arc<dyn Voyager> = idle_voyager(restart);
+    scripted(read_turn(voyager, restart.clone()), steps)
+}
+
+#[test]
+fn a_lost_arrival_holds_only_the_restart_it_was_sent_under_and_cancel_then_a_new_press_goes_ahead()
+{
+    let replies = Replies::default();
+    let restart = Restart::new(replies.clone());
+    let voyager = idle_voyager(&restart);
+    let first = restart.press().unwrap();
+    assert_eq!(voyager.say("[spoken] lost on the way"), Ok(()));
+    let (turn, _) = cancelled_after(&restart, 3);
+    assert!(!restart.wait(first, &turn, std::time::Duration::ZERO));
+    let second = restart.press().unwrap();
+    let (turn, reads) = cancelled_after(&restart, 3);
+    assert!(restart.wait(second, &turn, std::time::Duration::ZERO));
+    assert_eq!(*reads.lock().unwrap(), 1);
+}
+
+#[test]
+fn a_lost_turn_end_holds_only_the_restart_it_was_seen_under_and_cancel_then_a_new_press_goes_ahead()
+{
+    for agent in [Agent::Claude, Agent::Codex] {
+        let replies = Replies::default();
+        let restart = Restart::new(replies.clone());
+        let voyager = idle_voyager(&restart);
+        let signals = Signals::of(agent, &replies);
+        let first = restart.press().unwrap();
+        assert_eq!(voyager.say("[spoken] its end is lost"), Ok(()));
+        signals.arrive("turn-1");
+        let (turn, _) = cancelled_after(&restart, 3);
+        assert!(
+            !restart.wait(first, &turn, std::time::Duration::ZERO),
+            "{agent:?}"
+        );
+        let second = restart.press().unwrap();
+        let (turn, reads) = cancelled_after(&restart, 3);
+        assert!(
+            restart.wait(second, &turn, std::time::Duration::ZERO),
+            "{agent:?}"
+        );
+        assert_eq!(*reads.lock().unwrap(), 1, "{agent:?}");
+    }
+}
+
+fn a_restart_goes_ahead_once_the_follow_up_said_after_an_escape_has_arrived_and_ended(
+    agent: Agent,
+) {
+    let replies = Replies::default();
+    let restart = Restart::new(replies.clone());
+    let voyager = idle_voyager(&restart);
+    let signals = Signals::of(agent, &replies);
+    signals.arrive("turn-0");
+    let wait = restart.press().unwrap();
+    let read = read_turn(voyager.clone(), restart.clone());
+    let (escaping, sending) = (voyager.clone(), voyager.clone());
+    let (interrupted, arriving, ending) = (signals.clone(), signals.clone(), signals.clone());
+    let cancelling = restart.clone();
+    let (turn, reads) = scripted(
+        read,
+        vec![
+            Box::new(move || {
+                escaping.interrupt();
+                interrupted.end("turn-0");
+            }),
+            Box::new(|| {}),
+            Box::new(move || assert_eq!(sending.say("[spoken] all of it"), Ok(()))),
+            Box::new(move || arriving.arrive("turn-1")),
+            Box::new(move || ending.end("turn-1")),
+            Box::new(|| {}),
+            Box::new(move || cancelling.cancel()),
+        ],
+    );
+    assert!(
+        restart.wait(wait, &turn, std::time::Duration::ZERO),
+        "{agent:?}: the restart never went ahead after the follow-up's turn ended"
+    );
+    assert_eq!(
+        replies.arrivals(),
+        2,
+        "{agent:?}: stopped between the Escape and its follow-up"
+    );
+    assert!(
+        replies.latest_ended(),
+        "{agent:?}: stopped before the follow-up's turn ended"
+    );
+    assert_eq!(
+        *reads.lock().unwrap(),
+        6,
+        "{agent:?}: did not go ahead on the first read after the follow-up's turn ended"
+    );
+}
+
+#[test]
+fn a_restart_goes_ahead_once_the_follow_up_said_after_an_escape_has_arrived_and_ended_for_claude() {
+    a_restart_goes_ahead_once_the_follow_up_said_after_an_escape_has_arrived_and_ended(
+        Agent::Claude,
+    );
+}
+
+#[test]
+fn a_restart_goes_ahead_once_the_follow_up_said_after_an_escape_has_arrived_and_ended_for_codex() {
+    a_restart_goes_ahead_once_the_follow_up_said_after_an_escape_has_arrived_and_ended(
+        Agent::Codex,
+    );
+}
+
+fn a_restart_goes_ahead_once_the_escaped_turn_ends_when_the_follow_up_is_refused(agent: Agent) {
+    let replies = Replies::default();
+    let restart = Restart::new(replies.clone());
+    let refusing = Arc::new(Restarting {
+        voyager: Still {
+            standing: Standing::Idle,
+            said: Mutex::default(),
+            refusal: Some(Phrase::NotRunning),
+        },
+        restart: restart.clone(),
+    });
+    let signals = Signals::of(agent, &replies);
+    signals.arrive("turn-0");
+    let wait = restart.press().unwrap();
+    let read = read_turn(idle_voyager(&restart), restart.clone());
+    let (escaping, sending) = (refusing.clone(), refusing);
+    let interrupted = signals.clone();
+    let cancelling = restart.clone();
+    let (turn, reads) = scripted(
+        read,
+        vec![
+            Box::new(move || {
+                escaping.interrupt();
+                interrupted.end("turn-0");
+            }),
+            Box::new(move || {
+                assert!(
+                    sending
+                        .say("[spoken] all of it")
+                        .is_err_and(|failure| failure.refused)
+                );
+            }),
+            Box::new(|| {}),
+            Box::new(move || cancelling.cancel()),
+        ],
+    );
+    assert!(
+        restart.wait(wait, &turn, std::time::Duration::ZERO),
+        "{agent:?}: a refused follow-up kept the Escape's count owed"
+    );
+    assert_eq!(
+        *reads.lock().unwrap(),
+        3,
+        "{agent:?}: did not go ahead on the first read after the follow-up was refused"
+    );
+}
+
+#[test]
+fn a_restart_goes_ahead_once_the_escaped_turn_ends_when_the_follow_up_is_refused_for_claude() {
+    a_restart_goes_ahead_once_the_escaped_turn_ends_when_the_follow_up_is_refused(Agent::Claude);
+}
+
+#[test]
+fn a_restart_goes_ahead_once_the_escaped_turn_ends_when_the_follow_up_is_refused_for_codex() {
+    a_restart_goes_ahead_once_the_escaped_turn_ends_when_the_follow_up_is_refused(Agent::Codex);
+}

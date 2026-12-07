@@ -112,6 +112,9 @@ impl<V: Voyager> Voyager for Restarting<V> {
     }
 
     fn interrupt(&self) -> Option<String> {
+        if !self.restart.admit_ahead() {
+            return None;
+        }
         self.voyager.interrupt()
     }
 }
