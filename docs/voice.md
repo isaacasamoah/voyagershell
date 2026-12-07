@@ -852,7 +852,9 @@ voyagershell.", and Voyager received that answer as the request.
 The 40 committed Edge requests in `tests/native/fixtures/hearing/` are 20 questions
 and 20 commands. Word error is counted as the voice experiment's round 4 counted
 it. A request counts as answered when its word errors are more than half its
-words. The first three rows send the app's request straight to a CPU engine. The
+words, unless its letters match the words spoken with only the spacing changed. A run
+heard "Open the road map." for "Open the roadmap.", which is 2 word errors in 3 words.
+Those errors still count toward the word error rate. The first three rows send the app's request straight to a CPU engine. The
 last two feed the same 40 through the microphone in the voice journey's
 `requests-are-written-down` case, with the app's own live names. That case fails
 when any request is answered.

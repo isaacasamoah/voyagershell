@@ -183,7 +183,10 @@ struct Written {
 
 impl Written {
     fn answered(&self) -> bool {
-        self.heard.len() != 1 || self.errors * 2 > self.words
+        match self.heard.as_slice() {
+            [heard] => self.errors * 2 > self.words && letters(heard) != letters(&self.spoken),
+            _ => true,
+        }
     }
 }
 
@@ -2094,6 +2097,42 @@ mod tests {
     use super::*;
 
     const BEFORE: &str = "Stand-in claude heard: [spoken] Hello, how are you?";
+
+    fn written(spoken: &str, heard: &[&str]) -> Written {
+        let (errors, words) = word_errors(&heard.join(" "), spoken);
+        Written {
+            name: "request".into(),
+            kind: Kind::Command,
+            spoken: spoken.into(),
+            heard: heard.iter().map(|one| (*one).to_owned()).collect(),
+            errors,
+            words,
+        }
+    }
+
+    #[test]
+    fn a_request_heard_with_only_its_spacing_changed_is_its_words_and_an_answer_is_not() {
+        for (spoken, heard) in [
+            ("Open the roadmap.", "Open the road map."),
+            ("Dock on the roadmap.", "Dock on the road map."),
+            ("What is two plus two?", "What is 2 plus 2?"),
+        ] {
+            assert!(!written(spoken, &[heard]).answered(), "{heard}");
+        }
+        assert_eq!(
+            written("Open the roadmap.", &["Open the road map."]).errors,
+            2
+        );
+        for (spoken, heard) in [
+            ("What is two plus two?", "4."),
+            ("What is two plus two?", "Two plus two is four."),
+            ("Open the roadmap.", "The roadmap is open."),
+            ("Open the roadmap.", "Open the road maps."),
+        ] {
+            assert!(written(spoken, &[heard]).answered(), "{heard}");
+        }
+        assert!(written("Open the roadmap.", &["Open the", "roadmap."]).answered());
+    }
 
     #[test]
     fn every_sentence_must_be_mostly_heard_and_in_the_order_spoken() {
