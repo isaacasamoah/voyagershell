@@ -264,6 +264,9 @@ const fn field(name: &'static str, ty: Ty) -> Field {
 
 const REQUEST_LIMIT: usize = 65536;
 const TERMINAL_REQUEST_LIMIT: usize = 1024;
+const SETTINGS_REVISION_LIMIT: usize = 64;
+const SETTINGS_KEY_LIMIT: usize = 256;
+const SETTINGS_VALUE_LIMIT: usize = 4096;
 
 pub const THEME: Module = Module {
     name: "voyager_theme",
@@ -308,6 +311,16 @@ pub const WORKSPACE: Module = Module {
         function("reported_activity", &[], Ty::Text),
         promise("refresh_activity", &[], Ty::Void),
         function("stop_session", &[], Ty::Void),
+        function("settings", &[], Ty::Text),
+        function(
+            "settings_change",
+            &[
+                bounded("revision", SETTINGS_REVISION_LIMIT),
+                bounded("key", SETTINGS_KEY_LIMIT),
+                bounded("value", SETTINGS_VALUE_LIMIT),
+            ],
+            Ty::Text,
+        ),
         function("quit", &[], Ty::Void),
         function("client_decorated", &[], Ty::Bool),
     ],

@@ -1606,12 +1606,17 @@ features:
         journeys: [release-update]
       - id: stop-is-explicit
         kind: user
-        says: 'Programs end only through Stop session after its confirmation dialog, or a confirmed Close Voyage, and only the programs that action names. Close Voyage lists exactly the programs it will stop, stops nothing before Confirm, and Cancel changes nothing. No key chord stops the session.'
+        says: 'Programs end only through Stop session after its confirmation dialog, or a confirmed Close Voyage, and only the programs that action names. Close Voyage lists exactly the programs it will stop, stops nothing before Confirm, and Cancel changes nothing. Choosing Voyager''s agent stops nothing. No key chord stops the session.'
         owner: application-queue
         guards: ['type:contract/src/lib.rs#Action']
-        checks: ['journey:quit-restore/stop-session', 'journey:voyage-close/close-voyage-asks', 'journey:voyage-close/close-voyage-cancel', 'journey:voyage-close/close-voyage-confirm']
+        checks:
+          - 'journey:quit-restore/stop-session'
+          - 'journey:voyage-close/close-voyage-asks'
+          - 'journey:voyage-close/close-voyage-cancel'
+          - 'journey:voyage-close/close-voyage-confirm'
+          - 'journey:settings/choosing-an-agent-writes-the-file-and-stops-nothing'
         formal: []
-        journeys: [quit-restore, voyage-close]
+        journeys: [quit-restore, settings, voyage-close]
       - id: restart-reopens-plain-shells
         kind: user
         says: 'An adopted agent''s Vessel whose program ended closes, at once or on the next reopen, and starts no new program. A Vessel the person opened keeps its shell when an agent run inside it ends, a typed exit closes it, and after a restart or a Voyage reopen it runs a new plain shell in place of a program that ended. An agent is never resumed automatically.'
@@ -1760,12 +1765,12 @@ features:
         journeys: [profile, profile-updates]
       - id: live-edit-keeps-last-good
         kind: user
-        says: 'A valid edit to a theme, canvas script or Vessel package shows while the app runs, with no relaunch. A broken edit shows its error and leaves the last usable version running.'
+        says: 'A valid edit to settings.json, a theme, canvas script or Vessel package shows while the app runs, with no relaunch. A broken edit shows its error and leaves the last usable version running.'
         owner: content
         guards: []
-        checks: ['journey:profile/live-edit-recolours', 'journey:manifest-vessel/a-broken-manifest-keeps-the-last-good-type-listed']
+        checks: ['journey:profile/live-edit-recolours', 'journey:manifest-vessel/a-broken-manifest-keeps-the-last-good-type-listed', 'journey:settings/a-broken-hand-edit-shows-its-error-and-keeps-the-last-good']
         formal: []
-        journeys: [manifest-vessel, profile]
+        journeys: [manifest-vessel, profile, settings]
       - id: pass-means-observed
         kind: developer
         says: 'A journey passes only when it was observed, finished, recorded and clean. One the battery cannot supply is reported not run, with its reason.'
@@ -1986,12 +1991,12 @@ features:
         journeys: [profile-updates]
       - id: live-edit-keeps-last-good
         kind: user
-        says: 'A valid edit to a theme, canvas script or Vessel package shows while the app runs, with no relaunch. A broken edit shows its error and leaves the last usable version running.'
+        says: 'A valid edit to settings.json, a theme, canvas script or Vessel package shows while the app runs, with no relaunch. A broken edit shows its error and leaves the last usable version running.'
         owner: content
         guards: []
-        checks: ['journey:profile/live-edit-recolours', 'journey:manifest-vessel/a-broken-manifest-keeps-the-last-good-type-listed']
+        checks: ['journey:profile/live-edit-recolours', 'journey:manifest-vessel/a-broken-manifest-keeps-the-last-good-type-listed', 'journey:settings/a-broken-hand-edit-shows-its-error-and-keeps-the-last-good']
         formal: []
-        journeys: [manifest-vessel, profile]
+        journeys: [manifest-vessel, profile, settings]
     docs: [docs/terminal.md, docs/workspace.md]
     sources: [desktop/canvas/main.ts, contract/src/operations.rs, desktop/src/bridge.rs, desktop/script-types.json]
     code: [contract/src/operations.rs, desktop/canvas/main.ts, desktop/script-types.json, desktop/src/bridge.rs]
@@ -2362,6 +2367,43 @@ features:
     docs: [docs/voice.md, docs/workspace.md]
     sources: [app/src/client_voyager.rs, app/src/launch.rs, docs/voice.md]
     code: [app/src/client_voyager.rs, app/src/launch.rs, docs/voice.md]
+  - id: settings
+    name: Settings
+    summary: 'Open Settings from the Home menu, choose Codex as Voyager''s agent, and find settings.json holding it, the switch line shown and Voyager''s Claude terminal still live. Break settings.json by hand, find its error shown with Codex still chosen and a click refused, then fix it and find the open dialog redrawn.'
+    group: assistant
+    owner: application-queue
+    shared_with: [desktop-presentation]
+    proof: native
+    state: {behavior: covered, performance: none, visual: none, debug: covered}
+    platforms: [linux]
+    checks: []
+    native_journeys: [settings]
+    python_journeys: []
+    invariants:
+      - id: stop-is-explicit
+        kind: user
+        says: 'Programs end only through Stop session after its confirmation dialog, or a confirmed Close Voyage, and only the programs that action names. Close Voyage lists exactly the programs it will stop, stops nothing before Confirm, and Cancel changes nothing. Choosing Voyager''s agent stops nothing. No key chord stops the session.'
+        owner: application-queue
+        guards: ['type:contract/src/lib.rs#Action']
+        checks:
+          - 'journey:quit-restore/stop-session'
+          - 'journey:voyage-close/close-voyage-asks'
+          - 'journey:voyage-close/close-voyage-cancel'
+          - 'journey:voyage-close/close-voyage-confirm'
+          - 'journey:settings/choosing-an-agent-writes-the-file-and-stops-nothing'
+        formal: []
+        journeys: [quit-restore, settings, voyage-close]
+      - id: live-edit-keeps-last-good
+        kind: user
+        says: 'A valid edit to settings.json, a theme, canvas script or Vessel package shows while the app runs, with no relaunch. A broken edit shows its error and leaves the last usable version running.'
+        owner: content
+        guards: []
+        checks: ['journey:profile/live-edit-recolours', 'journey:manifest-vessel/a-broken-manifest-keeps-the-last-good-type-listed', 'journey:settings/a-broken-hand-edit-shows-its-error-and-keeps-the-last-good']
+        formal: []
+        journeys: [manifest-vessel, profile, settings]
+    docs: [docs/terminal.md, docs/workspace.md]
+    sources: [app/src/settings.rs, contract/src/settings.rs, app/src/voyager_start.rs, desktop/canvas/settings.ts]
+    code: [app/src/settings.rs, app/src/voyager_start.rs, contract/src/settings.rs, desktop/canvas/settings.ts]
   - id: codex-voyager
     name: 'Codex Voyager'
     summary: 'Set Voyager''s entry to Codex, start the app, and find Codex''s server and screen running on Core with Voyager''s rules in the first turn, the dock note in the next, and Voyager''s own commands keeping its authority. Speak a request and hear Codex''s reply, then speak again while Codex still works on that request and hear Codex stop it and answer the new words. Relaunch and find the same conversation.'
@@ -2485,6 +2527,7 @@ features:
       - tests/native/src/journey/quit_restore.rs
       - tests/native/src/journey/release_update.rs
       - tests/native/src/journey/scrolling.rs
+      - tests/native/src/journey/settings.rs
       - tests/native/src/journey/slow_list.rs
       - tests/native/src/journey/slow_save.rs
       - tests/native/src/journey/socket_dock.rs

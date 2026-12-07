@@ -1,0 +1,122 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "additionalProperties": false,
+  "definitions": {
+    "Choice": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ],
+      "type": "object"
+    },
+    "RunningOn": {
+      "additionalProperties": false,
+      "properties": {
+        "agent": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Choice"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "running": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "running"
+      ],
+      "type": "object"
+    },
+    "Settings": {
+      "additionalProperties": false,
+      "description": "VoyagerShell's settings. A missing file or key means the default, and the app never writes defaults out.",
+      "properties": {
+        "$schema": {
+          "description": "The schema that editors use to check this file.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "voyager": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/VoyagerSettings"
+            }
+          ],
+          "description": "Settings for Voyager, the app's own agent."
+        }
+      },
+      "type": "object"
+    },
+    "VoyagerSettings": {
+      "additionalProperties": false,
+      "properties": {
+        "agent": {
+          "description": "The id of the agent Voyager runs on, one of the choices Settings shows. It takes effect at Voyager's next start. Without it, the kind of the voyager entry in launches.json decides, and then the default agent.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    }
+  },
+  "properties": {
+    "agent": {
+      "type": "string"
+    },
+    "choices": {
+      "items": {
+        "$ref": "#/definitions/Choice"
+      },
+      "type": "array"
+    },
+    "error": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "path": {
+      "type": "string"
+    },
+    "revision": {
+      "type": "string"
+    },
+    "runningOn": {
+      "$ref": "#/definitions/RunningOn"
+    },
+    "settings": {
+      "$ref": "#/definitions/Settings"
+    },
+    "status": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "revision",
+    "settings",
+    "agent",
+    "choices",
+    "path",
+    "runningOn",
+    "status"
+  ],
+  "title": "View",
+  "type": "object"
+}

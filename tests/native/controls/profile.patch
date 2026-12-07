@@ -1,21 +1,21 @@
 diff --git a/desktop/src/host.rs b/desktop/src/host.rs
-index 49c0338..319f4f9 100644
+index 7c2f8985..514818c9 100644
 --- a/desktop/src/host.rs
 +++ b/desktop/src/host.rs
-@@ -610,7 +610,7 @@ impl CanvasHost {
-                 let (theme_bytes, source_bytes) = cx
+@@ -596,7 +596,7 @@ impl CanvasHost {
                      .background_executor()
                      .spawn(async move {
+                         let changed_settings = settings_client.reload_settings();
 -                        let theme = fs::read(theme_path).ok();
 +                        let theme = Some(include_bytes!("../themes/voyager.json").to_vec());
                          let source = source_path.map(|path| {
                              crate::source_snapshot::source_snapshot(&path)
                                  .map_err(|error| format!("{error:#}"))
 diff --git a/desktop/src/lib.rs b/desktop/src/lib.rs
-index 3be19a3..67580a9 100644
+index 78005260..059d0c47 100644
 --- a/desktop/src/lib.rs
 +++ b/desktop/src/lib.rs
-@@ -80,7 +80,7 @@ pub fn run(profile: PathBuf, session: String, inspect: Option<PathBuf>) -> Resul
+@@ -142,7 +142,7 @@ pub fn run(profile: PathBuf, session: String, inspect: Option<PathBuf>) -> Resul
      {
          bail!("Canvas manifest requires a name, version 1 and main.js entry");
      }

@@ -7,6 +7,7 @@ import { projection } from "voyager_theme";
 import { client_decorated, quit } from "voyager_workspace";
 import { voyageColour } from "./voyage-colours.js";
 import { stopSession } from "./stop-session.js";
+import { settingsDialog } from "./settings.js";
 import { noticed, unboundLine } from "./status.js";
 import { branchLabel } from "./observation.js";
 export function renderNameEditor(workspace, state, id) {
@@ -136,6 +137,11 @@ export function renderSidebar(workspace, layout, voyage) {
       .flex_shrink_0()
       .child(
         workspace.contextMenu("home-navigation", home, [
+          {
+            label: "Settings",
+            marker: { role: "settings", key: "" },
+            choose: () => settingsDialog.show(),
+          },
           {
             label: "Stop session…",
             marker: { role: "stop-session", key: "" },

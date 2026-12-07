@@ -7,6 +7,7 @@ edges:
   - {from: 'bin:export', to: 'rs:voyager_contract::launch', from_owner: placement, to_owner: application-queue}
   - {from: 'bin:export', to: 'rs:voyager_contract::observation', from_owner: placement, to_owner: application-queue}
   - {from: 'bin:export', to: 'rs:voyager_contract::operations', from_owner: placement, to_owner: application-queue}
+  - {from: 'bin:export', to: 'rs:voyager_contract::settings', from_owner: placement, to_owner: application-queue}
   - {from: 'bin:export', to: 'rs:voyager_contract::socket', from_owner: placement, to_owner: application-queue}
   - {from: 'bin:export', to: 'rs:voyager_contract::voice', from_owner: placement, to_owner: conversation-provider}
   - {from: 'bin:voyager', to: 'rs:voyager_contract', from_owner: application-queue, to_owner: placement}
@@ -266,6 +267,7 @@ edges:
   - {from: 'rs:voyager_desktop::quit', to: 'rs:voyager_app::conversation_client', from_owner: desktop-presentation, to_owner: conversation-provider}
   - {from: 'rs:voyager_desktop::quit', to: 'rs:voyager_app::core', from_owner: desktop-presentation, to_owner: core-adapter}
   - {from: 'rs:voyager_desktop::quit', to: 'rs:voyager_app::voice_adapter', from_owner: desktop-presentation, to_owner: conversation-provider}
+  - {from: 'rs:voyager_desktop::settings_bridge', to: 'rs:voyager_app::client', from_owner: desktop-presentation, to_owner: application-queue}
   - {from: 'rs:voyager_desktop::shipped', to: 'rs:voyager_app::content::install', from_owner: desktop-presentation, to_owner: content}
   - {from: 'rs:voyager_desktop::shipped', to: 'rs:voyager_app::folders', from_owner: desktop-presentation, to_owner: application-queue}
   - {from: 'rs:voyager_desktop::speech', to: 'rs:voyager_app::voice_adapter', from_owner: desktop-presentation, to_owner: conversation-provider}
@@ -278,6 +280,7 @@ edges:
   - {from: 'ts:desktop/canvas/main.ts', to: 'ts:contract/generated/workspace.ts', from_owner: desktop-presentation, to_owner: placement}
   - {from: 'ts:desktop/canvas/menu.ts', to: 'ts:content/ui.ts', from_owner: desktop-presentation, to_owner: content}
   - {from: 'ts:desktop/canvas/panel-view.ts', to: 'ts:contract/generated/workspace.ts', from_owner: desktop-presentation, to_owner: placement}
+  - {from: 'ts:desktop/canvas/settings.ts', to: 'ts:content/ui.ts', from_owner: desktop-presentation, to_owner: content}
   - {from: 'ts:desktop/canvas/stop-session.ts', to: 'ts:content/ui.ts', from_owner: desktop-presentation, to_owner: content}
   - {from: 'ts:desktop/canvas/voyage-close.ts', to: 'ts:content/ui.ts', from_owner: desktop-presentation, to_owner: content}
   - {from: 'ts:desktop/canvas/voyage-close.ts', to: 'ts:contract/generated/workspace.ts', from_owner: desktop-presentation, to_owner: placement}

@@ -21,6 +21,7 @@ mod profile_updates;
 mod quit_restore;
 mod release_update;
 mod scrolling;
+mod settings;
 mod slow_list;
 mod slow_save;
 mod socket_dock;
@@ -179,6 +180,7 @@ journeys! {
     VoiceTalkOver => "voice-talk-over" in voice_talk_over, sidebar: Some(Sidebar::Open), window: Some((1180, 1000));
     DailyStart => "daily-start" in daily_start, sidebar: None, window: None;
     ReleaseUpdate => "release-update" in release_update, sidebar: None, window: None;
+    Settings => "settings" in settings, sidebar: None, window: None;
 }
 
 impl Journey {
@@ -762,6 +764,7 @@ mod tests {
                 "tests/native/controls/codex-voyager-interrupt.patch".to_owned(),
                 "tests/native/controls/rename-keeps-keyboard.patch".to_owned(),
                 "tests/native/controls/folder-at-once.patch".to_owned(),
+                "tests/native/controls/settings-last-good.patch".to_owned(),
             ]);
         for patch in patches {
             let check = Command::new("git")
@@ -1291,6 +1294,11 @@ mod tests {
                     "rules-and-skills-reach-the-first-turn",
                     "voyager-commands-on-the-server-keep-authority",
                 ],
+            ),
+            (
+                Journey::Settings,
+                "a-broken-hand-edit-shows-its-error-and-keeps-the-last-good",
+                &["choosing-an-agent-writes-the-file-and-stops-nothing"],
             ),
         ];
         for (journey, later, earlier) in table {

@@ -16,11 +16,13 @@ const SLOW_WORDS: [&str; 2] = ["crew", "working"];
 const BLOCKED_WORDS: [&str; 2] = ["stop", "program"];
 const ESCAPE_IGNORED_WORD: &str = "tests";
 const BLOCKED_AT_THE_NEXT_TURN_END_WORD: &str = "fail";
+const LONG_TURN_WORD: &str = "captain";
 const TRACE_VARIABLE: &str = "VOYAGER_VOICE_TRACE";
 const TURN_END_MARK: &str = "\"event\":\"utterance-ended\"";
 const TRACE_LOOK: Duration = Duration::from_millis(10);
 const ESCAPE: char = '\x1b';
 const SLOW_TURN: Duration = Duration::from_secs(8);
+const LONG_TURN: Duration = Duration::from_secs(60);
 pub const LONG_REPLY: &str = "Here's where things stand.\n\nThe canvas change is merged, and the build passed on the second try. The voice work is split into three pieces, and the first one is in review, the second is being tested right now, and the third is waiting for a build slot that should free up soon. The run changed 1,200 lines in 4 minutes, about 50% faster than yesterday, and memory peaked at 6.5 gigabytes. Two tests were slow on the last run but they passed in the end so I left them alone and nothing about them needs you to do anything at all today.\n\nWant me to walk through any of it?";
 
 pub fn invoked_as_agent() -> bool {
@@ -212,6 +214,13 @@ fn slow(line: &str) -> bool {
     has_all(line, &SLOW_WORDS)
 }
 
+fn turn_length(line: &str) -> Duration {
+    match has_all(line, &[LONG_TURN_WORD]) {
+        true => LONG_TURN,
+        false => SLOW_TURN,
+    }
+}
+
 fn plain_words(text: &str) -> Vec<String> {
     text.to_lowercase()
         .chars()
@@ -290,7 +299,7 @@ pub fn run() -> i32 {
                     if blocked && turn_ends.is_none() {
                         report("blocked");
                     }
-                    let until = Instant::now() + SLOW_TURN;
+                    let until = Instant::now() + turn_length(&line);
                     let mut queued = Vec::new();
                     let mut interrupted = None;
                     let mut look = || {
@@ -459,6 +468,22 @@ mod tests {
         let now =
             "[spoken] Stop the program in the second terminal. What is the build crew working on?";
         assert!(!has_all(now, &[BLOCKED_AT_THE_NEXT_TURN_END_WORD]));
+    }
+
+    #[test]
+    fn only_a_slow_request_heard_with_the_captain_question_works_long_enough_for_a_long_rest() {
+        let long = "[spoken] What is the build crew working on? In three short sentences, tell me what this fleet has in it. How many terminals are open in this fleet? Tell me what this fleet has in it. Can you explain what a portal is? What did Voyager do while I was away? Who is the captain of this fleet? Do I have any cards waiting for me? Summarize this fleet in one sentence.";
+        assert!(slow(long));
+        assert_eq!(turn_length(long), LONG_TURN);
+        for other in [
+            "[spoken] What is the build crew working on?",
+            "[spoken] Stop the program in the second terminal. What is the build crew working on?",
+            "[spoken] Stop the program in the second terminal. What is the build crew working on? Why did the last test fail?",
+            "[spoken] What is the build crew working on? Ask the build crew to run the tests.",
+        ] {
+            assert!(slow(other), "{other}");
+            assert_eq!(turn_length(other), SLOW_TURN, "{other}");
+        }
     }
 
     #[test]
