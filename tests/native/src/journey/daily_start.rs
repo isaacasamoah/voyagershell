@@ -8,8 +8,8 @@ use voyager_contract::layout_document::DOCUMENT;
 
 cases! {
     StartsInstalledBuild => "starts-installed-build" setup,
-    UpdateAndRestart => "update-and-restart-keeps-programs",
     SecondStartFocuses => "second-start-focuses",
+    UpdateAndRestart => "update-and-restart-keeps-programs",
     FailedBuildReturns => "failed-build-returns",
     Rollback => "rollback-runs-the-previous-build",
 }
@@ -128,6 +128,35 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
     let Some(terminal) = terminal else {
         return Ok(());
     };
+    cases.check(native, Case::SecondStartFocuses, |native| {
+        let counted = count(&terminal, native)?;
+        let viewer = native.candidate()?.clone();
+        let (ran, activations) = native.activated_by(|native| native.install_start())?;
+        let same = native.candidate().ok() == Some(&viewer) && native.verify().is_ok();
+        let climbing = climbed(&terminal, native, counted)?;
+        Verdict::new()
+            .expect(
+                "the counter in the counting terminal kept climbing across the second start",
+                climbing.is_some(),
+            )
+            .expect("the second voyager start exited 0", ran.code == Some(0))
+            .expect("it launched no build", ran.launched.is_empty())
+            .expect(
+                "no second app process runs from the install",
+                ran.strays.is_empty(),
+            )
+            .expect(
+                "the app that was running is the same process with the same window",
+                same,
+            )
+            .expect(
+                "the running app asked to activate its window",
+                !activations.is_empty(),
+            )
+            .observed("counter", json!({"before":counted,"after":climbing}))?
+            .observed("start", &ran)?
+            .observed("activations", &activations)
+    })?;
     cases.check(native, Case::UpdateAndRestart, |native| {
         let counted = count(&terminal, native)?;
         let voyage = selected(native)?;
@@ -181,35 +210,6 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             .observed("voyage", json!({"before":voyage,"after":voyage_after}))?
             .observed("program", json!({"before":program,"after":program_after}))?
             .observed("roster", json!({"before":roster,"after":roster_after}))
-    })?;
-    cases.check(native, Case::SecondStartFocuses, |native| {
-        let counted = count(&terminal, native)?;
-        let viewer = native.candidate()?.clone();
-        let (ran, activations) = native.activated_by(|native| native.install_start())?;
-        let same = native.candidate().ok() == Some(&viewer) && native.verify().is_ok();
-        let climbing = climbed(&terminal, native, counted)?;
-        Verdict::new()
-            .expect(
-                "the counter in the counting terminal kept climbing across the second start",
-                climbing.is_some(),
-            )
-            .expect("the second voyager start exited 0", ran.code == Some(0))
-            .expect("it launched no build", ran.launched.is_empty())
-            .expect(
-                "no second app process runs from the install",
-                ran.strays.is_empty(),
-            )
-            .expect(
-                "the app that was running is the same process with the same window",
-                same,
-            )
-            .expect(
-                "the running app asked to activate its window",
-                !activations.is_empty(),
-            )
-            .observed("counter", json!({"before":counted,"after":climbing}))?
-            .observed("start", &ran)?
-            .observed("activations", &activations)
     })?;
     cases.check(native, Case::FailedBuildReturns, |native| {
         let counted = count(&terminal, native)?;
