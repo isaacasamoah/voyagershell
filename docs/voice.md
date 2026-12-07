@@ -533,7 +533,7 @@ marker in its place, with its length, its position and the words on each side:
 ```
 
 The marker carries the request to ask for the missing part, so it reaches both agents
-in the prompt itself and survives a resume. Claude's per-prompt rules have 70 bytes left
+in the prompt itself and survives a resume. Claude's per-prompt rules have 277 bytes left
 under their 4,532-byte bound, and a resumed Claude doesn't read its start instructions
 again. Whether Voyager then asks is up to the model, and no check proves it. The person
 hears "I didn't catch that." only when no piece of the turn was heard.
@@ -680,7 +680,7 @@ stays beside the marker rule because it is part of the marker mechanism. It lets
 Voyager drop a personal reply prefix that the person's own instructions name. The
 hook text is 4,255 bytes, and a test holds it under 4,532, because it is sent on
 every prompt. It adds no tool call or round trip. The bound is the text's length plus
-about 70 bytes, so any longer wording fails the test and is timed again before the
+277 bytes, so wording that grows past that fails the test and is timed again before the
 bound moves. The cut-off rule adds 222 bytes to the 4,032 that the rest gives. The guide grew from a 3,130-byte hook text, and the voice model and the
 small-talk router read it too. On the voice journey's `acknowledgement-is-prompt`
 case, the longer guide measured a first-sound median of 236 ms against 254 ms for the
