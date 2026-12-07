@@ -1,9 +1,9 @@
 diff --git a/desktop/canvas/status.js b/desktop/canvas/status.js
-index a5e3d720..3ff97d35 100644
+index a68d3bef..e3aeb400 100644
 --- a/desktop/canvas/status.js
 +++ b/desktop/canvas/status.js
 @@ -24,7 +24,7 @@ export function changedBesidesRevision(next, seen) {
- let heldOver = null;
+ let held = null;
  export function outcome(reply, shown) {
    if (reply.status === "refused")
 -    return `Refused. ${reply.message || "Nothing changed."}`;
@@ -12,10 +12,10 @@ index a5e3d720..3ff97d35 100644
      return `Uncertain. ${reply.message || "The result was not confirmed."}`;
    const said = reply.message || "";
 diff --git a/desktop/canvas/status.ts b/desktop/canvas/status.ts
-index 2a191c82..bfb2b2b5 100644
+index d8abb005..3a8f5c56 100644
 --- a/desktop/canvas/status.ts
 +++ b/desktop/canvas/status.ts
-@@ -41,7 +41,7 @@ let heldOver: string | null = null;
+@@ -41,7 +41,7 @@ let held: string | null = null;
  
  export function outcome(reply: Reply, shown?: { status: string }): string {
    if (reply.status === "refused")
