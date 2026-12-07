@@ -16,6 +16,8 @@ use voyager_contract::{Action, Context, CoreTerminalId, Layout, Request, Respons
 mod core_calls;
 #[path = "client_owner.rs"]
 mod owner;
+#[cfg(test)]
+pub(crate) use owner::served_event;
 #[path = "client_ready.rs"]
 mod ready;
 pub use ready::FirstConnect;

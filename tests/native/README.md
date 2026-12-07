@@ -2073,7 +2073,7 @@ request has the words "crew" and "working", which the Claude stand-in needs
 before it takes a turn of 8 s. Without both, the stand-in answers within a few
 milliseconds and the case cannot see the wait. It presses the button while Core
 reports Voyager working and later reads the stand-in's own `heard` line from the
-ended terminal. `restart-waits.patch` makes every standing count as a turn that
+ended terminal. `restart-waits.patch` makes every turn read count as a turn that
 is over, so the case fails on the expectations that the dialog said the restart
 waits and offered Cancel restart, and that Voyager finished that turn before its
 terminal ended. `restart-stops-only-voyager-and-starts-the-chosen-agent`

@@ -306,10 +306,30 @@ runs. `app/src/client_restart.rs` holds the restart's state and its stop rules,
 and `app/src/client_restart_calls.rs` runs it inside the owner. A restart has
 three phases.
 
-- **Waiting.** A waiter thread asks the adapter for Voyager's standing every
-  500 ms. Idle and not running let the restart go ahead. Working, blocked and
-  unknown keep it waiting, and Cancel restart ends the wait. A second press
-  while a restart is pending changes nothing.
+- **Waiting.** A waiter thread reads Voyager's turn every 500 ms. Not running
+  lets the restart go ahead. Idle lets it go ahead only when every prompt the
+  adapter accepted has arrived at the agent and the turn of the latest prompt to
+  arrive has ended. Working, blocked and unknown keep it waiting, and Cancel
+  restart ends the wait. A second press while a restart is pending changes
+  nothing.
+  - The adapter counts each prompt it accepts in `Restarting::say` and
+    `say_rest`, under the restart's lock, whoever sends it. A prompt Core
+    refuses is taken off the count.
+  - A prompt arrives when Claude's prompt hook reaches the app's socket, which
+    sends the prompt id for every prompt, or when Codex reports the user
+    message. The reply record in `app/src/replies.rs` counts arrivals and keeps
+    the latest prompt id.
+  - A turn ends with Claude's Stop or StopFailure hook, Codex's turn completion,
+    or a newer turn starting, each recorded by the same id.
+  - The restart goes ahead only if no prompt was accepted during the read that
+    found the turn over. A prompt sent just as a turn ends is either waited for
+    or refused once the restart is stopping.
+
+  Two limits follow. A prompt whose id the app never received keeps the restart
+  waiting, which the dialog shows and Cancel restart ends. A prompt from outside
+  the app, such as an agent's `hc send`, that arrives after an app prompt was
+  accepted and before that prompt arrives counts as its arrival, and the restart
+  still waits for the latest turn to end.
 - **Stopping.** The owner reloads the layout and reads Voyager's record. It
   reads the saved terminal and checks it as the launch does, and for a served
   agent it finds the server by its label. It reads every program before it stops

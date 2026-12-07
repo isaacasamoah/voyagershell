@@ -7,7 +7,7 @@ use crate::voyager_agent::{self, Agent, Served, ServedReplies, Server, Settings}
 use crate::voyager_start::{self, Standing};
 use crate::workspace::Model;
 use std::collections::HashMap;
-use std::sync::{Arc, PoisonError};
+use std::sync::Arc;
 use voyager_contract::{CoreTerminalId, TerminalRequest, Vessel, VesselId};
 
 const FIRST_MESSAGE: &str =
@@ -260,25 +260,7 @@ impl Owner {
         std::thread::spawn(move || {
             let mut mapped = ServedReplies::default();
             for event in events {
-                if let voyager_agent::ServedEvent::UserMessage { turn, text, .. } = &event {
-                    let mut ledger = turns.lock().unwrap_or_else(PoisonError::into_inner);
-                    if crate::spoken::is_spoken(text) {
-                        ledger.spoken_prompt(&vessel, turn);
-                        drop(ledger);
-                        replies.joins().arrived(turn);
-                    } else {
-                        ledger.typed_prompt(&vessel);
-                    }
-                }
-                for reply in mapped.of(&event) {
-                    replies.accept_with(reply, |turn| {
-                        turns
-                            .lock()
-                            .unwrap_or_else(PoisonError::into_inner)
-                            .observe(&vessel, turn)
-                            == crate::spoken::Kind::Spoken
-                    });
-                }
+                served_event(&event, &mut mapped, &replies, &turns, &vessel);
             }
         });
     }
@@ -376,5 +358,36 @@ impl Owner {
         self.bind_voyager(&started, server.as_ref());
         self.live_bindings.push(started);
         Ok(())
+    }
+}
+
+pub(crate) fn served_event(
+    event: &voyager_agent::ServedEvent,
+    mapped: &mut ServedReplies,
+    replies: &crate::replies::Replies,
+    turns: &std::sync::Mutex<crate::spoken::TurnLedger>,
+    vessel: &VesselId,
+) {
+    if let voyager_agent::ServedEvent::UserMessage { turn, text, .. } = event {
+        replies.prompt_arrived(Some(turn));
+        let mut ledger = turns
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if crate::spoken::is_spoken(text) {
+            ledger.spoken_prompt(vessel, turn);
+            drop(ledger);
+            replies.joins().arrived(turn);
+        } else {
+            ledger.typed_prompt(vessel);
+        }
+    }
+    for reply in mapped.of(event) {
+        replies.accept_with(reply, |turn| {
+            turns
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .observe(vessel, turn)
+                == crate::spoken::Kind::Spoken
+        });
     }
 }

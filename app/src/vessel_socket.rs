@@ -435,6 +435,9 @@ fn answer(
         Ok(SocketRequest::Focus { spoken, prompt }) => {
             let reply = focus(&services.call, vessel);
             let bound = binding.names(terminal) && matches!(reply, SocketReply::Focus { .. });
+            if bound {
+                replies.prompt_arrived(prompt.as_deref());
+            }
             if bound && !spoken {
                 turns
                     .lock()

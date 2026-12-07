@@ -96,7 +96,7 @@ short hash of its words. The voice speaks as "I" and never as Voyager.
 | `queued` | "Queued for Voyager." | Voyager is working | Yes |
 | `needs-you` | "Voyager needs you on Home first." | Voyager is blocked, when the words arrive or while a spoken turn is open, or Core refuses a send with kind `blocked` | No |
 | `not-running` | "I couldn't pass that to Voyager." | Core refuses a send with a kind not listed in this table, including `conflict`, except `unavailable`. For a Codex Voyager, the server refuses the request, or the request's turn ends without the server echoing it | No |
-| `gone` | "Voyager isn't running." | No Voyager is bound, Core reports the program ended or gone, or Core refuses a send with kind `not_found` or `finished`. For a Codex Voyager, the app also holds no connection to its server yet | No |
+| `gone` | "Voyager isn't running." | No Voyager is bound, a restart is stopping or starting Voyager, Core reports the program ended or gone, or Core refuses a send with kind `not_found` or `finished`. For a Codex Voyager, the app also holds no connection to its server yet | No |
 | `busy` | "Voyager can't take that right now. Try again in a moment." | Core refuses a send with kind `busy` | No |
 | `disconnected` | "I lost the connection to Voyager." | Core refuses a send with kind `disconnected`, or a send to a Codex Voyager meets a closed connection to its server | No |
 | `unconfirmed` | "I can't tell whether that reached Voyager, so I didn't send it again." | A send ends without showing whether the words were typed, because there was no answer, a connection was lost after the request was queued, or Core answered with kind `unavailable`, `cancelled` or `internal`. For a Codex Voyager, the server didn't answer, closed before it echoed the request, or didn't echo it in time | No |
@@ -815,6 +815,8 @@ developer item, and its replies from the server, and the agent names the server 
 Core runs beside Voyager's screen.
 A send refused after the acknowledgement is a known refusal. For a Claude Voyager,
 Core refuses it. For a Codex Voyager, the server or the app's connection to it does.
+For either agent, the adapter refuses it itself while a restart stops or starts
+Voyager.
 The app plays one cached clip chosen by the refusal, adds a line to the chat that
 starts with "Not sent." and repeats the clip's words, and shows it in the voice
 control's tooltip. Neither Core's own message nor the Codex server's reaches either

@@ -52,8 +52,20 @@ pub fn bound(client: Client, profile: PathBuf, note: Note) -> Arc<dyn Voyager> {
     })
 }
 
-pub fn turn(voyager: Arc<dyn Voyager>) -> TurnRead {
-    Arc::new(move || turn_of(voyager.standing()))
+pub fn turn(voyager: Arc<dyn Voyager>, client: &Client) -> TurnRead {
+    read_turn(voyager, client.restart())
+}
+
+fn read_turn(voyager: Arc<dyn Voyager>, restart: Restart) -> TurnRead {
+    Arc::new(move || {
+        let standing = voyager.standing();
+        let settled = standing == Standing::NotRunning || restart.prompts_settled();
+        if settled {
+            turn_of(standing)
+        } else {
+            Turn::Running
+        }
+    })
 }
 
 fn turn_of(standing: Standing) -> Turn {
@@ -70,7 +82,7 @@ struct Restarting<V> {
 
 impl<V> Restarting<V> {
     fn open(&self) -> Result<(), SendFailure> {
-        if self.restart.closed() {
+        if !self.restart.admit() {
             return Err(SendFailure {
                 reason: refusal_note(Phrase::Gone),
                 refused: true,
@@ -78,6 +90,13 @@ impl<V> Restarting<V> {
             });
         }
         Ok(())
+    }
+
+    fn sent(&self, said: Result<(), SendFailure>) -> Result<(), SendFailure> {
+        if said.as_ref().is_err_and(|failure| failure.refused) {
+            self.restart.release();
+        }
+        said
     }
 }
 
@@ -91,7 +110,7 @@ impl<V: Voyager> Voyager for Restarting<V> {
 
     fn say(&self, prompt: &str) -> Result<(), SendFailure> {
         self.open()?;
-        self.voyager.say(prompt)
+        self.sent(self.voyager.say(prompt))
     }
 
     fn prepare_rest(&self, first: FirstPart) -> Result<Prepared, Blocked> {
@@ -100,7 +119,7 @@ impl<V: Voyager> Voyager for Restarting<V> {
 
     fn say_rest(&self, prompt: &str, prepared: Prepared) -> Result<(), SendFailure> {
         self.open()?;
-        self.voyager.say_rest(prompt, prepared)
+        self.sent(self.voyager.say_rest(prompt, prepared))
     }
 
     fn interrupt(&self) -> Option<String> {

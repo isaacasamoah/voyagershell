@@ -1,6 +1,7 @@
 use crate::core::Error;
 use crate::core_shapes::Terminal;
 use crate::families::terminal::Stopped;
+use crate::replies::Replies;
 use crate::voyager_agent::{Agent, Server};
 use crate::voyager_start::{self, Standing};
 use std::{
@@ -33,6 +34,8 @@ struct State {
     waits: u64,
     said: Option<String>,
     moved: bool,
+    admitted: u64,
+    arrivals_needed: u64,
 }
 
 impl State {
@@ -44,11 +47,19 @@ impl State {
     fn waits_on(&self, wait: Wait) -> bool {
         self.view.phase == Some(RestartPhase::Waiting) && self.waits == wait.0
     }
+
+    fn closed(&self) -> bool {
+        matches!(
+            self.view.phase,
+            Some(RestartPhase::Stopping | RestartPhase::Starting)
+        )
+    }
 }
 
 #[derive(Clone, Default)]
 pub(crate) struct Restart {
     state: Arc<Mutex<State>>,
+    replies: Replies,
 }
 
 impl Restart {
@@ -65,10 +76,34 @@ impl Restart {
     }
 
     pub(crate) fn closed(&self) -> bool {
-        matches!(
-            self.state().view.phase,
-            Some(RestartPhase::Stopping | RestartPhase::Starting)
-        )
+        self.state().closed()
+    }
+
+    pub(crate) fn new(replies: Replies) -> Self {
+        Self {
+            state: Arc::default(),
+            replies,
+        }
+    }
+
+    pub(crate) fn admit(&self) -> bool {
+        let mut state = self.state();
+        if state.closed() {
+            return false;
+        }
+        state.admitted += 1;
+        state.arrivals_needed = state.arrivals_needed.max(self.replies.arrivals()) + 1;
+        true
+    }
+
+    pub(crate) fn release(&self) {
+        let mut state = self.state();
+        state.arrivals_needed = state.arrivals_needed.saturating_sub(1);
+    }
+
+    pub(crate) fn prompts_settled(&self) -> bool {
+        let arrivals = self.replies.arrivals();
+        self.state().arrivals_needed <= arrivals && self.replies.latest_ended()
     }
 
     pub(crate) fn press(&self) -> Option<Wait> {
@@ -89,19 +124,25 @@ impl Restart {
         }
     }
 
-    fn turn_over(&self, wait: Wait) -> bool {
+    fn turn_over(&self, wait: Wait, admitted: u64) -> Option<bool> {
         let mut state = self.state();
-        let waited = state.waits_on(wait);
-        if waited {
-            state.show(View::stopping());
+        if !state.waits_on(wait) {
+            return Some(false);
         }
-        waited
+        if state.admitted != admitted {
+            return None;
+        }
+        state.show(View::stopping());
+        Some(true)
     }
 
     pub(crate) fn wait(&self, wait: Wait, turn: &TurnRead, pause: Duration) -> bool {
         while self.state().waits_on(wait) {
-            if turn() == Turn::Over {
-                return self.turn_over(wait);
+            let admitted = self.state().admitted;
+            if turn() == Turn::Over
+                && let Some(over) = self.turn_over(wait, admitted)
+            {
+                return over;
             }
             thread::sleep(pause);
         }
