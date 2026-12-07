@@ -1853,17 +1853,23 @@ exits 1 before it is ready.
 | Case | What it shows |
 | --- | --- |
 | `starts-installed-build` (setup) | `voyager start` exits 0, launches the installed build and nothing else, and the app shows its window with a live program in the first Vessel. `current` names A, and no `previous` or `next` is set. |
+| `second-start-focuses` | While A runs, a second `voyager start` exits 0 and launches nothing, no second app runs from the install, A keeps its process and window, and it asks the window manager to activate its window. |
 | `update-and-restart-keeps-programs` | `voyager update --from` stages B as `next`. After a quit, `voyager start` runs B, `current` names B and `previous` A, the same Voyage is selected, and the first Vessel runs the same live program with the same pid. |
-| `second-start-focuses` | A second `voyager start` exits 0 and launches nothing, no second app runs from the install, the running app keeps its process and window, and it asks the window manager to activate its window. |
-| `failed-build-returns` | After an update to the stand-in, `voyager start` launches the stand-in, then the build that was current before. It prints the stand-in's log, and Core's terminals and the layout document do not change before that build is ready. This is the control case. |
-| `rollback-runs-the-previous-build` | After the failed start, `voyager rollback` stages A as `next`, and `voyager start` runs A with `previous` naming B. The programs carry on with the same pids. |
+| `rollback-runs-the-previous-build` | After the update, `voyager rollback` stages A as `next`, and `voyager start` runs A with `previous` naming B. The programs carry on with the same pids. |
+| `failed-build-returns` | While A is current, after an update to the stand-in, `voyager start` launches the stand-in, then A. It prints the stand-in's log, `previous` still names B, and Core's terminals and the layout document do not change before A is ready. This is the control case. |
 
-Each case has its own plant. `tests/native/controls/daily-start.patch` treats every
-exit before ready as a failure, so `failed-build-returns` fails.
+Each plant fails one case. Every start runs the `voyager` command of the build
+`current` names, so `failed-build-returns` runs last, while A is current, and the
+failed start and its fall-back run in A. `tests/native/controls/daily-start.patch`
+treats every exit before ready as a failure, so `failed-build-returns` fails.
 `daily-start-installed.patch` launches the build `previous` names, which a first start
 lacks. `daily-start-update.patch` clears `next` without moving `current`.
-`daily-start-focus.patch` answers a raise without activating the window.
-`daily-start-rollback.patch` leaves `previous` alone when a failed start falls back.
+`daily-start-focus.patch` answers a raise without activating the window. The second
+start runs before the update, so a plant in A alone fails `second-start-focuses`
+with any distinct B.
+`daily-start-rollback.patch` leaves `previous` alone when a failed start falls back,
+so `failed-build-returns` fails on `previous`. No plant reaches A's rollback,
+because `rollback-runs-the-previous-build` runs `voyager rollback` from B.
 `daily-start-counter.patch` kills every Core terminal when the app quits and keeps the
 session, so the first Vessel's counter stops at the update restart and
 `update-and-restart-keeps-programs` fails on the counter and the same pid.

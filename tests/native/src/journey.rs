@@ -1302,6 +1302,23 @@ mod tests {
                 ],
             ),
             (
+                Journey::DailyStart,
+                "rollback-runs-the-previous-build",
+                &[
+                    "starts-installed-build",
+                    "update-and-restart-keeps-programs",
+                ],
+            ),
+            (
+                Journey::DailyStart,
+                "failed-build-returns",
+                &[
+                    "starts-installed-build",
+                    "update-and-restart-keeps-programs",
+                    "rollback-runs-the-previous-build",
+                ],
+            ),
+            (
                 Journey::Settings,
                 "a-broken-hand-edit-shows-its-error-and-keeps-the-last-good",
                 &["choosing-an-agent-writes-the-file-and-stops-nothing"],
