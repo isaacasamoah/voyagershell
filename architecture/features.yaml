@@ -1126,7 +1126,6 @@ features:
           - 'test:app/src/voyager_adapter/codex_tests.rs#a_chat_message_while_a_turn_runs_steers_that_turn_and_nothing_stops_it'
           - 'test:app/src/voyager_adapter/codex_tests.rs#a_chat_message_is_delivered_when_the_server_accepts_it_without_waiting_for_its_echo'
           - 'test:app/src/voyager_adapter/codex_tests.rs#a_chat_message_whose_steer_is_refused_goes_once_as_a_new_turn'
-          - 'test:app/src/voyager_adapter/codex_tests.rs#a_spoken_request_while_a_turn_runs_still_waits_after_a_chat_message_steered_it'
           - 'test:app/src/chat_tests.rs#a_spoken_turn_that_a_chat_message_joined_is_drawn_in_the_chat_and_ends_thinking'
           - 'test:app/src/chat_tests.rs#a_chat_message_that_joined_a_turn_before_its_first_words_is_drawn_when_it_ends'
           - 'test:app/src/vessel_socket_wiring_tests.rs#a_chat_prompt_that_joins_a_running_spoken_turn_draws_that_turn_in_the_chat_and_still_speaks_it'
@@ -1449,7 +1448,6 @@ features:
           - 'test:app/src/voyager_adapter/codex_tests.rs#a_chat_message_while_a_turn_runs_steers_that_turn_and_nothing_stops_it'
           - 'test:app/src/voyager_adapter/codex_tests.rs#a_chat_message_is_delivered_when_the_server_accepts_it_without_waiting_for_its_echo'
           - 'test:app/src/voyager_adapter/codex_tests.rs#a_chat_message_whose_steer_is_refused_goes_once_as_a_new_turn'
-          - 'test:app/src/voyager_adapter/codex_tests.rs#a_spoken_request_while_a_turn_runs_still_waits_after_a_chat_message_steered_it'
           - 'test:app/src/chat_tests.rs#a_spoken_turn_that_a_chat_message_joined_is_drawn_in_the_chat_and_ends_thinking'
           - 'test:app/src/chat_tests.rs#a_chat_message_that_joined_a_turn_before_its_first_words_is_drawn_when_it_ends'
           - 'test:app/src/vessel_socket_wiring_tests.rs#a_chat_prompt_that_joins_a_running_spoken_turn_draws_that_turn_in_the_chat_and_still_speaks_it'
@@ -2479,7 +2477,7 @@ features:
         guards: ['type:app/src/voyager_agent/contract.rs#Agent']
         checks: ['journey:codex-voyager/relaunch-resumes-the-same-conversation', 'journey:settings/restart-on-the-same-agent-resumes-the-same-conversation']
         formal: []
-        journeys: [codex-voyager]
+        journeys: [codex-voyager, settings]
     docs: [docs/voice.md, docs/workspace.md, tests/native/README.md]
     sources:
       - app/src/voyager_agent/codex.rs
