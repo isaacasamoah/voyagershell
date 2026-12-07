@@ -157,3 +157,64 @@ fn an_unconfirmed_send_is_spoken_and_shown_once_never_repeated_and_its_reply_sti
         [crate::voice_reply::Line::Reply { text, .. }] if text.as_str() == "The roadmap is open."
     ));
 }
+
+fn traced(heard: &'static str, left_out: Option<Phrase>) -> Vec<String> {
+    let mut steps = sentence();
+    steps.push(listening_again());
+    steps.extend(frames(quiet, 10));
+    let mut rig = Rig::new(vec![Mic::Opens(steps)], Standing::Idle, false);
+    rig.clips = clips_without(left_out);
+    let name = format!(
+        "voyager-listening-{heard}-{left_out:?}-{}.jsonl",
+        std::process::id()
+    );
+    let path = std::env::temp_dir().join(name);
+    let trace = Trace::to_file(path.clone());
+    rig.shared.update(|state| state.snapshot.on = true);
+    let vocabulary: Vocabulary = Arc::new(Vec::new);
+    Exchange {
+        trace: &trace,
+        ..rig.exchange(Arc::new(Heard(heard)), &vocabulary)
+    }
+    .serve(Duration::from_millis(5));
+    let marks = std::fs::read_to_string(&path).unwrap_or_default();
+    let _ = std::fs::remove_file(&path);
+    marks
+        .lines()
+        .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
+        .filter_map(|mark| mark["event"].as_str().map(str::to_owned))
+        .collect()
+}
+
+fn listening_after(events: &[String], turn: &str) -> bool {
+    events
+        .iter()
+        .position(|event| event == turn)
+        .is_some_and(|at| events[at..].iter().any(|event| event == "listening"))
+        && events
+            .iter()
+            .filter(|event| *event == "capture-open")
+            .count()
+            == 1
+}
+
+#[test]
+fn on_speakers_listening_is_marked_again_once_the_sent_clip_ends() {
+    let events = traced("Open the roadmap.", None);
+    assert!(
+        listening_after(&events, "acknowledgement-started"),
+        "{events:?}"
+    );
+}
+
+#[test]
+fn a_sent_turn_that_plays_no_clip_is_marked_listening_at_once() {
+    let events = traced("Open the roadmap.", Some(Phrase::Sent));
+    assert!(listening_after(&events, "sent"), "{events:?}");
+}
+
+#[test]
+fn a_turn_heard_as_nothing_is_marked_listening_again() {
+    let events = traced(" ... ", None);
+    assert!(listening_after(&events, "dropped"), "{events:?}");
+}

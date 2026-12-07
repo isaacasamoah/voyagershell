@@ -1,13 +1,12 @@
 diff --git a/app/src/voice_layer.rs b/app/src/voice_layer.rs
-index 9c2e7e61..ce29cbc1 100644
 --- a/app/src/voice_layer.rs
 +++ b/app/src/voice_layer.rs
-@@ -597,7 +597,7 @@ impl Exchange<'_> {
-         phrase: Phrase,
-         speaker: Option<Box<dyn Speaker>>,
-     ) -> Option<Finish> {
--        let finish = self.play(phrase, speaker);
-+        let finish: Option<Finish> = speaker.and(None);
-         if finish.is_some() {
-             self.trace
-                 .mark_words("acknowledgement-started", phrase.key());
+@@ -307,7 +307,7 @@
+         }
+         let clip = self.clips.get(phrase)?;
+         let speaker = speaker.or_else(|| self.audio.speaker(clip.rate).ok())?;
+-        let sounding = Sounding::start(speaker, clip);
++        let sounding = Sounding::start(speaker, Clip { pcm: Vec::new(), ..clip });
+         self.trace
+             .mark_words("acknowledgement-started", phrase.key());
+         Some(sounding)

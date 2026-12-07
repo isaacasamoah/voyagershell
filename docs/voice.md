@@ -385,8 +385,9 @@ and lets every piece finish, as it does with talk over off. The control shows
 `Phase::Speaking` for the rest of that reply, because the microphone is closed. A
 microphone stream that ends does the same and then shows "Can't hear the microphone".
 
-These limits are known. The acknowledgement pauses the microphone only with talk over
-Off. With `On`, or `Auto` with headphones, it plays with the microphone open. A fixed
+These limits are known. With talk over Off, or `Auto` on speakers, what the microphone
+hears while the acknowledgement plays is dropped. With `On`, or `Auto` with headphones,
+it plays with the microphone open. A fixed
 line from the reply thread, such as "That didn't work.", waits and plays as a reply
 does. For the first 0.3 s after the microphone opens the gate is settling and
 hears no onset. With `On` and loudspeakers the app hears its own reply as speech and
@@ -448,7 +449,7 @@ marker alone, so it can ask what was said when the person is back. A click that 
 turns voice off plays "I didn't catch that." instead, because the person is still there
 to hear it.
 
-Three quit cases are not covered by that 5 s wait:
+Two quit cases are not covered by that 5 s wait:
 
 - If the app quits while a turn that already ended is still being heard, the
   quit waits with the normal limits. Each hearing attempt has 30 s, and a failed one is
@@ -527,8 +528,8 @@ The numbers were measured on the CPU engine:
 - Claude reports that it is blocked in the same output that draws its permission
   dialog, 5 to 7 ms before the dialog's text.
 
-These limits are known. With talk over Off, the acknowledgement pauses the microphone,
-so speech during it is not heard. With talk over On and loudspeakers, the app can hear
+These limits are known. With talk over Off, or `Auto` on speakers, what the microphone
+hears while the acknowledgement plays is dropped, so speech during it is not heard. With talk over On and loudspeakers, the app can hear
 its own acknowledgement and send it as a new message. For a Claude Voyager,
 Core checks for a blocked terminal before it pastes, then waits 200 ms before Enter. A
 permission dialog that opens in that time gets the Enter and approves its default
@@ -813,7 +814,7 @@ soon as its audio passes the limit, about 0.7 s into a run-on "Mm-hm.", and the 
 rendered again, at most five times. Five comes from the run-on rate. 20 of 66 renders ran
 on, and 0.30 to the fifth power is about 0.24%. The trace marks `clips-kept`
 once every phrase has been read or rendered. When no render fits, nothing is
-kept for that phrase. The app logs "The voice clip one-sec ran past the length
+kept for that phrase. The app logs "The voice clip sent ran past the length
 its words allow in 5 renders, so it is not kept." with the clip's key. Voice
 runs without that clip, and the next launch tries again. Spoken replies are not
 held to the rule.

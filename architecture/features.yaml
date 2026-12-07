@@ -2446,11 +2446,13 @@ features:
       - app/src/voyager_agent/codex_run.rs
       - app/src/voyager_adapter.rs
       - app/src/voyager_adapter/codex.rs
+      - app/src/voice_layer.rs
       - app/src/client_voyager.rs
       - app/src/voyager_binding.rs
       - tests/native/src/codex/voyager.rs
     code:
       - app/src/client_voyager.rs
+      - app/src/voice_layer.rs
       - app/src/voyager_adapter.rs
       - app/src/voyager_adapter/codex.rs
       - app/src/voyager_agent/codex.rs

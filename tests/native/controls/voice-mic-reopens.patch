@@ -1,14 +1,15 @@
 diff --git a/app/src/voice_layer.rs b/app/src/voice_layer.rs
-index 9e77450e..87e93eb2 100644
 --- a/app/src/voice_layer.rs
 +++ b/app/src/voice_layer.rs
-@@ -546,9 +546,6 @@ impl Exchange<'_> {
-             if !self.microphone_stays_open() {
-                 self.speak_waiting();
+@@ -553,7 +553,10 @@
              }
--            if self.seam.wanted() != Wanted::On {
--                continue;
--            }
              match self.listen() {
                  Listened::Off | Listened::Handled => {}
-                 Listened::StepAside => self.speak_waiting(),
+-                Listened::StepAside => self.speak_waiting(),
++                Listened::StepAside => {
++                    self.speak_waiting();
++                    let _ = self.listen();
++                }
+                 Listened::Shutdown => return,
+                 Listened::Turn(heard) => {
+                     said_no_microphone = false;

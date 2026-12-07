@@ -342,9 +342,14 @@ impl Exchange<'_> {
         Some(sounding)
     }
 
+    fn listening_again(&self) {
+        self.trace.mark("listening");
+        self.seam.report(Event::Status(Phase::Listening, None));
+    }
+
     fn ended(&self, sounding: Sounding) {
         if !sounding.is_reply() {
-            self.seam.report(Event::Phase(Phase::Listening));
+            self.listening_again();
             return;
         }
         self.trace.mark("speech-ended");
@@ -447,7 +452,7 @@ impl Exchange<'_> {
         let mut notice = None;
         let finish = match decided {
             Decided::Nothing if listening => {
-                self.seam.report(Event::Phase(Phase::Listening));
+                self.listening_again();
                 return Acted::Listening(None);
             }
             Decided::Nothing => None,
@@ -483,12 +488,15 @@ impl Exchange<'_> {
                     }
                     Ok(phrase) if listening => {
                         let sounding = self.sound(phrase, speaker);
-                        let phase = match (sounding.is_some(), self.microphone_stays_open()) {
-                            (true, true) => Phase::SpeakingOpen,
-                            (true, false) => Phase::Acknowledging,
-                            (false, _) => Phase::Listening,
-                        };
-                        self.seam.report(Event::Status(phase, notice));
+                        match (sounding.is_some(), self.microphone_stays_open()) {
+                            (true, true) => {
+                                self.seam.report(Event::Status(Phase::SpeakingOpen, notice))
+                            }
+                            (true, false) => self
+                                .seam
+                                .report(Event::Status(Phase::Acknowledging, notice)),
+                            (false, _) => self.listening_again(),
+                        }
                         return Acted::Listening(sounding);
                     }
                     Ok(phrase) => self.play_acknowledgement(phrase, speaker),

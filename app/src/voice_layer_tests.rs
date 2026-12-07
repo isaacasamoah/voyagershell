@@ -274,12 +274,16 @@ fn sentence() -> Vec<Step> {
     steps
 }
 
-const CLIP_ENDS: Duration = Duration::from_millis(20);
+const PHASE_LOOKS: usize = 500;
+
+fn listening_again() -> Step {
+    Step::QuietUntil(Phase::Listening, PHASE_LOOKS)
+}
 
 fn sentences(count: usize) -> Vec<Step> {
     let mut steps = sentence();
     for _ in 1..count {
-        steps.push(Step::Wait(CLIP_ENDS));
+        steps.push(listening_again());
         steps.extend(sentence());
     }
     steps
@@ -873,11 +877,11 @@ mod busy;
 #[test]
 fn a_rest_after_the_send_and_before_the_reply_is_sent_as_the_next_turn() {
     let mut steps = sentence();
-    steps.push(Step::Wait(Duration::from_millis(50)));
+    steps.push(listening_again());
     steps.push(Step::WaitingReply);
     steps.extend(spoken(20));
     steps.extend(frames(quiet, TURN_END));
-    steps.push(Step::Wait(CLIP_ENDS));
+    steps.push(listening_again());
     steps.extend(frames(quiet, 10));
     let rig = Rig::new(vec![Mic::Opens(steps)], Standing::Idle, false);
     let hearing = Arc::new(talk_over::Hears::new(
@@ -898,12 +902,41 @@ fn a_rest_after_the_send_and_before_the_reply_is_sent_as_the_next_turn() {
 #[test]
 fn on_speakers_the_sent_clip_heard_by_the_microphone_is_not_a_turn() {
     let mut steps = sentence();
+    steps.push(Step::QuietUntil(Phase::Acknowledging, PHASE_LOOKS));
     steps.extend(spoken(20));
-    steps.push(Step::Wait(Duration::from_millis(400)));
+    steps.push(listening_again());
     steps.extend(frames(quiet, TURN_END));
     let mut rig = Rig::new(vec![Mic::Opens(steps)], Standing::Idle, false);
-    rig.audio.clip_time = Duration::from_millis(200);
+    rig.audio.clip_time = Duration::from_millis(300);
     rig.serve("open the roadmap");
     assert_eq!(rig.said(), vec!["[spoken] open the roadmap"]);
     assert_eq!(rig.played(), vec![mark(Phrase::Sent)]);
+}
+
+#[test]
+fn quitting_while_a_reply_plays_with_the_microphone_open_cuts_it() {
+    let mut steps = frames(quiet, 20);
+    steps.push(Step::WaitingReply);
+    steps.push(Step::QuietUntil(Phase::SpeakingOpen, PHASE_LOOKS));
+    steps.push(Step::Quit);
+    let mut rig = Rig::new(vec![Mic::Opens(steps)], Standing::Idle, false);
+    rig.talk_over = TalkOver::On;
+    rig.audio.clip_time = Duration::from_millis(300);
+    rig.serve("anything");
+    assert_eq!(rig.played(), vec![WAITING_CLIP]);
+    assert_eq!(*rig.audio.cut.lock().unwrap(), vec![true]);
+}
+
+#[test]
+fn quitting_while_a_reply_plays_on_speakers_cuts_it() {
+    let mut steps = frames(quiet, 20);
+    steps.push(Step::WaitingReply);
+    steps.extend(frames(quiet, 10));
+    let mut rig = Rig::new(vec![Mic::Opens(steps)], Standing::Idle, false);
+    rig.audio.clip_time = Duration::from_millis(300);
+    *rig.audio.while_playing.lock().unwrap() =
+        Some(|shared: &Shared| shared.update(|state| state.shutdown = true));
+    rig.serve("anything");
+    assert_eq!(rig.played(), vec![WAITING_CLIP]);
+    assert_eq!(*rig.audio.cut.lock().unwrap(), vec![true]);
 }
