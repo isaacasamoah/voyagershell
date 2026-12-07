@@ -3059,24 +3059,115 @@ function noticeCanvas(notes) {
   return { view, noticed, cx, applied };
 }
 
-test("a reply to a request sent before a notice was taken leaves the notice on screen", () => {
+function drawnCanvas(notes) {
+  const listeners = [];
+  const { Canvas, noticed } = new Function(
+    "View",
+    "div",
+    "workspace_notice",
+    "take_animation_notice",
+    "take_result",
+    "projection",
+    "Prepared",
+    "NoticeListener",
+    "takeNotice",
+    workspaceSource("VOYAGER_WORKSPACE_SOURCE", "const Canvas = class").replace(
+      "const take_placement_notice = () => null;",
+      "const take_placement_notice = () => takeNotice();",
+    ) + "\nreturn { Canvas, noticed };",
+  )(
+    class {},
+    element,
+    () => startingNoticeStub(),
+    () => null,
+    () => null,
+    () => ({}),
+    { new: element },
+    {
+      new: (handler, input) => {
+        listeners.push({ handler, input });
+        return element();
+      },
+    },
+    () => notes.shift() ?? null,
+  );
+  const layout = { context: { kind: "workspace" }, voyages: [] };
+  const view = Object.assign(new Canvas(), {
+    busy: false,
+    layout: null,
+    status: "Opening workspace",
+    animationNotice: null,
+    focus: {},
+    drag: null,
+    version: "1",
+    refreshRequested: false,
+    automaticRefresh: false,
+    workspaceNotice: startingNoticeStub(),
+    contextFacts: null,
+    names: new Map(),
+    action: () => element(),
+  });
+  view.readProcesses = async () => {};
+  view.readObservation = async () => {};
+  view.readContext = async () => {};
+  const notified = [];
+  const cx = {
+    spawn() {},
+    notify() {
+      notified.push(true);
+    },
+    focus_handle: () => ({}),
+  };
+  const draw = () => {
+    view.render({ spawn() {}, notify() {} });
+    return listeners.at(-1);
+  };
+  const applied = (version, message) => ({
+    version,
+    layout,
+    fresh: true,
+    status: "applied",
+    message,
+  });
+  return { view, noticed, draw, cx, applied, notified };
+}
+
+function startingNoticeStub() {
+  return {
+    revision: "0",
+    closeRevision: "0",
+    navigationRevision: "0",
+    dockRevision: "0",
+    packageRevision: "0",
+  };
+}
+
+test("a start-up notice stays through replies that carry no message until the person next clicks or types", () => {
   const line = "Voyager was not started: the stand-in refused";
-  const { view, noticed, cx, applied } = noticeCanvas([line]);
-  view.busy = true;
+  const { view, noticed, draw, cx, applied, notified } = drawnCanvas([line]);
   assert.equal(noticed(view), line);
   view.acceptSnapshot(applied("2"), cx);
-  view.busy = false;
-  assert.equal(noticed(view), line);
+  assert.equal(view.status, line, "a reply to a request sent after the notice cleared it");
   view.acceptSnapshot(applied("3"), cx);
-  assert.equal(noticed(view), "");
+  assert.equal(view.status, line);
+  const listening = draw();
+  assert.equal(view.status, line);
+  assert.equal(typeof listening.input, "function", "nothing listens for the person's input");
+  listening.input(cx);
+  assert.equal(view.status, "");
+  assert.equal(notified.length, 1);
+  assert.equal(draw().input, undefined, "nothing listens for input once no notice is held");
 });
 
-test("a reply to a request sent after a notice was taken clears it, as before", () => {
-  const line = "Voyager's binding was not written: disk full";
-  const { view, noticed, cx, applied } = noticeCanvas([line]);
-  assert.equal(noticed(view), line);
-  view.acceptSnapshot(applied("2"), cx);
-  assert.equal(noticed(view), "");
+test("a reply with its own message replaces a held notice, and the next press leaves that message", () => {
+  const line = "Voyager was not started: the stand-in refused";
+  const { view, noticed, draw, cx, applied } = drawnCanvas([line]);
+  noticed(view);
+  const listening = draw();
+  view.acceptSnapshot(applied("2", "Layout saved"), cx);
+  assert.equal(view.status, "Layout saved");
+  listening.input(cx);
+  assert.equal(view.status, "Layout saved");
 });
 
 test("a refused or behind reply still shows its own message over a held notice", () => {

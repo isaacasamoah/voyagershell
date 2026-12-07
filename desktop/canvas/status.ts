@@ -37,7 +37,7 @@ export function changedBesidesRevision(next: Notice, seen: Notice): boolean {
   );
 }
 
-let heldOver: string | null = null;
+let held: string | null = null;
 
 export function outcome(reply: Reply, shown?: { status: string }): string {
   if (reply.status === "refused")
@@ -45,19 +45,25 @@ export function outcome(reply: Reply, shown?: { status: string }): string {
   if (reply.status === "uncertain")
     return `Uncertain. ${reply.message || "The result was not confirmed."}`;
   const said = reply.message || "";
-  if (!shown) return said;
-  const kept = !said && heldOver !== null && shown.status === heldOver;
-  heldOver = null;
-  return kept ? shown.status : said;
+  return !said && shown && holding(shown) ? shown.status : said;
 }
 
-export function noticed(owner: { status: string; busy: boolean }): string {
+export function noticed(owner: { status: string }): string {
   const taken = take_placement_notice();
   if (taken !== null) {
     owner.status = taken;
-    heldOver = owner.busy ? taken : null;
+    held = taken;
   }
   return owner.status;
+}
+
+export function holding(owner: { status: string }): boolean {
+  return held !== null && owner.status === held;
+}
+
+export function released(owner: { status: string }): void {
+  if (holding(owner)) owner.status = "";
+  held = null;
 }
 
 export function unboundLine(): string {

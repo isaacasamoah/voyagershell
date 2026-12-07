@@ -20,7 +20,15 @@ import { NameState, Name, ArrangementCapture } from "voyager_native";
 import { TerminalState, Split as NativeSplit, Column } from "voyager_native";
 import { Occluding, Marker, Prepared, NoticeListener } from "voyager_native";
 import { Chat } from "./chat.js";
-import { errorMessage, outcome, startingNotice, statusLine } from "./status.js";
+import {
+  errorMessage,
+  holding,
+  noticed,
+  outcome,
+  released,
+  startingNotice,
+  statusLine,
+} from "./status.js";
 import { composeRegions } from "./regions.js";
 import { inspectProcesses } from "./processes.js";
 import { observed, branchText } from "./observation.js";
@@ -1528,6 +1536,15 @@ export default class Canvas extends View {
     );
   }
 
+  noticeListener(): NativeElement {
+    const arrived = (cx: UIContext) => noticeArrived(this, cx);
+    if (!holding(this)) return NoticeListener.new(arrived);
+    return NoticeListener.new(arrived, (cx) => {
+      released(this);
+      cx.notify();
+    });
+  }
+
   statusView(): NativeElement {
     return statusLine(
       this.status || this.worktrees?.status || "",
@@ -1855,6 +1872,7 @@ export default class Canvas extends View {
   }
 
   render(cx: UIContext): NativeElement {
+    noticed(this);
     const animationNotice = take_animation_notice();
     if (animationNotice !== null) {
       if (animationNotice || this.status === this.animationNotice)
@@ -1910,7 +1928,7 @@ export default class Canvas extends View {
       .bg(colors.background)
       .text_color(colors.foreground)
       .child(Prepared.new(!this.busy))
-      .child(NoticeListener.new((cx) => noticeArrived(this, cx)));
+      .child(this.noticeListener());
     const layout = this.layout;
     if (!layout?.canvas || (!layout.voyages.length && !layout.home))
       return shell

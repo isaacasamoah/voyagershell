@@ -1,7 +1,7 @@
-use super::{Listener, register};
+use super::{Listener, install, register};
 use gpui::{
-    AnyWindowHandle, AppContext as _, AsyncApp, Bounds, Entity, WindowBounds, WindowOptions, point,
-    px, size,
+    AnyWindowHandle, AppContext as _, AsyncApp, Bounds, Entity, KeyDownEvent, Keystroke, Modifiers,
+    MouseButton, MouseDownEvent, PlatformInput, WindowBounds, WindowOptions, point, px, size,
 };
 use gpui_shell::{
     ComponentRegistry, HostArguments, HostModule, HostValue, ShellRoot, ShellRuntime, Watcher,
@@ -70,6 +70,37 @@ impl Scene {
             .unwrap();
     }
 
+    fn send(&self, input: PlatformInput, cx: &mut AsyncApp) {
+        cx.update_window(self.window, |_, window, cx| {
+            window.dispatch_event(input, cx);
+        })
+        .unwrap();
+    }
+
+    fn key(&self, cx: &mut AsyncApp) {
+        self.send(
+            PlatformInput::KeyDown(KeyDownEvent {
+                keystroke: Keystroke::parse("a").unwrap(),
+                is_held: false,
+                prefer_character_input: false,
+            }),
+            cx,
+        );
+    }
+
+    fn press(&self, cx: &mut AsyncApp) {
+        self.send(
+            PlatformInput::MouseDown(MouseDownEvent {
+                button: MouseButton::Left,
+                position: point(px(20.), px(20.)),
+                modifiers: Modifiers::default(),
+                click_count: 1,
+                first_mouse: false,
+            }),
+            cx,
+        );
+    }
+
     fn rerender(&self, cx: &mut AsyncApp) {
         cx.update(|cx| self.runtime.refresh(&self.root, cx))
             .unwrap();
@@ -79,6 +110,15 @@ impl Scene {
 
 fn source(version: &str) -> String {
     SCRIPT.replace("VERSION", version)
+}
+
+fn hearing(version: &str) -> String {
+    source(version).replace(
+        "record('handled', 'VERSION')));"
+            .replace("VERSION", version)
+            .as_str(),
+        &format!("record('handled', '{version}'), () => record('input', '{version}')));"),
+    )
 }
 
 fn throwing(version: &str) -> String {
@@ -120,14 +160,13 @@ fn run(first: String, steps: impl AsyncFnOnce(Scene, &mut AsyncApp) + 'static) {
     gpui_platform::headless()
         .with_quit_mode(gpui::QuitMode::Explicit)
         .run(move |cx| {
-            let listener = Listener::default();
+            let listener = install(cx);
             let mut registry = ComponentRegistry::new(
                 gpui_shell::COMPONENT_REGISTRY_API_VERSION,
                 "voyager_native",
             )
             .unwrap();
             register(&mut registry).unwrap();
-            cx.set_global(listener.clone());
             let registry = registry.freeze().unwrap();
             gpui_shell::init_with_components(cx, &registry);
             let runtime = ShellRuntime::new_with_components(cx, registry).unwrap();
@@ -269,5 +308,43 @@ fn a_handler_that_throws_is_retried_once_and_not_on_every_render() {
             pause(50, cx).await;
         }
         assert_eq!(scene.probe.count("handled", "first"), 4);
+    });
+}
+
+#[test]
+fn the_persons_next_key_or_press_reaches_the_input_handler_once_per_draw() {
+    run(hearing("first"), async move |scene, cx| {
+        scene.draw(cx);
+        scene.key(cx);
+        until(&scene.probe, "input", "first", cx).await;
+        scene.key(cx);
+        scene.press(cx);
+        pause(100, cx).await;
+        assert_eq!(scene.probe.count("input", "first"), 1);
+        scene.draw(cx);
+        scene.press(cx);
+        for _ in 0..60 {
+            if scene.probe.count("input", "first") >= 2 {
+                break;
+            }
+            pause(50, cx).await;
+        }
+        assert_eq!(scene.probe.count("input", "first"), 2);
+        assert_eq!(scene.probe.count("handled", "first"), 0);
+    });
+}
+
+#[test]
+fn a_listener_drawn_without_an_input_handler_hears_no_key_or_press() {
+    run(hearing("first"), async move |scene, cx| {
+        scene.draw(cx);
+        fs::write(scene.package.join("main.js"), source("second")).unwrap();
+        until(&scene.probe, "constructed", "second", cx).await;
+        scene.draw(cx);
+        scene.key(cx);
+        scene.press(cx);
+        pause(150, cx).await;
+        assert_eq!(scene.probe.count("input", "first"), 0);
+        assert_eq!(scene.probe.count("input", "second"), 0);
     });
 }
