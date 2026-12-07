@@ -1,7 +1,7 @@
 use super::{Cases, Verdict, cases};
 use crate::audio::speech::{DOCK_ON_THIS_FLEET, OPEN_THE_ROADMAP};
 use crate::audio::voice;
-use crate::codex::voyager::{FIRST_REPLY, SPOKEN_REPLY, STATUS_ASK, Seen, WHOLE_REPLY};
+use crate::codex::voyager::{FIRST_REPLY, SPOKEN_REPLY, STATUS_ASK, Seen};
 use crate::native::{Native, voyages};
 use anyhow::{Context as _, Result, ensure};
 use serde_json::{Value, json};
@@ -14,7 +14,7 @@ cases! {
     Authority => "voyager-commands-on-the-server-keep-authority",
     DockNote => "dock-note-reaches-the-next-turn",
     SpokenReachesVoyager => "spoken-words-reach-the-codex-voyager-and-its-reply-is-spoken",
-    RestJoinsTheRunningTurn => "the-rest-of-a-cut-request-joins-the-running-turn",
+    SpeechStopsTheSpokenTurn => "speech-while-the-codex-voyager-works-on-a-spoken-turn-stops-it-and-starts-a-new-turn",
     Relaunch => "relaunch-resumes-the-same-conversation";
     "dock-note-reaches-the-next-turn" needs "voyager-commands-on-the-server-keep-authority",
 }
@@ -317,7 +317,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             )
             .observed("conversation", json!(said))
     })?;
-    cases.check(native, Case::RestJoinsTheRunningTurn, |native| {
+    cases.check(native, Case::SpeechStopsTheSpokenTurn, |native| {
         super::voice::needs_the_engine(native)?;
         let answered = model(native)?.first_parts_answered();
         let before = seen(native)?.len();
@@ -336,42 +336,46 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
                 .filter(|mark| mark.event == event)
                 .count()
         };
-        let whole = seen(native)?.into_iter().skip(before).find(|request| {
-            request
-                .users
-                .last()
-                .is_some_and(|text| text.starts_with("[spoken] [whole]"))
-        });
-        let first_kept = whole.as_ref().is_some_and(|request| {
-            request.users.iter().any(|text| {
+        let stopped = resumed
+            .marks
+            .iter()
+            .filter(|mark| mark.event == "interrupted")
+            .filter_map(|mark| mark.words.clone())
+            .collect::<Vec<_>>();
+        let requests: Vec<Seen> = seen(native)?.into_iter().skip(before).collect();
+        let rest = requests.iter().find(|request| {
+            request.users.last().is_some_and(|text| {
                 text.starts_with("[spoken]")
-                    && !text.contains("[whole]")
-                    && text.to_lowercase().contains("roadmap")
+                    && text.to_lowercase().contains("dock")
+                    && !text.to_lowercase().contains("roadmap")
             })
         });
+        let whole = requests
+            .iter()
+            .any(|request| request.users.iter().any(|text| text.contains("[whole]")));
         Verdict::new()
             .expect(
-                "the rest comes while the first part runs, and the app sends the whole request once with no Escape",
-                count("join-opened") == 1 && count("interrupted") == 0 && count("sent") == 2,
+                "the rest comes while the person's spoken turn runs, so the app stops that turn through the server, sees it end, and sends the rest",
+                stopped == ["interrupted"] && count("sent") == 2,
             )
             .expect(
-                "the whole request joined the running turn, so the model never answered the first part on its own",
-                whole.is_some() && model(native)?.first_parts_answered() == answered,
+                "the model never answered the first part on its own",
+                model(native)?.first_parts_answered() == answered,
             )
             .expect(
-                "the model's request for the whole request still holds the first part",
-                first_kept,
+                "the model gets the rest as its own plain spoken message",
+                rest.is_some() && !whole,
             )
             .expect(
-                "exactly one reply is spoken, the one to the whole request",
-                resumed.spoken_texts == [said_as(WHOLE_REPLY)],
+                "exactly one reply is spoken, the one to the rest",
+                resumed.spoken_texts == [said_as(SPOKEN_REPLY)],
             )
             .expect(
-                "the chat gains that one reply and no reply to the first part",
-                added.anchored && added.lines == [said_as(WHOLE_REPLY)],
+                "the chat gains that one reply",
+                added.anchored && added.lines == [said_as(SPOKEN_REPLY)],
             )
             .observed("chatAdded", &added)?
-            .observed("whole", whole.map(|request| request.users))?
+            .observed("rest", rest.map(|request| request.users.clone()))?
             .observed("resumed", resumed)
     })?;
     cases.check(native, Case::Relaunch, |native| {

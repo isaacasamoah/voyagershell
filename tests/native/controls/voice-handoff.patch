@@ -1,8 +1,7 @@
-diff --git a/app/src/voice_layer_join.rs b/app/src/voice_layer_join.rs
-index 6e6cdc43..3e6244ea 100644
---- a/app/src/voice_layer_join.rs
-+++ b/app/src/voice_layer_join.rs
-@@ -55,7 +55,7 @@ impl Exchange<'_> {
+diff --git a/app/src/voice_layer_decide.rs b/app/src/voice_layer_decide.rs
+--- a/app/src/voice_layer_decide.rs
++++ b/app/src/voice_layer_decide.rs
+@@ -18,7 +18,7 @@
          }
          let text = match voice_route::route_traced(self.routing, self.trace, heard) {
              Route::Chat(text) => text,

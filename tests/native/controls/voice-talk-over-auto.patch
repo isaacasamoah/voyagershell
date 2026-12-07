@@ -1,7 +1,7 @@
 diff --git a/app/src/voice_speaker.rs b/app/src/voice_speaker.rs
 --- a/app/src/voice_speaker.rs
 +++ b/app/src/voice_speaker.rs
-@@ -148,7 +148,7 @@
+@@ -133,7 +133,7 @@
  fn mic_stays_open(parts: &Parts) -> bool {
      parts
          .talk_over
@@ -9,4 +9,4 @@ diff --git a/app/src/voice_speaker.rs b/app/src/voice_speaker.rs
 +        .keeps_microphone_open(|| parts.audio.headphones() || true)
  }
  
- fn say(parts: &Parts, line: Line) -> Option<Line> {
+ fn say(parts: &Parts, line: &Line) {

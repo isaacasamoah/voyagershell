@@ -18,7 +18,7 @@ import {
 } from "voyager_workspace";
 import { NameState, Name, ArrangementCapture } from "voyager_native";
 import { TerminalState, Split as NativeSplit, Column } from "voyager_native";
-import { Occluding, Marker, Prepared, NoticeListener } from "voyager_native";
+import { Occluding, Marker, Prepared } from "voyager_native";
 import { Chat } from "./chat.js";
 import { errorMessage, outcome, startingNotice, statusLine } from "./status.js";
 import { composeRegions } from "./regions.js";
@@ -37,7 +37,7 @@ import {
   focusSwitched,
   followDockNotice,
   inspectNotice,
-  noticeArrived,
+  listening,
   focusedPlacement,
   moveFocus,
   refocus,
@@ -660,7 +660,7 @@ export default class Canvas extends View {
       task.spawn((cx) => this.readContext(cx));
     }
     this.fresh = result.fresh;
-    this.status = outcome(result);
+    this.status = outcome(result, this);
     const retain = (target, name) => {
       const key = JSON.stringify(target);
       const retained = this.names.get(key);
@@ -1666,7 +1666,7 @@ export default class Canvas extends View {
       .bg(colors.background)
       .text_color(colors.foreground)
       .child(Prepared.new(!this.busy))
-      .child(NoticeListener.new((cx) => noticeArrived(this, cx)));
+      .child(listening(this));
     const layout = this.layout;
     if (!layout?.canvas || (!layout.voyages.length && !layout.home))
       return shell

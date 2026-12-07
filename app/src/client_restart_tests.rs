@@ -147,6 +147,64 @@ fn a_halted_stop_shows_its_line_and_a_new_press_clears_it() {
     assert_eq!(restart.view(), View::waiting());
 }
 
+fn owing(replies: &Replies) -> Restart {
+    let restart = Restart::new(replies.clone());
+    let wait = restart.press().unwrap();
+    assert!(restart.admit());
+    assert!(restart.admit());
+    replies.prompt_arrived("turn-1");
+    assert!(!restart.prompts_settled());
+    assert!(restart.wait(wait, &turns(&[Turn::Over]).0, Duration::ZERO));
+    restart
+}
+
+fn settled_or_cancelled(restart: &Restart) -> (TurnRead, Arc<Mutex<usize>>) {
+    let watched = restart.clone();
+    let read = Arc::new(Mutex::new(0));
+    let count = Arc::clone(&read);
+    let turn: TurnRead = Arc::new(move || {
+        let mut reads = count.lock().unwrap();
+        *reads += 1;
+        if watched.prompts_settled() {
+            return Turn::Over;
+        }
+        if *reads >= 3 {
+            watched.cancel();
+        }
+        Turn::Running
+    });
+    (turn, read)
+}
+
+fn a_new_press_goes_ahead_at_the_first_read(restart: &Restart) {
+    let wait = restart.press().unwrap();
+    let (turn, read) = settled_or_cancelled(restart);
+    assert!(
+        restart.wait(wait, &turn, Duration::ZERO),
+        "the new press waited on prompts owed before the restart ended"
+    );
+    assert_eq!(*read.lock().unwrap(), 1);
+}
+
+#[test]
+fn a_halted_restart_clears_the_count_so_a_new_press_waits_only_for_newer_prompts() {
+    let replies = Replies::default();
+    let restart = owing(&replies);
+    restart.halt(Halt::Refused.line());
+    a_new_press_goes_ahead_at_the_first_read(&restart);
+}
+
+#[test]
+fn a_started_restart_clears_the_count_so_a_new_press_waits_only_for_newer_prompts() {
+    for bound in [true, false] {
+        let replies = Replies::default();
+        let restart = owing(&replies);
+        restart.starting("TWO");
+        restart.started(bound);
+        a_new_press_goes_ahead_at_the_first_read(&restart);
+    }
+}
+
 #[test]
 fn a_bound_voyager_ends_the_restart_with_no_line() {
     let restart = starting();

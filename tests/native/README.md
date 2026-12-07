@@ -1765,6 +1765,15 @@ speaks a typed turn before the spoken one fails an earlier case first.
 
 `auto-on-speakers-keeps-the-microphone-paused` runs right after the three small-talk cases. `tests/native/controls/voice-talk-over-auto.patch` reads Auto as headphones whatever the output is, so the microphone stays open while a reply plays. The fed speech then cuts the reply and becomes a turn, and `auto-on-speakers-keeps-the-microphone-paused` fails on it. The cases before it feed no speech while a reply plays, so an open microphone does not change what they observe.
 
+A case that checks what the chat gained reads the chat lines drawn before and after it.
+The new lines are the ones after the last line drawn before. The chat draws only its
+most recent messages, so a long reply can push that line out of view. Then the new
+lines are the drawn lines whose key number is higher than that line's, in order. A
+stray line that scrolled out above the new ones can't be seen this way. A case that
+checks what Voyager received reads the stand-in's terminal. The terminal echoes each
+prompt before the stand-in prints what it heard, so each request is read only up to
+the next echoed `[spoken]` or the next stand-in line.
+
 When `voice` or `voice-talk-over` ends, pass or fail, it keeps the last 4000 lines of the engine program's own terminal in `voice-engine.log` in the evidence, so a slow or odd turn can be read against the engine's requests. The words-reach-voyager case already holds that scrollback free of audio payloads. The journey does not cover a stalled engine. The battery does not run `voice` or `voice-talk-over`, because it has no engine folder to give them. The sandbox launches Voyager as the verifier's stand-in `claude`, which reports idle to Core when it starts, working while it handles a line and idle again when it is done, through the OSC 7501 report that a foreground program prints, as real Claude does. It answers a prompt that starts with the spoken marker with a typed turn and then a spoken turn through the hooks in its launch settings, and the sandbox binds the `voyager` command beside the candidate so those settings carry the reply hooks.
 
 ### Talking over a reply
@@ -1794,7 +1803,8 @@ look it records the control's drawn label and whether the app records the microp
 | `wave-is-green-while-a-reply-plays` | "Dock on this fleet." is fed, and the stand-in's reply of two sentences plays. While it plays, the control reads Listening while speaking at least once and never Busy, the app records the microphone at every look, and the reply plays to its end. This is the control case. |
 | `backchannel-resumes-the-sentence` | "Yeah." is fed while the reply plays. The reply is cut at one of its two pieces. A new speaker stream then plays from the start of that piece to the end of the reply, and nothing is sent. The time from the onset of the fed speech to the start of the first 1 s of quiet at the speaker is recorded, and so is the time to the app's `speech-cut` mark. Both count from the start of the feed plus the clip's own lead of quiet, so they include the time the player takes to start. If the words are not heard as "Yeah.", the case ends inconclusive with the blame on hearing. |
 | `steer-reaches-voyager-as-cut-off` | "What about the tests?" is fed while the reply plays. The stand-in prints exactly one `[spoken] [cut off] You were saying: "<the piece cut>". Not heard: <n> more sentences. They say: <the words heard>` prompt, built from the app's `speech-cut` and `heard` marks, and it has one more cut-off prompt than before the case. The app marks `sent` once, and no piece of the cut reply starts again before the answer. The stand-in's screen is compared with its whitespace removed, so a wrapped line still matches. |
-| `stop-leaves-it-stopped` | "Open the roadmap." gets the 117-word reply, and "Stop." is fed while it plays. The reply is cut and does not resume, nothing is sent, and the control reads Listening. The speaker goes quiet for 1 s after the fed speech's onset and has no window above the onset level again to the end of the capture, and the capture reaches the last look of the 2 s watch, so a recorder that stopped early cannot pass as quiet. The recorder writes a little behind real time, 5 to 34 ms in the first run with this check, so `talk_during_reply` keeps recording after the watch until the capture reaches that look, for at most 500 ms, and records that drain time. A capture that never gets there within 500 ms still fails the case. The opened chat holds the whole reply, and its last sentence was never spoken. If the request is not heard as the roadmap, or "Stop." is heard as other words, the case ends inconclusive with the blame on hearing. It opens the chat, so it runs last. |
+| `stop-leaves-it-stopped` | "Open the roadmap." gets the 117-word reply, and "Stop." is fed while it plays. The reply is cut and does not resume, nothing is sent, and the control reads Listening. The speaker goes quiet for 1 s after the fed speech's onset and has no window above the onset level again to the end of the capture, and the capture reaches the last look of the 2 s watch, so a recorder that stopped early cannot pass as quiet. The recorder writes a little behind real time, 5 to 34 ms in the first run with this check, so `talk_during_reply` keeps recording after the watch until the capture reaches that look, for at most 500 ms, and records that drain time. A capture that never gets there within 500 ms still fails the case. The opened chat holds the whole reply, and its last sentence was never spoken. If the request is not heard as the roadmap, or "Stop." is heard as other words, the case ends inconclusive with the blame on hearing. It opens the chat, so only `speech-during-the-acknowledgement-cuts-it-and-gets-both-replies`, which reads the chat too, runs after it. |
+| `speech-during-the-acknowledgement-cuts-it-and-gets-both-replies` | "Is the roadmap still open?" is fed, and "Dock on this fleet." is fed once the question's acknowledgement starts. The acknowledgement stops. The stand-in receives the question and then the second request as two plain `[spoken]` messages, with no `[whole]` marker, and the app sends twice. Both replies are spoken, the long reply to the question and then "Docked on this fleet. The Fleet was already open.", and the chat gains both in that order. If the question chooses no acknowledgement, nothing is fed during one and the case is inconclusive. |
 
 Each case has its control, and each control changes only the branch that its case reads,
 so the cases before it still pass.
@@ -1807,6 +1817,9 @@ backchannel, and `backchannel-resumes-the-sentence` fails.
 `steer-reaches-voyager-as-cut-off` fails.
 `tests/native/controls/voice-stop.patch` plays the reply again after a stop, and
 `stop-leaves-it-stopped` fails.
+`tests/native/controls/voice-ack-listens.patch` never keeps the microphone open while the
+acknowledgement plays, so speech fed during it does not stop it, and
+`speech-during-the-acknowledgement-cuts-it-and-gets-both-replies` fails.
 
 The three clips were made with Edge text to speech, as the other Edge phrases were. "Yeah." is padded with quiet to 1.2 s, because every committed phrase is longer than 1 s:
 
@@ -1858,17 +1871,23 @@ exits 1 before it is ready.
 | Case | What it shows |
 | --- | --- |
 | `starts-installed-build` (setup) | `voyager start` exits 0, launches the installed build and nothing else, and the app shows its window with a live program in the first Vessel. `current` names A, and no `previous` or `next` is set. |
+| `second-start-focuses` | While A runs, a second `voyager start` exits 0 and launches nothing, no second app runs from the install, A keeps its process and window, and it asks the window manager to activate its window. |
 | `update-and-restart-keeps-programs` | `voyager update --from` stages B as `next`. After a quit, `voyager start` runs B, `current` names B and `previous` A, the same Voyage is selected, and the first Vessel runs the same live program with the same pid. |
-| `second-start-focuses` | A second `voyager start` exits 0 and launches nothing, no second app runs from the install, the running app keeps its process and window, and it asks the window manager to activate its window. |
-| `failed-build-returns` | After an update to the stand-in, `voyager start` launches the stand-in, then the build that was current before. It prints the stand-in's log, and Core's terminals and the layout document do not change before that build is ready. This is the control case. |
-| `rollback-runs-the-previous-build` | After the failed start, `voyager rollback` stages A as `next`, and `voyager start` runs A with `previous` naming B. The programs carry on with the same pids. |
+| `rollback-runs-the-previous-build` | After the update, `voyager rollback` stages A as `next`, and `voyager start` runs A with `previous` naming B. The programs carry on with the same pids. |
+| `failed-build-returns` | While A is current, after an update to the stand-in, `voyager start` launches the stand-in, then A. It prints the stand-in's log, `previous` still names B, and Core's terminals and the layout document do not change before A is ready. This is the control case. |
 
-Each case has its own plant. `tests/native/controls/daily-start.patch` treats every
-exit before ready as a failure, so `failed-build-returns` fails.
+Each plant fails one case. Every start runs the `voyager` command of the build
+`current` names, so `failed-build-returns` runs last, while A is current, and the
+failed start and its fall-back run in A. `tests/native/controls/daily-start.patch`
+treats every exit before ready as a failure, so `failed-build-returns` fails.
 `daily-start-installed.patch` launches the build `previous` names, which a first start
 lacks. `daily-start-update.patch` clears `next` without moving `current`.
-`daily-start-focus.patch` answers a raise without activating the window.
-`daily-start-rollback.patch` leaves `previous` alone when a failed start falls back.
+`daily-start-focus.patch` answers a raise without activating the window. The second
+start runs before the update, so a plant in A alone fails `second-start-focuses`
+with any distinct B.
+`daily-start-rollback.patch` leaves `previous` alone when a failed start falls back,
+so `failed-build-returns` fails on `previous`. No plant reaches A's rollback,
+because `rollback-runs-the-previous-build` runs `voyager rollback` from B.
 `daily-start-counter.patch` kills every Core terminal when the app quits and keeps the
 session, so the first Vessel's counter stops at the update restart and
 `update-and-restart-keeps-programs` fails on the counter and the same pid.

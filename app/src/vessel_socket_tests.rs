@@ -476,18 +476,18 @@ fn every_focus_read_from_voyager_records_its_prompt_as_arrived() {
 }
 
 #[test]
-fn only_a_spoken_focus_read_joins_the_voice_send_before_it() {
+fn only_a_spoken_focus_read_starts_the_persons_spoken_turn() {
     let call = answering(workspace());
     let replies = Replies::default();
-    let first = replies.joins().sending();
     ask_with(&call, &replies, r#"{"command":"focus","prompt":"typed-1"}"#);
     ask_with(&call, &replies, r#"{"command":"focus"}"#);
+    assert!(!replies.spoken_turn_running());
     ask_with(
         &call,
         &replies,
         r#"{"command":"focus","spoken":true,"prompt":"spoken-1"}"#,
     );
-    assert_eq!(replies.joins().window_of(first), ["spoken-1"]);
+    assert!(replies.spoken_turn_running());
 }
 
 #[test]
@@ -498,4 +498,18 @@ fn voyagers_own_dock_read_is_not_an_arrival_and_never_holds_a_restart() {
     ask_with(&call, &replies, r#"{"command":"focus"}"#);
     assert_eq!(replies.arrivals(), 0);
     assert!(restart.prompts_settled());
+}
+
+#[test]
+fn a_prompt_whose_focus_read_fails_still_counts_as_arrived() {
+    let refused: Call =
+        Arc::new(|_, _, request| Err(Unanswered::refused(request.request_id, "no".into())));
+    let replies = Replies::default();
+    let reply = ask_with(
+        &refused,
+        &replies,
+        r#"{"command":"focus","spoken":true,"prompt":"turn-1"}"#,
+    );
+    assert!(matches!(reply, SocketReply::Workspace { .. }));
+    assert_eq!(replies.arrivals(), 1);
 }
