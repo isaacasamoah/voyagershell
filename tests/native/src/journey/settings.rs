@@ -298,6 +298,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             })
             .is_ok();
         let held = watched(native, &address)?;
+        let held_live = program.verify().is_ok();
         let stopped = native.watch(|native| ended(native, &address))?;
         let screen = native
             .system
@@ -335,7 +336,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             )
             .expect(
                 "Voyager's terminal and program were still live while the restart waited",
-                held["state"] == "live" && pid(&held)? == program.pid && program.verify().is_ok(),
+                held["state"] == "live" && pid(&held)? == program.pid && held_live,
             )
             .expect(
                 "that terminal ended once the turn was over and its program is gone",
