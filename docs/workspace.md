@@ -365,7 +365,7 @@ session id after `--session-id` or `--resume`.
 | No terminal saved | Starts Voyager with `--session-id`. |
 | Live and matching | Starts nothing and writes `voyager.json` to name it. |
 | Ended, gone, or live but not matching | Starts Voyager with `--resume` and the saved session id, and writes `voyager.json` to name the new terminal. |
-| Ended or gone, and the saved launch belongs to the other agent than `launches.json` chooses | Saves a fresh record for the chosen agent beside a handoff of the old conversation, then starts it. See History handoff. |
+| No terminal saved, ended, gone, or live but not matching, and the saved launch belongs to another agent than the chosen one, which `settings.json` names first and `launches.json` otherwise | Saves a fresh record for the chosen agent beside a handoff of the old conversation, then starts it. See History handoff. |
 | Unreadable or in a state the app cannot read | Starts nothing, leaves nothing bound and reports it in the status line. |
 
 Editing `voyager.json` alone therefore binds nothing. The file is rewritten

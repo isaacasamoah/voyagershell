@@ -544,7 +544,7 @@ marker in its place, with its length, its position and the words on each side:
 ```
 
 The marker carries the request to ask for the missing part, so it reaches both agents
-in the prompt itself and survives a resume. Claude's per-prompt rules have 70 bytes left
+in the prompt itself and survives a resume. Claude's per-prompt rules have 21 bytes left
 under their 4,532-byte bound, and a resumed Claude doesn't read its start instructions
 again. Whether Voyager then asks is up to the model, and no check proves it. The person
 hears "I didn't catch that." only when no piece of the turn was heard.
@@ -639,13 +639,14 @@ A [cut off] prompt continues your previous answer. If a spoken request is plainl
 
 A reply of only `[unfinished]` is never spoken or shown. When it arrives and the person has not started speaking again since
 their turn ended, the local voice says "Go on?". Speech after that still joins the
-request. A Claude Voyager gets these rules at every prompt. They are 4,462 bytes and
+request. A Claude Voyager gets these rules at every prompt. They are 4,511 bytes and
 must stay under 4,532 (`REMINDER_BOUND` in `app/src/voyager_agent/claude_focus.rs`). A
 Codex Voyager gets the same rules once, in its developer instructions.
 
 A spoken request that Claude Code queues while Voyager works leaves a credit in
 `spoken::TurnLedger`. The next new turn with no prompt event of its own takes it and
-is spoken. The next prompt event of any kind discards an unused credit. A Codex
+is spoken. The next spoken or typed prompt event discards an unused credit, and an app
+prompt event leaves it. A Codex
 Voyager never needs the credit for a request the app held. The app sends it later as
 its own turn, and the server's echo of that message marks the new turn spoken by its
 own id. The rest of a cut request that joins Codex's running turn echoes under that
@@ -702,16 +703,18 @@ paths or code, and it never points to the chat.
 
 The background Voyager reads the guide in two places. Its launch prompt is the
 background-session line, the reply-marker rule `spoken::reply_rule`, the cut-off rule
-`spoken::cut_off_rule` and the guide.
+`spoken::cut_off_rule`, the whole-request rule `spoken::whole_rule`, the app-message
+rule `spoken::app_rule` and the guide.
 Claude Code ignores the launch prompt on a resumed conversation, so the focus hook
 sends the same text after the dock line at every prompt. A Codex Voyager gets the
 same text once, as its developer instructions, which a resume keeps. The background-session line
 stays beside the marker rule because it is part of the marker mechanism. It lets
-Voyager drop a personal reply prefix that the person's own instructions name. The hook text is 4,462 bytes, and a test holds it under 4,532, because it is
-sent on every prompt. It adds no tool call or round trip. The bound is the text's length plus
-about 70 bytes, so any longer wording fails the test and is timed again before the
-bound moves. The cut-off and whole-request rules add 430 bytes to the
-4,032 that the rest gives. The guide grew from a 3,130-byte hook text, and the voice model and the
+Voyager drop a personal reply prefix that the person's own instructions name. The hook text is 4,511 bytes, and a test holds it under 4,532, because it is
+sent on every prompt. It adds no tool call or round trip. The bound was set at the
+text's length plus about 70 bytes, and the app-message rule has since used 49 of them.
+Wording that grows past the bound fails the test and is timed again before the bound
+moves. The cut-off and whole-request rules add 430 bytes, and the app-message rule
+49, to the 4,032 that the rest gives. The guide grew from a 3,130-byte hook text, and the voice model and the
 small-talk router read it too. On the voice journey's `acknowledgement-is-prompt`
 case, the longer guide measured a first-sound median of 236 ms against 254 ms for the
 shorter one, and a heard-to-routed median of 885.5 ms against 886 ms. The voice
