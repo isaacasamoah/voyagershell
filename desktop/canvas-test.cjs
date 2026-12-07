@@ -3028,6 +3028,188 @@ test("a Fleet selection answered after a double-click opened the name editor lea
   );
 });
 
+function noticeCanvas(notes) {
+  const { Canvas, noticed } = new Function(
+    "View",
+    "div",
+    "takeNotice",
+    workspaceSource("VOYAGER_WORKSPACE_SOURCE", "const Canvas = class").replace(
+      "const take_placement_notice = () => null;",
+      "const take_placement_notice = () => takeNotice();",
+    ) + "\nreturn { Canvas, noticed };",
+  )(class {}, element, () => notes.shift() ?? null);
+  const layout = { context: { kind: "workspace" }, voyages: [] };
+  const view = Object.assign(new Canvas(), {
+    version: "2",
+    layout,
+    contextFacts: null,
+    names: new Map(),
+    status: "Opening workspace",
+  });
+  view.readProcesses = async () => {};
+  view.readObservation = async () => {};
+  view.readContext = async () => {};
+  const cx = { spawn() {}, notify() {}, focus_handle: () => ({}) };
+  const applied = (version) => ({
+    version,
+    layout,
+    fresh: true,
+    status: "applied",
+  });
+  return { view, noticed, cx, applied };
+}
+
+function drawnCanvas(notes) {
+  const listeners = [];
+  const { Canvas, noticed } = new Function(
+    "View",
+    "div",
+    "workspace_notice",
+    "take_animation_notice",
+    "take_result",
+    "projection",
+    "Prepared",
+    "NoticeListener",
+    "takeNotice",
+    workspaceSource("VOYAGER_WORKSPACE_SOURCE", "const Canvas = class").replace(
+      "const take_placement_notice = () => null;",
+      "const take_placement_notice = () => takeNotice();",
+    ) + "\nreturn { Canvas, noticed };",
+  )(
+    class {},
+    element,
+    () => startingNoticeStub(),
+    () => null,
+    () => null,
+    () => ({}),
+    { new: element },
+    {
+      new: (handler, input) => {
+        listeners.push({ handler, input });
+        return element();
+      },
+    },
+    () => notes.shift() ?? null,
+  );
+  const layout = { context: { kind: "workspace" }, voyages: [] };
+  const view = Object.assign(new Canvas(), {
+    busy: false,
+    layout: null,
+    status: "Opening workspace",
+    animationNotice: null,
+    focus: {},
+    drag: null,
+    version: "1",
+    refreshRequested: false,
+    automaticRefresh: false,
+    workspaceNotice: startingNoticeStub(),
+    contextFacts: null,
+    names: new Map(),
+    action: () => element(),
+  });
+  view.readProcesses = async () => {};
+  view.readObservation = async () => {};
+  view.readContext = async () => {};
+  const notified = [];
+  const cx = {
+    spawn() {},
+    notify() {
+      notified.push(true);
+    },
+    focus_handle: () => ({}),
+  };
+  const draw = () => {
+    view.render({ spawn() {}, notify() {} });
+    return listeners.at(-1);
+  };
+  const applied = (version, message) => ({
+    version,
+    layout,
+    fresh: true,
+    status: "applied",
+    message,
+  });
+  return { view, noticed, draw, cx, applied, notified };
+}
+
+function startingNoticeStub() {
+  return {
+    revision: "0",
+    closeRevision: "0",
+    navigationRevision: "0",
+    dockRevision: "0",
+    packageRevision: "0",
+  };
+}
+
+test("a start-up notice stays through replies that carry no message until the person next clicks or types", () => {
+  const line = "Voyager was not started: the stand-in refused";
+  const { view, noticed, draw, cx, applied, notified } = drawnCanvas([line]);
+  assert.equal(noticed(view), line);
+  view.acceptSnapshot(applied("2"), cx);
+  assert.equal(
+    view.status,
+    line,
+    "a reply to a request sent after the notice cleared it",
+  );
+  view.acceptSnapshot(applied("3"), cx);
+  assert.equal(view.status, line);
+  const listening = draw();
+  assert.equal(view.status, line);
+  assert.equal(
+    typeof listening.input,
+    "function",
+    "nothing listens for the person's input",
+  );
+  listening.input(cx);
+  assert.equal(view.status, "");
+  assert.equal(notified.length, 1);
+  assert.equal(
+    draw().input,
+    undefined,
+    "nothing listens for input once no notice is held",
+  );
+});
+
+test("a reply with its own message replaces a held notice, and the next press leaves that message", () => {
+  const line = "Voyager was not started: the stand-in refused";
+  const { view, noticed, draw, cx, applied } = drawnCanvas([line]);
+  noticed(view);
+  const listening = draw();
+  view.acceptSnapshot(applied("2", "Layout saved"), cx);
+  assert.equal(view.status, "Layout saved");
+  listening.input(cx);
+  assert.equal(view.status, "Layout saved");
+});
+
+test("a refused or behind reply still shows its own message over a held notice", () => {
+  const line = "Voyager was not started: the stand-in refused";
+  const refused = noticeCanvas([line]);
+  refused.view.busy = true;
+  refused.noticed(refused.view);
+  refused.view.acceptSnapshot(
+    { status: "refused", message: "Workspace busy" },
+    refused.cx,
+  );
+  assert.equal(refused.noticed(refused.view), "Refused. Workspace busy");
+  const behind = noticeCanvas([line]);
+  behind.view.busy = true;
+  behind.noticed(behind.view);
+  behind.view.acceptSnapshot(
+    { ...behind.applied("1"), status: "refused", message: "Stale version" },
+    behind.cx,
+  );
+  assert.equal(behind.noticed(behind.view), "Refused. Stale version");
+});
+
+test("the opening line still clears on the first reply when no notice came", () => {
+  const { view, noticed, cx, applied } = noticeCanvas([]);
+  view.busy = true;
+  assert.equal(noticed(view), "Opening workspace");
+  view.acceptSnapshot(applied("2"), cx);
+  assert.equal(noticed(view), "");
+});
+
 function settingsDialog(view, bridge = {}) {
   const buttons = new Map();
   const Button = {

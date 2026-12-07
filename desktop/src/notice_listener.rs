@@ -6,7 +6,8 @@ use std::{
 
 use anyhow::{Context as _, ensure};
 use gpui::{
-    AnyWindowHandle, App, AsyncApp, Global, ParentElement as _, Styled as _, Window, canvas, div,
+    AnyWindowHandle, App, AsyncApp, DispatchPhase, Global, MouseDownEvent, ParentElement as _,
+    Styled as _, Window, canvas, div,
 };
 use gpui_shell::{
     ArgumentDescriptor, ArgumentSchema, ComponentArgument, ComponentCallback, ComponentDescriptor,
@@ -28,6 +29,7 @@ enum Delivery {
 
 struct Slot {
     handler: RefCell<Option<ComponentCallback>>,
+    input: RefCell<Option<ComponentCallback>>,
     delivery: Cell<Delivery>,
     raised: async_channel::Sender<()>,
     waiting: async_channel::Receiver<()>,
@@ -38,6 +40,7 @@ impl Default for Listener {
         let (raised, waiting) = async_channel::bounded(1);
         Self(Rc::new(Slot {
             handler: RefCell::new(None),
+            input: RefCell::new(None),
             delivery: Cell::new(Delivery::Settled),
             raised,
             waiting,
@@ -47,6 +50,9 @@ impl Default for Listener {
 
 pub fn install(cx: &mut App) -> Listener {
     let listener = Listener::default();
+    let hearing = listener.clone();
+    cx.intercept_keystrokes(move |_, window, cx| hearing.heard(window, cx))
+        .detach();
     cx.set_global(listener.clone());
     listener
 }
@@ -84,13 +90,30 @@ impl Listener {
         self.0.delivery.set(delivery);
     }
 
-    fn listen(&self, handler: ComponentCallback) {
+    fn heard(&self, window: &mut Window, cx: &mut App) {
+        let Some(input) = self.0.input.take() else {
+            return;
+        };
+        window.defer(cx, move |window, cx| {
+            if let Err(error) = input.invoke_with(&[], window, cx) {
+                eprintln!("Input handler failed: {error:#}");
+            }
+        });
+    }
+
+    fn listen(&self, handler: ComponentCallback, input: Option<ComponentCallback>) {
+        self.0.input.replace(input);
         self.0.handler.replace(Some(handler));
         if self.0.delivery.get() == Delivery::Owed {
             self.0.delivery.set(Delivery::Retrying);
             self.raise();
         }
     }
+}
+
+struct Handlers {
+    notice: ComponentArgument,
+    input: Option<ComponentArgument>,
 }
 
 struct Materializer;
@@ -101,18 +124,32 @@ impl ComponentMaterializer for Materializer {
             request.children_len() == 0,
             "NoticeListener accepts no children"
         );
-        let argument = request
+        let handlers = request
             .payload()
-            .downcast_ref::<ComponentArgument>()
+            .downcast_ref::<Handlers>()
             .context("NoticeListener requires a handler")?;
-        let handler = request.resolve_callback(argument)?;
+        let handler = request.resolve_callback(&handlers.notice)?;
+        let input = handlers
+            .input
+            .as_ref()
+            .map(|input| request.resolve_callback(input))
+            .transpose()?;
         let element = canvas(
             move |_, _, cx| {
                 if let Some(listener) = cx.try_global::<Listener>() {
-                    listener.listen(handler);
+                    listener.listen(handler, input);
                 }
             },
-            |_, _, _, _| {},
+            |_, _, window, cx| {
+                let Some(listener) = cx.try_global::<Listener>().cloned() else {
+                    return;
+                };
+                window.on_mouse_event(move |_: &MouseDownEvent, phase, window, cx| {
+                    if phase == DispatchPhase::Capture {
+                        listener.heard(window, cx);
+                    }
+                });
+            },
         );
         request.finish(div().absolute().child(element))
     }
@@ -123,15 +160,32 @@ pub fn register(registry: &mut ComponentRegistry) -> Result<(), RegistryError> {
         ComponentDescriptor::new("NoticeListener", Arc::new(Materializer)).with_constructors(vec![
             ConstructorDescriptor::new(
                 "NoticeListener",
-                vec![ArgumentDescriptor::new(
-                    "handler",
-                    ArgumentSchema::Callback("(cx: Context) => void"),
-                )],
+                vec![
+                    ArgumentDescriptor::new(
+                        "handler",
+                        ArgumentSchema::Callback("(cx: Context) => void"),
+                    ),
+                    ArgumentDescriptor::new(
+                        "input",
+                        ArgumentSchema::Optional(Box::new(ArgumentSchema::Callback(
+                            "(cx: Context) => void",
+                        ))),
+                    ),
+                ],
                 |args| match args {
-                    [argument @ ComponentArgument::Callback(_)] => {
-                        Ok(ComponentPayload::new(argument.clone()))
-                    }
-                    _ => Err("NoticeListener requires a handler".into()),
+                    [
+                        notice @ ComponentArgument::Callback(_),
+                        ComponentArgument::Optional(input),
+                    ] => Ok(ComponentPayload::new(Handlers {
+                        notice: notice.clone(),
+                        input: input
+                            .as_deref()
+                            .filter(|input| matches!(input, ComponentArgument::Callback(_)))
+                            .cloned(),
+                    })),
+                    _ => Err(
+                        "NoticeListener requires a handler and an optional input handler".into(),
+                    ),
                 },
             ),
         ]),

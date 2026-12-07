@@ -126,7 +126,10 @@ its Vessel closes when its program exits, like any other.
 An invalid value, a side that is not one of the four, a placement that is not
 in the named Fleet, an unknown Fleet or Voyage, or a closed one places nothing.
 The owner writes the reason, which names the terminal, to the canvas status
-line through `take_placement_notice`. It never guesses another place.
+line through `take_placement_notice`. It never guesses another place. A notice
+stays on the status line until the person next clicks or types anywhere in the
+window. A workspace reply with no message leaves it. A reply with its own
+message, or a refused or uncertain reply, replaces it, as any reply does.
 
 The adoption's layout save settles like every other save, through
 `settle_save` (see Settling an uncertain result below). When the save is
@@ -1101,7 +1104,12 @@ first render registers its handler, then calls it once. The listener cannot
 tell a refused handler from one that throws, so a failed call is retried once,
 with the next handler a render registers. If that call fails too, the listener
 logs it and waits for the next notice, so a broken handler cannot run on every
-frame. The handler records the
+frame. While the canvas holds a placement notice, each render also gives the
+listener an input handler. The listener calls it once, deferred, for the next
+key, which it sees through `intercept_keystrokes` before any element can stop
+it, or the next mouse press, which it sees in the capture phase. The input
+handler clears the notice and redraws. A render with no held notice gives no input
+handler, so the person's input costs nothing then. The notice handler records the
 notice, follows a new dock revision, and starts the read through
 `inspectOutsideRender` in `panel-view.ts`. That function reads from a spawned
 task, and only while the canvas is not busy. A busy canvas reads when its
