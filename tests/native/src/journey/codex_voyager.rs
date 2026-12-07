@@ -37,7 +37,7 @@ fn bound(native: &Native) -> Option<String> {
     stored["terminal"].as_str().map(str::to_owned)
 }
 
-fn server_of(native: &Native) -> Result<Option<String>> {
+pub(super) fn server_of(native: &Native) -> Result<Option<String>> {
     let listed = native.system.rpc(
         "terminal.list",
         json!({"labels": {SERVER_LABEL: "voyager"}}),
@@ -68,7 +68,7 @@ fn argv(terminal: &Value) -> Vec<String> {
         .unwrap_or_default()
 }
 
-fn thread_of(native: &Native) -> Result<Option<String>> {
+pub(super) fn thread_of(native: &Native) -> Result<Option<String>> {
     let Some((_, layout)) = native.document()? else {
         return Ok(None);
     };
@@ -84,7 +84,7 @@ fn thread_of(native: &Native) -> Result<Option<String>> {
         .and_then(|pair| pair[1].as_str().map(str::to_owned)))
 }
 
-fn seen(native: &Native) -> Result<Vec<Seen>> {
+pub(super) fn seen(native: &Native) -> Result<Vec<Seen>> {
     Ok(native
         .codex_model
         .as_ref()

@@ -321,6 +321,8 @@ pub const WORKSPACE: Module = Module {
             ],
             Ty::Text,
         ),
+        function("restart_voyager", &[], Ty::Void),
+        function("cancel_restart", &[], Ty::Void),
         function("quit", &[], Ty::Void),
         function("client_decorated", &[], Ty::Bool),
     ],

@@ -16,11 +16,15 @@ use voyager_contract::{Action, Context, CoreTerminalId, Layout, Request, Respons
 mod core_calls;
 #[path = "client_owner.rs"]
 mod owner;
+#[cfg(test)]
+pub(crate) use owner::served_event;
 #[path = "client_ready.rs"]
 mod ready;
 pub use ready::FirstConnect;
 #[path = "client_reply.rs"]
 mod reply;
+#[path = "client_restart.rs"]
+mod restart;
 #[path = "client_service.rs"]
 mod service;
 #[path = "client_terminal.rs"]
@@ -29,10 +33,13 @@ use crate::activity::Activity;
 use crate::front_door::{Claim, Envelope, WAITING};
 use crate::layout_store::rejected;
 pub use core_calls::WorkspaceNotice;
+pub(crate) use restart::Restart;
+pub use restart::{Turn, TurnRead};
 pub use service::{ProgramError, ProgramReply, ProgramRequest, ProgramSpec};
 
 pub use crate::layout_store::CHANGED;
 pub(crate) const WORKSPACE_WAIT: Duration = Duration::from_secs(22);
+const BUSY: &str = "Workspace busy or unavailable; nothing was queued";
 const _: () = assert!(crate::core::DEADLINE.as_secs() < WORKSPACE_WAIT.as_secs());
 const _: () = assert!(service::WAIT.as_secs() < WORKSPACE_WAIT.as_secs());
 
@@ -81,6 +88,11 @@ enum Message {
         server: CoreTerminalId,
         result: Result<crate::voyager_agent::Served, String>,
     },
+    RestartVoyager {
+        turn: TurnRead,
+    },
+    CancelRestart,
+    RestartTurnOver,
     WorkspaceChanges {
         after: Option<WorkspaceNotice>,
         reply: async_channel::Sender<async_channel::Receiver<WorkspaceNotice>>,
@@ -227,6 +239,7 @@ impl Message {
             | Self::Quit { .. }
             | Self::Listed { .. }
             | Self::ServerReady { .. }
+            | Self::RestartTurnOver
             | Self::WorktreeRemoveReady { .. }
             | Self::WorktreeDone { .. } => return true,
             Self::PrepareContext { .. }
@@ -241,6 +254,8 @@ impl Message {
             | Self::WorkspaceChanges { .. }
             | Self::BindContent { .. }
             | Self::ProcessDone { .. }
+            | Self::RestartVoyager { .. }
+            | Self::CancelRestart
             | Self::Saved { .. } => return false,
         };
         effect && held < WAITING
@@ -318,9 +333,26 @@ pub struct Client {
     readiness: Arc<ready::Readiness>,
     settings: crate::settings::Store,
     binding: crate::voyager_binding::Binding,
+    restart: Restart,
 }
 
 impl Client {
+    pub fn restart_voyager(&self, turn: TurnRead) -> Result<(), String> {
+        self.sender
+            .try_send(Message::RestartVoyager { turn })
+            .map_err(|_| BUSY.to_owned())
+    }
+
+    pub fn cancel_restart(&self) -> Result<(), String> {
+        self.sender
+            .try_send(Message::CancelRestart)
+            .map_err(|_| BUSY.to_owned())
+    }
+
+    pub(crate) fn restart(&self) -> Restart {
+        self.restart.clone()
+    }
+
     pub fn settings_view(&self) -> voyager_contract::settings::View {
         let entry = self.settings_entry_agent();
         self.settings.view(
@@ -332,6 +364,7 @@ impl Client {
                 ))
             },
             self.voyager_running_on(),
+            self.restart.view(),
         )
     }
 
@@ -344,7 +377,7 @@ impl Client {
     }
 
     pub fn reload_settings(&self) -> bool {
-        self.settings.reload()
+        self.settings.reload() | self.restart.take_moved()
     }
 
     fn settings_entry_agent(&self) -> Option<String> {
@@ -427,6 +460,12 @@ impl Client {
     pub(crate) fn serve(&self, voyager: crate::voyager_agent::Served) {
         if let Ok(mut served) = self.served.lock() {
             *served = Some(voyager);
+        }
+    }
+
+    fn unserve(&self) {
+        if let Ok(mut served) = self.served.lock() {
+            *served = None;
         }
     }
 
@@ -710,9 +749,7 @@ impl Client {
                 queued_at: std::time::Instant::now(),
                 claim: claim.clone(),
             })
-            .map_err(|_| {
-                CallError::Rejected("Workspace busy or unavailable; nothing was queued".into())
-            })?;
+            .map_err(|_| CallError::Rejected(BUSY.into()))?;
         Ok(PendingCall(receive, timeout, claim))
     }
 
