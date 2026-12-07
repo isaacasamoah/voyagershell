@@ -1295,6 +1295,23 @@ mod tests {
                     "voyager-commands-on-the-server-keep-authority",
                 ],
             ),
+            (
+                Journey::DailyStart,
+                "rollback-runs-the-previous-build",
+                &[
+                    "starts-installed-build",
+                    "update-and-restart-keeps-programs",
+                ],
+            ),
+            (
+                Journey::DailyStart,
+                "failed-build-returns",
+                &[
+                    "starts-installed-build",
+                    "update-and-restart-keeps-programs",
+                    "rollback-runs-the-previous-build",
+                ],
+            ),
         ];
         for (journey, later, earlier) in table {
             let selection = picked(*journey, &[*later])?;

@@ -11,7 +11,9 @@ cases! {
     SecondStartFocuses => "second-start-focuses",
     UpdateAndRestart => "update-and-restart-keeps-programs",
     Rollback => "rollback-runs-the-previous-build",
-    FailedBuildReturns => "failed-build-returns",
+    FailedBuildReturns => "failed-build-returns";
+    "rollback-runs-the-previous-build" needs "update-and-restart-keeps-programs",
+    "failed-build-returns" needs "rollback-runs-the-previous-build",
 }
 
 pub const CONTROL: Case = Case::FailedBuildReturns;
