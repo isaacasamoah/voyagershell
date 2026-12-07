@@ -382,3 +382,13 @@ fn only_a_spoken_focus_read_joins_the_voice_send_before_it() {
     );
     assert_eq!(replies.joins().window_of(first), ["spoken-1"]);
 }
+
+#[test]
+fn voyagers_own_dock_read_is_not_an_arrival_and_never_holds_a_restart() {
+    let call = answering(workspace());
+    let replies = Replies::default();
+    let restart = crate::client::Restart::new(replies.clone());
+    ask_with(&call, &replies, r#"{"command":"focus"}"#);
+    assert_eq!(replies.arrivals(), 0);
+    assert!(restart.prompts_settled());
+}
