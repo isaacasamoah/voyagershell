@@ -1298,6 +1298,11 @@ mod tests {
                     "voyager-commands-on-the-server-keep-authority",
                 ],
             ),
+            (
+                Journey::Settings,
+                "a-broken-hand-edit-shows-its-error-and-keeps-the-last-good",
+                &["choosing-an-agent-writes-the-file-and-stops-nothing"],
+            ),
         ];
         for (journey, later, earlier) in table {
             let selection = picked(*journey, &[*later])?;
