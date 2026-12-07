@@ -1914,9 +1914,10 @@ already go the wrong way and the `codex-voyager` journey's
 `tests/native/controls/codex-voyager-dock.patch` stops the dock note being sent
 to a Codex Voyager, so the `codex-voyager` journey's
 `dock-note-reaches-the-next-turn` fails.
-`tests/native/controls/codex-voyager-chat-hold.patch` holds a chat message
-behind a running Codex turn, as a spoken request is held, so the
-`codex-voyager` journey's `chat-message-steers-the-running-turn` fails. The
+`tests/native/controls/codex-voyager-chat-hold.patch` holds every message
+behind a running Codex turn until that turn ends and then starts a new turn,
+instead of steering it into the running turn, so the `codex-voyager` journey's
+`chat-message-steers-the-running-turn` fails. The
 code names this one too, as `CHAT_HOLD_CONTROL` in
 `src/journey/codex_voyager.rs`, and `voyager-verification journeys` lists it
 under the journey's `moreControls`.
