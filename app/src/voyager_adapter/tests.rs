@@ -813,3 +813,55 @@ fn only_a_spoken_codex_message_joins_the_voice_send_before_it() {
     );
     assert_eq!(replies.joins().window_of(first), ["turn-2"]);
 }
+
+fn an_interrupt_and_its_follow_up_keep_the_restart_waiting_until_the_follow_up_turn_ends(
+    agent: Agent,
+) {
+    let replies = Replies::default();
+    let restart = Restart::new(replies.clone());
+    let voyager = idle_voyager(&restart);
+    let signals = Signals::of(agent, &replies);
+    signals.arrive("turn-0");
+    let wait = restart.press().unwrap();
+    let read = read_turn(voyager.clone(), restart.clone());
+    let (interrupting, arriving, ending) = (signals.clone(), signals.clone(), signals.clone());
+    let (turn, _) = scripted(
+        read,
+        vec![
+            Box::new(move || {
+                voyager.interrupt();
+                interrupting.end("turn-0");
+                assert_eq!(
+                    voyager.say_rest("[spoken] [whole] all of it", Prepared::Whole),
+                    Ok(())
+                );
+            }),
+            Box::new(move || arriving.arrive("turn-1")),
+            Box::new(move || ending.end("turn-1")),
+        ],
+    );
+    assert!(restart.wait(wait, &turn, std::time::Duration::ZERO));
+    assert_eq!(
+        replies.arrivals(),
+        2,
+        "{agent:?}: stopped before the follow-up arrived"
+    );
+    assert!(
+        replies.latest_ended(),
+        "{agent:?}: stopped before the follow-up's turn ended"
+    );
+}
+
+#[test]
+fn an_interrupt_and_its_follow_up_keep_the_restart_waiting_for_claude() {
+    an_interrupt_and_its_follow_up_keep_the_restart_waiting_until_the_follow_up_turn_ends(
+        Agent::Claude,
+    );
+}
+
+#[test]
+fn an_interrupt_and_its_follow_up_keep_the_restart_waiting_for_codex() {
+    an_interrupt_and_its_follow_up_keep_the_restart_waiting_until_the_follow_up_turn_ends(
+        Agent::Codex,
+    );
+}
