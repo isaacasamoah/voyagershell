@@ -1,5 +1,5 @@
 use crate::core::CallError;
-use crate::replies::Replies;
+use crate::replies::{Replies, Seen};
 use crate::spoken::{Kind, TurnLedger};
 use crate::voyager_binding::Binding;
 use std::{
@@ -417,6 +417,35 @@ fn focus(call: &Call, vessel: &VesselId) -> SocketReply {
     }
 }
 
+fn mark(
+    turns: &Mutex<TurnLedger>,
+    replies: &Replies,
+    vessel: &VesselId,
+    spoken: bool,
+    prompt: Option<String>,
+) {
+    let mut ledger = turns
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    match (spoken, prompt) {
+        (false, None) => ledger.typed_prompt(vessel),
+        (false, Some(prompt)) => {
+            ledger.marked_prompt(vessel, &prompt, Kind::Typed);
+        }
+        (true, Some(prompt)) => {
+            let took_in = ledger.marked_prompt(vessel, &prompt, Kind::Spoken);
+            drop(ledger);
+            if let Some(turn) = took_in {
+                replies.mark_spoken(&turn);
+            }
+            replies.joins().arrived(&prompt);
+        }
+        (true, None) => {
+            eprintln!("A spoken focus request carried no prompt id and was treated as typed")
+        }
+    }
+}
+
 fn answer(
     services: &Services,
     binding: &Binding,
@@ -435,25 +464,8 @@ fn answer(
         Ok(SocketRequest::Focus { spoken, prompt }) => {
             let reply = focus(&services.call, vessel);
             let bound = binding.names(terminal) && matches!(reply, SocketReply::Focus { .. });
-            if bound && !spoken {
-                turns
-                    .lock()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner)
-                    .typed_prompt(vessel);
-            }
-            if spoken && bound {
-                match prompt {
-                    Some(prompt) => {
-                        turns
-                            .lock()
-                            .unwrap_or_else(std::sync::PoisonError::into_inner)
-                            .spoken_prompt(vessel, &prompt);
-                        replies.joins().arrived(&prompt);
-                    }
-                    None => eprintln!(
-                        "A spoken focus request carried no prompt id and was treated as typed"
-                    ),
-                }
+            if bound {
+                mark(turns, replies, vessel, spoken, prompt);
             }
             reply
         }
@@ -461,12 +473,14 @@ fn answer(
             if let ReplyEvent::Unreadable { event, error } = &event {
                 eprintln!("Voyager's {event} hook input was unreadable: {error}");
             }
-            replies.accept_with(event, |turn| {
-                turns
+            replies.accept_seen(event, |turn| {
+                let mut ledger = turns
                     .lock()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner)
-                    .observe(vessel, turn)
-                    == Kind::Spoken
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                Seen {
+                    spoken: ledger.observe(vessel, turn) == Kind::Spoken,
+                    released: ledger.take_released(vessel),
+                }
             });
             SocketReply::Noted
         }

@@ -1163,7 +1163,12 @@ features:
         says: 'When the assistant speaks, the person hears it through the selected output.'
         owner: conversation-provider
         guards: []
-        checks: ['manual:an agent proof where one exists, otherwise Isaac by ear', 'journey:voice/reply-is-spoken', 'journey:voice/typed-reply-is-silent']
+        checks:
+          - 'manual:an agent proof where one exists, otherwise Isaac by ear'
+          - 'journey:voice/reply-is-spoken'
+          - 'journey:voice/typed-reply-is-silent'
+          - 'journey:voice/a-reply-is-spoken-while-an-agent-message-runs'
+          - 'journey:voice/a-spoken-request-behind-an-agent-message-is-spoken'
         formal: []
         journeys: [voice]
       - id: voice-long-reply-is-clear

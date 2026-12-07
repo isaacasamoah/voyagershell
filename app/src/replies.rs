@@ -46,6 +46,12 @@ pub struct Snapshot {
     pub unreadable: Option<Unreadable>,
 }
 
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct Seen {
+    pub spoken: bool,
+    pub released: Vec<String>,
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Step {
     Streaming,
@@ -136,6 +142,20 @@ impl Replies {
     }
 
     pub fn accept_with(&self, event: ReplyEvent, observe: impl FnOnce(&str) -> bool) -> Step {
+        self.accept_seen(event, |turn| Seen {
+            spoken: observe(turn),
+            released: Vec::new(),
+        })
+    }
+
+    pub fn mark_spoken(&self, turn: &str) {
+        let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(slot) = state.turns.iter_mut().find(|slot| slot.id == turn) {
+            slot.spoken = true;
+        }
+    }
+
+    pub fn accept_seen(&self, event: ReplyEvent, observe: impl FnOnce(&str) -> Seen) -> Step {
         let (step, missed) = {
             let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
             state.accept(event, observe)
@@ -158,7 +178,7 @@ fn note_miss(out: &mut impl Write, now: SystemTime) {
 }
 
 impl State {
-    fn accept(&mut self, event: ReplyEvent, observe: impl FnOnce(&str) -> bool) -> (Step, bool) {
+    fn accept(&mut self, event: ReplyEvent, observe: impl FnOnce(&str) -> Seen) -> (Step, bool) {
         match event {
             ReplyEvent::Unreadable { event, error } => {
                 self.unreadable = Some(Unreadable { event, error });
@@ -174,7 +194,9 @@ impl State {
                 let (slot, started) = self.slot(&turn);
                 slot.take(&message, index, last, text);
                 if started {
-                    slot.spoken = observe(&turn);
+                    let seen = observe(&turn);
+                    slot.spoken = seen.spoken;
+                    self.release(&seen.released);
                     (Step::Started(turn), false)
                 } else {
                     (Step::Streaming, false)
@@ -209,7 +231,7 @@ impl State {
         &mut self,
         turn: Option<String>,
         stopping: Stopping,
-        observe: impl FnOnce(&str) -> bool,
+        observe: impl FnOnce(&str) -> Seen,
     ) -> (Step, bool) {
         let known = match &turn {
             Some(turn) => self.turns.iter().any(|slot| &slot.id == turn),
@@ -223,11 +245,26 @@ impl State {
         });
         let (slot, _) = self.slot(&id);
         slot.stop = Some(stopping);
-        if !known {
-            slot.spoken = observe(&id);
-        }
+        let released = match known {
+            true => Vec::new(),
+            false => {
+                let seen = observe(&id);
+                slot.spoken = seen.spoken;
+                seen.released
+            }
+        };
+        let missed = slot.marker_missed();
+        self.release(&released);
         let step = if known { Step::Ended } else { Step::Silent };
-        (step, slot.marker_missed())
+        (step, missed)
+    }
+
+    fn release(&mut self, released: &[String]) {
+        for slot in &mut self.turns {
+            if released.contains(&slot.id) {
+                slot.spoken = false;
+            }
+        }
     }
 }
 
@@ -425,7 +462,7 @@ mod tests {
     }
 
     fn missed(state: &mut State, event: ReplyEvent) -> bool {
-        state.accept(event, |_| false).1
+        state.accept(event, |_| Seen::default()).1
     }
 
     #[test]

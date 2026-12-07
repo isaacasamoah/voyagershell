@@ -276,7 +276,8 @@ of the development laptop, mixing included.
 
 Only a turn that the app's ledger marked spoken is ever read aloud. For a Claude
 Voyager, the ledger marks a turn when the focus hook sees the `[spoken]` marker on its
-own prompt id. For a Codex Voyager, it marks the turn whose id the server echoes with
+own prompt id, or on the id of a running turn that takes the request in, as
+[A request said in two parts](#a-request-said-in-two-parts) describes. For a Codex Voyager, it marks the turn whose id the server echoes with
 the person's message, when that message starts with the marker. Either way, a
 reply is never judged spoken by guessing which prompt came last. The voice layer reads
 the same store of Voyager's replies that the chat reads, `app/src/replies.rs`, on its
@@ -287,8 +288,10 @@ the filter below nor the chat note holds them. The reply is only what follows th
 first marker. That text alone is spoken and shown, and the marker never is.
 
 A spoken turn is read aloud once. The rule is `voice_reply::Watcher`. A turn is a
-candidate when its end is recorded and Voyager's standing, which the watcher reads
-through the adapter, says Voyager is not working. For a Claude Voyager, the end is
+candidate when its end is recorded and either a later turn has started or Voyager's
+standing, which the watcher reads through the adapter, says Voyager is not working. A
+later turn means this one is over, so a reply is not held while Voyager works on a
+message that came after it. For a Claude Voyager, the end is
 its final `Stop` and the standing is Core's answer. Only an answered "idle", "done"
 or "error" counts. A failed read of Core counts as unknown. So does an answer for a
 live program that carries no state word, and a state word the app cannot read. A
@@ -472,7 +475,8 @@ but wait, open the logs" is a steer.
 A turn with no letter or digit in it, such as a cough, resumes the reply as a
 backchannel does. If hearing fails, "I didn't catch that." plays and the reply stays
 stopped. A steer goes through the same send as any request, so Voyager's standing and a
-refusal are handled the same way. It makes no routing call. `spoken::cut_off_prompt`
+refusal are handled the same way. It makes no routing call. Speech that starts before
+the steer's reply plays joins the steer's words, as it joins any request. `spoken::cut_off_prompt`
 builds its prompt in this shape.
 
 `[spoken] [cut off] You were saying: "<the piece cut>". Not heard: <n> more sentences. They say: <the words>`
@@ -635,8 +639,14 @@ must stay under 4,532 (`REMINDER_BOUND` in `app/src/voyager_agent/claude_focus.r
 Codex Voyager gets the same rules once, in its developer instructions.
 
 A spoken request that Claude Code queues while Voyager works leaves a credit in
-`spoken::TurnLedger`. The next new turn with no prompt event of its own takes it and
-is spoken. The next prompt event of any kind discards an unused credit. A Codex
+`spoken::TurnLedger`. Its prompt event carries the running turn's id, whether that turn
+is spoken or typed, such as a message from an agent. Claude Code 2.1.322 then does one
+of two things. It may take the request into the running turn, so one `Stop` answers
+both. A typed running turn is then marked spoken, and its reply is spoken. Or it
+finishes the running turn and answers in a new turn that has no prompt event of its own.
+That new turn takes the credit and is spoken, and a typed running turn that was marked
+for the request goes back to silent. The next prompt event of any kind discards an
+unused credit. A Codex
 Voyager never needs the credit for a request the app held. The app sends it later as
 its own turn, and the server's echo of that message marks the new turn spoken by its
 own id. The rest of a cut request that joins Codex's running turn echoes under that
