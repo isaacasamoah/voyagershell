@@ -2207,7 +2207,15 @@ The `agent-switch` patch makes a Codex Voyager's first message the one it had be
 `agent-switch-late-capture` patch reads the conversation id after the fresh record replaced the old one, so the handoff names the new agent. `codex-to-claude-points-at-codexs-rollout`
 then fails on the expectation `Claude's first message is the approved text and names that rollout`. The `agent-switch-not-found` patch sends the found text with the folder searched
 as the path when no transcript was found. `a-missing-transcript-is-said-not-hidden` then fails on the expectation `the status line on screen says Voyager is on Claude but Codex's transcript was not found, and where it looked`. The
-`agent-switch-repeats` patch never clears the handoff when a start is confirmed. `the-handoff-is-sent-once` then fails on the expectation `the saved record held no handoff once the first start was confirmed`. These four results are predictions until the controls run.
+`agent-switch-repeats` patch never clears the handoff when a start is confirmed. `the-handoff-is-sent-once` then fails on the expectation `the saved record held no handoff once the first start was confirmed`.
+
+`a-missing-transcript-is-said-not-hidden` also has the switched Voyager rename the
+selected Fleet with `voyager do`. The canvas reads the workspace again for that
+change, and the reply carries no message. The case reads the status line in the
+first frame that draws the new name, then clicks the status line and waits for the
+not-found line to go. The `agent-switch-notice-fades` patch stops `status.ts` from
+holding a start-up notice, so that reply clears the line. The case then fails on the
+expectation `the not-found line is still on the status line when the canvas draws that rename`. These five results are predictions until the controls run.
 
 `--fault kill:SECONDS` and `--fault stop:SECONDS` remain the controls for a
 candidate that crashes or hangs. They work with every journey, before and

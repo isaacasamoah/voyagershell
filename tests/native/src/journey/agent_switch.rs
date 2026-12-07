@@ -1,11 +1,14 @@
 use super::codex_voyager::{SERVER_LABEL, argv, bound, ready, seen, terminal};
+use super::voyager_do::Voyager;
 use super::{Cases, Verdict, cases};
+use crate::inspection::Target;
 use crate::native::Native;
 use crate::sandbox::{CLAUDE_CONFIG, CODEX_CONFIG};
 use anyhow::{Context as _, Result, ensure};
 use serde_json::{Value, json};
 use std::fs;
 use std::path::{Path, PathBuf};
+use voyager_contract::RenameTarget;
 
 cases! {
     CodexToClaude => "codex-to-claude-points-at-codexs-rollout",
@@ -22,6 +25,7 @@ pub const CONTROL: Case = Case::ClaudeToCodex;
 const APP: &str = "[app] ";
 const RULES: &str = "Voyager's rules and skills are in your developer instructions. ";
 const TAKING_OVER: &str = "taking over as Voyager";
+const RENAMED: &str = "Renamed After The Switch";
 
 fn found_words(from: &str, path: &str) -> String {
     format!(
@@ -289,14 +293,42 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             "Voyager is now on Claude, but Codex's transcript was not found under {sessions}."
         );
         switch(native, false)?;
-        let drawn = native.screen_status("the transcript-not-found line in the status line", |label| {
-            label == status
-        })?;
+        let drawn = native
+            .screen_status("the transcript-not-found line in the status line", |label| {
+                label == status
+            })
+            .ok();
         let started = native.watch(|native| claude_voyager(native, before.as_deref()))?;
         let words = started
             .as_ref()
             .map(|(_, words)| words.clone())
             .unwrap_or_default();
+        let voyager = Voyager::bound(native, "agent-switch")?;
+        let inspected = voyager.inspect(native)?;
+        let fleet = inspected
+            .layout()?
+            .selected_fleet
+            .context("Voyager's inspect names no selected Fleet")?;
+        let renamed = voyager.workspace(
+            native,
+            inspected.version(),
+            json!({"operation":"rename","target":{"kind":"fleet","id":fleet.0},"name":RENAMED}),
+        )?;
+        let tab = Target::name(&RenameTarget::Fleet { id: fleet });
+        let kept = native.observe("the canvas drawn with the Fleet Voyager renamed", |seen| {
+            (seen.label(&tab) == Some(RENAMED))
+                .then(|| seen.label(&Target::STATUS).map(str::to_owned))
+        })?;
+        let cleared = if kept.is_some() {
+            native.click(&Target::STATUS)?;
+            native
+                .observe("the status line without the not-found line", |seen| {
+                    (seen.label(&Target::STATUS) != Some(status.as_str())).then_some(())
+                })
+                .is_ok()
+        } else {
+            false
+        };
         Verdict::new()
             .expect(
                 "the conversation had a rollout and it was removed",
@@ -304,11 +336,23 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             )
             .expect(
                 "the status line on screen says Voyager is on Claude but Codex's transcript was not found, and where it looked",
-                drawn == status,
+                drawn.as_deref() == Some(status.as_str()),
             )
             .expect(
                 "Voyager started again on Claude",
                 started.is_some(),
+            )
+            .expect(
+                "the switched Voyager renamed the selected Fleet",
+                renamed.applied(),
+            )
+            .expect(
+                "the not-found line is still on the status line when the canvas draws that rename",
+                kept.as_deref() == Some(status.as_str()),
+            )
+            .expect(
+                "a click in the window clears the not-found line",
+                cleared,
             )
             .expect(
                 "Claude's first message is the approved not-found text",
@@ -320,6 +364,8 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
                 added_folder(&words).is_none(),
             )
             .observed("status line", drawn)?
+            .observed("status line at the rename", kept)?
+            .observed("rename", renamed)?
             .observed("argv", words)
     })?;
     cases.check(native, Case::SentOnce, |native| {

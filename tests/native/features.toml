@@ -391,8 +391,8 @@ debug = "covered"
 [[feature]]
 id = "agent-switch"
 name = "Voyager keeps its conversation across an agent switch"
-path = "Change the voyager entry in launches.json from Codex to Claude or back, restart the app, and find the new agent's first message pointing at the previous agent's transcript. Remove the transcript first and find Voyager and the status line saying it was not found. Restart again and find no second handoff."
-sources = ["app/src/voyager_handoff.rs", "app/src/voyager_agent/transcript.rs", "app/src/voyager_agent/claude.rs", "app/src/voyager_agent/codex.rs", "app/src/client_voyager.rs", "app/src/client_terminal.rs", "app/src/workspace.rs", "app/src/spoken.rs", "contract/src/lib.rs", "tests/native/src/agent.rs"]
+path = "Change the voyager entry in launches.json from Codex to Claude or back, restart the app, and find the new agent's first message pointing at the previous agent's transcript. Remove the transcript first and find Voyager and the status line saying it was not found, and the line still there after Voyager renames a Fleet, until a click. Restart again and find no second handoff."
+sources = ["app/src/voyager_handoff.rs", "app/src/voyager_agent/transcript.rs", "app/src/voyager_agent/claude.rs", "app/src/voyager_agent/codex.rs", "app/src/client_voyager.rs", "app/src/client_terminal.rs", "app/src/workspace.rs", "app/src/spoken.rs", "desktop/canvas/status.ts", "contract/src/lib.rs", "tests/native/src/agent.rs"]
 journeys = ["agent-switch"]
 platforms = ["linux"]
 python = []

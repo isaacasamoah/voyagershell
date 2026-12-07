@@ -770,6 +770,7 @@ mod tests {
                 "tests/native/controls/agent-switch-late-capture.patch".to_owned(),
                 "tests/native/controls/agent-switch-not-found.patch".to_owned(),
                 "tests/native/controls/agent-switch-repeats.patch".to_owned(),
+                "tests/native/controls/agent-switch-notice-fades.patch".to_owned(),
                 "tests/native/controls/rename-keeps-keyboard.patch".to_owned(),
                 "tests/native/controls/folder-at-once.patch".to_owned(),
                 "tests/native/controls/settings-last-good.patch".to_owned(),

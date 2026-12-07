@@ -440,6 +440,8 @@ Both texts end with `Reply with only [vy] ready.`
   start without it. In your first reply to the person, say in one sentence that
   you could not read the earlier conversation.` The status line also says
   `Voyager is now on <to>, but <from>'s transcript was not found under <folder>.`
+  The app hands that line to the canvas through `take_placement_notice`, so it
+  stays until the person next clicks or types, like any start-up notice.
 
 A Codex Voyager gets the text after the rules sentence of its usual first
 message, through the same turn, and the message counts as delivered only when
