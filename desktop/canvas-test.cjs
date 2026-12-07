@@ -3147,16 +3147,28 @@ test("a start-up notice stays through replies that carry no message until the pe
   const { view, noticed, draw, cx, applied, notified } = drawnCanvas([line]);
   assert.equal(noticed(view), line);
   view.acceptSnapshot(applied("2"), cx);
-  assert.equal(view.status, line, "a reply to a request sent after the notice cleared it");
+  assert.equal(
+    view.status,
+    line,
+    "a reply to a request sent after the notice cleared it",
+  );
   view.acceptSnapshot(applied("3"), cx);
   assert.equal(view.status, line);
   const listening = draw();
   assert.equal(view.status, line);
-  assert.equal(typeof listening.input, "function", "nothing listens for the person's input");
+  assert.equal(
+    typeof listening.input,
+    "function",
+    "nothing listens for the person's input",
+  );
   listening.input(cx);
   assert.equal(view.status, "");
   assert.equal(notified.length, 1);
-  assert.equal(draw().input, undefined, "nothing listens for input once no notice is held");
+  assert.equal(
+    draw().input,
+    undefined,
+    "nothing listens for input once no notice is held",
+  );
 });
 
 test("a reply with its own message replaces a held notice, and the next press leaves that message", () => {

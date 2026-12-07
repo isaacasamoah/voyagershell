@@ -1,6 +1,6 @@
 import { div, svg } from "gpui-kit";
 import { Button } from "gpui-base";
-import { Marker, Terminal } from "voyager_native";
+import { Marker, NoticeListener, Terminal } from "voyager_native";
 import { agentsView } from "./agents.js";
 import { Vessel } from "voyager_content_view";
 import { projection } from "voyager_theme";
@@ -18,7 +18,12 @@ import {
 } from "./panels.js";
 import { invoke } from "./workspace.js";
 import { processIcon } from "./process-icons.js";
-import { changedBesidesRevision } from "./status.js";
+import {
+  changedBesidesRevision,
+  holding,
+  noticed,
+  released,
+} from "./status.js";
 import type Canvas from "./main.js";
 import { layoutItems } from "./menu.js";
 import type { MenuItem } from "./menu.js";
@@ -119,6 +124,16 @@ export function acceptDockResult(workspace: Canvas, cx: UIContext) {
       inspectOutsideRender(workspace, cx);
     }
   }
+}
+
+export function listening(workspace: Canvas): NativeElement {
+  noticed(workspace);
+  const arrived = (cx: UIContext) => noticeArrived(workspace, cx);
+  if (!holding(workspace)) return NoticeListener.new(arrived);
+  return NoticeListener.new(arrived, (cx) => {
+    released(workspace);
+    cx.notify();
+  });
 }
 
 export function noticeArrived(workspace: Canvas, cx: UIContext) {
