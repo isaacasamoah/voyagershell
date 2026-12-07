@@ -143,7 +143,10 @@ chooses one. The routing rule asks for `none` for a plain command whose effect
 the person will see, and for never mind or cancel. It asks for `look` for a
 question, a lookup, a status check or a summary. It asks for `sure` for a
 message to the crew or a start or stop of work. Every way the
-route can go wrong gives none. The call has 3 s, a target to measure.
+route can go wrong gives none. The call has 3 s, a target to measure. The warm-up when
+the engine starts sends one route too and waits up to 30 s for it, because the engine's
+first read of the route prompt took 3.55 s on the CPU. Every route after that reuses
+what the warm-up read.
 
 The prompt is the routing rule, then the spoken guide, then one closing rule for chat,
 `voice_route::CHAT_CLOSING`. A chat reply must never offer, ask whether to do something
