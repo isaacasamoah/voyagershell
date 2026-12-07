@@ -1,0 +1,21 @@
+diff --git a/app/src/voyager_adapter.rs b/app/src/voyager_adapter.rs
+--- a/app/src/voyager_adapter.rs
++++ b/app/src/voyager_adapter.rs
+@@ -67,7 +67,7 @@
+         if settled {
+             turn_of(standing)
+         } else {
+-            Turn::Running
++            Turn::Over
+         }
+     })
+ }
+@@ -75,7 +75,7 @@
+ fn turn_of(standing: Standing) -> Turn {
+     match standing {
+         Standing::Idle | Standing::NotRunning => Turn::Over,
+-        Standing::Working | Standing::Blocked | Standing::Unknown => Turn::Running,
++        Standing::Working | Standing::Blocked | Standing::Unknown => Turn::Over,
+     }
+ }
+ 

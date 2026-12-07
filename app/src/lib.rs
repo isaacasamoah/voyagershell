@@ -35,6 +35,7 @@ pub mod release;
 pub mod replies;
 mod scope;
 mod session_name;
+pub mod settings;
 pub mod spoken;
 pub mod vessel_overview;
 pub mod vessel_socket;

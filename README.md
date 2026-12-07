@@ -2,7 +2,9 @@ VoyagerShell is a canvas for humans and agents to collaborate.
 
 You run terminals and coding agents side by side and arrange them in spaces
 and tabs. An assistant called Voyager helps you find, arrange and check your
-work. You talk to Voyager out loud. The voice model runs on your own computer.
+work. You talk to Voyager out loud. Voice runs on your own computer and needs a
+one-time download of the LFM3 Omni model, about 1.4 GB.
+[Set up local voice](#set-up-local-voice) shows how.
 
 VoyagerShell is built first for Linux. Mac and Windows support is planned.
 
@@ -192,12 +194,23 @@ Voyager a Codex Voyager. Its `permissions` decide whether it starts.
 - `read-only`, and `workspace-write` without network, are refused. The status
   line says why. Codex would block Voyager's own commands in those modes.
 
-Switching to the other agent takes effect at Voyager's next start after the
-running one ends. The new agent picks up from the previous agent's transcript. If
-that transcript is not found, Voyager and the status line say so. A Claude Code Voyager also picks up
-other changes, such as the model, at that start and keeps its conversation. A
-Codex Voyager keeps the settings its conversation began with.
-[Agent launch](docs/agent-launch.md) describes the entry in full.
+Choose the agent in Settings, which opens from the Home button's menu or with
+Ctrl+comma, or write `{"voyager": {"agent": "codex"}}` in `settings.json` in
+your profile. The choice wins over the entry's kind. Without one, the entry's
+kind decides, and then Claude. Choosing stops nothing. The running Voyager
+keeps going, Settings says which agent it runs on now, and the chosen agent
+starts at Voyager's next start. The new agent picks up from the previous
+agent's transcript, and if that transcript is not found, Voyager and the status
+line say so. To switch without
+closing the app, press **Restart Voyager after this turn** in Settings. The
+restart waits until Voyager's turn ends, stops only Voyager's own programs and
+starts Voyager on the chosen agent. Every other program keeps running. While
+the restart waits, press **Cancel restart** to cancel it. A restart on the same
+agent keeps the conversation. A Claude Code Voyager
+also picks up other changes, such as the model, at that start and keeps its
+conversation. A Codex Voyager keeps the settings its conversation began with.
+[Agent launch](docs/agent-launch.md) describes the entry in full and
+[Settings](docs/workspace.md#settings) describes the file.
 
 ### Use the chat window
 
@@ -213,8 +226,8 @@ model, effort or prompt, write a `conversation.json` in your profile, as
 [Private conversation](docs/conversation.md) describes.
 
 Voice reaches Voyager whether it runs on Claude Code or Codex. Typing reaches
-only the private conversation for now. Coming next are typing to Voyager, a
-settings screen and a way to restart Voyager. None of them is available yet.
+only the private conversation for now. Typing to Voyager comes next and is not
+available yet.
 
 ## Set up local voice
 
@@ -255,8 +268,11 @@ folder. If `XDG_CACHE_HOME` is set to an absolute path, the voice folder is
 	- Without a graphics card, download a llama.cpp CPU release build for Linux.
 
 	Copy `llama-server` and the libraries that come with it into the voice
-	folder. To leave a build where it is, set `VOYAGER_OMNI_SERVER` to the full
-	path of its `llama-server` instead.
+	folder. In build b12242 they take about 46 MB from the CPU build, for use
+	without a graphics card, and about 1.1 GB for an NVIDIA card. That is 235 MB
+	from the CUDA 12.8 build and 869 MB from its CUDA runtime bundle. To leave
+	a build where it is, set `VOYAGER_OMNI_SERVER` to the full path of its
+	`llama-server` instead.
 2. Download `LFM3-Omni-2B-Q4_K_M.gguf` and `mmproj-LFM3-Omni-2B-Q4_K_M.gguf`
 	from [LiquidAI/LFM3-Omni-2B-GGUF](https://huggingface.co/LiquidAI/LFM3-Omni-2B-GGUF)
 	on Hugging Face. Put both files in the voice folder. The app also finds them

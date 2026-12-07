@@ -55,6 +55,9 @@ pub(crate) trait Agent: Sync {
     fn server(&self, vessel: &Vessel) -> Option<Server>;
     fn config_folder(&self) -> Option<PathBuf>;
     fn transcript(&self, config: &Path, id: &str) -> Lookup;
+    fn served(&self) -> bool {
+        false
+    }
     fn ready_to_serve(&self) -> Result<(), String> {
         Ok(())
     }

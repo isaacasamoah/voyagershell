@@ -54,11 +54,11 @@ impl Rig {
 
     fn feed(&mut self, events: &[ServedEvent]) {
         for event in events {
-            route_served(
+            served_event(
                 event,
                 &mut self.mapped,
-                &self.turns,
                 &self.replies,
+                &self.turns,
                 &voyager(),
             );
         }

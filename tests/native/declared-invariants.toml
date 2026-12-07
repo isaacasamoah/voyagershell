@@ -96,14 +96,14 @@ confidence = "stated"
 
 [[invariant]]
 id = "stop-is-explicit"
-says = "Programs end only through Stop session after its confirmation dialog, or a confirmed Close Voyage, and only the programs that action names. Close Voyage lists exactly the programs it will stop, stops nothing before Confirm, and Cancel changes nothing. No key chord stops the session."
+says = "Programs end only through Stop session after its confirmation dialog, a confirmed Close Voyage, or Restart Voyager in Settings, and only the programs that action names. Close Voyage lists exactly the programs it will stop, stops nothing before Confirm, and Cancel changes nothing. Restart Voyager stops only Voyager's own verified programs, and only after Voyager's turn ends. Choosing Voyager's agent stops nothing. No key chord stops the session."
 kind = "user"
 owner = "application-queue"
-source = "AGENTS.md: 'Explicit stop must target only the verified selected program'; docs/terminal.md, Lifecycle; docs/workspace.md, Confirmed Voyage shutdown; absorbs the confirm and cancel half of close-voyage-confirms per the declared invariants design, section 3, agreed by Isaac 19 Nov 2026"
-features = ["close-quit-restore"]
+source = "AGENTS.md: 'Explicit stop must target only the verified selected program'; docs/terminal.md, Lifecycle; docs/workspace.md, Confirmed Voyage shutdown; absorbs the confirm and cancel half of close-voyage-confirms per the declared invariants design, section 3, agreed by Isaac 19 Nov 2026; the Restart clauses approved word for word by the user, 5 Dec 2026"
+features = ["close-quit-restore", "settings"]
 guard = ["type:contract/src/lib.rs#Action"]
 type_gap = "ConfirmVoyageClose and its cancel take plan: String, so any string passes as a close plan id. DI14 adds VoyageClosePlanId."
-check = ["journey:quit-restore/stop-session", "journey:voyage-close/close-voyage-asks", "journey:voyage-close/close-voyage-cancel", "journey:voyage-close/close-voyage-confirm"]
+check = ["journey:quit-restore/stop-session", "journey:voyage-close/close-voyage-asks", "journey:voyage-close/close-voyage-cancel", "journey:voyage-close/close-voyage-confirm", "journey:settings/choosing-an-agent-writes-the-file-and-stops-nothing", "journey:settings/restart-waits-for-the-turn", "journey:settings/restart-stops-only-voyager-and-starts-the-chosen-agent"]
 gap = "The linked control case, voyage-close/close-voyage-confirm, proves Confirm only, so the Cancel, Stop session and no-chord clauses are not proved to fail."
 confidence = "stated"
 
@@ -543,9 +543,9 @@ says = "Voyager keeps one conversation with the person. Quitting and opening the
 kind = "user"
 owner = "application-queue"
 source = "Isaac, 1 Dec 2026: Voyager keeps one conversation with the person across a relaunch and across its agent ending, and this entry approved word for word; reworded on 5 Dec 2026 for the history handoff, and the new words await approval"
-features = ["codex-voyager", "agent-switch"]
+features = ["codex-voyager", "settings", "agent-switch"]
 guard = ["type:app/src/voyager_agent/contract.rs#Agent"]
-check = ["journey:codex-voyager/relaunch-resumes-the-same-conversation", "journey:agent-switch/codex-to-claude-points-at-codexs-rollout", "journey:agent-switch/claude-to-codex-points-at-claudes-transcript", "journey:agent-switch/a-missing-transcript-is-said-not-hidden", "journey:agent-switch/the-handoff-is-sent-once"]
+check = ["journey:codex-voyager/relaunch-resumes-the-same-conversation", "journey:settings/restart-on-the-same-agent-resumes-the-same-conversation", "journey:agent-switch/codex-to-claude-points-at-codexs-rollout", "journey:agent-switch/claude-to-codex-points-at-claudes-transcript", "journey:agent-switch/a-missing-transcript-is-said-not-hidden", "journey:agent-switch/the-handoff-is-sent-once"]
 type_gap = "Each agent's session reads the conversation id kept in Voyager's record, and a start with an id resumes it, but nothing in the types stops a start from ignoring a kept id."
 gap = "A Codex server that died is resumed by its conversation id, which was proved outside the app but has no app test yet."
 confidence = "stated"
@@ -999,15 +999,15 @@ confidence = "inferred"
 
 [[invariant]]
 id = "live-edit-keeps-last-good"
-says = "A valid edit to a theme, canvas script or Vessel package shows while the app runs, with no relaunch. A broken edit shows its error and leaves the last usable version running."
+says = "A valid edit to settings.json, a theme, canvas script or Vessel package shows while the app runs, with no relaunch. A broken edit shows its error and leaves the last usable version running."
 kind = "user"
 owner = "content"
 source = "AGENTS.md: 'A valid edit updates the existing instance; a broken edit must expose its error and retain the usable version where supported'"
-features = ["scripts-live-edit", "profile-theme"]
+features = ["scripts-live-edit", "profile-theme", "settings"]
 guard = []
 type_gap = "No type holds a last-good copy beside the edit, so a broken edit can replace the running version. S14a keeps the last good copy per script Vessel."
-check = ["journey:profile/live-edit-recolours", "journey:manifest-vessel/a-broken-manifest-keeps-the-last-good-type-listed"]
-gap = "The broken-edit half is checked only by a retained Python journey. The profile journey's control case, seeded-theme-drawn, is not linked, so the live-edit-recolours case is not proved to fail when the rule breaks."
+check = ["journey:profile/live-edit-recolours", "journey:manifest-vessel/a-broken-manifest-keeps-the-last-good-type-listed", "journey:settings/a-broken-hand-edit-shows-its-error-and-keeps-the-last-good"]
+gap = "Apart from settings.json, the broken-edit half is checked only by a retained Python journey. The profile journey's control case, seeded-theme-drawn, is not linked, so the live-edit-recolours case is not proved to fail when the rule breaks."
 confidence = "stated"
 
 # Developer experience

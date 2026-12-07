@@ -286,7 +286,7 @@ impl Omni {
 
     pub fn warm(&self) -> Result<(), Fault> {
         self.speech("Ready.", None)?;
-        let _ = self.route("Hello.");
+        let _ = self.route_within("Hello.", REQUEST_WITHIN);
         self.hear(
             &Utterance {
                 samples: vec![0; WARM_SAMPLES],
@@ -294,6 +294,30 @@ impl Omni {
             &[],
         )
         .map(|_| ())
+    }
+
+    fn route_within(&self, heard: &str, deadline: Duration) -> Result<Route, Fault> {
+        let body = route_body(heard);
+        let response = http1::request(
+            self.port,
+            "POST",
+            "/v1/chat/completions",
+            body.as_bytes(),
+            deadline,
+        )
+        .map_err(|error| Fault::Failed(format!("The voice engine did not route: {error}")))?;
+        if response.status != 200 {
+            return Err(Fault::Failed(format!(
+                "The voice engine refused routing with status {}",
+                response.status
+            )));
+        }
+        let answer: Value = serde_json::from_slice(&response.body)
+            .map_err(|_| Fault::Failed("The voice engine sent an unreadable route".into()))?;
+        let content = answer["choices"][0]["message"]["content"]
+            .as_str()
+            .unwrap_or_default();
+        Ok(Route::parse(heard, content, chat_probability(&answer)))
     }
 }
 
@@ -396,27 +420,7 @@ fn chat_probability(answer: &Value) -> Option<f64> {
 
 impl Routing for Omni {
     fn route(&self, heard: &str) -> Result<Route, Fault> {
-        let body = route_body(heard);
-        let response = http1::request(
-            self.port,
-            "POST",
-            "/v1/chat/completions",
-            body.as_bytes(),
-            ROUTE_WITHIN,
-        )
-        .map_err(|error| Fault::Failed(format!("The voice engine did not route: {error}")))?;
-        if response.status != 200 {
-            return Err(Fault::Failed(format!(
-                "The voice engine refused routing with status {}",
-                response.status
-            )));
-        }
-        let answer: Value = serde_json::from_slice(&response.body)
-            .map_err(|_| Fault::Failed("The voice engine sent an unreadable route".into()))?;
-        let content = answer["choices"][0]["message"]["content"]
-            .as_str()
-            .unwrap_or_default();
-        Ok(Route::parse(heard, content, chat_probability(&answer)))
+        self.route_within(heard, ROUTE_WITHIN)
     }
 }
 

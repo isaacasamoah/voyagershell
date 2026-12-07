@@ -756,6 +756,10 @@ const SOURCES: &[(&str, &[u8])] = &[
         include_bytes!("journey/agent_switch.rs"),
     ),
     (
+        "src/journey/settings.rs",
+        include_bytes!("journey/settings.rs"),
+    ),
+    (
         "src/journey/workspace.rs",
         include_bytes!("journey/workspace.rs"),
     ),

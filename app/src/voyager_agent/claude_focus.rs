@@ -1,4 +1,4 @@
-use crate::spoken::{is_app, is_spoken};
+use crate::spoken::is_spoken;
 use serde::Deserialize;
 use serde_json::json;
 use std::{
@@ -51,48 +51,16 @@ struct Submitted {
     prompt_id: Option<String>,
 }
 
-enum Mark {
-    Typed,
-    Spoken(String),
-    App(String),
-}
-
-impl Mark {
-    fn request(self) -> SocketRequest {
-        match self {
-            Self::Typed => SocketRequest::Focus {
-                spoken: false,
-                prompt: None,
-            },
-            Self::Spoken(id) => SocketRequest::Focus {
-                spoken: true,
-                prompt: Some(id),
-            },
-            Self::App(id) => SocketRequest::Focus {
-                spoken: false,
-                prompt: Some(id),
-            },
-        }
-    }
-}
-
-fn mark(input: &str) -> Mark {
+fn arrived(input: &str) -> (bool, Option<String>) {
     let Ok(submitted) = serde_json::from_str::<Submitted>(input) else {
-        return Mark::Typed;
+        return (false, None);
     };
+    let id = submitted.prompt_id.filter(|id| !id.is_empty());
     let spoken = is_spoken(&submitted.prompt);
-    let app = is_app(&submitted.prompt);
-    if !spoken && !app {
-        return Mark::Typed;
+    if spoken && id.is_none() {
+        eprintln!("A spoken prompt arrived with no prompt_id, so it is treated as typed");
     }
-    match submitted.prompt_id.filter(|id| !id.is_empty()) {
-        Some(id) if app => Mark::App(id),
-        Some(id) => Mark::Spoken(id),
-        None => {
-            eprintln!("A marked prompt arrived with no prompt_id, so it is treated as typed");
-            Mark::Typed
-        }
-    }
+    (spoken && id.is_some(), id)
 }
 
 pub fn claude_hook(
@@ -102,14 +70,14 @@ pub fn claude_hook(
     let started = std::time::Instant::now();
     let (prompt_sender, prompt_receiver) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
-        let _ = prompt_sender.send(mark(&read()));
+        let _ = prompt_sender.send(arrived(&read()));
     });
-    let mark = prompt_receiver
+    let (spoken, prompt) = prompt_receiver
         .recv_timeout(PROMPT_WAIT)
-        .unwrap_or(Mark::Typed);
+        .unwrap_or((false, None));
     let (sender, receiver) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
-        let _ = sender.send(ask(mark.request()));
+        let _ = sender.send(ask(SocketRequest::Focus { spoken, prompt }));
     });
     match receiver.recv_timeout(DEADLINE.saturating_sub(started.elapsed())) {
         Ok(Some(SocketReply::Focus { focus })) => claude_output(&focus),
@@ -301,7 +269,7 @@ mod tests {
     }
 
     #[test]
-    fn a_spoken_prompt_sends_the_spoken_flag_and_a_typed_one_does_not() {
+    fn every_prompt_sends_its_id_and_only_a_spoken_one_sends_the_spoken_flag() {
         assert_eq!(
             asked(submitted(&crate::spoken::prompt("rename the build tab"))),
             SocketRequest::Focus {
@@ -313,7 +281,7 @@ mod tests {
             asked(submitted("rename the build tab")),
             SocketRequest::Focus {
                 spoken: false,
-                prompt: None
+                prompt: Some("p1".into())
             }
         );
     }

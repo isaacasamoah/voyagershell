@@ -24,7 +24,8 @@ impl Owner {
         }
     }
 
-    fn say(&self, message: String) {
+    pub(super) fn say(&self, message: String) {
+        self.client.restart.said(&message);
         if let Ok(mut notice) = self.client.placement_notice.lock() {
             *notice = Some(message);
         }
@@ -38,16 +39,22 @@ impl Owner {
             return;
         }
         self.voyager_started = true;
-        self.sockets.binding().forget();
-        if self.client.replies.unbound().is_some() {
-            return;
-        }
-        if let Err(error) = self.bring_up_voyager() {
-            self.say(format!("Voyager was not started: {error:?}"));
-        }
+        let _ = self.start_voyager();
     }
 
-    fn voyager_vessel(&self) -> Result<Vessel, Error> {
+    pub(super) fn start_voyager(&mut self) -> Result<(), Error> {
+        self.sockets.binding().forget();
+        if self.client.replies.unbound().is_some() {
+            return Ok(());
+        }
+        let started = self.bring_up_voyager();
+        if let Err(error) = &started {
+            self.say(format!("Voyager was not started: {error:?}"));
+        }
+        started
+    }
+
+    pub(super) fn voyager_vessel(&self) -> Result<Vessel, Error> {
         self.layout
             .vessels
             .iter()
@@ -98,7 +105,10 @@ impl Owner {
                 return self.bring_up_agent(&vessel, kept, Settings::default());
             }
         }
-        let chosen = voyager_start::chosen(self.launches.as_deref());
+        let chosen = voyager_start::chosen(
+            self.launches.as_deref(),
+            self.client.settings.agent().as_deref(),
+        );
         let first = chosen
             .as_ref()
             .map_or(voyager_agent::agent(), |(agent, _)| *agent);
@@ -139,14 +149,20 @@ impl Owner {
 
     fn live_server(&mut self, server: &Server) -> Result<Option<CoreTerminalId>, Error> {
         let core = self.core.as_mut().map_err(|error| error.clone())?;
+        Ok(Self::serving(core, server)?.map(|terminal| CoreTerminalId(terminal.address)))
+    }
+
+    pub(super) fn serving(
+        core: &mut crate::core::Core,
+        server: &Server,
+    ) -> Result<Option<crate::core_shapes::Terminal>, Error> {
         let listed = core
             .begin_labelled_list(HashMap::from([server.label.clone()]))?
             .wait()?;
         Ok(listed
             .terminals
-            .iter()
-            .find(|terminal| voyager_agent::serves(terminal, server))
-            .map(|terminal| CoreTerminalId(terminal.address.clone())))
+            .into_iter()
+            .find(|terminal| voyager_agent::serves(terminal, server)))
     }
 
     fn bring_up_server(
@@ -184,7 +200,7 @@ impl Owner {
                         )
                     }
                 });
-            let _ = wake.try_send(Message::ServerReady {
+            let _ = wake.send_blocking(Message::ServerReady {
                 server: address,
                 result,
             });
@@ -263,7 +279,7 @@ impl Owner {
         std::thread::spawn(move || {
             let mut mapped = ServedReplies::default();
             for event in events {
-                route_served(&event, &mut mapped, &turns, &replies, &vessel);
+                served_event(&event, &mut mapped, &replies, &turns, &vessel);
             }
         });
     }
@@ -364,14 +380,15 @@ impl Owner {
     }
 }
 
-fn route_served(
+pub(crate) fn served_event(
     event: &voyager_agent::ServedEvent,
     mapped: &mut ServedReplies,
-    turns: &Mutex<TurnLedger>,
     replies: &Replies,
+    turns: &Mutex<TurnLedger>,
     vessel: &VesselId,
 ) {
     if let voyager_agent::ServedEvent::UserMessage { turn, text, .. } = event {
+        replies.prompt_arrived(turn);
         let mut ledger = turns.lock().unwrap_or_else(PoisonError::into_inner);
         if crate::spoken::is_spoken(text) {
             ledger.spoken_prompt(vessel, turn);

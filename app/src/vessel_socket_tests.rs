@@ -404,3 +404,62 @@ fn a_claude_app_prompt_leaves_the_queued_spoken_requests_alone() {
         Kind::Spoken
     );
 }
+
+fn ask_with(call: &Call, replies: &Replies, line: &str) -> SocketReply {
+    let binding = Binding::unbound();
+    binding.bind(CoreTerminalId("t1".into())).unwrap();
+    answer(
+        &services(call),
+        &binding,
+        &Mutex::new(TurnLedger::default()),
+        replies,
+        &VesselId("voyager".into()),
+        &CoreTerminalId("t1".into()),
+        line,
+    )
+}
+
+#[test]
+fn every_focus_read_from_voyager_records_its_prompt_as_arrived() {
+    let call = answering(workspace());
+    let replies = Replies::default();
+    ask_with(&call, &replies, r#"{"command":"focus","prompt":"typed-1"}"#);
+    assert_eq!(replies.arrivals(), 1);
+    assert!(!replies.latest_ended());
+    ask_with(
+        &call,
+        &replies,
+        r#"{"command":"focus","spoken":true,"prompt":"spoken-1"}"#,
+    );
+    assert_eq!(replies.arrivals(), 2);
+    replies.accept(voyager_contract::reply::ReplyEvent::TurnEnd {
+        turn: "spoken-1".into(),
+        text: "[vy] Done.".into(),
+    });
+    assert!(replies.latest_ended());
+}
+
+#[test]
+fn only_a_spoken_focus_read_joins_the_voice_send_before_it() {
+    let call = answering(workspace());
+    let replies = Replies::default();
+    let first = replies.joins().sending();
+    ask_with(&call, &replies, r#"{"command":"focus","prompt":"typed-1"}"#);
+    ask_with(&call, &replies, r#"{"command":"focus"}"#);
+    ask_with(
+        &call,
+        &replies,
+        r#"{"command":"focus","spoken":true,"prompt":"spoken-1"}"#,
+    );
+    assert_eq!(replies.joins().window_of(first), ["spoken-1"]);
+}
+
+#[test]
+fn voyagers_own_dock_read_is_not_an_arrival_and_never_holds_a_restart() {
+    let call = answering(workspace());
+    let replies = Replies::default();
+    let restart = crate::client::Restart::new(replies.clone());
+    ask_with(&call, &replies, r#"{"command":"focus"}"#);
+    assert_eq!(replies.arrivals(), 0);
+    assert!(restart.prompts_settled());
+}
