@@ -191,8 +191,9 @@ changes.
 
    The bar closes and the heading reads **Voyages** again.
 
-The app copies each file only when the profile lacks it. A rebuilt binary does
-not update an existing profile, so test a script change with a new profile.
+A rebuilt binary replaces a shipped profile file you have not edited and keeps an
+edited one, as [First-party profile files](content.md#first-party-profile-files)
+describes.
 [Script authoring](workspace.md#script-authoring-and-checking) describes the
 full workflow.
 

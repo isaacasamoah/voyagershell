@@ -382,7 +382,7 @@ mod tests {
 
     #[test]
     fn the_command_uses_the_entry_only_when_its_kind_matches_the_running_agent() {
-        alone(|| {
+        crate::alone::alone_with_program("claude", || {
             let executable =
                 std::env::temp_dir().join(format!("voyager-entry-claude-{}", new_session()));
             crate::alone::executable(&executable, "");

@@ -7,16 +7,57 @@ use std::{
     thread,
 };
 
+const PROGRAMS: &str = "VOYAGER_TEST_PROGRAMS";
+
 pub fn alone(body: impl FnOnce()) {
     if alone_process() {
         body();
         return;
     }
-    let test = thread::current()
+    rerun(&mut Command::new(test_binary()));
+}
+
+pub fn alone_with_program(name: &str, body: impl FnOnce()) {
+    if alone_process()
+        && let Some(folder) = env::var_os(PROGRAMS)
+    {
+        executable(&Path::new(&folder).join(name), "");
+        body();
+        return;
+    }
+    let folder = env::temp_dir().join(format!(
+        "voyager-test-programs-{}-{}",
+        std::process::id(),
+        test_name().replace("::", "-")
+    ));
+    fs::create_dir_all(&folder).unwrap();
+    let path = env::join_paths(
+        std::iter::once(folder.clone())
+            .chain(env::split_paths(&env::var_os("PATH").unwrap_or_default())),
+    )
+    .unwrap();
+    rerun(
+        Command::new(test_binary())
+            .env(PROGRAMS, &folder)
+            .env("PATH", path),
+    );
+    fs::remove_dir_all(folder).unwrap();
+}
+
+fn test_binary() -> PathBuf {
+    env::current_exe().expect("The test binary's path")
+}
+
+fn test_name() -> String {
+    thread::current()
         .name()
         .expect("The test harness names each test's thread after the test")
-        .to_owned();
-    let output = Command::new(env::current_exe().expect("The test binary's path"))
+        .to_owned()
+}
+
+fn rerun(command: &mut Command) {
+    let test = test_name();
+    let output = command
         .args([
             test.as_str(),
             "--exact",

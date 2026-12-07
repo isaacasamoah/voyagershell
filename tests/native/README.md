@@ -696,7 +696,10 @@ compositor with a GPU and injects moves through RemoteDesktop.
 ### Profile fixtures, live edits and a second build
 
 A run's profile is `profile/` in the evidence directory. The app seeds a file
-only when it is missing, so a fixture file wins over the shipped one.
+only when it is missing, so a fixture file wins over the shipped one. The
+exceptions are `settings.schema.json`, which the app rewrites at every start when
+it differs from the build's schema, and `settings.last-good.json`, which the app
+replaces with each valid `settings.json` it reads.
 
 `--profile-fixture DIR` copies `DIR` into `profile/` before the sandbox
 starts. The copy keeps nested folders and refuses a link or any entry that is
@@ -1359,8 +1362,8 @@ A journey can declare the delay that it runs under. `Journey::core_delay` in
 `src/journey.rs` names it, `voyager-verification journeys` prints it as
 `coreDelay`, and `run` uses it when no `--core-delay` is given. A `--core-delay`
 on the command line replaces it. `slow-save` declares `doc.set=1500`, `outcomes` declares
-`terminal.kill=21000`, `slow-list` declares `terminal.list=2000`,
-`home-create` declares `arm` and `avatar-drag` declares `watch:doc.set`.
+`arm`, `slow-list` declares `terminal.list=2000`, `home-create` and `socket-dock`
+declare `arm` and `avatar-drag` declares `watch:doc.set`.
 
 The `slow-save` journey proves what the app answers while Core's reply to a
 layout save is held. Each case creates a Fleet from the canvas and reads Core's
@@ -2085,8 +2088,8 @@ writes a `voyager` entry of kind `codex` into `launches.json`, so a full run add
 `--profile-fixture tests/native/fixtures/settings`. Its `settings.json` chooses
 Claude, which keeps the first three cases on a Claude Voyager. Without the Codex
 package, pick the first three cases with `--case`. The battery does not run this
-journey, because it does not supply the Codex package. All five cases are written
-and not yet run.
+journey, because it does not supply the Codex package. The three restart cases
+are written and not yet run.
 
 The `agent-split` patch offers `create-vessel` only to Voyager again.
 `create-vessel-splits-beside` then fails on the expectation `voyager do
@@ -2876,7 +2879,7 @@ Reconsider a code verifier when the next concrete property needs one.
 
 | Principle | Required review | Present ownership |
 | --- | --- | --- |
-| Easy to change | A new journey reuses setup, identity, recording and cleanup. A platform change does not rewrite expected feature behavior. | `journey.rs` owns the journey registry and case verdicts; `journey/scrolling.rs`, `journey/workspace.rs`, `journey/quit_restore.rs` and `journey/input.rs` describe the journeys; `native.rs` handles the app window; `native/input.rs` owns pointer, key and clipboard input; `native/terminal.rs` owns a bound terminal and reads its captures; `x11.rs` owns the display connection, `x11/clipboard.rs` the verifier's clipboard owner, `x11/compositor.rs` the compositor that client decorations need and `x11/requests.rs` the window-request observer; `inspection.rs` reads frames and names controls; `system.rs` owns process/recording/polling/Core primitives. |
+| Easy to change | A new journey reuses setup, identity, recording and cleanup. A platform change does not rewrite expected feature behavior. | `journey.rs` owns the journey registry and case verdicts; the files in `journey/` describe the journeys; `native.rs` handles the app window; `native/input.rs` owns pointer, key and clipboard input; `native/terminal.rs` owns a bound terminal and reads its captures; `x11.rs` owns the display connection, `x11/clipboard.rs` the verifier's clipboard owner, `x11/compositor.rs` the compositor that client decorations need and `x11/requests.rs` the window-request observer; `inspection.rs` reads frames and names controls; `system.rs` owns process/recording/polling/Core primitives. |
 | Orthogonality | Product code does not depend on the fixture; the reporting gate is independent of I/O. Core owns programs. | Standalone development crate; pure `lifecycle.rs`; platform dependencies remain outside the app. |
 | DRY | One owner defines each run rule and action. Repeated text alone is not evidence of duplicated knowledge. | One native command, journey list, event list, reporting gate, recorder, polling loop, input/capture adapter, locator and shutdown path for the migrated journeys. The frame and layout types are the app's own. |
 
