@@ -217,8 +217,8 @@ model, effort or prompt, write a `conversation.json` in your profile, as
 [Private conversation](docs/conversation.md) describes.
 
 Voice reaches Voyager whether it runs on Claude Code or Codex. Typing reaches
-only the private conversation for now. Coming next are typing to Voyager, a
-settings screen and a way to restart Voyager. None of them is available yet.
+only the private conversation for now. Coming next are typing to Voyager and a
+way to restart Voyager. Neither is available yet.
 
 ## Set up local voice
 
