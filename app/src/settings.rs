@@ -10,6 +10,7 @@ use voyager_contract::settings::{BROKEN, CHANGED, Choice, RunningOn, Settings, V
 
 pub const FILE: &str = "settings.json";
 pub const SCHEMA_FILE: &str = "settings.schema.json";
+pub const LAST_GOOD_FILE: &str = "settings.last-good.json";
 pub const AGENT_KEY: &str = "voyager.agent";
 
 const LIMIT: u64 = 8192;
@@ -29,6 +30,7 @@ fn write_schema(profile: &Path) -> io::Result<()> {
 struct Read {
     revision: String,
     parsed: Result<Settings, String>,
+    bytes: Option<Vec<u8>>,
 }
 
 #[derive(Debug)]
@@ -102,16 +104,45 @@ fn load_file(path: &Path) -> Read {
         Ok(None) => Read {
             revision: ABSENT.into(),
             parsed: Ok(Settings::default()),
+            bytes: None,
         },
         Ok(Some(bytes)) => Read {
             revision: revision_of(&bytes),
             parsed: parse(&bytes),
+            bytes: Some(bytes),
         },
         Err(error) => Read {
             revision: format!("unreadable-{}", revision_of(error.as_bytes())),
             parsed: Err(error),
+            bytes: None,
         },
     }
+}
+
+fn keep(path: &Path, bytes: Option<&[u8]>) {
+    let copy = path.with_file_name(LAST_GOOD_FILE);
+    let kept = match bytes {
+        None => match fs::remove_file(&copy) {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+            removed => removed,
+        },
+        Some(bytes) if fs::read(&copy).is_ok_and(|current| current == bytes) => Ok(()),
+        Some(bytes) => {
+            let staged = copy.with_extension("json.tmp");
+            fs::write(&staged, bytes).and_then(|()| fs::rename(&staged, &copy))
+        }
+    };
+    if let Err(error) = kept {
+        eprintln!("{LAST_GOOD_FILE} was not written: {error}");
+    }
+}
+
+fn last_good(path: &Path) -> Settings {
+    read(&path.with_file_name(LAST_GOOD_FILE))
+        .ok()
+        .flatten()
+        .and_then(|bytes| parse(&bytes).ok())
+        .unwrap_or_default()
 }
 
 impl Store {
@@ -130,8 +161,11 @@ impl Store {
         let path = profile.join(FILE);
         let read = load_file(&path);
         let (good, error) = match read.parsed {
-            Ok(settings) => (settings, None),
-            Err(error) => (Settings::default(), Some(error)),
+            Ok(settings) => {
+                keep(&path, read.bytes.as_deref());
+                (settings, None)
+            }
+            Err(error) => (last_good(&path), Some(error)),
         };
         Self {
             path: Some(path),
@@ -178,6 +212,7 @@ impl Store {
         state.revision = read.revision;
         match read.parsed {
             Ok(settings) => {
+                keep(path, read.bytes.as_deref());
                 state.good = settings;
                 state.error = None;
             }
@@ -340,11 +375,11 @@ mod tests {
         assert_eq!(Store::load(&profile).agent(), Some(second.id.clone()));
         fs::write(profile.join(FILE), r#"{"voyager":{"agnet":"x"}}"#).unwrap();
         let store = Store::load(&profile);
-        assert_eq!(store.agent(), None);
+        assert_eq!(store.agent(), Some(second.id.clone()));
         assert!(view(&store, idle()).error.is_some());
         fs::write(profile.join(FILE), file("no-such-agent")).unwrap();
         let store = Store::load(&profile);
-        assert_eq!(store.agent(), None);
+        assert_eq!(store.agent(), Some(second.id.clone()));
         let error = view(&store, idle()).error.unwrap();
         assert!(error.contains("no-such-agent") && error.contains(&first.id));
         fs::remove_dir_all(profile).unwrap();
@@ -444,6 +479,32 @@ mod tests {
         assert_eq!(store.agent(), Some(first.id));
         assert_eq!(view(&store, idle()).error, None);
         assert!(!store.reload());
+        fs::remove_dir_all(profile).unwrap();
+    }
+
+    #[test]
+    fn a_file_broken_before_the_next_start_still_starts_the_last_good_agent() {
+        let (first, second) = pair();
+        let profile = profile("broken-at-start");
+        fs::write(profile.join(FILE), file(&second.id)).unwrap();
+        assert_eq!(Store::load(&profile).agent(), Some(second.id.clone()));
+        fs::write(profile.join(FILE), "{\"voyager\": {\"agent\": ").unwrap();
+        let next = Store::load(&profile);
+        assert_eq!(next.agent(), Some(second.id.clone()));
+        assert!(view(&next, idle()).error.is_some());
+        assert_eq!(
+            crate::voyager_start::chosen(None, next.agent().as_deref())
+                .map(|(agent, _)| agent.name()),
+            Ok(second.id.as_str())
+        );
+        fs::write(profile.join(FILE), file(&first.id)).unwrap();
+        assert!(next.reload());
+        fs::write(profile.join(FILE), "{ not json").unwrap();
+        assert_eq!(Store::load(&profile).agent(), Some(first.id.clone()));
+        fs::remove_file(profile.join(FILE)).unwrap();
+        assert_eq!(Store::load(&profile).agent(), None);
+        fs::write(profile.join(FILE), "{ not json").unwrap();
+        assert_eq!(Store::load(&profile).agent(), None);
         fs::remove_dir_all(profile).unwrap();
     }
 

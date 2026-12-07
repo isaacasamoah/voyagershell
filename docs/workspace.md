@@ -628,9 +628,12 @@ the file by hand or choose in the Settings dialog. `settings.schema.json`, which
 the app writes beside it, lets an editor check the file.
 
 `app/src/settings.rs` owns the file. It reads the file's bytes and names them by a
-revision. A valid read becomes the last good settings. A read that fails to
-parse or exceeds its size limit keeps the last good settings in force and holds
-the error beside them. The 250 ms loop of the desktop host reloads the file, so
+revision. A valid read becomes the last good settings, and the app keeps a copy
+of its bytes beside the file as `settings.last-good.json`, which it removes when
+the file is missing. A read that fails to parse or exceeds its size limit keeps
+the last good settings in force and holds the error beside them. At start, that
+copy is the last good settings, so a file broken while the app was closed still
+starts the agent it last chose. The 250 ms loop of the desktop host reloads the file, so
 a hand edit shows in a running app without a relaunch, and a fixed edit clears
 the error. `contract/src/settings.rs` holds the types and the wording of the
 refusals.

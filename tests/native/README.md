@@ -697,8 +697,9 @@ compositor with a GPU and injects moves through RemoteDesktop.
 
 A run's profile is `profile/` in the evidence directory. The app seeds a file
 only when it is missing, so a fixture file wins over the shipped one. The
-exception is `settings.schema.json`, which the app rewrites at every start when
-it differs from the build's schema.
+exceptions are `settings.schema.json`, which the app rewrites at every start when
+it differs from the build's schema, and `settings.last-good.json`, which the app
+replaces with each valid `settings.json` it reads.
 
 `--profile-fixture DIR` copies `DIR` into `profile/` before the sandbox
 starts. The copy keeps nested folders and refuses a link or any entry that is
