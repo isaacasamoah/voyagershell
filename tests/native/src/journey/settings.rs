@@ -15,10 +15,12 @@ cases! {
     BrokenHandEdit => "a-broken-hand-edit-shows-its-error-and-keeps-the-last-good",
     RestartWaits => "restart-waits-for-the-turn",
     RestartStopsOnlyVoyager => "restart-stops-only-voyager-and-starts-the-chosen-agent",
-    RestartResumes => "restart-on-the-same-agent-resumes-the-same-conversation";
+    RestartResumes => "restart-on-the-same-agent-resumes-the-same-conversation",
+    BrokenStart => "a-file-broken-before-the-next-start-starts-the-last-good-agent";
     "a-broken-hand-edit-shows-its-error-and-keeps-the-last-good" needs "choosing-an-agent-writes-the-file-and-stops-nothing",
     "restart-stops-only-voyager-and-starts-the-chosen-agent" needs "restart-waits-for-the-turn",
     "restart-on-the-same-agent-resumes-the-same-conversation" needs "restart-stops-only-voyager-and-starts-the-chosen-agent",
+    "a-file-broken-before-the-next-start-starts-the-last-good-agent" needs "restart-stops-only-voyager-and-starts-the-chosen-agent",
 }
 
 pub const CONTROL: Case = Case::ChoosingAnAgent;
@@ -454,5 +456,49 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
                 json!({"screen": screen, "server": server, "thread": thread}),
             )?
             .observed("after", again)
+    })?;
+    cases.check(native, Case::BrokenStart, |native| {
+        ensure!(native.codex, NEEDS_CODEX);
+        native
+            .watch(served_voyager)?
+            .context("Voyager is not running on Codex")?;
+        hide_dialog(native)?;
+        native.edit_profile_file(FILE, BROKEN)?;
+        native.close()?;
+        native.stop_core()?;
+        native.launch()?;
+        let started = native.watch(served_voyager)?;
+        open_dialog(native)?;
+        let error = native
+            .drawn_label(&Target::SETTINGS_ERROR, "the file's error", |label| {
+                !label.is_empty()
+            })
+            .ok();
+        let kept = marked(native, "codex")?;
+        let running_on = native
+            .drawn_label(
+                &Target::SETTINGS_STATUS,
+                "the running-on line for Codex",
+                |label| label == RUNNING_ON_CODEX,
+            )
+            .ok();
+        let bytes = fs::read(native.profile_path(FILE))?;
+        native.keep_window("settings-broken-start")?;
+        Verdict::new()
+            .expect(
+                "Voyager's Codex screen and server start under the new Core and voyager.json names both",
+                started.is_some(),
+            )
+            .expect(
+                "the dialog shows the file's error with Codex still chosen",
+                error.is_some() && kept,
+            )
+            .expect(
+                "the dialog says Voyager is running on Codex",
+                running_on.as_deref() == Some(RUNNING_ON_CODEX),
+            )
+            .expect("the broken file's bytes are unchanged", bytes == BROKEN)
+            .observed("error", error)?
+            .observed("started", started)
     })
 }

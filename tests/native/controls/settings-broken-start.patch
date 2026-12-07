@@ -1,0 +1,16 @@
+diff --git a/app/src/settings.rs b/app/src/settings.rs
+index c791323f..7b35cb45 100644
+--- a/app/src/settings.rs
++++ b/app/src/settings.rs
+@@ -165,7 +165,10 @@ impl Store {
+                 keep(&path, read.bytes.as_deref());
+                 (settings, None)
+             }
+-            Err(error) => (last_good(&path), Some(error)),
++            Err(error) => (
++                parse(b"{\"voyager\": {\"agent\": \"claude\"}}").unwrap_or_default(),
++                Some(error),
++            ),
+         };
+         Self {
+             path: Some(path),
