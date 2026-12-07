@@ -50,15 +50,7 @@ fn a_click_while_the_turn_is_decided_plays_nothing_more_and_the_request_still_go
 
 #[test]
 fn every_turn_in_a_row_says_sent() {
-    let rig = Rig::new(
-        vec![
-            Mic::Opens(sentence()),
-            Mic::Opens(sentence()),
-            Mic::Opens(sentence()),
-        ],
-        Standing::Idle,
-        false,
-    );
+    let rig = Rig::new(vec![Mic::Opens(sentences(3))], Standing::Idle, false);
     rig.serve("Ask the crew to run the tests.");
     assert_eq!(
         rig.played(),

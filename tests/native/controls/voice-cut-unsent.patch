@@ -1,8 +1,8 @@
 diff --git a/app/src/voice_layer.rs b/app/src/voice_layer.rs
-index 9e77450e..3eb69cca 100644
+index c2fc252f..a9e04fe6 100644
 --- a/app/src/voice_layer.rs
 +++ b/app/src/voice_layer.rs
-@@ -114,6 +114,7 @@ impl Exchange<'_> {
+@@ -108,6 +108,7 @@ impl Exchange<'_> {
          let mut gate = Gate::new(self.audio.detector());
          let mut waited = 0;
          let mut sounding: Option<Sounding> = None;
@@ -10,7 +10,7 @@ index 9e77450e..3eb69cca 100644
          loop {
              let wanted = self.seam.wanted();
              if wanted != Wanted::On {
-@@ -178,7 +179,13 @@ impl Exchange<'_> {
+@@ -177,7 +178,13 @@ impl Exchange<'_> {
                      }
                      let heard = Turn {
                          standing,
@@ -24,8 +24,8 @@ index 9e77450e..3eb69cca 100644
 +                        },
                          speaker: speaker.take(),
                      };
-                     if !self.microphone_stays_open() {
-@@ -200,6 +207,7 @@ impl Exchange<'_> {
+                     match self.act(heard, Some(&mut microphone)) {
+@@ -195,6 +202,7 @@ impl Exchange<'_> {
                  playing.stop();
                  if reply {
                      self.trace.mark("speech-cut");

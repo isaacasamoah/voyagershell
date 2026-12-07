@@ -117,6 +117,7 @@ struct Fake {
     shared: Arc<Shared>,
     waiting: Arc<Waiting>,
     live: bool,
+    clip_time: Duration,
 }
 
 struct Voice {
@@ -124,6 +125,7 @@ struct Voice {
     cut: Arc<Mutex<Vec<bool>>>,
     while_playing: WhilePlaying,
     shared: Arc<Shared>,
+    clip_time: Duration,
 }
 
 impl Speaker for Voice {
@@ -135,7 +137,10 @@ impl Speaker for Voice {
         if let Some(act) = *self.while_playing.lock().unwrap() {
             act(&self.shared);
         }
-        Box::new(move |cut| self.cut.lock().unwrap().push(cut()))
+        Box::new(move |cut| {
+            thread::sleep(self.clip_time);
+            self.cut.lock().unwrap().push(cut());
+        })
     }
 }
 
@@ -170,6 +175,7 @@ impl Audio for Fake {
             cut: self.cut.clone(),
             while_playing: self.while_playing.clone(),
             shared: self.shared.clone(),
+            clip_time: self.clip_time,
         }))
     }
 
@@ -268,6 +274,17 @@ fn sentence() -> Vec<Step> {
     steps
 }
 
+const CLIP_ENDS: Duration = Duration::from_millis(20);
+
+fn sentences(count: usize) -> Vec<Step> {
+    let mut steps = sentence();
+    for _ in 1..count {
+        steps.push(Step::Wait(CLIP_ENDS));
+        steps.extend(sentence());
+    }
+    steps
+}
+
 fn clips() -> Kept {
     clips_without(None)
 }
@@ -335,6 +352,7 @@ impl Rig {
                 shared: shared.clone(),
                 waiting: waiting.clone(),
                 live: false,
+                clip_time: Duration::ZERO,
             },
             voyager: Claude(Standin::new(standing, failure)),
             clips: clips(),
@@ -427,17 +445,13 @@ fn a_heard_request_is_acknowledged_sent_and_listening_resumes() {
     assert_eq!(rig.said(), vec!["[spoken] Rename this fleet to Harbor."]);
     assert!(crate::spoken::is_spoken(&rig.said()[0]));
     assert_eq!(rig.played(), vec![mark(Phrase::Sent)]);
-    assert_eq!(rig.opened(), 2);
+    assert_eq!(rig.opened(), 1);
     assert!(rig.snapshot().on);
 }
 
 #[test]
 fn two_requests_in_a_row_are_two_turns_without_another_click() {
-    let rig = Rig::new(
-        vec![Mic::Opens(sentence()), Mic::Opens(sentence())],
-        Standing::Idle,
-        false,
-    );
+    let rig = Rig::new(vec![Mic::Opens(sentences(2))], Standing::Idle, false);
     rig.serve("open the roadmap");
     assert_eq!(rig.said().len(), 2);
     assert_eq!(rig.played(), vec![mark(Phrase::Sent), mark(Phrase::Sent)]);
@@ -599,8 +613,8 @@ fn a_reply_waits_through_a_short_gap_after_the_first_word() {
     let rig = Rig::new(vec![Mic::Opens(steps)], Standing::Idle, false);
     rig.shared.update(|state| state.snapshot.on = true);
     let vocabulary: Vocabulary = Arc::new(Vec::new);
-    let listened = rig.exchange(Arc::new(Heard("x")), &vocabulary).listen();
-    assert!(matches!(listened, Listened::Turn(..)));
+    rig.exchange(Arc::new(Heard("x")), &vocabulary).listen();
+    assert_eq!(rig.said(), vec!["[spoken] x"]);
 }
 
 #[test]
@@ -628,8 +642,8 @@ fn a_reply_waits_while_the_person_is_mid_sentence() {
     let rig = Rig::new(vec![Mic::Opens(steps)], Standing::Idle, false);
     rig.shared.update(|state| state.snapshot.on = true);
     let vocabulary: Vocabulary = Arc::new(Vec::new);
-    let listened = rig.exchange(Arc::new(Heard("x")), &vocabulary).listen();
-    assert!(matches!(listened, Listened::Turn(..)));
+    rig.exchange(Arc::new(Heard("x")), &vocabulary).listen();
+    assert_eq!(rig.said(), vec!["[spoken] x"]);
 }
 
 #[test]
@@ -654,7 +668,7 @@ fn empty_heard_text_says_nothing_more_and_sends_nothing() {
         rig.serve(heard);
         assert!(rig.said().is_empty(), "{heard:?}");
         assert!(rig.played().is_empty(), "{heard:?}");
-        assert_eq!(rig.opened(), 2, "{heard:?}");
+        assert_eq!(rig.opened(), 1, "{heard:?}");
     }
 }
 
@@ -662,8 +676,8 @@ fn empty_heard_text_says_nothing_more_and_sends_nothing() {
 fn the_speaker_is_opened_with_the_microphone_so_the_clip_starts_at_once() {
     let rig = Rig::new(vec![Mic::Opens(sentence())], Standing::Idle, false);
     rig.serve("open the roadmap");
-    assert_eq!(rig.audio.speakers.load(Ordering::SeqCst), 2);
-    assert_eq!(rig.opened(), 2);
+    assert_eq!(rig.audio.speakers.load(Ordering::SeqCst), 1);
+    assert_eq!(rig.opened(), 1);
 }
 
 #[test]
@@ -855,3 +869,41 @@ mod lines;
 
 #[path = "voice_layer_busy_tests.rs"]
 mod busy;
+
+#[test]
+fn a_rest_after_the_send_and_before_the_reply_is_sent_as_the_next_turn() {
+    let mut steps = sentence();
+    steps.push(Step::Wait(Duration::from_millis(50)));
+    steps.push(Step::WaitingReply);
+    steps.extend(spoken(20));
+    steps.extend(frames(quiet, TURN_END));
+    steps.push(Step::Wait(CLIP_ENDS));
+    steps.extend(frames(quiet, 10));
+    let rig = Rig::new(vec![Mic::Opens(steps)], Standing::Idle, false);
+    let hearing = Arc::new(talk_over::Hears::new(
+        &["open the roadmap", "in the build fleet"],
+        Duration::ZERO,
+    ));
+    rig.serve_with(&hearing);
+    assert_eq!(
+        rig.said(),
+        vec!["[spoken] open the roadmap", "[spoken] in the build fleet"]
+    );
+    assert_eq!(
+        rig.played(),
+        vec![mark(Phrase::Sent), mark(Phrase::Sent), WAITING_CLIP]
+    );
+}
+
+#[test]
+fn on_speakers_the_sent_clip_heard_by_the_microphone_is_not_a_turn() {
+    let mut steps = sentence();
+    steps.extend(spoken(20));
+    steps.push(Step::Wait(Duration::from_millis(400)));
+    steps.extend(frames(quiet, TURN_END));
+    let mut rig = Rig::new(vec![Mic::Opens(steps)], Standing::Idle, false);
+    rig.audio.clip_time = Duration::from_millis(200);
+    rig.serve("open the roadmap");
+    assert_eq!(rig.said(), vec!["[spoken] open the roadmap"]);
+    assert_eq!(rig.played(), vec![mark(Phrase::Sent)]);
+}

@@ -166,14 +166,14 @@ fn drive_cases(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             &["sent"],
         )?;
         let heard = heard_over(&talked, &YEAH)?;
-        let cut = first(&talked.marks, "speech-cut").and_then(|mark| mark.words.clone());
+        let cut = first(&talked.marks, "speech-cut").is_some();
         let stopped = after(&talked.marks, "speech-cut");
         let until_sent = stopped
             .iter()
             .position(|mark| mark.event == "sent")
             .map_or(stopped, |at| &stopped[..at]);
         Verdict::new()
-            .expect("the backchannel cuts the reply", cut.is_some())
+            .expect("the backchannel cuts the reply", cut)
             .expect(
                 "the cut reply does not play again before the words are sent",
                 count(until_sent, "piece-started") == 0 && count(until_sent, "speaker-opened") == 0,

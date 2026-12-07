@@ -144,6 +144,7 @@ impl Exchange<'_> {
                 continue;
             }
             let kept = self.backlog().pop_front();
+            let live = kept.is_none();
             let Ok(frame) = kept.map_or_else(|| microphone.frame(), Ok) else {
                 if let Some(playing) = sounding.take() {
                     playing.wait();
@@ -151,6 +152,10 @@ impl Exchange<'_> {
                 let lost = Listened::NoMicrophone("The microphone stream ended".into());
                 return self.leave(&mut gate, hearer, speaker, lost);
             };
+            let echo = sounding.as_ref().is_some_and(|playing| !playing.ended());
+            if live && echo && !self.microphone_stays_open() {
+                continue;
+            }
             let was_speaking = gate.speaking();
             match gate.push(frame) {
                 Some(GateHeard::Settled) => {
@@ -175,10 +180,7 @@ impl Exchange<'_> {
                         decided: self.hear(hearer, &mut microphone),
                         speaker: speaker.take(),
                     };
-                    if !self.microphone_stays_open() {
-                        return Listened::Turn(heard);
-                    }
-                    match self.act(heard, true) {
+                    match self.act(heard, Some(&mut microphone)) {
                         Acted::Listening(playing) => sounding = playing,
                         Acted::Away => return Listened::Handled,
                     }
@@ -254,19 +256,24 @@ impl Exchange<'_> {
     }
 
     fn hear(&self, hearer: &mut Hearer, microphone: &mut Box<dyn Frames>) -> Decided {
+        self.keep_hearing(microphone, || self.decide(hearer.record()))
+    }
+
+    fn keep_hearing<T: Send>(
+        &self,
+        microphone: &mut Box<dyn Frames>,
+        work: impl FnOnce() -> T + Send,
+    ) -> T {
         thread::scope(|scope| {
-            let (send, decided) = mpsc::channel();
-            scope.spawn(move || {
-                let _ = send.send(self.decide(hearer.record()));
+            let (done, finished) = mpsc::channel();
+            let worker = scope.spawn(move || {
+                let value = work();
+                let _ = done.send(());
+                value
             });
             let mut listening = true;
             let mut wait = FRAME_TIME;
-            loop {
-                match decided.recv_timeout(wait) {
-                    Ok(decided) => return decided,
-                    Err(RecvTimeoutError::Disconnected) => return Decided::Nothing,
-                    Err(RecvTimeoutError::Timeout) => {}
-                }
+            while finished.recv_timeout(wait) == Err(RecvTimeoutError::Timeout) {
                 listening &= self.seam.wanted() == Wanted::On;
                 let Some(frame) = listening.then(|| microphone.frame().ok()).flatten() else {
                     listening = false;
@@ -276,6 +283,9 @@ impl Exchange<'_> {
                 wait = Duration::ZERO;
                 self.backlog().push_back(frame);
             }
+            worker
+                .join()
+                .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
         })
     }
 
@@ -427,12 +437,13 @@ impl Exchange<'_> {
         finish
     }
 
-    fn act(&self, heard: Turn, listening: bool) -> Acted {
+    fn act(&self, heard: Turn, microphone: Option<&mut Box<dyn Frames>>) -> Acted {
         let Turn {
             standing,
             decided,
             speaker,
         } = heard;
+        let listening = microphone.is_some();
         let mut notice = None;
         let finish = match decided {
             Decided::Nothing if listening => {
@@ -456,7 +467,12 @@ impl Exchange<'_> {
                 };
                 let said = match acknowledge(standing) {
                     Acknowledgement::Send => {
-                        self.deliver(&prompt, interrupting).map(|()| Phrase::Sent)
+                        let send = || self.deliver(&prompt, interrupting);
+                        match microphone {
+                            Some(microphone) => self.keep_hearing(microphone, send),
+                            None => send(),
+                        }
+                        .map(|()| Phrase::Sent)
                     }
                     Acknowledgement::Refuse(phrase) => Ok(phrase),
                 };
@@ -467,9 +483,10 @@ impl Exchange<'_> {
                     }
                     Ok(phrase) if listening => {
                         let sounding = self.sound(phrase, speaker);
-                        let phase = match sounding {
-                            Some(_) => Phase::SpeakingOpen,
-                            None => Phase::Listening,
+                        let phase = match (sounding.is_some(), self.microphone_stays_open()) {
+                            (true, true) => Phase::SpeakingOpen,
+                            (true, false) => Phase::Acknowledging,
+                            (false, _) => Phase::Listening,
                         };
                         self.seam.report(Event::Status(phase, notice));
                         return Acted::Listening(sounding);
@@ -504,7 +521,7 @@ impl Exchange<'_> {
         loop {
             if self.seam.wanted() == Wanted::Off {
                 if let Some(heard) = self.heard_backlog() {
-                    self.act(heard, false);
+                    self.act(heard, None);
                 }
                 self.unspoken_waiting();
                 self.seam.report(Event::Status(Phase::Ready, None));
@@ -513,7 +530,7 @@ impl Exchange<'_> {
             }
             if self.seam.wait_while_off() == Wanted::Shutdown {
                 if let Some(heard) = self.heard_backlog() {
-                    self.act(heard, false);
+                    self.act(heard, None);
                 }
                 return;
             }
@@ -532,7 +549,7 @@ impl Exchange<'_> {
                 Listened::Shutdown => return,
                 Listened::Turn(heard) => {
                     said_no_microphone = false;
-                    self.act(heard, false);
+                    self.act(heard, None);
                 }
                 Listened::NoMicrophone(reason) => {
                     self.seam.report(Event::Status(

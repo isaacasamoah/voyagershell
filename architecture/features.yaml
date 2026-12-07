@@ -1244,6 +1244,7 @@ features:
           - 'test:app/src/voice_layer_talk_over_tests.rs#speech_over_a_reply_drops_the_replies_waiting_behind_it_and_keeps_them_in_the_chat'
           - 'test:app/src/voice_layer_talk_over_tests.rs#a_cough_over_a_reply_leaves_it_stopped_and_sends_nothing'
           - 'test:desktop/src/speech.rs#the_wave_is_green_only_while_the_microphone_hears_the_person'
+          - 'test:app/src/voice_layer_tests.rs#on_speakers_the_sent_clip_heard_by_the_microphone_is_not_a_turn'
         formal: []
         journeys: [voice, voice-talk-over]
       - id: voice-every-word-reaches-voyager
@@ -1272,6 +1273,7 @@ features:
           - 'test:app/src/voyager_adapter/tests.rs#a_spoken_request_past_the_input_limit_arrives_whole_through_a_file_the_prompt_names'
           - 'test:app/src/voyager_adapter/tests.rs#a_handoff_while_voyager_is_idle_keeps_only_the_five_latest_spoken_files'
           - 'test:app/src/voyager_adapter/tests.rs#a_handoff_while_voyager_works_deletes_no_spoken_file'
+          - 'test:app/src/voice_layer_tests.rs#a_rest_after_the_send_and_before_the_reply_is_sent_as_the_next_turn'
         formal: []
         journeys: [voice]
       - id: voice-is-like-typing-in-a-chat

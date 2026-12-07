@@ -312,11 +312,7 @@ fn speech_that_resumes_while_the_turn_is_heard_is_the_next_turn_and_no_audio_is_
 
 #[test]
 fn a_stop_word_after_the_send_goes_as_its_own_turn() {
-    let rig = Rig::new(
-        vec![Mic::Opens(sentence()), Mic::Opens(sentence())],
-        Standing::Idle,
-        false,
-    );
+    let rig = Rig::new(vec![Mic::Opens(sentences(2))], Standing::Idle, false);
     rig.serve_with(&Arc::new(Hears::new(
         &["open the roadmap", "never mind"],
         Duration::ZERO,
@@ -329,11 +325,7 @@ fn a_stop_word_after_the_send_goes_as_its_own_turn() {
 
 #[test]
 fn speech_after_the_first_reply_started_is_a_new_request() {
-    let rig = Rig::new(
-        vec![Mic::Opens(sentence()), Mic::Opens(sentence())],
-        Standing::Idle,
-        false,
-    );
+    let rig = Rig::new(vec![Mic::Opens(sentences(2))], Standing::Idle, false);
     rig.serve_with(&Arc::new(Hears::new(
         &["open the roadmap", "rename the fleet"],
         Duration::ZERO,

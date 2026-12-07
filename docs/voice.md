@@ -61,8 +61,10 @@ silent room, the end of a turn, a reply and a fault all leave it on.
 7. Listening resumes when the last sound of the turn ends. Each later turn is a new
    message, as [Speaking again](#speaking-again) describes.
 
-The microphone is closed whenever the app's own audio plays, so the app never hears
-its own voice as a turn. The one exception is a reply played with talk over on, which
+The app never hears its own voice as a turn. With talk over off, or Auto on speakers,
+the microphone is closed while a reply plays, and while "Sent." or another short line
+plays, what the microphone hears is dropped. With talk over on, or Auto with
+headphones, the microphone stays open while the app's audio plays, as
 [Talking over Voyager](#talking-over-voyager) describes.
 
 A click turns voice off in any state. It stops listening at once and sends what the
@@ -469,11 +471,17 @@ go to Voyager as one new `[spoken]` message, like a message typed and sent in a 
 Nothing is held, joined to an earlier message, sent again or dropped. Everything said
 before stays in Voyager's conversation, and Voyager answers all of it.
 
-Speech that starts while the turn is still being heard is kept as audio, in
-order, and becomes the next turn once the first is decided. No audio is heard twice.
-With talk over off, the acknowledgement closes the microphone, and that kept audio
-waits for the next listen. A click-off or a quit hears it at once and sends it, so no
-word is lost.
+Speech that starts while the turn is still being heard or sent is kept as audio, in
+order, and becomes the next turn once the first is sent. No audio is heard twice. Kept
+speech cuts "Sent." as soon as the listener hears it. The microphone then stays open
+after the send until a reply plays. With talk over off, or Auto on speakers, a reply
+closes the microphone until it ends. Words that start while "Sent." plays on speakers
+are lost, because the microphone would hear the clip as well, and what it hears then is
+dropped. With headphones, or talk over on, those words are kept. Words that start after
+"Sent." and before a reply are heard as a turn. The time that keeps speech has no fixed
+length in the code. It lasts as long as the turn takes to hear and send, after the 2.5 s
+of quiet that ends a turn (`PAUSE_FRAMES` in `app/src/audio_io.rs`). A click-off or a
+quit hears kept audio at once and sends it, so no kept word is lost.
 
 When a turn ends and Voyager is working, what happens depends on whose turn is running.
 `Replies::spoken_turn_running` answers it. A turn counts as the person's own when a
