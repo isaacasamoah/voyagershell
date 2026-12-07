@@ -662,10 +662,13 @@ Claude, with the hooks in `claude_focus.rs` and `claude_reply.rs` beside it.
 Voyager gets its rules and skills in its developer instructions, its dock note as a
 developer item, and its replies from the server, and the agent names the server that
 Core runs beside Voyager's screen.
-A send refused after the acknowledgement is a known refusal. For a Claude Voyager,
-Core refuses it. For a Codex Voyager, the server or the app's connection to it does.
-For either agent, the adapter refuses it itself while a restart stops or starts
-Voyager.
+A send that Core, the server or the adapter refuses is a known refusal. For a Claude
+Voyager, Core refuses it. For a Codex Voyager, the server or the app's connection to
+it does. For either agent, the adapter refuses it itself when no Voyager is bound or,
+for Codex, no connection to its server is held yet, while a restart stops or starts
+Voyager, and when a long request's file can't be written. The voice layer also refuses
+a turn itself when stopping Voyager's spoken turn finds Voyager waiting for a
+permission.
 The app plays one cached clip chosen by the refusal, adds a line to the chat that
 starts with "Not sent." and repeats the clip's words, and shows it in the voice
 control's tooltip. Neither Core's own message nor the Codex server's reaches either
