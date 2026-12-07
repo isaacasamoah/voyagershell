@@ -3106,3 +3106,158 @@ test("the opening line still clears on the first reply when no notice came", () 
   view.acceptSnapshot(applied("2"), cx);
   assert.equal(noticed(view), "");
 });
+
+function settingsDialog(view, bridge = {}) {
+  const buttons = new Map();
+  const Button = {
+    new(id) {
+      const node = element();
+      buttons.set(id, node);
+      return node;
+    },
+  };
+  const asked = [];
+  const exports = {};
+  new Function(
+    "exports",
+    "require",
+    "window",
+    ts.transpileModule(
+      fs.readFileSync(`${__dirname}/canvas/settings.ts`, "utf8"),
+      {
+        compilerOptions: {
+          module: ts.ModuleKind.CommonJS,
+          target: ts.ScriptTarget.ES2022,
+        },
+      },
+    ).outputText,
+  )(
+    exports,
+    (name) => {
+      if (name === "gpui-kit") return { div: element };
+      if (name === "gpui-base") return { Button };
+      if (name === "voyager_native") return { Marker: MarkerStub };
+      if (name === "./ui.js") return uiModule(element, Button);
+      if (name === "./status.js") return statusModule();
+      if (name === "./validate.js") return { settingsView: () => true };
+      if (name === "voyager_workspace")
+        return {
+          settings: () => JSON.stringify(view()),
+          settings_change: () => JSON.stringify(view()),
+          restart_voyager() {
+            asked.push("restart");
+            bridge.restart?.();
+          },
+          cancel_restart() {
+            asked.push("cancel");
+            bridge.cancel?.();
+          },
+        };
+      throw Error(name);
+    },
+    { open_dialog() {}, refresh() {}, close_dialog() {} },
+  );
+  const dialog = exports.settingsDialog;
+  dialog.show();
+  const drawn = () => {
+    buttons.clear();
+    return deepMarkers(dialog.render()).filter(([role]) =>
+      role.startsWith("settings-restart"),
+    );
+  };
+  const click = (id) => {
+    drawn();
+    buttons
+      .get(id)
+      .calls.find(([name]) => name === "on_click")[1]();
+  };
+  const refusal = () =>
+    deepMarkers(dialog.render()).find(([role]) => role === "settings-error");
+  return { drawn, click, asked, buttons, refusal };
+}
+
+function settingsView(restart) {
+  return {
+    revision: "r1",
+    settings: {},
+    agent: "one",
+    choices: [{ id: "one", name: "One" }],
+    error: null,
+    path: "/profile/settings.json",
+    runningOn: { agent: { id: "one", name: "One" }, running: true },
+    status: "Voyager is running on One.",
+    restart,
+  };
+}
+
+test("the Settings dialog draws the restart button, its line and Cancel from the view", () => {
+  let restart = {
+    button: "Restart words",
+    phase: null,
+    line: null,
+    cancel: null,
+  };
+  const { drawn, click, asked, buttons } = settingsDialog(() =>
+    settingsView(restart),
+  );
+  assert.deepEqual(drawn(), [["settings-restart", "", ""]]);
+  assert.ok(draws(buttons.get("settings-restart"), "Restart words"));
+  assert.equal(buttons.has("settings-restart-cancel"), false);
+  click("settings-restart");
+  assert.deepEqual(asked, ["restart"]);
+  restart = {
+    button: "Restart words",
+    phase: "waiting",
+    line: "Waiting words",
+    cancel: "Cancel words",
+  };
+  assert.deepEqual(drawn(), [
+    ["settings-restart", "", "waiting"],
+    ["settings-restart-line", "", "Waiting words"],
+    ["settings-restart-cancel", ""],
+  ]);
+  assert.ok(draws(buttons.get("settings-restart-cancel"), "Cancel words"));
+  click("settings-restart-cancel");
+  assert.deepEqual(asked, ["restart", "cancel"]);
+  restart = {
+    button: "Restart words",
+    phase: "stopping",
+    line: "Stopping words",
+    cancel: null,
+  };
+  assert.deepEqual(drawn(), [
+    ["settings-restart", "", "stopping"],
+    ["settings-restart-line", "", "Stopping words"],
+  ]);
+  restart = {
+    button: "Restart words",
+    phase: null,
+    line: "Result words",
+    cancel: null,
+  };
+  assert.deepEqual(drawn(), [
+    ["settings-restart", "", ""],
+    ["settings-restart-line", "", "Result words"],
+  ]);
+});
+
+test("a restart the owner could not queue shows the owner's refusal in the Settings dialog", () => {
+  const restart = {
+    button: "Restart words",
+    phase: null,
+    line: null,
+    cancel: null,
+  };
+  const { click, refusal } = settingsDialog(() => settingsView(restart), {
+    restart() {
+      throw Error("Workspace busy or unavailable; nothing was queued");
+    },
+  });
+  assert.equal(refusal(), undefined);
+  click("settings-restart");
+  assert.deepEqual(refusal(), [
+    "settings-error",
+    "",
+    "Workspace busy or unavailable; nothing was queued",
+  ]);
+});

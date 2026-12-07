@@ -1163,7 +1163,7 @@ features:
         says: 'When the assistant speaks, the person hears it through the selected output.'
         owner: conversation-provider
         guards: []
-        checks: ['manual:an agent proof where one exists, otherwise Isaac by ear', 'journey:voice/reply-is-spoken', 'journey:voice/typed-reply-is-silent']
+        checks: ['journey:voice/an-unfinished-request-gets-go-on', 'manual:an agent proof where one exists, otherwise Isaac by ear', 'journey:voice/reply-is-spoken', 'journey:voice/typed-reply-is-silent']
         formal: []
         journeys: [voice]
       - id: voice-long-reply-is-clear
@@ -1227,6 +1227,7 @@ features:
         owner: conversation-provider
         guards: ['type:app/src/audio_io.rs#Gate', 'type:app/src/voice_parts.rs#Floor', 'type:app/src/voice_settings.rs#TalkOver', 'type:app/src/voice_talk_over.rs#Interjection']
         checks:
+          - 'journey:voice-talk-over/speech-during-the-acknowledgement-cuts-it-and-gets-both-replies'
           - 'journey:voice/turn-waits-for-the-sentence'
           - 'journey:voice/start-thump-is-not-speech'
           - 'journey:voice/connecting-then-listening'
@@ -1247,67 +1248,17 @@ features:
           - 'test:desktop/src/speech.rs#the_wave_is_green_only_while_the_microphone_hears_the_person'
         formal: []
         journeys: [voice, voice-talk-over]
-      - id: voice-one-reply-for-one-thought
-        kind: user
-        says: 'When the person pauses mid-request and goes on before Voyager''s reply starts playing, Voyager gives one reply, to the whole request. A backchannel alone, such as "mm-hm", or a cough, is not the rest of the request. Before the request is sent, a cancel word alone drops it and nothing is sent. Once the whole request is sent, a reply to the first part is not spoken or shown. If a Claude Voyager is still working on the first part, the app stops it as the person would with Escape and asks again with the whole request, and Voyager checks what the first part already did before acting again. A Codex Voyager''s running turn takes the rest instead. While Voyager is waiting for a permission, the app writes nothing to it, and the person hears that Voyager needs them. A plainly unfinished request that nothing follows gets a short spoken "Go on?", or a short question from Voyager asking for the rest, instead of an answer. When the app cannot tell for certain which reply answers the whole request, it drops nothing, and both replies play. Once a reply has started playing, talking over it works as before.'
-        owner: conversation-provider
-        guards: ['type:app/src/spoken.rs#Joins', 'type:app/src/spoken.rs#Opened', 'type:app/src/voice_talk_over.rs#cancels']
-        checks:
-          - 'journey:voice/paused-request-is-one-request'
-          - 'journey:voice/a-rest-while-voyager-works-stops-it-and-gets-one-reply'
-          - 'journey:voice/a-rest-queued-behind-a-turn-escape-did-not-stop-gets-both-replies'
-          - 'journey:voice/a-rest-to-a-voyager-waiting-for-a-permission-sends-nothing-and-says-it-needs-you'
-          - 'journey:voice/the-escape-read-catches-a-voyager-that-turned-blocked'
-          - 'journey:voice/an-unfinished-request-gets-go-on'
-          - 'journey:voice/a-long-rest-to-a-long-request-reaches-voyager-whole'
-          - 'journey:voice-talk-over/resume-during-the-acknowledgement-gets-one-reply'
-          - 'journey:voice-talk-over/backchannel-during-the-acknowledgement-plays-the-reply'
-          - 'test:app/src/spoken.rs#the_first_reply_is_replaced_when_its_event_arrives_after_the_onset'
-          - 'test:app/src/spoken.rs#the_onset_holds_a_first_reply_that_has_not_started'
-          - 'test:app/src/spoken.rs#a_continuation_whose_event_never_arrives_drops_nothing'
-          - 'test:app/src/spoken.rs#a_first_half_whose_event_never_arrives_drops_nothing'
-          - 'test:app/src/spoken.rs#a_chain_of_three_replaces_the_first_two_and_speaks_the_last'
-          - 'test:app/src/voice_reply.rs#a_first_reply_is_held_while_the_join_is_open_and_dropped_once_the_whole_request_has_its_reply'
-          - 'test:app/src/voice_layer_talk_over_tests.rs#speech_that_resumes_while_the_turn_is_heard_is_sent_with_it_as_one_request'
-          - 'test:app/src/voice_layer_talk_over_tests.rs#a_cancel_word_alone_before_the_send_drops_the_held_request'
-          - 'test:app/src/voice_layer_talk_over_tests.rs#wait_or_hold_on_alone_before_the_send_keeps_the_held_request'
-          - 'test:app/src/voice_layer_talk_over_tests.rs#a_stop_word_after_the_send_goes_as_the_rest_of_the_request'
-          - 'test:app/src/voice_layer_talk_over_tests.rs#speech_after_the_send_and_before_the_reply_plays_is_sent_with_it_as_the_whole_request'
-          - 'test:app/src/voice_layer_talk_over_tests.rs#a_backchannel_during_the_clip_stops_it_sends_nothing_and_the_first_reply_plays'
-          - 'test:app/src/voice_layer_talk_over_tests.rs#a_backchannel_that_goes_on_during_the_clip_goes_as_the_rest_of_the_request'
-          - 'test:app/src/voice_layer_talk_over_tests.rs#a_lone_backchannel_before_the_send_is_not_added_and_the_held_request_goes_as_it_was'
-          - 'test:app/src/voice_layer_talk_over_tests.rs#a_lone_backchannel_after_the_send_with_talk_over_off_sends_nothing_and_the_first_reply_plays'
-          - 'test:app/src/voice_layer_talk_over_tests.rs#a_resumed_part_adds_its_words_to_the_held_words_and_no_audio_is_heard_twice'
-          - 'test:app/src/voice_layer_talk_over_tests.rs#a_cancel_word_alone_never_asks_for_the_joined_hearing'
-          - 'test:app/src/voice_layer_talk_over_tests.rs#a_lone_hmm_before_the_send_is_not_added_and_the_held_request_goes_as_it_was'
-          - 'test:app/src/voice_layer_talk_over_tests.rs#a_lone_hmm_over_a_reply_lets_the_reply_carry_on_from_the_piece_it_cut'
-          - 'test:app/src/voice_talk_over.rs#sush_is_a_cancel_word_and_not_a_talk_over_stop'
-          - 'test:app/src/voice_talk_over.rs#hmm_is_a_backchannel_so_a_reply_it_cuts_carries_on'
-          - 'test:app/src/spoken.rs#a_whole_prompt_is_spoken_and_says_it_replaces_the_request'
-          - 'test:app/src/spoken.rs#the_whole_rule_asks_for_one_reply_that_checks_before_acting_again'
-          - 'test:app/src/spoken.rs#the_cut_off_rule_asks_for_only_the_hidden_marker_when_a_request_is_plainly_unfinished'
-          - 'test:app/src/voice_reply.rs#a_replaced_first_reply_waits_until_the_whole_request_has_its_own_reply_then_drops'
-          - 'test:app/src/voice_reply.rs#a_replaced_first_reply_plays_when_the_whole_request_fails_or_is_lost'
-          - 'test:app/src/voice_reply.rs#a_whole_request_queued_under_the_first_turn_drops_nothing_in_races_two_and_three'
-          - 'test:app/src/voice_reply.rs#a_reply_of_only_the_unfinished_marker_asks_go_on_and_the_rest_still_joins_it'
-          - 'test:app/src/voice_reply.rs#a_go_on_line_waits_while_the_person_has_started_the_rest'
-          - 'test:app/src/voice_layer_talk_over_tests.rs#a_rest_while_the_first_part_runs_presses_escape_once_then_sends_the_whole_request'
-          - 'test:app/src/voice_layer_talk_over_tests.rs#a_rest_after_the_first_part_ended_sends_the_whole_request_without_escape'
-          - 'test:app/src/voice_layer_talk_over_tests.rs#a_rest_that_meets_a_blocked_voyager_presses_no_escape_and_the_first_reply_plays'
-          - 'test:app/src/voice_layer_talk_over_tests.rs#a_rest_to_a_voyager_waiting_for_a_permission_sends_nothing_even_after_the_permission_clears'
-          - 'test:app/src/voice_layer_talk_over_tests.rs#a_voyager_blocked_after_the_escape_gets_no_whole_request_and_the_first_reply_plays'
-          - 'test:app/src/voice_layer_talk_over_tests.rs#a_lost_read_before_the_escape_is_read_once_more_and_unknown_still_presses_it'
-          - 'test:app/src/voice_layer_talk_over_tests.rs#a_voyager_that_always_reads_unknown_still_gets_its_request'
-          - 'test:app/src/voice_layer_talk_over_tests.rs#an_offered_reply_the_whole_request_replaced_is_never_played_or_noted'
-          - 'test:app/src/voyager_agent/claude_focus.rs#the_per_prompt_rules_carry_the_session_line_the_marker_rule_and_the_guide'
-        formal: []
-        journeys: [voice, voice-talk-over]
       - id: voice-every-word-reaches-voyager
         kind: user
         says: 'However long the person talks, every word they say reaches Voyager once, in order, and the wait after they stop stays short. A part that can''t be heard reaches Voyager as a marker in its place, so nothing goes missing without a sign. A click sends everything said up to the click.'
         owner: conversation-provider
         guards: ['type:app/src/voice_pieces.rs#Record']
         checks:
+          - 'journey:voice/a-paused-request-reaches-voyager-as-two-messages-in-order'
+          - 'journey:voice/a-long-rest-to-a-long-request-reaches-voyager-whole'
+          - 'journey:voice/a-rest-queued-behind-a-turn-escape-did-not-stop-gets-both-replies'
+          - 'test:app/src/voice_layer_busy_tests.rs#speech_after_a_send_is_a_new_turn_and_each_part_is_sent_once_in_order'
+          - 'test:app/src/voice_layer_talk_over_tests.rs#speech_that_resumes_while_the_turn_is_heard_is_the_next_turn_and_no_audio_is_heard_twice'
           - 'journey:voice/a-request-with-pauses-only-between-sentences-reaches-voyager-whole'
           - 'journey:voice/an-unheard-piece-is-marked-and-the-rest-arrives'
           - 'journey:voice/a-click-mid-piece-sends-every-word'
@@ -1325,45 +1276,47 @@ features:
           - 'test:app/src/voyager_adapter/tests.rs#a_handoff_while_voyager_works_deletes_no_spoken_file'
         formal: []
         journeys: [voice]
+      - id: voice-is-like-typing-in-a-chat
+        kind: user
+        says: 'Each time the person stops speaking, their words go to Voyager as a new message, like a message typed and sent in a chat. If Voyager is speaking then, its spoken reply stops where it is. If Voyager is working on one of the person''s spoken messages, that turn is stopped through the agent''s own interrupt, as Esc does in Claude, before the words go. If Voyager is working on a typed message or a message from another agent, that work is not stopped, and the words go to Voyager while it works, the way the agent takes a message sent while it is busy. Everything said before stays in the conversation, and Voyager answers all of it. While Voyager is waiting for a permission, the app stops nothing and sends nothing, and the person hears that Voyager needs them.'
+        owner: conversation-provider
+        guards: ['type:app/src/replies.rs#Replies', 'type:app/src/voyager_adapter/contract.rs#Voyager']
+        checks:
+          - 'journey:voice/a-rest-while-voyager-works-stops-it-and-gets-one-reply'
+          - 'journey:codex-voyager/speech-while-the-codex-voyager-works-on-a-spoken-turn-stops-it-and-starts-a-new-turn'
+          - 'test:app/src/voice_layer_busy_tests.rs#speaking_while_voyager_works_on_a_spoken_turn_stops_it_then_sends_the_words_as_a_new_turn'
+          - 'test:app/src/voice_layer_busy_tests.rs#speaking_while_voyager_works_on_an_agents_message_sends_the_words_without_stopping_it'
+          - 'test:app/src/voice_layer_busy_tests.rs#speaking_to_a_voyager_waiting_for_a_permission_stops_nothing_and_sends_nothing'
+          - 'test:app/src/voice_layer_talk_over_tests.rs#words_over_a_reply_and_words_after_it_are_two_new_turns_sent_in_order_once_each'
+          - 'test:app/src/voyager_adapter/codex_tests.rs#a_request_while_another_turn_runs_is_steered_into_that_turn_at_once'
+          - 'test:app/src/voyager_adapter/codex_tests.rs#a_request_after_an_interrupt_starts_its_own_turn'
+          - 'test:app/src/replies.rs#a_spoken_prompt_is_a_running_spoken_turn_from_its_arrival_until_its_stop'
+          - 'test:app/src/replies.rs#a_spoken_prompt_that_reaches_another_turn_does_not_make_it_the_persons_turn'
+          - 'test:app/src/replies.rs#a_later_turn_clears_a_spoken_prompt_that_never_produced_a_turn'
+        formal: []
+        journeys: [codex-voyager, voice]
       - id: voice-reaches-voyager-through-its-adapter
         kind: structure
         says: 'Voice reaches Voyager only through the Voyager adapter, and no voice code names an agent.'
         owner: conversation-provider
         guards: ['type:app/src/voyager_adapter/contract.rs#Voyager', 'gate:agent-names-stay-in-adapters', 'gate:intended-edges']
-        checks:
-          - 'journey:voice/words-reach-voyager'
-          - 'test:app/src/voyager_adapter/tests.rs#a_running_first_turn_is_interrupted_once_after_one_read'
-          - 'journey:codex-voyager/spoken-words-reach-the-codex-voyager-and-its-reply-is-spoken'
+        checks: ['journey:voice/words-reach-voyager', 'journey:codex-voyager/spoken-words-reach-the-codex-voyager-and-its-reply-is-spoken']
         formal: []
         journeys: [codex-voyager, voice]
       - id: approval-wait-is-never-written
         kind: user
         says: 'A send to a Voyager waiting for approval is refused with the needs-you line. It is never held or forced.'
         owner: conversation-provider
-        guards: ['type:app/src/voyager_adapter/contract.rs#Blocked']
+        guards: ['type:app/src/voyager_agent/codex_run.rs#Sent', 'type:app/src/speech.rs#Acknowledgement']
         checks:
+          - 'test:app/src/voice_layer_busy_tests.rs#speaking_to_a_voyager_waiting_for_a_permission_stops_nothing_and_sends_nothing'
+          - 'test:app/src/voice_layer_talk_over_tests.rs#a_voyager_blocked_when_its_spoken_turn_would_be_stopped_gets_no_escape_and_nothing_is_sent'
           - 'test:app/src/voice_layer_line_tests.rs#a_blocked_voyager_is_told_and_receives_nothing'
-          - 'test:app/src/voyager_adapter/tests.rs#a_voyager_waiting_for_a_permission_gets_no_escape'
-          - 'test:app/src/voice_layer_talk_over_tests.rs#a_rest_to_a_voyager_waiting_for_a_permission_sends_nothing_even_after_the_permission_clears'
           - 'journey:voice/a-rest-to-a-voyager-waiting-for-a-permission-sends-nothing-and-says-it-needs-you'
           - 'journey:voice/the-escape-read-catches-a-voyager-that-turned-blocked'
           - 'test:app/src/voyager_adapter/codex_tests.rs#a_request_while_an_approval_is_open_gets_the_needs_you_line_and_nothing_reaches_the_server'
         formal: []
         journeys: [voice]
-      - id: the-rest-of-a-cut-request-goes-the-agents-way
-        kind: user
-        says: 'For each agent, the Voyager adapter decides how the rest of a cut request is sent. A Claude Voyager''s turn is interrupted and replaced. A Codex Voyager''s running turn takes the rest as a continuation.'
-        owner: conversation-provider
-        guards: ['type:app/src/voyager_adapter/contract.rs#Prepared', 'type:app/src/voyager_adapter/contract.rs#Continuation']
-        checks:
-          - 'journey:voice/a-rest-while-voyager-works-stops-it-and-gets-one-reply'
-          - 'journey:codex-voyager/the-rest-of-a-cut-request-joins-the-running-turn'
-          - 'test:app/src/voyager_adapter/tests.rs#a_running_first_turn_is_interrupted_once_after_one_read'
-          - 'test:app/src/voyager_adapter/codex_tests.rs#the_rest_while_the_first_turn_runs_joins_it_with_no_interrupt'
-          - 'test:app/src/voyager_adapter/codex_tests.rs#a_steer_refused_because_the_turn_ended_sends_the_whole_request_as_a_new_turn'
-          - 'test:app/src/voyager_adapter/codex_tests.rs#the_rest_of_a_held_request_replaces_it_and_only_the_whole_request_is_sent'
-        formal: []
-        journeys: [codex-voyager, voice]
       - id: voice-replies-in-plain-words
         kind: user
         says: 'Voyager''s standing instructions carry the unslop and bro skills for its spoken replies, word for word, at every start, every resume and after every compaction. They come from the installed pstack when it is there, and otherwise from the copy shipped with the app.'
@@ -1430,9 +1383,9 @@ features:
           - 'test:app/src/voice_route.rs#a_chat_reply_that_promises_or_describes_an_action_goes_to_voyager'
           - 'test:app/src/voice_route.rs#a_chat_reply_that_offers_to_do_something_goes_to_voyager'
           - 'test:app/src/voice_route.rs#saying_yes_i_can_hear_you_is_still_small_talk'
-          - 'test:app/src/voice_layer_tests.rs#small_talk_is_answered_by_the_voice_and_nothing_reaches_voyager'
-          - 'test:app/src/voice_layer_tests.rs#help_what_can_you_do_never_mind_and_cancel_reach_voyager_even_when_the_model_says_chat'
-          - 'test:app/src/voice_layer_tests.rs#a_chat_reply_that_promises_an_action_is_not_spoken_and_the_words_reach_voyager'
+          - 'test:app/src/voice_layer_route_tests.rs#small_talk_is_answered_by_the_voice_and_nothing_reaches_voyager'
+          - 'test:app/src/voice_layer_route_tests.rs#help_what_can_you_do_never_mind_and_cancel_reach_voyager_even_when_the_model_says_chat'
+          - 'test:app/src/voice_layer_route_tests.rs#a_chat_reply_that_promises_an_action_is_not_spoken_and_the_words_reach_voyager'
         formal: []
         journeys: [voice]
       - id: voice-first-sound-is-the-answer-or-the-chosen-line
@@ -1444,8 +1397,8 @@ features:
           - 'journey:voice/small-talk-is-answered-by-the-voice'
           - 'journey:voice/request-gets-no-chat-reply'
           - 'journey:voice/acknowledgement-is-prompt'
-          - 'test:app/src/voice_layer_tests.rs#a_fast_decision_plays_only_the_chat_reply'
-          - 'test:app/src/voice_layer_tests.rs#a_slow_decision_plays_only_the_chat_reply_once_it_is_ready'
+          - 'test:app/src/voice_layer_route_tests.rs#a_fast_decision_plays_only_the_chat_reply'
+          - 'test:app/src/voice_layer_route_tests.rs#a_slow_decision_plays_only_the_chat_reply_once_it_is_ready'
           - 'test:app/src/voice_layer_tests.rs#a_request_for_voyager_plays_only_its_chosen_line_and_never_gets_a_chat_reply'
           - 'test:app/src/voice_layer_tests.rs#nothing_plays_while_slow_hearing_decides_the_turn'
           - 'test:app/src/speech.rs#an_idle_voyager_gets_nothing_for_none_and_a_varied_line_for_look_and_sure'
@@ -1477,9 +1430,11 @@ features:
       - app/src/voice_adapter.rs
       - app/src/voice_host.rs
       - app/src/voice_layer.rs
-      - app/src/voice_layer_join.rs
+      - app/src/voice_layer_busy_tests.rs
+      - app/src/voice_layer_decide.rs
       - app/src/voice_layer_line_tests.rs
       - app/src/voice_layer_piece_tests.rs
+      - app/src/voice_layer_route_tests.rs
       - app/src/voice_layer_talk_over_tests.rs
       - app/src/voice_layer_tests.rs
       - app/src/voice_parts.rs
@@ -1651,12 +1606,19 @@ features:
         journeys: [release-update]
       - id: stop-is-explicit
         kind: user
-        says: 'Programs end only through Stop session after its confirmation dialog, or a confirmed Close Voyage, and only the programs that action names. Close Voyage lists exactly the programs it will stop, stops nothing before Confirm, and Cancel changes nothing. No key chord stops the session.'
+        says: 'Programs end only through Stop session after its confirmation dialog, a confirmed Close Voyage, or Restart Voyager in Settings, and only the programs that action names. Close Voyage lists exactly the programs it will stop, stops nothing before Confirm, and Cancel changes nothing. Restart Voyager stops only Voyager''s own verified programs, and only after Voyager''s turn ends. Choosing Voyager''s agent stops nothing. No key chord stops the session.'
         owner: application-queue
         guards: ['type:contract/src/lib.rs#Action']
-        checks: ['journey:quit-restore/stop-session', 'journey:voyage-close/close-voyage-asks', 'journey:voyage-close/close-voyage-cancel', 'journey:voyage-close/close-voyage-confirm']
+        checks:
+          - 'journey:quit-restore/stop-session'
+          - 'journey:voyage-close/close-voyage-asks'
+          - 'journey:voyage-close/close-voyage-cancel'
+          - 'journey:voyage-close/close-voyage-confirm'
+          - 'journey:settings/choosing-an-agent-writes-the-file-and-stops-nothing'
+          - 'journey:settings/restart-waits-for-the-turn'
+          - 'journey:settings/restart-stops-only-voyager-and-starts-the-chosen-agent'
         formal: []
-        journeys: [quit-restore, voyage-close]
+        journeys: [quit-restore, settings, voyage-close]
       - id: restart-reopens-plain-shells
         kind: user
         says: 'An adopted agent''s Vessel whose program ended closes, at once or on the next reopen, and starts no new program. A Vessel the person opened keeps its shell when an agent run inside it ends, a typed exit closes it, and after a restart or a Voyage reopen it runs a new plain shell in place of a program that ended. An agent is never resumed automatically.'
@@ -1805,12 +1767,12 @@ features:
         journeys: [profile, profile-updates]
       - id: live-edit-keeps-last-good
         kind: user
-        says: 'A valid edit to a theme, canvas script or Vessel package shows while the app runs, with no relaunch. A broken edit shows its error and leaves the last usable version running.'
+        says: 'A valid edit to settings.json, a theme, canvas script or Vessel package shows while the app runs, with no relaunch. A broken edit shows its error and leaves the last usable version running.'
         owner: content
         guards: []
-        checks: ['journey:profile/live-edit-recolours', 'journey:manifest-vessel/a-broken-manifest-keeps-the-last-good-type-listed']
+        checks: ['journey:profile/live-edit-recolours', 'journey:manifest-vessel/a-broken-manifest-keeps-the-last-good-type-listed', 'journey:settings/a-broken-hand-edit-shows-its-error-and-keeps-the-last-good']
         formal: []
-        journeys: [manifest-vessel, profile]
+        journeys: [manifest-vessel, profile, settings]
       - id: pass-means-observed
         kind: developer
         says: 'A journey passes only when it was observed, finished, recorded and clean. One the battery cannot supply is reported not run, with its reason.'
@@ -2031,12 +1993,12 @@ features:
         journeys: [profile-updates]
       - id: live-edit-keeps-last-good
         kind: user
-        says: 'A valid edit to a theme, canvas script or Vessel package shows while the app runs, with no relaunch. A broken edit shows its error and leaves the last usable version running.'
+        says: 'A valid edit to settings.json, a theme, canvas script or Vessel package shows while the app runs, with no relaunch. A broken edit shows its error and leaves the last usable version running.'
         owner: content
         guards: []
-        checks: ['journey:profile/live-edit-recolours', 'journey:manifest-vessel/a-broken-manifest-keeps-the-last-good-type-listed']
+        checks: ['journey:profile/live-edit-recolours', 'journey:manifest-vessel/a-broken-manifest-keeps-the-last-good-type-listed', 'journey:settings/a-broken-hand-edit-shows-its-error-and-keeps-the-last-good']
         formal: []
-        journeys: [manifest-vessel, profile]
+        journeys: [manifest-vessel, profile, settings]
     docs: [docs/terminal.md, docs/workspace.md]
     sources: [desktop/canvas/main.ts, contract/src/operations.rs, desktop/src/bridge.rs, desktop/script-types.json]
     code: [contract/src/operations.rs, desktop/canvas/main.ts, desktop/script-types.json, desktop/src/bridge.rs]
@@ -2407,9 +2369,56 @@ features:
     docs: [docs/voice.md, docs/workspace.md]
     sources: [app/src/client_voyager.rs, app/src/launch.rs, docs/voice.md]
     code: [app/src/client_voyager.rs, app/src/launch.rs, docs/voice.md]
+  - id: settings
+    name: Settings
+    summary: 'Open Settings from the Home menu, choose Codex as Voyager''s agent, and find settings.json holding it, the switch line shown and Voyager''s Claude terminal still live. Break settings.json by hand, find its error shown with Codex still chosen and a click refused, then fix it and find the open dialog redrawn. Press Restart Voyager after this turn while Voyager works and find it wait for the turn to end. Choose Codex, restart, and find only Voyager''s own programs stopped and Voyager running on Codex. Restart again and find the same conversation.'
+    group: assistant
+    owner: application-queue
+    shared_with: [desktop-presentation]
+    proof: native
+    state: {behavior: covered, performance: none, visual: none, debug: covered}
+    platforms: [linux]
+    checks: []
+    native_journeys: [settings]
+    python_journeys: []
+    invariants:
+      - id: stop-is-explicit
+        kind: user
+        says: 'Programs end only through Stop session after its confirmation dialog, a confirmed Close Voyage, or Restart Voyager in Settings, and only the programs that action names. Close Voyage lists exactly the programs it will stop, stops nothing before Confirm, and Cancel changes nothing. Restart Voyager stops only Voyager''s own verified programs, and only after Voyager''s turn ends. Choosing Voyager''s agent stops nothing. No key chord stops the session.'
+        owner: application-queue
+        guards: ['type:contract/src/lib.rs#Action']
+        checks:
+          - 'journey:quit-restore/stop-session'
+          - 'journey:voyage-close/close-voyage-asks'
+          - 'journey:voyage-close/close-voyage-cancel'
+          - 'journey:voyage-close/close-voyage-confirm'
+          - 'journey:settings/choosing-an-agent-writes-the-file-and-stops-nothing'
+          - 'journey:settings/restart-waits-for-the-turn'
+          - 'journey:settings/restart-stops-only-voyager-and-starts-the-chosen-agent'
+        formal: []
+        journeys: [quit-restore, settings, voyage-close]
+      - id: voyager-keeps-one-conversation
+        kind: user
+        says: 'Voyager keeps one conversation with the person. Quitting and opening the app again, or Voyager''s agent ending and starting again, carries on the same conversation, and the app never starts a new one in its place.'
+        owner: application-queue
+        guards: ['type:app/src/voyager_agent/contract.rs#Agent']
+        checks: ['journey:codex-voyager/relaunch-resumes-the-same-conversation', 'journey:settings/restart-on-the-same-agent-resumes-the-same-conversation']
+        formal: []
+        journeys: [codex-voyager, settings]
+      - id: live-edit-keeps-last-good
+        kind: user
+        says: 'A valid edit to settings.json, a theme, canvas script or Vessel package shows while the app runs, with no relaunch. A broken edit shows its error and leaves the last usable version running.'
+        owner: content
+        guards: []
+        checks: ['journey:profile/live-edit-recolours', 'journey:manifest-vessel/a-broken-manifest-keeps-the-last-good-type-listed', 'journey:settings/a-broken-hand-edit-shows-its-error-and-keeps-the-last-good']
+        formal: []
+        journeys: [manifest-vessel, profile, settings]
+    docs: [docs/terminal.md, docs/workspace.md]
+    sources: [app/src/settings.rs, contract/src/settings.rs, app/src/voyager_start.rs, desktop/canvas/settings.ts, app/src/client_restart.rs, app/src/client_restart_calls.rs]
+    code: [app/src/client_restart.rs, app/src/client_restart_calls.rs, app/src/settings.rs, app/src/voyager_start.rs, contract/src/settings.rs, desktop/canvas/settings.ts]
   - id: codex-voyager
     name: 'Codex Voyager'
-    summary: 'Set Voyager''s entry to Codex, start the app, and find Codex''s server and screen running on Core with Voyager''s rules in the first turn, the dock note in the next, and Voyager''s own commands keeping its authority. Speak a request and hear Codex''s reply, then pause mid-request while Codex works and hear one reply to the whole request. Relaunch and find the same conversation.'
+    summary: 'Set Voyager''s entry to Codex, start the app, and find Codex''s server and screen running on Core with Voyager''s rules in the first turn, the dock note in the next, and Voyager''s own commands keeping its authority. Speak a request and hear Codex''s reply, then speak again while Codex still works on that request and hear Codex stop it and answer the new words. Relaunch and find the same conversation.'
     group: assistant
     owner: application-queue
     shared_with: [conversation-provider, verification]
@@ -2420,26 +2429,14 @@ features:
     native_journeys: [codex-voyager]
     python_journeys: []
     invariants:
-      - id: a-new-request-to-a-working-codex-voyager-waits-its-turn
-        kind: user
-        says: 'A new request to a Codex Voyager that is working waits in the app until its turn ends, then goes as its own turn, in the order it was asked. If the connection closes or an approval opens first, it is not sent, and the chat says so.'
-        owner: conversation-provider
-        guards: ['type:app/src/voyager_agent/codex_run.rs#Said']
-        checks:
-          - 'test:app/src/voyager_adapter/codex_tests.rs#a_request_while_a_turn_runs_waits_and_gets_its_own_turn_and_reply'
-          - 'test:app/src/voyager_adapter/codex_tests.rs#two_held_requests_go_in_order_each_after_the_turn_before_it_ends'
-          - 'test:app/src/voyager_adapter/codex_tests.rs#a_held_request_is_never_sent_after_the_connection_closes_and_the_chat_says_so'
-          - 'test:app/src/voyager_adapter/codex_tests.rs#a_held_request_is_dropped_when_an_approval_opens_and_the_chat_says_voyager_needs_you'
-        formal: []
-        journeys: []
       - id: voyager-keeps-one-conversation
         kind: user
         says: 'Voyager keeps one conversation with the person. Quitting and opening the app again, or Voyager''s agent ending and starting again, carries on the same conversation, and the app never starts a new one in its place.'
         owner: application-queue
         guards: ['type:app/src/voyager_agent/contract.rs#Agent']
-        checks: ['journey:codex-voyager/relaunch-resumes-the-same-conversation']
+        checks: ['journey:codex-voyager/relaunch-resumes-the-same-conversation', 'journey:settings/restart-on-the-same-agent-resumes-the-same-conversation']
         formal: []
-        journeys: [codex-voyager]
+        journeys: [codex-voyager, settings]
     docs: [docs/conversation.md, docs/workspace.md, tests/native/README.md]
     sources:
       - app/src/voyager_agent/codex.rs
@@ -2542,6 +2539,7 @@ features:
       - tests/native/src/journey/quit_restore.rs
       - tests/native/src/journey/release_update.rs
       - tests/native/src/journey/scrolling.rs
+      - tests/native/src/journey/settings.rs
       - tests/native/src/journey/slow_list.rs
       - tests/native/src/journey/slow_save.rs
       - tests/native/src/journey/socket_dock.rs

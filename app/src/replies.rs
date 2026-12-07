@@ -1,4 +1,4 @@
-use crate::spoken::{Joins, has_reply_marker, strip_reply_marker};
+use crate::spoken::{has_reply_marker, strip_reply_marker};
 use std::{
     collections::{BTreeMap, VecDeque},
     io::Write,
@@ -10,6 +10,7 @@ use voyager_contract::reply::ReplyEvent;
 pub const TURN_BYTES: usize = 256 * 1024;
 pub const STOP_GRACE: Duration = Duration::from_secs(2);
 const TURNS_KEPT: usize = 8;
+const STARTED_KEPT: usize = 8;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Ending {
@@ -80,7 +81,10 @@ struct Slot {
 #[derive(Default)]
 struct State {
     turns: VecDeque<Slot>,
+    started: VecDeque<String>,
     unreadable: Option<Unreadable>,
+    arrivals: u64,
+    latest: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -100,12 +104,29 @@ impl Unbound {
 pub struct Replies {
     state: Arc<Mutex<State>>,
     unbound: Arc<Mutex<Option<Unbound>>>,
-    joins: Joins,
 }
 
 impl Replies {
-    pub fn joins(&self) -> &Joins {
-        &self.joins
+    pub fn spoken_arrived(&self, prompt: &str) {
+        let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        let known = state.turns.iter().any(|slot| slot.id == prompt)
+            || state.started.iter().any(|id| id == prompt);
+        if known {
+            return;
+        }
+        state.started.push_back(prompt.into());
+        while state.started.len() > STARTED_KEPT {
+            state.started.pop_front();
+        }
+    }
+
+    pub fn spoken_turn_running(&self) -> bool {
+        let state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        !state.started.is_empty()
+            || state
+                .turns
+                .back()
+                .is_some_and(|slot| slot.spoken && slot.stop.is_none() && !slot.lost)
     }
 
     pub fn set_unbound(&self, reason: Option<Unbound>) {
@@ -129,6 +150,29 @@ impl Replies {
         let state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
         state.turns.back().is_some_and(|slot| slot.stop.is_none())
             && done_since.is_some_and(|since| now.saturating_duration_since(since) >= STOP_GRACE)
+    }
+
+    pub fn prompt_arrived(&self, turn: &str) {
+        let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        state.arrivals += 1;
+        state.latest = Some(turn.to_owned());
+    }
+
+    pub fn arrivals(&self) -> u64 {
+        self.state
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .arrivals
+    }
+
+    pub fn latest_ended(&self) -> bool {
+        let state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        state.latest.as_ref().is_none_or(|turn| {
+            state
+                .turns
+                .iter()
+                .any(|slot| &slot.id == turn && (slot.stop.is_some() || slot.lost))
+        })
     }
 
     pub fn accept(&self, event: ReplyEvent) -> Step {
@@ -193,6 +237,10 @@ impl State {
         let found = self.turns.iter().position(|slot| slot.id == turn);
         let started = found.is_none();
         if started {
+            match self.started.iter().position(|id| id == turn) {
+                Some(at) => drop(self.started.drain(..=at)),
+                None => self.started.clear(),
+            }
             if let Some(previous) = self.turns.back_mut().filter(|slot| slot.stop.is_none()) {
                 previous.lost = true;
             }
@@ -648,5 +696,33 @@ mod tests {
         assert!(replies.stop_missing(Some(done), done + STOP_GRACE));
         replies.accept(end("t1", "a"));
         assert!(!replies.stop_missing(Some(done), done + STOP_GRACE));
+    }
+
+    #[test]
+    fn a_spoken_prompt_is_a_running_spoken_turn_from_its_arrival_until_its_stop() {
+        let replies = Replies::default();
+        assert!(!replies.spoken_turn_running());
+        replies.spoken_arrived("p1");
+        assert!(replies.spoken_turn_running());
+        replies.accept_with(chunk("p1", "m1", 0, false, "Working."), |_| true);
+        assert!(replies.spoken_turn_running());
+        replies.accept_with(end("p1", "Done."), |_| true);
+        assert!(!replies.spoken_turn_running());
+    }
+
+    #[test]
+    fn a_spoken_prompt_that_reaches_another_turn_does_not_make_it_the_persons_turn() {
+        let replies = Replies::default();
+        replies.accept(chunk("a1", "m1", 0, false, "Relaying."));
+        replies.spoken_arrived("a1");
+        assert!(!replies.spoken_turn_running());
+    }
+
+    #[test]
+    fn a_later_turn_clears_a_spoken_prompt_that_never_produced_a_turn() {
+        let replies = Replies::default();
+        replies.spoken_arrived("p1");
+        replies.accept(chunk("a1", "m1", 0, false, "Relaying."));
+        assert!(!replies.spoken_turn_running());
     }
 }

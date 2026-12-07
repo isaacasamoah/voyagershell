@@ -167,9 +167,8 @@ never reported as refused because its details exceed the display budget.
 Send uses Core's actual paste-and-submit operation and returns its observed
 status, turn and optional started result. It establishes submission, not task
 completion. Interrupt is a separate explicit Core operation and returns the
-actual key and observed outcome, including unknown or still_working. The
-application never combines interrupt and send, retries input whose arrival a
-read cannot show, resumes or restarts a program. Selected Stop has a separate T4 checkpoint;
+actual key and observed outcome, including unknown or still_working. The process operations never combine interrupt and send, retry input whose arrival a
+read cannot show, or resume or restart a program. Selected Stop has a separate T4 checkpoint;
 whole-session Quit and reopen retain their separate lifecycle gates.
 
 Selected Stop uses Core's terminal.kill, not server.stop or OS signals from
@@ -254,8 +253,7 @@ callbacks receive explicit errors without dispatching an application effect.
 
 The avatar's voice control now drives the local voice layer described in
 [the voice guide](voice.md). The Codex helper described here stays compiled and has
-no control until its adapter step, so the sections below describe code that
-the canvas does not place.
+no control, so the sections below describe code that the canvas does not place.
 
 The native speech candidate reuses the helper beside the exact installed Codex
 executable retained by the private provider. Package discovery accepts manifest

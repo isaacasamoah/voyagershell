@@ -18,6 +18,7 @@ import type {
 
 import { voyageColour } from "./voyage-colours.js";
 import { stopSession } from "./stop-session.js";
+import { settingsDialog } from "./settings.js";
 import { noticed, unboundLine } from "./status.js";
 import { branchLabel } from "./observation.js";
 
@@ -161,6 +162,11 @@ export function renderSidebar(
       .flex_shrink_0()
       .child(
         workspace.contextMenu("home-navigation", home, [
+          {
+            label: "Settings",
+            marker: { role: "settings", key: "" },
+            choose: () => settingsDialog.show(),
+          },
           {
             label: "Stop session…",
             marker: { role: "stop-session", key: "" },

@@ -26,6 +26,14 @@ pub(super) fn workspace_shortcut(key: &gpui::Keystroke) -> bool {
     {
         return true;
     }
+    if !modifiers.function
+        && !modifiers.alt
+        && !modifiers.shift
+        && (modifiers.control ^ modifiers.platform)
+        && key.key == ","
+    {
+        return true;
+    }
     if !modifiers.shift || modifiers.alt || modifiers.function {
         return false;
     }
@@ -465,6 +473,11 @@ mod tests {
             "ctrl-alt-p",
             "ctrl-alt-shift-p",
             if cfg!(target_os = "macos") {
+                "cmd-,"
+            } else {
+                "ctrl-,"
+            },
+            if cfg!(target_os = "macos") {
                 "cmd-shift-enter"
             } else {
                 "ctrl-shift-z"
@@ -484,6 +497,9 @@ mod tests {
             "alt-p",
             "ctrl-p",
             "ctrl-alt-o",
+            ",",
+            "ctrl-shift-,",
+            "ctrl-alt-,",
         ] {
             assert!(
                 !super::workspace_shortcut(&gpui::Keystroke::parse(key).unwrap()),

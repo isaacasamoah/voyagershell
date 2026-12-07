@@ -1,17 +1,12 @@
 diff --git a/app/src/voice_layer.rs b/app/src/voice_layer.rs
 --- a/app/src/voice_layer.rs
 +++ b/app/src/voice_layer.rs
-@@ -309,11 +309,11 @@ impl Exchange<'_> {
-         let record = match self.seam.wanted() {
-             Wanted::Shutdown => {
-                 let quit_by = Instant::now() + PROMPT_QUIT_HEARING;
--                self.close(hearer, speech, gate.take(), Tries::Once);
-+                self.close(hearer, false && speech, gate.take(), Tries::Once);
-                 hearer.record_by(quit_by)
+@@ -250,7 +250,7 @@
              }
-             Wanted::On | Wanted::Off => {
--                self.close(hearer, speech, gate.take(), Tries::Twice);
-+                self.close(hearer, false && speech, gate.take(), Tries::Twice);
-                 hearer.record()
-             }
-         };
+         }
+         let speech = gate.holds_speech();
+-        self.close(hearer, speech, gate.take(), tries);
++        self.close(hearer, false && speech, gate.take(), tries);
+         let record = match quitting {
+             true => hearer.record_by(Instant::now() + PROMPT_QUIT_HEARING),
+             false => hearer.record(),

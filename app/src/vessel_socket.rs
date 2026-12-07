@@ -435,6 +435,9 @@ fn answer(
         Ok(SocketRequest::Focus { spoken, prompt }) => {
             let reply = focus(&services.call, vessel);
             let bound = binding.names(terminal) && matches!(reply, SocketReply::Focus { .. });
+            if bound && let Some(id) = prompt.as_deref() {
+                replies.prompt_arrived(id);
+            }
             if bound && !spoken {
                 turns
                     .lock()
@@ -448,7 +451,7 @@ fn answer(
                             .lock()
                             .unwrap_or_else(std::sync::PoisonError::into_inner)
                             .spoken_prompt(vessel, &prompt);
-                        replies.joins().arrived(&prompt);
+                        replies.spoken_arrived(&prompt);
                     }
                     None => eprintln!(
                         "A spoken focus request carried no prompt id and was treated as typed"

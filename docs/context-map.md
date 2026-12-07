@@ -75,6 +75,9 @@ Owns files:
 - `app/src/voyager_binding.rs`
 - `app/src/voyager_start.rs`
 - `app/src/client_voyager.rs`
+- `app/src/client_restart.rs`
+- `app/src/client_restart_calls.rs`
+- `app/src/client_restart_tests.rs`
 - `app/tests/voyager_start.rs`
 - `app/src/replies.rs`
 - `app/tests/voyager_reply.rs`
@@ -125,8 +128,10 @@ Owns files:
 - `contract/src/launch.rs`
 - `contract/src/observation.rs`
 - `contract/src/operations.rs`
+- `contract/src/settings.rs`
+- `app/src/settings.rs`
 
-It owns the words Queue, Operation, Refusal, Uncertain effect, Reply marker, VOYAGER_BACKGROUND.
+It owns the words Queue, Operation, Refusal, Uncertain effect, Reply marker, VOYAGER_BACKGROUND, Settings.
 
 It uses the words Placement, Vessel, Context, Core terminal, Program.
 
@@ -223,11 +228,13 @@ Owns files:
 - `app/src/http1.rs`
 - `app/src/voice_adapter.rs`
 - `app/src/voice_layer.rs`
-- `app/src/voice_layer_join.rs`
+- `app/src/voice_layer_decide.rs`
 - `app/src/voice_layer_tests.rs`
 - `app/src/voice_layer_talk_over_tests.rs`
 - `app/src/voice_layer_piece_tests.rs`
 - `app/src/voice_layer_line_tests.rs`
+- `app/src/voice_layer_route_tests.rs`
+- `app/src/voice_layer_busy_tests.rs`
 - `app/src/voice_pieces.rs`
 - `app/src/voyager_adapter.rs`
 - `app/src/voyager_adapter/claude.rs`
