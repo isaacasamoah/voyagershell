@@ -696,7 +696,10 @@ compositor with a GPU and injects moves through RemoteDesktop.
 ### Profile fixtures, live edits and a second build
 
 A run's profile is `profile/` in the evidence directory. The app seeds a file
-only when it is missing, so a fixture file wins over the shipped one.
+only when it is missing, so a fixture file wins over the shipped one. The
+exceptions are `settings.schema.json`, which the app rewrites at every start when
+it differs from the build's schema, and `settings.last-good.json`, which the app
+replaces with each valid `settings.json` it reads.
 
 `--profile-fixture DIR` copies `DIR` into `profile/` before the sandbox
 starts. The copy keeps nested folders and refuses a link or any entry that is
@@ -1359,8 +1362,8 @@ A journey can declare the delay that it runs under. `Journey::core_delay` in
 `src/journey.rs` names it, `voyager-verification journeys` prints it as
 `coreDelay`, and `run` uses it when no `--core-delay` is given. A `--core-delay`
 on the command line replaces it. `slow-save` declares `doc.set=1500`, `outcomes` declares
-`terminal.kill=21000`, `slow-list` declares `terminal.list=2000`,
-`home-create` declares `arm` and `avatar-drag` declares `watch:doc.set`.
+`arm`, `slow-list` declares `terminal.list=2000`, `home-create` and `socket-dock`
+declare `arm` and `avatar-drag` declares `watch:doc.set`.
 
 The `slow-save` journey proves what the app answers while Core's reply to a
 layout save is held. Each case creates a Fleet from the canvas and reads Core's
@@ -1698,7 +1701,7 @@ to the microphone and records the speaker.
 | `click-off-keeps-the-microphone-closed` | Voice is on and a request is spoken. The moment the reply starts, the control is clicked. The control reads Start voice and the microphone closes at once. After the reply ends, the app's trace shows no `capture-open` after the click, the control still reads Start voice and no recorder of the app is open for the quiet window. The next click then opens the microphone. |
 | `acknowledgement-is-prompt` | Ten turns each of "Dock on this fleet.", "What is in this fleet?" and "Ask the build crew to run the tests.", the last two from the committed hearing set. Every turn is heard right and plays only the line its routing choice names. The first sound after the app marks the end of capture is recorded for every turn, with its median for each choice. The look and sure medians are each under 2,100 ms. That is the test fixture's CPU-engine bound, not what a person hears. On 23 Nov the CPU engine in the sandbox measured 1,730 ms for look and 1,901 ms for sure, and the bound is about 200 ms above the slower, about twice that run's widest spread of 125 ms. For none the first sound is the stand-in's spoken reply, and it is recorded only. Every kept clip must then begin below the first-sound level, the trim's own rule of a 5 ms frame over level 100, so a trim that cut into a clip's first sound fails here. The failure names each clip that opens loud and its level. Such a clip was either cut by the trim or rendered already loud by the engine and kept whole before any trim, and the verifier cannot tell which, because it never sees the engine's raw render. None of 306 kept clips opened loud before this check, the earliest first sound coming 30 ms in. Each acknowledgement clip that played is also heard back by the engine and recorded, with the words the verifier knows for every look and sure line and the queued clip. Hearing does not decide the case, because in the trim's first late control it heard a line whole from clips cut 145 ms into their first sound. |
 | `refusal-is-in-the-chat` | With the Voyager binding pointed at a terminal Core no longer has, the spoken words are heard, the app plays the clip for the reason, "Voyager isn't running.", nothing is sent, and the opened chat draws one line starting with `Not sent` and the reply that was spoken earlier. The binding is restored afterward. |
-| `requests-are-written-down` | Voice is clicked on once and 40 committed Edge requests follow, 20 questions and 20 commands, each fed when the app marks listening again. The Voyager binding points at a removed terminal for the case, so no request reaches the stand-in and each turn ends with the clip for the reason. No request is answered, which means it gives exactly one heard text and its word errors are at most half its words. The word error rate over all 40 is at most 5%, a target to measure. The model card's transcription instruction with the product words scored 0.9% on this set in a CPU sweep, and the voice experiment's round 4 scored 3.9% on 47 real recordings with the same hint. Every heard text, its errors and the exact count are recorded. |
+| `requests-are-written-down` | Voice is clicked on once and 40 committed Edge requests follow, 20 questions and 20 commands, each fed when the app marks listening again. The Voyager binding points at a removed terminal for the case, so no request reaches the stand-in and each turn ends with the clip for the reason. No request is answered, which means it gives exactly one heard text, and its word errors are at most half its words or its letters and digits, in order, match the words spoken, ignoring spaces, punctuation and case, as "Open the road map." does for "Open the roadmap.". Those errors still count toward the word error rate. The word error rate over all 40 is at most 5%, a target to measure. The model card's transcription instruction with the product words scored 0.9% on this set in a CPU sweep, and the voice experiment's round 4 scored 3.9% on 47 real recordings with the same hint. Every heard text, its errors and the exact count are recorded. |
 | `a-reply-is-spoken-and-noted-in-the-chat-while-voyager-is-never-shown` | Voyager has no placement in any Fleet or Portal. The stand-in hears a plain spoken request, its reply is spoken, and the chat gains a line with that reply. |
 
 The app writes `voice-trace.jsonl` into the evidence folder when the verifier sets
@@ -1733,8 +1736,12 @@ Fifteen more controls follow the same rule. `tests/native/controls/voice-turn.pa
 the turn constants from before this rule. It has no settling and ends a turn after 0.6 s of quiet. A candidate built with it must fail `turn-waits-for-the-sentence`. `tests/native/controls/voice-handoff.patch` sends the
 words without the spoken marker. The app then makes no spoken turn of them, so no reply line comes for the request that was sent, and a candidate built with it fails the first request's wait for its owed reply, in `request-gets-no-chat-reply`, with the reason "previous reply still playing after 60 s".
 `tests/native/controls/voice-speak.patch` speaks every turn, whether the ledger marked it
-spoken or not. The stand-in's typed turn is then spoken, so `typed-reply-is-silent`, which reads
-every reply the app spoke in the whole run, fails.
+spoken or not. The stand-in writes a typed turn just before each spoken one, so the typed reply
+plays first and takes the spoken reply's place. The control runs with `reply-is-spoken` and
+`typed-reply-is-silent` picked, and fails at `reply-is-spoken`. A full voice run would stop
+earlier, at `auto-on-speakers-keeps-the-microphone-paused`, because the pieces that play there
+are the typed reply's. No control reaches `typed-reply-is-silent` directly, because a break that
+speaks a typed turn before the spoken one fails an earlier case first.
 `tests/native/controls/voice-first-paragraph.patch` speaks only the first line of the reply, as the filter did before it spoke the whole answer, and `reply-is-spoken` fails on it.
 `tests/native/controls/voice-hearing.patch` puts back the hearing instruction from before this rule, which asked in its own words for a transcript. A candidate built with it must fail `requests-are-written-down`.
 `tests/native/controls/voice-reply-marker.patch` stops the reply store from removing the reply marker `[vy]` that the stand-in starts every reply with. The marker is then spoken and noted in the chat, so `reply-is-spoken` fails on it.
@@ -1791,7 +1798,8 @@ look it records the control's drawn label and whether the app records the microp
 | `wave-is-green-while-a-reply-plays` | "Dock on this fleet." is fed, and the stand-in's reply of two sentences plays. While it plays, the control reads Listening while speaking at least once and never Busy, the app records the microphone at every look, and the reply plays to its end. This is the control case. |
 | `backchannel-resumes-the-sentence` | "Yeah." is fed while the reply plays. The reply is cut at one of its two pieces. A new speaker stream then plays from the start of that piece to the end of the reply, and nothing is sent. The time from the onset of the fed speech to the start of the first 1 s of quiet at the speaker is recorded, and so is the time to the app's `speech-cut` mark. Both count from the start of the feed plus the clip's own lead of quiet, so they include the time the player takes to start. If the words are not heard as "Yeah.", the case ends inconclusive with the blame on hearing. |
 | `steer-reaches-voyager-as-cut-off` | "What about the tests?" is fed while the reply plays. The stand-in prints exactly one `[spoken] [cut off] You were saying: "<the piece cut>". Not heard: <n> more sentences. They say: <the words heard>` prompt, built from the app's `speech-cut` and `heard` marks, and it has one more cut-off prompt than before the case. The app marks `sent` once, and no piece of the cut reply starts again before the answer. The stand-in's screen is compared with its whitespace removed, so a wrapped line still matches. |
-| `stop-leaves-it-stopped` | "Open the roadmap." gets the 117-word reply, and "Stop." is fed while it plays. The reply is cut and does not resume, nothing is sent, and the control reads Listening. The speaker goes quiet for 1 s after the fed speech's onset and has no window above the onset level again to the end of the capture, and the capture reaches the last look of the 2 s watch, so a recorder that stopped early cannot pass as quiet. The recorder writes a little behind real time, 5 to 34 ms in the first run with this check, so `talk_during_reply` keeps recording after the watch until the capture reaches that look, for at most 500 ms, and records that drain time. A capture that never gets there within 500 ms still fails the case. The opened chat holds the whole reply, and its last sentence was never spoken. If the request is not heard as the roadmap, or "Stop." is heard as other words, the case ends inconclusive with the blame on hearing. It opens the chat, so it runs last. |
+| `stop-leaves-it-stopped` | "Open the roadmap." gets the 117-word reply, and "Stop." is fed while it plays. The reply is cut and does not resume, nothing is sent, and the control reads Listening. The speaker goes quiet for 1 s after the fed speech's onset and has no window above the onset level again to the end of the capture, and the capture reaches the last look of the 2 s watch, so a recorder that stopped early cannot pass as quiet. The recorder writes a little behind real time, 5 to 34 ms in the first run with this check, so `talk_during_reply` keeps recording after the watch until the capture reaches that look, for at most 500 ms, and records that drain time. A capture that never gets there within 500 ms still fails the case. The opened chat holds the whole reply, and its last sentence was never spoken. If the request is not heard as the roadmap, or "Stop." is heard as other words, the case ends inconclusive with the blame on hearing. It opens the chat, so only `speech-during-the-acknowledgement-cuts-it-and-gets-both-replies`, which reads the chat too, runs after it. |
+| `speech-during-the-acknowledgement-cuts-it-and-gets-both-replies` | "Is the roadmap still open?" is fed, and "Dock on this fleet." is fed once the question's acknowledgement starts. The acknowledgement stops. The stand-in receives the question and then the second request as two plain `[spoken]` messages, with no `[whole]` marker, and the app sends twice. Both replies are spoken, the long reply to the question and then "Docked on this fleet. The Fleet was already open.", and the chat gains both in that order. If the question chooses no acknowledgement, nothing is fed during one and the case is inconclusive. |
 
 Each case has its control, and each control changes only the branch that its case reads,
 so the cases before it still pass.
@@ -1804,6 +1812,9 @@ backchannel, and `backchannel-resumes-the-sentence` fails.
 `steer-reaches-voyager-as-cut-off` fails.
 `tests/native/controls/voice-stop.patch` plays the reply again after a stop, and
 `stop-leaves-it-stopped` fails.
+`tests/native/controls/voice-ack-listens.patch` never keeps the microphone open while the
+acknowledgement plays, so speech fed during it does not stop it, and
+`speech-during-the-acknowledgement-cuts-it-and-gets-both-replies` fails.
 
 The three clips were made with Edge text to speech, as the other Edge phrases were. "Yeah." is padded with quiet to 1.2 s, because every committed phrase is longer than 1 s:
 
@@ -2064,6 +2075,14 @@ The `voyager-command` journey runs the app in a sandbox that holds no `voyager`
 command beside the candidate, which every other journey has. Its patch makes the
 launch bring up Voyager without checking for the command. `command-missing-line-drawn`
 then fails, because the status line never says Voyager cannot reply.
+
+The `settings` journey runs with a Claude Voyager live and opens Settings from the Home menu.
+`settings.patch` makes a change also stop Voyager's terminal, so
+`choosing-an-agent-writes-the-file-and-stops-nothing` fails on the expectation
+that Voyager's terminal is still live at the same address.
+`settings-last-good.patch` makes a parse error reset the last good settings to
+the defaults, so `a-broken-hand-edit-shows-its-error-and-keeps-the-last-good`
+fails on the expectation that Codex stays marked as chosen.
 
 The `agent-split` patch offers `create-vessel` only to Voyager again.
 `create-vessel-splits-beside` then fails on the expectation `voyager do
@@ -2853,7 +2872,7 @@ Reconsider a code verifier when the next concrete property needs one.
 
 | Principle | Required review | Present ownership |
 | --- | --- | --- |
-| Easy to change | A new journey reuses setup, identity, recording and cleanup. A platform change does not rewrite expected feature behavior. | `journey.rs` owns the journey registry and case verdicts; `journey/scrolling.rs`, `journey/workspace.rs`, `journey/quit_restore.rs` and `journey/input.rs` describe the journeys; `native.rs` handles the app window; `native/input.rs` owns pointer, key and clipboard input; `native/terminal.rs` owns a bound terminal and reads its captures; `x11.rs` owns the display connection, `x11/clipboard.rs` the verifier's clipboard owner, `x11/compositor.rs` the compositor that client decorations need and `x11/requests.rs` the window-request observer; `inspection.rs` reads frames and names controls; `system.rs` owns process/recording/polling/Core primitives. |
+| Easy to change | A new journey reuses setup, identity, recording and cleanup. A platform change does not rewrite expected feature behavior. | `journey.rs` owns the journey registry and case verdicts; the files in `journey/` describe the journeys; `native.rs` handles the app window; `native/input.rs` owns pointer, key and clipboard input; `native/terminal.rs` owns a bound terminal and reads its captures; `x11.rs` owns the display connection, `x11/clipboard.rs` the verifier's clipboard owner, `x11/compositor.rs` the compositor that client decorations need and `x11/requests.rs` the window-request observer; `inspection.rs` reads frames and names controls; `system.rs` owns process/recording/polling/Core primitives. |
 | Orthogonality | Product code does not depend on the fixture; the reporting gate is independent of I/O. Core owns programs. | Standalone development crate; pure `lifecycle.rs`; platform dependencies remain outside the app. |
 | DRY | One owner defines each run rule and action. Repeated text alone is not evidence of duplicated knowledge. | One native command, journey list, event list, reporting gate, recorder, polling loop, input/capture adapter, locator and shutdown path for the migrated journeys. The frame and layout types are the app's own. |
 

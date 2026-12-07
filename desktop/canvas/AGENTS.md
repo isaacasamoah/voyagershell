@@ -13,6 +13,13 @@ projection. It does not own another layout or repeat Rust placement policy.
 controller binds each group's split tree to the native divider. `creation.ts`
 retains the content menu's captured destination and workspace version.
 
+`settings.ts` draws the Settings dialog, opened from the Home menu or with
+Ctrl+comma. It reads the owner's `settings()` view on every draw and writes only
+through `settings_change(revision, key, value)` with the revision it last drew.
+It keeps no copy of the choice, shows a refusal as the owner worded it and
+redraws from a fresh read, so a hand edit of `settings.json` shows in the open
+dialog. It stops no program.
+
 ## Panel interaction
 
 Humans arrange panels through edge/corner gestures, keyboard shortcuts and

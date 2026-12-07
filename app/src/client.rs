@@ -316,9 +316,61 @@ pub struct Client {
     replies: crate::replies::Replies,
     served: Arc<Mutex<Option<crate::voyager_agent::Served>>>,
     readiness: Arc<ready::Readiness>,
+    settings: crate::settings::Store,
+    binding: crate::voyager_binding::Binding,
 }
 
 impl Client {
+    pub fn settings_view(&self) -> voyager_contract::settings::View {
+        let entry = self.settings_entry_agent();
+        self.settings.view(
+            crate::voyager_agent::choices(),
+            |setting| {
+                crate::voyager_agent::choice(crate::voyager_agent::resolve(
+                    setting,
+                    entry.as_deref(),
+                ))
+            },
+            self.voyager_running_on(),
+        )
+    }
+
+    pub fn settings_change(&self, revision: &str, key: &str, value: &str) -> Result<(), String> {
+        self.settings.change(revision, key, value)
+    }
+
+    pub fn write_settings_schema(&self) -> std::io::Result<()> {
+        self.settings.write_schema()
+    }
+
+    pub fn reload_settings(&self) -> bool {
+        self.settings.reload()
+    }
+
+    fn settings_entry_agent(&self) -> Option<String> {
+        let launches = self
+            .settings
+            .path()
+            .and_then(std::path::Path::parent)
+            .map(|profile| profile.join("launches.json"));
+        crate::voyager_start::entry_agent(launches.as_deref())
+    }
+
+    fn voyager_running_on(&self) -> voyager_contract::settings::RunningOn {
+        use voyager_contract::settings::RunningOn;
+        let Some(terminal) = self.binding.terminal() else {
+            return RunningOn {
+                agent: None,
+                running: false,
+            };
+        };
+        let agent = crate::voyager_agent::running(self.binding.server().is_some());
+        RunningOn {
+            agent: Some(crate::voyager_agent::choice(agent)),
+            running: self.program_running(&terminal.0) == Some(true),
+        }
+    }
+
     pub fn first_connect(&self) -> FirstConnect {
         self.readiness.first_connect()
     }

@@ -142,7 +142,10 @@ chooses one. The routing rule asks for `none` for a plain command whose effect
 the person will see, and for never mind or cancel. It asks for `look` for a
 question, a lookup, a status check or a summary. It asks for `sure` for a
 message to the crew or a start or stop of work. Every way the
-route can go wrong gives none. The call has 3 s, a target to measure.
+route can go wrong gives none. The call has 3 s, a target to measure. The warm-up when
+the engine starts sends one route too and waits up to 30 s for it, because the engine's
+first read of the route prompt took 3.55 s on the CPU. Every route after that reuses
+what the warm-up read.
 
 The prompt is the routing rule, then the spoken guide, then one closing rule for chat,
 `voice_route::CHAT_CLOSING`. A chat reply must never offer, ask whether to do something
@@ -820,7 +823,9 @@ voyagershell.", and Voyager received that answer as the request.
 The 40 committed Edge requests in `tests/native/fixtures/hearing/` are 20 questions
 and 20 commands. Word error is counted as the voice experiment's round 4 counted
 it. A request counts as answered when its word errors are more than half its
-words. The first three rows send the app's request straight to a CPU engine. The
+words, unless its letters and digits, in order, match the words spoken, ignoring spaces,
+punctuation and case. A run heard "Open the road map." for "Open the roadmap.", which is 2 word errors in 3 words.
+Those errors still count toward the word error rate. The first three rows send the app's request straight to a CPU engine. The
 last two feed the same 40 through the microphone in the voice journey's
 `requests-are-written-down` case, with the app's own live names. That case fails
 when any request is answered.

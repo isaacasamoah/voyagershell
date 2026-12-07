@@ -430,6 +430,9 @@ mod linux {
                 "a live Voyager with no view was never read from Core: {:?}",
                 observed(&client, &voyager)
             );
+            let running = client.settings_view();
+            assert!(running.running_on.running, "{running:?}");
+            assert_eq!(running.status, "Voyager is running on Claude.");
             core.terminal_kill(&voyager).unwrap();
             assert!(
                 reads(&client, &voyager, |fact| fact.reason.as_deref()
@@ -437,6 +440,9 @@ mod linux {
                 "an ended Voyager does not read as ended: {:?}",
                 observed(&client, &voyager)
             );
+            let ended = client.settings_view();
+            assert!(!ended.running_on.running, "{ended:?}");
+            assert_eq!(ended.status, "Voyager is not running.");
             wait(client.end(Lifecycle::StopSession)).unwrap();
         }));
         let _ = core.server_stop();

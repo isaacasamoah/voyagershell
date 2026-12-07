@@ -325,6 +325,38 @@
         }
       },
       {
+        "name": "settings",
+        "shape": {
+          "kind": "sync",
+          "parameters": [],
+          "returns": "text"
+        }
+      },
+      {
+        "name": "settings_change",
+        "shape": {
+          "kind": "sync",
+          "parameters": [
+            {
+              "name": "revision",
+              "ty": "text",
+              "maxBytes": 64
+            },
+            {
+              "name": "key",
+              "ty": "text",
+              "maxBytes": 256
+            },
+            {
+              "name": "value",
+              "ty": "text",
+              "maxBytes": 4096
+            }
+          ],
+          "returns": "text"
+        }
+      },
+      {
         "name": "quit",
         "shape": {
           "kind": "sync",

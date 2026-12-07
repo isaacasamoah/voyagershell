@@ -146,10 +146,9 @@ costs one extra click. It earns that click because a stop cannot be undone. It
 ends every program Core started in the session, and the dialog says that
 Ctrl+Q keeps them instead.
 
-The entry and dialog are in the canvas package, which seeds into a profile
-once. A profile seeded before this change keeps its old canvas and has no Stop
-session entry until the canvas package is updated by fingerprint, the
-compatibility step planned after this one.
+The entry and dialog are in the canvas package. A newer build replaces a
+canvas file the person has not edited and keeps an edited one, as
+[First-party profile files](content.md#first-party-profile-files) describes.
 
 ## Program-reported activity
 

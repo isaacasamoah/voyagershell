@@ -504,3 +504,77 @@ fn a_kept_clip_with_a_long_silence_before_its_sound_is_trimmed_on_load_and_when_
     assert_eq!(kept.get(Phrase::OneSec), Some(opening(135, 10, 600)));
     assert_eq!(fresh.load(Phrase::OneSec), Some(opening(135, 10, 600)));
 }
+
+const SLOW_ROUTE: Duration = Duration::from_millis(3_300);
+
+fn slow_route_engine(requests: usize) -> (u16, std::thread::JoinHandle<Vec<bool>>) {
+    use std::io::{BufRead, BufReader, Read, Write};
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let server = std::thread::spawn(move || {
+        let mut waited = Vec::new();
+        for _ in 0..requests {
+            let (socket, _) = listener.accept().unwrap();
+            let mut reader = BufReader::new(socket);
+            let mut first = String::new();
+            reader.read_line(&mut first).unwrap();
+            let mut length = 0;
+            loop {
+                let mut line = String::new();
+                reader.read_line(&mut line).unwrap();
+                if let Some(value) = line.to_ascii_lowercase().strip_prefix("content-length:") {
+                    length = value.trim().parse().unwrap();
+                }
+                if line == "\r\n" {
+                    break;
+                }
+            }
+            let mut body = vec![0; length];
+            reader.read_exact(&mut body).unwrap();
+            let mut socket = reader.into_inner();
+            let reply = if first.contains("/v1/audio/speech") {
+                crate::audio_io::wav(24_000, &[0; 2_400])
+            } else if String::from_utf8_lossy(&body).contains("response_format") {
+                std::thread::sleep(SLOW_ROUTE);
+                socket.set_nonblocking(true).unwrap();
+                let open = matches!(
+                    socket.peek(&mut [0; 1]),
+                    Err(error) if error.kind() == std::io::ErrorKind::WouldBlock
+                );
+                socket.set_nonblocking(false).unwrap();
+                waited.push(open);
+                json!({"choices": [{"message": {"content": r#"{"kind":"work","ack":"none"}"#}}]})
+                    .to_string()
+                    .into_bytes()
+            } else {
+                json!({"choices": [{"message": {"content": ""}}]})
+                    .to_string()
+                    .into_bytes()
+            };
+            let head = format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n", reply.len());
+            let _ = socket
+                .write_all(head.as_bytes())
+                .and_then(|()| socket.write_all(&reply));
+        }
+        waited
+    });
+    (port, server)
+}
+
+#[test]
+fn the_warm_up_waits_for_a_slow_route_so_the_route_prompt_is_read_whole() {
+    let (port, server) = slow_route_engine(3);
+    assert_eq!(Omni::new(port).warm(), Ok(()));
+    assert_eq!(server.join().unwrap(), [true]);
+}
+
+#[test]
+fn a_heard_request_still_stops_waiting_for_its_route_at_three_seconds() {
+    let (port, server) = slow_route_engine(1);
+    let began = Instant::now();
+    let routed = Omni::new(port).route("Hello.");
+    let waited = began.elapsed();
+    assert!(routed.is_err(), "{routed:?}");
+    assert!(waited >= ROUTE_WITHIN && waited < SLOW_ROUTE, "{waited:?}");
+    assert_eq!(server.join().unwrap(), [false]);
+}

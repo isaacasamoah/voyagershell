@@ -363,6 +363,19 @@ visual = "none"
 debug = "covered"
 
 [[feature]]
+id = "settings"
+name = "Settings"
+path = "Open Settings from the Home menu, choose Codex as Voyager's agent, and find settings.json holding it, the switch line shown and Voyager's Claude terminal still live. Break settings.json by hand, find its error shown with Codex still chosen and a click refused, then fix it and find the open dialog redrawn."
+sources = ["app/src/settings.rs", "contract/src/settings.rs", "app/src/voyager_start.rs", "desktop/canvas/settings.ts"]
+journeys = ["settings"]
+platforms = ["linux"]
+python = []
+behavior = "covered"
+performance = "none"
+visual = "none"
+debug = "covered"
+
+[[feature]]
 id = "codex-voyager"
 name = "Codex Voyager"
 path = "Set Voyager's entry to Codex, start the app, and find Codex's server and screen running on Core with Voyager's rules in the first turn, the dock note in the next, and Voyager's own commands keeping its authority. Speak a request and hear Codex's reply, then speak again while Codex still works on that request and hear Codex stop it and answer the new words. Relaunch and find the same conversation."

@@ -125,8 +125,10 @@ Owns files:
 - `contract/src/launch.rs`
 - `contract/src/observation.rs`
 - `contract/src/operations.rs`
+- `contract/src/settings.rs`
+- `app/src/settings.rs`
 
-It owns the words Queue, Operation, Refusal, Uncertain effect, Reply marker, VOYAGER_BACKGROUND.
+It owns the words Queue, Operation, Refusal, Uncertain effect, Reply marker, VOYAGER_BACKGROUND, Settings.
 
 It uses the words Placement, Vessel, Context, Core terminal, Program.
 
