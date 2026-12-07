@@ -1,6 +1,6 @@
 mod adopt_by_label;
-mod agent_switch;
 mod agent_split;
+mod agent_switch;
 mod arrangement;
 mod avatar_drag;
 mod canvas_stack;
@@ -1322,6 +1322,28 @@ mod tests {
                 &[
                     "restart-waits-for-the-turn",
                     "restart-stops-only-voyager-and-starts-the-chosen-agent",
+                ],
+            ),
+            (
+                Journey::AgentSwitch,
+                "claude-to-codex-points-at-claudes-transcript",
+                &["codex-to-claude-points-at-codexs-rollout"],
+            ),
+            (
+                Journey::AgentSwitch,
+                "a-missing-transcript-is-said-not-hidden",
+                &[
+                    "codex-to-claude-points-at-codexs-rollout",
+                    "claude-to-codex-points-at-claudes-transcript",
+                ],
+            ),
+            (
+                Journey::AgentSwitch,
+                "the-handoff-is-sent-once",
+                &[
+                    "codex-to-claude-points-at-codexs-rollout",
+                    "claude-to-codex-points-at-claudes-transcript",
+                    "a-missing-transcript-is-said-not-hidden",
                 ],
             ),
         ];

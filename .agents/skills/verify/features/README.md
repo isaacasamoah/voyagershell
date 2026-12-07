@@ -38,6 +38,7 @@ tier. `python-only` means only the retained Python fixture does. `none` means no
 | Voyager without its command | covered | none | none | covered | voyager-command | - | linux |
 | Settings | covered | none | none | covered | settings | - | linux |
 | Codex Voyager | covered | none | none | covered | codex-voyager | - | linux |
+| Voyager keeps its conversation across an agent switch | covered | none | none | covered | agent-switch | - | linux |
 | Verification environment | none | none | none | none | - | - | linux |
 <!-- features:end -->
 
