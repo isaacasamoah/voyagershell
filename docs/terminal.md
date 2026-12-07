@@ -551,7 +551,8 @@ owner call. So a save or an Inspect is never refused as busy behind reads or
 behind [delayed process effects](workspace.md). Calls whose reply
 decides the next effect stay on the owner in order. They are document reads and the
 saves outside the workspace kind, the open/run/attach chain, liveness checks
-before a Send, Stop or reopen, the first Inspect's reopen list, Quit, and
+before a Send, Stop or reopen, the second stop after a lost Stop confirmation,
+the stops of a Voyager restart, the first Inspect's reopen list, Quit, and
 context preparation.
 
 Core events arrive on one subscription with no filter. A label filter would

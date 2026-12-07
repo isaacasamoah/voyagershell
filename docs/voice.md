@@ -289,8 +289,8 @@ first marker. That text alone is spoken and shown, and the marker never is.
 A spoken turn is read aloud once. The rule is `voice_reply::Watcher`. A turn is a
 candidate when its end is recorded and Voyager's standing, which the watcher reads
 through the adapter, says Voyager is not working. For a Claude Voyager, the end is
-its final `Stop` and the standing is Core's answer. Only an answered "idle", "done"
-or "error" counts. A failed read of Core counts as unknown. So does an answer for a
+its final `Stop` and the standing is Core's answer. An answered "idle", "done", "error" or "blocked" counts, and so does a
+Voyager that is not running, including while a restart stops or starts it. A failed read of Core counts as unknown. So does an answer for a
 live program that carries no state word, and a state word the app cannot read. A
 Codex Voyager has no `Stop` hook. Its end is the server's turn end on the app's own
 connection, and the standing comes from that connection too. A running turn or a
@@ -698,12 +698,11 @@ Claude Code ignores the launch prompt on a resumed conversation, so the focus ho
 sends the same text after the dock line at every prompt. A Codex Voyager gets the
 same text once, as its developer instructions, which a resume keeps. The background-session line
 stays beside the marker rule because it is part of the marker mechanism. It lets
-Voyager drop a personal reply prefix that the person's own instructions name. The
-hook text is 4,462 bytes, 4,083 on main, and a test holds it under 4,532, because it is sent on
-every prompt. It adds no tool call or round trip. The bound is the text's length plus
+Voyager drop a personal reply prefix that the person's own instructions name. The hook text is 4,462 bytes, and a test holds it under 4,532, because it is
+sent on every prompt. It adds no tool call or round trip. The bound is the text's length plus
 about 70 bytes, so any longer wording fails the test and is timed again before the
-bound moves. On main the cut-off rule adds 51 bytes to the 4,032 that the rest gives. Here the
-cut-off and whole-request rules add 430. The guide grew from a 3,130-byte hook text, and the voice model and the
+bound moves. The cut-off and whole-request rules add 430 bytes to the
+4,032 that the rest gives. The guide grew from a 3,130-byte hook text, and the voice model and the
 small-talk router read it too. On the voice journey's `acknowledgement-is-prompt`
 case, the longer guide measured a first-sound median of 236 ms against 254 ms for the
 shorter one, and a heard-to-routed median of 885.5 ms against 886 ms. The voice
