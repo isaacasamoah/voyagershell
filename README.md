@@ -160,8 +160,10 @@ reply or a fault leaves it on. Hold the pointer over the control to see what it
 is doing.
 
 The voice answers small talk itself. Every other request goes to Voyager as
-text, and the voice may say a short acknowledgement while Voyager works. A
-request you make while Voyager is working waits its turn.
+text, and the voice may say a short acknowledgement while Voyager works. If you
+speak while Voyager is working on something you said, it stops that work and
+takes your new words. If it is working on something else, it takes your words
+while it works.
 
 ### What Voyager can do
 

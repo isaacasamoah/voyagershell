@@ -314,9 +314,9 @@ three phases.
   arrive has ended. Working, blocked and unknown keep it waiting, and Cancel
   restart ends the wait. A second press while a restart is pending changes
   nothing.
-  - The adapter counts each prompt it accepts in `Restarting::say` and
-    `say_rest`, under the restart's lock, whoever sends it. A prompt Core
-    refuses is taken off the count.
+  - The adapter counts each prompt it accepts in `Restarting::say`, under the
+    restart's lock, whoever sends it. That includes the rest of a spoken turn
+    sent as a new turn. A prompt Core refuses is taken off the count.
   - A prompt arrives when Claude's prompt hook reaches the app's socket
     with the prompt's id, or when Codex reports the user message. A focus
     request with no id, such as Voyager's own `voyager focus`, is not an
@@ -491,6 +491,12 @@ with the turn id, so a late event never changes it. Marks are in memory, belong
 to one Vessel and are dropped when its socket closes. Nothing is stored. A
 spoken focus request from any other terminal sets no mark, and a spoken request
 with no `prompt` sets none and is logged.
+
+The same spoken focus request also tells `Replies` that the prompt arrived. When
+its id is not yet a turn, a spoken message started that turn, so voice counts it as
+the person's own running turn before its first text, until a turn starts
+(`Replies::spoken_turn_running`). For a Codex Voyager, the server's echo of a
+spoken message does the same.
 
 The hook runs before the model starts, so the mark is pending before the turn's
 first event. The reply path calls `observe` through `Replies::accept_with` when

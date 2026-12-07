@@ -14,7 +14,6 @@ const BACKCHANNELS: [&str; 11] = [
     "yeah", "mm-hm", "mm-hmm", "mhm", "hmm", "uh-huh", "okay", "ok", "right", "sure", "got it",
 ];
 const STOPS: [&str; 6] = ["stop", "wait", "hang on", "hold on", "never mind", "shush"];
-const CANCELS: [&str; 6] = ["stop", "never mind", "cancel", "forget it", "shush", "sush"];
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Interjection {
@@ -44,10 +43,6 @@ pub fn interjection(heard: &str) -> Interjection {
     } else {
         Interjection::Steer
     }
-}
-
-pub fn cancels(heard: &str) -> bool {
-    whole(heard, &CANCELS)
 }
 
 pub(crate) struct Held {
@@ -206,9 +201,7 @@ mod tests {
     }
 
     #[test]
-    fn sush_is_a_cancel_word_and_not_a_talk_over_stop() {
-        assert!(cancels("Sush."));
-        assert!(cancels("Shush."));
+    fn sush_is_not_a_talk_over_stop() {
         assert_eq!(interjection("Sush."), Interjection::Steer);
     }
 

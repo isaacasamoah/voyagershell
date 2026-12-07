@@ -1,0 +1,12 @@
+diff --git a/app/src/voice_layer_decide.rs b/app/src/voice_layer_decide.rs
+--- a/app/src/voice_layer_decide.rs
++++ b/app/src/voice_layer_decide.rs
+@@ -45,7 +45,7 @@
+     }
+ 
+     fn interrupt(&self) -> Result<(), SendFailure> {
+-        if self.voyager.standing() == Standing::Blocked {
++        if false && self.voyager.standing() == Standing::Blocked {
+             self.trace.mark("blocked-no-escape");
+             return Err(SendFailure {
+                 reason: refusal_note(Phrase::NeedsYou),

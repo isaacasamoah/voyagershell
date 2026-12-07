@@ -24,7 +24,7 @@ sources = ["desktop/src/avatar.rs", "app/src/context.rs", "app/src/scope.rs"]
 
 [[section]]
 doc = "README.md#talk-to-voyager"
-sources = ["app/src/voice_layer.rs", "app/src/voice_layer_join.rs", "app/src/voice_route.rs", "desktop/src/speech.rs", "app/src/voyager_start.rs", "app/src/workspace/voyager.rs", "app/src/voyager_adapter/**", "app/src/voyager_adapter.rs"]
+sources = ["app/src/voice_layer.rs", "app/src/voice_layer_decide.rs", "app/src/voice_route.rs", "desktop/src/speech.rs", "app/src/voyager_start.rs", "app/src/workspace/voyager.rs", "app/src/voyager_adapter/**", "app/src/voyager_adapter.rs"]
 
 [[section]]
 doc = "README.md#what-voyager-can-do"
@@ -592,7 +592,7 @@ sources = ["desktop/src/speech.rs"]
 
 [[section]]
 doc = "docs/voice.md#one-spoken-exchange"
-sources = ["app/src/audio_io.rs", "app/src/voice_layer.rs", "app/src/voice_layer_join.rs", "app/src/voice_speaker.rs", "app/src/voice_route.rs", "app/src/speech.rs", "app/src/spoken.rs", "app/src/client_voyager.rs", "app/src/voyager_adapter/**", "app/src/voyager_adapter.rs"]
+sources = ["app/src/audio_io.rs", "app/src/voice_layer.rs", "app/src/voice_layer_decide.rs", "app/src/voice_speaker.rs", "app/src/voice_route.rs", "app/src/speech.rs", "app/src/spoken.rs", "app/src/client_voyager.rs", "app/src/voyager_adapter/**", "app/src/voyager_adapter.rs"]
 
 [[section]]
 doc = "docs/voice.md#without-the-voyager-command"
@@ -620,11 +620,11 @@ sources = ["app/src/voice_settings.rs", "app/src/voice_talk_over.rs", "app/src/a
 
 [[section]]
 doc = "docs/voice.md#a-long-request"
-sources = ["app/src/voice_pieces.rs", "app/src/voice_layer.rs", "app/src/voice_layer_join.rs", "app/src/audio_io.rs", "app/src/core.rs", "app/src/omni.rs", "app/src/voyager_agent/claude_focus.rs", "app/src/voyager_adapter.rs"]
+sources = ["app/src/voice_pieces.rs", "app/src/voice_layer.rs", "app/src/voice_layer_decide.rs", "app/src/audio_io.rs", "app/src/core.rs", "app/src/omni.rs", "app/src/voyager_agent/claude_focus.rs", "app/src/voyager_adapter.rs"]
 
 [[section]]
-doc = "docs/voice.md#a-request-said-in-two-parts"
-sources = ["app/src/spoken.rs", "app/src/voice_layer_join.rs", "app/src/voice_layer.rs", "app/src/voyager_agent/claude_focus.rs", "app/src/voyager_adapter/**", "app/src/voyager_adapter.rs"]
+doc = "docs/voice.md#speaking-again"
+sources = ["app/src/spoken.rs", "app/src/voice_layer_decide.rs", "app/src/voice_layer.rs", "app/src/voyager_agent/claude_focus.rs", "app/src/voyager_adapter/**", "app/src/voyager_adapter.rs"]
 
 [[section]]
 doc = "docs/voice.md#how-voyager-talks"
