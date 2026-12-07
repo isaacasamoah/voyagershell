@@ -261,8 +261,11 @@ folder. If `XDG_CACHE_HOME` is set to an absolute path, the voice folder is
 	- Without a graphics card, download a llama.cpp CPU release build for Linux.
 
 	Copy `llama-server` and the libraries that come with it into the voice
-	folder. To leave a build where it is, set `VOYAGER_OMNI_SERVER` to the full
-	path of its `llama-server` instead.
+	folder. In build b12242 they take about 46 MB from the CPU build, for use
+	without a graphics card, and about 1.1 GB for an NVIDIA card. That is 235 MB
+	from the CUDA 12.8 build and 869 MB from its CUDA runtime bundle. To leave
+	a build where it is, set `VOYAGER_OMNI_SERVER` to the full path of its
+	`llama-server` instead.
 2. Download `LFM3-Omni-2B-Q4_K_M.gguf` and `mmproj-LFM3-Omni-2B-Q4_K_M.gguf`
 	from [LiquidAI/LFM3-Omni-2B-GGUF](https://huggingface.co/LiquidAI/LFM3-Omni-2B-GGUF)
 	on Hugging Face. Put both files in the voice folder. The app also finds them
