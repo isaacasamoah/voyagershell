@@ -2,13 +2,11 @@ use super::codex::Codex;
 use super::contract::Server;
 use super::*;
 use crate::voyager_agent::codex_standin::Turns;
-use std::sync::Mutex;
 
 #[derive(Clone)]
 struct Fake {
     running: Option<bool>,
     served: Served,
-    notes: Arc<Mutex<Vec<String>>>,
 }
 
 impl Server for Fake {
@@ -19,10 +17,6 @@ impl Server for Fake {
     fn served(&self) -> Option<Served> {
         Some(self.served.clone())
     }
-
-    fn note(&self, line: &str) {
-        self.notes.lock().unwrap().push(line.to_owned());
-    }
 }
 
 fn voyager(name: &str) -> (Turns, Codex<Fake>) {
@@ -30,13 +24,8 @@ fn voyager(name: &str) -> (Turns, Codex<Fake>) {
     let fake = Fake {
         running: Some(true),
         served,
-        notes: Arc::default(),
     };
     (turns, Codex(fake))
-}
-
-fn notes(voyager: &Codex<Fake>) -> Vec<String> {
-    voyager.0.notes.lock().unwrap().clone()
 }
 
 fn texts(turns: &mut Turns, method: &str) -> Vec<String> {
@@ -62,7 +51,6 @@ fn a_request_while_an_approval_is_open_gets_the_needs_you_line_and_nothing_reach
     assert_eq!(failure.phrase, Phrase::NeedsYou);
     assert_eq!(failure.reason, "Not sent. Voyager needs you on Home first.");
     assert!(failure.refused);
-    assert_eq!(voyager.prepare_rest(FirstPart::Running), Err(Blocked));
     assert!(
         turns
             .calls()
@@ -74,176 +62,15 @@ fn a_request_while_an_approval_is_open_gets_the_needs_you_line_and_nothing_reach
 }
 
 #[test]
-fn a_request_while_a_turn_runs_waits_and_gets_its_own_turn_and_reply() {
-    let (mut turns, voyager) = voyager("own-turn");
-    let replies = voyager.0.served.link().subscribe();
-    assert_eq!(voyager.say("[spoken] rename the fleet"), Ok(()));
-    settles(&mut turns, &voyager, Standing::Working);
-    assert_eq!(voyager.say("[spoken] open the roadmap"), Ok(()));
-    std::thread::sleep(std::time::Duration::from_millis(50));
-    assert_eq!(
-        texts(&mut turns, "turn/start"),
-        ["[spoken] rename the fleet"]
-    );
-    turns.complete();
-    turns.until("the held request's own turn/start", |turns| {
-        turns.sent("turn/start").len() == 2
-    });
-    turns.complete();
-    settles(&mut turns, &voyager, Standing::Idle);
-    let ended: Vec<String> = replies
-        .try_iter()
-        .filter_map(|event| match event {
-            crate::voyager_agent::ServedEvent::AgentMessage { turn, text, .. } => {
-                Some(format!("{turn}: {text}"))
-            }
-            _ => None,
-        })
-        .collect();
-    assert_eq!(ended, ["t1: [vy] reply to t1", "t2: [vy] reply to t2"]);
-    assert_eq!(
-        texts(&mut turns, "turn/start"),
-        ["[spoken] rename the fleet", "[spoken] open the roadmap"]
-    );
-    assert!(notes(&voyager).is_empty());
-}
-
-#[test]
-fn two_held_requests_go_in_order_each_after_the_turn_before_it_ends() {
-    let (mut turns, voyager) = voyager("order");
-    assert_eq!(voyager.say("first"), Ok(()));
-    settles(&mut turns, &voyager, Standing::Working);
-    assert_eq!(voyager.say("second"), Ok(()));
-    assert_eq!(voyager.say("third"), Ok(()));
-    turns.complete();
-    turns.until("the second request", |turns| {
-        turns.sent("turn/start").len() == 2
-    });
-    std::thread::sleep(std::time::Duration::from_millis(50));
-    assert_eq!(texts(&mut turns, "turn/start"), ["first", "second"]);
-    turns.complete();
-    turns.until("the third request", |turns| {
-        turns.sent("turn/start").len() == 3
-    });
-    assert_eq!(
-        texts(&mut turns, "turn/start"),
-        ["first", "second", "third"]
-    );
-}
-
-#[test]
-fn a_held_request_is_never_sent_after_the_connection_closes_and_the_chat_says_so() {
-    let (mut turns, voyager) = voyager("closed");
-    assert_eq!(voyager.say("first"), Ok(()));
-    settles(&mut turns, &voyager, Standing::Working);
-    assert_eq!(voyager.say("held"), Ok(()));
-    turns.close();
-    turns.until("the not-sent line in the chat", |_| {
-        !notes(&voyager).is_empty()
-    });
-    assert_eq!(
-        notes(&voyager),
-        ["Not sent. I lost the connection to Voyager."]
-    );
-    std::thread::sleep(std::time::Duration::from_millis(50));
-    assert_eq!(texts(&mut turns, "turn/start"), ["first"]);
-}
-
-#[test]
-fn a_held_request_is_dropped_when_an_approval_opens_and_the_chat_says_voyager_needs_you() {
-    let (mut turns, voyager) = voyager("held-approval");
-    assert_eq!(voyager.say("first"), Ok(()));
-    settles(&mut turns, &voyager, Standing::Working);
-    assert_eq!(voyager.say("held"), Ok(()));
-    turns.approval();
-    turns.until("the needs-you line in the chat", |_| {
-        !notes(&voyager).is_empty()
-    });
-    assert_eq!(
-        notes(&voyager),
-        ["Not sent. Voyager needs you on Home first."]
-    );
-    turns.resolve();
-    settles(&mut turns, &voyager, Standing::Working);
-    turns.complete();
-    settles(&mut turns, &voyager, Standing::Idle);
-    std::thread::sleep(std::time::Duration::from_millis(50));
-    assert_eq!(texts(&mut turns, "turn/start"), ["first"]);
-}
-
-#[test]
-fn the_rest_while_the_first_turn_runs_joins_it_with_no_interrupt() {
-    let (mut turns, voyager) = voyager("steer");
-    assert_eq!(voyager.say("[spoken] open the"), Ok(()));
-    settles(&mut turns, &voyager, Standing::Working);
-    let prepared = voyager.prepare_rest(FirstPart::Running).unwrap();
-    assert_eq!(
-        voyager.say_rest("[spoken] [whole] open the roadmap", prepared),
-        Ok(())
-    );
-    let steered = turns.sent("turn/steer");
-    assert_eq!(steered.len(), 1);
-    assert_eq!(steered[0].params["expectedTurnId"], "t1");
-    assert_eq!(steered[0].text(), "[spoken] [whole] open the roadmap");
-    assert!(turns.sent("turn/interrupt").is_empty());
-    assert_eq!(texts(&mut turns, "turn/start"), ["[spoken] open the"]);
-}
-
-#[test]
-fn a_steer_refused_because_the_turn_ended_sends_the_whole_request_as_a_new_turn() {
-    let (mut turns, voyager) = voyager("late-steer");
-    assert_eq!(voyager.say("[spoken] open the"), Ok(()));
-    settles(&mut turns, &voyager, Standing::Working);
-    let prepared = voyager.prepare_rest(FirstPart::Running).unwrap();
-    turns.complete();
-    settles(&mut turns, &voyager, Standing::Idle);
-    assert_eq!(
-        voyager.say_rest("[spoken] [whole] open the roadmap", prepared),
-        Ok(())
-    );
-    assert_eq!(turns.sent("turn/steer").len(), 1);
-    assert_eq!(
-        texts(&mut turns, "turn/start"),
-        ["[spoken] open the", "[spoken] [whole] open the roadmap"]
-    );
-}
-
-#[test]
-fn the_rest_of_a_held_request_replaces_it_and_only_the_whole_request_is_sent() {
-    let (mut turns, voyager) = voyager("held-rest");
-    assert_eq!(voyager.say("typed work"), Ok(()));
-    settles(&mut turns, &voyager, Standing::Working);
-    assert_eq!(voyager.say("[spoken] open the"), Ok(()));
-    let prepared = voyager.prepare_rest(FirstPart::Running).unwrap();
-    assert_eq!(
-        voyager.say_rest("[spoken] [whole] open the roadmap", prepared),
-        Ok(())
-    );
-    assert!(turns.sent("turn/steer").is_empty());
-    turns.complete();
-    turns.until("the whole request", |turns| {
-        turns.sent("turn/start").len() == 2
-    });
-    assert_eq!(
-        texts(&mut turns, "turn/start"),
-        ["typed work", "[spoken] [whole] open the roadmap"]
-    );
-}
-
-#[test]
-fn a_request_whose_turn_ends_without_its_echo_reads_not_sent_and_is_never_replayed() {
+fn a_steer_the_server_accepts_is_delivered_even_if_its_turn_ends_before_the_echo() {
     let (mut turns, voyager) = voyager("unechoed");
-    assert_eq!(voyager.say("[spoken] open the"), Ok(()));
+    assert_eq!(voyager.say("agent work"), Ok(()));
     settles(&mut turns, &voyager, Standing::Working);
-    let prepared = voyager.prepare_rest(FirstPart::Running).unwrap();
     turns.swallow();
     turns.complete_after(std::time::Duration::from_millis(100));
-    let rest = voyager.say_rest("[spoken] [whole] open the roadmap", prepared);
-    let failure = rest.unwrap_err();
-    assert_eq!(failure.reason, "Not sent. I couldn't pass that to Voyager.");
-    assert!(failure.refused);
+    assert_eq!(voyager.say("[spoken] open the roadmap"), Ok(()));
     assert_eq!(turns.sent("turn/steer").len(), 1);
-    assert_eq!(texts(&mut turns, "turn/start"), ["[spoken] open the"]);
+    assert_eq!(texts(&mut turns, "turn/start"), ["agent work"]);
 }
 
 #[test]
@@ -262,7 +89,6 @@ fn a_chat_message_while_a_turn_runs_steers_that_turn_and_nothing_stops_it() {
     settles(&mut turns, &voyager, Standing::Idle);
     std::thread::sleep(std::time::Duration::from_millis(50));
     assert_eq!(texts(&mut turns, "turn/start"), ["[spoken] tidy the fleet"]);
-    assert!(notes(&voyager).is_empty());
 }
 
 #[test]
@@ -296,26 +122,6 @@ fn a_chat_message_whose_steer_is_refused_goes_once_as_a_new_turn() {
 }
 
 #[test]
-fn a_spoken_request_while_a_turn_runs_still_waits_after_a_chat_message_steered_it() {
-    let (mut turns, voyager) = voyager("chat-then-spoken");
-    assert_eq!(voyager.say("first"), Ok(()));
-    settles(&mut turns, &voyager, Standing::Working);
-    assert_eq!(voyager.say("[chat] and the second"), Ok(()));
-    assert_eq!(voyager.say("[spoken] open the roadmap"), Ok(()));
-    std::thread::sleep(std::time::Duration::from_millis(50));
-    assert_eq!(turns.sent("turn/steer").len(), 1);
-    assert_eq!(texts(&mut turns, "turn/start"), ["first"]);
-    turns.complete();
-    turns.until("the held spoken request's own turn", |turns| {
-        turns.sent("turn/start").len() == 2
-    });
-    assert_eq!(
-        texts(&mut turns, "turn/start"),
-        ["first", "[spoken] open the roadmap"]
-    );
-}
-
-#[test]
 fn a_chat_message_while_voyager_is_idle_starts_a_turn() {
     let (mut turns, voyager) = voyager("chat-idle");
     settles(&mut turns, &voyager, Standing::Idle);
@@ -338,4 +144,129 @@ fn a_closed_connection_while_core_reports_the_program_running_is_unreachable_not
     });
     assert_eq!(ended.standing(), Standing::NotRunning);
     assert_eq!(ended.say("[spoken] hi").unwrap_err().phrase, Phrase::Gone);
+}
+
+#[test]
+fn interrupt_stops_the_running_turn_through_the_server_and_sends_nothing_when_idle() {
+    let (mut turns, voyager) = voyager("interrupt");
+    assert_eq!(voyager.interrupt(), None);
+    assert!(turns.sent("turn/interrupt").is_empty());
+    assert_eq!(voyager.say("[spoken] open the roadmap"), Ok(()));
+    settles(&mut turns, &voyager, Standing::Working);
+    assert_eq!(voyager.interrupt(), Some("interrupted".into()));
+    let sent = turns.sent("turn/interrupt");
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].params["turnId"], "t1");
+    settles(&mut turns, &voyager, Standing::Idle);
+}
+
+#[test]
+fn a_request_while_another_turn_runs_is_steered_into_that_turn_at_once() {
+    let (mut turns, voyager) = voyager("steer-busy");
+    assert_eq!(voyager.say("agent work"), Ok(()));
+    settles(&mut turns, &voyager, Standing::Working);
+    assert_eq!(voyager.say("[spoken] open the roadmap"), Ok(()));
+    let steered = turns.sent("turn/steer");
+    assert_eq!(steered.len(), 1);
+    assert_eq!(steered[0].params["expectedTurnId"], "t1");
+    assert_eq!(steered[0].text(), "[spoken] open the roadmap");
+    assert!(turns.sent("turn/interrupt").is_empty());
+    assert_eq!(texts(&mut turns, "turn/start"), ["agent work"]);
+}
+
+#[test]
+fn a_request_after_an_interrupt_starts_its_own_turn() {
+    let (mut turns, voyager) = voyager("after-interrupt");
+    assert_eq!(voyager.say("[spoken] open the roadmap"), Ok(()));
+    settles(&mut turns, &voyager, Standing::Working);
+    assert_eq!(voyager.interrupt(), Some("interrupted".into()));
+    assert_eq!(voyager.standing(), Standing::Idle);
+    assert_eq!(voyager.say("[spoken] in the build fleet"), Ok(()));
+    assert!(turns.sent("turn/steer").is_empty());
+    assert_eq!(
+        texts(&mut turns, "turn/start"),
+        ["[spoken] open the roadmap", "[spoken] in the build fleet"]
+    );
+}
+
+#[test]
+fn a_codex_screen_tracked_after_the_snapshot_was_taken_does_not_refuse_a_prompt_as_not_running() {
+    let mut facts = crate::activity::Activity::default();
+    facts.begin();
+    facts
+        .install(serde_json::json!({"seq":0,"channel":9,"terminals":[]}))
+        .unwrap();
+    facts
+        .notification(
+            serde_json::json!({"jsonrpc":"2.0","method":"event","params":{
+            "seq":1,"type":"created","terminal":"t2","data":{"state":"live"}}}),
+        )
+        .unwrap();
+    facts.bind(["t2"]);
+    for event in facts.take() {
+        facts.apply(event);
+    }
+    let (mut turns, voyager) = voyager("tracked-late");
+    settles(&mut turns, &voyager, Standing::Idle);
+    let screen = Codex(Fake {
+        running: facts.running("t2"),
+        ..voyager.0.clone()
+    });
+    assert_eq!(screen.say("[spoken] open the roadmap"), Ok(()));
+    assert_ne!(screen.standing(), Standing::NotRunning);
+}
+
+#[test]
+fn a_spoken_steer_the_server_accepts_is_delivered_without_waiting_for_its_echo() {
+    let (mut turns, voyager) = voyager("spoken-unechoed");
+    assert_eq!(voyager.say("agent work"), Ok(()));
+    settles(&mut turns, &voyager, Standing::Working);
+    turns.swallow();
+    let started = std::time::Instant::now();
+    assert_eq!(voyager.say("[spoken] also check the logs"), Ok(()));
+    assert!(
+        started.elapsed() < std::time::Duration::from_secs(2),
+        "the steer waited {:?} for its echo",
+        started.elapsed()
+    );
+    assert_eq!(turns.sent("turn/steer").len(), 1);
+}
+
+#[test]
+fn a_restart_pressed_after_a_steer_is_accepted_waits_for_its_echo_and_its_turn_end() {
+    let (mut turns, voyager) = voyager("restart-steer");
+    assert_eq!(voyager.say("agent work"), Ok(()));
+    settles(&mut turns, &voyager, Standing::Working);
+    turns.swallow();
+    let replies = crate::replies::Replies::default();
+    let restart = crate::client::Restart::new(replies.clone());
+    let gated = super::restarting(Codex(voyager.0.clone()), restart.clone());
+    assert_eq!(gated.say("[spoken] also check the logs"), Ok(()));
+    assert_eq!(turns.sent("turn/steer").len(), 1);
+    assert!(restart.press().is_some());
+    assert!(!restart.prompts_settled());
+    let mut mapped = crate::voyager_agent::ServedReplies::default();
+    let ledger = std::sync::Mutex::new(crate::spoken::TurnLedger::default());
+    let vessel = voyager_contract::VesselId(crate::workspace::VOYAGER_VESSEL.into());
+    let serve = |event: crate::voyager_agent::ServedEvent,
+                 mapped: &mut crate::voyager_agent::ServedReplies| {
+        crate::client::served_event(&event, mapped, &replies, &ledger, &vessel);
+    };
+    serve(
+        crate::voyager_agent::ServedEvent::UserMessage {
+            turn: "t1".into(),
+            client: None,
+            text: "[spoken] also check the logs".into(),
+        },
+        &mut mapped,
+    );
+    assert!(!restart.prompts_settled());
+    serve(
+        crate::voyager_agent::ServedEvent::TurnCompleted {
+            turn: "t1".into(),
+            failure: None,
+        },
+        &mut mapped,
+    );
+    assert!(restart.prompts_settled());
 }

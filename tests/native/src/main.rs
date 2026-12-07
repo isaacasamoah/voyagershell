@@ -733,6 +733,10 @@ const SOURCES: &[(&str, &[u8])] = &[
         include_bytes!("journey/codex_voyager.rs"),
     ),
     (
+        "src/journey/settings.rs",
+        include_bytes!("journey/settings.rs"),
+    ),
+    (
         "src/journey/workspace.rs",
         include_bytes!("journey/workspace.rs"),
     ),

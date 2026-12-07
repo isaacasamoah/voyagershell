@@ -61,7 +61,6 @@ fn turns_in_a_row_vary_the_chosen_line() {
         false,
     );
     rig.model = Model::Says(r#"{"kind": "work", "ack": "sure"}"#);
-    rig.voyager.0.replies = Some(rig.replies.joins().clone());
     rig.serve("Ask the crew to run the tests.");
     assert_eq!(
         rig.played(),
@@ -154,8 +153,6 @@ fn an_unconfirmed_send_is_spoken_and_shown_once_never_repeated_and_its_reply_sti
     assert!(rig.said().is_empty());
     assert_eq!(rig.attempts(), 1);
     assert!(!UNCONFIRMED.contains("Not sent"));
-    let joins = rig.replies.joins();
-    joins.arrived("p1");
     rig.replies.accept_with(
         ReplyEvent::TurnEnd {
             turn: "p1".into(),
@@ -163,40 +160,10 @@ fn an_unconfirmed_send_is_spoken_and_shown_once_never_repeated_and_its_reply_sti
         },
         |_| crate::spoken::Kind::Spoken,
     );
-    let lines = crate::voice_reply::Watcher::default().lines(
-        &rig.replies.snapshot().turns,
-        joins,
-        Instant::now(),
-        |_| Some(Standing::Idle),
-    );
+    let lines = crate::voice_reply::Watcher::default()
+        .lines(&rig.replies.snapshot().turns, |_| Some(Standing::Idle));
     assert!(matches!(
         lines.as_slice(),
         [crate::voice_reply::Line::Reply { text, .. }] if text.as_str() == "The roadmap is open."
     ));
-}
-
-#[test]
-fn an_unconfirmed_continuation_keeps_its_place_and_the_next_continuation_attaches_to_it() {
-    let rig = Rig::failing(vec![], Standing::Idle, Some(unconfirmed()));
-    let joins = rig.replies.joins();
-    let first = joins.sending();
-    let vocabulary: Vocabulary = Arc::new(Vec::new);
-    let exchange = rig.exchange(Arc::new(Heard("and the rest")), &vocabulary);
-    *exchange.last.lock().unwrap() = Some(first);
-    let opened = exchange.open_join().expect("a join open on the first send");
-    assert_eq!(
-        exchange.deliver("and the rest", Some(opened)),
-        Err(unconfirmed())
-    );
-    assert_eq!(rig.attempts(), 1);
-    let kept = exchange
-        .last
-        .lock()
-        .unwrap()
-        .expect("the unconfirmed send is kept");
-    assert_ne!(kept, first);
-    joins.arrived("p2");
-    assert!(joins.window_of(first).is_empty());
-    assert_eq!(joins.window_of(kept), vec!["p2"]);
-    assert!(exchange.open_join().is_some());
 }

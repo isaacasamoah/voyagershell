@@ -126,6 +126,10 @@ These definitions describe what each user action does.
   the programs it started in the session. A program that detached from its
   terminal, for example with `setsid`, may survive, because Core cannot see it;
   stop-session does not claim otherwise. The app then exits.
+- **Restarting Voyager.** Restart Voyager after this turn, in Settings, stops
+  Voyager's own verified programs once its turn ends and starts Voyager again.
+  It stops no other program and never calls `server.stop`.
+  [Voyager's start](workspace.md#voyagers-start) describes it.
 
 When Core never connected, quit-and-keep has no connection to release and
 succeeds, so the app can always close. Stop-session reports the connection
@@ -145,10 +149,9 @@ costs one extra click. It earns that click because a stop cannot be undone. It
 ends every program Core started in the session, and the dialog says that
 Ctrl+Q keeps them instead.
 
-The entry and dialog are in the canvas package, which seeds into a profile
-once. A profile seeded before this change keeps its old canvas and has no Stop
-session entry until the canvas package is updated by fingerprint, the
-compatibility step planned after this one.
+The entry and dialog are in the canvas package. A newer build replaces a
+canvas file the person has not edited and keeps an edited one, as
+[First-party profile files](content.md#first-party-profile-files) describes.
 
 ## Program-reported activity
 
@@ -180,8 +183,13 @@ separate from that 2.25 MiB retained observation budget. Oversized observation
 becomes limited/unknown and does not limit workspace creation or terminal input.
 The projection carries a cache-limit reason when bound addresses exceed the
 cache allowance. Uncovered Portal title bars show unknown with a limit label. A terminal
-absent from a snapshot remains unknown with a null reported flag; a present
-terminal's explicit false remains false.
+the owner tracked when a snapshot was taken and that is absent from it remains
+unknown with a null reported flag; a present terminal's explicit false remains
+false. A snapshot taken before the owner tracked a terminal says nothing about
+it, so that terminal keeps its own fact. Core's events about a new terminal can
+arrive before the owner tracks it, and those are not kept. So a terminal with no
+view is read once from Core when the app starts it, the same read that attaching
+a view makes.
 
 One coalesced owner wake announces queued reports, and the owner also takes
 them before every message, so a full mailbox loses none.
@@ -524,7 +532,8 @@ owner call. So a save or an Inspect is never refused as busy behind reads or
 behind [delayed process effects](workspace.md). Calls whose reply
 decides the next effect stay on the owner in order. They are document reads and the
 saves outside the workspace kind, the open/run/attach chain, liveness checks
-before a Send, Stop or reopen, the first Inspect's reopen list, Quit, and
+before a Send, Stop or reopen, the second stop after a lost Stop confirmation,
+the stops of a Voyager restart, the first Inspect's reopen list, Quit, and
 context preparation.
 
 Core events arrive on one subscription with no filter. A label filter would

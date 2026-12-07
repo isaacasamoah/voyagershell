@@ -32,10 +32,14 @@ use voyager_contract::{
 
 const UNREADY: usize = 1;
 
+#[path = "client_restart_calls.rs"]
+mod restart_calls;
 #[path = "client_structure.rs"]
 mod structure_calls;
 #[path = "client_voyager.rs"]
 mod voyager_calls;
+#[cfg(test)]
+pub(crate) use voyager_calls::served_event;
 #[path = "client_worktree.rs"]
 mod worktree_calls;
 
@@ -126,6 +130,7 @@ impl Client {
     ) -> Self {
         let (sender, receiver) = async_channel::bounded::<Message>(8);
         let package_revision = Arc::new(AtomicU64::new(0));
+        let replies = crate::replies::Replies::default();
         let client = Self {
             sender: sender.clone(),
             sequence: Arc::new(AtomicU64::new(0)),
@@ -133,9 +138,17 @@ impl Client {
             activity: Arc::default(),
             placement_notice: Arc::default(),
             workspace_words: Arc::default(),
-            replies: crate::replies::Replies::default(),
+            replies: replies.clone(),
             served: Arc::default(),
             readiness: Arc::new(readiness),
+            settings: profile.as_deref().map_or_else(
+                crate::settings::Store::unbound,
+                crate::settings::Store::load,
+            ),
+            binding: profile
+                .as_deref()
+                .map_or_else(Binding::unbound, Binding::load),
+            restart: super::Restart::new(replies),
             identity: format!(
                 "{}-{}",
                 std::process::id(),
@@ -190,9 +203,7 @@ impl Owner {
         let observer = client.clone();
         let activities: crate::vessel_socket::Activities =
             Arc::new(move || observer.reported_activity().terminals);
-        let binding = profile
-            .as_deref()
-            .map_or_else(Binding::unbound, Binding::load);
+        let binding = client.binding.clone();
         if profile.is_some() && crate::launch::command_path().is_none() {
             client
                 .replies
@@ -407,7 +418,13 @@ impl Owner {
                 }
             }
             Message::Listed { terminals } => self.listed(terminals),
-            Message::ServerReady { server, result } => self.served_ready(server, result),
+            Message::ServerReady { server, result } => {
+                self.served_ready(server, result);
+                self.restart_started();
+            }
+            Message::RestartVoyager { turn } => self.restart_voyager(turn),
+            Message::CancelRestart => self.client.restart.cancel(),
+            Message::RestartTurnOver => self.restart_turn_over(),
             Message::WorkspaceChanges { after, reply } => {
                 let (send, receive) = async_channel::bounded(1);
                 let current = self.notices.current(self.version, self.closing.revision);

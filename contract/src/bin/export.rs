@@ -53,6 +53,8 @@ fn main() {
             "reportedActivity":schema::<voyager_contract::activity::Projection>(),
             "launchCatalog":schema::<voyager_contract::launch::Catalog>(),
             "agentPrograms":schema::<voyager_contract::launch::AgentTable>(),
+            "settings":voyager_contract::settings::schema(),
+            "settingsView":schema::<voyager_contract::settings::View>(),
             "place":schema::<voyager_contract::place::Place>(),
             "socketRequest":schema::<voyager_contract::socket::SocketRequest>(),
             "socketReply":schema::<voyager_contract::socket::SocketReply>()}),

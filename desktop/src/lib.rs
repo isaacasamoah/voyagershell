@@ -20,6 +20,7 @@ mod notice_listener;
 mod occluding;
 mod platform;
 mod quit;
+mod settings_bridge;
 mod shipped;
 mod source_snapshot;
 mod speech;
@@ -28,6 +29,7 @@ mod status;
 mod terminal;
 mod terminal_screen;
 mod text;
+mod theme_file;
 mod window_frame;
 
 use anyhow::{Context as _, Result, bail};
@@ -155,6 +157,9 @@ pub fn run(profile: PathBuf, session: String, inspect: Option<PathBuf>) -> Resul
         content_owner,
         profile.clone(),
     );
+    if let Err(error) = client.write_settings_schema() {
+        eprintln!("settings.schema.json was not written: {error}");
+    }
     let ready_client = client.clone();
     let animations = avatar_pack::prepare(&profile.join("avatar"))?;
     let viewers = terminal::Viewers::default();
@@ -163,9 +168,9 @@ pub fn run(profile: PathBuf, session: String, inspect: Option<PathBuf>) -> Resul
         let lines = lines.clone();
         std::sync::Arc::new(move |line: &str| lines.note(line))
     };
-    let voyager =
-        voyager_app::voyager_adapter::bound(client.clone(), profile.clone(), note.clone());
+    let voyager = voyager_app::voyager_adapter::bound(client.clone(), profile.clone());
     let chat = voyager_app::chat::Chat::start(lines, voyager.clone(), client.replies());
+    let turn = voyager_app::voyager_adapter::turn(voyager.clone(), &client);
     let voice = voyager_app::voice_adapter::start(
         Box::new(voyager_app::voice_layer::Local::new(
             client.clone(),
@@ -252,6 +257,7 @@ pub fn run(profile: PathBuf, session: String, inspect: Option<PathBuf>) -> Resul
                             content_host,
                             avatar,
                             lifecycle,
+                            turn,
                             profile_updates,
                             kept_files,
                         },

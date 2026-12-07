@@ -1,0 +1,12 @@
+diff --git a/app/src/voice_layer.rs b/app/src/voice_layer.rs
+--- a/app/src/voice_layer.rs
++++ b/app/src/voice_layer.rs
+@@ -291,7 +291,7 @@
+                     continue;
+                 };
+                 wait = Duration::ZERO;
+-                self.backlog().push_back(frame);
++                drop(frame);
+             }
+         })
+     }

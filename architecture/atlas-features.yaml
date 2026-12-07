@@ -18,7 +18,7 @@ groups:
   - id: assistant
     name: Voyager
     plain: 'The chat window, Voyager and its `voyager` command.'
-    features: [chat, voyager-command-missing, codex-voyager]
+    features: [chat, voyager-command-missing, codex-voyager, settings]
   - id: voice
     name: Voice
     plain: 'Speech input and output for the assistant.'

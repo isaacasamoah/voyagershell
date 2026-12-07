@@ -60,6 +60,10 @@ or Voyager's own launch.
 
 ## Voyager's entry
 
+The agent comes from `voyager.agent` in `settings.json` when it is set, then from
+the kind of this entry, then Claude. [Settings](workspace.md#settings) describes
+the file. The entry still gives the launch details for the agent it names.
+
 An entry with the id `voyager` and a program launch sets the command Voyager
 starts with, for example `{"kind":"program","argv":["claude","--model","claude-sonnet-5-5","--effort","low"]}`.
 Without one, the app uses that command. The app adds `--session-id` or
@@ -111,9 +115,10 @@ Voyager's record. Later starts resume that id, on a fresh server if the old one
 ended. The model's commands run on the server, so Voyager's binding names the
 server's terminal too, and its own `voyager` commands keep Voyager's authority.
 The app never types into Codex's screen. Everything it sends goes through the
-server. A message carries its own id, and counts as delivered only when the
-server echoes that id on the user's message. The app sends Codex Voyager's first
-message and the person's spoken requests. While the app's connection holds an
+server. A message carries its own id. One that starts a turn counts as delivered
+only when the server echoes that id on the user's message, and one steered into a
+running turn counts as delivered once the server accepts the steer. The app sends
+Codex Voyager's first message, the person's spoken requests and their chat messages. While the app's connection holds an
 approval request that is not yet answered, the app refuses a message before it
 reaches the server. For the first message, Voyager does not start, and the status
 line says so. For a spoken request, voice plays the needs-you line. The dock note goes in as a developer item when the dock changes.
@@ -126,9 +131,10 @@ settle it, because Codex 0.167.0's `thread/read` does not list items added by
 from the server's events. Voice reaches a Codex Voyager through
 `app/src/voyager_adapter/codex.rs`, as [the voice guide](voice.md#the-seam) describes.
 
-A kept Voyager of the other agent keeps running under its own agent. The app
-starts and stops nothing, and the chosen agent starts at Voyager's next start
-after it ends, as a new conversation.
+A kept Voyager of the other agent keeps running under its own agent. Choosing
+the agent in Settings stops nothing and starts nothing. The chosen agent starts
+at Voyager's next start after the running one ends, and Settings says which
+agent Voyager runs on now.
 
 ## One application and process owner
 

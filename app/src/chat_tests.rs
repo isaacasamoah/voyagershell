@@ -3,7 +3,7 @@ use crate::{
     speech::{Phrase, Standing},
     spoken::Kind,
     voice_parts::SendFailure,
-    voyager_adapter::{Blocked, FirstPart, Prepared, refusal_note},
+    voyager_adapter::refusal_note,
 };
 use voyager_contract::reply::ReplyEvent;
 
@@ -34,12 +34,8 @@ impl Voyager for StandIn {
         }
     }
 
-    fn prepare_rest(&self, _: FirstPart) -> Result<Prepared, Blocked> {
-        Ok(Prepared::Whole)
-    }
-
-    fn say_rest(&self, prompt: &str, _: Prepared) -> Result<(), SendFailure> {
-        self.say(prompt)
+    fn interrupt(&self) -> Option<String> {
+        None
     }
 }
 

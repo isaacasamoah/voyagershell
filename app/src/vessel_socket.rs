@@ -435,6 +435,11 @@ fn answer(
         Ok(SocketRequest::Focus { kind, prompt }) => {
             let reply = focus(&services.call, vessel);
             let bound = binding.names(terminal) && matches!(reply, SocketReply::Focus { .. });
+            if binding.names(terminal)
+                && let Some(id) = prompt.as_deref()
+            {
+                replies.prompt_arrived(id);
+            }
             match (bound, kind, prompt) {
                 (false, _, _) => {}
                 (true, Kind::Typed, None) => turns
@@ -447,7 +452,7 @@ fn answer(
                         .unwrap_or_else(std::sync::PoisonError::into_inner)
                         .marked_prompt(vessel, &prompt, kind);
                     match kind {
-                        Kind::Spoken => replies.joins().arrived(&prompt),
+                        Kind::Spoken => replies.spoken_arrived(&prompt),
                         Kind::Chat => replies.chat_joined(&prompt),
                         Kind::Typed => {}
                     }

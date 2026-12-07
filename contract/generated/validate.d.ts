@@ -15,6 +15,8 @@ export function processTool(data: unknown): data is import("./processTool").Proc
 export function reportedActivity(data: unknown): data is import("./reportedActivity").Projection;
 export function request(data: unknown): data is import("./request").Request;
 export function response(data: unknown): data is import("./response").Reply;
+export function settings(data: unknown): data is import("./settings").Settings;
+export function settingsView(data: unknown): data is import("./settingsView").View;
 export function socketReply(data: unknown): data is import("./socketReply").SocketReply;
 export function socketRequest(data: unknown): data is import("./socketRequest").SocketRequest;
 export function terminalRequest(data: unknown): data is import("./terminalRequest").TerminalRequest;

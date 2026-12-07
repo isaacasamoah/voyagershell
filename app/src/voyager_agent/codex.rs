@@ -171,6 +171,10 @@ impl Agent for CodexCli {
         PROGRAM
     }
 
+    fn served(&self) -> bool {
+        true
+    }
+
     fn hook(&self, _: Hook, _: Read, _: Ask) -> Option<Hooked> {
         None
     }

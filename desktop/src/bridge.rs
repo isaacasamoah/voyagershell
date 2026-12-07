@@ -258,7 +258,7 @@ mod tests {
     fn every_registration_names_exactly_the_catalogue_entries() {
         let sources: [(&str, &[&Module]); 4] = [
             (
-                include_str!("host.rs"),
+                concat!(include_str!("settings_bridge.rs"), include_str!("host.rs")),
                 &[&operations::THEME, &operations::WORKSPACE],
             ),
             (include_str!("chat.rs"), &[&operations::CONVERSATION]),

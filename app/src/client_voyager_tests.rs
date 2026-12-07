@@ -12,8 +12,9 @@ fn follow(events: &[ServedEvent]) -> Vec<crate::replies::Turn> {
     let turns = Mutex::new(TurnLedger::default());
     let replies = Replies::default();
     let mut mapped = ServedReplies::default();
+    let vessel = VesselId(crate::workspace::VOYAGER_VESSEL.into());
     for event in events {
-        follow_served_event(&turns, &replies, &mut mapped, event);
+        served_event(event, &mut mapped, &replies, &turns, &vessel);
     }
     replies.snapshot().turns
 }

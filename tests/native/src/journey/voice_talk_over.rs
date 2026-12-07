@@ -18,8 +18,7 @@ cases! {
     BackchannelResumes => "backchannel-resumes-the-sentence",
     SteerReachesVoyager => "steer-reaches-voyager-as-cut-off",
     StopLeavesItStopped => "stop-leaves-it-stopped",
-    ResumeDuringTheAcknowledgement => "resume-during-the-acknowledgement-gets-one-reply",
-    BackchannelDuringTheAcknowledgement => "backchannel-during-the-acknowledgement-plays-the-reply",
+    SpeechDuringTheAcknowledgement => "speech-during-the-acknowledgement-cuts-it-and-gets-both-replies",
 }
 
 pub const CONTROL: Case = Case::WaveIsGreen;
@@ -30,7 +29,6 @@ const SPOKEN: &str = "[spoken]";
 const LONG_START: &str = "Here's where things stand.";
 const LONG_LAST: &str = "Want me to walk through any of it?";
 const SPOKEN_AS: &str = "Docked on this fleet. The Fleet was already open.";
-const WHOLE: &str = "[spoken] [whole]";
 const ACKNOWLEDGED: &str = "acknowledgement-started";
 const ROADMAP_QUESTION: &str = "question-07";
 
@@ -272,7 +270,7 @@ fn drive_cases(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             .observed("chatLines", lines)?
             .observed("talkedOver", talked)
     })?;
-    cases.check(native, Case::ResumeDuringTheAcknowledgement, |native| {
+    cases.check(native, Case::SpeechDuringTheAcknowledgement, |native| {
         let before = voice::terminal_text(native, &voyager)?;
         let chat_before = voice::chat_lines(native)?;
         let question = speech::requests()?
@@ -284,7 +282,7 @@ fn drive_cases(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             native,
             &question.samples,
             Some((&rest, &[ACKNOWLEDGED])),
-            "resume-during-acknowledgement",
+            "speech-during-acknowledgement",
         )?;
         anyhow::ensure!(
             resumed.resumed_at_ms.is_some(),
@@ -293,65 +291,33 @@ fn drive_cases(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
         let screen = voice::terminal_text(native, &voyager)?;
         let added = voice::new_chat_lines(&chat_before, &voice::chat_lines(native)?);
         let marks = &resumed.marks;
+        let spoken = &resumed.spoken_texts;
         Verdict::new()
             .expect(
-                "speech during the acknowledgement stops it and opens a join",
-                first(marks, "acknowledgement-cut").is_some()
-                    && first(marks, "join-opened").is_some(),
+                "speech during the acknowledgement stops it",
+                first(marks, "acknowledgement-cut").is_some(),
             )
             .expect(
-                "Voyager receives the request and then the whole request once",
+                "Voyager receives the question and then the speech as a second plain spoken message",
                 heard_lines(&screen, SPOKEN) == heard_lines(&before, SPOKEN) + 2
-                    && heard_lines(&screen, WHOLE) == heard_lines(&before, WHOLE) + 1
+                    && occurrences(&screen, "[whole]") == occurrences(&before, "[whole]")
                     && count(marks, "sent") == 2,
             )
             .expect(
-                "the reply to the first part is dropped",
-                first(marks, "reply-dropped").is_some(),
+                "both replies are spoken, the question's and then the second message's",
+                spoken.len() == 2
+                    && spoken[0].starts_with(LONG_START)
+                    && spoken[1] == SPOKEN_AS,
             )
             .expect(
-                "exactly one reply is spoken, the one to the whole request",
-                resumed.spoken_texts == [SPOKEN_AS],
-            )
-            .expect(
-                "the chat gains that one reply and never the reply to the first part",
-                added.anchored && added.lines == [SPOKEN_AS],
+                "the chat gains both replies in that order",
+                added.anchored
+                    && added.lines.len() == 2
+                    && added.lines[0].contains(LONG_START)
+                    && added.lines[1] == SPOKEN_AS,
             )
             .observed("chatAdded", &added)?
             .observed("standInScreen", screen)?
-            .observed("resumed", resumed)
-    })?;
-    cases.check(native, Case::BackchannelDuringTheAcknowledgement, |native| {
-        let chat_before = voice::chat_lines(native)?;
-        let yeah = YEAH.samples()?.trimmed_to_onset();
-        let resumed = voice::resume_during(
-            native,
-            &WHAT_ABOUT_THE_TESTS.samples()?,
-            Some((&yeah, &[ACKNOWLEDGED])),
-            "backchannel-during-acknowledgement",
-        )?;
-        anyhow::ensure!(
-            resumed.resumed_at_ms.is_some(),
-            "Inconclusive, blame on routing: the question chose no acknowledgement, so nothing was fed during one"
-        );
-        let added = voice::new_chat_lines(&chat_before, &voice::chat_lines(native)?);
-        let marks = &resumed.marks;
-        Verdict::new()
-            .expect(
-                "the backchannel stops the acknowledgement and sends nothing more",
-                first(marks, "acknowledgement-cut").is_some()
-                    && first(marks, "backchannel").is_some()
-                    && count(marks, "sent") == 1,
-            )
-            .expect(
-                "the reply to the request plays, once",
-                resumed.spoken_texts == [SPOKEN_AS] && first(marks, "reply-dropped").is_none(),
-            )
-            .expect(
-                "the chat gains that reply",
-                added.anchored && added.lines == [SPOKEN_AS],
-            )
-            .observed("chatAdded", &added)?
             .observed("resumed", resumed)
     })
 }

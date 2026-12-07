@@ -60,7 +60,6 @@ enum Input {
     Gone,
     Complete,
     Approval,
-    Resolve,
     Swallow,
     Forget,
     Close,
@@ -187,7 +186,6 @@ impl Server {
                     &mut self.stream,
                     &json!({"id":"a1","method":"item/commandExecution/requestApproval","params":{}}),
                 ),
-                Input::Resolve => self.notify("serverRequest/resolved", json!({"requestId":"a1"})),
                 Input::Swallow => self.swallow = true,
                 Input::Forget => self.running = None,
                 Input::Close | Input::Gone => {
@@ -255,10 +253,6 @@ impl Turns {
 
     pub(crate) fn approval(&self) {
         let _ = self.input.send(Input::Approval);
-    }
-
-    pub(crate) fn resolve(&self) {
-        let _ = self.input.send(Input::Resolve);
     }
 
     pub(crate) fn swallow(&self) {

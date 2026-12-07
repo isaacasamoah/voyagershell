@@ -37,6 +37,13 @@ impl Target {
     pub const WINDOW_MAXIMIZE: Self = Self::single(Role::WindowMaximize);
     pub const WINDOW_CLOSE: Self = Self::single(Role::WindowClose);
     pub const STOP_SESSION_CONFIRM: Self = Self::single(Role::StopSessionConfirm);
+    pub const SETTINGS: Self = Self::single(Role::Settings);
+    pub const SETTINGS_STATUS: Self = Self::single(Role::SettingsStatus);
+    pub const SETTINGS_RESTART: Self = Self::single(Role::SettingsRestart);
+    pub const SETTINGS_RESTART_LINE: Self = Self::single(Role::SettingsRestartLine);
+    pub const SETTINGS_RESTART_CANCEL: Self = Self::single(Role::SettingsRestartCancel);
+    pub const SETTINGS_ERROR: Self = Self::single(Role::SettingsError);
+    pub const SETTINGS_PATH: Self = Self::single(Role::SettingsPath);
 
     const fn single(role: Role) -> Self {
         Self {
@@ -50,6 +57,18 @@ impl Target {
             role,
             key: key.to_owned(),
         }
+    }
+
+    pub fn settings_dialog() -> Self {
+        Self::keyed(Role::Settings, "dialog")
+    }
+
+    pub fn settings_section(name: &str) -> Self {
+        Self::keyed(Role::SettingsSection, name)
+    }
+
+    pub fn settings_agent(agent: &str) -> Self {
+        Self::keyed(Role::SettingsAgent, agent)
     }
 
     pub fn terminal(placement: &PlacementId) -> Self {

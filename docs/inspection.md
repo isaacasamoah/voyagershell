@@ -90,8 +90,8 @@ next launch.
 Read a frame by these rules:
 
 - A control is identified by `role` and `key` together. `role` says which
-  control it is. `key` is the id of the Voyage, Fleet, placement or launch
-  entry that the control acts on. A control that exists once has an empty key.
+  control it is. `key` names what the control acts on, as
+  [Roles](#roles) gives for each role. A control that exists once has an empty key.
   A key is never a display label.
 - `label` is the text that the control shows. A name control, the rename
   editor and the chat controls whose drawn text is their state report one.
@@ -99,8 +99,8 @@ Read a frame by these rules:
   narrow control can cut that text short when it draws it. The rename editor
   and `chat-composer` report their current draft, which is an empty string
   after the user deletes the text. `chat-message`, `chat-status`, `chat-error`
-  and `chat-send` report the string that they draw. Every other control has no
-  `label`.
+  and `chat-send` report the string that they draw. Any other control reports a
+  `label` only where [Roles](#roles) says so.
 - Wait for `prepared` before an input that starts a workspace action. The
   canvas answers an action that arrives earlier with "Workspace preparation is
   pending. This action was not sent."
@@ -133,8 +133,8 @@ union all come from that list.
 | `vessel-name` | Placement id | The Vessel's title | `renderName` |
 | `portal-name` | Placement id | The Portal's title | `renderName` |
 | `terminal` | Placement id of the Vessel or Portal | The terminal view, once it is attached and accepts input | `renderPanel` in `panel-view.ts` |
-| `split-right`, `split-bottom` | Placement id of the Vessel or Portal to split | The split buttons | `Workspace.splitControl` |
-| `sidebar-toggle` | Empty | The sidebar toggle | `Workspace.sidebarToggle` |
+| `split-right`, `split-bottom` | Placement id of the Vessel or Portal to split | The split buttons | `Canvas.splitControl` |
+| `sidebar-toggle` | Empty | The sidebar toggle | `Canvas.sidebarToggle` |
 | `create-agents` | Empty | The Agents entry of the creation menu | `CreationPicker.render` in `creation.ts` |
 | `create-manifest` | Vessel type id | The entry of the creation menu for a type that a manifest declares | `CreationPicker.render` in `creation.ts` |
 | `manifest-state` | Vessel id | The state of a manifest Vessel. Its `label` is `revision N` and the state as JSON | `ManifestView::render` in `manifest_view.rs` |
@@ -153,15 +153,24 @@ union all come from that list.
 | `voyage-close-cancel` | Voyage id | The Cancel or Dismiss button of the close dialog | `VoyageClose.render` |
 | `voyage-close-confirm` | Voyage id | The Close Voyage button of the close dialog | `VoyageClose.render` |
 | `voyage-close-status` | Voyage id | The message line of the Voyage close dialog, drawn only while it has text. Its `label` is the text | `VoyageClose.render` |
-| `home-navigation` | Empty | The Home button, whose context menu holds Stop session | `renderSidebar` in `navigation-view.ts` |
+| `home-navigation` | Empty | The Home button, whose context menu holds Settings and Stop session | `renderSidebar` in `navigation-view.ts` |
 | `stop-session` | Empty | The Stop session entry of the Home button's context menu | `renderSidebar`, through `MenuItem.marker` |
 | `stop-session-confirm` | Empty | The Stop session button of the stop dialog | `StopSession.render` in `stop-session.ts` |
+| `settings` | Empty, or `dialog` | The Settings entry of the Home button's context menu, and with `dialog` the Settings dialog | `renderSidebar`, through `MenuItem.marker`, and `Settings.frame` in `settings.ts` |
+| `settings-section` | Section name | One section in the list down the left of the dialog | `Settings.frame` |
+| `settings-agent` | `claude` or `codex` | One agent choice. Its `label` is `chosen` on the choice in force | `Settings.render` |
+| `settings-status` | Empty | The line that says what Voyager runs on now. Its `label` is the text | `Settings.render` |
+| `settings-restart` | Empty | The Restart Voyager button. Its `label` is the restart's phase, which is `waiting`, `stopping` or `starting`, and is empty when no restart is pending | `Settings.restart` |
+| `settings-restart-line` | Empty | The line under the button, drawn only while a restart is pending or after one ended with a result. Its `label` is the text | `Settings.restart` |
+| `settings-restart-cancel` | Empty | The Cancel restart button, drawn only while a restart waits for Voyager's turn to end | `Settings.restart` |
+| `settings-path` | Empty | The path of `settings.json`. Its `label` is the path | `Settings.render` |
+| `settings-error` | Empty | The file's error or the last refusal, drawn only while there is one. Its `label` is the text | `Settings.render` |
 | `toggle-portals` | Voyage id | The button that shows or hides the Portals | `portalControls` in `navigation-view.ts` |
 | `close-panel` | Placement id | The close button of a Vessel or Portal, which keeps its process running | `renderPanel` in `panel-view.ts` |
 | `hidden-panels` | Empty | The Hidden Vessels or Hidden Portals entry of the creation menu | `CreationPicker.render` in `creation.ts` |
 | `reopen-placement` | Placement id | A hidden Vessel or Portal that the creation menu lists after it expands | `CreationPicker.render` |
 | `workspace-dock` | Empty | The avatar's workspace dock, which wraps the brand | `renderSidebar` |
-| `portal-area` | Voyage id | The area that holds the Voyage's Portals while they are visible | `Workspace.render` in `main.ts` |
+| `portal-area` | Voyage id | The area that holds the Voyage's Portals while they are visible | `Canvas.render` in `main.ts` |
 | `chat-toggle` | Empty | The button that opens and closes the chat | `Chat.toggleView` in `chat.ts` |
 | `chat-composer` | Empty | The chat's message editor. Its `label` is the current draft | `Chat.render`, with `ComposerMarker` |
 | `chat-send` | Empty | The Send button. Its `label` is `Send` | `Chat.render` |
@@ -258,7 +267,7 @@ to a `role` and `key` pair. A marker only writes and removes its own slot. Two
 drawn markers with one pair therefore stay two slots, and the frame lists both
 under `ambiguous`.
 
-**Preparation is a drawn fact.** `Workspace.render` in `main.ts` draws
+**Preparation is a drawn fact.** `Canvas.render` in `main.ts` draws
 `Prepared.new(!this.busy)` in every canvas draw. The marker keeps a slot while
 `busy` is false and removes the slot while `busy` is true. `prepared` in a
 frame is true when such a slot exists. Before the script draws there is no

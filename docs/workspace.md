@@ -157,7 +157,9 @@ terminal. Voyager does put the folder that holds `voyager` first on `PATH` for
 each terminal it starts. Inside an install that folder is `<install>/current`,
 as [Install and daily start](#install-and-daily-start) describes. An `hc run` child gets Core's environment, not its
 parent's, so `voyager --skill` prints the full path of the command.
-The socket closes when its Vessel has no placement or its backend changes.
+A socket closes when its Vessel's backend changes, and
+the socket of a Vessel other than Voyager also closes when the Vessel has no
+placement.
 
 A connection sends one JSON line, a `SocketRequest`, and reads one JSON line,
 a `SocketReply` (`contract/src/socket.rs`, generated as
@@ -165,10 +167,10 @@ a `SocketReply` (`contract/src/socket.rs`, generated as
 
 - `status` inspects the workspace through the front door and answers with the
   calling Vessel, its terminal, the layout version and each of its placements.
-- `workspace` carries a workspace `Request`. The socket offers `inspect`,
-  `create-fleet`, `rename`, `move-voyage`, `move-fleet`, `move-placement`,
-  `remove-placement`, `select-voyage` and `select-fleet`, and refuses any
-  other operation before queueing it. It also offers `dock`, but only on the
+- `workspace` carries a workspace `Request`. A socket other than Voyager's offers `inspect`, `create-fleet`, `rename`,
+`move-voyage`, `move-fleet`, `move-placement`, `remove-placement`,
+`select-voyage`, `select-fleet` and `create-vessel` beside a placement of a
+Fleet, and refuses any other operation before queueing it. It also offers `dock`, but only on the
   socket of the terminal that `voyager.json` names (see
   [Voyager's binding](#voyagers-binding)). An offered request passes the front
   door like the canvas's, with no scope, so the program acts with the
@@ -256,8 +258,8 @@ terminal binds nobody. Any program of the same user can write the file, so this
 is advisory, like the socket's caller identity. Stored ranks in 0.2 give the
 stronger protection.
 
-A bound terminal that no longer exists has no placed Vessel and so no socket,
-and nobody can dock. Whether Core can give a later terminal the same id after
+A bound terminal that no longer exists runs no program, so no Voyager
+program can dock through it. Whether Core can give a later terminal the same id after
 a restart is unproved, and the next binding write replaces the old one.
 
 ### Voyager's start
@@ -273,6 +275,9 @@ the session, and reopening a Voyage never converts this Vessel to a shell.
 The step in `app/src/client_voyager.rs` runs inside the owner and holds no
 viewer. It starts Voyager through the same start marker, Core run and workspace
 save as any terminal, so an unconfirmed start is reported and never repeated.
+Right after the start it reads Voyager's terminal once from Core. Voyager has no
+view to attach, so that read is what makes its activity known before Voyager
+next reports a status.
 Core runs Voyager directly, not through the Bash wrapper that worker agents
 use, so Voyager ending ends its Core terminal. The command is the `voyager`
 entry of `launches.json`, or `claude --model claude-sonnet-5-5 --effort low`
@@ -291,6 +296,81 @@ start every reply with the reply marker `[vy]`. The launch also passes
 to the conversation, on a fresh start or on a resume. The `voyager` entry is
 read for
 Voyager alone and does not appear in the content chooser.
+
+Voyager's agent comes from `voyager.agent` in `settings.json` when that file
+sets it, then from the kind of the `voyager` entry, then Claude. The step reads
+the owner's last good settings, so a broken edit of the file never changes which
+agent starts. Changing the setting while Voyager runs stops and starts nothing.
+[Settings](#settings) describes the file.
+
+Restart Voyager after this turn, in Settings, runs this step again while the app
+runs. `app/src/client_restart.rs` holds the restart's state and its stop rules,
+and `app/src/client_restart_calls.rs` runs it inside the owner. A restart has
+three phases.
+
+- **Waiting.** A waiter thread reads Voyager's turn every 500 ms. Not running
+  lets the restart go ahead. Idle lets it go ahead only when every prompt the
+  adapter accepted has arrived at the agent and the turn of the latest prompt to
+  arrive has ended. Working, blocked and unknown keep it waiting, and Cancel
+  restart ends the wait. A second press while a restart is pending changes
+  nothing.
+  - The adapter counts each prompt it accepts in `Restarting::say`, under the
+    restart's lock, whoever sends it. That includes the rest of a spoken turn
+    sent as a new turn. A prompt Core refuses is taken off the count.
+  - The app presses Escape only in `Restarting::interrupt`, and only just
+    before it says the follow-up as a new turn. Interrupt counts that follow-up
+    ahead under the same lock before the Escape, and the next `say` uses that
+    count instead of adding one, so the follow-up is counted once. While the
+    restart is stopping or starting, it does not press Escape.
+  - A prompt arrives when Claude's prompt hook reaches the app's socket
+    with the prompt's id, whatever the focus read returns, or when Codex reports
+    the user message. A focus
+    request with no id, such as Voyager's own `voyager focus`, is not an
+    arrival. The reply record in `app/src/replies.rs` counts arrivals and keeps
+    the latest prompt id.
+  - A turn ends with Claude's Stop or StopFailure hook, Codex's turn completion,
+    or a newer turn starting, each recorded by the same id.
+  - The restart goes ahead only if no prompt was accepted during the read that
+    found the turn over. A prompt sent just as a turn ends is either waited for
+    or refused once the restart is stopping.
+
+  Cancel restart, and each restart that finishes, clears the count and waives
+  the latest arrived turn. A later press then waits only for prompts accepted
+  after that and for newer turns, as well as Voyager's standing.
+
+  Three limits follow. A prompt the adapter sent whose arrival or turn end never
+  comes keeps that restart waiting, which the dialog shows, until Cancel
+  restart. A prompt from outside the app, such as an agent's `hc send`, that
+  arrives after an app prompt was accepted and before that prompt arrives counts
+  as its arrival, and the restart still waits for the latest turn to end.
+
+  The third limit comes from the reset on Cancel. A spoken prompt A is queued
+  behind another turn. The person presses Restart, then Cancel restart, which
+  clears the count. They say a newer prompt B and press Restart again. A arrives
+  late, and its arrival counts as B's. Once A's turn ends, a read can find
+  Voyager idle and the count met, and stop Voyager before B has arrived. The stop
+  then drops B. The app cannot tell A's arrival from B's, because it gives a
+  prompt no identity of its own when it accepts it.
+- **Stopping.** The owner reloads the layout and reads Voyager's record. It
+  reads the saved terminal and checks it as the launch does, and for a served
+  agent it finds the server by its label. It reads every program before it stops
+  any. It then stops the screen first and the server second, each by its
+  terminal and the pid of that read, through `stop_verified` in
+  `app/src/families/terminal.rs`. That function is the check, the kill and the
+  read that Process Stop uses. A program that already ended, or a terminal that
+  Core no longer has, counts as stopped.
+- **Starting.** The owner drops the served agent's link and runs the launch step
+  described below, so the chosen agent starts. On the same agent the owner
+  keeps the saved record and the conversation resumes.
+
+Three results end the restart, and the app retries none of them. Another program
+or another pid on Voyager's terminal refuses the restart, and the app stops
+nothing. A read that gets no answer ends it before any stop. A stop whose read still shows
+the program live, or gets no answer, ends it with nothing started, so no second
+Voyager runs. Pressing the button again starts from a fresh read. While the
+restart stops and starts Voyager, the adapter refuses a prompt with its
+not-running note, so a request spoken in that time is refused and not cut off.
+A start that fails keeps the launch's own status line.
 
 At launch the app forgets what `voyager.json` held and decides again from two
 records that must agree. They are the `voyager` Vessel's saved terminal and
@@ -318,8 +398,8 @@ of Start new shell. Clicking it runs the same step with `--resume` and rewrites
 
 ### Voyager's replies
 
-Voyager's text reaches the app through the Vessel socket and never through the
-owner queue. The reply hooks are `MessageDisplay`, `Stop` and `StopFailure`.
+A Claude Voyager's text reaches the app through the
+Vessel socket and never through the owner queue. The reply hooks are `MessageDisplay`, `Stop` and `StopFailure`.
 Each runs `voyager reply --hook claude` with `async` set, so Claude does not
 wait for it, and the command prints nothing and exits 0 whatever happens. It
 waits at most 200 ms for the app's `Noted`, which bounds a stalled socket or
@@ -416,11 +496,12 @@ or `"kind":"chat"` for the chat marker. The prompt id is the `prompt_id` that Cl
 input and on every `MessageDisplay` and `Stop` input of that prompt. A marked
 prompt whose input has no `prompt_id` is sent as typed, and the
 hook says so on standard error, because a mark that names no prompt could be
-given to the wrong reply. Every other prompt, and an input the hook cannot read,
-sends the plain focus request, so a typed Home prompt, a Core note and `voyager
-focus` itself are never spoken. `kind` is omitted for a typed prompt and
-`prompt` when empty. An app older than the `kind` field refuses a marked
-request, and the hook then prints nothing for that prompt.
+given to the wrong reply. A typed prompt sends the focus request with its
+`prompt` and no `kind`, and an input the hook cannot read sends the plain focus
+request, so a typed Home prompt, a Core note and `voyager focus` itself are never
+spoken. `kind` is omitted for a typed prompt and `prompt` when empty. An app older
+than the `kind` field refuses a marked request, and the hook then prints nothing for
+that prompt.
 
 The app keeps one `spoken::TurnLedger` for its Vessel sockets. A focus request
 with a `kind` of spoken or chat and a `prompt`, answered with the dock and sent
@@ -436,6 +517,12 @@ with the turn id, so a late event never changes it. Marks are in memory, belong
 to one Vessel and are dropped when its socket closes. Nothing is stored. A
 marked focus request from any other terminal sets no mark, and a marked request
 with no `prompt` sets none and is logged.
+
+The same spoken focus request also tells `Replies` that the prompt arrived. When
+its id is not yet a turn, a spoken message started that turn, so voice counts it as
+the person's own running turn before its first text, until a turn starts
+(`Replies::spoken_turn_running`). For a Codex Voyager, the server's echo of a
+spoken message does the same.
 
 The hook runs before the model starts, so the mark is pending before the turn's
 first event. The reply path calls `observe` through `Replies::accept_with` when
@@ -501,7 +588,8 @@ It sends nothing by itself in either case.
 ### Settling an uncertain result
 
 When a request comes back uncertain, its caller asks the provider of that hop
-and settles it. Core is the provider for the app. The app is the provider for
+and settles it, except a Voyager restart's stop, which ends the restart with
+nothing started. Core is the provider for the app. The app is the provider for
 the canvas and the avatar. The caller retries only when the read proves that the
 effect did not happen and the retry cannot double it. A read that cannot settle
 the effect, or a provider that does not answer, leaves the result uncertain.
@@ -510,7 +598,7 @@ the effect, or a provider that does not answer, leaves the result uncertain.
 | --- | --- | --- | --- | --- |
 | Workspace save, `doc.set` with a version | `doc.get` of the layout document | Applied when the version moved and the value is the one written | One retry with the same expected version when the version is unchanged, and a second read if that retry conflicts | Uncertain |
 | Program start, `terminal.run` labelled `voyager-operation` | `terminal.list` for that label | Applied, and the start adopts it, when one terminal carries the label | Not provable, so no retry | Uncertain, and the marker stays |
-| Program stop by verified identity | `terminal.get` of the terminal | Applied when it is no longer live | One more stop when the same program is still live | Refused, with nothing sent, when it is a different program |
+| Process Stop by verified identity | `terminal.get` of the terminal | Applied when it is no longer live | One more stop when the same program is still live | Refused, with nothing sent, when it is a different program |
 | Terminal input | None | | | Uncertain, and the message says to read the terminal |
 | A canvas or avatar request | The same request, sent again with its id | The ledger's recorded answer | | The ledger answers that the request is pending |
 
@@ -558,15 +646,15 @@ trait. The family never saves.
 that hands each message to a method. `app/src/client_structure.rs` holds the
 workspace methods, which admit a request, track the save in flight and build
 the response. `app/src/client_worktree.rs` holds the worktree methods. Both are
-children of the owner module and add methods to `Owner`, so `client` and the
-owner module never name each other's children. `app/src/client.rs` holds the
+children of the owner module and add methods to `Owner`, so `client` never
+names the owner module's children. `app/src/client.rs` holds the
 messages, the receipts, the front door glue and the public `Client` calls.
 
 **A change carries the version its inspect saw.** Every change other than navigation
 carries the layout version of an inspect. `route` in `app/src/families/structure.rs`
 applies it when that version is the current one. It also applies it when nothing the
 change touches has moved since that version, which `Seen::current` in
-`app/src/client_structure.rs` decides. Otherwise it refuses with "Layout changed; part of
+`app/src/layout_store.rs` decides. Otherwise it refuses with "Layout changed; part of
 what this change touches moved since version N, and it is now M. Inspect the layout
 again, check your change still fits, then resend it with version M.", where N is the version the change carried and M
 is the current one. The reason names both versions so an agent can retry with the
@@ -618,6 +706,55 @@ every request behind those.
 
 The envelope names a terminal by a machine and a Core address, and the Core
 caller names its machine. Only the local machine exists today.
+
+## Settings
+
+`settings.json` in the profile holds the app's own choices. In this version it
+holds one, `voyager.agent`, which is `claude` or `codex`. A missing file or key
+means the default, and the app never writes a default out. A person can write
+the file by hand or choose in the Settings dialog. `settings.schema.json`, which
+the app writes beside it, lets an editor check the file.
+
+`app/src/settings.rs` owns the file. It reads the file's bytes and names them by a
+revision. A valid read becomes the last good settings, and the app keeps a copy
+of its bytes beside the file as `settings.last-good.json`, which it removes when
+the file is missing. A read that fails to parse or exceeds its size limit keeps
+the last good settings in force and holds the error beside them. At start, that
+copy is the last good settings, so a file broken while the app was closed still
+starts the agent it last chose. The 250 ms loop of the desktop host reloads the file, so
+a hand edit shows in a running app without a relaunch, and a fixed edit clears
+the error. `contract/src/settings.rs` holds the types and the wording of the
+refusals.
+
+The dialog reads the view through `settings()` and writes through
+`settings_change(revision, key, value)`. The change is refused when the revision
+is not the file's current one, which shows the new version, and when the file has
+an error, which asks the person to fix it first. A change writes the whole file
+through a staged copy and keeps every other key. Choosing an agent stops nothing.
+The view carries one line that says what Voyager runs on now. It says that Voyager runs on
+the chosen agent, that it still runs on the other agent and the chosen one
+starts at Voyager's next start, or that Voyager is not running.
+
+Under that line the dialog has the Restart Voyager after this turn button. The
+view's `restart` field carries the button's words, the restart's phase, the line
+under the button and the label of Cancel restart, which is present only while
+the restart waits. `contract/src/settings.rs` holds every one of those words, so
+the dialog and the owner use the same text. The line names the phase while a
+restart is pending. After a refused or unconfirmed restart it holds the result,
+which the status line also shows. After a restart that started Voyager it is
+empty, because the line above already names the agent. `restart_voyager()` and
+`cancel_restart()` queue the request and return at once, and the 250 ms loop
+redraws the dialog when the restart changes.
+[Voyager's start](#voyagers-start) describes what a restart stops and starts.
+
+The dialog has its sections down the left, which hold one section, Voyager. The
+right side shows the agent as two choices, then the running-on line, then the
+restart button and its line, then the path of the file, then any error. It opens
+from the Home button's menu and with Ctrl+comma, and Escape closes it.
+`desktop/canvas/settings.ts` draws it, and the roles `settings`,
+`settings-section`, `settings-agent`, `settings-status`, `settings-restart`,
+`settings-restart-line`, `settings-restart-cancel`, `settings-path` and
+`settings-error` mark its parts for inspection.
 
 ## Shared panel arrangements
 

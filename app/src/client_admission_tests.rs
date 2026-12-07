@@ -17,6 +17,9 @@ pub(super) fn detached(sender: async_channel::Sender<Message>, identity: &str) -
         served: Arc::default(),
         package_revision: Arc::new(AtomicU64::new(0)),
         readiness: Arc::new(super::ready::Readiness::open()),
+        settings: crate::settings::Store::unbound(),
+        binding: crate::voyager_binding::Binding::unbound(),
+        restart: Restart::default(),
     }
 }
 
@@ -103,4 +106,18 @@ fn a_binding_waits_for_queue_space_and_a_content_call_refuses_a_full_queue() {
         Err(CallError::Rejected(_))
     ));
     assert_eq!(receive.len(), 8);
+}
+
+#[test]
+fn a_restart_change_asks_the_settings_dialog_to_redraw_once() {
+    let (sender, _queue) = async_channel::bounded(8);
+    let client = detached(sender, "restart-redraw");
+    assert!(!client.reload_settings());
+    client.restart.press().unwrap();
+    assert!(client.reload_settings());
+    assert!(!client.reload_settings());
+    assert_eq!(
+        client.settings_view().restart,
+        voyager_contract::settings::Restart::waiting()
+    );
 }
