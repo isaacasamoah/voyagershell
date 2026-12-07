@@ -6,6 +6,7 @@ export type SocketRequest =
       command: "overview";
     }
   | {
+      app?: boolean;
       command: "focus";
       prompt?: string | null;
       spoken?: boolean;
