@@ -201,7 +201,12 @@ Ctrl+comma, or write `{"voyager": {"agent": "codex"}}` in `settings.json` in
 your profile. The choice wins over the entry's kind. Without one, the entry's
 kind decides, and then Claude. Choosing stops nothing. The running Voyager
 keeps going, Settings says which agent it runs on now, and the chosen agent
-starts at Voyager's next start, as a new conversation. A Claude Code Voyager
+starts at Voyager's next start, as a new conversation. To switch without
+closing the app, press **Restart Voyager after this turn** in Settings. The
+restart waits until Voyager's turn ends, stops only Voyager's own programs and
+starts Voyager on the chosen agent. Every other program keeps running. While
+the restart waits, press **Cancel restart** to cancel it. A restart on the same
+agent keeps the conversation. A Claude Code Voyager
 also picks up other changes, such as the model, at that start and keeps its
 conversation. A Codex Voyager keeps the settings its conversation began with.
 [Agent launch](docs/agent-launch.md) describes the entry in full and
@@ -221,8 +226,8 @@ model, effort or prompt, write a `conversation.json` in your profile, as
 [Private conversation](docs/conversation.md) describes.
 
 Voice reaches Voyager whether it runs on Claude Code or Codex. Typing reaches
-only the private conversation for now. Coming next are typing to Voyager and a
-way to restart Voyager. Neither is available yet.
+only the private conversation for now. Typing to Voyager comes next and is not
+available yet.
 
 ## Set up local voice
 

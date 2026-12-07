@@ -75,6 +75,9 @@ Owns files:
 - `app/src/voyager_binding.rs`
 - `app/src/voyager_start.rs`
 - `app/src/client_voyager.rs`
+- `app/src/client_restart.rs`
+- `app/src/client_restart_calls.rs`
+- `app/src/client_restart_tests.rs`
 - `app/tests/voyager_start.rs`
 - `app/src/replies.rs`
 - `app/tests/voyager_reply.rs`

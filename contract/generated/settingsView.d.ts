@@ -1,8 +1,11 @@
+export type RestartPhase = "waiting" | "stopping" | "starting";
+
 export interface View {
   agent: string;
   choices: Choice[];
   error?: string | null;
   path: string;
+  restart: Restart;
   revision: string;
   runningOn: RunningOn;
   settings: Settings;
@@ -11,6 +14,12 @@ export interface View {
 export interface Choice {
   id: string;
   name: string;
+}
+export interface Restart {
+  button: string;
+  cancel?: string | null;
+  line?: string | null;
+  phase?: RestartPhase | null;
 }
 export interface RunningOn {
   agent?: Choice | null;

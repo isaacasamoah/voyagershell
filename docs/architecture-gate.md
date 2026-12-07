@@ -59,7 +59,7 @@ A violation is `<rule id>: "<literal>" in <file>` with the number of occurrences
 
 ## Families
 
-A family is one module under `app/src/families/`. It keeps its internals private and offers a few `pub(crate)` entry points in its own file. A submodule is private, and the family file re-exports what callers need, so a caller writes `families::terminal::exited` and not `families::terminal::lifecycle::exited`. Rust stops a sibling from naming a private function, field or submodule. It cannot stop a sibling from calling an entry point, because visibility can only name an ancestor module and every sibling is inside `families`. Of the 21 plants in `families-test.cjs`, the compiler stops one, the call through the private `lifecycle` module. The gate stops the others.
+A family is one module under `app/src/families/`. It keeps its internals private and offers a few `pub(crate)` entry points in its own file. A submodule is private, and the family file re-exports what callers need, so a caller writes `families::terminal::exited` and not `families::terminal::lifecycle::exited`. Rust stops a sibling from naming a private function, field or submodule. It cannot stop a sibling from calling an entry point, because visibility can only name an ancestor module and every sibling is inside `families`. Of the 22 plants in `families-test.cjs`, the compiler stops one, the call through the private `lifecycle` module. The gate stops the others.
 
 | Rule | Fails when |
 | ---- | ---------- |

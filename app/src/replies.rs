@@ -83,6 +83,8 @@ struct State {
     turns: VecDeque<Slot>,
     started: VecDeque<String>,
     unreadable: Option<Unreadable>,
+    arrivals: u64,
+    latest: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -148,6 +150,29 @@ impl Replies {
         let state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
         state.turns.back().is_some_and(|slot| slot.stop.is_none())
             && done_since.is_some_and(|since| now.saturating_duration_since(since) >= STOP_GRACE)
+    }
+
+    pub fn prompt_arrived(&self, turn: &str) {
+        let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        state.arrivals += 1;
+        state.latest = Some(turn.to_owned());
+    }
+
+    pub fn arrivals(&self) -> u64 {
+        self.state
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .arrivals
+    }
+
+    pub fn latest_ended(&self) -> bool {
+        let state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        state.latest.as_ref().is_none_or(|turn| {
+            state
+                .turns
+                .iter()
+                .any(|slot| &slot.id == turn && (slot.stop.is_some() || slot.lost))
+        })
     }
 
     pub fn accept(&self, event: ReplyEvent) -> Step {

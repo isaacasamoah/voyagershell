@@ -353,11 +353,20 @@ impl Rig {
         hearing: Arc<dyn Hearing>,
         vocabulary: &'a Vocabulary,
     ) -> Exchange<'a> {
+        self.exchange_through(&self.voyager, hearing, vocabulary)
+    }
+
+    fn exchange_through<'a>(
+        &'a self,
+        voyager: &'a dyn Voyager,
+        hearing: Arc<dyn Hearing>,
+        vocabulary: &'a Vocabulary,
+    ) -> Exchange<'a> {
         Exchange {
             hearing,
             clips: &self.clips,
             audio: &self.audio,
-            voyager: &self.voyager,
+            voyager,
             vocabulary,
             trace: &TRACE,
             seam: &self.seam,
@@ -374,9 +383,13 @@ impl Rig {
     }
 
     fn serve_with<H: Hearing + 'static>(&self, hearing: &Arc<H>) {
+        self.serve_through(&self.voyager, hearing);
+    }
+
+    fn serve_through<H: Hearing + 'static>(&self, voyager: &dyn Voyager, hearing: &Arc<H>) {
         self.shared.update(|state| state.snapshot.on = true);
         let vocabulary: Vocabulary = Arc::new(|| vec!["Harbor".into()]);
-        self.exchange(hearing.clone(), &vocabulary)
+        self.exchange_through(voyager, hearing.clone(), &vocabulary)
             .serve(Duration::from_millis(5));
     }
 

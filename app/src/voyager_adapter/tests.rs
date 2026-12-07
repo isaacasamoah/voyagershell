@@ -1,5 +1,6 @@
 use super::claude::Claude;
 use super::*;
+use crate::replies::Replies;
 use std::sync::Mutex;
 
 struct Recorded {
@@ -336,4 +337,452 @@ fn a_handoff_while_voyager_works_deletes_no_spoken_file() {
     assert_eq!(kept.len(), 8, "{kept:?}");
     assert_eq!(kept[..7], older[..]);
     let _ = fs::remove_dir_all(handed.spoken.parent().unwrap());
+}
+
+#[test]
+fn a_restart_goes_ahead_on_idle_or_not_running_and_waits_on_every_other_standing() {
+    for standing in [Standing::Idle, Standing::NotRunning] {
+        assert_eq!(turn_of(standing), Turn::Over, "{standing:?}");
+    }
+    for standing in [Standing::Working, Standing::Blocked, Standing::Unknown] {
+        assert_eq!(turn_of(standing), Turn::Running, "{standing:?}");
+    }
+}
+
+#[test]
+fn the_turn_read_is_the_adapters_own_standing() {
+    let voyager: Arc<dyn Voyager> =
+        Arc::new(Recorded::reading(&[Standing::Working, Standing::Idle]));
+    let read = read_turn(voyager, Restart::default());
+    assert_eq!(read(), Turn::Running);
+    assert_eq!(read(), Turn::Over);
+}
+
+fn restarting(restart: &Restart) -> Restarting<Claude<Recorded>> {
+    Restarting {
+        voyager: Recorded::reading(&[Standing::Working]),
+        restart: restart.clone(),
+    }
+}
+
+fn written(voyager: &Restarting<Claude<Recorded>>) -> Vec<&'static str> {
+    voyager.voyager.0.written.lock().unwrap().clone()
+}
+
+fn stopping() -> Restart {
+    let restart = Restart::default();
+    let wait = restart.press().unwrap();
+    let over: TurnRead = Arc::new(|| Turn::Over);
+    assert!(restart.wait(wait, &over, std::time::Duration::ZERO));
+    restart
+}
+
+#[test]
+fn a_waiting_restart_still_passes_prompts_and_the_standing_through() {
+    let restart = Restart::default();
+    restart.press().unwrap();
+    let voyager = restarting(&restart);
+    assert_eq!(voyager.standing(), Standing::Working);
+    assert_eq!(voyager.say("hello"), Ok(()));
+    assert_eq!(written(&voyager), ["read", "say"]);
+}
+
+#[test]
+fn a_restart_that_is_stopping_or_starting_refuses_prompts_with_the_not_running_note() {
+    let starting = stopping();
+    starting.starting("TWO");
+    for restart in [stopping(), starting] {
+        let voyager = restarting(&restart);
+        let refusal = SendFailure {
+            reason: refusal_note(Phrase::Gone),
+            refused: true,
+            phrase: Phrase::Gone,
+        };
+        assert_eq!(voyager.say("hello"), Err(refusal));
+        assert_eq!(voyager.standing(), Standing::NotRunning);
+        assert!(written(&voyager).is_empty());
+    }
+}
+
+#[test]
+fn prompts_pass_again_once_the_restart_has_started_voyager() {
+    let restart = stopping();
+    restart.starting("TWO");
+    let voyager = restarting(&restart);
+    assert!(voyager.say("early").is_err());
+    restart.started(true);
+    assert_eq!(voyager.say("hello"), Ok(()));
+    assert_eq!(written(&voyager), ["say"]);
+}
+
+struct Still {
+    standing: Standing,
+    said: Mutex<Vec<String>>,
+    refusal: Option<Phrase>,
+}
+
+impl Voyager for Still {
+    fn standing(&self) -> Standing {
+        self.standing
+    }
+    fn say(&self, prompt: &str) -> Result<(), SendFailure> {
+        if let Some(phrase) = self.refusal {
+            return Err(SendFailure {
+                reason: refusal_note(phrase),
+                refused: true,
+                phrase,
+            });
+        }
+        self.said.lock().unwrap().push(prompt.into());
+        Ok(())
+    }
+    fn interrupt(&self) -> Option<String> {
+        None
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+enum Agent {
+    Claude,
+    Codex,
+}
+
+struct Signals {
+    agent: Agent,
+    replies: Replies,
+    mapped: Mutex<crate::voyager_agent::ServedReplies>,
+    turns: Mutex<crate::spoken::TurnLedger>,
+    ended: Mutex<bool>,
+}
+
+impl Signals {
+    fn of(agent: Agent, replies: &Replies) -> Arc<Self> {
+        Arc::new(Self {
+            agent,
+            replies: replies.clone(),
+            mapped: Mutex::default(),
+            turns: Mutex::default(),
+            ended: Mutex::new(false),
+        })
+    }
+
+    fn served(&self, event: crate::voyager_agent::ServedEvent) {
+        crate::client::served_event(
+            &event,
+            &mut self.mapped.lock().unwrap(),
+            &self.replies,
+            &self.turns,
+            &voyager_contract::VesselId(crate::workspace::VOYAGER_VESSEL.into()),
+        );
+    }
+
+    fn arrive(&self, turn: &str) {
+        match self.agent {
+            Agent::Claude => self.replies.prompt_arrived(turn),
+            Agent::Codex => self.served(crate::voyager_agent::ServedEvent::UserMessage {
+                turn: turn.into(),
+                client: None,
+                text: spoken::prompt("what is the build crew working on"),
+            }),
+        }
+    }
+
+    fn end(&self, turn: &str) {
+        match self.agent {
+            Agent::Claude => {
+                self.replies
+                    .accept(voyager_contract::reply::ReplyEvent::TurnEnd {
+                        turn: turn.into(),
+                        text: "[vy] The crew is running the tests.".into(),
+                    });
+            }
+            Agent::Codex => self.served(crate::voyager_agent::ServedEvent::TurnCompleted {
+                turn: turn.into(),
+                failure: None,
+            }),
+        }
+        *self.ended.lock().unwrap() = true;
+    }
+
+    fn ended(&self) -> bool {
+        *self.ended.lock().unwrap()
+    }
+}
+
+fn idle_voyager(restart: &Restart) -> Arc<Restarting<Still>> {
+    Arc::new(Restarting {
+        voyager: Still {
+            standing: Standing::Idle,
+            said: Mutex::default(),
+            refusal: None,
+        },
+        restart: restart.clone(),
+    })
+}
+
+fn scripted(
+    read: TurnRead,
+    steps: Vec<Box<dyn Fn() + Send + Sync>>,
+) -> (TurnRead, Arc<Mutex<usize>>) {
+    let reads = Arc::new(Mutex::new(0));
+    let counted = Arc::clone(&reads);
+    let turn: TurnRead = Arc::new(move || {
+        let seen = read();
+        let mut count = counted.lock().unwrap();
+        if let Some(step) = steps.get(*count) {
+            step();
+        }
+        *count += 1;
+        seen
+    });
+    (turn, reads)
+}
+
+fn a_prompt_sent_between_the_idle_read_and_stopping_is_never_stopped_mid_turn(agent: Agent) {
+    let replies = Replies::default();
+    let restart = Restart::new(replies.clone());
+    let voyager = idle_voyager(&restart);
+    let signals = Signals::of(agent, &replies);
+    let wait = restart.press().unwrap();
+    let read = read_turn(voyager.clone(), restart.clone());
+    let (sender, arriving, ending) = (voyager.clone(), signals.clone(), signals.clone());
+    let (turn, _) = scripted(
+        read,
+        vec![
+            Box::new(move || assert_eq!(sender.say("[spoken] one"), Ok(()))),
+            Box::new(|| {}),
+            Box::new(move || arriving.arrive("turn-1")),
+            Box::new(move || ending.end("turn-1")),
+        ],
+    );
+    assert!(
+        restart.wait(wait, &turn, std::time::Duration::ZERO),
+        "{agent:?}"
+    );
+    assert!(
+        signals.ended(),
+        "{agent:?}: Voyager was stopped before the prompt's turn ended"
+    );
+}
+
+#[test]
+fn a_prompt_sent_between_the_idle_read_and_stopping_is_never_stopped_mid_turn_for_claude() {
+    a_prompt_sent_between_the_idle_read_and_stopping_is_never_stopped_mid_turn(Agent::Claude);
+}
+
+#[test]
+fn a_prompt_sent_between_the_idle_read_and_stopping_is_never_stopped_mid_turn_for_codex() {
+    a_prompt_sent_between_the_idle_read_and_stopping_is_never_stopped_mid_turn(Agent::Codex);
+}
+
+fn a_prompt_accepted_before_core_reports_it_keeps_the_restart_waiting_until_its_turn_ends(
+    agent: Agent,
+) {
+    let replies = Replies::default();
+    let restart = Restart::new(replies.clone());
+    let voyager = idle_voyager(&restart);
+    let signals = Signals::of(agent, &replies);
+    let wait = restart.press().unwrap();
+    assert_eq!(voyager.say("[spoken] two"), Ok(()));
+    let read = read_turn(voyager.clone(), restart.clone());
+    let (arriving, ending) = (signals.clone(), signals.clone());
+    let (turn, _) = scripted(
+        read,
+        vec![
+            Box::new(|| {}),
+            Box::new(move || arriving.arrive("turn-2")),
+            Box::new(move || ending.end("turn-2")),
+        ],
+    );
+    assert!(
+        restart.wait(wait, &turn, std::time::Duration::ZERO),
+        "{agent:?}"
+    );
+    assert!(
+        signals.ended(),
+        "{agent:?}: Voyager was stopped before the prompt's turn ended"
+    );
+}
+
+#[test]
+fn a_prompt_accepted_before_core_reports_it_keeps_the_restart_waiting_until_its_turn_ends_for_claude()
+ {
+    a_prompt_accepted_before_core_reports_it_keeps_the_restart_waiting_until_its_turn_ends(
+        Agent::Claude,
+    );
+}
+
+#[test]
+fn a_prompt_accepted_before_core_reports_it_keeps_the_restart_waiting_until_its_turn_ends_for_codex()
+ {
+    a_prompt_accepted_before_core_reports_it_keeps_the_restart_waiting_until_its_turn_ends(
+        Agent::Codex,
+    );
+}
+
+fn a_turn_end_never_seen_keeps_the_restart_waiting_and_cancel_still_ends_it(agent: Agent) {
+    let replies = Replies::default();
+    let restart = Restart::new(replies.clone());
+    let voyager = idle_voyager(&restart);
+    let signals = Signals::of(agent, &replies);
+    let wait = restart.press().unwrap();
+    assert_eq!(voyager.say("[spoken] three"), Ok(()));
+    signals.arrive("turn-3");
+    let read = read_turn(voyager.clone(), restart.clone());
+    let watched = restart.clone();
+    let cancelling = restart.clone();
+    let mut steps: Vec<Box<dyn Fn() + Send + Sync>> = Vec::new();
+    for _ in 0..5 {
+        let watched = watched.clone();
+        steps.push(Box::new(move || {
+            assert_eq!(
+                watched.view(),
+                voyager_contract::settings::Restart::waiting()
+            );
+        }));
+    }
+    steps.push(Box::new(move || cancelling.cancel()));
+    let (turn, reads) = scripted(read, steps);
+    assert!(
+        !restart.wait(wait, &turn, std::time::Duration::ZERO),
+        "{agent:?}"
+    );
+    assert_eq!(*reads.lock().unwrap(), 6, "{agent:?}");
+    assert_eq!(
+        restart.view(),
+        voyager_contract::settings::Restart::default(),
+        "{agent:?}"
+    );
+    assert!(!restart.closed(), "{agent:?}");
+}
+
+#[test]
+fn a_turn_end_never_seen_keeps_the_restart_waiting_and_cancel_still_ends_it_for_claude() {
+    a_turn_end_never_seen_keeps_the_restart_waiting_and_cancel_still_ends_it(Agent::Claude);
+}
+
+#[test]
+fn a_turn_end_never_seen_keeps_the_restart_waiting_and_cancel_still_ends_it_for_codex() {
+    a_turn_end_never_seen_keeps_the_restart_waiting_and_cancel_still_ends_it(Agent::Codex);
+}
+
+#[test]
+fn a_prompt_core_refused_is_not_owed() {
+    let replies = Replies::default();
+    let restart = Restart::new(replies.clone());
+    let refusing = Restarting {
+        voyager: Still {
+            standing: Standing::Idle,
+            said: Mutex::default(),
+            refusal: Some(Phrase::refused("not_found")),
+        },
+        restart: restart.clone(),
+    };
+    let wait = restart.press().unwrap();
+    assert!(
+        refusing
+            .say("[spoken] four")
+            .is_err_and(|failure| failure.refused)
+    );
+    let read = read_turn(idle_voyager(&restart), restart.clone());
+    assert!(restart.wait(wait, &read, std::time::Duration::ZERO));
+}
+
+#[test]
+fn a_voyager_that_is_not_running_restarts_with_a_prompt_still_owed() {
+    let replies = Replies::default();
+    let restart = Restart::new(replies.clone());
+    let wait = restart.press().unwrap();
+    assert!(restart.admit());
+    let gone: Arc<dyn Voyager> = Arc::new(Still {
+        standing: Standing::NotRunning,
+        said: Mutex::default(),
+        refusal: None,
+    });
+    let read = read_turn(gone, restart.clone());
+    assert!(restart.wait(wait, &read, std::time::Duration::ZERO));
+}
+
+fn user_message(turn: &str, text: &str) -> crate::voyager_agent::ServedEvent {
+    crate::voyager_agent::ServedEvent::UserMessage {
+        turn: turn.into(),
+        client: None,
+        text: text.into(),
+    }
+}
+
+#[test]
+fn every_codex_user_message_records_its_turn_as_arrived_and_its_completion_as_ended() {
+    let replies = Replies::default();
+    let signals = Signals::of(Agent::Codex, &replies);
+    signals.served(user_message("turn-1", "rename the build tab"));
+    assert_eq!(replies.arrivals(), 1);
+    assert!(!replies.latest_ended());
+    signals.served(crate::voyager_agent::ServedEvent::TurnCompleted {
+        turn: "turn-1".into(),
+        failure: None,
+    });
+    assert!(replies.latest_ended());
+}
+
+#[test]
+fn only_a_spoken_codex_message_starts_the_persons_spoken_turn() {
+    let replies = Replies::default();
+    let signals = Signals::of(Agent::Codex, &replies);
+    signals.served(user_message("turn-1", "rename the build tab"));
+    assert!(!replies.spoken_turn_running());
+    signals.served(user_message(
+        "turn-2",
+        &spoken::prompt("rename the build tab"),
+    ));
+    assert!(replies.spoken_turn_running());
+}
+
+fn an_interrupt_and_its_follow_up_keep_the_restart_waiting_until_the_follow_up_turn_ends(
+    agent: Agent,
+) {
+    let replies = Replies::default();
+    let restart = Restart::new(replies.clone());
+    let voyager = idle_voyager(&restart);
+    let signals = Signals::of(agent, &replies);
+    signals.arrive("turn-0");
+    let wait = restart.press().unwrap();
+    let read = read_turn(voyager.clone(), restart.clone());
+    let (interrupting, arriving, ending) = (signals.clone(), signals.clone(), signals.clone());
+    let (turn, _) = scripted(
+        read,
+        vec![
+            Box::new(move || {
+                voyager.interrupt();
+                interrupting.end("turn-0");
+                assert_eq!(voyager.say("[spoken] all of it"), Ok(()));
+            }),
+            Box::new(move || arriving.arrive("turn-1")),
+            Box::new(move || ending.end("turn-1")),
+        ],
+    );
+    assert!(restart.wait(wait, &turn, std::time::Duration::ZERO));
+    assert_eq!(
+        replies.arrivals(),
+        2,
+        "{agent:?}: stopped before the follow-up arrived"
+    );
+    assert!(
+        replies.latest_ended(),
+        "{agent:?}: stopped before the follow-up's turn ended"
+    );
+}
+
+#[test]
+fn an_interrupt_and_its_follow_up_keep_the_restart_waiting_for_claude() {
+    an_interrupt_and_its_follow_up_keep_the_restart_waiting_until_the_follow_up_turn_ends(
+        Agent::Claude,
+    );
+}
+
+#[test]
+fn an_interrupt_and_its_follow_up_keep_the_restart_waiting_for_codex() {
+    an_interrupt_and_its_follow_up_keep_the_restart_waiting_until_the_follow_up_turn_ends(
+        Agent::Codex,
+    );
 }

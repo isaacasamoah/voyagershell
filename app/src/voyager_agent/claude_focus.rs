@@ -48,16 +48,16 @@ struct Submitted {
     prompt_id: Option<String>,
 }
 
-fn spoken(input: &str) -> Option<String> {
-    let submitted = serde_json::from_str::<Submitted>(input).ok()?;
-    if !is_spoken(&submitted.prompt) {
-        return None;
-    }
+fn arrived(input: &str) -> (bool, Option<String>) {
+    let Ok(submitted) = serde_json::from_str::<Submitted>(input) else {
+        return (false, None);
+    };
     let id = submitted.prompt_id.filter(|id| !id.is_empty());
-    if id.is_none() {
+    let spoken = is_spoken(&submitted.prompt);
+    if spoken && id.is_none() {
         eprintln!("A spoken prompt arrived with no prompt_id, so it is treated as typed");
     }
-    id
+    (spoken && id.is_some(), id)
 }
 
 pub fn claude_hook(
@@ -67,15 +67,14 @@ pub fn claude_hook(
     let started = std::time::Instant::now();
     let (prompt_sender, prompt_receiver) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
-        let _ = prompt_sender.send(spoken(&read()));
+        let _ = prompt_sender.send(arrived(&read()));
     });
-    let prompt = prompt_receiver.recv_timeout(PROMPT_WAIT).ok().flatten();
+    let (spoken, prompt) = prompt_receiver
+        .recv_timeout(PROMPT_WAIT)
+        .unwrap_or((false, None));
     let (sender, receiver) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
-        let _ = sender.send(ask(SocketRequest::Focus {
-            spoken: prompt.is_some(),
-            prompt,
-        }));
+        let _ = sender.send(ask(SocketRequest::Focus { spoken, prompt }));
     });
     match receiver.recv_timeout(DEADLINE.saturating_sub(started.elapsed())) {
         Ok(Some(SocketReply::Focus { focus })) => claude_output(&focus),
@@ -267,7 +266,7 @@ mod tests {
     }
 
     #[test]
-    fn a_spoken_prompt_sends_the_spoken_flag_and_a_typed_one_does_not() {
+    fn every_prompt_sends_its_id_and_only_a_spoken_one_sends_the_spoken_flag() {
         assert_eq!(
             asked(submitted(&crate::spoken::prompt("rename the build tab"))),
             SocketRequest::Focus {
@@ -279,7 +278,7 @@ mod tests {
             asked(submitted("rename the build tab")),
             SocketRequest::Focus {
                 spoken: false,
-                prompt: None
+                prompt: Some("p1".into())
             }
         );
     }

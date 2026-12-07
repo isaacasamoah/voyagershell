@@ -230,7 +230,7 @@ from step 4. Open each file as you read and find the named function.
    owner reads Core and retries only what the read proves did not happen (see
    [settling an uncertain result](workspace.md#settling-an-uncertain-result)).
 8. The script adopts the new layout and calls `openTerminal`. `open_terminal` in
-   `app/src/client.rs` saves a start marker to Core before it starts the
+   `app/src/client_terminal.rs` saves a start marker to Core before it starts the
    program, so a crash mid-start cannot start the program twice. Then it runs
    the command through Core and attaches to its output stream.
 9. The `Terminal` component in [`desktop/src/terminal.rs`](../desktop/src/terminal.rs)

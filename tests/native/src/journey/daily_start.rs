@@ -8,10 +8,12 @@ use voyager_contract::layout_document::DOCUMENT;
 
 cases! {
     StartsInstalledBuild => "starts-installed-build" setup,
-    UpdateAndRestart => "update-and-restart-keeps-programs",
     SecondStartFocuses => "second-start-focuses",
-    FailedBuildReturns => "failed-build-returns",
+    UpdateAndRestart => "update-and-restart-keeps-programs",
     Rollback => "rollback-runs-the-previous-build",
+    FailedBuildReturns => "failed-build-returns";
+    "rollback-runs-the-previous-build" needs "update-and-restart-keeps-programs",
+    "failed-build-returns" needs "rollback-runs-the-previous-build",
 }
 
 pub const CONTROL: Case = Case::FailedBuildReturns;
@@ -128,6 +130,35 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
     let Some(terminal) = terminal else {
         return Ok(());
     };
+    cases.check(native, Case::SecondStartFocuses, |native| {
+        let counted = count(&terminal, native)?;
+        let viewer = native.candidate()?.clone();
+        let (ran, activations) = native.activated_by(|native| native.install_start())?;
+        let same = native.candidate().ok() == Some(&viewer) && native.verify().is_ok();
+        let climbing = climbed(&terminal, native, counted)?;
+        Verdict::new()
+            .expect(
+                "the counter in the counting terminal kept climbing across the second start",
+                climbing.is_some(),
+            )
+            .expect("the second voyager start exited 0", ran.code == Some(0))
+            .expect("it launched no build", ran.launched.is_empty())
+            .expect(
+                "no second app process runs from the install",
+                ran.strays.is_empty(),
+            )
+            .expect(
+                "the app that was running is the same process with the same window",
+                same,
+            )
+            .expect(
+                "the running app asked to activate its window",
+                !activations.is_empty(),
+            )
+            .observed("counter", json!({"before":counted,"after":climbing}))?
+            .observed("start", &ran)?
+            .observed("activations", &activations)
+    })?;
     cases.check(native, Case::UpdateAndRestart, |native| {
         let counted = count(&terminal, native)?;
         let voyage = selected(native)?;
@@ -182,97 +213,6 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             .observed("program", json!({"before":program,"after":program_after}))?
             .observed("roster", json!({"before":roster,"after":roster_after}))
     })?;
-    cases.check(native, Case::SecondStartFocuses, |native| {
-        let counted = count(&terminal, native)?;
-        let viewer = native.candidate()?.clone();
-        let (ran, activations) = native.activated_by(|native| native.install_start())?;
-        let same = native.candidate().ok() == Some(&viewer) && native.verify().is_ok();
-        let climbing = climbed(&terminal, native, counted)?;
-        Verdict::new()
-            .expect(
-                "the counter in the counting terminal kept climbing across the second start",
-                climbing.is_some(),
-            )
-            .expect("the second voyager start exited 0", ran.code == Some(0))
-            .expect("it launched no build", ran.launched.is_empty())
-            .expect(
-                "no second app process runs from the install",
-                ran.strays.is_empty(),
-            )
-            .expect(
-                "the app that was running is the same process with the same window",
-                same,
-            )
-            .expect(
-                "the running app asked to activate its window",
-                !activations.is_empty(),
-            )
-            .observed("counter", json!({"before":counted,"after":climbing}))?
-            .observed("start", &ran)?
-            .observed("activations", &activations)
-    })?;
-    cases.check(native, Case::FailedBuildReturns, |native| {
-        let counted = count(&terminal, native)?;
-        native.close()?;
-        let update = native.install_update(Build::StandIn)?;
-        let stand_in = native.install_sha256(Build::StandIn)?;
-        let staged = native.install_links()?;
-        let back = staged
-            .current
-            .as_ref()
-            .and_then(|linked| linked.sha256.clone())
-            .context("No current build to return to before the failed start")?;
-        let before = quiet(native)?;
-        let (ran, seen) = native.install_start_watching(quiet)?;
-        ensure!(
-            !seen.is_empty(),
-            "The verifier read Core no time before the previous build was ready"
-        );
-        let changed: Vec<&Quiet> = seen.iter().filter(|seen| **seen != before).collect();
-        let links = native.install_links()?;
-        let log = ran.log_of(&stand_in);
-        let reported = log.is_some_and(|log| {
-            ran.stdout.contains(&log.display().to_string())
-                && fs::read_to_string(log).is_ok_and(|text| text.contains(STAND_IN_LINE))
-        });
-        let climbing = climbed(&terminal, native, counted)?;
-        Verdict::new()
-            .expect(
-                "the counter in the counting terminal kept climbing across the switch",
-                climbing.is_some(),
-            )
-            .expect(
-                "voyager update --from exited 0 and staged the stand-in as next",
-                update.code == Some(0) && holds(&staged.next, &stand_in),
-            )
-            .expect("voyager start exited 0", ran.code == Some(0))
-            .expect(
-                "start launched the stand-in, then the build that was current before",
-                ran.launched.len() == 2
-                    && ran.log_of(&stand_in).is_some()
-                    && ran.log_of(&back).is_some(),
-            )
-            .expect(
-                "current names the build that was current before, and next is gone",
-                holds(&links.current, &back) && links.next.is_none(),
-            )
-            .expect(
-                "start printed the stand-in's log, which holds the stand-in's output",
-                reported,
-            )
-            .expect("the running app is the build that was current before", runs(native, &back))
-            .expect(
-                "Core's terminals and the layout document did not change before the previous build was ready",
-                changed.is_empty(),
-            )
-            .observed("counter", json!({"before":counted,"after":climbing}))?
-            .observed("update", &update)?
-            .observed("start", &ran)?
-            .observed("links", json!({"staged":staged,"after":links}))?
-            .observed("before", &before)?
-            .observed("reads", seen.len())?
-            .observed("changed", &changed)
-    })?;
     cases.check(native, Case::Rollback, |native| {
         let counted = count(&terminal, native)?;
         let voyage = selected(native)?;
@@ -325,5 +265,76 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             .observed("voyage", json!({"before":voyage,"after":voyage_after}))?
             .observed("program", json!({"before":program,"after":program_after}))?
             .observed("roster", json!({"before":roster,"after":roster_after}))
+    })?;
+    cases.check(native, Case::FailedBuildReturns, |native| {
+        let counted = count(&terminal, native)?;
+        native.close()?;
+        let update = native.install_update(Build::StandIn)?;
+        let stand_in = native.install_sha256(Build::StandIn)?;
+        let staged = native.install_links()?;
+        let back = staged
+            .current
+            .as_ref()
+            .and_then(|linked| linked.sha256.clone())
+            .context("No current build to return to before the failed start")?;
+        let previous = staged
+            .previous
+            .as_ref()
+            .and_then(|linked| linked.sha256.clone())
+            .context("No previous build before the failed start")?;
+        let before = quiet(native)?;
+        let (ran, seen) = native.install_start_watching(quiet)?;
+        ensure!(
+            !seen.is_empty(),
+            "The verifier read Core no time before the previous build was ready"
+        );
+        let changed: Vec<&Quiet> = seen.iter().filter(|seen| **seen != before).collect();
+        let links = native.install_links()?;
+        let log = ran.log_of(&stand_in);
+        let reported = log.is_some_and(|log| {
+            ran.stdout.contains(&log.display().to_string())
+                && fs::read_to_string(log).is_ok_and(|text| text.contains(STAND_IN_LINE))
+        });
+        let climbing = climbed(&terminal, native, counted)?;
+        Verdict::new()
+            .expect(
+                "the counter in the counting terminal kept climbing across the switch",
+                climbing.is_some(),
+            )
+            .expect(
+                "voyager update --from exited 0 and staged the stand-in as next",
+                update.code == Some(0) && holds(&staged.next, &stand_in),
+            )
+            .expect("voyager start exited 0", ran.code == Some(0))
+            .expect(
+                "start launched the stand-in, then the build that was current before",
+                ran.launched.len() == 2
+                    && ran.log_of(&stand_in).is_some()
+                    && ran.log_of(&back).is_some(),
+            )
+            .expect(
+                "current names the build that was current before, and next is gone",
+                holds(&links.current, &back) && links.next.is_none(),
+            )
+            .expect(
+                "previous still names the build it named before the failed start",
+                holds(&links.previous, &previous),
+            )
+            .expect(
+                "start printed the stand-in's log, which holds the stand-in's output",
+                reported,
+            )
+            .expect("the running app is the build that was current before", runs(native, &back))
+            .expect(
+                "Core's terminals and the layout document did not change before the previous build was ready",
+                changed.is_empty(),
+            )
+            .observed("counter", json!({"before":counted,"after":climbing}))?
+            .observed("update", &update)?
+            .observed("start", &ran)?
+            .observed("links", json!({"staged":staged,"after":links}))?
+            .observed("before", &before)?
+            .observed("reads", seen.len())?
+            .observed("changed", &changed)
     })
 }

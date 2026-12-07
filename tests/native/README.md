@@ -98,7 +98,7 @@ The environment is not yet accepted as a complete implementation of that design.
 | Portal, provider, content and authority journeys | The `portals` and `chat` journeys are native. Content and authority coverage stays in the retained Python drivers; Rust migration and parity incomplete. |
 | Client decorations and window-manager requests (move, resize, minimise, maximise) | Implemented as `--decorations client` and the observer. `quit-restore` asserts the window buttons, the corner grip and the close button, and `workspace` asserts the drag, the double-click and the tab drag. See Client decorations and window requests below. |
 | Speech in and speech out on Linux | Implemented by `audio-selftest` and `run --audio on`. Samples only, no microphone or speaker. See Audio below. |
-| The real Codex program against a stand-in model | Implemented by `codex-selftest`, and by a `run` given `--codex`, which the `codex-voyager` journey needs. See Codex stand-in below. |
+| The real Codex program against a stand-in model | Implemented by `codex-selftest`, and by a `run` given `--codex`, which the `codex-voyager` journey needs and the `settings` journey needs for its two restart cases that run Codex. See Codex stand-in below. |
 | Window-manager behavior, IME, other OS and performance | Not established by this pilot. Coordinate existing repair and input ownership. |
 | Configurable architecture YAML and typed Jev review | Separate later work. |
 
@@ -1864,17 +1864,23 @@ exits 1 before it is ready.
 | Case | What it shows |
 | --- | --- |
 | `starts-installed-build` (setup) | `voyager start` exits 0, launches the installed build and nothing else, and the app shows its window with a live program in the first Vessel. `current` names A, and no `previous` or `next` is set. |
+| `second-start-focuses` | While A runs, a second `voyager start` exits 0 and launches nothing, no second app runs from the install, A keeps its process and window, and it asks the window manager to activate its window. |
 | `update-and-restart-keeps-programs` | `voyager update --from` stages B as `next`. After a quit, `voyager start` runs B, `current` names B and `previous` A, the same Voyage is selected, and the first Vessel runs the same live program with the same pid. |
-| `second-start-focuses` | A second `voyager start` exits 0 and launches nothing, no second app runs from the install, the running app keeps its process and window, and it asks the window manager to activate its window. |
-| `failed-build-returns` | After an update to the stand-in, `voyager start` launches the stand-in, then the build that was current before. It prints the stand-in's log, and Core's terminals and the layout document do not change before that build is ready. This is the control case. |
-| `rollback-runs-the-previous-build` | After the failed start, `voyager rollback` stages A as `next`, and `voyager start` runs A with `previous` naming B. The programs carry on with the same pids. |
+| `rollback-runs-the-previous-build` | After the update, `voyager rollback` stages A as `next`, and `voyager start` runs A with `previous` naming B. The programs carry on with the same pids. |
+| `failed-build-returns` | While A is current, after an update to the stand-in, `voyager start` launches the stand-in, then A. It prints the stand-in's log, `previous` still names B, and Core's terminals and the layout document do not change before A is ready. This is the control case. |
 
-Each case has its own plant. `tests/native/controls/daily-start.patch` treats every
-exit before ready as a failure, so `failed-build-returns` fails.
+Each plant fails one case. Every start runs the `voyager` command of the build
+`current` names, so `failed-build-returns` runs last, while A is current, and the
+failed start and its fall-back run in A. `tests/native/controls/daily-start.patch`
+treats every exit before ready as a failure, so `failed-build-returns` fails.
 `daily-start-installed.patch` launches the build `previous` names, which a first start
 lacks. `daily-start-update.patch` clears `next` without moving `current`.
-`daily-start-focus.patch` answers a raise without activating the window.
-`daily-start-rollback.patch` leaves `previous` alone when a failed start falls back.
+`daily-start-focus.patch` answers a raise without activating the window. The second
+start runs before the update, so a plant in A alone fails `second-start-focuses`
+with any distinct B.
+`daily-start-rollback.patch` leaves `previous` alone when a failed start falls back,
+so `failed-build-returns` fails on `previous`. No plant reaches A's rollback,
+because `rollback-runs-the-previous-build` runs `voyager rollback` from B.
 `daily-start-counter.patch` kills every Core terminal when the app quits and keeps the
 session, so the first Vessel's counter stops at the update restart and
 `update-and-restart-keeps-programs` fails on the counter and the same pid.
@@ -2080,7 +2086,37 @@ The `settings` journey runs with a Claude Voyager live and opens Settings from t
 that Voyager's terminal is still live at the same address.
 `settings-last-good.patch` makes a parse error reset the last good settings to
 the defaults, so `a-broken-hand-edit-shows-its-error-and-keeps-the-last-good`
-fails on the expectation that Codex stays marked as chosen.
+fails on the expectation that Claude stays marked as chosen. The case first
+makes Claude the last good by a hand edit. With `--codex`, Voyager's launch
+entry is Codex, which is the agent the defaults resolve to, so a forgotten last
+good shows Codex. The case refuses to run without `--codex`.
+
+Its three restart cases press Restart Voyager after this turn in the dialog.
+`restart-waits-for-the-turn` types an `hc send` into the first shell Vessel. Its
+request has the words "crew" and "working", which the Claude stand-in needs
+before it takes a turn of 8 s. Without both, the stand-in answers within a few
+milliseconds and the case cannot see the wait. It presses the button while Core
+reports Voyager working and later reads the stand-in's own `heard` line from the
+ended terminal. `restart-waits.patch` makes every turn read count as a turn that
+is over, so the case fails on the expectations that the dialog said the restart
+waits and offered Cancel restart, and that Voyager finished that turn before its
+terminal ended. `restart-stops-only-voyager-and-starts-the-chosen-agent`
+chooses Codex and restarts. `restart-only-voyager.patch` makes the stop end every
+other live terminal too, so the case fails on the expectation that the Terminal
+Vessel started before the restart still runs its own program.
+`restart-on-the-same-agent-resumes-the-same-conversation` restarts the Codex
+Voyager. `restart-resumes.patch` makes a served start ignore the recorded
+conversation, so the case fails on the expectation that the same conversation is
+kept. The first two restart cases are checks of the declared invariant
+`stop-is-explicit` and the third a check of `voyager-keeps-one-conversation`.
+
+The two cases that run Codex need `--codex` and `--codex-sha256`. That input also
+writes a `voyager` entry of kind `codex` into `launches.json`, so a full run adds
+`--profile-fixture tests/native/fixtures/settings`. Its `settings.json` chooses
+Claude, which keeps the first three cases on a Claude Voyager. Without the Codex
+package, pick the first three cases with `--case`. The battery does not run this
+journey, because it does not supply the Codex package. The three restart cases
+are written and not yet run.
 
 The `agent-split` patch offers `create-vessel` only to Voyager again.
 `create-vessel-splits-beside` then fails on the expectation `voyager do

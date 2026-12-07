@@ -160,6 +160,9 @@ union all come from that list.
 | `settings-section` | Section name | One section in the list down the left of the dialog | `Settings.frame` |
 | `settings-agent` | `claude` or `codex` | One agent choice. Its `label` is `chosen` on the choice in force | `Settings.render` |
 | `settings-status` | Empty | The line that says what Voyager runs on now. Its `label` is the text | `Settings.render` |
+| `settings-restart` | Empty | The Restart Voyager button. Its `label` is the restart's phase, which is `waiting`, `stopping` or `starting`, and is empty when no restart is pending | `Settings.restart` |
+| `settings-restart-line` | Empty | The line under the button, drawn only while a restart is pending or after one ended with a result. Its `label` is the text | `Settings.restart` |
+| `settings-restart-cancel` | Empty | The Cancel restart button, drawn only while a restart waits for Voyager's turn to end | `Settings.restart` |
 | `settings-path` | Empty | The path of `settings.json`. Its `label` is the path | `Settings.render` |
 | `settings-error` | Empty | The file's error or the last refusal, drawn only while there is one. Its `label` is the text | `Settings.render` |
 | `toggle-portals` | Voyage id | The button that shows or hides the Portals | `portalControls` in `navigation-view.ts` |
