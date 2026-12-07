@@ -96,14 +96,14 @@ confidence = "stated"
 
 [[invariant]]
 id = "stop-is-explicit"
-says = "Programs end only through Stop session after its confirmation dialog, or a confirmed Close Voyage, and only the programs that action names. Close Voyage lists exactly the programs it will stop, stops nothing before Confirm, and Cancel changes nothing. Choosing Voyager's agent stops nothing. No key chord stops the session."
+says = "Programs end only through Stop session after its confirmation dialog, a confirmed Close Voyage, or Restart Voyager in Settings, and only the programs that action names. Close Voyage lists exactly the programs it will stop, stops nothing before Confirm, and Cancel changes nothing. Restart Voyager stops only Voyager's own verified programs, and only after Voyager's turn ends. Choosing Voyager's agent stops nothing. No key chord stops the session."
 kind = "user"
 owner = "application-queue"
-source = "AGENTS.md: 'Explicit stop must target only the verified selected program'; docs/terminal.md, Lifecycle; docs/workspace.md, Confirmed Voyage shutdown; absorbs the confirm and cancel half of close-voyage-confirms per the declared invariants design, section 3, agreed by Isaac 19 Nov 2026"
+source = "AGENTS.md: 'Explicit stop must target only the verified selected program'; docs/terminal.md, Lifecycle; docs/workspace.md, Confirmed Voyage shutdown; absorbs the confirm and cancel half of close-voyage-confirms per the declared invariants design, section 3, agreed by Isaac 19 Nov 2026; the Restart clauses approved word for word by the user, 5 Dec 2026"
 features = ["close-quit-restore", "settings"]
 guard = ["type:contract/src/lib.rs#Action"]
 type_gap = "ConfirmVoyageClose and its cancel take plan: String, so any string passes as a close plan id. DI14 adds VoyageClosePlanId."
-check = ["journey:quit-restore/stop-session", "journey:voyage-close/close-voyage-asks", "journey:voyage-close/close-voyage-cancel", "journey:voyage-close/close-voyage-confirm", "journey:settings/choosing-an-agent-writes-the-file-and-stops-nothing"]
+check = ["journey:quit-restore/stop-session", "journey:voyage-close/close-voyage-asks", "journey:voyage-close/close-voyage-cancel", "journey:voyage-close/close-voyage-confirm", "journey:settings/choosing-an-agent-writes-the-file-and-stops-nothing", "journey:settings/restart-waits-for-the-turn", "journey:settings/restart-stops-only-voyager-and-starts-the-chosen-agent"]
 gap = "The linked control case, voyage-close/close-voyage-confirm, proves Confirm only, so the Cancel, Stop session and no-chord clauses are not proved to fail."
 confidence = "stated"
 
@@ -517,9 +517,9 @@ says = "Voyager keeps one conversation with the person. Quitting and opening the
 kind = "user"
 owner = "application-queue"
 source = "Isaac, 1 Dec 2026: Voyager keeps one conversation with the person across a relaunch and across its agent ending, and this entry approved word for word"
-features = ["codex-voyager"]
+features = ["codex-voyager", "settings"]
 guard = ["type:app/src/voyager_agent/contract.rs#Agent"]
-check = ["journey:codex-voyager/relaunch-resumes-the-same-conversation"]
+check = ["journey:codex-voyager/relaunch-resumes-the-same-conversation", "journey:settings/restart-on-the-same-agent-resumes-the-same-conversation"]
 type_gap = "Each agent's session reads the conversation id kept in Voyager's record, and a start with an id resumes it, but nothing in the types stops a start from ignoring a kept id."
 gap = "A Codex server that died is resumed by its conversation id, which was proved outside the app but has no app test yet. Changing Voyager's agent starts a new conversation until the history handoff lands."
 confidence = "stated"

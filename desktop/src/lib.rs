@@ -176,11 +176,13 @@ pub fn run(profile: PathBuf, session: String, inspect: Option<PathBuf>) -> Resul
             }
         })
     };
+    let voyager = voyager_app::voyager_adapter::bound(client.clone(), profile.clone());
+    let turn = voyager_app::voyager_adapter::turn(voyager.clone(), &client);
     let voice = voyager_app::voice_adapter::start(
         Box::new(voyager_app::voice_layer::Local::new(
             client.clone(),
             voyager_app::omni::Settings::from_environment(),
-            voyager_app::voyager_adapter::bound(client.clone(), profile.clone()),
+            voyager,
             client.replies(),
             {
                 let client = client.clone();
@@ -263,6 +265,7 @@ pub fn run(profile: PathBuf, session: String, inspect: Option<PathBuf>) -> Resul
                             content_host,
                             avatar,
                             lifecycle,
+                            turn,
                             profile_updates,
                             kept_files,
                         },

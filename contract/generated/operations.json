@@ -357,6 +357,22 @@
         }
       },
       {
+        "name": "restart_voyager",
+        "shape": {
+          "kind": "sync",
+          "parameters": [],
+          "returns": "void"
+        }
+      },
+      {
+        "name": "cancel_restart",
+        "shape": {
+          "kind": "sync",
+          "parameters": [],
+          "returns": "void"
+        }
+      },
+      {
         "name": "quit",
         "shape": {
           "kind": "sync",

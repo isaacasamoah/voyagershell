@@ -1606,7 +1606,7 @@ features:
         journeys: [release-update]
       - id: stop-is-explicit
         kind: user
-        says: 'Programs end only through Stop session after its confirmation dialog, or a confirmed Close Voyage, and only the programs that action names. Close Voyage lists exactly the programs it will stop, stops nothing before Confirm, and Cancel changes nothing. Choosing Voyager''s agent stops nothing. No key chord stops the session.'
+        says: 'Programs end only through Stop session after its confirmation dialog, a confirmed Close Voyage, or Restart Voyager in Settings, and only the programs that action names. Close Voyage lists exactly the programs it will stop, stops nothing before Confirm, and Cancel changes nothing. Restart Voyager stops only Voyager''s own verified programs, and only after Voyager''s turn ends. Choosing Voyager''s agent stops nothing. No key chord stops the session.'
         owner: application-queue
         guards: ['type:contract/src/lib.rs#Action']
         checks:
@@ -1615,6 +1615,8 @@ features:
           - 'journey:voyage-close/close-voyage-cancel'
           - 'journey:voyage-close/close-voyage-confirm'
           - 'journey:settings/choosing-an-agent-writes-the-file-and-stops-nothing'
+          - 'journey:settings/restart-waits-for-the-turn'
+          - 'journey:settings/restart-stops-only-voyager-and-starts-the-chosen-agent'
         formal: []
         journeys: [quit-restore, settings, voyage-close]
       - id: restart-reopens-plain-shells
@@ -2369,7 +2371,7 @@ features:
     code: [app/src/client_voyager.rs, app/src/launch.rs, docs/voice.md]
   - id: settings
     name: Settings
-    summary: 'Open Settings from the Home menu, choose Codex as Voyager''s agent, and find settings.json holding it, the switch line shown and Voyager''s Claude terminal still live. Break settings.json by hand, find its error shown with Codex still chosen and a click refused, then fix it and find the open dialog redrawn.'
+    summary: 'Open Settings from the Home menu, choose Codex as Voyager''s agent, and find settings.json holding it, the switch line shown and Voyager''s Claude terminal still live. Break settings.json by hand, find its error shown with Codex still chosen and a click refused, then fix it and find the open dialog redrawn. Press Restart Voyager after this turn while Voyager works and find it wait for the turn to end. Choose Codex, restart, and find only Voyager''s own programs stopped and Voyager running on Codex. Restart again and find the same conversation.'
     group: assistant
     owner: application-queue
     shared_with: [desktop-presentation]
@@ -2382,7 +2384,7 @@ features:
     invariants:
       - id: stop-is-explicit
         kind: user
-        says: 'Programs end only through Stop session after its confirmation dialog, or a confirmed Close Voyage, and only the programs that action names. Close Voyage lists exactly the programs it will stop, stops nothing before Confirm, and Cancel changes nothing. Choosing Voyager''s agent stops nothing. No key chord stops the session.'
+        says: 'Programs end only through Stop session after its confirmation dialog, a confirmed Close Voyage, or Restart Voyager in Settings, and only the programs that action names. Close Voyage lists exactly the programs it will stop, stops nothing before Confirm, and Cancel changes nothing. Restart Voyager stops only Voyager''s own verified programs, and only after Voyager''s turn ends. Choosing Voyager''s agent stops nothing. No key chord stops the session.'
         owner: application-queue
         guards: ['type:contract/src/lib.rs#Action']
         checks:
@@ -2391,8 +2393,18 @@ features:
           - 'journey:voyage-close/close-voyage-cancel'
           - 'journey:voyage-close/close-voyage-confirm'
           - 'journey:settings/choosing-an-agent-writes-the-file-and-stops-nothing'
+          - 'journey:settings/restart-waits-for-the-turn'
+          - 'journey:settings/restart-stops-only-voyager-and-starts-the-chosen-agent'
         formal: []
         journeys: [quit-restore, settings, voyage-close]
+      - id: voyager-keeps-one-conversation
+        kind: user
+        says: 'Voyager keeps one conversation with the person. Quitting and opening the app again, or Voyager''s agent ending and starting again, carries on the same conversation, and the app never starts a new one in its place.'
+        owner: application-queue
+        guards: ['type:app/src/voyager_agent/contract.rs#Agent']
+        checks: ['journey:codex-voyager/relaunch-resumes-the-same-conversation', 'journey:settings/restart-on-the-same-agent-resumes-the-same-conversation']
+        formal: []
+        journeys: [codex-voyager, settings]
       - id: live-edit-keeps-last-good
         kind: user
         says: 'A valid edit to settings.json, a theme, canvas script or Vessel package shows while the app runs, with no relaunch. A broken edit shows its error and leaves the last usable version running.'
@@ -2402,8 +2414,8 @@ features:
         formal: []
         journeys: [manifest-vessel, profile, settings]
     docs: [docs/terminal.md, docs/workspace.md]
-    sources: [app/src/settings.rs, contract/src/settings.rs, app/src/voyager_start.rs, desktop/canvas/settings.ts]
-    code: [app/src/settings.rs, app/src/voyager_start.rs, contract/src/settings.rs, desktop/canvas/settings.ts]
+    sources: [app/src/settings.rs, contract/src/settings.rs, app/src/voyager_start.rs, desktop/canvas/settings.ts, app/src/client_restart.rs, app/src/client_restart_calls.rs]
+    code: [app/src/client_restart.rs, app/src/client_restart_calls.rs, app/src/settings.rs, app/src/voyager_start.rs, contract/src/settings.rs, desktop/canvas/settings.ts]
   - id: codex-voyager
     name: 'Codex Voyager'
     summary: 'Set Voyager''s entry to Codex, start the app, and find Codex''s server and screen running on Core with Voyager''s rules in the first turn, the dock note in the next, and Voyager''s own commands keeping its authority. Speak a request and hear Codex''s reply, then speak again while Codex still works on that request and hear Codex stop it and answer the new words. Relaunch and find the same conversation.'
@@ -2422,9 +2434,9 @@ features:
         says: 'Voyager keeps one conversation with the person. Quitting and opening the app again, or Voyager''s agent ending and starting again, carries on the same conversation, and the app never starts a new one in its place.'
         owner: application-queue
         guards: ['type:app/src/voyager_agent/contract.rs#Agent']
-        checks: ['journey:codex-voyager/relaunch-resumes-the-same-conversation']
+        checks: ['journey:codex-voyager/relaunch-resumes-the-same-conversation', 'journey:settings/restart-on-the-same-agent-resumes-the-same-conversation']
         formal: []
-        journeys: [codex-voyager]
+        journeys: [codex-voyager, settings]
     docs: [docs/conversation.md, docs/workspace.md, tests/native/README.md]
     sources:
       - app/src/voyager_agent/codex.rs

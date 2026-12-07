@@ -112,6 +112,27 @@ fn stop_result(target: ProcessInfo, observed: ProcessInfo) -> Result<ProcessOutp
     Ok(ProcessOutput::Stop { target, observed })
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum Stopped {
+    Ended,
+    StillLive,
+}
+
+pub(crate) fn stop_verified(
+    core: &mut Core,
+    content: &VesselId,
+    address: &CoreTerminalId,
+    visible: &Layout,
+    pid: u32,
+) -> Result<Stopped, Error> {
+    let target = running(core, content, address, visible, pid, "no stop was sent")?;
+    let observed = core.begin_terminal_kill(&address.0)?.wait()?;
+    match stop_result(target, info(content, observed, visible))? {
+        ProcessOutput::Stop { observed, .. } if ended(&observed.state) => Ok(Stopped::Ended),
+        _ => Ok(Stopped::StillLive),
+    }
+}
+
 pub(crate) enum Effect {
     List(Arc<Layout>, Pending<TerminalList>),
     Read {

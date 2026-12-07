@@ -1,0 +1,16 @@
+diff --git a/app/src/client_voyager.rs b/app/src/client_voyager.rs
+index 17a37792..358e627e 100644
+--- a/app/src/client_voyager.rs
++++ b/app/src/client_voyager.rs
+@@ -168,7 +168,10 @@ impl Owner {
+             None => self.start_server(server)?,
+         };
+         let socket = server.socket.clone();
+-        let thread = agent.session(vessel).map(str::to_owned);
++        let thread = agent
++            .session(vessel)
++            .map(str::to_owned)
++            .filter(|_| false);
+         let cwd = vessel.cwd.clone();
+         let wake = self.sender.clone();
+         std::thread::spawn(move || {

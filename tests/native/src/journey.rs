@@ -768,6 +768,9 @@ mod tests {
                 "tests/native/controls/rename-keeps-keyboard.patch".to_owned(),
                 "tests/native/controls/folder-at-once.patch".to_owned(),
                 "tests/native/controls/settings-last-good.patch".to_owned(),
+                "tests/native/controls/restart-waits.patch".to_owned(),
+                "tests/native/controls/restart-only-voyager.patch".to_owned(),
+                "tests/native/controls/restart-resumes.patch".to_owned(),
             ]);
         for patch in patches {
             let check = Command::new("git")
@@ -1302,6 +1305,19 @@ mod tests {
                 Journey::Settings,
                 "a-broken-hand-edit-shows-its-error-and-keeps-the-last-good",
                 &["choosing-an-agent-writes-the-file-and-stops-nothing"],
+            ),
+            (
+                Journey::Settings,
+                "restart-stops-only-voyager-and-starts-the-chosen-agent",
+                &["restart-waits-for-the-turn"],
+            ),
+            (
+                Journey::Settings,
+                "restart-on-the-same-agent-resumes-the-same-conversation",
+                &[
+                    "restart-waits-for-the-turn",
+                    "restart-stops-only-voyager-and-starts-the-chosen-agent",
+                ],
             ),
         ];
         for (journey, later, earlier) in table {

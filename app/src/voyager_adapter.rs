@@ -1,5 +1,5 @@
 use crate::{
-    client::{Client, ProgramError, ProgramReply, ProgramRequest},
+    client::{Client, ProgramError, ProgramReply, ProgramRequest, Restart, Turn, TurnRead},
     core::MAX_INPUT_BYTES,
     speech::{Phrase, Standing},
     spoken,
@@ -32,14 +32,88 @@ const SPOKEN_KEPT: usize = 5;
 
 pub fn bound(client: Client, profile: PathBuf) -> Arc<dyn Voyager> {
     let spoken = profile.join(SPOKEN_FOLDER);
+    let restart = client.restart();
     let bound = Bound { client, profile };
-    Arc::new(Handed {
-        voyager: Chosen {
-            claude: claude::Claude(bound.clone()),
-            codex: codex::Codex(bound),
+    Arc::new(restarting(
+        Handed {
+            voyager: Chosen {
+                claude: claude::Claude(bound.clone()),
+                codex: codex::Codex(bound),
+            },
+            spoken,
         },
-        spoken,
+        restart,
+    ))
+}
+
+pub(crate) fn restarting<V: Voyager>(voyager: V, restart: Restart) -> impl Voyager {
+    Restarting { voyager, restart }
+}
+
+pub fn turn(voyager: Arc<dyn Voyager>, client: &Client) -> TurnRead {
+    read_turn(voyager, client.restart())
+}
+
+fn read_turn(voyager: Arc<dyn Voyager>, restart: Restart) -> TurnRead {
+    Arc::new(move || {
+        let standing = voyager.standing();
+        let settled = standing == Standing::NotRunning || restart.prompts_settled();
+        if settled {
+            turn_of(standing)
+        } else {
+            Turn::Running
+        }
     })
+}
+
+fn turn_of(standing: Standing) -> Turn {
+    match standing {
+        Standing::Idle | Standing::NotRunning => Turn::Over,
+        Standing::Working | Standing::Blocked | Standing::Unknown => Turn::Running,
+    }
+}
+
+struct Restarting<V> {
+    voyager: V,
+    restart: Restart,
+}
+
+impl<V> Restarting<V> {
+    fn open(&self) -> Result<(), SendFailure> {
+        if !self.restart.admit() {
+            return Err(SendFailure {
+                reason: refusal_note(Phrase::Gone),
+                refused: true,
+                phrase: Phrase::Gone,
+            });
+        }
+        Ok(())
+    }
+
+    fn sent(&self, said: Result<(), SendFailure>) -> Result<(), SendFailure> {
+        if said.as_ref().is_err_and(|failure| failure.refused) {
+            self.restart.release();
+        }
+        said
+    }
+}
+
+impl<V: Voyager> Voyager for Restarting<V> {
+    fn standing(&self) -> Standing {
+        if self.restart.closed() {
+            return Standing::NotRunning;
+        }
+        self.voyager.standing()
+    }
+
+    fn say(&self, prompt: &str) -> Result<(), SendFailure> {
+        self.open()?;
+        self.sent(self.voyager.say(prompt))
+    }
+
+    fn interrupt(&self) -> Option<String> {
+        self.voyager.interrupt()
+    }
 }
 
 struct Handed<V> {

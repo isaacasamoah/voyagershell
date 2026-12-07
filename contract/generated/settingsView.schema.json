@@ -18,6 +18,48 @@
       ],
       "type": "object"
     },
+    "Restart": {
+      "additionalProperties": false,
+      "properties": {
+        "button": {
+          "type": "string"
+        },
+        "cancel": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "line": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "phase": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/RestartPhase"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "button"
+      ],
+      "type": "object"
+    },
+    "RestartPhase": {
+      "enum": [
+        "waiting",
+        "stopping",
+        "starting"
+      ],
+      "type": "string"
+    },
     "RunningOn": {
       "additionalProperties": false,
       "properties": {
@@ -95,6 +137,9 @@
     "path": {
       "type": "string"
     },
+    "restart": {
+      "$ref": "#/definitions/Restart"
+    },
     "revision": {
       "type": "string"
     },
@@ -115,7 +160,8 @@
     "choices",
     "path",
     "runningOn",
-    "status"
+    "status",
+    "restart"
   ],
   "title": "View",
   "type": "object"

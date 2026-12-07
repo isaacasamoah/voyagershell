@@ -167,9 +167,8 @@ never reported as refused because its details exceed the display budget.
 Send uses Core's actual paste-and-submit operation and returns its observed
 status, turn and optional started result. It establishes submission, not task
 completion. Interrupt is a separate explicit Core operation and returns the
-actual key and observed outcome, including unknown or still_working. The
-application never combines interrupt and send, retries input whose arrival a
-read cannot show, resumes or restarts a program. Selected Stop has a separate T4 checkpoint;
+actual key and observed outcome, including unknown or still_working. The process operations never combine interrupt and send, retry input whose arrival a
+read cannot show, or resume or restart a program. Selected Stop has a separate T4 checkpoint;
 whole-session Quit and reopen retain their separate lifecycle gates.
 
 Selected Stop uses Core's terminal.kill, not server.stop or OS signals from
