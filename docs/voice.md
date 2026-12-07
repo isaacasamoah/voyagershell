@@ -169,8 +169,10 @@ the reply is added to the chat. It is answered whatever Voyager's standing. If t
 route call fails or the reply cannot be spoken, the turn goes to Voyager as any other
 request.
 
-The first sound of a turn is the chat reply, the line the routing choice names, or for
-none Voyager's spoken reply. Nothing plays before the turn is decided. A request for
+The first sound of a chat turn is the chat reply. For a request for Voyager it is the
+line the routing choice names, or for none Voyager's spoken reply, unless Voyager's
+standing replaces the line with one that says it is queued, blocked or gone, as
+[One spoken exchange](#one-spoken-exchange) describes. Nothing plays before the turn is decided. A request for
 Voyager never gets a chat reply.
 
 The voice journey's `acknowledgement-is-prompt` case holds the median first sound for
@@ -463,7 +465,7 @@ but wait, open the logs" is a steer.
 
 | Kind | Whole utterance | What follows |
 | --- | --- | --- |
-| Backchannel | yeah, mm-hm, mm-hmm, mhm, uh-huh, okay, ok, right, sure, got it | The reply plays again from the start of the piece it was cut in. |
+| Backchannel | yeah, mm-hm, mm-hmm, mhm, hmm, uh-huh, okay, ok, right, sure, got it | The reply plays again from the start of the piece it was cut in. |
 | Stop | stop, wait, hang on, hold on, never mind, shush | The reply stays stopped and nothing is sent. |
 | Steer | Anything else | The words go to Voyager and the reply stays stopped. |
 
