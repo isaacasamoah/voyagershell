@@ -296,7 +296,7 @@ fn record(agent: &dyn Agent, backend: Option<&str>) -> Vessel {
 }
 
 fn screen_of(agent: &dyn Agent, pid: u32) -> Terminal {
-    let argv = agent.command(agent.default_entry(), SESSION, true, None);
+    let argv = agent.command(agent.default_entry(), SESSION, true, None, None);
     terminal(
         SCREEN,
         "live",

@@ -1,10 +1,15 @@
 diff --git a/app/src/workspace.rs b/app/src/workspace.rs
+index 0a4de131..a3d59d3e 100644
 --- a/app/src/workspace.rs
 +++ b/app/src/workspace.rs
-@@ -171,6 +171,22 @@
-             shell_intent: None,
-             adopted: false,
-         });
+@@ -155,7 +155,26 @@ impl Model {
+     }
+ 
+     pub(crate) fn ensure_voyager(&mut self, cwd: &str, launch: Launch) -> Result<bool, String> {
+-        voyager::ensure_voyager(&mut self.layout, cwd, launch)
++        if !voyager::ensure_voyager(&mut self.layout, cwd, launch)? {
++            return Ok(false);
++        }
 +        let home = PlacementOwner::Portals {
 +            voyage: self.layout.home.as_ref().ok_or("Home is missing")?.id.clone(),
 +        };
@@ -21,6 +26,7 @@ diff --git a/app/src/workspace.rs b/app/src/workspace.rs
 +            },
 +            Caller::Person,
 +        )?;
-         Ok(true)
++        Ok(true)
      }
  
+     pub(crate) fn switch_voyager(

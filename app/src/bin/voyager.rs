@@ -28,6 +28,7 @@ fn parse(arguments: &[String]) -> Result<SocketRequest, String> {
         [command] if command == "status" => Ok(SocketRequest::Overview),
         [command] if command == "focus" => Ok(SocketRequest::Focus {
             spoken: false,
+            app: false,
             prompt: None,
         }),
         [verb, family, request] if verb == "do" => match family.as_str() {

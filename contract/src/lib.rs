@@ -151,6 +151,28 @@ pub struct Vessel {
     pub shell_intent: Option<String>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub adopted: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub handoff: Option<Handoff>,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Handoff {
+    pub from: String,
+    pub id: String,
+    pub transcript: Transcript,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, JsonSchema)]
+#[serde(tag = "kind", rename_all = "kebab-case", deny_unknown_fields)]
+pub enum Transcript {
+    Found {
+        path: String,
+    },
+    NotFound {
+        #[serde(rename = "lookedIn")]
+        looked_in: String,
+    },
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, JsonSchema)]

@@ -1,4 +1,4 @@
-use crate::spoken::is_spoken;
+use crate::spoken::{is_app, is_spoken};
 use serde::Deserialize;
 use serde_json::json;
 use std::{
@@ -18,8 +18,9 @@ const SESSION_LINE: &str =
     "This is the app's background Voyager session, which runs with VOYAGER_BACKGROUND=1.";
 pub(crate) fn rules() -> String {
     format!(
-        "{SESSION_LINE} {}\n{}",
+        "{SESSION_LINE} {} {}\n{}",
         crate::spoken::reply_rule(),
+        crate::spoken::app_rule(),
         crate::spoken::guide()
     )
 }
@@ -48,16 +49,44 @@ struct Submitted {
     prompt_id: Option<String>,
 }
 
-fn arrived(input: &str) -> (bool, Option<String>) {
+enum Mark {
+    Typed(Option<String>),
+    Spoken(String),
+    App(String),
+}
+
+impl Mark {
+    fn request(self) -> SocketRequest {
+        let (spoken, app, prompt) = match self {
+            Self::Typed(prompt) => (false, false, prompt),
+            Self::Spoken(id) => (true, false, Some(id)),
+            Self::App(id) => (false, true, Some(id)),
+        };
+        SocketRequest::Focus {
+            spoken,
+            app,
+            prompt,
+        }
+    }
+}
+
+fn mark(input: &str) -> Mark {
     let Ok(submitted) = serde_json::from_str::<Submitted>(input) else {
-        return (false, None);
+        return Mark::Typed(None);
     };
     let id = submitted.prompt_id.filter(|id| !id.is_empty());
     let spoken = is_spoken(&submitted.prompt);
-    if spoken && id.is_none() {
-        eprintln!("A spoken prompt arrived with no prompt_id, so it is treated as typed");
+    let app = is_app(&submitted.prompt);
+    match id {
+        Some(id) if spoken => Mark::Spoken(id),
+        Some(id) if app => Mark::App(id),
+        id => {
+            if spoken || app {
+                eprintln!("A marked prompt arrived with no prompt_id, so it is treated as typed");
+            }
+            Mark::Typed(id)
+        }
     }
-    (spoken && id.is_some(), id)
 }
 
 pub fn claude_hook(
@@ -67,14 +96,14 @@ pub fn claude_hook(
     let started = std::time::Instant::now();
     let (prompt_sender, prompt_receiver) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
-        let _ = prompt_sender.send(arrived(&read()));
+        let _ = prompt_sender.send(mark(&read()));
     });
-    let (spoken, prompt) = prompt_receiver
+    let mark = prompt_receiver
         .recv_timeout(PROMPT_WAIT)
-        .unwrap_or((false, None));
+        .unwrap_or(Mark::Typed(None));
     let (sender, receiver) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
-        let _ = sender.send(ask(SocketRequest::Focus { spoken, prompt }));
+        let _ = sender.send(ask(mark.request()));
     });
     match receiver.recv_timeout(DEADLINE.saturating_sub(started.elapsed())) {
         Ok(Some(SocketReply::Focus { focus })) => claude_output(&focus),
@@ -202,6 +231,7 @@ mod tests {
         let text = rules();
         assert!(text.starts_with(SESSION_LINE));
         assert!(text.contains(&crate::spoken::reply_rule()));
+        assert!(text.contains(&crate::spoken::app_rule()));
         assert!(!text.contains("[cut off]"));
         assert!(!text.contains("[whole]"));
         assert!(!text.contains("[unfinished]"));
@@ -239,6 +269,7 @@ mod tests {
                 request,
                 SocketRequest::Focus {
                     spoken: false,
+                    app: false,
                     prompt: None
                 }
             );
@@ -266,11 +297,12 @@ mod tests {
     }
 
     #[test]
-    fn every_prompt_sends_its_id_and_only_a_spoken_one_sends_the_spoken_flag() {
+    fn every_prompt_sends_its_id_and_only_a_spoken_one_sends_the_spoken_flag_never_the_app_flag() {
         assert_eq!(
             asked(submitted(&crate::spoken::prompt("rename the build tab"))),
             SocketRequest::Focus {
                 spoken: true,
+                app: false,
                 prompt: Some("p1".into())
             }
         );
@@ -278,7 +310,34 @@ mod tests {
             asked(submitted("rename the build tab")),
             SocketRequest::Focus {
                 spoken: false,
+                app: false,
                 prompt: Some("p1".into())
+            }
+        );
+    }
+
+    #[test]
+    fn an_app_prompt_sends_its_prompt_id_with_only_the_app_flag() {
+        assert_eq!(
+            asked(submitted(&crate::spoken::app_prompt("take over"))),
+            SocketRequest::Focus {
+                spoken: false,
+                app: true,
+                prompt: Some("p1".into())
+            }
+        );
+    }
+
+    #[test]
+    fn an_app_prompt_with_no_prompt_id_is_sent_as_typed() {
+        let input = json!({"hook_event_name":"UserPromptSubmit","prompt":crate::spoken::app_prompt("take over")})
+            .to_string();
+        assert_eq!(
+            asked(input),
+            SocketRequest::Focus {
+                spoken: false,
+                app: false,
+                prompt: None
             }
         );
     }
@@ -292,6 +351,7 @@ mod tests {
             asked(input),
             SocketRequest::Focus {
                 spoken: false,
+                app: false,
                 prompt: None
             }
         );
@@ -303,6 +363,7 @@ mod tests {
             asked("not json".into()),
             SocketRequest::Focus {
                 spoken: false,
+                app: false,
                 prompt: None
             }
         );
@@ -310,6 +371,7 @@ mod tests {
             asked(String::new()),
             SocketRequest::Focus {
                 spoken: false,
+                app: false,
                 prompt: None
             }
         );
@@ -317,6 +379,7 @@ mod tests {
             asked("{}".into()),
             SocketRequest::Focus {
                 spoken: false,
+                app: false,
                 prompt: None
             }
         );
@@ -342,6 +405,7 @@ mod tests {
             receiver.recv().unwrap(),
             SocketRequest::Focus {
                 spoken: false,
+                app: false,
                 prompt: None
             }
         );
@@ -370,6 +434,7 @@ mod tests {
         assert_eq!(
             serde_json::to_string(&SocketRequest::Focus {
                 spoken: false,
+                app: false,
                 prompt: None
             })
             .unwrap(),
@@ -378,15 +443,26 @@ mod tests {
         assert_eq!(
             serde_json::to_string(&SocketRequest::Focus {
                 spoken: true,
+                app: false,
                 prompt: Some("p1".into())
             })
             .unwrap(),
             r#"{"command":"focus","spoken":true,"prompt":"p1"}"#
         );
         assert_eq!(
+            serde_json::to_string(&SocketRequest::Focus {
+                spoken: false,
+                app: true,
+                prompt: Some("p1".into())
+            })
+            .unwrap(),
+            r#"{"command":"focus","app":true,"prompt":"p1"}"#
+        );
+        assert_eq!(
             serde_json::from_str::<SocketRequest>(r#"{"command":"focus"}"#).unwrap(),
             SocketRequest::Focus {
                 spoken: false,
+                app: false,
                 prompt: None
             }
         );

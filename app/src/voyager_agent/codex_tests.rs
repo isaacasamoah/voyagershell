@@ -20,6 +20,7 @@ fn vessel(launch: Launch) -> Vessel {
         launch: Some(launch),
         shell_intent: None,
         adopted: false,
+        handoff: None,
     }
 }
 
@@ -48,6 +49,7 @@ fn the_screen_resumes_the_thread_on_the_server_socket_without_the_entry_flags() 
         "th-1",
         true,
         None,
+        None,
     );
     assert_eq!(&argv[..3], ["/bin/codex", "resume", "th-1"]);
     assert_eq!(argv[3], "--remote");
@@ -61,7 +63,7 @@ fn the_screen_resumes_the_thread_on_the_server_socket_without_the_entry_flags() 
 
 #[test]
 fn only_a_live_screen_of_the_same_thread_on_a_remote_counts_as_running() {
-    let argv = CodexCli.command(vec!["/bin/codex".into()], "th-1", true, None);
+    let argv = CodexCli.command(vec!["/bin/codex".into()], "th-1", true, None, None);
     let words: Vec<&str> = argv.iter().map(String::as_str).collect();
     assert!(CodexCli.runs(&terminal(&words, json!({}), "live"), "th-1"));
     assert!(!CodexCli.runs(&terminal(&words, json!({}), "finished"), "th-1"));

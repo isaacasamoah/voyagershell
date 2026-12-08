@@ -98,7 +98,7 @@ The environment is not yet accepted as a complete implementation of that design.
 | Portal, provider, content and authority journeys | The `portals` and `chat` journeys are native. Content and authority coverage stays in the retained Python drivers; Rust migration and parity incomplete. |
 | Client decorations and window-manager requests (move, resize, minimise, maximise) | Implemented as `--decorations client` and the observer. `quit-restore` asserts the window buttons, the corner grip and the close button, and `workspace` asserts the drag, the double-click and the tab drag. See Client decorations and window requests below. |
 | Speech in and speech out on Linux | Implemented by `audio-selftest` and `run --audio on`. Samples only, no microphone or speaker. See Audio below. |
-| The real Codex program against a stand-in model | Implemented by `codex-selftest`, and by a `run` given `--codex`, which the `codex-voyager` journey needs and the `settings` journey needs for its cases that run Codex. See Codex stand-in below. |
+| The real Codex program against a stand-in model | Implemented by `codex-selftest`, and by a `run` given `--codex`, which the `codex-voyager` and `agent-switch` journeys need and the `settings` journey needs for its cases that run Codex. See Codex stand-in below. |
 | Window-manager behavior, IME, other OS and performance | Not established by this pilot. Coordinate existing repair and input ownership. |
 | Configurable architecture YAML and typed Jev review | Separate later work. |
 
@@ -1225,6 +1225,11 @@ client gets the request when Codex's own screen is attached with `--remote`, and
 Core then sees a blocked status, are not shown. A second client on one thread is not
 part of the self-test.
 
+The `agent-switch` journey changes Voyager's agent between Claude and Codex and needs `--codex` like `codex-voyager`. Each case quits the app, ends Voyager's programs through Core, rewrites the
+`voyager` entry in `launches.json` and launches the app again, because the app switches agent only at its next start. The sandbox sets `CLAUDE_CONFIG_DIR` and `CODEX_HOME` to folders under
+its own home, so no run reads the person's real Claude or Codex folders. The Claude stand-in records each prompt it handles, and its positional prompt, in a transcript under `CLAUDE_CONFIG_DIR/projects`,
+and runs a turn for the positional prompt through the real hooks. The real pinned Codex writes its own rollouts under `CODEX_HOME/sessions`. The battery does not run this journey.
+
 ### Core reply relay
 
 `run --core-delay METHOD=MS[,METHOD=MS]` holds Core's replies to the named
@@ -2097,10 +2102,31 @@ good shows Codex. The case refuses to run without `--codex`.
 Its three restart cases press Restart Voyager after this turn in the dialog.
 `restart-waits-for-the-turn` types an `hc send` into the first shell Vessel. Its
 request has the words "crew" and "working", which the Claude stand-in needs
-before it takes a turn of 8 s. Without both, the stand-in answers within a few
+before it takes a slow turn. Without both, the stand-in answers within a few
 milliseconds and the case cannot see the wait. It presses the button while Core
 reports Voyager working and later reads the stand-in's own `heard` line from the
-ended terminal. `restart-waits.patch` makes every turn read count as a turn that
+ended terminal. It waits for that terminal to end for `SLOW_TURN_ENDED` in
+`src/native/settle.rs`, which follows the slow turn's length.
+
+The slow turn, `SLOW_TURN` in `src/agent.rs`, lasts 16 s from the moment the
+stand-in reads the line. `a-rest-while-voyager-works-stops-it-and-gets-one-reply`
+needs the rest's Escape to land inside it. Core replies to a send only after it
+types the text, waits its 200 ms paste gap and then sees the program report
+working, for up to 5 s (Herdr Core's `PASTE_GAP` and `started_window` in
+`input.rs`). The app traces `sent` on that reply, and the case feeds the rest
+only after `sent`, so the line can reach the stand-in up to 5.2 s before
+`sent`. From `sent` to the Escape's outcome, the voice runs of #524 measured
+about 6.2 s, made of about 4.75 s to the end of the rest's speech, 0.4 s to hear
+it and 1 s for the read that follows the Escape. The rest's line reaches the
+stand-in about 0.2 s after that. That makes about 11.6 s, and 16 s leaves 4.4 s
+of margin. With 8 s the case failed once, in a run at 0b52e295, when one send
+took 2.25 s and the turn had ended when the Escape came. A send held by
+`--core-delay terminal.send=2300` shows the same failure on purpose.
+`SLOW_TURN_ENDED` is `SLOW_TURN` plus 4 s for the turn's closing hooks, the app's
+stop and the case's lead-in after the click, plus 4 s of margin. The 4 s after
+the turn is what the 12 s watch left around the old 8 s turn, which passed in
+every settings run. The case still reads the `heard` line from the ended
+terminal, so a terminal that ends before the turn is over still fails it. `restart-waits.patch` makes every turn read count as a turn that
 is over, so the case fails on the expectations that the dialog said the restart
 waits and offered Cancel restart, and that Voyager finished that turn before its
 terminal ended. `restart-stops-only-voyager-and-starts-the-chosen-agent`
@@ -2216,6 +2242,35 @@ The `home-terminal-every-load` patch makes `prepare` add the terminal on every
 load. `a-fresh-profile-starts-home-with-one-plain-terminal` then fails on the
 expectation `a fresh profile's Home Fleet holds exactly one terminal Vessel`, with
 two terminals observed.
+
+The `agent-switch` patch makes a Codex Voyager's first message the one it had before a handoff existed, with no pointer to the previous transcript.
+`claude-to-codex-points-at-claudes-transcript` then fails on the expectation `the model received the rules sentence and the approved text naming that transcript`. The
+`agent-switch-late-capture` patch reads the conversation id after the fresh record replaced the old one, so the handoff names the new agent. `codex-to-claude-points-at-codexs-rollout`
+then fails on the expectation `Claude's first message is the approved text and names that rollout`. The `agent-switch-not-found` patch sends the found text with the folder searched
+as the path when no transcript was found. `a-missing-transcript-is-said-not-hidden` then fails on the expectation `the status line on screen says Voyager is on Claude but Codex's transcript was not found, and where it looked`. The
+`agent-switch-repeats` patch never clears the handoff when a start is confirmed. `the-handoff-is-sent-once` then fails on the expectation `the saved record held no handoff once the first start was confirmed`.
+
+`the-handoff-is-sent-once` runs right after `codex-to-claude-points-at-codexs-rollout`, before any other switch. No restart on the same agent
+delivers a waiting handoff. Claude drops the first message on a resume, a Voyager terminal that ended starts again with `--resume`, a Claude start
+without `--resume` follows only a switch, and a Codex thread that resumes gets no first message. So a handoff that is never cleared would otherwise
+show first at the next switch, where the carry rule hands it on unchanged, and `claude-to-codex-points-at-claudes-transcript` would fail on the
+model's message instead. Running first after the switch makes this case's record check the first to meet it. The case then launches the app again
+on Claude and expects a resume of the same session with no `[app]` message and no `--add-dir`, the record still without a handoff, and the stand-in's
+transcript holding the handoff message once, both before and after the new start. The transcript counts what the stand-in received, so a handoff
+delivered again by any path shows there.
+
+`a-missing-transcript-is-said-not-hidden` also has the switched Voyager rename the
+selected Fleet with `voyager do`. The canvas reads the workspace again for that
+change, and the reply carries no message. The case reads the status line in the
+first frame that draws the new name, then clicks the status line and waits for the
+not-found line to go. The `agent-switch-notice-fades` patch stops `status.ts` from
+holding a start-up notice. The canvas's first read of the workspace at start then
+clears the line before the case first looks, so the case fails on the expectation
+`the status line on screen says Voyager is on Claude but Codex's transcript was not found, and where it looked`.
+No journey control reaches the expectation that the line is still there when the
+canvas draws the rename. The canvas test `a start-up notice stays through replies
+that carry no message until the person next clicks or types` in
+`desktop/canvas-test.cjs` holds that at unit level, and the same patch breaks it too.
 
 `--fault kill:SECONDS` and `--fault stop:SECONDS` remain the controls for a
 candidate that crashes or hangs. They work with every journey, before and

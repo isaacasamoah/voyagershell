@@ -18,7 +18,7 @@ groups:
   - id: assistant
     name: Private assistant
     plain: 'The avatar conversation, the Voyager tools it may call and the conversation client.'
-    features: [chat, voyager-command-missing, codex-voyager, settings]
+    features: [chat, voyager-command-missing, codex-voyager, settings, agent-switch]
   - id: voice
     name: Voice
     plain: 'Speech input and output for the assistant.'

@@ -43,6 +43,7 @@ pub mod vessel_type;
 pub mod voyager_adapter;
 pub mod voyager_agent;
 pub mod voyager_binding;
+mod voyager_handoff;
 mod voyager_start;
 pub mod workspace;
 

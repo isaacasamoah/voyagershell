@@ -1,9 +1,16 @@
+use super::transcript::Lookup;
 use std::path::{Path, PathBuf};
 use voyager_contract::{
     Vessel,
     launch::Launch,
     socket::{SocketReply, SocketRequest},
 };
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct Opening {
+    pub(crate) prompt: String,
+    pub(crate) folder: Option<String>,
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Hook {
@@ -30,6 +37,7 @@ pub type Ask = Box<dyn FnOnce(SocketRequest) -> Option<SocketReply> + Send>;
 
 pub(crate) trait Agent: Sync {
     fn name(&self) -> &'static str;
+    fn title(&self) -> &'static str;
     fn hook(&self, hook: Hook, read: Read, ask: Ask) -> Option<Hooked>;
     fn default_entry(&self) -> Vec<String>;
     fn owns(&self, launch: &Launch) -> bool;
@@ -41,9 +49,12 @@ pub(crate) trait Agent: Sync {
         session: &str,
         resume: bool,
         command: Option<&Path>,
+        opening: Option<&Opening>,
     ) -> Vec<String>;
     fn runs(&self, terminal: &crate::core_shapes::Terminal, session: &str) -> bool;
     fn server(&self, vessel: &Vessel) -> Option<Server>;
+    fn config_folder(&self) -> Option<PathBuf>;
+    fn transcript(&self, config: &Path, id: &str) -> Lookup;
     fn served(&self) -> bool {
         false
     }

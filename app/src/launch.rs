@@ -230,6 +230,7 @@ mod tests {
             "voyager-test",
             false,
             Some(&command),
+            None,
         );
         let settings = &hook[hook.iter().position(|arg| arg == "--settings").unwrap() + 1];
         assert!(settings.contains(&*link.to_string_lossy()), "{settings}");

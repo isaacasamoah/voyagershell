@@ -1,5 +1,5 @@
 use std::io::{BufRead, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::time::{Duration, Instant};
@@ -21,7 +21,7 @@ const TRACE_VARIABLE: &str = "VOYAGER_VOICE_TRACE";
 const TURN_END_MARK: &str = "\"event\":\"utterance-ended\"";
 const TRACE_LOOK: Duration = Duration::from_millis(10);
 const ESCAPE: char = '\x1b';
-const SLOW_TURN: Duration = Duration::from_secs(8);
+pub const SLOW_TURN: Duration = Duration::from_secs(16);
 const LONG_TURN: Duration = Duration::from_secs(60);
 pub const LONG_REPLY: &str = "Here's where things stand.\n\nThe canvas change is merged, and the build passed on the second try. The voice work is split into three pieces, and the first one is in review, the second is being tested right now, and the third is waiting for a build slot that should free up soon. The run changed 1,200 lines in 4 minutes, about 50% faster than yesterday, and memory peaked at 6.5 gigabytes. Two tests were slow on the last run but they passed in the end so I left them alone and nothing about them needs you to do anything at all today.\n\nWant me to walk through any of it?";
 
@@ -251,6 +251,70 @@ fn context_of(command: &str, prompt: &str) -> Option<String> {
         .map(str::to_owned)
 }
 
+const VALUE_FLAGS: [&str; 9] = [
+    "--session-id",
+    "--resume",
+    "-n",
+    "--append-system-prompt",
+    "--add-dir",
+    "--disallowedTools",
+    "--model",
+    "--effort",
+    "--settings",
+];
+
+fn flag_value<'a>(task: &'a [String], flags: &[&str]) -> Option<&'a str> {
+    task.windows(2)
+        .find(|pair| flags.contains(&pair[0].as_str()))
+        .map(|pair| pair[1].as_str())
+}
+
+fn positional_prompt(task: &[String]) -> Option<String> {
+    let mut words = task.iter();
+    while let Some(word) = words.next() {
+        if word == "--" {
+            return words.next().cloned();
+        }
+        if VALUE_FLAGS.contains(&word.as_str()) {
+            words.next();
+        } else if !word.starts_with('-') {
+            return Some(word.clone());
+        }
+    }
+    None
+}
+
+fn transcript_path(config: &Path, cwd: &Path, session: &str) -> PathBuf {
+    let folder = cwd.to_string_lossy().replace('/', "-");
+    config
+        .join("projects")
+        .join(folder)
+        .join(format!("{session}.jsonl"))
+}
+
+fn config_folder() -> Option<PathBuf> {
+    std::env::var_os("CLAUDE_CONFIG_DIR")
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".claude")))
+}
+
+fn record(transcript: Option<&Path>, role: &str, text: &str) {
+    let Some(path) = transcript else {
+        return;
+    };
+    if let Some(folder) = path.parent() {
+        let _ = std::fs::create_dir_all(folder);
+    }
+    let line = serde_json::json!({"type": role, "message": {"role": role, "content": text}});
+    if let Ok(mut file) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)
+    {
+        let _ = writeln!(file, "{line}");
+    }
+}
+
 pub fn run() -> i32 {
     let mut task: Vec<String> = std::env::args().skip(1).collect();
     let mut hooks = Vec::new();
@@ -263,8 +327,23 @@ pub fn run() -> i32 {
         task.drain(at..=at + 1);
     }
     println!("Stand-in {AGENT_NAME} took the task: {}", task.join(" "));
+    let transcript = flag_value(&task, &["--session-id", "--resume"]).and_then(|session| {
+        let cwd = std::env::current_dir().ok()?;
+        Some(transcript_path(&config_folder()?, &cwd, session))
+    });
     if let Some(state) = first_report() {
         report(state);
+    }
+    if let Some(prompt) = positional_prompt(&task) {
+        record(transcript.as_deref(), "user", &prompt);
+        turn(&settings, "app-1", &prompt, "ready");
+        record(
+            transcript.as_deref(),
+            "assistant",
+            &format!("{REPLY_MARKER} ready"),
+        );
+        println!("Stand-in {AGENT_NAME} heard: {prompt}");
+        report("idle");
     }
     let (send, lines) = mpsc::channel();
     std::thread::spawn(move || {
@@ -279,6 +358,7 @@ pub fn run() -> i32 {
         match line {
             Ok(line) => {
                 let line = line.trim_start_matches(ESCAPE).to_owned();
+                record(transcript.as_deref(), "user", &line);
                 let number = turns + 1;
                 turns = number;
                 report("working");
@@ -513,6 +593,53 @@ mod tests {
         let both = format!("[spoken] {}", crate::audio::speech::OPEN_THEN_DOCK.words);
         assert_eq!(spoken_reply(&both), SPOKEN_REPLY);
         assert_eq!(spoken_reply("[spoken] Dock on this fleet."), SPOKEN_REPLY);
+    }
+
+    #[test]
+    fn the_prompt_is_the_one_word_that_is_neither_a_flag_nor_a_flags_value() {
+        let words = |list: &[&str]| {
+            list.iter()
+                .map(|word| (*word).to_owned())
+                .collect::<Vec<_>>()
+        };
+        let task = words(&[
+            "--session-id",
+            "s-1",
+            "-n",
+            "voyager",
+            "--append-system-prompt",
+            "rules",
+            "--add-dir=/scratch/folder",
+            "--disallowedTools",
+            "TaskCreate",
+            "--",
+            "[app] take over",
+        ]);
+        assert_eq!(positional_prompt(&task).as_deref(), Some("[app] take over"));
+        assert_eq!(
+            flag_value(&task, &["--resume", "--session-id"]),
+            Some("s-1")
+        );
+        let plain = words(&["--resume", "s-1", "-n", "voyager", "--disallowedTools", "x"]);
+        assert_eq!(positional_prompt(&plain), None);
+    }
+
+    #[test]
+    fn a_transcript_is_written_under_the_given_folder_in_the_folder_named_for_the_working_folder() {
+        let folder = crate::scratch::Scratch::new("stand-in-transcript").unwrap();
+        let path = transcript_path(folder.path(), Path::new("/voyager/home/project"), "s-1");
+        assert_eq!(
+            path,
+            folder
+                .path()
+                .join("projects/-voyager-home-project/s-1.jsonl")
+        );
+        record(Some(&path), "user", "[app] take over");
+        record(Some(&path), "assistant", "[vy] ready");
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert_eq!(text.lines().count(), 2);
+        assert!(text.contains("[app] take over") && text.contains("[vy] ready"));
+        record(None, "user", "nowhere");
     }
 
     #[test]

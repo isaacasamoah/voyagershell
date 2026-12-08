@@ -113,6 +113,7 @@ impl Model {
             launch,
             shell_intent: None,
             adopted: false,
+            handoff: None,
         });
         Ok(Placement {
             id: placement,
@@ -154,34 +155,19 @@ impl Model {
     }
 
     pub(crate) fn ensure_voyager(&mut self, cwd: &str, launch: Launch) -> Result<bool, String> {
-        if self.layout.vessels.iter().any(is_voyager) {
-            return Ok(false);
-        }
-        self.layout.vessels.push(Vessel {
-            id: VesselId(VOYAGER_VESSEL.into()),
-            type_id: "terminal".into(),
-            cwd: cwd.into(),
-            backend: None,
-            configuration: None,
-            start_pending: None,
-            launch: Some(launch),
-            shell_intent: None,
-            adopted: false,
-        });
-        Ok(true)
+        voyager::ensure_voyager(&mut self.layout, cwd, launch)
     }
 
-    pub(crate) fn set_voyager_launch(&mut self, launch: Launch, keep: bool) -> Result<(), String> {
-        let found = self.layout.vessels.iter_mut().find(|item| is_voyager(item));
-        let content = found.ok_or("Voyager's Vessel is missing")?;
-        if content.start_pending.is_some() {
-            return Err("Voyager's start is unconfirmed".into());
-        }
-        content.launch = Some(launch);
-        if !keep {
-            (content.backend, content.shell_intent) = (None, None);
-        }
-        Ok(())
+    pub(crate) fn switch_voyager(
+        &mut self,
+        fresh: Launch,
+        handoff: Option<voyager_contract::Handoff>,
+    ) -> Result<(), String> {
+        voyager::switch_voyager(&mut self.layout, fresh, handoff)
+    }
+
+    pub(crate) fn record_voyager_thread(&mut self, launch: Option<Launch>) -> Result<(), String> {
+        voyager::record_voyager_thread(&mut self.layout, launch)
     }
 
     pub fn start_new_shell(

@@ -15,9 +15,9 @@ pub use settle::{
     DOCK_FOLLOW_MARGIN, DRAG_REST, ENGINE_START, Elapsed, FLOAT_SPACING, FLOOR_WAIT, FOLDER_SHOWN,
     GRAB_AFTER_SWITCH, KEY_SPACING, LONG_REPLY_WAIT, LONG_SILENCE, Owed, PAST_CANVAS_REFRESH,
     PAST_CORE_DEADLINE, PIECE_LOOK, POPOVER_AFTER_HOVER, PRINT_AT_REST, PROBE_AFTER_DOCK,
-    PROBE_LATEST, QUIET_MIC, REPLY_WAIT, ROOM_FEED, SEND_WAIT, STATUS_AFTER_CLICK, STRIPS_AT_REST,
-    Stopwatch, UNHEARD_PIECE_MARKED, VESSEL_CLOSED, after_entry, clock, epoch_millis, hold,
-    now_millis,
+    PROBE_LATEST, QUIET_MIC, REPLY_WAIT, ROOM_FEED, SEND_WAIT, SLOW_TURN_ENDED, STATUS_AFTER_CLICK,
+    STRIPS_AT_REST, Stopwatch, UNHEARD_PIECE_MARKED, VESSEL_CLOSED, after_entry, clock,
+    epoch_millis, hold, now_millis,
 };
 pub use settle::{MODEL_WORK_WAIT, PAST_FIRST_CHECK};
 pub use terminal::{EXPECTATION, LOOK, Lines, Patch, Program, Terminal, boxes, changed, repainted};
@@ -599,8 +599,24 @@ impl Native {
         self.x11()?.capture(self.window, region)
     }
 
-    pub fn watch<T>(&self, mut read: impl FnMut(&Self) -> Result<Option<T>>) -> Result<Option<T>> {
-        poll(PATIENCE, GLANCE, true, || read(self))
+    pub fn watch<T>(&self, read: impl FnMut(&Self) -> Result<Option<T>>) -> Result<Option<T>> {
+        self.watch_within(PATIENCE, read)
+    }
+
+    pub fn watch_owed<T>(
+        &self,
+        owed: Owed,
+        read: impl FnMut(&Self) -> Result<Option<T>>,
+    ) -> Result<Option<T>> {
+        self.watch_within(owed.within(), read)
+    }
+
+    fn watch_within<T>(
+        &self,
+        within: Duration,
+        mut read: impl FnMut(&Self) -> Result<Option<T>>,
+    ) -> Result<Option<T>> {
+        poll(within, GLANCE, true, || read(self))
     }
 
     pub fn profile_path(&self, relative: &str) -> PathBuf {

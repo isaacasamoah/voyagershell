@@ -539,15 +539,15 @@ confidence = "stated"
 
 [[invariant]]
 id = "voyager-keeps-one-conversation"
-says = "Voyager keeps one conversation with the person. Quitting and opening the app again, or Voyager's agent ending and starting again, carries on the same conversation, and the app never starts a new one in its place."
+says = "Voyager keeps one conversation with the person. Quitting and opening the app again, or Voyager's agent ending and starting again, carries on the same conversation, and the app never starts a new one in its place. When Voyager's agent changes, the new agent's first message points it at the previous agent's transcript, so it picks up from that conversation. If that transcript is not found, Voyager and the status line say so."
 kind = "user"
 owner = "application-queue"
-source = "Isaac, 1 Dec 2026: Voyager keeps one conversation with the person across a relaunch and across its agent ending, and this entry approved word for word"
-features = ["codex-voyager", "settings"]
+source = "The user, 1 Dec 2026: Voyager keeps one conversation with the person across a relaunch and across its agent ending, and this entry approved word for word; reworded on 5 Dec 2026 for the history handoff; 5 Dec 2026: the user approved the words"
+features = ["codex-voyager", "settings", "agent-switch"]
 guard = ["type:app/src/voyager_agent/contract.rs#Agent"]
-check = ["journey:codex-voyager/relaunch-resumes-the-same-conversation", "journey:settings/restart-on-the-same-agent-resumes-the-same-conversation"]
+check = ["journey:codex-voyager/relaunch-resumes-the-same-conversation", "journey:settings/restart-on-the-same-agent-resumes-the-same-conversation", "journey:agent-switch/codex-to-claude-points-at-codexs-rollout", "journey:agent-switch/claude-to-codex-points-at-claudes-transcript", "journey:agent-switch/a-missing-transcript-is-said-not-hidden", "journey:agent-switch/the-handoff-is-sent-once"]
 type_gap = "Each agent's session reads the conversation id kept in Voyager's record, and a start with an id resumes it, but nothing in the types stops a start from ignoring a kept id."
-gap = "A Codex server that died is resumed by its conversation id, which was proved outside the app but has no app test yet. Changing Voyager's agent starts a new conversation until the history handoff lands."
+gap = "A Codex server that died is resumed by its conversation id, which was proved outside the app but has no app test yet."
 confidence = "stated"
 
 [[invariant]]

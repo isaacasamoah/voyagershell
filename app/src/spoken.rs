@@ -5,6 +5,7 @@ use std::{
 use voyager_contract::VesselId;
 
 pub const MARKER: &str = "[spoken]";
+pub const APP_MARKER: &str = "[app]";
 pub const REPLY_MARKER: &str = "[vy]";
 
 pub fn prompt(words: &str) -> String {
@@ -18,11 +19,27 @@ pub fn handoff_prompt(file: &std::path::Path) -> String {
     )
 }
 
-pub fn is_spoken(prompt: &str) -> bool {
+pub fn app_rule() -> String {
+    format!("An {APP_MARKER} prompt is from the app, not the person.")
+}
+
+fn leads_with(prompt: &str, marker: &str) -> bool {
     prompt
         .trim_start()
-        .strip_prefix(MARKER)
+        .strip_prefix(marker)
         .is_some_and(|rest| rest.is_empty() || rest.starts_with(char::is_whitespace))
+}
+
+pub fn is_spoken(prompt: &str) -> bool {
+    leads_with(prompt, MARKER)
+}
+
+pub fn app_prompt(words: &str) -> String {
+    format!("{APP_MARKER} {words}")
+}
+
+pub fn is_app(prompt: &str) -> bool {
+    leads_with(prompt, APP_MARKER)
 }
 
 pub fn reply_rule() -> String {
@@ -58,6 +75,7 @@ pub fn guide() -> String {
 pub enum Kind {
     Spoken,
     Typed,
+    App,
 }
 
 const PENDING_LIMIT: usize = 16;
@@ -89,6 +107,13 @@ impl TurnLedger {
 
     pub fn typed_prompt(&mut self, vessel: &VesselId) {
         self.queued.remove(&vessel.0);
+    }
+
+    pub fn app_prompt(&mut self, vessel: &VesselId, turn: &str) {
+        self.turns
+            .entry(vessel.0.clone())
+            .or_default()
+            .insert(turn.into(), Kind::App);
     }
 
     pub fn observe(&mut self, vessel: &VesselId, turn: &str) -> Kind {
@@ -133,6 +158,30 @@ mod tests {
         assert!(is_spoken(&prompt("rename the build tab")));
         assert!(is_spoken("  [spoken] open the roadmap"));
         assert!(is_spoken("[spoken]"));
+    }
+
+    #[test]
+    fn an_app_prompt_is_read_back_as_app_and_never_as_spoken() {
+        let built = app_prompt("take over");
+        assert_eq!(built, "[app] take over");
+        assert!(is_app(&built));
+        assert!(is_app("  [app]"));
+        assert!(!is_spoken(&built));
+        assert!(!is_app(&prompt("take over")));
+        assert!(!is_app("please [app] take over"));
+        assert!(!is_app("[apple] take over"));
+    }
+
+    #[test]
+    fn the_ledger_keeps_an_app_turn_apart_from_spoken_and_typed_ones() {
+        let mut ledger = TurnLedger::default();
+        let voyager = vessel("voyager");
+        ledger.spoken_prompt(&voyager, "s1");
+        ledger.app_prompt(&voyager, "a1");
+        assert_eq!(ledger.observe(&voyager, "a1"), Kind::App);
+        assert_eq!(ledger.observe(&voyager, "s1"), Kind::Spoken);
+        assert_eq!(ledger.observe(&voyager, "t1"), Kind::Typed);
+        assert_eq!(ledger.observe(&vessel("worker"), "a1"), Kind::Typed);
     }
 
     #[test]

@@ -3,15 +3,15 @@ use super::{Message, Owner, Start};
 use crate::core::Error;
 use crate::core_shapes::RunParams;
 use crate::layout_store::{rejected, save};
+use crate::replies::Replies;
+use crate::spoken::{Kind, TurnLedger};
 use crate::voyager_agent::{self, Agent, Served, ServedReplies, Server, Settings};
+use crate::voyager_handoff;
 use crate::voyager_start::{self, Standing};
 use crate::workspace::Model;
 use std::collections::HashMap;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 use voyager_contract::{CoreTerminalId, TerminalRequest, Vessel, VesselId};
-
-const FIRST_MESSAGE: &str =
-    "Voyager's rules and skills are in your developer instructions. Reply with only [vy] ready.";
 
 impl Owner {
     pub(super) fn bind_voyager(&self, terminal: &CoreTerminalId, server: Option<&CoreTerminalId>) {
@@ -117,9 +117,18 @@ impl Owner {
             model.ensure_voyager(&cwd, first.fresh(&voyager_start::new_session()))
         })?;
         let (chosen, settings) = chosen.map_err(rejected)?;
-        if voyager_agent::of(self.voyager_vessel()?.launch.as_ref()).name() != chosen.name() {
+        let old = self.voyager_vessel()?;
+        let old_agent = voyager_agent::of(old.launch.as_ref());
+        if old_agent.name() != chosen.name() {
             let fresh = chosen.fresh(&voyager_start::new_session());
-            self.save_model(|model| model.set_voyager_launch(fresh, false).map(|()| true))?;
+            let handoff = voyager_handoff::capture(&old, old_agent.config_folder().as_deref());
+            self.save_model(|model| model.switch_voyager(fresh, handoff.clone()).map(|()| true))?;
+            if let Some(note) = handoff
+                .as_ref()
+                .and_then(|handoff| voyager_handoff::status(handoff, chosen.title()))
+            {
+                self.say(note);
+            }
         }
         let vessel = self.voyager_vessel()?;
         let agent = voyager_agent::of(vessel.launch.as_ref());
@@ -169,6 +178,7 @@ impl Owner {
         };
         let socket = server.socket.clone();
         let thread = agent.session(vessel).map(str::to_owned);
+        let handoff = vessel.handoff.clone();
         let cwd = vessel.cwd.clone();
         let wake = self.sender.clone();
         std::thread::spawn(move || {
@@ -181,7 +191,13 @@ impl Owner {
                             voyager_agent::rules(),
                             voyager_agent::skills_text()
                         );
-                        Served::start(&socket, &settings, &cwd, &instructions, FIRST_MESSAGE)
+                        Served::start(
+                            &socket,
+                            &settings,
+                            &cwd,
+                            &instructions,
+                            &voyager_handoff::first_message(handoff.as_ref()),
+                        )
                     }
                 });
             let _ = wake.send_blocking(Message::ServerReady {
@@ -236,9 +252,12 @@ impl Owner {
                 .as_ref()
                 .and_then(|launch| voyager_agent::with_thread(launch, &thread))
         });
-        if let Some(launch) = recorded
+        let handed = self
+            .voyager_vessel()
+            .is_ok_and(|vessel| vessel.handoff.is_some());
+        if (recorded.is_some() || handed)
             && let Err(error) =
-                self.save_model(|model| model.set_voyager_launch(launch, true).map(|()| true))
+                self.save_model(|model| model.record_voyager_thread(recorded).map(|()| true))
         {
             self.say(format!(
                 "Voyager's conversation id was not recorded: {error:?}"
@@ -364,19 +383,19 @@ impl Owner {
 pub(crate) fn served_event(
     event: &voyager_agent::ServedEvent,
     mapped: &mut ServedReplies,
-    replies: &crate::replies::Replies,
-    turns: &std::sync::Mutex<crate::spoken::TurnLedger>,
+    replies: &Replies,
+    turns: &Mutex<TurnLedger>,
     vessel: &VesselId,
 ) {
     if let voyager_agent::ServedEvent::UserMessage { turn, text, .. } = event {
         replies.prompt_arrived(turn);
-        let mut ledger = turns
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut ledger = turns.lock().unwrap_or_else(PoisonError::into_inner);
         if crate::spoken::is_spoken(text) {
             ledger.spoken_prompt(vessel, turn);
             drop(ledger);
             replies.spoken_arrived(turn);
+        } else if crate::spoken::is_app(text) {
+            ledger.app_prompt(vessel, turn);
         } else {
             ledger.typed_prompt(vessel);
         }
@@ -385,9 +404,13 @@ pub(crate) fn served_event(
         replies.accept_with(reply, |turn| {
             turns
                 .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .unwrap_or_else(PoisonError::into_inner)
                 .observe(vessel, turn)
-                == crate::spoken::Kind::Spoken
+                == Kind::Spoken
         });
     }
 }
+
+#[cfg(test)]
+#[path = "client_voyager_tests.rs"]
+mod tests;
