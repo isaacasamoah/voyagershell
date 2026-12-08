@@ -2113,20 +2113,30 @@ kept. The first two restart cases are checks of the declared invariant
 `stop-is-explicit` and the third a check of `voyager-keeps-one-conversation`.
 
 `a-file-broken-before-the-next-start-starts-the-last-good-agent` runs once
-Voyager is on Codex, so Codex is the last good choice. It breaks `settings.json`
-by hand, quits the app, stops Core and launches again, so the app has to start
-Voyager from the file. It expects Codex's screen and server to start under the
-new Core with `voyager.json` naming both, the dialog to show the file's error
-with Codex still chosen and say Voyager is running on Codex, and the broken
-bytes to stay as they were. `settings-broken-start.patch` makes a file that is
-broken at start fall back to Claude instead of the last good settings, so the
-case fails on the expectation that Codex's screen and server start.
+Voyager is on Codex. It first makes Claude the last good by a hand edit, as the
+broken hand edit case does, while the defaults resolve to Codex. It then breaks
+`settings.json` by hand, quits the app, stops Core and launches again, so the app
+has to start Voyager from the file. It expects a Claude Voyager to start under the
+new Core, the dialog to show the file's error with Claude still chosen and say
+Voyager is running on Claude, and the broken bytes to stay as they were.
+`settings-broken-start.patch` makes a file that is broken at start fall back to
+the defaults instead of the last good settings. Codex then starts, and the case
+fails on the expectation that Voyager starts on Claude.
 
-The three cases that run Codex need `--codex` and `--codex-sha256`. That input also
-writes a `voyager` entry of kind `codex` into `launches.json`, so a full run adds
-`--profile-fixture tests/native/fixtures/settings`. Its `settings.json` chooses
-Claude, which keeps the first three cases on a Claude Voyager. Without the Codex
-package, pick the first three cases with `--case`. The battery does not run this
+Before either broken-file case breaks the file, it checks that the last good copy,
+`settings.last-good.json`, names a different agent from the one the defaults
+resolve to. The defaults resolve to the `voyager` entry of `launches.json`, or to
+Claude when there is none. When the two match, the case fails and says why: an
+app that forgot the last good would still pass.
+
+Four cases need `--codex` and `--codex-sha256`: the three cases that run Codex,
+and `a-broken-hand-edit-shows-its-error-and-keeps-the-last-good`, which needs
+Codex as the defaults. That input also writes a `voyager` entry of kind `codex`
+into `launches.json`, so a full run adds `--profile-fixture
+tests/native/fixtures/settings`. Its `settings.json` chooses Claude, which keeps
+the first three cases on a Claude Voyager. Without the Codex package, pick
+`choosing-an-agent-writes-the-file-and-stops-nothing` and
+`restart-waits-for-the-turn` with `--case`. The battery does not run this
 journey, because it does not supply the Codex package.
 
 The `agent-split` patch offers `create-vessel` only to Voyager again.

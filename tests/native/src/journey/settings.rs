@@ -26,6 +26,7 @@ cases! {
 pub const CONTROL: Case = Case::ChoosingAnAgent;
 
 const FILE: &str = "settings.json";
+const LAST_GOOD_FILE: &str = "settings.last-good.json";
 const RUNNING_ON_CLAUDE: &str = "Voyager is running on Claude.";
 const RUNNING_ON_CODEX: &str = "Voyager is running on Codex.";
 const SLOW_REQUEST: &str = "[spoken] what is the build crew working on";
@@ -41,6 +42,46 @@ const FIXED: &[u8] = b"{\"voyager\": {\"agent\": \"codex\"}}\n";
 fn chosen_in_file(native: &Native) -> Option<String> {
     let stored: Value = serde_json::from_slice(&fs::read(native.profile_path(FILE)).ok()?).ok()?;
     stored["voyager"]["agent"].as_str().map(str::to_owned)
+}
+
+fn default_agent(native: &Native) -> String {
+    let launches: Value = fs::read(native.profile_path("launches.json"))
+        .ok()
+        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+        .unwrap_or_default();
+    launches["entries"]
+        .as_array()
+        .and_then(|entries| entries.iter().find(|entry| entry["id"] == "voyager"))
+        .and_then(|entry| entry["launch"]["kind"].as_str())
+        .filter(|kind| ["claude", "codex"].contains(kind))
+        .unwrap_or("claude")
+        .to_owned()
+}
+
+fn last_good_agent(native: &Native) -> Option<String> {
+    let kept: Value =
+        serde_json::from_slice(&fs::read(native.profile_path(LAST_GOOD_FILE)).ok()?).ok()?;
+    kept["voyager"]["agent"].as_str().map(str::to_owned)
+}
+
+fn last_good_differs_from_defaults(native: &Native) -> Result<String> {
+    let defaults = default_agent(native);
+    let kept = last_good_agent(native);
+    ensure!(
+        kept.as_deref().is_some_and(|kept| kept != defaults),
+        "The last good settings choose {kept:?} and the defaults resolve to {defaults:?}. They must differ before the file breaks, or an app that forgets the last good would still pass"
+    );
+    Ok(defaults)
+}
+
+fn claude_voyager(native: &Native) -> Result<Option<String>> {
+    let Some(address) = bound_terminal(native) else {
+        return Ok(None);
+    };
+    let reported = watched(native, &address)?;
+    Ok((reported["state"] == "live"
+        && word_after(&reported, &["--session-id", "--resume"]).is_some())
+    .then_some(address))
 }
 
 fn terminal_state(native: &Native, address: &str) -> Result<Value> {
@@ -243,6 +284,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
         native.observe("the hand edit to Claude marked as chosen", |seen| {
             (seen.label(&Target::settings_agent("claude")) == Some("chosen")).then_some(())
         })?;
+        last_good_differs_from_defaults(native)?;
         native.edit_profile_file(FILE, BROKEN)?;
         let error = native.drawn_label(&Target::SETTINGS_ERROR, "the file's error", |label| {
             !label.is_empty()
@@ -462,42 +504,49 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
         native
             .watch(served_voyager)?
             .context("Voyager is not running on Codex")?;
+        show_dialog(native)?;
+        native.edit_profile_file(FILE, LAST_GOOD)?;
+        native.observe("the hand edit to Claude marked as chosen", |seen| {
+            (seen.label(&Target::settings_agent("claude")) == Some("chosen")).then_some(())
+        })?;
+        let defaults = last_good_differs_from_defaults(native)?;
         hide_dialog(native)?;
         native.edit_profile_file(FILE, BROKEN)?;
         native.close()?;
         native.stop_core()?;
         native.launch()?;
-        let started = native.watch(served_voyager)?;
+        let started = native.watch(claude_voyager)?;
         open_dialog(native)?;
         let error = native
             .drawn_label(&Target::SETTINGS_ERROR, "the file's error", |label| {
                 !label.is_empty()
             })
             .ok();
-        let kept = marked(native, "codex")?;
+        let kept = marked(native, "claude")?;
         let running_on = native
             .drawn_label(
                 &Target::SETTINGS_STATUS,
-                "the running-on line for Codex",
-                |label| label == RUNNING_ON_CODEX,
+                "the running-on line for Claude",
+                |label| label == RUNNING_ON_CLAUDE,
             )
             .ok();
         let bytes = fs::read(native.profile_path(FILE))?;
         native.keep_window("settings-broken-start")?;
         Verdict::new()
             .expect(
-                "Voyager's Codex screen and server start under the new Core and voyager.json names both",
+                "Voyager starts on Claude, the last good choice, under the new Core, where the defaults give Codex",
                 started.is_some(),
             )
             .expect(
-                "the dialog shows the file's error with Codex still chosen",
+                "the dialog shows the file's error with Claude still chosen",
                 error.is_some() && kept,
             )
             .expect(
-                "the dialog says Voyager is running on Codex",
-                running_on.as_deref() == Some(RUNNING_ON_CODEX),
+                "the dialog says Voyager is running on Claude",
+                running_on.as_deref() == Some(RUNNING_ON_CLAUDE),
             )
             .expect("the broken file's bytes are unchanged", bytes == BROKEN)
+            .observed("defaults", defaults)?
             .observed("error", error)?
             .observed("started", started)
     })
