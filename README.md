@@ -163,9 +163,8 @@ Everything you say goes to Voyager as text, and the voice says "Sent." once it
 gets there. If you
 speak while Voyager is working on something you said, it stops that work and
 takes your new words. If it is working on something else, it takes your words
-while it works. On speakers, words you say while "Sent." plays are lost, because
-the app would hear its own voice too. With headphones, or with talk over on, they
-are kept.
+while it works. With talk over off, or Auto on speakers, words said while Sent.
+plays are lost. With talk over on, or Auto with headphones, they are kept.
 
 ### What Voyager can do
 

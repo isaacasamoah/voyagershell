@@ -1,8 +1,8 @@
 diff --git a/app/src/voice_layer.rs b/app/src/voice_layer.rs
-index 9e77450e..971ac4f9 100644
+index dec1cab0..f15c23e9 100644
 --- a/app/src/voice_layer.rs
 +++ b/app/src/voice_layer.rs
-@@ -389,10 +389,22 @@ impl Exchange<'_> {
+@@ -397,10 +397,26 @@ impl Exchange<'_> {
                  }
                  continue;
              }
@@ -14,7 +14,10 @@ index 9e77450e..971ac4f9 100644
 +            let Some(sounding) = self.start_reply(only_first, Phase::Speaking) else {
                  continue;
              };
-             let notice = self.play_out(sounding);
+-            let notice = self.play_out(sounding);
++            while !sounding.ended() {
++                thread::sleep(PLAY_OUT_LOOK);
++            }
 +            for (clip, words) in rest.into_iter().map_while(Result::ok) {
 +                let Ok(speaker) = self.audio.speaker(clip.rate) else {
 +                    break;
@@ -23,6 +26,8 @@ index 9e77450e..971ac4f9 100644
 +                self.trace.mark_words("piece-started", &words);
 +                Sounding::start(speaker, clip).wait();
 +            }
++            self.trace.mark("speech-ended");
++            let notice = sounding.failure();
              let after = match self.seam.is_on() {
                  true => Phase::Connecting,
                  false => Phase::Ready,

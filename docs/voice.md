@@ -385,9 +385,8 @@ and lets every piece finish, as it does with talk over off. The control shows
 `Phase::Speaking` for the rest of that reply, because the microphone is closed. A
 microphone stream that ends does the same and then shows "Can't hear the microphone".
 
-These limits are known. With talk over Off, or `Auto` on speakers, what the microphone
-hears while the acknowledgement plays is dropped. With `On`, or `Auto` with headphones,
-it plays with the microphone open. A fixed
+These limits are known. With talk over off, or Auto on speakers, words said while Sent.
+plays are lost. With talk over on, or Auto with headphones, they are kept. A fixed
 line from the reply thread, such as "That didn't work.", waits and plays as a reply
 does. For the first 0.3 s after the microphone opens the gate is settling and
 hears no onset. With `On` and loudspeakers the app hears its own reply as speech and
@@ -476,9 +475,9 @@ Speech that starts while the turn is still being heard or sent is kept as audio,
 order, and becomes the next turn once the first is sent. No audio is heard twice. Kept
 speech cuts "Sent." as soon as the listener hears it. The microphone then stays open
 after the send until a reply plays. With talk over off, or Auto on speakers, a reply
-closes the microphone until it ends. Words that start while "Sent." plays on speakers
-are lost, because the microphone would hear the clip as well, and what it hears then is
-dropped. With headphones, or talk over on, those words are kept. Words that start after
+closes the microphone until it ends. With talk over off, or Auto on speakers, words said
+while Sent. plays are lost. With talk over on, or Auto with headphones, they are kept.
+Words that start after
 "Sent." and before a reply are heard as a turn. The time that keeps speech has no fixed
 length in the code. It lasts as long as the turn takes to hear and send, after the 2.5 s
 of quiet that ends a turn (`PAUSE_FRAMES` in `app/src/audio_io.rs`). A click-off or a
@@ -528,8 +527,8 @@ The numbers were measured on the CPU engine:
 - Claude reports that it is blocked in the same output that draws its permission
   dialog, 5 to 7 ms before the dialog's text.
 
-These limits are known. With talk over Off, or `Auto` on speakers, what the microphone
-hears while the acknowledgement plays is dropped, so speech during it is not heard. With talk over On and loudspeakers, the app can hear
+These limits are known. With talk over off, or Auto on speakers, words said while Sent.
+plays are lost. With talk over on, or Auto with headphones, they are kept. With talk over On and loudspeakers, the app can hear
 its own acknowledgement and send it as a new message. For a Claude Voyager,
 Core checks for a blocked terminal before it pastes, then waits 200 ms before Enter. A
 permission dialog that opens in that time gets the Enter and approves its default
