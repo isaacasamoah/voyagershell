@@ -1948,9 +1948,14 @@ closed Vessel stays out of the tree. The
 `portals` patch hides the Portal column whenever a Fleet is selected.
 `portal-across-fleets` then fails on the expectation `the Portal column stays
 shown on every Fleet`. The `chat`
-patch makes the chat draw a chat turn's first part before the turn ends.
-`answer-drawn-whole` then fails on the expectation `while the answer streams, no
-part of it is drawn, and the chat shows Thinking and Send`. The `terminal-input` patch makes Ctrl+Shift+C an ordinary key, so copy does
+patch, `tests/native/controls/chat.patch`, makes the chat draw a chat turn's first
+part before the turn ends. A candidate built with it must fail `answer-drawn-whole`,
+on the expectation `while the answer streams, no part of it is drawn, and the chat
+shows Thinking and Send`. The chat journey's second patch,
+`tests/native/controls/chat-follow.patch`, gives the chat's message list a fixed
+follow key, so the list no longer scrolls to the end when a new answer is drawn. A
+candidate built with it must fail `scroll-and-follow`, because the long answer is
+drawn with the first message still in view. The `terminal-input` patch makes Ctrl+Shift+C an ordinary key, so copy does
 nothing. `copy-puts-the-selection-on-the-clipboard` then fails on the
 expectation `another X client reads exactly COPYβ界 from the clipboard`, and
 the observed text is the verifier's own `VERIFIER-SENTINEL`.
