@@ -25,7 +25,7 @@ const UNFINISHED_WORDS: [&str; 2] = ["rename", "fleet"];
 const UNFINISHED_ENDS: [&str; 2] = ["to", "fleet"];
 const CUT_NAME: &str = "harbor";
 const ESCAPE: char = '\x1b';
-const SLOW_TURN: Duration = Duration::from_secs(8);
+pub const SLOW_TURN: Duration = Duration::from_secs(16);
 const LONG_TURN: Duration = Duration::from_secs(60);
 pub const LONG_REPLY: &str = "Here's where things stand.\n\nThe canvas change is merged, and the build passed on the second try. The voice work is split into three pieces, and the first one is in review, the second is being tested right now, and the third is waiting for a build slot that should free up soon. The run changed 1,200 lines in 4 minutes, about 50% faster than yesterday, and memory peaked at 6.5 gigabytes. Two tests were slow on the last run but they passed in the end so I left them alone and nothing about them needs you to do anything at all today.\n\nWant me to walk through any of it?";
 

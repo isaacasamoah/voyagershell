@@ -2101,10 +2101,30 @@ good shows Codex. The case refuses to run without `--codex`.
 Its three restart cases press Restart Voyager after this turn in the dialog.
 `restart-waits-for-the-turn` types an `hc send` into the first shell Vessel. Its
 request has the words "crew" and "working", which the Claude stand-in needs
-before it takes a turn of 8 s. Without both, the stand-in answers within a few
+before it takes a slow turn. Without both, the stand-in answers within a few
 milliseconds and the case cannot see the wait. It presses the button while Core
 reports Voyager working and later reads the stand-in's own `heard` line from the
-ended terminal. `restart-waits.patch` makes every turn read count as a turn that
+ended terminal. It waits for that terminal to end for `SLOW_TURN_ENDED` in
+`src/native/settle.rs`, which follows the slow turn's length.
+
+The slow turn, `SLOW_TURN` in `src/agent.rs`, lasts 16 s from the moment the
+stand-in reads the line. `a-rest-while-voyager-works-stops-it-and-gets-one-reply`
+needs the rest's Escape to land inside it. Core replies to a send only after it
+types the text, waits its 200 ms paste gap and then sees the program report
+working, for up to 5 s (Herdr Core's `PASTE_GAP` and `started_window` in
+`input.rs`). The app traces `sent` on that reply, and the case feeds the rest
+only after `sent`, so the line can reach the stand-in up to 5.2 s before
+`sent`. From `sent` to the Escape, the voice run at 0b52e295 measured about
+6 s, made of about 4.4 s of speech and hearing, 1.2 s of routing and 0.5 s to
+the Escape. That makes 11.2 s, and 16 s leaves 4.8 s of margin. With 8 s the case
+failed once, when one send took 2.25 s and the turn had ended when the Escape
+came. A send held by
+`--core-delay terminal.send=2300` shows the same failure on purpose.
+`SLOW_TURN_ENDED` is `SLOW_TURN` plus 4 s for the turn's closing hooks, the app's
+stop and the case's lead-in after the click, plus 4 s of margin. The 4 s after
+the turn is what the 12 s watch left around the old 8 s turn, which passed in
+every settings run. The case still reads the `heard` line from the ended
+terminal, so a terminal that ends before the turn is over still fails it. `restart-waits.patch` makes every turn read count as a turn that
 is over, so the case fails on the expectations that the dialog said the restart
 waits and offered Cancel restart, and that Voyager finished that turn before its
 terminal ended. `restart-stops-only-voyager-and-starts-the-chosen-agent`
