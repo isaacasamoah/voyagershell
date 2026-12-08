@@ -2115,11 +2115,12 @@ types the text, waits its 200 ms paste gap and then sees the program report
 working, for up to 5 s (Herdr Core's `PASTE_GAP` and `started_window` in
 `input.rs`). The app traces `sent` on that reply, and the case feeds the rest
 only after `sent`, so the line can reach the stand-in up to 5.2 s before
-`sent`. From `sent` to the Escape, the voice run at 0b52e295 measured about
-6 s, made of about 4.4 s of speech and hearing, 1.2 s of routing and 0.5 s to
-the Escape. That makes 11.2 s, and 16 s leaves 4.8 s of margin. With 8 s the case
-failed once, when one send took 2.25 s and the turn had ended when the Escape
-came. A send held by
+`sent`. From `sent` to the Escape's outcome, the voice runs of #524 measured
+about 6.2 s, made of about 4.75 s to the end of the rest's speech, 0.4 s to hear
+it and 1 s for the read that follows the Escape. The rest's line reaches the
+stand-in about 0.2 s after that. That makes about 11.6 s, and 16 s leaves 4.4 s
+of margin. With 8 s the case failed once, in a run at 0b52e295, when one send
+took 2.25 s and the turn had ended when the Escape came. A send held by
 `--core-delay terminal.send=2300` shows the same failure on purpose.
 `SLOW_TURN_ENDED` is `SLOW_TURN` plus 4 s for the turn's closing hooks, the app's
 stop and the case's lead-in after the click, plus 4 s of margin. The 4 s after
