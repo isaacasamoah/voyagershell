@@ -2126,12 +2126,12 @@ fails on the expectation that Voyager starts on Claude.
 Before either broken-file case breaks the file, it checks that the last good copy,
 `settings.last-good.json`, names a different agent from the one the defaults
 resolve to. The defaults resolve to the `voyager` entry of `launches.json`, or to
-Claude when there is none. When the two match, the case fails and says why: an
+Claude when there is none. When the two match, the case fails and says why. An
 app that forgot the last good would still pass.
 
-Four cases need `--codex` and `--codex-sha256`: the three cases that run Codex,
-and `a-broken-hand-edit-shows-its-error-and-keeps-the-last-good`, which needs
-Codex as the defaults. That input also writes a `voyager` entry of kind `codex`
+Four cases need `--codex` and `--codex-sha256`. They are the three cases that run
+Codex, and `a-broken-hand-edit-shows-its-error-and-keeps-the-last-good`, which
+needs Codex as the defaults. That input also writes a `voyager` entry of kind `codex`
 into `launches.json`, so a full run adds `--profile-fixture
 tests/native/fixtures/settings`. Its `settings.json` chooses Claude, which keeps
 the first three cases on a Claude Voyager. Without the Codex package, pick
