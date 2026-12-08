@@ -27,7 +27,7 @@ cases! {
 pub const CONTROL: Case = Case::Authority;
 pub const CHAT_HOLD_CONTROL: (&str, Case) = ("codex-voyager-chat-hold", Case::ChatSteers);
 
-const SERVER_LABEL: &str = "voyager-codex-server";
+pub(super) const SERVER_LABEL: &str = "voyager-codex-server";
 const SESSION_LINE: &str = "This is the app's background Voyager session";
 const DOCK_NOTE: &str = "VoyagerShell focus: the user is docked on";
 const SKILLS: [&str; 2] = [
@@ -37,7 +37,7 @@ const SKILLS: [&str; 2] = [
 
 const SOCKET: &str = "/voyager/runtime/voyager-codex-voyager.sock";
 
-fn bound(native: &Native) -> Option<String> {
+pub(super) fn bound(native: &Native) -> Option<String> {
     let stored: Value =
         serde_json::from_slice(&fs::read(native.profile_path("voyager.json")).ok()?).ok()?;
     stored["terminal"].as_str().map(str::to_owned)
@@ -56,13 +56,13 @@ pub(super) fn server_of(native: &Native) -> Result<Option<String>> {
     }))
 }
 
-fn terminal(native: &Native, address: &str) -> Result<Value> {
+pub(super) fn terminal(native: &Native, address: &str) -> Result<Value> {
     native
         .system
         .rpc("terminal.get", json!({"terminal": address}))
 }
 
-fn argv(terminal: &Value) -> Vec<String> {
+pub(super) fn argv(terminal: &Value) -> Vec<String> {
     terminal["argv"]
         .as_array()
         .map(|words| {
@@ -98,7 +98,7 @@ pub(super) fn seen(native: &Native) -> Result<Vec<Seen>> {
         .seen())
 }
 
-fn ready(native: &Native) -> Result<Option<(String, String, String)>> {
+pub(super) fn ready(native: &Native) -> Result<Option<(String, String, String)>> {
     let (Some(screen), Some(thread)) = (bound(native), thread_of(native)?) else {
         return Ok(None);
     };

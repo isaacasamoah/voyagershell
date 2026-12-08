@@ -163,6 +163,11 @@ pub(super) fn start_with(
                     session,
                     new_shell,
                     &cwd,
+                    target
+                        .handoff
+                        .as_ref()
+                        .map(crate::voyager_handoff::opening)
+                        .as_ref(),
                 )
             })
     } else {
@@ -279,9 +284,7 @@ pub(super) fn start_with(
             .iter_mut()
             .find(|item| &item.id == content)
             .ok_or_else(|| Error::Uncertain("Terminal content disappeared after start".into()))?;
-        item.backend = Some(CoreTerminalId(address.clone()));
-        item.start_pending = None;
-        item.shell_intent = None;
+        mark_started(item, &address);
         match save(core, &candidate, *version) {
             Ok(saved) => {
                 *layout = Arc::new(candidate);
@@ -300,6 +303,13 @@ pub(super) fn start_with(
         started
     };
     Ok((terminal, created))
+}
+
+fn mark_started(item: &mut voyager_contract::Vessel, address: &str) {
+    item.backend = Some(CoreTerminalId(address.into()));
+    item.start_pending = None;
+    item.shell_intent = None;
+    item.handoff = None;
 }
 
 pub(super) fn attach_failure(error: Error, created: bool, address: &str) -> Error {
@@ -323,6 +333,33 @@ mod tests {
     use crate::workspace::Model;
     use serde_json::json;
     use voyager_contract::{Action, ContentDestination, PlacementInsertion, PlacementOwner, Side};
+
+    #[test]
+    fn a_confirmed_start_binds_the_terminal_and_clears_the_marker_the_intent_and_the_handoff() {
+        let mut item = voyager_contract::Vessel {
+            id: VesselId("voyager".into()),
+            type_id: "terminal".into(),
+            cwd: "/w".into(),
+            backend: None,
+            configuration: None,
+            start_pending: Some("voyager-start-1".into()),
+            launch: None,
+            shell_intent: Some("voyager-1".into()),
+            adopted: false,
+            handoff: Some(voyager_contract::Handoff {
+                from: "claude".into(),
+                id: "s-1".into(),
+                transcript: voyager_contract::Transcript::NotFound {
+                    looked_in: "/scratch".into(),
+                },
+            }),
+        };
+        mark_started(&mut item, "t7");
+        assert_eq!(item.backend, Some(CoreTerminalId("t7".into())));
+        assert_eq!(item.start_pending, None);
+        assert_eq!(item.shell_intent, None);
+        assert_eq!(item.handoff, None);
+    }
 
     #[test]
     fn a_terminal_created_beside_a_placement_starts_in_its_cwd_with_only_path_in_env() {

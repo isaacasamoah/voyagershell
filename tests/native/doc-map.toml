@@ -144,7 +144,7 @@ sources = ["tests/native/src/agent.rs", "tests/native/src/journey/chat.rs"]
 
 [[section]]
 doc = "tests/native/README.md#codex-stand-in"
-sources = ["tests/native/src/model.rs", "tests/native/src/codex.rs", "tests/native/src/codex/**", "tests/native/src/journey/codex_voyager.rs", "tests/native/src/sandbox.rs"]
+sources = ["tests/native/src/model.rs", "tests/native/src/codex.rs", "tests/native/src/codex/**", "tests/native/src/journey/codex_voyager.rs", "tests/native/src/journey/agent_switch.rs", "tests/native/src/agent.rs", "tests/native/src/sandbox.rs"]
 
 [[section]]
 doc = "tests/native/README.md#core-reply-relay"
@@ -745,6 +745,10 @@ sources = ["app/src/client_voyager.rs", "app/src/client_restart.rs", "app/src/cl
 [[section]]
 doc = "docs/workspace.md#settings"
 sources = ["app/src/settings.rs", "contract/src/settings.rs", "app/src/voyager_start.rs", "desktop/canvas/settings.ts", "desktop/src/host.rs", "tests/native/src/journey/settings.rs", "tests/native/controls/settings.patch", "tests/native/controls/settings-last-good.patch", "desktop/src/settings_bridge.rs", "tests/native/controls/restart-waits.patch", "tests/native/controls/restart-only-voyager.patch", "tests/native/controls/restart-resumes.patch", "tests/native/controls/settings-broken-start.patch", "tests/native/fixtures/settings/**"]
+
+[[section]]
+doc = "docs/workspace.md#history-handoff"
+sources = ["app/src/voyager_handoff.rs", "app/src/voyager_agent/transcript.rs"]
 
 [[section]]
 doc = "docs/workspace.md#voyagers-replies"

@@ -512,6 +512,7 @@ mod tests {
             launch: Some(Launch::Terminal),
             shell_intent: None,
             adopted,
+            handoff: None,
         }
     }
 

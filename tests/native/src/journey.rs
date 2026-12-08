@@ -1,5 +1,6 @@
 mod adopt_by_label;
 mod agent_split;
+mod agent_switch;
 mod arrangement;
 mod avatar_drag;
 mod canvas_stack;
@@ -176,6 +177,7 @@ journeys! {
     Voice => "voice" in voice, sidebar: Some(Sidebar::Open), window: Some((1180, 1000));
     VoyagerCommand => "voyager-command" in voyager_command, sidebar: None, window: None;
     CodexVoyager => "codex-voyager" in codex_voyager, sidebar: None, window: None;
+    AgentSwitch => "agent-switch" in agent_switch, sidebar: None, window: None;
     AvatarDrag => "avatar-drag" in avatar_drag, sidebar: Some(Sidebar::Open), window: Some((1800, 1000));
     VoiceTalkOver => "voice-talk-over" in voice_talk_over, sidebar: Some(Sidebar::Open), window: Some((1180, 1000));
     DailyStart => "daily-start" in daily_start, sidebar: None, window: None;
@@ -780,6 +782,10 @@ mod tests {
                 "tests/native/controls/codex-voyager-dock.patch".to_owned(),
                 "tests/native/controls/codex-voyager-voice.patch".to_owned(),
                 "tests/native/controls/codex-voyager-interrupt.patch".to_owned(),
+                "tests/native/controls/agent-switch-late-capture.patch".to_owned(),
+                "tests/native/controls/agent-switch-not-found.patch".to_owned(),
+                "tests/native/controls/agent-switch-repeats.patch".to_owned(),
+                "tests/native/controls/agent-switch-notice-fades.patch".to_owned(),
                 "tests/native/controls/rename-keeps-keyboard.patch".to_owned(),
                 "tests/native/controls/chat-follow.patch".to_owned(),
                 "tests/native/controls/folder-at-once.patch".to_owned(),
@@ -1382,6 +1388,24 @@ mod tests {
                     "restart-waits-for-the-turn",
                     "restart-stops-only-voyager-and-starts-the-chosen-agent",
                 ],
+            ),
+            (
+                Journey::AgentSwitch,
+                "claude-to-codex-points-at-claudes-transcript",
+                &["codex-to-claude-points-at-codexs-rollout"],
+            ),
+            (
+                Journey::AgentSwitch,
+                "a-missing-transcript-is-said-not-hidden",
+                &[
+                    "codex-to-claude-points-at-codexs-rollout",
+                    "claude-to-codex-points-at-claudes-transcript",
+                ],
+            ),
+            (
+                Journey::AgentSwitch,
+                "the-handoff-is-sent-once",
+                &["codex-to-claude-points-at-codexs-rollout"],
             ),
             (
                 Journey::Settings,

@@ -111,7 +111,8 @@ which is the Vessel's backend and is shown only if the user places it. The app
 connects to the server itself, in `app/src/voyager_agent/codex_link.rs`. On a
 first start it begins the conversation with the rules and both skills as
 developer instructions and one first message, then saves the conversation id in
-Voyager's record. Later starts resume that id, on a fresh server if the old one
+Voyager's record. After a switch from Claude Code, the first message also names
+the Claude Code transcript. Later starts resume that id, on a fresh server if the old one
 ended. The model's commands run on the server, so Voyager's binding names the
 server's terminal too, and its own `voyager` commands keep Voyager's authority.
 The app never types into Codex's screen. Everything it sends goes through the
@@ -120,7 +121,7 @@ only when the server echoes that id on the user's message, and one steered into 
 running turn counts as delivered once the server accepts the steer. If that turn ends
 before Codex takes the steer in, the app has said "Sent." without knowing the message
 arrived. Its arrival still gates a restart, which waits for the echo. The app sends
-Codex Voyager's first message, the person's spoken requests and their chat messages. While the app's connection holds an
+Codex Voyager's first message, as an app message that starts with `[app]`, the person's spoken requests and their chat messages. While the app's connection holds an
 approval request that is not yet answered, the app refuses a message before it
 reaches the server. For the first message, Voyager does not start, and the status
 line says so. For a spoken request, voice plays the needs-you line. The dock note goes in as a developer item when the dock changes.
@@ -136,7 +137,10 @@ from the server's events. Voice reaches a Codex Voyager through
 A kept Voyager of the other agent keeps running under its own agent. Choosing
 the agent in Settings stops nothing and starts nothing. The chosen agent starts
 at Voyager's next start after the running one ends, and Settings says which
-agent Voyager runs on now.
+agent Voyager runs on now. Its first message points it at the previous agent's
+transcript, so it picks up that conversation.
+[History handoff](workspace.md#history-handoff) describes the lookup and the two
+texts.
 
 ## One application and process owner
 

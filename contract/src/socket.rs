@@ -41,6 +41,7 @@ pub enum SocketRequest {
 pub enum TurnKind {
     Spoken,
     Chat,
+    App,
     #[default]
     Typed,
 }

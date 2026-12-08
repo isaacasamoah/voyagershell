@@ -201,7 +201,9 @@ Ctrl+comma, or write `{"voyager": {"agent": "codex"}}` in `settings.json` in
 your profile. The choice wins over the entry's kind. Without one, the entry's
 kind decides, and then Claude. Choosing stops nothing. The running Voyager
 keeps going, Settings says which agent it runs on now, and the chosen agent
-starts at Voyager's next start, as a new conversation. To switch without
+starts at Voyager's next start. The new agent picks up from the previous
+agent's transcript, and if that transcript is not found, Voyager and the status
+line say so. To switch without
 closing the app, press **Restart Voyager after this turn** in Settings. The
 restart waits until Voyager's turn ends, stops only Voyager's own programs and
 starts Voyager on the chosen agent. Every other program keeps running. While

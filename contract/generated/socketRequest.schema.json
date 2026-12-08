@@ -1745,6 +1745,9 @@
     {
       "additionalProperties": false,
       "properties": {
+        "app": {
+          "type": "boolean"
+        },
         "command": {
           "const": "focus",
           "type": "string"

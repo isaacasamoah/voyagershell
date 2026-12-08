@@ -18,8 +18,9 @@ const SESSION_LINE: &str =
     "This is the app's background Voyager session, which runs with VOYAGER_BACKGROUND=1.";
 pub(crate) fn rules() -> String {
     format!(
-        "{SESSION_LINE} {} {}\n{}",
+        "{SESSION_LINE} {} {} {}\n{}",
         crate::spoken::reply_rule(),
+        crate::spoken::app_rule(),
         crate::spoken::chat_rule(),
         crate::spoken::guide()
     )
@@ -28,14 +29,16 @@ pub(crate) fn rules() -> String {
 fn prompt_rules(kind: Kind) -> String {
     match kind {
         Kind::Chat => format!(
-            "{SESSION_LINE} {} {}\n{}",
+            "{SESSION_LINE} {} {} {}\n{}",
             crate::spoken::reply_rule(),
+            crate::spoken::app_rule(),
             crate::spoken::chat_rule(),
             crate::spoken::written_guide()
         ),
-        Kind::Spoken | Kind::Typed => format!(
-            "{SESSION_LINE} {}\n{}",
+        Kind::Spoken | Kind::Typed | Kind::App => format!(
+            "{SESSION_LINE} {} {}\n{}",
             crate::spoken::reply_rule(),
+            crate::spoken::app_rule(),
             crate::spoken::guide()
         ),
     }
@@ -194,8 +197,8 @@ mod tests {
     use super::*;
 
     const REMINDER_BOUND: usize = 4532;
-    const SPOKEN_RULES_BYTES: usize = 4032;
-    const CHAT_RULES_BYTES: usize = 3971;
+    const SPOKEN_RULES_BYTES: usize = 4081;
+    const CHAT_RULES_BYTES: usize = 4020;
     use voyager_contract::Context;
 
     fn focus() -> Focus {
@@ -221,10 +224,11 @@ mod tests {
 
     #[test]
     fn the_per_prompt_rules_carry_the_session_line_the_marker_rule_and_the_guide() {
-        for kind in [Kind::Spoken, Kind::Typed] {
+        for kind in [Kind::Spoken, Kind::Typed, Kind::App] {
             let text = prompt_rules(kind);
             assert!(text.starts_with(SESSION_LINE));
             assert!(text.contains(&crate::spoken::reply_rule()));
+            assert!(text.contains(&crate::spoken::app_rule()));
             assert!(!text.contains("[cut off]"));
             assert!(!text.contains("[whole]"));
             assert!(!text.contains("[unfinished]"));
@@ -240,6 +244,7 @@ mod tests {
         let text = prompt_rules(Kind::Chat);
         assert!(text.starts_with(SESSION_LINE));
         assert!(text.contains(&crate::spoken::reply_rule()));
+        assert!(text.contains(&crate::spoken::app_rule()));
         assert!(text.contains(&crate::spoken::chat_rule()));
         assert!(!text.contains("[cut off]"));
         assert!(!text.contains("[whole]"));
@@ -262,10 +267,16 @@ mod tests {
 
     #[test]
     fn each_prompt_kind_gets_its_own_rules_inside_the_reminder_bound() {
-        let sizes = [Kind::Spoken, Kind::Chat, Kind::Typed].map(|kind| prompt_rules(kind).len());
+        let sizes =
+            [Kind::Spoken, Kind::Chat, Kind::Typed, Kind::App].map(|kind| prompt_rules(kind).len());
         assert_eq!(
             sizes,
-            [SPOKEN_RULES_BYTES, CHAT_RULES_BYTES, SPOKEN_RULES_BYTES]
+            [
+                SPOKEN_RULES_BYTES,
+                CHAT_RULES_BYTES,
+                SPOKEN_RULES_BYTES,
+                SPOKEN_RULES_BYTES
+            ]
         );
         assert!(sizes.iter().all(|size| *size < REMINDER_BOUND), "{sizes:?}");
     }
@@ -273,7 +284,11 @@ mod tests {
     #[test]
     fn the_launch_rules_carry_every_rule_for_every_kind() {
         let text = rules();
-        for rule in [crate::spoken::reply_rule(), crate::spoken::chat_rule()] {
+        for rule in [
+            crate::spoken::reply_rule(),
+            crate::spoken::app_rule(),
+            crate::spoken::chat_rule(),
+        ] {
             assert!(text.contains(&rule), "{rule}");
         }
         assert!(!text.contains("[cut off]"));
@@ -358,6 +373,30 @@ mod tests {
             SocketRequest::Focus {
                 kind: Kind::Typed,
                 prompt: Some("p1".into())
+            }
+        );
+    }
+
+    #[test]
+    fn an_app_prompt_sends_its_prompt_id_and_the_app_kind() {
+        assert_eq!(
+            asked(submitted(&crate::spoken::app_prompt("take over"))),
+            SocketRequest::Focus {
+                kind: Kind::App,
+                prompt: Some("p1".into())
+            }
+        );
+    }
+
+    #[test]
+    fn an_app_prompt_with_no_prompt_id_is_sent_as_typed() {
+        let input = json!({"hook_event_name":"UserPromptSubmit","prompt":crate::spoken::app_prompt("take over")})
+            .to_string();
+        assert_eq!(
+            asked(input),
+            SocketRequest::Focus {
+                kind: Kind::Typed,
+                prompt: None
             }
         );
     }
@@ -461,6 +500,14 @@ mod tests {
             })
             .unwrap(),
             r#"{"command":"focus","kind":"spoken","prompt":"p1"}"#
+        );
+        assert_eq!(
+            serde_json::to_string(&SocketRequest::Focus {
+                kind: Kind::App,
+                prompt: Some("p1".into())
+            })
+            .unwrap(),
+            r#"{"command":"focus","kind":"app","prompt":"p1"}"#
         );
         assert_eq!(
             serde_json::from_str::<SocketRequest>(r#"{"command":"focus"}"#).unwrap(),

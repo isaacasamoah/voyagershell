@@ -1,0 +1,24 @@
+diff --git a/desktop/canvas/status.js b/desktop/canvas/status.js
+index a68d3bef..eb0808a7 100644
+--- a/desktop/canvas/status.js
++++ b/desktop/canvas/status.js
+@@ -34,7 +34,6 @@ export function noticed(owner) {
+   const taken = take_placement_notice();
+   if (taken !== null) {
+     owner.status = taken;
+-    held = taken;
+   }
+   return owner.status;
+ }
+diff --git a/desktop/canvas/status.ts b/desktop/canvas/status.ts
+index d8abb005..47bdca45 100644
+--- a/desktop/canvas/status.ts
++++ b/desktop/canvas/status.ts
+@@ -52,7 +52,6 @@ export function noticed(owner: { status: string }): string {
+   const taken = take_placement_notice();
+   if (taken !== null) {
+     owner.status = taken;
+-    held = taken;
+   }
+   return owner.status;
+ }

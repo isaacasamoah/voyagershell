@@ -442,7 +442,7 @@ fn answer(
             }
             match (bound, kind, prompt) {
                 (false, _, _) => {}
-                (true, Kind::Typed, None) => turns
+                (true, Kind::Typed | Kind::App, None) => turns
                     .lock()
                     .unwrap_or_else(std::sync::PoisonError::into_inner)
                     .typed_prompt(vessel),
@@ -454,7 +454,7 @@ fn answer(
                     match kind {
                         Kind::Spoken => replies.spoken_arrived(&prompt),
                         Kind::Chat => replies.chat_joined(&prompt),
-                        Kind::Typed => {}
+                        Kind::Typed | Kind::App => {}
                     }
                 }
                 (true, _, None) => {

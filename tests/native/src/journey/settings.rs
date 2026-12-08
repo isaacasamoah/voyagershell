@@ -2,7 +2,7 @@ use super::adopt_by_label::typed;
 use super::codex_voyager::{seen as model_requests, server_of, thread_of};
 use super::{Cases, Verdict, cases};
 use crate::inspection::Target;
-use crate::native::{Native, Terminal, bound_terminal, pid};
+use crate::native::{Native, SLOW_TURN_ENDED, Terminal, bound_terminal, pid};
 use crate::system::Identity;
 use crate::x11::Key;
 use anyhow::{Context as _, Result, ensure};
@@ -349,7 +349,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             .is_ok();
         let held = watched(native, &address)?;
         let held_live = program.verify().is_ok();
-        let stopped = native.watch(|native| ended(native, &address))?;
+        let stopped = native.watch_owed(SLOW_TURN_ENDED, |native| ended(native, &address))?;
         let screen = native
             .system
             .rpc("terminal.read", json!({"terminal": address}))?;

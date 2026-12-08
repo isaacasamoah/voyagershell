@@ -386,6 +386,7 @@ session id after `--session-id` or `--resume`.
 | No terminal saved | Starts Voyager with `--session-id`. |
 | Live and matching | Starts nothing and writes `voyager.json` to name it. |
 | Ended, gone, or live but not matching | Starts Voyager with `--resume` and the saved session id, and writes `voyager.json` to name the new terminal. |
+| No terminal saved, ended, gone, or live but not matching, and the saved launch belongs to another agent than the chosen one, which `settings.json` names first and `launches.json` otherwise | Saves a fresh record for the chosen agent beside a handoff of the old conversation, then starts it. See History handoff. |
 | Unreadable or in a state the app cannot read | Starts nothing, leaves nothing bound and reports it in the status line. |
 
 Editing `voyager.json` alone therefore binds nothing. The file is rewritten
@@ -398,6 +399,64 @@ advisory limit stated above.
 A Voyager that ends while the app runs shows Resume on its Portal, in the place
 of Start new shell. Clicking it runs the same step with `--resume` and rewrites
 `voyager.json`. The app never resumes a Voyager that ended while it was open.
+
+### History handoff
+
+When Voyager's agent changes, the new agent picks up the conversation from the
+previous agent's transcript. Each agent keeps its own transcript, and the app
+never opens or parses one. The new agent reads it with its own tools.
+
+- Claude Code keeps it at `projects/<working folder>/<session id>.jsonl` under
+  `CLAUDE_CONFIG_DIR`, or under `~/.claude` when that is unset.
+- Codex keeps it at `sessions/<year>/<month>/<day>/rollout-<time>-<conversation id>.jsonl`
+  under `CODEX_HOME`, or under `~/.codex` when that is unset.
+
+These are the agents' own files, not documented contracts. Each agent's adapter
+holds its search rule and takes the folder as an argument, so the caller resolves
+the environment or the home folder once and a test never reads a real one. The
+search looks for the file by its id, takes the newest when two folders hold one,
+and reports the folder it searched when it finds none.
+
+The switch happens in `bring_up_voyager` in `app/src/client_voyager.rs`, before
+the fresh record replaces the old one. The owner reads the old agent and its
+conversation id, runs the lookup once and saves a `Handoff` on the `voyager`
+Vessel in the same layout save as the fresh record, so a crash cannot separate
+them. A `Handoff` holds the old agent, its conversation id and either the
+transcript's path or the folder searched. An old Codex record that never got a
+conversation, and a start still marked unconfirmed, have nothing of
+their own to hand over. A handoff still waiting from an earlier switch is carried
+on unchanged.
+
+The new agent's first message begins with `[app]`, so the ledger holds it as an
+app turn that is never spoken and never counted as the person's typed message,
+and its reply to that message is neither spoken nor added to the chat.
+Both texts end with `Reply with only [vy] ready.`
+
+- When the transcript is found, the text is `You are taking over as Voyager from <from>. Your conversation with the
+  person so far is in <from>'s transcript at <path>. Read it, newest messages
+  last, and carry on from where it ends.`
+- When it is not found, the text is `You are taking over as Voyager from <from>. <from>'s transcript of
+  your conversation with the person (<id>) was not found under <folder>, so you
+  start without it. In your first reply to the person, say in one sentence that
+  you could not read the earlier conversation.` The status line also says
+  `Voyager is now on <to>, but <from>'s transcript was not found under <folder>.`
+  The app hands that line to the canvas through `take_placement_notice`, so it
+  stays until the person next clicks or types, like any start-up notice.
+
+A Codex Voyager gets the text after the rules sentence of its usual first
+message, through the same turn, and the message counts as delivered only when
+the server echoes its id. A Claude Code Voyager gets it as the positional prompt
+of its first start, with `--add-dir=<folder>` naming the transcript's folder so
+that reading it needs no approval. The prompt comes last, after `--`, because
+`--add-dir` and `--disallowedTools` take several values and would take a prompt
+that followed them as one more. A resume adds neither.
+
+The handoff is never sent twice. It is cleared in the save that records the
+first start, which is the save that binds the terminal for Claude Code and the
+save that records the conversation id after the first message for Codex. A start
+that stays unconfirmed keeps the rule that no start is repeated, and a lookup is
+never repeated to find the file the second time. The `agent-switch` journey
+checks each step.
 
 ### Voyager's replies
 
@@ -493,7 +552,7 @@ stdin and waits at most 50 ms for it, inside the 200 ms deadline of the whole
 hook. A prompt that has not arrived by then is treated as typed and the dock is
 still printed. A prompt that starts
 with a marker sends `{"command":"focus","kind":"spoken","prompt":"<prompt id>"}`,
-or `"kind":"chat"` for the chat marker. The prompt id is the `prompt_id` that Claude puts on the same `UserPromptSubmit`
+`"kind":"chat"` for the chat marker or `"kind":"app"` for `[app]`. The prompt id is the `prompt_id` that Claude puts on the same `UserPromptSubmit`
 input and on every `MessageDisplay` and `Stop` input of that prompt. A marked
 prompt whose input has no `prompt_id` is sent as typed, and the
 hook says so on standard error, because a mark that names no prompt could be
@@ -507,7 +566,8 @@ that prompt.
 The app keeps one `spoken::TurnLedger` for its Vessel sockets. A focus request
 with a `kind` of spoken or chat and a `prompt`, answered with the dock and sent
 from the terminal that `voyager.json` names, adds that prompt id as a pending
-mark of that kind for that Vessel. The ledger keeps at most 16 pending marks per
+mark of that kind for that Vessel. One with a `kind` of app records that prompt id as
+an app turn at once and leaves the queued credits alone. The ledger keeps at most 16 pending marks per
 Vessel and drops the oldest first. `observe` gives a turn id it has not seen for
 that Vessel the kind of the pending mark that names the same id, and
 `Kind::Typed` otherwise. A turn is a prompt, so each reply is spoken only if its

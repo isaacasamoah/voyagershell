@@ -1,3 +1,4 @@
+use crate::agent::SLOW_TURN;
 use crate::system::poll;
 use anyhow::Result;
 use serde::{Serialize, Serializer};
@@ -61,6 +62,10 @@ pub const PAST_FIRST_CHECK: Owed = Owed::secs(25);
 pub const PIECE_LOOK: Owed = Owed::millis(5);
 pub const CLICK_INTO_SPEECH: Owed = Owed::secs(30);
 pub const UNHEARD_PIECE_MARKED: Owed = Owed::secs(75);
+const AFTER_SLOW_TURN_SECS: u64 = 4;
+const SLOW_TURN_MARGIN_SECS: u64 = 4;
+pub const SLOW_TURN_ENDED: Owed =
+    Owed::secs(SLOW_TURN.as_secs() + AFTER_SLOW_TURN_SECS + SLOW_TURN_MARGIN_SECS);
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub struct Elapsed(Duration);

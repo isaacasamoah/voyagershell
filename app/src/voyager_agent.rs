@@ -17,11 +17,13 @@ mod codex_run;
 pub(crate) mod codex_standin;
 #[path = "voyager_agent/contract.rs"]
 mod contract;
+#[path = "voyager_agent/transcript.rs"]
+mod transcript;
 
 pub(crate) use claude_focus::{rules, skills_text};
-pub(crate) use contract::Agent;
 use contract::Hook;
 pub use contract::Hooked;
+pub(crate) use contract::{Agent, Opening};
 
 pub(crate) use codex::{Settings, serves, with_thread};
 pub(crate) use codex_link::Event as ServedEvent;
@@ -29,6 +31,7 @@ pub(crate) use codex_run::{
     CodexVoyager as Served, Replies as ServedReplies, SOCKET_WAIT, Sent, wait_for_socket,
 };
 pub(crate) use contract::Server;
+pub(crate) use transcript::Lookup;
 
 pub(crate) const PROGRAM_LAUNCH_REFUSED: &str =
     "A Codex Voyager is set with {\"kind\":\"codex\"} in launches.json, not a program launch";
@@ -37,6 +40,10 @@ const AGENTS: [&dyn Agent; 2] = [&claude::ClaudeCode, &codex::CodexCli];
 
 pub(crate) fn agent() -> &'static dyn Agent {
     AGENTS[0]
+}
+
+pub(crate) fn named(name: &str) -> Option<&'static dyn Agent> {
+    AGENTS.into_iter().find(|agent| agent.name() == name)
 }
 
 pub(crate) fn of(launch: Option<&voyager_contract::launch::Launch>) -> &'static dyn Agent {
@@ -113,3 +120,7 @@ pub fn hook(
 #[cfg(test)]
 #[path = "voyager_agent/tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "voyager_agent/transcript_tests.rs"]
+mod transcript_tests;

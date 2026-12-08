@@ -334,6 +334,112 @@ fn a_spoken_mark_from_one_vessel_never_marks_another_vessels_turn() {
     );
 }
 
+fn reply_line(event: serde_json::Value) -> String {
+    serde_json::json!({"command":"reply","event":event}).to_string()
+}
+
+#[test]
+fn a_typed_claude_prompt_with_an_id_is_recorded_as_typed_never_as_app() {
+    use crate::spoken::Kind;
+    let call = answering(workspace());
+    let turns = Mutex::new(TurnLedger::default());
+    let voyager = VesselId("voyager".into());
+    ask(
+        &call,
+        &turns,
+        &voyager,
+        r#"{"command":"focus","prompt":"typed-1"}"#,
+    );
+    assert_eq!(
+        turns.lock().unwrap().observe(&voyager, "typed-1"),
+        Kind::Typed
+    );
+}
+
+#[test]
+fn a_spoken_claude_prompt_with_an_id_is_recorded_as_spoken_never_as_app() {
+    use crate::spoken::Kind;
+    let call = answering(workspace());
+    let turns = Mutex::new(TurnLedger::default());
+    let voyager = VesselId("voyager".into());
+    ask(
+        &call,
+        &turns,
+        &voyager,
+        r#"{"command":"focus","kind":"spoken","prompt":"spoken-1"}"#,
+    );
+    assert_eq!(
+        turns.lock().unwrap().observe(&voyager, "spoken-1"),
+        Kind::Spoken
+    );
+}
+
+#[test]
+fn a_claude_app_prompt_and_its_ready_reply_are_never_spoken_or_noted_in_the_chat() {
+    use crate::speech::Standing;
+    use crate::spoken::Kind;
+    use crate::voice_reply::{Line, Watcher};
+    let call = answering(workspace());
+    let turns = Mutex::new(TurnLedger::default());
+    let replies = Replies::default();
+    let voyager = VesselId("voyager".into());
+    let binding = Binding::unbound();
+    binding.bind(CoreTerminalId("t1".into())).unwrap();
+    let send = |line: &str| {
+        answer(
+            &services(&call),
+            &binding,
+            &turns,
+            &replies,
+            &voyager,
+            &CoreTerminalId("t1".into()),
+            line,
+        )
+    };
+    let focus = send(r#"{"command":"focus","kind":"app","prompt":"app-1"}"#);
+    assert!(matches!(focus, SocketReply::Focus { .. }));
+    send(&reply_line(serde_json::json!(
+        {"kind":"text","turn":"app-1","message":"m1","index":0,"last":true,"text":"[vy] ready"}
+    )));
+    send(&reply_line(
+        serde_json::json!({"kind":"turn-end","turn":"app-1","text":"[vy] ready"}),
+    ));
+    assert_eq!(turns.lock().unwrap().observe(&voyager, "app-1"), Kind::App);
+    let seen = replies.snapshot().turns;
+    assert_eq!(seen.len(), 1);
+    assert_eq!(seen[0].kind, Kind::App);
+    assert!(!seen[0].in_chat);
+    let lines = Watcher::default().lines(&seen, || Some(Standing::Idle));
+    assert!(lines.iter().all(|line| !matches!(line, Line::Reply { .. })));
+    assert!(lines.is_empty());
+}
+
+#[test]
+fn a_claude_app_prompt_leaves_the_queued_spoken_requests_alone() {
+    use crate::spoken::Kind;
+    let call = answering(workspace());
+    let turns = Mutex::new(TurnLedger::default());
+    let voyager = VesselId("voyager".into());
+    for _ in 0..2 {
+        ask(
+            &call,
+            &turns,
+            &voyager,
+            r#"{"command":"focus","kind":"spoken","prompt":"s1"}"#,
+        );
+    }
+    ask(
+        &call,
+        &turns,
+        &voyager,
+        r#"{"command":"focus","kind":"app","prompt":"app-1"}"#,
+    );
+    assert_eq!(
+        turns.lock().unwrap().observe(&voyager, "later"),
+        Kind::Spoken
+    );
+}
+
 fn ask_with(call: &Call, replies: &Replies, line: &str) -> SocketReply {
     let binding = Binding::unbound();
     binding.bind(CoreTerminalId("t1".into())).unwrap();

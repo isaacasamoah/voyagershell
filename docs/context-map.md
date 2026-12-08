@@ -76,9 +76,10 @@ Owns files:
 - `app/src/voyager_start.rs`
 - `app/src/client_voyager.rs`
 - `app/src/client_voyager_tests.rs`
-- `app/src/client_restart.rs`
-- `app/src/client_restart_calls.rs`
-- `app/src/client_restart_tests.rs`
+- `app/src/voyager_agent/transcript.rs`
+- `app/src/voyager_agent/transcript_tests.rs`
+- `app/src/voyager_handoff.rs`
+- `app/src/voyager_handoff_tests.rs`
 - `app/tests/voyager_start.rs`
 - `app/src/replies.rs`
 - `app/tests/voyager_reply.rs`
@@ -129,6 +130,9 @@ Owns files:
 - `contract/src/launch.rs`
 - `contract/src/observation.rs`
 - `contract/src/operations.rs`
+- `app/src/client_restart.rs`
+- `app/src/client_restart_calls.rs`
+- `app/src/client_restart_tests.rs`
 - `contract/src/settings.rs`
 - `app/src/settings.rs`
 
@@ -156,6 +160,7 @@ Owns files:
 - `contract/src/place.rs`
 - `contract/src/layout_document.rs`
 - `contract/tests/layout_compat.rs`
+- `contract/tests/handoff.rs`
 - `contract/tests/layout_document.rs`
 - `contract/tests/reply.rs`
 - `contract/src/panels.rs`
@@ -196,16 +201,30 @@ It owns the words Vessel, Vessel type, Vessel package, Backend, Description.
 
 It uses the words Placement, Core terminal.
 
-## Voice and Voyager adapters
+## Conversation and provider
 
-Hears and speaks for the person and carries their words to Voyager through its adapter. The chat window's record lives here too.
+Runs the private Conversation with the Administrator through a Provider. The application keeps scope, tools and policy.
 
-Its guide is [docs/voice.md](voice.md).
+Its guide is [docs/conversation.md](conversation.md).
 
 Owns files:
 
-- `app/src/chat.rs`
-- `app/src/chat_tests.rs`
+- `app/src/administrator.rs`
+- `app/src/administrator/inputs.rs`
+- `app/src/administrator/peek_tests.rs`
+- `app/src/conversation.rs`
+- `app/src/conversation_client.rs`
+- `app/src/conversation_audio.rs`
+- `app/src/conversation_provider_tests.rs`
+- `app/src/provider.rs`
+- `app/src/provider_settings.rs`
+- `app/src/codex.rs`
+- `app/src/codex_protocol.rs`
+- `app/src/voice.rs`
+- `app/src/voice_host.rs`
+- `app/src/voice_session.rs`
+- `app/src/voice_transcript.rs`
+- `app/src/voice_wire.rs`
 - `app/src/speech.rs`
 - `app/src/speech_ack_tests.rs`
 - `app/src/omni.rs`
@@ -216,11 +235,11 @@ Owns files:
 - `app/src/voice_adapter.rs`
 - `app/src/voice_layer.rs`
 - `app/src/voice_layer_decide.rs`
-- `app/src/voice_layer_busy_tests.rs`
 - `app/src/voice_layer_tests.rs`
 - `app/src/voice_layer_talk_over_tests.rs`
 - `app/src/voice_layer_piece_tests.rs`
 - `app/src/voice_layer_line_tests.rs`
+- `app/src/voice_layer_busy_tests.rs`
 - `app/src/voice_pieces.rs`
 - `app/src/voyager_adapter.rs`
 - `app/src/voyager_adapter/claude.rs`
@@ -236,9 +255,10 @@ Owns files:
 - `app/tests/voice_engine.rs`
 - `contract/src/administrator.rs`
 - `contract/src/conversation.rs`
+- `contract/src/voice.rs`
 - `contract/generated/conversation.ts`
 
-It owns no words.
+It owns the words Administrator, Conversation, Provider.
 
 It uses the words Context, Operation, Vessel, Placement.
 
