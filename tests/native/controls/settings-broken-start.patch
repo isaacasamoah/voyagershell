@@ -1,0 +1,13 @@
+diff --git a/app/src/settings.rs b/app/src/settings.rs
+index c791323f..8ed483a2 100644
+--- a/app/src/settings.rs
++++ b/app/src/settings.rs
+@@ -165,7 +165,7 @@ impl Store {
+                 keep(&path, read.bytes.as_deref());
+                 (settings, None)
+             }
+-            Err(error) => (last_good(&path), Some(error)),
++            Err(error) => (Settings::default(), Some(error)),
+         };
+         Self {
+             path: Some(path),

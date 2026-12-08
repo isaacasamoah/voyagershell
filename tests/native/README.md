@@ -98,7 +98,7 @@ The environment is not yet accepted as a complete implementation of that design.
 | Portal, provider, content and authority journeys | The `portals` and `chat` journeys are native. Content and authority coverage stays in the retained Python drivers; Rust migration and parity incomplete. |
 | Client decorations and window-manager requests (move, resize, minimise, maximise) | Implemented as `--decorations client` and the observer. `quit-restore` asserts the window buttons, the corner grip and the close button, and `workspace` asserts the drag, the double-click and the tab drag. See Client decorations and window requests below. |
 | Speech in and speech out on Linux | Implemented by `audio-selftest` and `run --audio on`. Samples only, no microphone or speaker. See Audio below. |
-| The real Codex program against a stand-in model | Implemented by `codex-selftest`, and by a `run` given `--codex`, which the `codex-voyager` and `agent-switch` journeys need, and the `settings` journey needs for its broken-edit case and its two restart cases that run Codex. See Codex stand-in below. |
+| The real Codex program against a stand-in model | Implemented by `codex-selftest`, and by a `run` given `--codex`, which the `codex-voyager` and `agent-switch` journeys need and the `settings` journey needs for its cases that run Codex. See Codex stand-in below. |
 | Window-manager behavior, IME, other OS and performance | Not established by this pilot. Coordinate existing repair and input ownership. |
 | Configurable architecture YAML and typed Jev review | Separate later work. |
 
@@ -2117,13 +2117,32 @@ conversation, so the case fails on the expectation that the same conversation is
 kept. The first two restart cases are checks of the declared invariant
 `stop-is-explicit` and the third a check of `voyager-keeps-one-conversation`.
 
-The two cases that run Codex need `--codex` and `--codex-sha256`. That input also
-writes a `voyager` entry of kind `codex` into `launches.json`, so a full run adds
-`--profile-fixture tests/native/fixtures/settings`. Its `settings.json` chooses
-Claude, which keeps the first three cases on a Claude Voyager. Without the Codex
-package, pick the first three cases with `--case`. The battery does not run this
-journey, because it does not supply the Codex package. The three restart cases
-are written and not yet run.
+`a-file-broken-before-the-next-start-starts-the-last-good-agent` runs once
+Voyager is on Codex. It first makes Claude the last good by a hand edit, as the
+broken hand edit case does, while the defaults resolve to Codex. It then breaks
+`settings.json` by hand, quits the app, stops Core and launches again, so the app
+has to start Voyager from the file. It expects a Claude Voyager to start under the
+new Core, the dialog to show the file's error with Claude still chosen and say
+Voyager is running on Claude, and the broken bytes to stay as they were.
+`settings-broken-start.patch` makes a file that is broken at start fall back to
+the defaults instead of the last good settings. Codex then starts, and the case
+fails on the expectation that Voyager starts on Claude.
+
+Before either broken-file case breaks the file, it checks that the last good copy,
+`settings.last-good.json`, names a different agent from the one the defaults
+resolve to. The defaults resolve to the `voyager` entry of `launches.json`, or to
+Claude when there is none. When the two match, the case fails and says why. An
+app that forgot the last good would still pass.
+
+Four cases need `--codex` and `--codex-sha256`. They are the three cases that run
+Codex, and `a-broken-hand-edit-shows-its-error-and-keeps-the-last-good`, which
+needs Codex as the defaults. That input also writes a `voyager` entry of kind `codex`
+into `launches.json`, so a full run adds `--profile-fixture
+tests/native/fixtures/settings`. Its `settings.json` chooses Claude, which keeps
+the first three cases on a Claude Voyager. Without the Codex package, pick
+`choosing-an-agent-writes-the-file-and-stops-nothing` and
+`restart-waits-for-the-turn` with `--case`. The battery does not run this
+journey, because it does not supply the Codex package.
 
 The `agent-split` patch offers `create-vessel` only to Voyager again.
 `create-vessel-splits-beside` then fails on the expectation `voyager do
