@@ -2482,7 +2482,7 @@ features:
       - tests/native/src/codex/voyager.rs
   - id: agent-switch
     name: 'Voyager keeps its conversation across an agent switch'
-    summary: 'Change the voyager entry in launches.json from Codex to Claude or back, restart the app, and find the new agent''s first message pointing at the previous agent''s transcript. Remove the transcript first and find Voyager and the status line saying it was not found, and the line still there after Voyager renames a Fleet, until a click. Restart again and find no second handoff.'
+    summary: 'Change the voyager entry in launches.json from Codex to Claude or back, restart the app, and find the new agent''s first message pointing at the previous agent''s transcript. After the first switch, find the handoff gone from Voyager''s record and no second handoff when the app restarts on the same agent. Remove the transcript first and find Voyager and the status line saying it was not found, and the line still there after Voyager renames a Fleet, until a click.'
     group: assistant
     owner: application-queue
     shared_with: [placement, desktop-presentation, verification]
