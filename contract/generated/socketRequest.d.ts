@@ -6,7 +6,6 @@ export type SocketRequest =
       command: "overview";
     }
   | {
-      app?: boolean;
       command: "focus";
       kind?: TurnKind;
       prompt?: string | null;
@@ -31,7 +30,7 @@ export type SocketRequest =
       command: "worktree";
       request: Request2;
     };
-export type TurnKind = "spoken" | "chat" | "typed";
+export type TurnKind = "spoken" | "chat" | "app" | "typed";
 export type ReplyEvent =
   | {
       index: number;
