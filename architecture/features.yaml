@@ -2470,10 +2470,10 @@ features:
       - tests/native/src/codex/voyager.rs
   - id: agent-switch
     name: 'Voyager keeps its conversation across an agent switch'
-    summary: 'Change the voyager entry in launches.json from Codex to Claude or back, restart the app, and find the new agent''s first message pointing at the previous agent''s transcript. Remove the transcript first and find Voyager and the status line saying it was not found. Restart again and find no second handoff.'
+    summary: 'Change the voyager entry in launches.json from Codex to Claude or back, restart the app, and find the new agent''s first message pointing at the previous agent''s transcript. Remove the transcript first and find Voyager and the status line saying it was not found, and the line still there after Voyager renames a Fleet, until a click. Restart again and find no second handoff.'
     group: assistant
     owner: application-queue
-    shared_with: [placement, verification]
+    shared_with: [placement, desktop-presentation, verification]
     proof: native
     state: {behavior: covered, performance: none, visual: none, debug: covered}
     platforms: [linux]
@@ -2495,7 +2495,7 @@ features:
           - 'journey:agent-switch/the-handoff-is-sent-once'
         formal: []
         journeys: [agent-switch, codex-voyager, settings]
-    docs: [docs/workspace.md, tests/native/README.md]
+    docs: [docs/terminal.md, docs/workspace.md, tests/native/README.md]
     sources:
       - app/src/voyager_handoff.rs
       - app/src/voyager_agent/transcript.rs
@@ -2505,6 +2505,7 @@ features:
       - app/src/client_terminal.rs
       - app/src/workspace.rs
       - app/src/spoken.rs
+      - desktop/canvas/status.ts
       - contract/src/lib.rs
       - tests/native/src/agent.rs
     code:
@@ -2517,6 +2518,7 @@ features:
       - app/src/voyager_handoff.rs
       - app/src/workspace.rs
       - contract/src/lib.rs
+      - desktop/canvas/status.ts
       - tests/native/src/agent.rs
   - id: verification-environment
     name: 'Verification environment'
