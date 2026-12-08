@@ -693,8 +693,8 @@ Voyager drop a personal reply prefix that the person's own instructions name. Th
 hook text is 4,304 bytes, and a test holds it under 4,532, because it is sent on
 every prompt. It adds no tool call or round trip. The bound was set at the text's length plus
 277 bytes, and the app-message rule has since used 49 of them. Wording that grows past the
-bound fails the test and is timed again before the bound moves. The cut-off rule adds 222
-bytes, and the app-message rule 49, to the 4,032 that the rest gives. The guide grew from a 3,130-byte hook text, and the voice model and the
+bound fails the test and is timed again before the bound moves. The cut-off rule is 222
+bytes and the app-message rule 48. With the space before each, they add 223 and 49 bytes to the 4,032 that the rest gives. The guide grew from a 3,130-byte hook text, and the voice model and the
 small-talk router read it too. On the voice journey's `acknowledgement-is-prompt`
 case, the longer guide measured a first-sound median of 236 ms against 254 ms for the
 shorter one, and a heard-to-routed median of 885.5 ms against 886 ms. The voice

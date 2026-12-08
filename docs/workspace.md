@@ -423,7 +423,7 @@ conversation id, runs the lookup once and saves a `Handoff` on the `voyager`
 Vessel in the same layout save as the fresh record, so a crash cannot separate
 them. A `Handoff` holds the old agent, its conversation id and either the
 transcript's path or the folder searched. An old Codex record that never got a
-conversation, and a record whose first start never finished, have nothing of
+conversation, and a start still marked unconfirmed, have nothing of
 their own to hand over. A handoff still waiting from an earlier switch is carried
 on unchanged.
 
