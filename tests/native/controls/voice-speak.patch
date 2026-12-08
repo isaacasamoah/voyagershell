@@ -1,13 +1,13 @@
 diff --git a/app/src/voice_reply.rs b/app/src/voice_reply.rs
-index c6ab5fa1..050672df 100644
+index 2105d6b0..e13b4d8d 100644
 --- a/app/src/voice_reply.rs
 +++ b/app/src/voice_reply.rs
-@@ -78,7 +78,7 @@ impl Watcher {
-             }
-             known
-         };
+@@ -69,7 +69,7 @@ impl Watcher {
+     ) -> Vec<Line> {
+         let mut lines = Vec::new();
+         let mut known: Option<Option<Standing>> = None;
 -        for turn in turns.iter().filter(|turn| turn.kind == Kind::Spoken) {
 +        for turn in turns.iter() {
-             if let Some(said) = self.read.get(&turn.id) {
-                 let reopened = match &turn.ending {
-                     None => true,
+             let unsaid: Vec<String> = self.unsaid(turn).map(str::to_owned).collect();
+             for id in unsaid {
+                 self.said.insert((turn.id.clone(), id.clone()));

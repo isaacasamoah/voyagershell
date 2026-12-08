@@ -365,7 +365,7 @@ debug = "covered"
 [[feature]]
 id = "settings"
 name = "Settings"
-path = "Open Settings from the Home menu, choose Codex as Voyager's agent, and find settings.json holding it, the switch line shown and Voyager's Claude terminal still live. Break settings.json by hand, find its error shown with Codex still chosen and a click refused, then fix it and find the open dialog redrawn. Press Restart Voyager after this turn while Voyager works and find it wait for the turn to end. Choose Codex, restart, and find only Voyager's own programs stopped and Voyager running on Codex. Restart again and find the same conversation."
+path = "Open Settings from the Home menu, choose Codex as Voyager's agent, and find settings.json holding it, the switch line shown and Voyager's Claude terminal still live. Break settings.json by hand, find its error shown with Codex still chosen and a click refused, then fix it and find the open dialog redrawn. Press Restart Voyager after this turn while Voyager works and find it wait for the turn to end. Choose Codex, restart, and find only Voyager's own programs stopped and Voyager running on Codex. Restart again and find the same conversation. Choose Claude by hand, so the last good differs from the Codex defaults, break settings.json, quit, stop Core and launch again, and find Voyager started on Claude, the last good choice, with the file's error shown."
 sources = ["app/src/settings.rs", "contract/src/settings.rs", "app/src/voyager_start.rs", "desktop/canvas/settings.ts", "app/src/client_restart.rs", "app/src/client_restart_calls.rs"]
 journeys = ["settings"]
 platforms = ["linux"]
@@ -379,7 +379,7 @@ debug = "covered"
 id = "codex-voyager"
 name = "Codex Voyager"
 path = "Set Voyager's entry to Codex, start the app, and find Codex's server and screen running on Core with Voyager's rules in the first turn, the dock note in the next, and Voyager's own commands keeping its authority. Speak a request and hear Codex's reply, then speak again while Codex still works on that request and hear Codex stop it and answer the new words. Relaunch and find the same conversation."
-sources = ["app/src/voyager_agent/codex.rs", "app/src/voyager_agent/codex_link.rs", "app/src/voyager_agent/codex_run.rs", "app/src/voyager_adapter.rs", "app/src/voyager_adapter/codex.rs", "app/src/client_voyager.rs", "app/src/voyager_binding.rs", "tests/native/src/codex/voyager.rs"]
+sources = ["app/src/voyager_agent/codex.rs", "app/src/voyager_agent/codex_link.rs", "app/src/voyager_agent/codex_run.rs", "app/src/voyager_adapter.rs", "app/src/voyager_adapter/codex.rs", "app/src/voice_layer.rs", "app/src/client_voyager.rs", "app/src/voyager_binding.rs", "tests/native/src/codex/voyager.rs"]
 journeys = ["codex-voyager"]
 platforms = ["linux"]
 python = []

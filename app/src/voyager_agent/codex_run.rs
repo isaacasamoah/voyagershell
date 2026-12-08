@@ -51,7 +51,10 @@ impl Replies {
                     message: item.clone(),
                     index,
                     last: true,
-                    text: String::new(),
+                    text: match index {
+                        0 => text.clone(),
+                        _ => String::new(),
+                    },
                 }]
             }
             Event::TurnCompleted { turn, failure } => {

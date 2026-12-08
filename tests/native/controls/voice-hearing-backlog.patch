@@ -1,12 +1,13 @@
 diff --git a/app/src/voice_layer.rs b/app/src/voice_layer.rs
+index c2fc252f..6963720d 100644
 --- a/app/src/voice_layer.rs
 +++ b/app/src/voice_layer.rs
-@@ -291,7 +291,7 @@
+@@ -281,7 +281,7 @@ impl Exchange<'_> {
                      continue;
                  };
                  wait = Duration::ZERO;
 -                self.backlog().push_back(frame);
 +                drop(frame);
              }
-         })
-     }
+             worker
+                 .join()

@@ -1,108 +1,93 @@
 use crate::{
     replies::{Ending, Turn},
     speech::{Phrase, SpokenText, Standing},
-    spoken::{Kind, is_unfinished},
+    spoken::Kind,
 };
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Line {
     Reply { turn: String, text: SpokenText },
     Said(Phrase),
-    Partial,
-    GoOn { turn: String },
 }
-
-pub const PARTIAL: &str = "spoken reply was partial; turn reopened";
 
 #[derive(Debug, Default)]
 pub struct Watcher {
-    ended: HashSet<String>,
+    said: HashSet<(String, String)>,
+    failed: HashSet<String>,
     blocked: HashSet<String>,
-    read: HashMap<String, String>,
-    partial: HashSet<String>,
+}
+
+fn speak(lines: &mut Vec<Line>, turn: &str, words: &str) {
+    if let Some(text) = SpokenText::from_reply(words) {
+        lines.push(Line::Reply {
+            turn: turn.to_owned(),
+            text,
+        });
+    }
+}
+
+fn stopped(turn: &Turn) -> bool {
+    matches!(turn.ending, Some(Ending::Stopped { .. }))
 }
 
 impl Watcher {
     pub fn starting_at(turns: &[Turn]) -> Self {
         let mut watcher = Self::default();
         for turn in turns {
-            if turn.ending.is_some() {
-                watcher.ended.insert(turn.id.clone());
+            let ended = turn.ending.is_some();
+            for message in turn
+                .messages
+                .iter()
+                .filter(|message| message.complete || ended)
+            {
+                watcher.said.insert((turn.id.clone(), message.id.clone()));
+            }
+            if ended {
+                watcher.failed.insert(turn.id.clone());
             }
             watcher.blocked.insert(turn.id.clone());
         }
         watcher
     }
 
+    fn unsaid<'a>(&'a self, turn: &'a Turn) -> impl Iterator<Item = &'a str> + 'a {
+        let whole = stopped(turn);
+        turn.messages
+            .iter()
+            .filter(move |message| {
+                (message.complete || whole)
+                    && !self.said.contains(&(turn.id.clone(), message.id.clone()))
+            })
+            .map(|message| message.id.as_str())
+    }
+
     pub fn lines(
         &mut self,
         turns: &[Turn],
-        mut standing: impl FnMut(bool) -> Option<Standing>,
+        mut standing: impl FnMut() -> Option<Standing>,
     ) -> Vec<Line> {
         let mut lines = Vec::new();
-        let mut known: Option<Standing> = None;
-        let mut ask = |urgent: bool| {
-            if known.is_none() {
-                known = standing(urgent);
-            }
-            known
-        };
+        let mut known: Option<Option<Standing>> = None;
         for turn in turns.iter().filter(|turn| turn.kind == Kind::Spoken) {
-            if let Some(said) = self.read.get(&turn.id) {
-                let reopened = match &turn.ending {
-                    None => true,
-                    Some(Ending::Stopped { text, .. }) => text != said,
-                    Some(_) => false,
-                };
-                if reopened && self.partial.insert(turn.id.clone()) {
-                    lines.push(Line::Partial);
+            let unsaid: Vec<String> = self.unsaid(turn).map(str::to_owned).collect();
+            for id in unsaid {
+                self.said.insert((turn.id.clone(), id.clone()));
+                if let Some(message) = turn.messages.iter().find(|message| message.id == id) {
+                    speak(&mut lines, &turn.id, &message.text);
                 }
-                continue;
-            }
-            if self.ended.contains(&turn.id) {
-                continue;
             }
             match &turn.ending {
-                Some(Ending::Stopped { text, .. }) => {
-                    if matches!(
-                        ask(true),
-                        None | Some(Standing::Working | Standing::Unknown)
-                    ) {
-                        continue;
-                    }
-                    self.ended.insert(turn.id.clone());
-                    self.read.insert(turn.id.clone(), text.clone());
-                    if is_unfinished(text) {
-                        lines.push(Line::GoOn {
-                            turn: turn.id.clone(),
-                        });
-                        continue;
-                    }
-                    if let Some(reply) = SpokenText::from_reply(text) {
-                        lines.push(Line::Reply {
-                            turn: turn.id.clone(),
-                            text: reply,
-                        });
-                    }
-                }
-                Some(Ending::Failed { .. }) => {
-                    if matches!(
-                        ask(true),
-                        None | Some(Standing::Working | Standing::Unknown)
-                    ) {
-                        continue;
-                    }
+                Some(Ending::Failed { .. }) if self.failed.insert(turn.id.clone()) => {
                     lines.push(Line::Said(Phrase::Failed));
-                    self.ended.insert(turn.id.clone());
                 }
-                Some(Ending::Lost) => {}
-                None => {
-                    if !self.blocked.contains(&turn.id) && ask(false) == Some(Standing::Blocked) {
-                        self.blocked.insert(turn.id.clone());
-                        lines.push(Line::Said(Phrase::NeedsYou));
-                    }
+                None if !self.blocked.contains(&turn.id)
+                    && *known.get_or_insert_with(&mut standing) == Some(Standing::Blocked) =>
+                {
+                    self.blocked.insert(turn.id.clone());
+                    lines.push(Line::Said(Phrase::NeedsYou));
                 }
+                _ => {}
             }
         }
         lines
@@ -111,24 +96,12 @@ impl Watcher {
     pub fn waiting_on_voyager(&self, turns: &[Turn]) -> bool {
         turns.iter().any(|turn| {
             turn.kind == Kind::Spoken
-                && match self.read.get(&turn.id) {
-                    Some(said) => {
-                        !self.partial.contains(&turn.id)
-                            && match &turn.ending {
-                                None => true,
-                                Some(Ending::Stopped { text, .. }) => text != said,
-                                Some(_) => false,
-                            }
-                    }
-                    None => {
-                        !self.ended.contains(&turn.id)
-                            && match &turn.ending {
-                                Some(Ending::Stopped { .. } | Ending::Failed { .. }) => true,
-                                Some(Ending::Lost) => false,
-                                None => !self.blocked.contains(&turn.id),
-                            }
-                    }
-                }
+                && (self.unsaid(turn).next().is_some()
+                    || match &turn.ending {
+                        Some(Ending::Failed { .. }) => !self.failed.contains(&turn.id),
+                        Some(Ending::Stopped { .. } | Ending::Lost) => false,
+                        None => !self.blocked.contains(&turn.id),
+                    })
         })
     }
 }
@@ -164,18 +137,18 @@ mod tests {
         replies.accept(event);
     }
 
-    fn idle(_: bool) -> Option<Standing> {
+    fn idle() -> Option<Standing> {
         Some(Standing::Idle)
     }
 
-    fn working(_: bool) -> Option<Standing> {
+    fn working() -> Option<Standing> {
         Some(Standing::Working)
     }
 
     fn tick(
         watcher: &mut Watcher,
         replies: &Replies,
-        standing: impl FnMut(bool) -> Option<Standing>,
+        standing: impl FnMut() -> Option<Standing>,
     ) -> Vec<String> {
         watcher
             .lines(&replies.snapshot().turns, standing)
@@ -183,25 +156,81 @@ mod tests {
             .map(|line| match line {
                 Line::Reply { text, .. } => text.as_str().to_owned(),
                 Line::Said(phrase) => phrase.key().to_owned(),
-                Line::Partial => "partial".to_owned(),
-                Line::GoOn { .. } => "go-on".to_owned(),
             })
             .collect()
     }
 
     #[test]
-    fn a_spoken_turn_is_spoken_once_the_moment_its_stop_has_arrived() {
+    fn a_message_is_spoken_as_soon_as_it_is_complete_while_voyager_still_works() {
         let (replies, mut watcher) = (Replies::default(), Watcher::default());
+        spoken(&replies, text("p1", "m1", 0, true, "Docked it."));
+        assert_eq!(tick(&mut watcher, &replies, working), vec!["Docked it."]);
+        assert!(tick(&mut watcher, &replies, working).is_empty());
+    }
+
+    #[test]
+    fn each_message_of_a_turn_is_spoken_once_in_order() {
+        let (replies, mut watcher) = (Replies::default(), Watcher::default());
+        spoken(&replies, text("p1", "m1", 0, true, "Checking the fleet."));
+        spoken(&replies, text("p1", "m2", 0, false, "It has "));
+        assert_eq!(
+            tick(&mut watcher, &replies, working),
+            vec!["Checking the fleet."]
+        );
+        spoken(&replies, text("p1", "m2", 1, true, "three tabs."));
+        assert_eq!(
+            tick(&mut watcher, &replies, working),
+            vec!["It has three tabs."]
+        );
+        spoken(&replies, end("p1", "It has three tabs."));
+        assert!(tick(&mut watcher, &replies, idle).is_empty());
+    }
+
+    #[test]
+    fn a_message_still_unfinished_when_the_turn_stops_is_spoken_at_the_stop() {
+        let (replies, mut watcher) = (Replies::default(), Watcher::default());
+        spoken(&replies, text("p1", "m1", 0, false, "Renamed it."));
+        assert!(tick(&mut watcher, &replies, working).is_empty());
+        spoken(&replies, end("p1", "Renamed it."));
+        assert_eq!(tick(&mut watcher, &replies, working), vec!["Renamed it."]);
+    }
+
+    #[test]
+    fn a_turn_that_carries_on_after_its_stop_speaks_only_its_new_messages() {
+        let (replies, mut watcher) = (Replies::default(), Watcher::default());
+        spoken(&replies, text("p1", "m1", 0, true, "Docked it."));
+        spoken(&replies, end("p1", "Docked it."));
+        assert_eq!(tick(&mut watcher, &replies, idle), vec!["Docked it."]);
         spoken(
             &replies,
-            text("p1", "m1", 0, true, "Renamed the fleet.\n\nMore."),
+            text("p1", "m2", 0, true, "Then renamed the fleet."),
         );
-        assert!(tick(&mut watcher, &replies, idle).is_empty());
-        spoken(&replies, end("p1", "Renamed the fleet.\n\nMore."));
         assert_eq!(
-            tick(&mut watcher, &replies, idle),
-            vec!["Renamed the fleet. More."]
+            tick(&mut watcher, &replies, working),
+            vec!["Then renamed the fleet."]
         );
+        spoken(&replies, end("p1", "Then renamed the fleet."));
+        assert!(tick(&mut watcher, &replies, idle).is_empty());
+    }
+
+    #[test]
+    fn messages_are_spoken_even_when_core_cannot_say_how_voyager_stands() {
+        let (replies, mut watcher) = (Replies::default(), Watcher::default());
+        spoken(&replies, text("p1", "m1", 0, true, "Part one."));
+        assert_eq!(tick(&mut watcher, &replies, || None), vec!["Part one."]);
+        spoken(&replies, text("p1", "m2", 0, true, "Part two."));
+        assert_eq!(
+            tick(&mut watcher, &replies, || Some(Standing::Unknown)),
+            vec!["Part two."]
+        );
+    }
+
+    #[test]
+    fn a_turn_with_messages_is_spoken_from_its_messages_only() {
+        let (replies, mut watcher) = (Replies::default(), Watcher::default());
+        spoken(&replies, text("p1", "m1", 0, true, "Renamed it."));
+        spoken(&replies, end("p1", "Renamed it, and the stop says more."));
+        assert_eq!(tick(&mut watcher, &replies, idle), vec!["Renamed it."]);
         assert!(tick(&mut watcher, &replies, idle).is_empty());
     }
 
@@ -218,123 +247,16 @@ mod tests {
     }
 
     #[test]
-    fn a_late_chunk_of_the_same_message_after_the_stop_makes_no_second_or_partial_reply() {
+    fn a_late_chunk_of_a_message_already_spoken_at_the_stop_is_not_spoken_again() {
         let (replies, mut watcher) = (Replies::default(), Watcher::default());
         spoken(&replies, text("p1", "m1", 0, false, "Docked it. "));
         spoken(&replies, end("p1", "Docked it. Then renamed the fleet."));
-        assert_eq!(
-            tick(&mut watcher, &replies, idle),
-            vec!["Docked it. Then renamed the fleet."]
-        );
+        assert_eq!(tick(&mut watcher, &replies, idle), vec!["Docked it."]);
         spoken(
             &replies,
             text("p1", "m1", 1, true, "Then renamed the fleet."),
         );
         assert!(tick(&mut watcher, &replies, idle).is_empty());
-    }
-
-    #[test]
-    fn a_new_message_that_reopens_the_turn_while_voyager_works_speaks_only_the_final_message() {
-        let (replies, mut watcher) = (Replies::default(), Watcher::default());
-        spoken(&replies, text("p1", "m1", 0, true, "Docked it."));
-        spoken(&replies, end("p1", "Docked it."));
-        assert!(tick(&mut watcher, &replies, working).is_empty());
-        spoken(
-            &replies,
-            text(
-                "p1",
-                "m2",
-                0,
-                true,
-                "Docked it, then renamed the fleet.\n\nMore.",
-            ),
-        );
-        assert!(tick(&mut watcher, &replies, working).is_empty());
-        spoken(
-            &replies,
-            end("p1", "Docked it, then renamed the fleet.\n\nMore."),
-        );
-        assert!(tick(&mut watcher, &replies, working).is_empty());
-        assert_eq!(
-            tick(&mut watcher, &replies, idle),
-            vec!["Docked it, then renamed the fleet. More."]
-        );
-        assert!(tick(&mut watcher, &replies, idle).is_empty());
-    }
-
-    #[test]
-    fn a_reopen_after_the_turn_was_spoken_is_never_spoken_again() {
-        let (replies, mut watcher) = (Replies::default(), Watcher::default());
-        spoken(&replies, text("p1", "m1", 0, true, "First answer."));
-        spoken(&replies, end("p1", "First answer."));
-        assert_eq!(tick(&mut watcher, &replies, idle), vec!["First answer."]);
-        spoken(&replies, text("p1", "m2", 0, true, "Second answer."));
-        spoken(&replies, end("p1", "Second answer."));
-        assert_eq!(tick(&mut watcher, &replies, idle), vec!["partial"]);
-        assert!(tick(&mut watcher, &replies, idle).is_empty());
-    }
-
-    fn unknown(_: bool) -> Option<Standing> {
-        Some(Standing::Unknown)
-    }
-
-    #[test]
-    fn a_standing_core_could_not_answer_never_speaks() {
-        let (replies, mut watcher) = (Replies::default(), Watcher::default());
-        spoken(&replies, text("p1", "m1", 0, true, "Part one."));
-        spoken(&replies, end("p1", "Part one."));
-        for _ in 0..3 {
-            assert!(tick(&mut watcher, &replies, unknown).is_empty());
-        }
-        assert_eq!(tick(&mut watcher, &replies, idle), vec!["Part one."]);
-    }
-
-    #[test]
-    fn a_flicker_that_lets_the_first_stop_speak_logs_one_partial_when_the_turn_reopens() {
-        let (replies, mut watcher) = (Replies::default(), Watcher::default());
-        spoken(&replies, text("p1", "m1", 0, true, "Part one."));
-        spoken(&replies, end("p1", "Part one."));
-        assert_eq!(tick(&mut watcher, &replies, idle), vec!["Part one."]);
-        assert!(!watcher.waiting_on_voyager(&replies.snapshot().turns));
-        spoken(&replies, text("p1", "m2", 0, true, "Part two."));
-        assert!(watcher.waiting_on_voyager(&replies.snapshot().turns));
-        assert_eq!(tick(&mut watcher, &replies, idle), vec!["partial"]);
-        spoken(&replies, end("p1", "Part one. Part two."));
-        assert!(tick(&mut watcher, &replies, idle).is_empty());
-        assert!(tick(&mut watcher, &replies, idle).is_empty());
-        assert!(!watcher.waiting_on_voyager(&replies.snapshot().turns));
-    }
-
-    #[test]
-    fn a_stop_text_that_changes_after_it_was_read_logs_one_partial_and_is_not_read_again() {
-        let (replies, mut watcher) = (Replies::default(), Watcher::default());
-        spoken(&replies, text("p1", "m1", 0, true, "First."));
-        spoken(&replies, end("p1", "First."));
-        assert_eq!(tick(&mut watcher, &replies, idle), vec!["First."]);
-        spoken(&replies, end("p1", "First. Second."));
-        assert_eq!(tick(&mut watcher, &replies, idle), vec!["partial"]);
-        assert!(tick(&mut watcher, &replies, idle).is_empty());
-    }
-
-    #[test]
-    fn a_turn_read_once_and_never_reopened_logs_nothing() {
-        let (replies, mut watcher) = (Replies::default(), Watcher::default());
-        spoken(&replies, text("p1", "m1", 0, true, "Done."));
-        spoken(&replies, end("p1", "Done."));
-        assert_eq!(tick(&mut watcher, &replies, idle), vec!["Done."]);
-        for _ in 0..3 {
-            spoken(&replies, end("p1", "Done."));
-            assert!(tick(&mut watcher, &replies, idle).is_empty());
-        }
-    }
-
-    #[test]
-    fn nothing_is_spoken_while_voyagers_standing_is_unknown() {
-        let (replies, mut watcher) = (Replies::default(), Watcher::default());
-        spoken(&replies, text("p1", "m1", 0, true, "Done."));
-        spoken(&replies, end("p1", "Done."));
-        assert!(tick(&mut watcher, &replies, |_| None).is_empty());
-        assert_eq!(tick(&mut watcher, &replies, idle), vec!["Done."]);
     }
 
     #[test]
@@ -349,7 +271,7 @@ mod tests {
                 error: "rate_limit".into(),
             },
         );
-        assert!(tick(&mut watcher, &replies, |_| Some(Standing::Blocked)).is_empty());
+        assert!(tick(&mut watcher, &replies, || Some(Standing::Blocked)).is_empty());
     }
 
     #[test]
@@ -363,7 +285,10 @@ mod tests {
                 error: "rate_limit".into(),
             },
         );
-        assert_eq!(tick(&mut watcher, &replies, idle), vec!["failed"]);
+        assert_eq!(
+            tick(&mut watcher, &replies, idle),
+            vec!["Working on it.", "failed"]
+        );
         assert!(tick(&mut watcher, &replies, idle).is_empty());
     }
 
@@ -372,10 +297,10 @@ mod tests {
         let (replies, mut watcher) = (Replies::default(), Watcher::default());
         spoken(&replies, text("p1", "m1", 0, false, "Starting. "));
         assert_eq!(
-            tick(&mut watcher, &replies, |_| Some(Standing::Blocked)),
+            tick(&mut watcher, &replies, || Some(Standing::Blocked)),
             vec!["needs-you"]
         );
-        assert!(tick(&mut watcher, &replies, |_| Some(Standing::Blocked)).is_empty());
+        assert!(tick(&mut watcher, &replies, || Some(Standing::Blocked)).is_empty());
         spoken(&replies, text("p1", "m1", 1, true, "Done."));
         spoken(&replies, end("p1", "Starting. Done."));
         assert_eq!(tick(&mut watcher, &replies, idle), vec!["Starting. Done."]);
@@ -386,7 +311,7 @@ mod tests {
         let (replies, mut watcher) = (Replies::default(), Watcher::default());
         typed(&replies, text("t1", "m1", 0, true, "Typed."));
         let asked = std::cell::Cell::new(0);
-        tick(&mut watcher, &replies, |_| {
+        tick(&mut watcher, &replies, || {
             asked.set(asked.get() + 1);
             Some(Standing::Idle)
         });
@@ -401,8 +326,8 @@ mod tests {
         spoken(&replies, end("old", "Old news."));
         spoken(&replies, text("open", "m1", 0, false, "Working. "));
         let mut watcher = Watcher::starting_at(&replies.snapshot().turns);
-        assert!(tick(&mut watcher, &replies, |_| Some(Standing::Blocked)).is_empty());
-        spoken(&replies, end("open", "Working. Now done."));
+        assert!(tick(&mut watcher, &replies, || Some(Standing::Blocked)).is_empty());
+        spoken(&replies, text("open", "m1", 1, true, "Now done."));
         assert_eq!(
             tick(&mut watcher, &replies, idle),
             vec!["Working. Now done."]
@@ -463,9 +388,10 @@ mod tests {
     }
 
     #[test]
-    fn a_reply_of_only_the_unfinished_marker_asks_go_on() {
+    fn a_reply_is_never_turned_into_a_go_on_line() {
         let (replies, mut watcher) = (Replies::default(), Watcher::default());
         spoken(&replies, end("p1", "[vy] [unfinished]"));
-        assert_eq!(tick(&mut watcher, &replies, idle), vec!["go-on"]);
+        let lines = tick(&mut watcher, &replies, idle);
+        assert!(!lines.iter().any(|line| line == "go-on"), "{lines:?}");
     }
 }

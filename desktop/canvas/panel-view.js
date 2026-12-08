@@ -1,6 +1,6 @@
 import { div, svg } from "gpui-kit";
 import { Button } from "gpui-base";
-import { Marker, Terminal } from "voyager_native";
+import { Marker, NoticeListener, Terminal } from "voyager_native";
 import { agentsView } from "./agents.js";
 import { Vessel } from "voyager_content_view";
 import { projection } from "voyager_theme";
@@ -18,7 +18,12 @@ import {
 } from "./panels.js";
 import { invoke } from "./workspace.js";
 import { processIcon } from "./process-icons.js";
-import { changedBesidesRevision } from "./status.js";
+import {
+  changedBesidesRevision,
+  holding,
+  noticed,
+  released,
+} from "./status.js";
 import { layoutItems } from "./menu.js";
 function noteFocus(workspace, id, cx) {
   if (workspace.layout?.view !== "fleet") return;
@@ -86,6 +91,15 @@ export function acceptDockResult(workspace, cx) {
       inspectOutsideRender(workspace, cx);
     }
   }
+}
+export function listening(workspace) {
+  noticed(workspace);
+  const arrived = (cx) => noticeArrived(workspace, cx);
+  if (!holding(workspace)) return NoticeListener.new(arrived);
+  return NoticeListener.new(arrived, (cx) => {
+    released(workspace);
+    cx.notify();
+  });
 }
 export function noticeArrived(workspace, cx) {
   const notice = workspace_notice();

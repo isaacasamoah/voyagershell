@@ -14,7 +14,7 @@ const STARTED_KEPT: usize = 8;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Ending {
-    Stopped { text: String, matched: bool },
+    Stopped { text: String },
     Failed { error: String },
     Lost,
 }
@@ -369,10 +369,6 @@ impl Slot {
         missed
     }
 
-    fn whole(&self) -> bool {
-        !self.truncated && self.messages.iter().all(|message| message.complete)
-    }
-
     fn view(&self) -> Turn {
         let messages: Vec<Message> = self
             .messages
@@ -386,11 +382,7 @@ impl Slot {
             Some(Stopping::Text(text)) => {
                 let text = strip_reply_marker(text);
                 Some(Ending::Stopped {
-                    text: text.clone().into_owned(),
-                    matched: self.whole()
-                        && messages
-                            .last()
-                            .is_some_and(|message| message.text.trim_end() == text.trim_end()),
+                    text: text.into_owned(),
                 })
             }
             Some(Stopping::Failed(error)) => Some(Ending::Failed {
@@ -436,11 +428,8 @@ mod tests {
         turns.remove(0)
     }
 
-    fn stopped(text: &str, matched: bool) -> Option<Ending> {
-        Some(Ending::Stopped {
-            text: text.into(),
-            matched,
-        })
+    fn stopped(text: &str) -> Option<Ending> {
+        Some(Ending::Stopped { text: text.into() })
     }
 
     #[test]
@@ -486,7 +475,7 @@ mod tests {
             Step::Streaming
         );
         assert_eq!(replies.accept(end("t1", "Done.")), Step::Ended);
-        assert_eq!(only(&replies).ending, stopped("Done.", true));
+        assert_eq!(only(&replies).ending, stopped("Done."));
     }
 
     #[test]
@@ -499,7 +488,7 @@ mod tests {
         replies.accept(end("t1", "[vy] Done.\nMore."));
         let turn = only(&replies);
         assert_eq!(turn.messages[0].text, "Done.\nMore.");
-        assert_eq!(turn.ending, stopped("Done.\nMore.", true));
+        assert_eq!(turn.ending, stopped("Done.\nMore."));
     }
 
     fn missed(state: &mut State, event: ReplyEvent) -> bool {
@@ -549,39 +538,31 @@ mod tests {
         replies.accept(end("t1", "Done."));
         let turn = only(&replies);
         assert_eq!(turn.messages[0].text, "Done.");
-        assert_eq!(turn.ending, stopped("Done.", true));
+        assert_eq!(turn.ending, stopped("Done."));
     }
 
     #[test]
-    fn a_lost_chunk_leaves_the_turn_taking_the_stop_text_marked_unmatched() {
+    fn a_lost_chunk_leaves_the_turn_taking_the_stop_text() {
         let replies = Replies::default();
         replies.accept(chunk("t1", "m1", 0, false, "a\n"));
         replies.accept(chunk("t1", "m1", 2, true, "c"));
         replies.accept(end("t1", "a\nb\nc"));
-        assert_eq!(only(&replies).ending, stopped("a\nb\nc", false));
+        assert_eq!(only(&replies).ending, stopped("a\nb\nc"));
     }
 
     #[test]
-    fn a_differing_stop_text_is_unmatched_even_when_every_chunk_arrived() {
-        let replies = Replies::default();
-        replies.accept(chunk("t1", "m1", 0, true, "streamed"));
-        replies.accept(end("t1", "different"));
-        assert_eq!(only(&replies).ending, stopped("different", false));
-    }
-
-    #[test]
-    fn the_final_chunk_arriving_just_after_the_stop_still_matches() {
+    fn the_final_chunk_arriving_just_after_the_stop_completes_the_message() {
         let replies = Replies::default();
         replies.accept(chunk("t1", "m1", 0, false, "a"));
         replies.accept(end("t1", "ab"));
-        assert_eq!(only(&replies).ending, stopped("ab", false));
+        assert_eq!(only(&replies).ending, stopped("ab"));
         assert_eq!(
             replies.accept(chunk("t1", "m1", 1, true, "b")),
             Step::Streaming
         );
         let turn = only(&replies);
         assert_eq!(turn.messages[0].text, "ab");
-        assert_eq!(turn.ending, stopped("ab", true));
+        assert_eq!(turn.ending, stopped("ab"));
     }
 
     #[test]
@@ -589,7 +570,7 @@ mod tests {
         let replies = Replies::default();
         replies.accept(chunk("t1", "m1", 0, true, "first"));
         replies.accept(end("t1", "first"));
-        assert_eq!(only(&replies).ending, stopped("first", true));
+        assert_eq!(only(&replies).ending, stopped("first"));
         assert_eq!(
             replies.accept(chunk("t1", "m2", 0, true, "second")),
             Step::Streaming
@@ -598,7 +579,7 @@ mod tests {
         assert_eq!(replies.accept(end("t1", "second")), Step::Ended);
         let turn = only(&replies);
         assert_eq!(turn.messages.len(), 2);
-        assert_eq!(turn.ending, stopped("second", true));
+        assert_eq!(turn.ending, stopped("second"));
     }
 
     #[test]
@@ -645,7 +626,7 @@ mod tests {
         );
         let turn = only(&replies);
         assert_eq!(turn.id, "t1");
-        assert_eq!(turn.ending, stopped("Only the stop text", false));
+        assert_eq!(turn.ending, stopped("Only the stop text"));
     }
 
     #[test]
@@ -656,8 +637,8 @@ mod tests {
         replies.accept(end("t1", "a"));
         replies.accept(end("t2", "b"));
         let turns = replies.snapshot().turns;
-        assert_eq!(turns[0].ending, stopped("a", true));
-        assert_eq!(turns[1].ending, stopped("b", true));
+        assert_eq!(turns[0].ending, stopped("a"));
+        assert_eq!(turns[1].ending, stopped("b"));
     }
 
     #[test]
@@ -672,11 +653,11 @@ mod tests {
         assert_eq!(turns[0].ending, Some(Ending::Lost));
         assert_eq!(turns[1].ending, None);
         replies.accept(end("t1", "a"));
-        assert_eq!(replies.snapshot().turns[0].ending, stopped("a", true));
+        assert_eq!(replies.snapshot().turns[0].ending, stopped("a"));
     }
 
     #[test]
-    fn a_turn_is_capped_and_then_marked_truncated_and_unmatched() {
+    fn a_turn_is_capped_and_then_marked_truncated() {
         let replies = Replies::default();
         let big = "x".repeat(TURN_BYTES);
         replies.accept(chunk("t1", "m1", 0, false, &big));
@@ -685,7 +666,7 @@ mod tests {
         assert!(turn.truncated);
         assert_eq!(turn.messages[0].text.len(), TURN_BYTES);
         replies.accept(end("t1", &format!("{big}y")));
-        assert_eq!(only(&replies).ending, stopped(&format!("{big}y"), false));
+        assert_eq!(only(&replies).ending, stopped(&format!("{big}y")));
     }
 
     #[test]

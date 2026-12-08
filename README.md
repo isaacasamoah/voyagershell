@@ -158,11 +158,12 @@ Voice stays on until you click the control again. A silent room, the end of a
 reply or a fault leaves it on. Hold the pointer over the control to see what it
 is doing.
 
-The voice answers small talk itself. Every other request goes to Voyager as
-text, and the voice may say a short acknowledgement while Voyager works. If you
+Everything you say goes to Voyager as text, and the voice says "Sent." once it
+gets there. If you
 speak while Voyager is working on something you said, it stops that work and
 takes your new words. If it is working on something else, it takes your words
-while it works.
+while it works. With talk over off, or Auto on speakers, words said while Sent.
+plays are lost. With talk over on, or Auto with headphones, they are kept.
 
 ### What Voyager can do
 
@@ -227,8 +228,8 @@ in a turn of its own. Codex takes it into the answer it is working on. The answe
 is drawn when Voyager's turn ends. If a message can't reach Voyager, the chat
 says why and keeps your text in the box.
 
-The chat window also shows Voyager's spoken replies, the voice's own small talk
-and any spoken request that was refused before it reached Voyager.
+The chat window also shows Voyager's spoken replies and any spoken request that
+was refused before it reached Voyager.
 
 ## Set up local voice
 

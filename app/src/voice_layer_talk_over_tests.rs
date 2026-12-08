@@ -1,6 +1,5 @@
 use super::*;
 use crate::audio_io::PIECE_MOST_FRAMES;
-use crate::spoken::strip_reply_marker;
 use crate::voice_parts::Rendered;
 use std::sync::mpsc::{self, Sender};
 
@@ -33,7 +32,7 @@ const SHORT: usize = 20;
 const LONG: usize = 120_000;
 const LAST: usize = 30;
 const REPLY: &str = "One. Two. Three.";
-const TAGGED: &str = "Let me check the fleets first.\n[vy] One. Two. Three.";
+const NEXT: &str = "Four. Five.";
 
 fn piece(length: usize) -> Clip {
     Clip {
@@ -52,9 +51,9 @@ fn reply_from(text: &str, rendered: &[usize]) -> (Reply, Sender<Rendered>) {
         rendering.send(Ok((piece(*length), String::new()))).unwrap();
     }
     let reply = Reply {
-        turn: "t1".into(),
-        text: SpokenText::from_reply(text).unwrap(),
-        first: piece(rendered[0]),
+        text: SpokenText::from_reply(text),
+        label: text.into(),
+        first: (piece(rendered[0]), String::new()),
         rest,
     };
     (reply, rendering)
@@ -68,116 +67,84 @@ fn reaches(ready: impl Fn() -> bool) -> bool {
     ready()
 }
 
-fn spoken_over(reply: Reply, seen: &Arc<Mutex<Vec<Phase>>>) -> Vec<Mic> {
+fn spoken_over(replies: Vec<Reply>, seen: &Arc<Mutex<Vec<Phase>>>) -> Vec<Mic> {
     let mut steps = frames(quiet, 20);
-    steps.push(Step::Reply(reply));
+    steps.extend(replies.into_iter().map(Step::Reply));
     steps.extend(frames(quiet, 2));
     steps.push(Step::See(seen.clone()));
     steps.push(Step::Wait(Duration::from_millis(40)));
     steps.extend(spoken(20));
     steps.push(Step::See(seen.clone()));
     steps.extend(frames(quiet, TURN_END));
-    steps.push(Step::See(seen.clone()));
     steps.extend(frames(quiet, 2));
     vec![Mic::Opens(steps)]
 }
 
-fn talked_over(heard: &'static str) -> (Rig, Vec<Phase>) {
-    talked_over_reply(REPLY, heard)
+fn talking_over(mics: Vec<Mic>) -> Rig {
+    let mut rig = Rig::new(mics, Standing::Idle, false);
+    rig.audio.live = true;
+    rig.talk_over = TalkOver::On;
+    rig
 }
 
-fn talked_over_reply(text: &str, heard: &'static str) -> (Rig, Vec<Phase>) {
-    let (reply, _rendering) = reply_from(text, &[SHORT, LONG]);
+fn talked_over(heard: &'static str) -> (Rig, Vec<Phase>) {
+    let (reply, _rendering) = reply_of(&[SHORT, LONG]);
     let seen = Arc::default();
-    let mut rig = Rig::new(spoken_over(reply, &seen), Standing::Idle, false);
-    rig.audio.live = true;
+    let rig = talking_over(spoken_over(vec![reply], &seen));
     rig.serve(heard);
     let seen = seen.lock().unwrap().clone();
     (rig, seen)
 }
 
 #[test]
-fn speech_over_a_reply_stops_it_and_a_backchannel_resumes_at_the_piece_it_cut() {
-    for heard in ["Yeah.", "mm-hm", " ... "] {
+fn speech_over_a_reply_stops_it_where_it_is_and_the_words_go_as_a_new_turn() {
+    for heard in ["Yeah.", "Stop.", "Open the logs."] {
         let (rig, seen) = talked_over(heard);
-        assert_eq!(rig.played(), vec![SHORT, LONG, LONG], "{heard}");
         assert_eq!(
-            seen,
-            vec![Phase::SpeakingOpen, Phase::Listening, Phase::SpeakingOpen],
+            rig.played(),
+            vec![SHORT, LONG, mark(Phrase::Sent)],
             "{heard}"
         );
-        assert!(rig.said().is_empty(), "{heard}");
+        assert_eq!(
+            rig.audio.cut.lock().unwrap().first(),
+            Some(&true),
+            "{heard}"
+        );
+        assert_eq!(seen, vec![Phase::SpeakingOpen, Phase::Listening], "{heard}");
+        assert_eq!(rig.said(), vec![format!("[spoken] {heard}")], "{heard}");
         assert_eq!(rig.notes(), vec![REPLY], "{heard}");
+        assert_eq!(rig.opened(), 1, "{heard}");
     }
 }
 
 #[test]
-fn a_lone_hmm_over_a_reply_lets_the_reply_carry_on_from_the_piece_it_cut() {
-    let (rig, seen) = talked_over("Hmm.");
-    assert_eq!(rig.played(), vec![SHORT, LONG, LONG]);
-    assert_eq!(
-        seen,
-        vec![Phase::SpeakingOpen, Phase::Listening, Phase::SpeakingOpen]
-    );
-    assert!(rig.said().is_empty());
-    assert_eq!(rig.notes(), vec![REPLY]);
-}
-
-#[test]
-fn a_resumed_reply_never_reaches_text_from_before_its_reply_tag() {
-    let reply = strip_reply_marker(TAGGED);
-    let (rig, seen) = talked_over_reply(&reply, "Yeah.");
-    assert_eq!(rig.played(), vec![SHORT, LONG, LONG]);
-    assert_eq!(
-        seen,
-        vec![Phase::SpeakingOpen, Phase::Listening, Phase::SpeakingOpen]
-    );
-    assert!(rig.said().is_empty());
-    assert_eq!(rig.notes(), vec![REPLY]);
-    let (rig, _) = talked_over_reply(&reply, "Open the logs.");
-    assert_eq!(
-        rig.said(),
-        vec![
-            "[spoken] [cut off] You were saying: \"Two.\". Not heard: 1 more sentences. They say: Open the logs."
-        ]
-    );
-}
-
-#[test]
-fn a_bare_stop_leaves_the_reply_stopped_with_the_unspoken_rest_in_the_chat() {
-    let (rig, seen) = talked_over("Stop.");
+fn a_cough_over_a_reply_leaves_it_stopped_and_sends_nothing() {
+    let (rig, _) = talked_over(" ... ");
     assert_eq!(rig.played(), vec![SHORT, LONG]);
     assert_eq!(rig.audio.cut.lock().unwrap().clone(), vec![true]);
-    assert_eq!(
-        seen,
-        vec![Phase::SpeakingOpen, Phase::Listening, Phase::Listening]
-    );
     assert!(rig.said().is_empty());
     assert_eq!(rig.notes(), vec![REPLY]);
-    assert_eq!(rig.opened(), 1);
 }
 
 #[test]
-fn other_words_over_a_reply_reach_voyager_once_as_a_cut_off_prompt() {
-    let (rig, _) = talked_over("Yeah but wait, open the logs.");
-    assert_eq!(
-        rig.said(),
-        vec![
-            "[spoken] [cut off] You were saying: \"Two.\". Not heard: 1 more sentences. They say: Yeah but wait, open the logs."
-        ]
-    );
-    assert_eq!(rig.played(), vec![SHORT, LONG]);
-    assert_eq!(rig.notes(), vec![REPLY]);
+fn speech_over_a_reply_drops_the_replies_waiting_behind_it_and_keeps_them_in_the_chat() {
+    let (reply, _rendering) = reply_of(&[SHORT, LONG]);
+    let (next, _next_rendering) = reply_from(NEXT, &[SHORT, LAST]);
+    let rig = talking_over(spoken_over(vec![reply, next], &Arc::default()));
+    rig.serve("Open the logs.");
+    assert_eq!(rig.played(), vec![SHORT, LONG, mark(Phrase::Sent)]);
+    assert_eq!(rig.said(), vec!["[spoken] Open the logs."]);
+    assert_eq!(rig.notes(), vec![REPLY, NEXT]);
 }
 
 #[test]
 fn words_over_a_reply_and_words_after_it_are_two_new_turns_sent_in_order_once_each() {
     let (reply, _rendering) = reply_from(REPLY, &[SHORT, LONG]);
-    let seen = Arc::default();
-    let mut mics = spoken_over(reply, &seen);
-    mics.push(Mic::Opens(sentence()));
-    let mut rig = Rig::new(mics, Standing::Idle, false);
-    rig.audio.live = true;
+    let mut mics = spoken_over(vec![reply], &Arc::default());
+    if let Some(Mic::Opens(steps)) = mics.first_mut() {
+        steps.extend(sentence());
+    }
+    let rig = talking_over(mics);
     rig.serve_with(&Arc::new(Hears::new(
         &["Yeah but wait, open the logs.", "in the build fleet"],
         Duration::ZERO,
@@ -185,7 +152,7 @@ fn words_over_a_reply_and_words_after_it_are_two_new_turns_sent_in_order_once_ea
     assert_eq!(
         rig.said(),
         vec![
-            "[spoken] [cut off] You were saying: \"Two.\". Not heard: 1 more sentences. They say: Yeah but wait, open the logs.",
+            "[spoken] Yeah but wait, open the logs.",
             "[spoken] in the build fleet"
         ]
     );
@@ -200,8 +167,7 @@ fn words_over_a_reply_that_cannot_be_heard_leave_it_stopped_and_say_so() {
         }
     }
     let (reply, _rendering) = reply_of(&[SHORT, LONG]);
-    let mut rig = Rig::new(spoken_over(reply, &Arc::default()), Standing::Idle, false);
-    rig.audio.live = true;
+    let rig = talking_over(spoken_over(vec![reply], &Arc::default()));
     rig.serve_with(&Arc::new(Down));
     assert_eq!(rig.played(), vec![SHORT, LONG, mark(Phrase::Missed)]);
     assert!(rig.said().is_empty());
@@ -218,8 +184,7 @@ fn speech_over_a_reply_past_sixty_seconds_is_heard_in_pieces_and_reaches_voyager
     steps.push(Step::Wait(Duration::from_millis(40)));
     steps.extend(spoken(PAST_A_PIECE));
     steps.extend(frames(quiet, TURN_END));
-    let mut rig = Rig::new(vec![Mic::Opens(steps)], Standing::Idle, false);
-    rig.audio.live = true;
+    let rig = talking_over(vec![Mic::Opens(steps)]);
     let hearing = Arc::new(Pieces::answering(vec![
         Ok("open the roadmap"),
         Ok("in the build fleet"),
@@ -231,11 +196,9 @@ fn speech_over_a_reply_past_sixty_seconds_is_heard_in_pieces_and_reaches_voyager
     assert!(heard.iter().all(|frames| *frames <= PIECE_MOST_FRAMES));
     assert_eq!(
         rig.said(),
-        vec![
-            "[spoken] [cut off] You were saying: \"Two.\". Not heard: 1 more sentences. They say: open the roadmap in the build fleet"
-        ]
+        vec!["[spoken] open the roadmap in the build fleet"]
     );
-    assert_eq!(rig.played(), vec![SHORT, LONG]);
+    assert_eq!(rig.played(), vec![SHORT, LONG, mark(Phrase::Sent)]);
     assert_eq!(rig.notes(), vec![REPLY]);
 }
 
@@ -248,13 +211,12 @@ fn a_reply_nobody_talks_over_plays_to_its_end_and_the_same_microphone_hears_the_
     steps.extend(frames(quiet, 2));
     steps.push(Step::QuietUntil(Phase::Listening, 3000));
     steps.extend(sentence());
-    let mut rig = Rig::new(vec![Mic::Opens(steps)], Standing::Idle, false);
-    rig.audio.live = true;
+    let rig = talking_over(vec![Mic::Opens(steps)]);
     rig.serve("open the roadmap");
-    assert_eq!(rig.played(), vec![SHORT, LONG, LAST, mark(Phrase::OneSec)]);
-    assert_eq!(rig.audio.cut.lock().unwrap().clone(), vec![false, false]);
+    assert_eq!(rig.played(), vec![SHORT, LONG, LAST, mark(Phrase::Sent)]);
+    assert_eq!(rig.audio.cut.lock().unwrap().first(), Some(&false));
     assert_eq!(rig.said(), vec!["[spoken] open the roadmap"]);
-    assert_eq!(rig.opened(), 2);
+    assert_eq!(rig.opened(), 1);
 }
 
 #[test]
@@ -265,8 +227,7 @@ fn a_click_off_while_a_reply_plays_with_the_microphone_open_lets_every_piece_fin
     steps.extend(frames(quiet, 2));
     steps.push(Step::Click);
     steps.extend(sentence());
-    let mut rig = Rig::new(vec![Mic::Opens(steps)], Standing::Idle, false);
-    rig.audio.live = true;
+    let rig = talking_over(vec![Mic::Opens(steps)]);
     rig.shared.update(|state| state.snapshot.on = true);
     thread::scope(|scope| {
         scope.spawn(|| rig.serve_with(&Arc::new(Heard("open the roadmap"))));
@@ -275,6 +236,7 @@ fn a_click_off_while_a_reply_plays_with_the_microphone_open_lets_every_piece_fin
             !snapshot.on && snapshot.phase == Phase::Speaking && rig.played().len() == 2
         });
         rendering.send(Ok((piece(LAST), String::new()))).unwrap();
+        drop(rendering);
         let off = reaches(|| rig.snapshot().phase == Phase::Ready);
         rig.shared.update(|state| state.shutdown = true);
         assert!(paused, "the reply did not go on with the microphone paused");
@@ -350,11 +312,7 @@ fn speech_that_resumes_while_the_turn_is_heard_is_the_next_turn_and_no_audio_is_
 
 #[test]
 fn a_stop_word_after_the_send_goes_as_its_own_turn() {
-    let rig = Rig::new(
-        vec![Mic::Opens(sentence()), Mic::Opens(sentence())],
-        Standing::Idle,
-        false,
-    );
+    let rig = Rig::new(vec![Mic::Opens(sentences(2))], Standing::Idle, false);
     rig.serve_with(&Arc::new(Hears::new(
         &["open the roadmap", "never mind"],
         Duration::ZERO,
@@ -367,11 +325,7 @@ fn a_stop_word_after_the_send_goes_as_its_own_turn() {
 
 #[test]
 fn speech_after_the_first_reply_started_is_a_new_request() {
-    let rig = Rig::new(
-        vec![Mic::Opens(sentence()), Mic::Opens(sentence())],
-        Standing::Idle,
-        false,
-    );
+    let rig = Rig::new(vec![Mic::Opens(sentences(2))], Standing::Idle, false);
     rig.serve_with(&Arc::new(Hears::new(
         &["open the roadmap", "rename the fleet"],
         Duration::ZERO,
@@ -380,10 +334,7 @@ fn speech_after_the_first_reply_started_is_a_new_request() {
         rig.said(),
         vec!["[spoken] open the roadmap", "[spoken] rename the fleet"]
     );
-    assert_eq!(
-        rig.played(),
-        vec![mark(Phrase::OneSec), mark(Phrase::LetMeLook)]
-    );
+    assert_eq!(rig.played(), vec![mark(Phrase::Sent), mark(Phrase::Sent)]);
 }
 
 struct Until {
@@ -534,10 +485,7 @@ fn a_voyager_blocked_when_its_spoken_turn_would_be_stopped_gets_no_escape_and_no
     rig.reads(&[Standing::Working]);
     rig.serve("rename the fleet");
     assert!(rig.writes().is_empty());
-    assert_eq!(
-        rig.played(),
-        vec![mark(Phrase::OneSec), mark(Phrase::NeedsYou)]
-    );
+    assert_eq!(rig.played(), vec![mark(Phrase::NeedsYou)]);
 }
 
 #[test]
@@ -545,4 +493,65 @@ fn a_voyager_that_always_reads_unknown_still_gets_its_request() {
     let rig = Rig::new(vec![Mic::Opens(sentence())], Standing::Unknown, false);
     rig.serve("open the roadmap");
     assert_eq!(rig.writes(), vec!["[spoken] open the roadmap"]);
+}
+
+fn a_reply_waits_in_a_quiet_room() -> Vec<Step> {
+    let mut steps = frames(quiet, 20);
+    steps.push(Step::WaitingReply);
+    steps.extend(frames(quiet, 20));
+    steps
+}
+
+#[test]
+fn talk_over_on_plays_a_waiting_reply_with_the_microphone_open_and_off_steps_aside_first() {
+    let vocabulary: Vocabulary = Arc::new(Vec::new);
+    let off = Rig::new(
+        vec![Mic::Opens(a_reply_waits_in_a_quiet_room())],
+        Standing::Idle,
+        false,
+    );
+    off.shared.update(|state| state.snapshot.on = true);
+    let listened = off.exchange(Arc::new(Heard("x")), &vocabulary).listen();
+    assert!(matches!(listened, Listened::StepAside));
+    assert!(off.played().is_empty());
+    let mut on = Rig::new(
+        vec![Mic::Opens(a_reply_waits_in_a_quiet_room())],
+        Standing::Idle,
+        false,
+    );
+    on.talk_over = TalkOver::On;
+    on.shared.update(|state| state.snapshot.on = true);
+    let listened = on.exchange(Arc::new(Heard("x")), &vocabulary).listen();
+    assert!(matches!(listened, Listened::Shutdown));
+    assert_eq!(on.played(), vec![WAITING_CLIP]);
+    assert_eq!(on.opened(), 1);
+}
+
+#[test]
+fn a_reply_with_the_microphone_paused_plays_every_piece_in_order_and_listening_resumes() {
+    let (rendering, rest) = mpsc::channel();
+    for length in [11, 13] {
+        rendering.send(Ok((piece(length), String::new()))).unwrap();
+    }
+    drop(rendering);
+    let rig = Rig::new(vec![Mic::Opens(sentence())], Standing::Idle, false);
+    rig.waiting.push(Reply {
+        text: SpokenText::from_reply(REPLY),
+        label: REPLY.into(),
+        first: (piece(7), String::new()),
+        rest,
+    });
+    rig.serve("open the roadmap");
+    assert_eq!(rig.played(), vec![7, 11, 13, mark(Phrase::Sent)]);
+    assert_eq!(rig.notes(), vec![REPLY]);
+    assert_eq!(rig.said(), vec!["[spoken] open the roadmap"]);
+}
+
+#[test]
+fn with_the_microphone_open_a_reply_cut_by_a_backchannel_stays_stopped() {
+    let (rig, _) = talked_over("Yeah.");
+    let played = rig.played();
+    let long = played.iter().filter(|length| **length == LONG).count();
+    assert_eq!(long, 1, "the cut piece played again: {played:?}");
+    assert_eq!(rig.audio.cut.lock().unwrap().first(), Some(&true));
 }

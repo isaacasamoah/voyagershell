@@ -18,9 +18,8 @@ const SESSION_LINE: &str =
     "This is the app's background Voyager session, which runs with VOYAGER_BACKGROUND=1.";
 pub(crate) fn rules() -> String {
     format!(
-        "{SESSION_LINE} {} {} {}\n{}",
+        "{SESSION_LINE} {} {}\n{}",
         crate::spoken::reply_rule(),
-        crate::spoken::cut_off_rule(),
         crate::spoken::chat_rule(),
         crate::spoken::guide()
     )
@@ -35,9 +34,8 @@ fn prompt_rules(kind: Kind) -> String {
             crate::spoken::written_guide()
         ),
         Kind::Spoken | Kind::Typed => format!(
-            "{SESSION_LINE} {} {}\n{}",
+            "{SESSION_LINE} {}\n{}",
             crate::spoken::reply_rule(),
-            crate::spoken::cut_off_rule(),
             crate::spoken::guide()
         ),
     }
@@ -196,7 +194,7 @@ mod tests {
     use super::*;
 
     const REMINDER_BOUND: usize = 4532;
-    const SPOKEN_RULES_BYTES: usize = 4255;
+    const SPOKEN_RULES_BYTES: usize = 4032;
     const CHAT_RULES_BYTES: usize = 3971;
     use voyager_contract::Context;
 
@@ -227,8 +225,9 @@ mod tests {
             let text = prompt_rules(kind);
             assert!(text.starts_with(SESSION_LINE));
             assert!(text.contains(&crate::spoken::reply_rule()));
-            assert!(text.contains(&crate::spoken::cut_off_rule()));
+            assert!(!text.contains("[cut off]"));
             assert!(!text.contains("[whole]"));
+            assert!(!text.contains("[unfinished]"));
             assert!(!text.contains(&crate::spoken::chat_rule()));
             assert!(text.ends_with(&crate::spoken::guide()));
             assert!(text.contains("Run voyager --skill"));
@@ -242,8 +241,9 @@ mod tests {
         assert!(text.starts_with(SESSION_LINE));
         assert!(text.contains(&crate::spoken::reply_rule()));
         assert!(text.contains(&crate::spoken::chat_rule()));
-        assert!(!text.contains(&crate::spoken::cut_off_rule()));
+        assert!(!text.contains("[cut off]"));
         assert!(!text.contains("[whole]"));
+        assert!(!text.contains("[unfinished]"));
         assert!(!text.contains("came by voice"));
         assert!(text.ends_with(&crate::spoken::written_guide()));
         for kept in [
@@ -273,13 +273,11 @@ mod tests {
     #[test]
     fn the_launch_rules_carry_every_rule_for_every_kind() {
         let text = rules();
-        for rule in [
-            crate::spoken::reply_rule(),
-            crate::spoken::cut_off_rule(),
-            crate::spoken::chat_rule(),
-        ] {
+        for rule in [crate::spoken::reply_rule(), crate::spoken::chat_rule()] {
             assert!(text.contains(&rule), "{rule}");
         }
+        assert!(!text.contains("[cut off]"));
+        assert!(!text.contains("[unfinished]"));
         assert!(text.ends_with(&crate::spoken::guide()));
     }
 

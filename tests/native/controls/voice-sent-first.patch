@@ -1,0 +1,36 @@
+diff --git a/app/src/voice_layer.rs b/app/src/voice_layer.rs
+index dec1cab0..21ce2a76 100644
+--- a/app/src/voice_layer.rs
++++ b/app/src/voice_layer.rs
+@@ -446,10 +446,11 @@ impl Exchange<'_> {
+         let Turn {
+             standing,
+             decided,
+-            speaker,
++            mut speaker,
+         } = heard;
+         let listening = microphone.is_some();
+         let mut notice = None;
++        let mut early = None;
+         let finish = match decided {
+             Decided::Nothing if listening => {
+                 self.listening_again();
+@@ -472,6 +473,9 @@ impl Exchange<'_> {
+                 };
+                 let said = match acknowledge(standing) {
+                     Acknowledgement::Send => {
++                        if listening {
++                            early = self.sound(Phrase::Sent, speaker.take());
++                        }
+                         let send = || self.deliver(&prompt, interrupting);
+                         match microphone {
+                             Some(microphone) => self.keep_hearing(microphone, send),
+@@ -487,7 +491,7 @@ impl Exchange<'_> {
+                         self.refused(&failure)
+                     }
+                     Ok(phrase) if listening => {
+-                        let sounding = self.sound(phrase, speaker);
++                        let sounding = early.or_else(|| self.sound(phrase, speaker));
+                         match (sounding.is_some(), self.microphone_stays_open()) {
+                             (true, true) => {
+                                 self.seam.report(Event::Status(Phase::SpeakingOpen, notice))

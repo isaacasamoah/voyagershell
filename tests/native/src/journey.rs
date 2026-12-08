@@ -724,26 +724,23 @@ mod tests {
                 "tests/native/controls/voice-limit.patch".to_owned(),
                 "tests/native/controls/voice-numbers.patch".to_owned(),
                 "tests/native/controls/voice-streams.patch".to_owned(),
-                "tests/native/controls/voice-chat-off.patch".to_owned(),
-                "tests/native/controls/voice-chat-promise.patch".to_owned(),
-                "tests/native/controls/voice-ack-ignored.patch".to_owned(),
                 "tests/native/controls/voice-ack-drop.patch".to_owned(),
-                "tests/native/controls/voice-offer-off.patch".to_owned(),
+                "tests/native/controls/voice-sent-first.patch".to_owned(),
+                "tests/native/controls/voice-sent-on-refusal.patch".to_owned(),
                 "tests/native/controls/voice-kept-clip.patch".to_owned(),
                 "tests/native/controls/voice-trim-late.patch".to_owned(),
                 "tests/native/controls/agent-keeps-maximize-clears.patch".to_owned(),
                 "tests/native/controls/agent-voyager-keeps.patch".to_owned(),
                 "tests/native/controls/agent-keep-hides-piece.patch".to_owned(),
                 "tests/native/controls/voice-talk-over-auto.patch".to_owned(),
-                "tests/native/controls/voice-backchannel.patch".to_owned(),
+                "tests/native/controls/voice-no-cut.patch".to_owned(),
+                "tests/native/controls/voice-cut-unsent.patch".to_owned(),
                 "tests/native/controls/voice-cut-off.patch".to_owned(),
-                "tests/native/controls/voice-stop.patch".to_owned(),
                 "tests/native/controls/voice-hearing-backlog.patch".to_owned(),
                 "tests/native/controls/voice-ack-listens.patch".to_owned(),
                 "tests/native/controls/voice-queued-credit.patch".to_owned(),
                 "tests/native/controls/voice-escape.patch".to_owned(),
                 "tests/native/controls/voice-escape-read.patch".to_owned(),
-                "tests/native/controls/voice-go-on.patch".to_owned(),
                 "tests/native/controls/voice-hearing-cap.patch".to_owned(),
                 "tests/native/controls/voice-engine-cache.patch".to_owned(),
                 "tests/native/controls/voice-pieces-whole.patch".to_owned(),
@@ -790,6 +787,7 @@ mod tests {
                 "tests/native/controls/restart-waits.patch".to_owned(),
                 "tests/native/controls/restart-only-voyager.patch".to_owned(),
                 "tests/native/controls/restart-resumes.patch".to_owned(),
+                "tests/native/controls/settings-broken-start.patch".to_owned(),
             ]);
         for patch in patches {
             let check = Command::new("git")
@@ -1380,6 +1378,14 @@ mod tests {
             (
                 Journey::Settings,
                 "restart-on-the-same-agent-resumes-the-same-conversation",
+                &[
+                    "restart-waits-for-the-turn",
+                    "restart-stops-only-voyager-and-starts-the-chosen-agent",
+                ],
+            ),
+            (
+                Journey::Settings,
+                "a-file-broken-before-the-next-start-starts-the-last-good-agent",
                 &[
                     "restart-waits-for-the-turn",
                     "restart-stops-only-voyager-and-starts-the-chosen-agent",

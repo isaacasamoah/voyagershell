@@ -1,6 +1,6 @@
 {
   "canvas": {
-    "rawSha256": "ec43650679a5a72b2e8c4dfb3ae3259a869ef8a9f7882176b4d0fe51d435807d",
+    "rawSha256": "018e08fb16e488c81940b3213d7255e7f93f05ffeb86953ebc74e6f7d4f86dbd",
     "modules": [
       "gpui-base",
       "gpui-kit",

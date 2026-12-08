@@ -126,7 +126,10 @@ its Vessel closes when its program exits, like any other.
 An invalid value, a side that is not one of the four, a placement that is not
 in the named Fleet, an unknown Fleet or Voyage, or a closed one places nothing.
 The owner writes the reason, which names the terminal, to the canvas status
-line through `take_placement_notice`. It never guesses another place.
+line through `take_placement_notice`. It never guesses another place. A notice
+stays on the status line until the person next clicks or types anywhere in the
+window. A workspace reply with no message leaves it. A reply with its own
+message, or a refused or uncertain reply, replaces it, as any reply does.
 
 The adoption's layout save settles like every other save, through
 `settle_save` (see Settling an uncertain result below). When the save is
@@ -421,12 +424,11 @@ a repeated `index`. A message is complete once its `last` flush is released. A
 turn holds at most 256 KiB of text, a target to measure, and past it the turn
 is marked truncated.
 
-`TurnEnd` records the `Stop` text on its turn. The turn is matched when every
-message is complete and the streamed final message equals that text, ignoring
-trailing whitespace. Otherwise it is not matched and the `Stop` text is the
-reply. A lost chunk is never retried, because the `Stop` text settles it. A
-chunk that arrives after its `Stop` and completes a message re-checks the
-match, because the hooks race by a few milliseconds. A Stop hook in the
+`TurnEnd` records the `Stop` text on its turn. The voice reads a spoken turn
+from its messages and never from the `Stop` text, so a lost chunk is never
+retried and its message is read at the `Stop` up to the gap. A chunk that
+arrives after its `Stop` still joins its message, because the hooks race by a
+few milliseconds. A Stop hook in the
 person's own setup can continue a turn, so the same turn gets a new message
 after a `Stop` and then a second `Stop`. The new message withdraws the first
 `Stop` and the second one settles the turn. `TurnFailed` records its error,
@@ -441,8 +443,7 @@ message text and in the `Stop` text when it hands a turn out. Text before the
 first marker is dropped and every later marker is removed, so the chat and the
 speech never carry the marker or anything ahead of it. A reply without the
 marker reads unchanged, and the strip happens once,
-upstream of the speech filter and the chat note. The match test above compares
-the texts after the strip. Sometimes a turn's `Stop` text carries text, but
+upstream of the speech filter and the chat note. Sometimes a turn's `Stop` text carries text, but
 neither it nor any message of the turn holds the marker. `Replies` then writes
 one line to standard error, once per turn. The line gives the unix time and says
 the marker was missing. The line holds no reply text and the miss changes
@@ -480,8 +481,8 @@ words. Claude Code ignores `--append-system-prompt` when it resumes a
 conversation, and the earlier replies in that conversation carry the personal
 prefix. So at every prompt the focus hook output repeats the background-session
 line, `spoken::reply_rule` and the guide, which points to `voyager --skill`. A
-`[chat]` prompt gets `spoken::chat_rule` in place of the cut-off rule, the
-whole-request rule and the guide's "By voice" section. A
+`[chat]` prompt gets `spoken::chat_rule` in place of the guide's "By voice"
+section. A
 launch with no hook command path has no such
 repeat, so a resumed Voyager conversation there keeps the personal prefix. The app strips
 the marker, and any text before it, where it stores a reply, so neither the speech filter
@@ -1110,7 +1111,12 @@ first render registers its handler, then calls it once. The listener cannot
 tell a refused handler from one that throws, so a failed call is retried once,
 with the next handler a render registers. If that call fails too, the listener
 logs it and waits for the next notice, so a broken handler cannot run on every
-frame. The handler records the
+frame. While the canvas holds a placement notice, each render also gives the
+listener an input handler. The listener calls it once, deferred, for the next
+key, which it sees through `intercept_keystrokes` before any element can stop
+it, or the next mouse press, which it sees in the capture phase. The input
+handler clears the notice and redraws. A render with no held notice gives no input
+handler, so the person's input costs nothing then. The notice handler records the
 notice, follows a new dock revision, and starts the read through
 `inspectOutsideRender` in `panel-view.ts`. That function reads from a spawned
 task, and only while the canvas is not busy. A busy canvas reads when its

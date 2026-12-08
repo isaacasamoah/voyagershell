@@ -159,8 +159,6 @@ edges:
   - {from: 'rs:voyager_app::voice_reply', to: 'rs:voyager_app', from_owner: conversation-provider, to_owner: application-queue}
   - {from: 'rs:voyager_app::voice_reply', to: 'rs:voyager_app::replies', from_owner: conversation-provider, to_owner: application-queue}
   - {from: 'rs:voyager_app::voice_reply', to: 'rs:voyager_app::spoken', from_owner: conversation-provider, to_owner: application-queue}
-  - {from: 'rs:voyager_app::voice_route', to: 'rs:voyager_app', from_owner: conversation-provider, to_owner: application-queue}
-  - {from: 'rs:voyager_app::voice_route', to: 'rs:voyager_app::spoken', from_owner: conversation-provider, to_owner: application-queue}
   - {from: 'rs:voyager_app::voice_speaker', to: 'rs:voyager_app', from_owner: conversation-provider, to_owner: application-queue}
   - {from: 'rs:voyager_app::voice_speaker', to: 'rs:voyager_app::replies', from_owner: conversation-provider, to_owner: application-queue}
   - {from: 'rs:voyager_app::voyager_adapter', to: 'rs:voyager_app', from_owner: conversation-provider, to_owner: application-queue}

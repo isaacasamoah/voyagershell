@@ -50,9 +50,7 @@ pub struct Mark {
 #[derive(Debug, Serialize)]
 pub struct Conversation {
     pub heard: Option<String>,
-    pub choice: Option<String>,
     pub acknowledgement: Option<String>,
-    pub chat: Option<String>,
     pub spoken: Option<Score>,
     pub first_sound_after_capture_ms: i64,
     pub capture_began_ms: u64,
@@ -350,17 +348,7 @@ fn openings_in(clips: &Path) -> Result<Vec<ClipOpening>> {
     Ok(openings)
 }
 
-const ACKNOWLEDGEMENT_WORDS: [(&str, &str); 9] = [
-    ("one-sec", "One sec."),
-    ("let-me-look", "Let me look."),
-    ("checking", "Checking."),
-    ("okay-checking", "Okay, checking."),
-    ("sure", "Sure."),
-    ("okay", "Okay."),
-    ("got-it", "Got it."),
-    ("sure-thing", "Sure thing."),
-    ("queued", "Queued for Voyager."),
-];
+const ACKNOWLEDGEMENT_WORDS: [(&str, &str); 1] = [("sent", "Sent.")];
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -494,8 +482,8 @@ pub fn without_capture(native: &Native, during: Owed) -> Result<Vec<Vec<String>>
     Ok(seen)
 }
 
-const PLANTED_KEY: &str = "one-sec";
-const PLANTED_WORDS: &str = "One sec.";
+const PLANTED_KEY: &str = "sent";
+const PLANTED_WORDS: &str = "Sent.";
 const ENGINE_MODEL: &str = "LFM3-Omni-2B-Q4_K_M.gguf";
 const PLANTED_MS: usize = 28_880;
 const PLANTED_TONE_HZ: f64 = 220.0;
@@ -531,7 +519,7 @@ pub fn plant_run_on_clip(home: &Path, engine: &Path) -> Result<()> {
     fs::create_dir_all(path.parent().context("The planted clip has no folder")?)?;
     fs::write(&path, wav(CLIP_RATE, &planted_samples())).with_context(|| {
         format!(
-            "The run-on One sec. clip was not planted at {}",
+            "The run-on Sent. clip was not planted at {}",
             path.display()
         )
     })
@@ -574,15 +562,33 @@ pub fn planted_clip_rendered_again(native: &Native) -> Result<Replanted> {
 fn decides(mark: &Mark) -> bool {
     matches!(
         mark.event.as_str(),
-        "chat-started" | "acknowledgement-chosen" | "acknowledgement-started"
+        "acknowledgement-started" | "refusal-started"
     )
 }
 
 fn settles(mark: &Mark) -> bool {
     matches!(
         mark.event.as_str(),
-        "chat-started" | "acknowledgement-started" | "refusal-started" | "sent"
+        "acknowledgement-started" | "refusal-started" | "sent"
     )
+}
+
+pub fn says_sent_after_the_send(marks: &[Mark]) -> bool {
+    let started: Vec<usize> = marks
+        .iter()
+        .enumerate()
+        .filter(|(_, mark)| mark.event == "acknowledgement-started")
+        .map(|(at, _)| at)
+        .collect();
+    let sent = marks.iter().position(|mark| mark.event == "sent");
+    match (started.as_slice(), sent) {
+        ([only], Some(sent)) => {
+            *only > sent
+                && marks[*only].words.as_deref() == Some("sent")
+                && !marks.iter().any(|mark| mark.event == "refusal-started")
+        }
+        _ => false,
+    }
 }
 
 fn mark_of<'a>(marks: &'a [Mark], event: &str) -> Option<&'a Mark> {
@@ -633,8 +639,6 @@ fn converse_within(
             .and_then(|fresh| fresh.iter().find(|mark| settles(mark)).map(|_| ())))
     })?;
     let decided: Vec<Mark> = live_marks(&trace)?.into_iter().skip(before).collect();
-    let chat = mark_of(&decided, "chat-started").map(|mark| mark.words.clone().unwrap_or_default());
-    let choice = mark_of(&decided, "acknowledgement-chosen").and_then(|mark| mark.words.clone());
     let acknowledgement =
         mark_of(&decided, "acknowledgement-started").and_then(|mark| mark.words.clone());
     let score = match acknowledgement.as_deref() {
@@ -689,9 +693,7 @@ fn converse_within(
     let first_sound = i64::try_from(began)? + onset - i64::try_from(ended)?;
     Ok(Conversation {
         heard: mark_of(&marks, "heard").and_then(|mark| mark.words.clone()),
-        choice,
         acknowledgement,
-        chat,
         spoken: score,
         first_sound_after_capture_ms: first_sound,
         capture_began_ms: began,
@@ -1358,11 +1360,10 @@ pub fn feed_and_settle(native: &Native, name: &str, samples: &Samples) -> Result
     })
 }
 
-const REPLY_STARTS: [&str; 5] = [
+const REPLY_STARTS: [&str; 4] = [
     "speech-started",
     "reply-unspoken",
     "refusal-started",
-    "chat-started",
     "missed",
 ];
 
@@ -2642,30 +2643,21 @@ mod tests {
 
     #[test]
     fn a_heard_turn_that_is_routing_still_owes_its_reply() {
-        let routing = trace(&["heard", "routed", "acknowledgement-started"]);
+        let routing = trace(&["heard", "sent", "acknowledgement-started"]);
         assert!(!reply_is_settled(&routing));
         assert!(!floor_is_clear(&routing));
     }
 
     #[test]
     fn an_acknowledgement_line_never_ends_the_reply_a_sent_turn_owes() {
-        let looking = trace(&[
-            "heard",
-            "routed",
-            "acknowledgement-chosen",
-            "acknowledgement-started",
-            "sent",
-            "acknowledgement-started",
-        ]);
+        let looking = trace(&["heard", "sent", "acknowledgement-started"]);
         assert!(reply_is_owed(&looking));
         assert!(!reply_is_settled(&looking));
         assert!(!floor_is_clear(&looking));
         let replied = trace(&[
             "heard",
-            "routed",
-            "acknowledgement-chosen",
-            "acknowledgement-started",
             "sent",
+            "acknowledgement-started",
             "speech-started",
             "speech-ended",
             "listening",
@@ -2675,9 +2667,9 @@ mod tests {
     }
 
     #[test]
-    fn a_refused_chatted_or_missed_turn_owes_no_spoken_reply() {
-        for ending in ["refusal-started", "chat-started", "missed"] {
-            let turn = trace(&["heard", "routed", ending]);
+    fn a_refused_or_missed_turn_owes_no_spoken_reply() {
+        for ending in ["refusal-started", "missed"] {
+            let turn = trace(&["heard", ending]);
             assert!(reply_is_settled(&turn), "{ending}");
             assert!(floor_is_clear(&turn), "{ending}");
         }
@@ -2704,9 +2696,8 @@ mod tests {
             "listening",
             "utterance-ended",
             "heard",
-            "routed",
-            "acknowledgement-chosen",
             "sent",
+            "acknowledgement-started",
             "capture-open",
             "listening",
             "piece-rendered",
@@ -2893,12 +2884,8 @@ mod tests {
     fn a_heard_turn_that_never_gets_a_reply_fails_the_turn_on_and_off_waits() {
         let waits: [fn(&[Mark]) -> bool; 2] = [floor_is_clear, reply_is_settled];
         for clear in waits {
-            let error = wait_for(
-                || Ok(trace(&["heard", "routed"])),
-                Duration::from_millis(50),
-                clear,
-            )
-            .unwrap_err();
+            let error =
+                wait_for(|| Ok(trace(&["heard"])), Duration::from_millis(50), clear).unwrap_err();
             assert!(
                 format!("{error:#}").starts_with("previous reply still playing after "),
                 "{error:#}"

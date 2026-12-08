@@ -216,7 +216,6 @@ Owns files:
 - `app/src/voice_adapter.rs`
 - `app/src/voice_layer.rs`
 - `app/src/voice_layer_decide.rs`
-- `app/src/voice_layer_route_tests.rs`
 - `app/src/voice_layer_busy_tests.rs`
 - `app/src/voice_layer_tests.rs`
 - `app/src/voice_layer_talk_over_tests.rs`
@@ -230,7 +229,6 @@ Owns files:
 - `app/src/voyager_adapter/contract.rs`
 - `app/src/voyager_adapter/tests.rs`
 - `app/src/voice_reply.rs`
-- `app/src/voice_route.rs`
 - `app/src/voice_parts.rs`
 - `app/src/voice_speaker.rs`
 - `app/src/voice_settings.rs`

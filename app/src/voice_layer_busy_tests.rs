@@ -51,11 +51,7 @@ fn speaking_to_a_voyager_waiting_for_a_permission_stops_nothing_and_sends_nothin
 
 #[test]
 fn speech_after_a_send_is_a_new_turn_and_each_part_is_sent_once_in_order() {
-    let rig = Rig::new(
-        vec![Mic::Opens(sentence()), Mic::Opens(sentence())],
-        Standing::Idle,
-        false,
-    );
+    let rig = Rig::new(vec![Mic::Opens(sentences(2))], Standing::Idle, false);
     let hearing = Arc::new(talk_over::Hears::new(
         &["open the roadmap", "in the build fleet"],
         Duration::ZERO,
