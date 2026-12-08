@@ -4,7 +4,6 @@ use crate::spoken::{app_prompt, is_app, is_spoken, prompt};
 use crate::voice_reply::{Line, Watcher};
 use crate::voyager_agent::ServedEvent;
 use crate::voyager_handoff;
-use std::time::Instant;
 
 fn voyager() -> VesselId {
     VesselId("voyager".into())
@@ -67,12 +66,7 @@ impl Rig {
     fn heard(&self) -> Vec<String> {
         let mut watcher = Watcher::default();
         watcher
-            .lines(
-                &self.replies.snapshot().turns,
-                self.replies.joins(),
-                Instant::now(),
-                |_| Some(Standing::Idle),
-            )
+            .lines(&self.replies.snapshot().turns, |_| Some(Standing::Idle))
             .into_iter()
             .map(|line| match line {
                 Line::Reply { text, .. } => text.as_str().to_owned(),

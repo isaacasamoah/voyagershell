@@ -408,9 +408,7 @@ fn a_claude_app_prompt_and_its_ready_reply_are_never_spoken_or_noted_in_the_chat
     let seen = replies.snapshot().turns;
     assert_eq!(seen.len(), 1);
     assert!(!seen[0].spoken);
-    let lines = Watcher::default().lines(&seen, replies.joins(), std::time::Instant::now(), |_| {
-        Some(Standing::Idle)
-    });
+    let lines = Watcher::default().lines(&seen, |_| Some(Standing::Idle));
     assert!(lines.iter().all(|line| !matches!(line, Line::Reply { .. })));
     assert!(lines.is_empty());
 }
