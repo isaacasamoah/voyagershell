@@ -973,10 +973,10 @@ confidence = "inferred"
 
 [[invariant]]
 id = "live-edit-keeps-last-good"
-says = "A valid edit to settings.json, a theme, canvas script or Vessel package shows while the app runs, with no relaunch. A broken edit shows its error and leaves the last usable version running."
+says = "A valid edit to settings.json, a theme, canvas script or Vessel package shows while the app runs, with no relaunch. A broken edit shows its error and leaves the last usable version running. A settings.json broken while the app was closed is treated the same way when the app next starts."
 kind = "user"
 owner = "content"
-source = "AGENTS.md: 'A valid edit updates the existing instance; a broken edit must expose its error and retain the usable version where supported'"
+source = "AGENTS.md: 'A valid edit updates the existing instance; a broken edit must expose its error and retain the usable version where supported'; 8 Dec 2026: the user added the start case for settings.json"
 features = ["scripts-live-edit", "profile-theme", "settings"]
 guard = []
 type_gap = "No type holds a last-good copy beside the edit, so a broken edit can replace the running version. S14a keeps the last good copy per script Vessel."
