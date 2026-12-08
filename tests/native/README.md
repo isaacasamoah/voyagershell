@@ -1086,8 +1086,10 @@ that starts with `[spoken]` gets a typed turn and then a spoken turn, and one
 that starts with `[chat]` gets a chat turn. Each turn runs the app's own prompt, display and
 stop hooks from the `--settings` it was started with, so the reply reaches the
 app the way Claude's does. A chat message with the word `hold` streams two
-parts and waits for the next line or for Escape before it stops, `long` gets a
-30-line answer and `fail` gets a failed turn. A line that starts with `Typed:`
+parts and waits for the next line or for Escape before it stops. With neither,
+the hold ends on its own after 8 s (`CHAT_HOLD` in `src/agent.rs`), which stays
+inside the chat case's 12 s wait for the answer (`PATIENCE`). A message with
+`long` gets a 30-line answer, and one with `fail` gets a failed turn. A line that starts with `Typed:`
 gets a typed turn. The stand-in prints `Stand-in claude heard:`,
 `Stand-in claude streamed:` or `Stand-in claude was interrupted` for each, and
 the chat journey reads those lines from Voyager's terminal.

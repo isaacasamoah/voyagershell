@@ -35,6 +35,7 @@ const TURN_END_MARK: &str = "\"event\":\"utterance-ended\"";
 const TRACE_LOOK: Duration = Duration::from_millis(10);
 const ESCAPE: char = '\x1b';
 pub const SLOW_TURN: Duration = Duration::from_secs(16);
+const CHAT_HOLD: Duration = Duration::from_secs(8);
 const ESCAPE_LOOK: Duration = Duration::from_millis(50);
 static ESCAPED: AtomicBool = AtomicBool::new(false);
 const LONG_TURN: Duration = Duration::from_secs(60);
@@ -251,7 +252,7 @@ fn chat_turn(
     chat_parts(settings, &id, line, &CHAT_PARTS, submit);
     println!("Stand-in {AGENT_NAME} streamed: {line}");
     let whole = CHAT_PARTS.concat();
-    let Some(waited) = held_line(lines, Instant::now() + SLOW_TURN) else {
+    let Some(waited) = held_line(lines, Instant::now() + CHAT_HOLD) else {
         println!("Stand-in {AGENT_NAME} was interrupted");
         return None;
     };
@@ -722,6 +723,16 @@ pub fn run() -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_held_chat_turn_ends_inside_the_verifiers_wait_for_its_answer() {
+        let first_look = crate::native::CHAT_FOLLOW_LOOK.within();
+        assert!(
+            CHAT_HOLD + first_look < crate::system::PATIENCE,
+            "{CHAT_HOLD:?} + {first_look:?} is not under {:?}",
+            crate::system::PATIENCE
+        );
+    }
 
     #[test]
     fn the_reply_inputs_carry_the_fields_the_reply_hook_reads() {
