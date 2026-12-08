@@ -1767,10 +1767,14 @@ features:
         journeys: [profile, profile-updates]
       - id: live-edit-keeps-last-good
         kind: user
-        says: 'A valid edit to settings.json, a theme, canvas script or Vessel package shows while the app runs, with no relaunch. A broken edit shows its error and leaves the last usable version running.'
+        says: 'A valid edit to settings.json, a theme, canvas script or Vessel package shows while the app runs, with no relaunch. A broken edit shows its error and leaves the last usable version running. A settings.json broken while the app was closed is treated the same way when the app next starts.'
         owner: content
         guards: []
-        checks: ['journey:profile/live-edit-recolours', 'journey:manifest-vessel/a-broken-manifest-keeps-the-last-good-type-listed', 'journey:settings/a-broken-hand-edit-shows-its-error-and-keeps-the-last-good']
+        checks:
+          - 'journey:profile/live-edit-recolours'
+          - 'journey:manifest-vessel/a-broken-manifest-keeps-the-last-good-type-listed'
+          - 'journey:settings/a-broken-hand-edit-shows-its-error-and-keeps-the-last-good'
+          - 'journey:settings/a-file-broken-before-the-next-start-starts-the-last-good-agent'
         formal: []
         journeys: [manifest-vessel, profile, settings]
       - id: pass-means-observed
@@ -1993,10 +1997,14 @@ features:
         journeys: [profile-updates]
       - id: live-edit-keeps-last-good
         kind: user
-        says: 'A valid edit to settings.json, a theme, canvas script or Vessel package shows while the app runs, with no relaunch. A broken edit shows its error and leaves the last usable version running.'
+        says: 'A valid edit to settings.json, a theme, canvas script or Vessel package shows while the app runs, with no relaunch. A broken edit shows its error and leaves the last usable version running. A settings.json broken while the app was closed is treated the same way when the app next starts.'
         owner: content
         guards: []
-        checks: ['journey:profile/live-edit-recolours', 'journey:manifest-vessel/a-broken-manifest-keeps-the-last-good-type-listed', 'journey:settings/a-broken-hand-edit-shows-its-error-and-keeps-the-last-good']
+        checks:
+          - 'journey:profile/live-edit-recolours'
+          - 'journey:manifest-vessel/a-broken-manifest-keeps-the-last-good-type-listed'
+          - 'journey:settings/a-broken-hand-edit-shows-its-error-and-keeps-the-last-good'
+          - 'journey:settings/a-file-broken-before-the-next-start-starts-the-last-good-agent'
         formal: []
         journeys: [manifest-vessel, profile, settings]
     docs: [docs/terminal.md, docs/workspace.md]
@@ -2371,7 +2379,7 @@ features:
     code: [app/src/client_voyager.rs, app/src/launch.rs, docs/voice.md]
   - id: settings
     name: Settings
-    summary: 'Open Settings from the Home menu, choose Codex as Voyager''s agent, and find settings.json holding it, the switch line shown and Voyager''s Claude terminal still live. Break settings.json by hand, find its error shown with Codex still chosen and a click refused, then fix it and find the open dialog redrawn. Press Restart Voyager after this turn while Voyager works and find it wait for the turn to end. Choose Codex, restart, and find only Voyager''s own programs stopped and Voyager running on Codex. Restart again and find the same conversation.'
+    summary: 'Open Settings from the Home menu, choose Codex as Voyager''s agent, and find settings.json holding it, the switch line shown and Voyager''s Claude terminal still live. Break settings.json by hand, find its error shown with Codex still chosen and a click refused, then fix it and find the open dialog redrawn. Press Restart Voyager after this turn while Voyager works and find it wait for the turn to end. Choose Codex, restart, and find only Voyager''s own programs stopped and Voyager running on Codex. Restart again and find the same conversation. Choose Claude by hand, so the last good differs from the Codex defaults, break settings.json, quit, stop Core and launch again, and find Voyager started on Claude, the last good choice, with the file''s error shown.'
     group: assistant
     owner: application-queue
     shared_with: [desktop-presentation]
@@ -2407,10 +2415,14 @@ features:
         journeys: [codex-voyager, settings]
       - id: live-edit-keeps-last-good
         kind: user
-        says: 'A valid edit to settings.json, a theme, canvas script or Vessel package shows while the app runs, with no relaunch. A broken edit shows its error and leaves the last usable version running.'
+        says: 'A valid edit to settings.json, a theme, canvas script or Vessel package shows while the app runs, with no relaunch. A broken edit shows its error and leaves the last usable version running. A settings.json broken while the app was closed is treated the same way when the app next starts.'
         owner: content
         guards: []
-        checks: ['journey:profile/live-edit-recolours', 'journey:manifest-vessel/a-broken-manifest-keeps-the-last-good-type-listed', 'journey:settings/a-broken-hand-edit-shows-its-error-and-keeps-the-last-good']
+        checks:
+          - 'journey:profile/live-edit-recolours'
+          - 'journey:manifest-vessel/a-broken-manifest-keeps-the-last-good-type-listed'
+          - 'journey:settings/a-broken-hand-edit-shows-its-error-and-keeps-the-last-good'
+          - 'journey:settings/a-file-broken-before-the-next-start-starts-the-last-good-agent'
         formal: []
         journeys: [manifest-vessel, profile, settings]
     docs: [docs/terminal.md, docs/workspace.md]
