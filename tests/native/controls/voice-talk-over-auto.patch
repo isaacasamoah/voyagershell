@@ -1,12 +1,13 @@
-diff --git a/app/src/voice_speaker.rs b/app/src/voice_speaker.rs
---- a/app/src/voice_speaker.rs
-+++ b/app/src/voice_speaker.rs
-@@ -133,7 +133,7 @@
- fn mic_stays_open(parts: &Parts) -> bool {
-     parts
-         .talk_over
--        .keeps_microphone_open(|| parts.audio.headphones())
-+        .keeps_microphone_open(|| parts.audio.headphones() || true)
- }
+diff --git a/app/src/voice_layer.rs b/app/src/voice_layer.rs
+index 9e77450e..e57cd971 100644
+--- a/app/src/voice_layer.rs
++++ b/app/src/voice_layer.rs
+@@ -312,7 +312,7 @@ impl Exchange<'_> {
  
- fn say(parts: &Parts, line: &Line) {
+     fn microphone_stays_open(&self) -> bool {
+         self.talk_over
+-            .keeps_microphone_open(|| self.headphones.latest())
++            .keeps_microphone_open(|| self.headphones.latest() || true)
+     }
+ 
+     fn start_reply(&self, reply: Reply, phase: Phase) -> Option<Sounding> {

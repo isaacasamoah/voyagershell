@@ -1,15 +1,14 @@
 use crate::{
     replies::Replies,
-    speech::{CUT_AT_LIMIT, Clip, Kept, Phrase, Speaking},
-    voice_adapter::{Event, Phase, Seam},
-    voice_parts::{Audio, Floor, RATE_CHANGED, Rendered, Reply, Trace},
-    voice_reply::{Line, PARTIAL, Watcher},
-    voice_settings::TalkOver,
+    speech::{CUT_AT_LIMIT, Kept, Phrase, Speaking},
+    voice_adapter::{Event, Seam},
+    voice_parts::{Rendered, Reply, Trace, Waiting},
+    voice_reply::{Line, Watcher},
     voyager_adapter::Voyager,
 };
 use std::{
     sync::{
-        Arc, Mutex, PoisonError,
+        Arc,
         mpsc::{self, Receiver},
     },
     thread,
@@ -22,13 +21,11 @@ const STANDING_EVERY: Duration = Duration::from_millis(250);
 pub(crate) struct Parts {
     pub speaking: Arc<dyn Speaking>,
     pub clips: Kept,
-    pub audio: Arc<dyn Audio>,
     pub voyager: Arc<dyn Voyager>,
     pub replies: Replies,
     pub trace: Trace,
-    pub floor: Arc<Floor>,
+    pub waiting: Arc<Waiting>,
     pub seam: Seam,
-    pub talk_over: TalkOver,
 }
 
 pub(crate) fn spawn(parts: Parts) {
@@ -41,8 +38,8 @@ pub(crate) fn spawn(parts: Parts) {
             if !watcher.waiting_on_voyager(&turns) {
                 continue;
             }
-            let lines = watcher.lines(&turns, |urgent| {
-                if urgent || asked.elapsed() >= STANDING_EVERY {
+            let lines = watcher.lines(&turns, || {
+                if asked.elapsed() >= STANDING_EVERY {
                     asked = Instant::now();
                     Some(parts.voyager.standing())
                 } else {
@@ -50,11 +47,7 @@ pub(crate) fn spawn(parts: Parts) {
                 }
             });
             for line in lines {
-                if matches!(line, Line::Partial) {
-                    eprintln!("{}", PARTIAL);
-                } else {
-                    say(&parts, &line);
-                }
+                say(&parts, &line);
             }
         }
     });
@@ -75,8 +68,6 @@ fn clip_of(parts: &Parts, line: &Line) -> Rendered {
             Ok((clip, piece.as_str().to_owned()))
         }
         Line::Said(phrase) => kept(parts, *phrase),
-        Line::GoOn { .. } => kept(parts, Phrase::GoOn),
-        Line::Partial => Err(PARTIAL.to_owned()),
     }
 }
 
@@ -116,204 +107,64 @@ fn rest_of(parts: &Parts, line: &Line) -> Receiver<Rendered> {
     receive
 }
 
-fn note_unspoken(parts: &Parts, line: &Line) {
-    if let Line::Reply { text, .. } = line {
-        parts.trace.mark("reply-unspoken");
-        parts.seam.report(Event::Chat(text.as_str().to_owned()));
-    }
-}
-
-fn label_of(line: &Line, first: &str) -> String {
-    match line {
-        Line::Reply { text, .. } => text.as_str().to_owned(),
-        Line::Said(_) | Line::Partial | Line::GoOn { .. } => first.to_owned(),
-    }
-}
-
-fn mic_stays_open(parts: &Parts) -> bool {
-    parts
-        .talk_over
-        .keeps_microphone_open(|| parts.audio.headphones())
+pub(crate) fn unspoken(seam: &Seam, trace: &Trace, text: &str) {
+    trace.mark("reply-unspoken");
+    seam.report(Event::Chat(text.to_owned()));
 }
 
 fn say(parts: &Parts, line: &Line) {
+    let text = match line {
+        Line::Reply { text, .. } => Some(text),
+        Line::Said(_) => None,
+    };
     if !parts.seam.is_on() {
-        note_unspoken(parts, line);
+        if let Some(text) = text {
+            unspoken(&parts.seam, &parts.trace, text.as_str());
+        }
         return;
     }
-    if let Line::Reply { text, .. } = line
-        && text.cut_at_limit()
-    {
+    if text.is_some_and(|text| text.cut_at_limit()) {
         eprintln!("{CUT_AT_LIMIT}");
     }
-    let (_floor, first, rest) = match (line, clip_of(parts, line)) {
-        (Line::Reply { turn, text }, Ok((first, words))) if mic_stays_open(parts) => {
-            let reply = Reply {
-                turn: turn.clone(),
-                text: text.clone(),
-                first,
-                rest: rest_of(parts, line),
-            };
-            let Some((floor, reply)) = parts.floor.offer(reply) else {
-                return;
-            };
-            (floor, Ok((reply.first, words)), Some(reply.rest))
-        }
-        (_, first) => (parts.floor.take(), first, None),
-    };
-    if parts.seam.has_stopped() {
-        return;
-    }
-    if !parts.seam.is_on() {
-        note_unspoken(parts, line);
-        return;
-    }
-    parts.seam.report(Event::Status(Phase::Speaking, None));
-    let notice = match first {
-        Err(reason) => Some(reason),
-        Ok(first) => {
-            let rest = rest.unwrap_or_else(|| rest_of(parts, line));
-            play_all(parts, line, first, rest)
-        }
-    };
-    let after = if parts.seam.is_on() {
-        Phase::Connecting
-    } else {
-        Phase::Ready
-    };
-    parts.seam.report(Event::Status(after, notice));
-}
-
-fn play_all(
-    parts: &Parts,
-    line: &Line,
-    (first, words): (Clip, String),
-    rest: Receiver<Rendered>,
-) -> Option<String> {
-    let speaker = match parts.audio.speaker(first.rate) {
-        Err(error) => return Some(format!("The speaker could not be opened: {error}")),
-        Ok(speaker) => speaker,
-    };
-    let reply = matches!(line, Line::Reply { .. });
-    parts
-        .trace
-        .mark_words("speech-started", &label_of(line, &words));
-    parts.trace.mark("speaker-opened");
-    if reply {
-        parts.trace.mark_words("piece-started", &words);
-    }
-    let failure: Arc<Mutex<Option<String>>> = Arc::default();
-    let reported = failure.clone();
-    let trace = parts.trace.clone();
-    let rate = first.rate;
-    let next = rest.into_iter().map_while(move |rendered| {
-        let reason = match rendered {
-            Ok((clip, words)) if clip.rate == rate => {
-                if reply {
-                    trace.mark_words("piece-started", &words);
-                }
-                return Some(clip);
+    let first = match clip_of(parts, line) {
+        Ok(first) => first,
+        Err(reason) => {
+            eprintln!("The reply could not be spoken: {reason}");
+            if let Some(text) = text {
+                unspoken(&parts.seam, &parts.trace, text.as_str());
             }
-            Ok(_) => RATE_CHANGED.to_owned(),
-            Err(reason) => reason,
-        };
-        *reported.lock().unwrap_or_else(PoisonError::into_inner) = Some(reason);
-        None
+            return;
+        }
+    };
+    let label = match text {
+        Some(text) => text.as_str().to_owned(),
+        None => first.1.clone(),
+    };
+    parts.waiting.push(Reply {
+        text: text.cloned(),
+        label,
+        first,
+        rest: rest_of(parts, line),
     });
-    let finish = speaker.play(Box::new(std::iter::once(first).chain(next)));
-    note_unspoken(parts, line);
-    finish(&|| parts.seam.has_stopped());
-    parts.trace.mark("speech-ended");
-    failure
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .take()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::{
-        speech::{Fault, Phrase, Piece, Standing},
-        voice_adapter::Shared,
-        voice_parts::{Frames, Speaker},
+        speech::{Clip, Fault, Phrase, Piece, SpokenText, Standing},
+        voice_adapter::{Phase, Shared},
     };
     use std::{
-        io,
         path::PathBuf,
         sync::{
             Mutex,
-            atomic::{AtomicBool, AtomicUsize, Ordering},
+            atomic::{AtomicUsize, Ordering},
         },
     };
     use voyager_contract::reply::ReplyEvent;
 
     static TRACES: AtomicUsize = AtomicUsize::new(0);
-
-    struct Voice(
-        Arc<Mutex<Vec<usize>>>,
-        Arc<Mutex<Vec<bool>>>,
-        Arc<AtomicBool>,
-    );
-
-    impl Speaker for Voice {
-        fn play(
-            self: Box<Self>,
-            mut clips: crate::voice_parts::Clips,
-        ) -> crate::voice_parts::Finish {
-            if let Some(clip) = clips.next() {
-                self.0.lock().unwrap().push(clip.pcm.len());
-            }
-            Box::new(move |cut| {
-                if self.2.load(Ordering::SeqCst) {
-                    thread::sleep(Duration::from_millis(300));
-                }
-                self.0
-                    .lock()
-                    .unwrap()
-                    .extend(clips.map(|clip| clip.pcm.len()));
-                self.1.lock().unwrap().push(cut());
-            })
-        }
-    }
-
-    #[derive(Default)]
-    struct Ears {
-        worn: AtomicBool,
-        asked: AtomicUsize,
-    }
-
-    struct Out(
-        Arc<Mutex<Vec<usize>>>,
-        Arc<Mutex<Vec<bool>>>,
-        Arc<AtomicBool>,
-        Arc<AtomicUsize>,
-        Arc<Ears>,
-    );
-
-    impl Audio for Out {
-        fn microphone(&self) -> io::Result<Box<dyn Frames>> {
-            Err(io::Error::other("the speaker watcher never listens"))
-        }
-
-        fn speaker(&self, _: u32) -> io::Result<Box<dyn Speaker>> {
-            self.3.fetch_add(1, Ordering::SeqCst);
-            Ok(Box::new(Voice(
-                self.0.clone(),
-                self.1.clone(),
-                self.2.clone(),
-            )))
-        }
-
-        fn detector(&self) -> Box<dyn crate::audio_io::SpeechDetector> {
-            Box::new(crate::audio_io::Loudness)
-        }
-
-        fn headphones(&self) -> bool {
-            self.4.asked.fetch_add(1, Ordering::SeqCst);
-            self.4.worn.load(Ordering::SeqCst)
-        }
-    }
 
     struct Reader;
 
@@ -347,42 +198,25 @@ mod tests {
     }
 
     struct Rig {
-        played: Arc<Mutex<Vec<usize>>>,
-        opened: Arc<AtomicUsize>,
         replies: Replies,
-        floor: Arc<Floor>,
+        waiting: Arc<Waiting>,
         shared: Arc<Shared>,
-        noted: Arc<Mutex<Vec<(String, usize)>>>,
-        cut: Arc<Mutex<Vec<bool>>>,
-        slow: Arc<AtomicBool>,
-        ears: Arc<Ears>,
+        noted: Arc<Mutex<Vec<String>>>,
         trace: PathBuf,
     }
 
     impl Rig {
         fn start(standing: Standing) -> Self {
-            Self::talking_over(standing, TalkOver::Auto)
-        }
-
-        fn talking_over(standing: Standing, talk_over: TalkOver) -> Self {
-            let played: Arc<Mutex<Vec<usize>>> = Arc::default();
-            let opened = Arc::new(AtomicUsize::new(0));
             let replies = Replies::default();
-            let noted: Arc<Mutex<Vec<(String, usize)>>> = Arc::default();
-            let cut: Arc<Mutex<Vec<bool>>> = Arc::default();
-            let slow = Arc::new(AtomicBool::new(false));
-            let floor = Arc::new(Floor::default());
+            let noted: Arc<Mutex<Vec<String>>> = Arc::default();
+            let waiting = Arc::new(Waiting::default());
             let shared = Arc::new(Shared::new(Phase::Ready));
             shared.update(|state| state.snapshot.on = true);
-            let (heard, noting) = (played.clone(), noted.clone());
+            let noting = noted.clone();
             let seam = Seam {
                 shared: shared.clone(),
-                chat: Arc::new(move |line: &str| {
-                    let started = heard.lock().unwrap().len();
-                    noting.lock().unwrap().push((line.to_owned(), started));
-                }),
+                chat: Arc::new(move |line: &str| noting.lock().unwrap().push(line.to_owned())),
             };
-            let ears: Arc<Ears> = Arc::default();
             let trace = std::env::temp_dir().join(format!(
                 "voyager-speaker-trace-{}-{}",
                 std::process::id(),
@@ -404,42 +238,18 @@ mod tests {
                         )
                     })
                     .collect(),
-                audio: Arc::new(Out(
-                    played.clone(),
-                    cut.clone(),
-                    slow.clone(),
-                    opened.clone(),
-                    ears.clone(),
-                )),
                 voyager: Arc::new(Here(standing)),
                 replies: replies.clone(),
                 trace: Trace::to_file(trace.clone()),
-                floor: floor.clone(),
+                waiting: waiting.clone(),
                 seam,
-                talk_over,
             });
             Self {
-                played,
-                opened,
                 replies,
-                floor,
+                waiting,
                 shared,
                 noted,
-                cut,
-                slow,
-                ears,
                 trace,
-            }
-        }
-
-        fn offered(&self) -> Reply {
-            let until = Instant::now() + Duration::from_secs(3);
-            loop {
-                if let Some(reply) = self.floor.accept() {
-                    return reply;
-                }
-                assert!(Instant::now() < until, "no reply was offered");
-                thread::sleep(Duration::from_millis(5));
             }
         }
 
@@ -459,11 +269,20 @@ mod tests {
             self.replies.accept(end);
         }
 
-        fn wait_for(&self, count: usize) {
+        fn queued(&self, count: usize) -> Vec<Reply> {
             let until = Instant::now() + Duration::from_secs(3);
-            while self.played.lock().unwrap().len() < count && Instant::now() < until {
+            let mut queued = Vec::new();
+            while queued.len() < count && Instant::now() < until {
+                queued.extend(self.waiting.all());
                 thread::sleep(Duration::from_millis(10));
             }
+            thread::sleep(Duration::from_millis(300));
+            queued.extend(self.waiting.all());
+            queued
+        }
+
+        fn noted(&self) -> Vec<String> {
+            self.noted.lock().unwrap().clone()
         }
     }
 
@@ -474,153 +293,64 @@ mod tests {
         }
     }
 
-    #[test]
-    fn a_spoken_reply_is_read_aloud_and_listening_resumes() {
-        let rig = Rig::start(Standing::Idle);
-        rig.say("p1", true, "Renamed it.\n\nMore.");
-        rig.wait_for(2);
-        let heard = vec!["Renamed it.".len(), "More.".len()];
-        assert_eq!(rig.played.lock().unwrap().clone(), heard);
-        thread::sleep(Duration::from_millis(250));
-        assert_eq!(
-            rig.shared.reported.lock().unwrap().clone(),
-            vec![Phase::Speaking, Phase::Connecting]
+    fn lengths(reply: Reply) -> Vec<usize> {
+        let mut lengths = vec![reply.first.0.pcm.len()];
+        lengths.extend(
+            reply
+                .rest
+                .into_iter()
+                .map(|rendered| rendered.unwrap().0.pcm.len()),
         );
+        lengths
+    }
+
+    fn clip_length(phrase: Phrase) -> usize {
+        1000 + Phrase::ALL.iter().position(|each| *each == phrase).unwrap()
     }
 
     #[test]
-    fn a_long_reply_is_played_one_piece_at_a_time_in_order_through_one_speaker() {
+    fn a_spoken_reply_waits_for_the_voice_thread_with_every_piece_in_order() {
         let rig = Rig::start(Standing::Idle);
         rig.say("p1", true, "One two. Three four five!\n\nSix?");
-        rig.wait_for(3);
-        thread::sleep(Duration::from_millis(250));
-        let pieces = ["One two.", "Three four five!", "Six?"]
-            .map(str::len)
-            .to_vec();
-        assert_eq!(rig.played.lock().unwrap().clone(), pieces);
-        assert_eq!(rig.opened.load(Ordering::SeqCst), 1);
+        let queued = rig.queued(1);
+        assert_eq!(queued.len(), 1);
+        let reply = queued.into_iter().next().unwrap();
         assert_eq!(
-            rig.shared.reported.lock().unwrap().clone(),
-            vec![Phase::Speaking, Phase::Connecting]
+            reply.text.as_ref().map(SpokenText::as_str),
+            Some("One two. Three four five! Six?")
         );
+        assert_eq!(
+            lengths(reply),
+            ["One two.", "Three four five!", "Six?"]
+                .map(str::len)
+                .to_vec()
+        );
+        assert!(rig.noted().is_empty());
+        assert!(rig.shared.reported.lock().unwrap().is_empty());
     }
 
     #[test]
-    fn a_spoken_reply_after_voice_was_clicked_off_is_noted_in_the_chat_and_not_played() {
+    fn a_spoken_reply_after_voice_was_clicked_off_is_noted_in_the_chat_and_never_queued() {
         let rig = Rig::start(Standing::Idle);
         rig.shared.update(|state| state.snapshot.on = false);
         rig.say("p1", true, "Renamed it.");
-        let until = Instant::now() + Duration::from_secs(3);
-        while rig.noted.lock().unwrap().is_empty() && Instant::now() < until {
-            thread::sleep(Duration::from_millis(10));
-        }
-        thread::sleep(Duration::from_millis(250));
-        assert_eq!(
-            rig.noted.lock().unwrap().clone(),
-            vec![("Renamed it.".to_owned(), 0)]
-        );
-        assert!(rig.played.lock().unwrap().is_empty());
-    }
-
-    #[test]
-    fn a_reply_that_arrives_while_voice_is_off_is_traced_as_unspoken() {
-        let rig = Rig::start(Standing::Idle);
-        rig.shared.update(|state| state.snapshot.on = false);
-        rig.say("p1", true, "Renamed it.");
-        let until = Instant::now() + Duration::from_secs(3);
-        while rig.noted.lock().unwrap().is_empty() && Instant::now() < until {
-            thread::sleep(Duration::from_millis(10));
-        }
+        assert!(rig.queued(1).is_empty());
+        assert_eq!(rig.noted(), vec!["Renamed it."]);
         let trace = std::fs::read_to_string(&rig.trace).unwrap_or_default();
         assert!(trace.contains("\"reply-unspoken\""), "{trace}");
         assert!(!trace.contains("\"speech-started\""), "{trace}");
     }
 
     #[test]
-    fn a_reply_asks_the_listener_for_the_floor_while_it_waits() {
-        let rig = Rig::start(Standing::Idle);
-        let held = rig.floor.hold();
-        rig.say("p1", true, "Done.");
-        let until = Instant::now() + Duration::from_secs(3);
-        while !rig.floor.is_wanted() && Instant::now() < until {
-            thread::sleep(Duration::from_millis(10));
-        }
-        assert!(rig.floor.is_wanted());
-        drop(held);
-        rig.wait_for(1);
-        assert!(!rig.floor.is_wanted());
-    }
-
-    fn wait_for_finish(rig: &Rig) {
-        let until = Instant::now() + Duration::from_secs(3);
-        while rig.cut.lock().unwrap().is_empty() && Instant::now() < until {
-            thread::sleep(Duration::from_millis(10));
-        }
-    }
-
-    #[test]
-    fn a_click_off_while_a_reply_plays_lets_it_finish() {
-        let rig = Rig::start(Standing::Idle);
-        rig.slow.store(true, Ordering::SeqCst);
-        rig.say("p1", true, "Renamed it. Then I tidied the tabs.");
-        rig.wait_for(1);
-        rig.shared.update(|state| state.snapshot.on = false);
-        wait_for_finish(&rig);
-        assert_eq!(rig.cut.lock().unwrap().clone(), vec![false]);
-        assert_eq!(
-            rig.played.lock().unwrap().clone(),
-            vec!["Renamed it.".len(), "Then I tidied the tabs.".len()],
-            "every piece of the playing reply is played after the click"
-        );
-        thread::sleep(Duration::from_millis(250));
-        assert_eq!(
-            rig.shared.reported.lock().unwrap().last(),
-            Some(&Phase::Ready)
-        );
-    }
-
-    #[test]
-    fn stopping_the_voice_layer_while_a_reply_plays_cuts_it() {
-        let rig = Rig::start(Standing::Idle);
-        rig.slow.store(true, Ordering::SeqCst);
-        rig.say("p1", true, "Renamed it. Then I tidied the tabs.");
-        rig.wait_for(1);
-        rig.shared
-            .update(|state| state.snapshot.phase = Phase::Stopped);
-        wait_for_finish(&rig);
-        assert_eq!(rig.cut.lock().unwrap().clone(), vec![true]);
-    }
-
-    #[test]
-    fn the_spoken_reply_is_noted_in_the_chat_only_after_its_audio_has_started() {
-        let rig = Rig::start(Standing::Idle);
-        rig.say("p1", true, "Renamed it. Then I tidied the tabs.");
-        rig.wait_for(1);
-        thread::sleep(Duration::from_millis(250));
-        assert_eq!(
-            rig.noted.lock().unwrap().clone(),
-            vec![("Renamed it. Then I tidied the tabs.".to_owned(), 1)]
-        );
-    }
-
-    #[test]
-    fn a_typed_reply_adds_nothing_to_the_chat() {
+    fn a_typed_reply_is_never_queued_and_adds_nothing_to_the_chat() {
         let rig = Rig::start(Standing::Idle);
         rig.say("t1", false, "Typed answer.");
-        thread::sleep(Duration::from_millis(500));
-        assert!(rig.noted.lock().unwrap().is_empty());
+        assert!(rig.queued(1).is_empty());
+        assert!(rig.noted().is_empty());
     }
 
     #[test]
-    fn a_typed_reply_makes_no_sound() {
-        let rig = Rig::start(Standing::Idle);
-        rig.say("t1", false, "Typed answer.");
-        thread::sleep(Duration::from_millis(500));
-        assert!(rig.played.lock().unwrap().is_empty());
-    }
-
-    #[test]
-    fn a_failed_spoken_turn_plays_the_failure_clip() {
+    fn a_failed_spoken_turn_queues_the_failure_clip() {
         let rig = Rig::start(Standing::Idle);
         rig.replies.accept_with(
             ReplyEvent::Text {
@@ -636,13 +366,12 @@ mod tests {
             turn: Some("p1".into()),
             error: "rate_limit".into(),
         });
-        rig.wait_for(1);
-        let failed = 1000
-            + Phrase::ALL
-                .iter()
-                .position(|p| *p == Phrase::Failed)
-                .unwrap();
-        assert_eq!(rig.played.lock().unwrap().clone(), vec![failed]);
+        let queued = rig.queued(1);
+        let lengths: Vec<Vec<usize>> = queued.into_iter().map(lengths).collect();
+        assert_eq!(
+            lengths,
+            vec![vec!["Working.".len()], vec![clip_length(Phrase::Failed)]]
+        );
     }
 
     #[test]
@@ -658,33 +387,28 @@ mod tests {
             },
             |_| true,
         );
-        rig.wait_for(1);
-        thread::sleep(Duration::from_millis(800));
-        let blocked = 1000
-            + Phrase::ALL
-                .iter()
-                .position(|p| *p == Phrase::NeedsYou)
-                .unwrap();
-        assert_eq!(rig.played.lock().unwrap().clone(), vec![blocked]);
+        thread::sleep(Duration::from_millis(500));
+        let queued = rig.queued(1);
+        let lengths: Vec<Vec<usize>> = queued.into_iter().map(lengths).collect();
+        assert_eq!(lengths, vec![vec![clip_length(Phrase::NeedsYou)]]);
     }
 
     #[test]
-    fn a_stateless_answer_from_core_never_speaks() {
+    fn a_complete_message_is_queued_even_when_core_cannot_say_how_voyager_stands() {
         let rig = Rig::start(crate::voyager_adapter::standing_of(true, None));
         assert_eq!(
             crate::voyager_adapter::standing_of(true, None),
             Standing::Unknown
         );
         rig.say("p1", true, "Done.");
-        thread::sleep(Duration::from_millis(700));
-        assert!(rig.played.lock().unwrap().is_empty());
+        assert_eq!(rig.queued(1).len(), 1);
     }
 
     #[test]
-    fn a_flicker_that_speaks_the_first_stop_then_reopening_speaks_nothing_more() {
+    fn a_turn_that_carries_on_after_its_stop_queues_only_its_new_message() {
         let rig = Rig::start(Standing::Idle);
         rig.say("p1", true, "Part one.");
-        rig.wait_for(1);
+        let first = rig.queued(1);
         rig.replies.accept(ReplyEvent::Text {
             turn: "p1".into(),
             message: "m2".into(),
@@ -696,98 +420,7 @@ mod tests {
             turn: "p1".into(),
             text: "Part one. Part two.".into(),
         });
-        thread::sleep(Duration::from_millis(700));
-        assert_eq!(rig.played.lock().unwrap().len(), 1);
-    }
-
-    #[test]
-    fn speech_waits_for_the_floor_while_an_exchange_holds_it() {
-        let rig = Rig::start(Standing::Idle);
-        let held = rig.floor.hold();
-        rig.say("p1", true, "Done.");
-        thread::sleep(Duration::from_millis(500));
-        assert!(rig.played.lock().unwrap().is_empty());
-        drop(held);
-        rig.wait_for(1);
-        assert_eq!(rig.played.lock().unwrap().len(), 1);
-    }
-
-    #[test]
-    fn with_headphones_each_reply_is_offered_to_the_listener_and_the_headphones_are_read_once() {
-        let rig = Rig::start(Standing::Idle);
-        rig.ears.worn.store(true, Ordering::SeqCst);
-        let listening = rig.floor.hold();
-        rig.say("p1", true, "Renamed it. Then I tidied the tabs.");
-        let first = rig.offered();
-        assert_eq!(first.text.as_str(), "Renamed it. Then I tidied the tabs.");
-        assert_eq!(first.first.pcm.len(), "Renamed it.".len());
-        let rest = first.rest.recv().unwrap().unwrap();
-        assert_eq!(rest.0.pcm.len(), "Then I tidied the tabs.".len());
-        rig.say("p2", true, "Done.");
-        assert_eq!(rig.offered().text.as_str(), "Done.");
-        thread::sleep(Duration::from_millis(250));
-        assert_eq!(rig.ears.asked.load(Ordering::SeqCst), 2);
-        assert!(rig.played.lock().unwrap().is_empty());
-        assert!(rig.shared.reported.lock().unwrap().is_empty());
-        drop(listening);
-    }
-
-    #[test]
-    fn talk_over_on_offers_the_reply_and_off_never_does_without_reading_the_headphones() {
-        let on = Rig::talking_over(Standing::Idle, TalkOver::On);
-        let listening = on.floor.hold();
-        on.say("p1", true, "Renamed it.");
-        assert_eq!(on.offered().text.as_str(), "Renamed it.");
-        assert_eq!(on.ears.asked.load(Ordering::SeqCst), 0);
-        drop(listening);
-        let off = Rig::talking_over(Standing::Idle, TalkOver::Off);
-        off.ears.worn.store(true, Ordering::SeqCst);
-        let listening = off.floor.hold();
-        off.say("p1", true, "Done.");
-        thread::sleep(Duration::from_millis(500));
-        assert!(off.floor.accept().is_none());
-        assert!(off.floor.is_wanted());
-        drop(listening);
-        off.wait_for(1);
-        assert_eq!(off.played.lock().unwrap().clone(), vec!["Done.".len()]);
-        assert_eq!(off.ears.asked.load(Ordering::SeqCst), 0);
-    }
-
-    #[test]
-    fn an_offered_reply_that_no_listener_takes_is_played_with_the_microphone_paused() {
-        let rig = Rig::talking_over(Standing::Idle, TalkOver::On);
-        rig.say("p1", true, "Renamed it. More.");
-        rig.wait_for(2);
-        thread::sleep(Duration::from_millis(250));
-        assert_eq!(
-            rig.played.lock().unwrap().clone(),
-            vec!["Renamed it.".len(), "More.".len()]
-        );
-        assert_eq!(
-            rig.shared.reported.lock().unwrap().clone(),
-            vec![Phase::Speaking, Phase::Connecting]
-        );
-    }
-
-    #[test]
-    fn an_offered_reply_left_waiting_at_a_click_off_is_noted_in_the_chat_and_not_played() {
-        let rig = Rig::talking_over(Standing::Idle, TalkOver::On);
-        let listening = rig.floor.hold();
-        rig.say("p1", true, "Renamed it.");
-        let until = Instant::now() + Duration::from_secs(3);
-        while !rig.floor.is_wanted() && Instant::now() < until {
-            thread::sleep(Duration::from_millis(10));
-        }
-        rig.shared.update(|state| state.snapshot.on = false);
-        drop(listening);
-        let until = Instant::now() + Duration::from_secs(3);
-        while rig.noted.lock().unwrap().is_empty() && Instant::now() < until {
-            thread::sleep(Duration::from_millis(10));
-        }
-        assert_eq!(
-            rig.noted.lock().unwrap().clone(),
-            vec![("Renamed it.".to_owned(), 0)]
-        );
-        assert!(rig.played.lock().unwrap().is_empty());
+        thread::sleep(Duration::from_millis(400));
+        assert_eq!(first.len() + rig.queued(1).len(), 2);
     }
 }

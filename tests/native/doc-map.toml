@@ -24,7 +24,7 @@ sources = ["desktop/src/avatar.rs", "app/src/context.rs", "app/src/scope.rs"]
 
 [[section]]
 doc = "README.md#talk-to-voyager"
-sources = ["app/src/voice_layer.rs", "app/src/voice_layer_decide.rs", "app/src/voice_route.rs", "desktop/src/speech.rs", "app/src/voyager_start.rs", "app/src/workspace/voyager.rs", "app/src/voyager_adapter/**", "app/src/voyager_adapter.rs"]
+sources = ["app/src/voice_layer.rs", "app/src/voice_layer_decide.rs", "desktop/src/speech.rs", "app/src/voyager_start.rs", "app/src/workspace/voyager.rs", "app/src/voyager_adapter/**", "app/src/voyager_adapter.rs"]
 
 [[section]]
 doc = "README.md#what-voyager-can-do"
@@ -156,11 +156,11 @@ sources = ["tests/native/src/audio.rs", "tests/native/src/audio/**", "tests/nati
 
 [[section]]
 doc = "tests/native/README.md#the-voice-journey"
-sources = ["tests/native/src/journey/voice.rs", "tests/native/src/audio/voice.rs", "tests/native/src/audio/engine.rs", "tests/native/src/audio/room.rs", "tests/native/fixtures/hearing/**", "tests/native/controls/voice-hearing-cap.patch", "tests/native/controls/voice-turn.patch", "tests/native/controls/voice-handoff.patch", "tests/native/controls/voice-speak.patch", "tests/native/controls/voice-first-paragraph.patch", "tests/native/controls/voice-hearing.patch", "tests/native/controls/voice-reply-marker.patch", "tests/native/controls/voice-room.patch", "tests/native/controls/voice-quiet.patch", "tests/native/controls/voice-floor-wait.patch", "tests/native/controls/voice-click-cuts.patch", "tests/native/controls/voice-mic-reopens.patch", "tests/native/controls/voice-sentences.patch", "tests/native/controls/voice-comma.patch", "tests/native/controls/voice-limit.patch", "tests/native/controls/voice-numbers.patch", "tests/native/controls/voice-streams.patch", "tests/native/controls/voice-chat-off.patch", "tests/native/controls/voice-chat-promise.patch", "tests/native/controls/voice-offer-off.patch", "tests/native/controls/voice-ack-drop.patch", "tests/native/controls/voice-ack-ignored.patch", "tests/native/controls/voice-kept-clip.patch", "tests/native/controls/voice-trim-late.patch", "tests/native/controls/voice-talk-over-auto.patch", "tests/native/src/agent.rs"]
+sources = ["tests/native/src/journey/voice.rs", "tests/native/src/audio/voice.rs", "tests/native/src/audio/engine.rs", "tests/native/src/audio/room.rs", "tests/native/fixtures/hearing/**", "tests/native/controls/voice-hearing-cap.patch", "tests/native/controls/voice-turn.patch", "tests/native/controls/voice-handoff.patch", "tests/native/controls/voice-speak.patch", "tests/native/controls/voice-first-paragraph.patch", "tests/native/controls/voice-hearing.patch", "tests/native/controls/voice-reply-marker.patch", "tests/native/controls/voice-room.patch", "tests/native/controls/voice-quiet.patch", "tests/native/controls/voice-floor-wait.patch", "tests/native/controls/voice-click-cuts.patch", "tests/native/controls/voice-mic-reopens.patch", "tests/native/controls/voice-sentences.patch", "tests/native/controls/voice-comma.patch", "tests/native/controls/voice-limit.patch", "tests/native/controls/voice-numbers.patch", "tests/native/controls/voice-streams.patch", "tests/native/controls/voice-ack-drop.patch", "tests/native/controls/voice-sent-first.patch", "tests/native/controls/voice-sent-on-refusal.patch", "tests/native/controls/voice-kept-clip.patch", "tests/native/controls/voice-trim-late.patch", "tests/native/controls/voice-talk-over-auto.patch", "tests/native/src/agent.rs"]
 
 [[section]]
 doc = "tests/native/README.md#talking-over-a-reply"
-sources = ["tests/native/src/journey/voice_talk_over.rs", "tests/native/src/audio/voice.rs", "tests/native/src/journey.rs", "tests/native/src/native.rs", "tests/native/controls/voice-talk-over.patch", "tests/native/controls/voice-backchannel.patch", "tests/native/controls/voice-cut-off.patch", "tests/native/controls/voice-stop.patch"]
+sources = ["tests/native/src/journey/voice_talk_over.rs", "tests/native/src/audio/voice.rs", "tests/native/src/journey.rs", "tests/native/src/native.rs", "tests/native/controls/voice-talk-over.patch", "tests/native/controls/voice-no-cut.patch", "tests/native/controls/voice-cut-off.patch", "tests/native/controls/voice-cut-unsent.patch"]
 
 [[section]]
 doc = "tests/native/README.md#daily-start"
@@ -592,7 +592,7 @@ sources = ["desktop/src/speech.rs"]
 
 [[section]]
 doc = "docs/voice.md#one-spoken-exchange"
-sources = ["app/src/audio_io.rs", "app/src/voice_layer.rs", "app/src/voice_layer_decide.rs", "app/src/voice_speaker.rs", "app/src/voice_route.rs", "app/src/speech.rs", "app/src/spoken.rs", "app/src/client_voyager.rs", "app/src/voyager_adapter/**", "app/src/voyager_adapter.rs"]
+sources = ["app/src/audio_io.rs", "app/src/voice_layer.rs", "app/src/voice_layer_decide.rs", "app/src/voice_speaker.rs", "app/src/speech.rs", "app/src/spoken.rs", "app/src/client_voyager.rs", "app/src/voyager_adapter/**", "app/src/voyager_adapter.rs"]
 
 [[section]]
 doc = "docs/voice.md#without-the-voyager-command"
@@ -600,7 +600,7 @@ sources = ["app/src/voyager_start.rs", "app/src/voyager_binding.rs", "desktop/ca
 
 [[section]]
 doc = "docs/voice.md#small-talk"
-sources = ["app/src/voice_route.rs", "app/src/spoken.rs", "app/src/spoken_talk.md", "app/src/voice_layer.rs"]
+sources = ["app/src/spoken.rs", "app/src/spoken_talk.md", "app/src/voice_layer.rs"]
 
 [[section]]
 doc = "docs/voice.md#the-speech-detector"
@@ -632,7 +632,7 @@ sources = ["app/src/spoken.rs", "app/src/spoken_talk.md", "app/src/spoken_who.md
 
 [[section]]
 doc = "docs/voice.md#the-seam"
-sources = ["app/src/voice_adapter.rs", "app/src/voice_layer.rs", "app/src/speech.rs", "app/src/voice_route.rs", "app/src/voice_parts.rs", "app/src/audio_io.rs", "app/src/voyager_adapter.rs", "app/src/voyager_adapter/**", "app/src/voyager_agent.rs", "app/src/voyager_agent/**"]
+sources = ["app/src/voice_adapter.rs", "app/src/voice_layer.rs", "app/src/speech.rs", "app/src/voice_parts.rs", "app/src/audio_io.rs", "app/src/voyager_adapter.rs", "app/src/voyager_adapter/**", "app/src/voyager_agent.rs", "app/src/voyager_agent/**"]
 
 [[section]]
 doc = "docs/voice.md#the-omni-engine"

@@ -159,11 +159,12 @@ Voice stays on until you click the control again. A silent room, the end of a
 reply or a fault leaves it on. Hold the pointer over the control to see what it
 is doing.
 
-The voice answers small talk itself. Every other request goes to Voyager as
-text, and the voice may say a short acknowledgement while Voyager works. If you
+Everything you say goes to Voyager as text, and the voice says "Sent." once it
+gets there. If you
 speak while Voyager is working on something you said, it stops that work and
 takes your new words. If it is working on something else, it takes your words
-while it works.
+while it works. With talk over off, or Auto on speakers, words said while Sent.
+plays are lost. With talk over on, or Auto with headphones, they are kept.
 
 ### What Voyager can do
 
@@ -215,7 +216,7 @@ conversation. A Codex Voyager keeps the settings its conversation began with.
 ### Use the chat window
 
 Click the chat button to open the chat window. It shows Voyager's spoken
-replies and the voice's own small talk. It also shows any spoken request that
+replies. It also shows any spoken request that
 was refused before it reached Voyager.
 
 When you type in the chat window, your message goes to a separate, private

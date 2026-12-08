@@ -1,12 +1,13 @@
 diff --git a/app/src/voice_layer_decide.rs b/app/src/voice_layer_decide.rs
+index 590033cb..a157d3b6 100644
 --- a/app/src/voice_layer_decide.rs
 +++ b/app/src/voice_layer_decide.rs
-@@ -18,7 +18,7 @@
+@@ -16,7 +16,7 @@ impl Exchange<'_> {
+             self.trace.mark("dropped");
+             return Decided::Nothing;
          }
-         let text = match voice_route::route_traced(self.routing, self.trace, heard) {
-             Route::Chat(text) => text,
--            Route::Voyager(ack) => return Decided::Voyager(spoken::prompt(heard), ack),
-+            Route::Voyager(ack) => return Decided::Voyager(heard.to_owned(), ack),
-         };
-         let clips: Result<Vec<Clip>, Fault> = text
-             .pieces()
+-        Decided::Voyager(spoken::prompt(heard))
++        Decided::Voyager(heard.to_owned())
+     }
+ 
+     pub(super) fn deliver(&self, prompt: &str, interrupting: bool) -> Result<(), SendFailure> {
