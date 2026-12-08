@@ -2379,7 +2379,7 @@ features:
     code: [app/src/client_voyager.rs, app/src/launch.rs, docs/voice.md]
   - id: settings
     name: Settings
-    summary: 'Open Settings from the Home menu, choose Codex as Voyager''s agent, and find settings.json holding it, the switch line shown and Voyager''s Claude terminal still live. Break settings.json by hand, find its error shown with Codex still chosen and a click refused, then fix it and find the open dialog redrawn. Press Restart Voyager after this turn while Voyager works and find it wait for the turn to end. Choose Codex, restart, and find only Voyager''s own programs stopped and Voyager running on Codex. Restart again and find the same conversation. Break settings.json by hand, quit, stop Core and launch again, and find Voyager started on Codex, the last good choice, with the file''s error shown.'
+    summary: 'Open Settings from the Home menu, choose Codex as Voyager''s agent, and find settings.json holding it, the switch line shown and Voyager''s Claude terminal still live. Break settings.json by hand, find its error shown with Codex still chosen and a click refused, then fix it and find the open dialog redrawn. Press Restart Voyager after this turn while Voyager works and find it wait for the turn to end. Choose Codex, restart, and find only Voyager''s own programs stopped and Voyager running on Codex. Restart again and find the same conversation. Choose Claude by hand, so the last good differs from the Codex defaults, break settings.json, quit, stop Core and launch again, and find Voyager started on Claude, the last good choice, with the file''s error shown.'
     group: assistant
     owner: application-queue
     shared_with: [desktop-presentation]
