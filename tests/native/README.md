@@ -2248,6 +2248,15 @@ then fails on the expectation `Claude's first message is the approved text and n
 as the path when no transcript was found. `a-missing-transcript-is-said-not-hidden` then fails on the expectation `the status line on screen says Voyager is on Claude but Codex's transcript was not found, and where it looked`. The
 `agent-switch-repeats` patch never clears the handoff when a start is confirmed. `the-handoff-is-sent-once` then fails on the expectation `the saved record held no handoff once the first start was confirmed`.
 
+`the-handoff-is-sent-once` runs right after `codex-to-claude-points-at-codexs-rollout`, before any other switch. No restart on the same agent
+delivers a waiting handoff. Claude drops the first message on a resume, a Voyager terminal that ended starts again with `--resume`, a Claude start
+without `--resume` follows only a switch, and a Codex thread that resumes gets no first message. So a handoff that is never cleared would otherwise
+show first at the next switch, where the carry rule hands it on unchanged, and `claude-to-codex-points-at-claudes-transcript` would fail on the
+model's message instead. Running first after the switch makes this case's record check the first to meet it. The case then launches the app again
+on Claude and expects a resume of the same session with no `[app]` message and no `--add-dir`, the record still without a handoff, and the stand-in's
+transcript holding the handoff message once, both before and after the new start. The transcript counts what the stand-in received, so a handoff
+delivered again by any path shows there.
+
 `a-missing-transcript-is-said-not-hidden` also has the switched Voyager rename the
 selected Fleet with `voyager do`. The canvas reads the workspace again for that
 change, and the reply carries no message. The case reads the status line in the

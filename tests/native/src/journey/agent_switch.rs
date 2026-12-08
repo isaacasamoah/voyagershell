@@ -12,12 +12,12 @@ use voyager_contract::RenameTarget;
 
 cases! {
     CodexToClaude => "codex-to-claude-points-at-codexs-rollout",
+    SentOnce => "the-handoff-is-sent-once",
     ClaudeToCodex => "claude-to-codex-points-at-claudes-transcript",
-    MissingTranscript => "a-missing-transcript-is-said-not-hidden",
-    SentOnce => "the-handoff-is-sent-once";
+    MissingTranscript => "a-missing-transcript-is-said-not-hidden";
+    "the-handoff-is-sent-once" needs "codex-to-claude-points-at-codexs-rollout",
     "claude-to-codex-points-at-claudes-transcript" needs "codex-to-claude-points-at-codexs-rollout",
     "a-missing-transcript-is-said-not-hidden" needs "claude-to-codex-points-at-claudes-transcript",
-    "the-handoff-is-sent-once" needs "a-missing-transcript-is-said-not-hidden",
 }
 
 pub const CONTROL: Case = Case::ClaudeToCodex;
@@ -184,11 +184,22 @@ fn app_word(words: &[String]) -> Option<String> {
     words.iter().find(|word| word.starts_with(APP)).cloned()
 }
 
-fn handoffs_seen(native: &Native) -> Result<usize> {
-    Ok(seen(native)?
+fn handoffs_in_transcript(session: &str) -> usize {
+    transcripts_of(session)
         .iter()
-        .filter(|request| request.users.iter().any(|text| text.contains(TAKING_OVER)))
-        .count())
+        .filter_map(|path| fs::read_to_string(path).ok())
+        .flat_map(|text| {
+            text.lines()
+                .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+                .collect::<Vec<_>>()
+        })
+        .filter(|line| line["type"] == "user")
+        .filter(|line| {
+            line["message"]["content"]
+                .as_str()
+                .is_some_and(|text| text.contains(TAKING_OVER))
+        })
+        .count()
 }
 
 fn has_no_handoff(record: &Value) -> bool {
@@ -239,6 +250,49 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             )
             .observed("argv", words)?
             .observed("rollouts", rollouts)
+    })?;
+    cases.check(native, Case::SentOnce, |native| {
+        let before = bound(native);
+        let session = session_of(native)?.context("The Claude record holds no session")?;
+        let confirmed = has_no_handoff(&voyager_record(native)?);
+        let handed = handoffs_in_transcript(&session);
+        switch(native, false)?;
+        let started = native.watch(|native| claude_voyager(native, before.as_deref()))?;
+        let words = started
+            .as_ref()
+            .map(|(_, words)| words.clone())
+            .unwrap_or_default();
+        let after = voyager_record(native)?;
+        let afterwards = handoffs_in_transcript(&session);
+        Verdict::new()
+            .expect(
+                "the saved record held no handoff once the first start was confirmed",
+                confirmed,
+            )
+            .expect("Voyager started again on Claude", started.is_some())
+            .expect(
+                "the new start resumes the same conversation",
+                words
+                    .windows(2)
+                    .any(|pair| pair[0] == "--resume" && pair[1] == session),
+            )
+            .expect(
+                "the new start carries no handoff message and no folder to read",
+                app_word(&words).is_none() && added_folder(&words).is_none(),
+            )
+            .expect(
+                "the saved record still holds no handoff",
+                has_no_handoff(&after),
+            )
+            .expect(
+                "Claude's transcript holds the handoff once, before and after the new start",
+                handed == 1 && afterwards == 1,
+            )
+            .observed("argv", words)?
+            .observed(
+                "handoffs in the transcript",
+                json!({"before": handed, "after": afterwards}),
+            )
     })?;
     cases.check(native, Case::ClaudeToCodex, |native| {
         let session = session_of(native)?.context("The Claude record holds no session")?;
@@ -366,44 +420,6 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             .observed("status line", drawn)?
             .observed("status line at the rename", kept)?
             .observed("rename", renamed)?
-            .observed("argv", words)
-    })?;
-    cases.check(native, Case::SentOnce, |native| {
-        let before = bound(native);
-        let session = session_of(native)?.context("The Claude record holds no session")?;
-        let confirmed = has_no_handoff(&voyager_record(native)?);
-        let handed = handoffs_seen(native)?;
-        switch(native, false)?;
-        let started = native.watch(|native| claude_voyager(native, before.as_deref()))?;
-        let words = started
-            .as_ref()
-            .map(|(_, words)| words.clone())
-            .unwrap_or_default();
-        let after = voyager_record(native)?;
-        Verdict::new()
-            .expect(
-                "the saved record held no handoff once the first start was confirmed",
-                confirmed,
-            )
-            .expect("Voyager started again on Claude", started.is_some())
-            .expect(
-                "the new start resumes the same conversation",
-                words
-                    .windows(2)
-                    .any(|pair| pair[0] == "--resume" && pair[1] == session),
-            )
-            .expect(
-                "the new start carries no handoff message and no folder to read",
-                app_word(&words).is_none() && added_folder(&words).is_none(),
-            )
-            .expect(
-                "the saved record still holds no handoff",
-                has_no_handoff(&after),
-            )
-            .expect(
-                "the model has seen no further handoff since",
-                handoffs_seen(native)? == handed,
-            )
             .observed("argv", words)
     })
 }

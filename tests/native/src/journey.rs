@@ -1359,11 +1359,7 @@ mod tests {
             (
                 Journey::AgentSwitch,
                 "the-handoff-is-sent-once",
-                &[
-                    "codex-to-claude-points-at-codexs-rollout",
-                    "claude-to-codex-points-at-claudes-transcript",
-                    "a-missing-transcript-is-said-not-hidden",
-                ],
+                &["codex-to-claude-points-at-codexs-rollout"],
             ),
             (
                 Journey::Settings,
