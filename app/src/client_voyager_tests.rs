@@ -66,7 +66,7 @@ impl Rig {
     fn heard(&self) -> Vec<String> {
         let mut watcher = Watcher::default();
         watcher
-            .lines(&self.replies.snapshot().turns, |_| Some(Standing::Idle))
+            .lines(&self.replies.snapshot().turns, || Some(Standing::Idle))
             .into_iter()
             .map(|line| match line {
                 Line::Reply { text, .. } => text.as_str().to_owned(),
