@@ -483,12 +483,11 @@ a repeated `index`. A message is complete once its `last` flush is released. A
 turn holds at most 256 KiB of text, a target to measure, and past it the turn
 is marked truncated.
 
-`TurnEnd` records the `Stop` text on its turn. The turn is matched when every
-message is complete and the streamed final message equals that text, ignoring
-trailing whitespace. Otherwise it is not matched and the `Stop` text is the
-reply. A lost chunk is never retried, because the `Stop` text settles it. A
-chunk that arrives after its `Stop` and completes a message re-checks the
-match, because the hooks race by a few milliseconds. A Stop hook in the
+`TurnEnd` records the `Stop` text on its turn. The voice reads a spoken turn
+from its messages and never from the `Stop` text, so a lost chunk is never
+retried and its message is read at the `Stop` up to the gap. A chunk that
+arrives after its `Stop` still joins its message, because the hooks race by a
+few milliseconds. A Stop hook in the
 person's own setup can continue a turn, so the same turn gets a new message
 after a `Stop` and then a second `Stop`. The new message withdraws the first
 `Stop` and the second one settles the turn. `TurnFailed` records its error,
@@ -503,8 +502,7 @@ message text and in the `Stop` text when it hands a turn out. Text before the
 first marker is dropped and every later marker is removed, so the chat and the
 speech never carry the marker or anything ahead of it. A reply without the
 marker reads unchanged, and the strip happens once,
-upstream of the speech filter and the chat note. The match test above compares
-the texts after the strip. Sometimes a turn's `Stop` text carries text, but
+upstream of the speech filter and the chat note. Sometimes a turn's `Stop` text carries text, but
 neither it nor any message of the turn holds the marker. `Replies` then writes
 one line to standard error, once per turn. The line gives the unix time and says
 the marker was missing. The line holds no reply text and the miss changes

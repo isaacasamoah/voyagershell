@@ -1,24 +1,33 @@
-diff --git a/app/src/voice_speaker.rs b/app/src/voice_speaker.rs
---- a/app/src/voice_speaker.rs
-+++ b/app/src/voice_speaker.rs
-@@ -263,9 +263,18 @@ fn play_all(
-         *reported.lock().unwrap_or_else(PoisonError::into_inner) = Some(reason);
-         None
-     });
--    let finish = speaker.play(Box::new(std::iter::once(first).chain(next)));
-+    speaker.play(Box::new(std::iter::once(first)))(&|| parts.seam.has_stopped());
-     note_unspoken(parts, line);
--    finish(&|| parts.seam.has_stopped());
-+    for clip in next {
-+        if parts.seam.has_stopped() {
-+            break;
-+        }
-+        let Ok(speaker) = parts.audio.speaker(clip.rate) else {
-+            break;
-+        };
-+        parts.trace.mark("speaker-opened");
-+        speaker.play(Box::new(std::iter::once(clip)))(&|| parts.seam.has_stopped());
-+    }
-     parts.trace.mark("speech-ended");
-     failure
-         .lock()
+diff --git a/app/src/voice_layer.rs b/app/src/voice_layer.rs
+index dec1cab0..f15c23e9 100644
+--- a/app/src/voice_layer.rs
++++ b/app/src/voice_layer.rs
+@@ -397,10 +397,26 @@ impl Exchange<'_> {
+                 }
+                 continue;
+             }
+-            let Some(sounding) = self.start_reply(reply, Phase::Speaking) else {
++            let Reply { text, label, first, rest } = reply;
++            let (none, nothing) = std::sync::mpsc::channel();
++            drop(none);
++            let only_first = Reply { text, label, first, rest: nothing };
++            let Some(sounding) = self.start_reply(only_first, Phase::Speaking) else {
+                 continue;
+             };
+-            let notice = self.play_out(sounding);
++            while !sounding.ended() {
++                thread::sleep(PLAY_OUT_LOOK);
++            }
++            for (clip, words) in rest.into_iter().map_while(Result::ok) {
++                let Ok(speaker) = self.audio.speaker(clip.rate) else {
++                    break;
++                };
++                self.trace.mark("speaker-opened");
++                self.trace.mark_words("piece-started", &words);
++                Sounding::start(speaker, clip).wait();
++            }
++            self.trace.mark("speech-ended");
++            let notice = sounding.failure();
+             let after = match self.seam.is_on() {
+                 true => Phase::Connecting,
+                 false => Phase::Ready,

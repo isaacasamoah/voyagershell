@@ -3,9 +3,8 @@ use crate::agent::{BLOCKED_REPLY, QUEUED_REPLY, REPLY_MARKER, SLOW_REPLY, TYPED_
 use crate::audio::engine::Sandboxed;
 use crate::audio::room;
 use crate::audio::speech::{
-    self as speech, DOCK_ON_THIS_FLEET, HELLO_HOW_ARE_YOU, HEY_IM_HERE, Kind, OPEN_THE_ROADMAP,
-    OPEN_THEN_DOCK, PAUSED_WORDS, RENAME_THE_FLEET, RENAME_TO_HARBOR, Samples,
-    WHAT_ABOUT_THE_TESTS,
+    self as speech, DOCK_ON_THIS_FLEET, HELLO_HOW_ARE_YOU, Kind, OPEN_THE_ROADMAP, OPEN_THEN_DOCK,
+    PAUSED_WORDS, RENAME_THE_FLEET, RENAME_TO_HARBOR, Samples, WHAT_ABOUT_THE_TESTS,
 };
 use crate::audio::voice::{
     self, CONNECTING, LISTENING, READY, Turn, median, word_errors, words_contain, words_match,
@@ -28,9 +27,8 @@ cases! {
     EngineReady => "engine-ready" setup,
     NoCaptureWithoutClick => "no-capture-without-click",
     VoyagerIsBound => "voyager-is-bound" setup,
-    SmallTalkIsAnswered => "small-talk-is-answered-by-the-voice",
-    RequestGetsNoChatReply => "request-gets-no-chat-reply",
-    OfferGoesToVoyager => "small-talk-that-draws-an-offer-goes-to-voyager",
+    SmallTalkIsSent => "small-talk-is-sent-to-voyager-and-says-sent",
+    RequestSaysSentAfterTheSend => "request-says-sent-after-it-is-sent",
     AutoKeepsTheMicrophonePaused => "auto-on-speakers-keeps-the-microphone-paused",
     TurnWaitsForTheSentence => "turn-waits-for-the-sentence",
     StartThumpIsNotSpeech => "start-thump-is-not-speech",
@@ -40,7 +38,7 @@ cases! {
     RoomSoundIsNeverATurn => "room-sound-is-never-a-turn",
     RequestInRoomSoundIsSent => "request-in-room-sound-is-sent",
     QuietVoiceIsATurn => "quiet-voice-is-a-turn",
-    RenameIsHeard => "rename-is-heard-and-acknowledged",
+    RenameIsHeard => "rename-is-heard",
     WordsReachVoyager => "words-reach-voyager",
     ReplyIsSpoken => "reply-is-spoken",
     TypedReplyIsSilent => "typed-reply-is-silent",
@@ -60,7 +58,6 @@ cases! {
     QueuedRestGetsBothReplies => "a-rest-queued-behind-a-turn-escape-did-not-stop-gets-both-replies",
     RestWhileBlockedSendsNothing => "a-rest-to-a-voyager-waiting-for-a-permission-sends-nothing-and-says-it-needs-you",
     EscapeReadCatchesABlockedVoyager => "the-escape-read-catches-a-voyager-that-turned-blocked",
-    UnfinishedRequestGetsGoOn => "an-unfinished-request-gets-go-on",
     LongRestReachesVoyagerWhole => "a-long-rest-to-a-long-request-reaches-voyager-whole",
     NeverShownVoyagerSpeaks => "a-reply-is-spoken-and-noted-in-the-chat-while-voyager-is-never-shown",
     EngineMemoryStaysFlat => "engine-memory-stays-flat-across-requests",
@@ -76,10 +73,8 @@ const RUNS: usize = 10;
 const CPU_FIXTURE_BOUND_MS: i64 = 2100;
 const QUESTION: &str = "What is in this fleet?";
 const CREW_MESSAGE: &str = "Ask the build crew to run the tests.";
-const LOOK_LINES: [&str; 4] = ["one-sec", "let-me-look", "checking", "okay-checking"];
-const SURE_LINES: [&str; 4] = ["sure", "okay", "got-it", "sure-thing"];
 const SPOKEN_AS: &str = "Docked on this fleet. The Fleet was already open.";
-const RESUMED_PAUSE_MS: u32 = 3000;
+const RESUMED_PAUSE_MS: u32 = 2800;
 const CREW_QUESTION: &str = "question-06";
 const CREW_COMMAND: &str = "command-36";
 const STOP_COMMAND: &str = "command-30";
@@ -106,7 +101,6 @@ const LONG_REST: [&str; 9] = [
     "question-17",
 ];
 const FAIL_QUESTION: &str = "question-08";
-const CUT_SHARE_PERCENT: usize = 70;
 const NEEDS_YOU: &str = "needs-you";
 const OTHER: &str = "Opened the roadmap on the right.";
 pub(super) const REPLY_PIECES: [&str; 2] = ["Docked on this fleet.", "The Fleet was already open."];
@@ -292,12 +286,12 @@ fn drive_cases(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
     let Some(voyager) = cases.make(native, Case::VoyagerIsBound, bind_voyager)? else {
         return Ok(());
     };
-    cases.check(native, Case::SmallTalkIsAnswered, |native| {
+    cases.check(native, Case::SmallTalkIsSent, |native| {
         let replanted = voice::planted_clip_rendered_again(native)?;
         if !(replanted.replaced && replanted.all_kept) {
             return Verdict::new()
                 .expect(
-                    "the run-on One sec. clip planted in the clip cache is rendered again before the first turn",
+                    "the run-on Sent. clip planted in the clip cache is rendered again before the first turn",
                     replanted.replaced,
                 )
                 .expect(
@@ -308,22 +302,22 @@ fn drive_cases(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
         }
         let kept = voice::kept_clips(native)?;
         let said = voice::converse(native, &HELLO_HOW_ARE_YOU, "small-talk")?;
-        let reply = said.chat.clone().unwrap_or_default();
-        let transcript = voice::transcribe(native, "small-talk")?;
         let screen = voice::terminal_text(native, &voyager)?;
         Verdict::new()
-            .expect("the voice answers the small talk itself", !reply.is_empty())
             .expect(
-                "nothing reaches Voyager",
-                !said.sent && !screen.contains(&spoken(HELLO_HOW_ARE_YOU.words)),
+                "the small talk is heard as spoken",
+                said.heard
+                    .as_deref()
+                    .is_some_and(|words| words_match(words, HELLO_HOW_ARE_YOU.words)),
             )
             .expect(
-                "no acknowledgement line plays before the voice's own reply",
-                said.choice.is_none() && said.acknowledgement.is_none(),
+                "the words reach Voyager as a spoken message",
+                said.sent && screen.contains(&spoken(HELLO_HOW_ARE_YOU.words)),
             )
             .expect(
-                "the speaker carries most of the reply's words",
-                most_words_heard(&transcript, &reply),
+                "the speaker plays the kept Sent. clip",
+                said.acknowledgement.as_deref() == Some("sent")
+                    && said.spoken.as_ref().is_some_and(|score| score.matches()),
             )
             .observed(
                 "firstSoundAfterCaptureMs",
@@ -331,44 +325,29 @@ fn drive_cases(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             )?
             .observed("conversation", json!(said))?
             .observed("plantedClip", replanted)?
-            .observed("keptClips", kept)?
-            .observed("speakerHeard", transcript)
+            .observed("keptClips", kept)
     })?;
-    cases.check(native, Case::RequestGetsNoChatReply, |native| {
-        let said = voice::converse(native, &RENAME_TO_HARBOR, "no-chat-reply")?;
-        let chatted = said.marks.iter().any(|mark| mark.event == "chat-started");
+    cases.check(native, Case::RequestSaysSentAfterTheSend, |native| {
+        let said = voice::converse(native, &RENAME_TO_HARBOR, "sent-after-send")?;
         Verdict::new()
-            .expect(
-                "the request plays only the line its routing choice names, at the speaker",
-                plays_its_choice(&said),
-            )
-            .expect(
-                "the voice gives no chat reply",
-                said.chat.is_none() && !chatted,
-            )
             .expect("the words are sent to Voyager", said.sent)
-            .observed("choice", &said.choice)?
-            .observed("conversation", json!(said))
-    })?;
-    cases.check(native, Case::OfferGoesToVoyager, |native| {
-        let said = voice::converse(native, &HEY_IM_HERE, "offer")?;
-        let chatted = said.marks.iter().any(|mark| mark.event == "chat-started");
-        Verdict::new()
             .expect(
-                "the small talk is heard as spoken",
-                said.heard
-                    .as_deref()
-                    .is_some_and(|words| words_match(words, HEY_IM_HERE.words)),
+                "the only line the voice plays before Voyager's reply is Sent., and it starts after the send is marked",
+                voice::says_sent_after_the_send(&said.marks),
             )
             .expect(
-                "the voice speaks no reply of its own, because the model's reply offers to help",
-                said.chat.is_none() && !chatted,
+                "the speaker plays the kept Sent. clip",
+                said.spoken.as_ref().is_some_and(|score| score.matches()),
             )
             .expect(
-                "the withheld reply plays no line, because the voice falls back to none",
-                said.choice.as_deref() == Some("none") && said.acknowledgement.is_none(),
+                "the voice makes no chat reply and chooses no line",
+                !said.marks.iter().any(|mark| {
+                    matches!(
+                        mark.event.as_str(),
+                        "chat-started" | "acknowledgement-chosen"
+                    )
+                }),
             )
-            .expect("the words are sent to Voyager", said.sent)
             .observed("conversation", json!(said))
     })?;
     cases.check(native, Case::AutoKeepsTheMicrophonePaused, |native| {
@@ -647,10 +626,6 @@ fn drive_cases(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             .expect(
                 "the words come back as spoken",
                 words_match(&words, RENAME_TO_HARBOR.words),
-            )
-            .expect(
-                "a plain command plays no line, because its effect is visible",
-                said.choice.as_deref() == Some("none") && said.acknowledgement.is_none(),
             )
             .expect(
                 "listening resumes after the turn without another click",
@@ -969,9 +944,9 @@ fn drive_cases(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
                 .with_context(|| format!("No committed request says {words}"))
         };
         let lines = [
-            ("none", DOCK_ON_THIS_FLEET.words.to_owned(), DOCK_ON_THIS_FLEET.samples()?),
-            ("look", QUESTION.to_owned(), request(QUESTION)?.samples.clone()),
-            ("sure", CREW_MESSAGE.to_owned(), request(CREW_MESSAGE)?.samples.clone()),
+            ("dock", DOCK_ON_THIS_FLEET.words.to_owned(), DOCK_ON_THIS_FLEET.samples()?),
+            ("question", QUESTION.to_owned(), request(QUESTION)?.samples.clone()),
+            ("crew", CREW_MESSAGE.to_owned(), request(CREW_MESSAGE)?.samples.clone()),
         ];
         let mut runs = Vec::new();
         for (expected, words, samples) in &lines {
@@ -980,10 +955,10 @@ fn drive_cases(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
                     voice::converse_samples(native, samples, &format!("prompt-{expected}-{run}"))?;
                 runs.push(json!({
                     "expected": expected,
-                    "choice": said.choice,
+                    "request": expected,
                     "acknowledgement": said.acknowledgement,
                     "heardRight": said.heard.as_deref().is_some_and(|heard| words_match(heard, words)),
-                    "playsItsChoice": plays_its_choice(&said),
+                    "saysSent": says_sent(&said),
                     "firstSoundAfterCaptureMs": said.first_sound_after_capture_ms,
                 }));
                 native.drawn_label(
@@ -1008,23 +983,23 @@ fn drive_cases(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             .map(|clip| format!("{} opens at level {:.0}", clip.file, clip.opening_level))
             .collect();
         let every = |key: &str| runs.iter().all(|run| run[key] == true);
-        let median_of = |choice: &str| {
+        let median_of = |request: &str| {
             let times: Vec<i64> = runs
                 .iter()
-                .filter(|run| run["choice"] == choice)
+                .filter(|run| run["request"] == request)
                 .filter_map(|run| run["firstSoundAfterCaptureMs"].as_i64())
                 .collect();
             (times.len(), median(&times))
         };
-        let medians: Vec<_> = ["none", "look", "sure"]
+        let medians: Vec<_> = ["dock", "question", "crew"]
             .into_iter()
-            .map(|choice| {
-                let (runs, middle) = median_of(choice);
-                json!({"choice": choice, "runs": runs, "medianMs": middle})
+            .map(|request| {
+                let (runs, middle) = median_of(request);
+                json!({"request": request, "runs": runs, "medianMs": middle})
             })
             .collect();
-        let within_bound = |choice: &str| {
-            median_of(choice)
+        let within_bound = |request: &str| {
+            median_of(request)
                 .1
                 .is_some_and(|middle| middle < CPU_FIXTURE_BOUND_MS)
         };
@@ -1035,14 +1010,14 @@ fn drive_cases(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
                 !openings.is_empty() && loud.is_empty(),
             )
             .expect(
-                "every run plays only the line its routing choice names",
-                every("playsItsChoice"),
+                "every run plays Sent. alone, after the send is marked, and the speaker holds that clip",
+                every("saysSent"),
             )
             .expect(
-                "the median first sound for look and for sure is under the fixture's CPU-engine bound",
-                within_bound("look") && within_bound("sure"),
+                "the median first sound for each request is under the fixture's CPU-engine bound",
+                within_bound("dock") && within_bound("question") && within_bound("crew"),
             )
-            .observed("firstSoundByChoice", &medians)?
+            .observed("firstSoundByRequest", &medians)?
             .observed("clipsHeardBack", clips_heard)?
             .observed("clipsOpeningLoud", loud)?
             .observed("clipOpenings", openings)?
@@ -1078,6 +1053,12 @@ fn drive_cases(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             .expect(
                 "the words were not sent to a Voyager that Core no longer has",
                 !said.sent,
+            )
+            .expect(
+                "Sent. is never said for a turn that was not sent",
+                !said.marks.iter().any(|mark| {
+                    mark.event == "acknowledgement-started" && mark.words.as_deref() == Some("sent")
+                }),
             )
             .expect(
                 "the app played the refusal clip",
@@ -1292,38 +1273,6 @@ fn drive_cases(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
                 rest.resumed.spoken_texts == [BLOCKED_REPLY],
             )
             .observed("rest", &rest)
-    })?;
-    cases.check(native, Case::UnfinishedRequestGetsGoOn, |native| {
-        let cut = RENAME_TO_HARBOR.samples()?.first_share(CUT_SHARE_PERCENT);
-        let chat_before = voice::chat_lines(native)?;
-        let resumed = voice::resume_during(native, &cut, None, "unfinished")?;
-        let screen = voice::terminal_text(native, &voyager)?;
-        let added = voice::new_chat_lines(&chat_before, &voice::chat_lines(native)?);
-        let count = |event: &str| {
-            resumed
-                .marks
-                .iter()
-                .filter(|mark| mark.event == event)
-                .count()
-        };
-        Verdict::new()
-            .expect(
-                "the cut request is sent once and Voyager answers it with only the hidden marker",
-                count("sent") == 1
-                    && squashed(&screen)
-                        .contains(&squashed("Stand-in claude heard: [spoken] Rename")),
-            )
-            .expect(
-                "the person hears only \"Go on?\", and the marker is never spoken",
-                resumed.spoken_texts == ["go-on"],
-            )
-            .expect(
-                "the chat gains nothing",
-                added.anchored && added.lines.is_empty(),
-            )
-            .observed("chatAdded", &added)?
-            .observed("standInScreen", screen)?
-            .observed("resumed", resumed)
     })?;
     cases.check(native, Case::LongRestReachesVoyagerWhole, |native| {
         let first = request(&LONG_FIRST)?;
@@ -2081,15 +2030,9 @@ fn in_order(pieces: &[String], wanted: &[&str]) -> bool {
         .any(|run| run.iter().zip(wanted).all(|(piece, want)| piece == want))
 }
 
-fn plays_its_choice(said: &voice::Conversation) -> bool {
-    let matched = said.spoken.as_ref().is_some_and(|score| score.matches());
-    let played = said.acknowledgement.as_deref();
-    match said.choice.as_deref() {
-        Some("none") => played.is_none(),
-        Some("look") => matched && played.is_some_and(|key| LOOK_LINES.contains(&key)),
-        Some("sure") => matched && played.is_some_and(|key| SURE_LINES.contains(&key)),
-        _ => false,
-    }
+fn says_sent(said: &voice::Conversation) -> bool {
+    voice::says_sent_after_the_send(&said.marks)
+        && said.spoken.as_ref().is_some_and(|score| score.matches())
 }
 
 fn squashed(text: &str) -> String {
