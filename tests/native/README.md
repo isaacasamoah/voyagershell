@@ -2271,7 +2271,6 @@ No journey control reaches the expectation that the line is still there when the
 canvas draws the rename. The canvas test `a start-up notice stays through replies
 that carry no message until the person next clicks or types` in
 `desktop/canvas-test.cjs` holds that at unit level, and the same patch breaks it too.
-The other four control results are predictions until their controls run.
 
 `--fault kill:SECONDS` and `--fault stop:SECONDS` remain the controls for a
 candidate that crashes or hangs. They work with every journey, before and
