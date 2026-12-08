@@ -1767,7 +1767,7 @@ features:
         journeys: [profile, profile-updates]
       - id: live-edit-keeps-last-good
         kind: user
-        says: 'A valid edit to settings.json, a theme, canvas script or Vessel package shows while the app runs, with no relaunch. A broken edit shows its error and leaves the last usable version running.'
+        says: 'A valid edit to settings.json, a theme, canvas script or Vessel package shows while the app runs, with no relaunch. A broken edit shows its error and leaves the last usable version running. A settings.json broken while the app was closed is treated the same way when the app next starts.'
         owner: content
         guards: []
         checks:
@@ -1997,7 +1997,7 @@ features:
         journeys: [profile-updates]
       - id: live-edit-keeps-last-good
         kind: user
-        says: 'A valid edit to settings.json, a theme, canvas script or Vessel package shows while the app runs, with no relaunch. A broken edit shows its error and leaves the last usable version running.'
+        says: 'A valid edit to settings.json, a theme, canvas script or Vessel package shows while the app runs, with no relaunch. A broken edit shows its error and leaves the last usable version running. A settings.json broken while the app was closed is treated the same way when the app next starts.'
         owner: content
         guards: []
         checks:
@@ -2415,7 +2415,7 @@ features:
         journeys: [codex-voyager, settings]
       - id: live-edit-keeps-last-good
         kind: user
-        says: 'A valid edit to settings.json, a theme, canvas script or Vessel package shows while the app runs, with no relaunch. A broken edit shows its error and leaves the last usable version running.'
+        says: 'A valid edit to settings.json, a theme, canvas script or Vessel package shows while the app runs, with no relaunch. A broken edit shows its error and leaves the last usable version running. A settings.json broken while the app was closed is treated the same way when the app next starts.'
         owner: content
         guards: []
         checks:
