@@ -6,7 +6,7 @@ index 73bd71d..8ea122f 100644
          let mut ended = false;
          for turn in turns {
              let Some(ending) = &turn.ending else {
-+                if turn.kind == Kind::Chat
++                if turn.kind == spoken::Kind::Chat
 +                    && let Some(first) = turn.messages.first()
 +                    && self.seen.insert(turn.id.clone())
 +                {
