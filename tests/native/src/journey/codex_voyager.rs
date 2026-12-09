@@ -304,14 +304,9 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
         let done = native.settle(
             "the chat's answer drawn with Thinking gone",
             |seen| {
-                let lines: Vec<String> = seen
-                    .frame
-                    .elements
-                    .iter()
-                    .filter(|element| {
-                        element.role == voyager_contract::inspection::Role::ChatMessage
-                    })
-                    .map(|element| element.label.clone().unwrap_or_default())
+                let lines: Vec<String> = voice::drawn_chat_lines(&seen.frame.elements)
+                    .into_iter()
+                    .map(|(_, label)| label)
                     .collect();
                 Some((lines, seen.shows(&Target::CHAT_STATUS)))
             },

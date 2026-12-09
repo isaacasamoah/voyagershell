@@ -1694,7 +1694,10 @@ Four controls cover speech after a turn. `tests/native/controls/voice-hearing-ba
 `auto-on-speakers-keeps-the-microphone-paused` runs right after the two cases above. `tests/native/controls/voice-talk-over-auto.patch` reads Auto as headphones whatever the output is, so the microphone stays open while a reply plays. The fed speech then cuts the reply and becomes a turn, and `auto-on-speakers-keeps-the-microphone-paused` fails on it. The cases before it feed no speech while a reply plays, so an open microphone does not change what they observe.
 
 A case that checks what the chat gained reads the chat lines drawn before and after it.
-The new lines are the ones after the last line drawn before. The chat draws only its
+The inspection frame lists elements by key text, not in the order drawn, and the chat's
+keys (`chat-N`, `voyager-N`, `note-N`) share one counter. So every chat reader,
+`voice::drawn_chat_lines`, puts the lines in order by the key's number first. The new lines
+are the ones after the last line drawn before. The chat draws only its
 most recent messages, so a long reply can push that line out of view. Then the new
 lines are the drawn lines whose key number is higher than that line's, in order. A
 stray line that scrolled out above the new ones can't be seen this way. A case that

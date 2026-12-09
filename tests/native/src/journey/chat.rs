@@ -11,7 +11,6 @@ use crate::x11::Key;
 use anyhow::{Context as _, Result};
 use serde::Serialize;
 use serde_json::{Value, json};
-use voyager_contract::inspection::Role;
 use voyager_contract::{FleetId, RenameTarget, WorkspaceView};
 
 cases! {
@@ -80,12 +79,9 @@ impl Chat {
             send: seen.label(&Target::CHAT_SEND).map(str::to_owned),
             status: seen.shows(&Target::CHAT_STATUS),
             error: seen.label(&Target::CHAT_ERROR).map(str::to_owned),
-            messages: seen
-                .frame
-                .elements
-                .iter()
-                .filter(|element| element.role == Role::ChatMessage)
-                .map(|element| element.label.clone().unwrap_or_default())
+            messages: crate::audio::voice::drawn_chat_lines(&seen.frame.elements)
+                .into_iter()
+                .map(|(_, label)| label)
                 .collect(),
         }
     }
