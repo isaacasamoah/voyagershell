@@ -1916,9 +1916,14 @@ Four controls of the voice and Codex Voyager journeys name their case here.
 is answered in a turn of its own as typed, so the `voice` journey's
 `a-rest-queued-behind-a-turn-escape-did-not-stop-gets-both-replies` fails.
 `tests/native/controls/codex-voyager-voice.patch` makes the Voyager adapter take
-the Claude side for every call, so the first spoken words to a Codex Voyager
-already go the wrong way and the `codex-voyager` journey's
-`spoken-words-reach-the-codex-voyager-and-its-reply-is-spoken` fails.
+the Claude side for every call. The first message sent through the adapter is the
+chat case's `case chat hold`. The Claude side finds no terminal for a Codex
+Voyager, so the chat refuses that message with "Not sent. Voyager isn't running."
+and it never reaches Codex. The `codex-voyager` journey's
+`chat-message-steers-the-running-turn` then fails. Picked to
+`spoken-words-reach-the-codex-voyager-and-its-reply-is-spoken`, which runs
+without the chat case, the control fails that case, because the spoken words go
+the same wrong way.
 `tests/native/controls/codex-voyager-dock.patch` stops the dock note being sent
 to a Codex Voyager, so the `codex-voyager` journey's
 `dock-note-reaches-the-next-turn` fails.
