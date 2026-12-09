@@ -1,6 +1,7 @@
 use crate::{
     replies::{Ending, Turn},
     speech::{Phrase, SpokenText, Standing},
+    spoken::Kind,
 };
 use std::collections::HashSet;
 
@@ -68,7 +69,7 @@ impl Watcher {
     ) -> Vec<Line> {
         let mut lines = Vec::new();
         let mut known: Option<Option<Standing>> = None;
-        for turn in turns.iter().filter(|turn| turn.spoken) {
+        for turn in turns.iter().filter(|turn| turn.kind == Kind::Spoken) {
             let unsaid: Vec<String> = self.unsaid(turn).map(str::to_owned).collect();
             for id in unsaid {
                 self.said.insert((turn.id.clone(), id.clone()));
@@ -94,7 +95,7 @@ impl Watcher {
 
     pub fn waiting_on_voyager(&self, turns: &[Turn]) -> bool {
         turns.iter().any(|turn| {
-            turn.spoken
+            turn.kind == Kind::Spoken
                 && (self.unsaid(turn).next().is_some()
                     || match &turn.ending {
                         Some(Ending::Failed { .. }) => !self.failed.contains(&turn.id),
@@ -129,7 +130,7 @@ mod tests {
     }
 
     fn spoken(replies: &Replies, event: ReplyEvent) {
-        replies.accept_with(event, |_| true);
+        replies.accept_with(event, |_| crate::spoken::Kind::Spoken);
     }
 
     fn typed(replies: &Replies, event: ReplyEvent) {

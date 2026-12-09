@@ -1,13 +1,18 @@
-diff --git a/app/src/conversation.rs b/app/src/conversation.rs
-index dc30412..8f497e8 100644
---- a/app/src/conversation.rs
-+++ b/app/src/conversation.rs
-@@ -171,7 +171,7 @@ pub(crate) fn notification(state: &mut Snapshot, value: &Visible, request: &str)
-                 if *complete {
-                     message.text.clone_from(text);
-                 } else {
--                    message.text.push_str(text);
-+                    message.text.clone_from(text);
-                 }
-             } else {
-                 let context = state
+diff --git a/app/src/chat.rs b/app/src/chat.rs
+index 73bd71d..8ea122f 100644
+--- a/app/src/chat.rs
++++ b/app/src/chat.rs
+@@ -60,6 +60,13 @@ impl Record {
+         let mut ended = false;
+         for turn in turns {
+             let Some(ending) = &turn.ending else {
++                if turn.kind == spoken::Kind::Chat
++                    && let Some(first) = turn.messages.first()
++                    && self.seen.insert(turn.id.clone())
++                {
++                    self.push(next(), Role::Assistant, &first.text);
++                    drawn = true;
++                }
+                 continue;
+             };
+             if !self.seen.insert(turn.id.clone()) {

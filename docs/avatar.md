@@ -300,8 +300,8 @@ it, so a click during launch work prepares once when that work ends.
 
 ## Working-core integration
 
-The same controller runs with the working-core workspace, terminal and
-private-chat hosts. The combined release completed the bounded native docking,
+The same controller runs with the working-core workspace, terminal and chat
+hosts. The combined release completed the bounded native docking,
 floating, restoration and Portal journey. The Home overview preserves the
 captured context. When its target is outside the visible Home view, it reuses
 the existing compact out-of-view target, and a click on the parked avatar there

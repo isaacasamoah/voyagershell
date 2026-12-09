@@ -432,11 +432,7 @@ fn answer(
         },
         Ok(SocketRequest::Status) => status(&services.call, vessel, terminal),
         Ok(SocketRequest::Overview) => overview(services, vessel, terminal),
-        Ok(SocketRequest::Focus {
-            spoken,
-            app,
-            prompt,
-        }) => {
+        Ok(SocketRequest::Focus { kind, prompt }) => {
             let reply = focus(&services.call, vessel);
             let bound = binding.names(terminal) && matches!(reply, SocketReply::Focus { .. });
             if binding.names(terminal)
@@ -444,27 +440,27 @@ fn answer(
             {
                 replies.prompt_arrived(id);
             }
-            if bound && !spoken {
-                let mut ledger = turns
+            match (bound, kind, prompt) {
+                (false, _, _) => {}
+                (true, Kind::Typed | Kind::App, None) => turns
                     .lock()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner);
-                match prompt.as_deref() {
-                    Some(turn) if app => ledger.app_prompt(vessel, turn),
-                    _ => ledger.typed_prompt(vessel),
-                }
-            }
-            if spoken && bound {
-                match prompt {
-                    Some(prompt) => {
-                        turns
-                            .lock()
-                            .unwrap_or_else(std::sync::PoisonError::into_inner)
-                            .spoken_prompt(vessel, &prompt);
-                        replies.spoken_arrived(&prompt);
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .typed_prompt(vessel),
+                (true, kind, Some(prompt)) => {
+                    turns
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner)
+                        .marked_prompt(vessel, &prompt, kind);
+                    match kind {
+                        Kind::Spoken => replies.spoken_arrived(&prompt),
+                        Kind::Chat => replies.chat_joined(&prompt),
+                        Kind::Typed | Kind::App => {}
                     }
-                    None => eprintln!(
-                        "A spoken focus request carried no prompt id and was treated as typed"
-                    ),
+                }
+                (true, _, None) => {
+                    eprintln!(
+                        "A marked focus request carried no prompt id and was treated as typed"
+                    )
                 }
             }
             reply
@@ -478,7 +474,6 @@ fn answer(
                     .lock()
                     .unwrap_or_else(std::sync::PoisonError::into_inner)
                     .observe(vessel, turn)
-                    == Kind::Spoken
             });
             SocketReply::Noted
         }

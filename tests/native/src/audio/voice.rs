@@ -1143,23 +1143,7 @@ pub fn chat_lines(native: &Native) -> Result<Vec<ChatLine>> {
     }
     native.settle(
         "the chat drawn",
-        |seen| {
-            Some(
-                seen.frame
-                    .elements
-                    .iter()
-                    .filter(|element| {
-                        element.role == voyager_contract::inspection::Role::ChatMessage
-                    })
-                    .map(|element| {
-                        (
-                            element.key.clone(),
-                            element.label.clone().unwrap_or_default(),
-                        )
-                    })
-                    .collect::<Vec<_>>(),
-            )
-        },
+        |seen| Some(drawn_chat_lines(&seen.frame.elements)),
         |_| true,
     )
 }
@@ -1178,15 +1162,36 @@ fn key_number(key: &str) -> Option<u64> {
     key.rsplit('-').next()?.parse().ok()
 }
 
+fn drawn_order(lines: &[ChatLine]) -> Vec<ChatLine> {
+    let mut ordered = lines.to_vec();
+    ordered.sort_by_key(|(key, _)| key_number(key));
+    ordered
+}
+
+pub fn drawn_chat_lines(elements: &[voyager_contract::inspection::Element]) -> Vec<ChatLine> {
+    let listed: Vec<ChatLine> = elements
+        .iter()
+        .filter(|element| element.role == voyager_contract::inspection::Role::ChatMessage)
+        .map(|element| {
+            (
+                element.key.clone(),
+                element.label.clone().unwrap_or_default(),
+            )
+        })
+        .collect();
+    drawn_order(&listed)
+}
+
 pub fn new_chat_lines(before: &[ChatLine], after: &[ChatLine]) -> ChatAdded {
-    let anchor = before.last().map(|(key, _)| key.clone());
+    let ordered = drawn_order(after);
+    let anchor = drawn_order(before).pop().map(|(key, _)| key);
     let at = anchor
         .as_ref()
-        .and_then(|anchor| after.iter().position(|(key, _)| key == anchor));
+        .and_then(|anchor| ordered.iter().position(|(key, _)| key == anchor));
     let newer = match (at, anchor.as_deref().and_then(key_number)) {
-        (Some(at), _) => Some(after[at + 1..].to_vec()),
+        (Some(at), _) => Some(ordered[at + 1..].to_vec()),
         (None, Some(number)) => Some(
-            after
+            ordered
                 .iter()
                 .filter(|(key, _)| key_number(key).is_some_and(|key| key > number))
                 .cloned()
@@ -2059,6 +2064,64 @@ mod tests {
         let added = new_chat_lines(&before, &after);
         assert!(added.anchored);
         assert_eq!(added.lines, [LONG, DOCKED]);
+    }
+
+    fn message(key: &str, label: &str) -> voyager_contract::inspection::Element {
+        voyager_contract::inspection::Element {
+            role: voyager_contract::inspection::Role::ChatMessage,
+            key: key.to_owned(),
+            label: Some(label.to_owned()),
+            bounds: voyager_contract::inspection::Rect {
+                x: 0.0,
+                y: 0.0,
+                width: 10.0,
+                height: 10.0,
+            },
+        }
+    }
+
+    #[test]
+    fn chat_lines_are_read_in_the_order_drawn_not_the_frames_key_order() {
+        let frame = [
+            message("chat-0", "Hello"),
+            message("chat-2", "Tell me"),
+            message("note-10", "Tenth"),
+            message("note-9", "Ninth"),
+            message("voyager-1", "Reply"),
+            message("voyager-3", "Ocean"),
+        ];
+        let labels: Vec<String> = drawn_chat_lines(&frame)
+            .into_iter()
+            .map(|(_, label)| label)
+            .collect();
+        assert_eq!(
+            labels,
+            ["Hello", "Reply", "Tell me", "Ocean", "Ninth", "Tenth"]
+        );
+    }
+
+    #[test]
+    fn new_chat_lines_reads_a_new_line_by_its_number_when_the_frame_lists_lines_by_key() {
+        const HEARD: &str = "The stand-in heard you.";
+        const BOTH: &str = "The stand-in read both chat messages.";
+        let before = chat(&[
+            ("chat-0", "case chat hold"),
+            ("chat-1", "case chat steer"),
+            ("note-3", HEARD),
+            ("voyager-2", BOTH),
+        ]);
+        let after = chat(&[
+            ("chat-0", "case chat hold"),
+            ("chat-1", "case chat steer"),
+            ("note-3", HEARD),
+            ("note-4", HEARD),
+            ("voyager-2", BOTH),
+        ]);
+        let added = new_chat_lines(&before, &after);
+        assert!(added.anchored);
+        assert_eq!(added.lines, [HEARD]);
+        assert_eq!(added.before, before);
+        assert_eq!(added.after, after);
     }
 
     #[test]

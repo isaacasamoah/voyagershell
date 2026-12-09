@@ -2,8 +2,11 @@ use super::contract::{Agent, Ask, Hook, Hooked, Read, Server};
 use super::transcript::{self, Lookup};
 use crate::core_shapes::Terminal;
 use serde_json::{Value, json};
-use std::ffi::OsString;
-use std::path::{Path, PathBuf};
+use std::{
+    ffi::OsString,
+    fs,
+    path::{Path, PathBuf},
+};
 use voyager_contract::{
     Vessel,
     launch::{Effort, Launch, LaunchSpec, Permissions},
@@ -20,6 +23,49 @@ const API_KEYS: [&str; 2] = ["OPENAI_API_KEY", "CODEX_API_KEY"];
 pub(crate) const SANDBOX_REFUSED: &str = "Voyager can't run on Codex in read-only or workspace-write mode without network access, because Codex would then block Voyager's own commands. Change Voyager's permissions in launches.json to workspace-write with network on, or yolo.";
 
 pub(crate) struct CodexCli;
+
+fn codex_dotenv(codex_home: Option<OsString>, home: Option<OsString>) -> Option<PathBuf> {
+    match codex_home.filter(|value| !value.is_empty()) {
+        Some(directory) => Some(PathBuf::from(directory).join(".env")),
+        None => home.map(|home| PathBuf::from(home).join(".codex/.env")),
+    }
+}
+
+fn api_key_name(line: &str) -> Option<&'static str> {
+    let line = line.trim_start();
+    let line = line
+        .strip_prefix("export")
+        .filter(|rest| rest.starts_with(char::is_whitespace))
+        .map_or(line, str::trim_start);
+    let (name, _) = line.split_once('=')?;
+    let name = name.trim_end();
+    API_KEYS
+        .into_iter()
+        .find(|variable| name.eq_ignore_ascii_case(variable))
+}
+
+fn refuse_codex_dotenv() -> Result<(), String> {
+    match codex_dotenv(std::env::var_os("CODEX_HOME"), std::env::var_os("HOME")) {
+        Some(dotenv) => refuse_dotenv_api_key(&dotenv),
+        None => Ok(()),
+    }
+}
+
+fn refuse_dotenv_api_key(dotenv: &Path) -> Result<(), String> {
+    let Ok(bytes) = fs::read(dotenv) else {
+        return Ok(());
+    };
+    match String::from_utf8_lossy(&bytes)
+        .lines()
+        .find_map(api_key_name)
+    {
+        Some(name) => Err(format!(
+            "{} sets {name}. Codex reads that file itself and would bill per use, so Voyager did not start on Codex. Remove the line to use it.",
+            dotenv.display()
+        )),
+        None => Ok(()),
+    }
+}
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub(crate) struct Settings {
@@ -213,7 +259,7 @@ impl Agent for CodexCli {
     }
 
     fn ready_to_serve(&self) -> Result<(), String> {
-        crate::provider_settings::codex::refuse_codex_dotenv()
+        refuse_codex_dotenv()
     }
 
     fn server(&self, vessel: &Vessel) -> Option<Server> {

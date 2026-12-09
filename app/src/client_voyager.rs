@@ -4,8 +4,8 @@ use crate::core::Error;
 use crate::core_shapes::RunParams;
 use crate::layout_store::{rejected, save};
 use crate::replies::Replies;
-use crate::spoken::{Kind, TurnLedger};
-use crate::voyager_agent::{self, Agent, Served, ServedReplies, Server, Settings};
+use crate::spoken::{Kind, TurnLedger, kind_of};
+use crate::voyager_agent::{self, Agent, Served, ServedEvent, ServedReplies, Server, Settings};
 use crate::voyager_handoff;
 use crate::voyager_start::{self, Standing};
 use crate::workspace::Model;
@@ -381,23 +381,23 @@ impl Owner {
 }
 
 pub(crate) fn served_event(
-    event: &voyager_agent::ServedEvent,
+    event: &ServedEvent,
     mapped: &mut ServedReplies,
     replies: &Replies,
     turns: &Mutex<TurnLedger>,
     vessel: &VesselId,
 ) {
-    if let voyager_agent::ServedEvent::UserMessage { turn, text, .. } = event {
+    if let ServedEvent::UserMessage { turn, text, .. } = event {
         replies.prompt_arrived(turn);
-        let mut ledger = turns.lock().unwrap_or_else(PoisonError::into_inner);
-        if crate::spoken::is_spoken(text) {
-            ledger.spoken_prompt(vessel, turn);
-            drop(ledger);
-            replies.spoken_arrived(turn);
-        } else if crate::spoken::is_app(text) {
-            ledger.app_prompt(vessel, turn);
-        } else {
-            ledger.typed_prompt(vessel);
+        let kind = kind_of(text);
+        turns
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .marked_prompt(vessel, turn, kind);
+        match kind {
+            Kind::Spoken => replies.spoken_arrived(turn),
+            Kind::Chat => replies.chat_joined(turn),
+            Kind::Typed | Kind::App => {}
         }
     }
     for reply in mapped.of(event) {
@@ -406,7 +406,6 @@ pub(crate) fn served_event(
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
                 .observe(vessel, turn)
-                == Kind::Spoken
         });
     }
 }

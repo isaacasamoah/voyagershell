@@ -17,6 +17,56 @@ fn said(turn: &str, text: &str) -> ServedEvent {
     }
 }
 
+fn follow(events: &[ServedEvent]) -> Vec<crate::replies::Turn> {
+    let turns = Mutex::new(TurnLedger::default());
+    let replies = Replies::default();
+    let mut mapped = ServedReplies::default();
+    let vessel = VesselId(crate::workspace::VOYAGER_VESSEL.into());
+    for event in events {
+        served_event(event, &mut mapped, &replies, &turns, &vessel);
+    }
+    replies.snapshot().turns
+}
+
+#[test]
+fn a_chat_message_steered_into_a_spoken_codex_turn_draws_that_turn_in_the_chat() {
+    let turns = follow(&[
+        said("t1", "[spoken] tidy the fleet"),
+        ServedEvent::AgentDelta {
+            turn: "t1".into(),
+            item: "m1".into(),
+            text: "[vy] Tidying".into(),
+        },
+        said("t1", "[chat] and rename it Docs"),
+        ServedEvent::AgentMessage {
+            turn: "t1".into(),
+            item: "m1".into(),
+            text: "[vy] Tidied and renamed.".into(),
+        },
+        ServedEvent::TurnCompleted {
+            turn: "t1".into(),
+            failure: None,
+        },
+    ]);
+    assert_eq!(turns.len(), 1);
+    assert_eq!(turns[0].kind, Kind::Spoken);
+    assert!(turns[0].in_chat);
+    assert!(turns[0].ending.is_some());
+}
+
+#[test]
+fn a_spoken_codex_turn_no_chat_message_joined_stays_out_of_the_chat() {
+    let turns = follow(&[
+        said("t1", "[spoken] tidy the fleet"),
+        ServedEvent::TurnCompleted {
+            turn: "t1".into(),
+            failure: None,
+        },
+    ]);
+    assert_eq!(turns[0].kind, Kind::Spoken);
+    assert!(!turns[0].in_chat);
+}
+
 fn answered(turn: &str, words: &str) -> Vec<ServedEvent> {
     vec![
         ServedEvent::AgentDelta {
@@ -104,7 +154,8 @@ fn the_ready_reply_to_an_app_message_is_never_spoken_or_noted_in_the_chat() {
     rig.feed(&answered("t1", "[vy] ready"));
     let turns = rig.replies.snapshot().turns;
     assert_eq!(turns.len(), 1);
-    assert!(!turns[0].spoken);
+    assert_eq!(turns[0].kind, Kind::App);
+    assert!(!turns[0].in_chat);
     assert!(rig.heard().is_empty());
 }
 

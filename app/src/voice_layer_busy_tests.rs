@@ -10,7 +10,10 @@ fn running(rig: &Rig, turn: &str, spoken: bool) {
             last: false,
             text: "[vy] Working on it.".into(),
         },
-        |_| spoken,
+        |_| match spoken {
+            true => crate::spoken::Kind::Spoken,
+            false => crate::spoken::Kind::Typed,
+        },
     );
 }
 

@@ -85,14 +85,6 @@ fn is_live(state: &str) -> bool {
     TerminalState::parse(state) == TerminalState::Live
 }
 
-pub(crate) fn stop_summary(state: &str) -> &'static str {
-    if ended(state) {
-        "Program ended"
-    } else {
-        "Stop requested; Core still reports running"
-    }
-}
-
 fn ended(state: &str) -> bool {
     TerminalState::parse(state) == TerminalState::Finished
 }
@@ -575,15 +567,6 @@ mod tests {
         );
         assert_eq!(uncertain.status, Status::Uncertain);
         assert!(!fresh && !uncertain.fresh);
-    }
-
-    #[test]
-    fn stop_summary_names_whether_the_program_ended() {
-        assert_eq!(stop_summary("finished"), "Program ended");
-        assert_eq!(
-            stop_summary("live"),
-            "Stop requested; Core still reports running"
-        );
     }
 
     #[test]

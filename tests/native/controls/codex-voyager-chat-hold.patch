@@ -1,0 +1,13 @@
+diff --git a/app/src/voyager_agent/codex_run.rs b/app/src/voyager_agent/codex_run.rs
+--- a/app/src/voyager_agent/codex_run.rs
++++ b/app/src/voyager_agent/codex_run.rs
+@@ -273,6 +273,9 @@
+     }
+ 
+     pub(crate) fn say(&self, text: &str) -> Sent {
++        while self.link.running().is_some() {
++            std::thread::sleep(Duration::from_millis(20));
++        }
+         let Some(turn) = self.link.running() else {
+             return self.send(text, ANSWER_WAIT, false);
+         };

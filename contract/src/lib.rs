@@ -21,7 +21,6 @@ pub mod place;
 pub mod reply;
 pub mod settings;
 pub mod socket;
-pub mod voice;
 pub mod voyage_close;
 pub mod worktree;
 

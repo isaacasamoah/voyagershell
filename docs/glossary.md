@@ -8,14 +8,12 @@ Retired words fail `npm run vocabulary:check`.
 
 | Word | Meaning | Owner | Retired words |
 | --- | --- | --- | --- |
-| Administrator | Voyager's private agent. It inspects, arranges, delegates and verifies through Operations. Working Vessels change project code. | Conversation and provider |  |
 | Arrangement | A named, saved split tree of Placements. | Placement |  |
 | Avatar | The Voyager assistant figure. It holds its user's authority, and docking it selects the Context. | Desktop presentation |  |
 | Backend | The Core terminal that runs behind a Vessel. Hiding, moving or uninstalling the Vessel leaves it running. | Content |  |
 | Canvas | The whole window surface and the script package in desktop/canvas that draws it. | Desktop presentation | `header package`, `header script`, `header mod` |
 | Context | What the avatar acts on, which is the workspace, a Voyage, a Fleet, a Vessel or a Portal. Docking sets it. It stays separate from keyboard focus, visual selection and delegated assignment. | Placement |  |
 | Control | A patch that breaks the app on purpose to show that a Journey fails. | Verification |  |
-| Conversation | The private exchange between the user and the Administrator. It is separate from terminal agents and Vessels. | Conversation and provider |  |
 | Core | Herdr Core, the external process that owns terminals, screens and processes. Voyager never supervises a process itself. | Core adapter |  |
 | Core session | One named Core session. Stop session ends every program that Core started in it. | Core adapter |  |
 | Core terminal | A terminal that Core runs, addressed by a CoreTerminalId. | Core adapter |  |
@@ -33,7 +31,6 @@ Retired words fail `npm run vocabulary:check`.
 | Portal | A Placement that stays on screen across every Fleet of its Voyage. Its mode is overlay, which is the default, or make-room. | Placement |  |
 | Profile | The user's data directory, passed as --profile. It holds canvas, vessels, data, themes and the avatar pack. | Desktop presentation |  |
 | Program | What Core runs in a Core terminal, such as a shell or a coding agent. | Core adapter |  |
-| Provider | The adapter that serves the Conversation model and any voice. Codex is the supported Provider. | Conversation and provider |  |
 | Queue | The one ordered owner of application effects. A caller sends a request and the queue decides its outcome. | Application queue and front door |  |
 | Refusal | A known outcome. The application declined the Operation and nothing changed. | Application queue and front door |  |
 | Region | A node of the Canvas region tree, such as the sidebar, the Fleet strip, the active Fleet, the Portals or the context bar. | Placement |  |

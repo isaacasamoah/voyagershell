@@ -1,4 +1,4 @@
-use crate::spoken::{has_reply_marker, strip_reply_marker};
+use crate::spoken::{Kind, has_reply_marker, strip_reply_marker};
 use std::{
     collections::{BTreeMap, VecDeque},
     io::Write,
@@ -32,7 +32,8 @@ pub struct Turn {
     pub messages: Vec<Message>,
     pub ending: Option<Ending>,
     pub truncated: bool,
-    pub spoken: bool,
+    pub kind: Kind,
+    pub in_chat: bool,
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -74,13 +75,15 @@ struct Slot {
     truncated: bool,
     stop: Option<Stopping>,
     lost: bool,
-    spoken: bool,
+    kind: Kind,
+    chat_joined: bool,
     miss_noted: bool,
 }
 
 #[derive(Default)]
 struct State {
     turns: VecDeque<Slot>,
+    chat_joined: VecDeque<String>,
     started: VecDeque<String>,
     unreadable: Option<Unreadable>,
     arrivals: u64,
@@ -126,7 +129,7 @@ impl Replies {
             || state
                 .turns
                 .back()
-                .is_some_and(|slot| slot.spoken && slot.stop.is_none() && !slot.lost)
+                .is_some_and(|slot| slot.kind == Kind::Spoken && slot.stop.is_none() && !slot.lost)
     }
 
     pub fn set_unbound(&self, reason: Option<Unbound>) {
@@ -150,6 +153,18 @@ impl Replies {
         let state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
         state.turns.back().is_some_and(|slot| slot.stop.is_none())
             && done_since.is_some_and(|since| now.saturating_duration_since(since) >= STOP_GRACE)
+    }
+
+    pub fn chat_joined(&self, turn: &str) {
+        let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(slot) = state.turns.iter_mut().find(|slot| slot.id == turn) {
+            slot.chat_joined = true;
+        } else if !state.chat_joined.iter().any(|joined| joined == turn) {
+            state.chat_joined.push_back(turn.into());
+            while state.chat_joined.len() > TURNS_KEPT {
+                state.chat_joined.pop_front();
+            }
+        }
     }
 
     pub fn prompt_arrived(&self, turn: &str) {
@@ -184,10 +199,10 @@ impl Replies {
     }
 
     pub fn accept(&self, event: ReplyEvent) -> Step {
-        self.accept_with(event, |_| false)
+        self.accept_with(event, |_| Kind::Typed)
     }
 
-    pub fn accept_with(&self, event: ReplyEvent, observe: impl FnOnce(&str) -> bool) -> Step {
+    pub fn accept_with(&self, event: ReplyEvent, observe: impl FnOnce(&str) -> Kind) -> Step {
         let (step, missed) = {
             let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
             state.accept(event, observe)
@@ -210,7 +225,7 @@ fn note_miss(out: &mut impl Write, now: SystemTime) {
 }
 
 impl State {
-    fn accept(&mut self, event: ReplyEvent, observe: impl FnOnce(&str) -> bool) -> (Step, bool) {
+    fn accept(&mut self, event: ReplyEvent, observe: impl FnOnce(&str) -> Kind) -> (Step, bool) {
         match event {
             ReplyEvent::Unreadable { event, error } => {
                 self.unreadable = Some(Unreadable { event, error });
@@ -226,7 +241,7 @@ impl State {
                 let (slot, started) = self.slot(&turn);
                 slot.take(&message, index, last, text);
                 if started {
-                    slot.spoken = observe(&turn);
+                    slot.kind = observe(&turn);
                     (Step::Started(turn), false)
                 } else {
                     (Step::Streaming, false)
@@ -252,7 +267,12 @@ impl State {
             if let Some(previous) = self.turns.back_mut().filter(|slot| slot.stop.is_none()) {
                 previous.lost = true;
             }
-            self.turns.push_back(Slot::new(turn));
+            let mut slot = Slot::new(turn);
+            if let Some(at) = self.chat_joined.iter().position(|joined| joined == turn) {
+                self.chat_joined.remove(at);
+                slot.chat_joined = true;
+            }
+            self.turns.push_back(slot);
             while self.turns.len() > TURNS_KEPT {
                 self.turns.pop_front();
             }
@@ -265,7 +285,7 @@ impl State {
         &mut self,
         turn: Option<String>,
         stopping: Stopping,
-        observe: impl FnOnce(&str) -> bool,
+        observe: impl FnOnce(&str) -> Kind,
     ) -> (Step, bool) {
         let known = match &turn {
             Some(turn) => self.turns.iter().any(|slot| &slot.id == turn),
@@ -280,7 +300,7 @@ impl State {
         let (slot, _) = self.slot(&id);
         slot.stop = Some(stopping);
         if !known {
-            slot.spoken = observe(&id);
+            slot.kind = observe(&id);
         }
         let step = if known { Step::Ended } else { Step::Silent };
         (step, slot.marker_missed())
@@ -297,7 +317,8 @@ impl Slot {
             truncated: false,
             stop: None,
             lost: false,
-            spoken: false,
+            kind: Kind::Typed,
+            chat_joined: false,
             miss_noted: false,
         }
     }
@@ -374,7 +395,8 @@ impl Slot {
             messages,
             ending,
             truncated: self.truncated,
-            spoken: self.spoken,
+            kind: self.kind,
+            in_chat: self.kind == Kind::Chat || self.chat_joined,
         }
     }
 }
@@ -470,7 +492,7 @@ mod tests {
     }
 
     fn missed(state: &mut State, event: ReplyEvent) -> bool {
-        state.accept(event, |_| false).1
+        state.accept(event, |_| Kind::Typed).1
     }
 
     #[test]
@@ -693,9 +715,9 @@ mod tests {
         assert!(!replies.spoken_turn_running());
         replies.spoken_arrived("p1");
         assert!(replies.spoken_turn_running());
-        replies.accept_with(chunk("p1", "m1", 0, false, "Working."), |_| true);
+        replies.accept_with(chunk("p1", "m1", 0, false, "Working."), |_| Kind::Spoken);
         assert!(replies.spoken_turn_running());
-        replies.accept_with(end("p1", "Done."), |_| true);
+        replies.accept_with(end("p1", "Done."), |_| Kind::Spoken);
         assert!(!replies.spoken_turn_running());
     }
 

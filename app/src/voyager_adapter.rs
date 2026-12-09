@@ -139,7 +139,7 @@ impl<V: Voyager> Handed<V> {
         if self.voyager.standing() == Standing::Idle {
             keep_latest_spoken(&self.spoken);
         }
-        Ok(Cow::Owned(spoken::handoff_prompt(&file)))
+        Ok(Cow::Owned(spoken::handoff_prompt(prompt, &file)))
     }
 }
 

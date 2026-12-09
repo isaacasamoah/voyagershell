@@ -3,8 +3,10 @@ use std::{
     collections::{HashMap, VecDeque},
 };
 use voyager_contract::VesselId;
+pub use voyager_contract::socket::TurnKind as Kind;
 
 pub const MARKER: &str = "[spoken]";
+pub const CHAT: &str = "[chat]";
 pub const APP_MARKER: &str = "[app]";
 pub const REPLY_MARKER: &str = "[vy]";
 
@@ -12,10 +14,13 @@ pub fn prompt(words: &str) -> String {
     format!("{MARKER} {words}")
 }
 
-pub fn handoff_prompt(file: &std::path::Path) -> String {
+pub fn chat_prompt(words: &str) -> String {
+    format!("{CHAT} {words}")
+}
+
+pub fn chat_rule() -> String {
     format!(
-        "{MARKER} The person's spoken request is too long to send here, so it is written in full in the file {}. Read that whole file now as the person's whole request, then answer it.",
-        file.display()
+        "A {CHAT} prompt was typed in the chat window. Answer it in writing, in your usual written style, and never speak it."
     )
 }
 
@@ -23,15 +28,40 @@ pub fn app_rule() -> String {
     format!("An {APP_MARKER} prompt is from the app, not the person.")
 }
 
-fn leads_with(prompt: &str, marker: &str) -> bool {
+pub fn handoff_prompt(prompt: &str, file: &std::path::Path) -> String {
+    match kind_of(prompt) {
+        Kind::Chat => format!(
+            "{CHAT} The person's typed message is too long to send here, so it is written in full in the file {}. Read that whole file now as the person's whole message, then answer it.",
+            file.display()
+        ),
+        Kind::Spoken | Kind::Typed | Kind::App => format!(
+            "{MARKER} The person's spoken request is too long to send here, so it is written in full in the file {}. Read that whole file now as the person's whole request, then answer it.",
+            file.display()
+        ),
+    }
+}
+
+fn marked(prompt: &str, marker: &str) -> bool {
     prompt
         .trim_start()
         .strip_prefix(marker)
         .is_some_and(|rest| rest.is_empty() || rest.starts_with(char::is_whitespace))
 }
 
+pub fn kind_of(prompt: &str) -> Kind {
+    if marked(prompt, MARKER) {
+        Kind::Spoken
+    } else if marked(prompt, CHAT) {
+        Kind::Chat
+    } else if marked(prompt, APP_MARKER) {
+        Kind::App
+    } else {
+        Kind::Typed
+    }
+}
+
 pub fn is_spoken(prompt: &str) -> bool {
-    leads_with(prompt, MARKER)
+    kind_of(prompt) == Kind::Spoken
 }
 
 pub fn app_prompt(words: &str) -> String {
@@ -39,7 +69,7 @@ pub fn app_prompt(words: &str) -> String {
 }
 
 pub fn is_app(prompt: &str) -> bool {
-    leads_with(prompt, APP_MARKER)
+    kind_of(prompt) == Kind::App
 }
 
 pub fn reply_rule() -> String {
@@ -71,35 +101,52 @@ pub fn guide() -> String {
     format!("{WHO}\n\n{TALK}")
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum Kind {
-    Spoken,
-    Typed,
-    App,
+const BY_VOICE: &str = "## By voice\n";
+
+pub fn written_guide() -> String {
+    let guide = guide();
+    let Some(start) = guide.find(BY_VOICE) else {
+        return guide;
+    };
+    let after = start + BY_VOICE.len();
+    let end = guide[after..]
+        .find("\n## ")
+        .map_or(guide.len(), |at| after + at + 1);
+    format!("{}{}", &guide[..start], &guide[end..])
 }
 
 const PENDING_LIMIT: usize = 16;
 
 #[derive(Debug, Default)]
 pub struct TurnLedger {
-    pending: HashMap<String, VecDeque<String>>,
+    pending: HashMap<String, VecDeque<(String, Kind)>>,
     turns: HashMap<String, HashMap<String, Kind>>,
-    queued: HashMap<String, usize>,
+    queued: HashMap<String, VecDeque<Kind>>,
 }
 
 impl TurnLedger {
-    pub fn spoken_prompt(&mut self, vessel: &VesselId, prompt: &str) {
+    pub fn marked_prompt(&mut self, vessel: &VesselId, prompt: &str, kind: Kind) {
+        if kind == Kind::App {
+            self.turns
+                .entry(vessel.0.clone())
+                .or_default()
+                .insert(prompt.into(), Kind::App);
+            return;
+        }
         let known = self
             .turns
             .get(&vessel.0)
-            .is_some_and(|turns| turns.get(prompt) == Some(&Kind::Spoken));
+            .is_some_and(|turns| turns.contains_key(prompt));
         let marks = self.pending.entry(vessel.0.clone()).or_default();
-        if known || marks.iter().any(|mark| mark == prompt) {
-            *self.queued.entry(vessel.0.clone()).or_default() += 1;
+        if known || marks.iter().any(|(mark, _)| mark == prompt) {
+            self.queued
+                .entry(vessel.0.clone())
+                .or_default()
+                .push_back(kind);
             return;
         }
         self.queued.remove(&vessel.0);
-        marks.push_back(prompt.into());
+        marks.push_back((prompt.into(), kind));
         while marks.len() > PENDING_LIMIT {
             marks.pop_front();
         }
@@ -109,30 +156,22 @@ impl TurnLedger {
         self.queued.remove(&vessel.0);
     }
 
-    pub fn app_prompt(&mut self, vessel: &VesselId, turn: &str) {
-        self.turns
-            .entry(vessel.0.clone())
-            .or_default()
-            .insert(turn.into(), Kind::App);
-    }
-
     pub fn observe(&mut self, vessel: &VesselId, turn: &str) -> Kind {
         let turns = self.turns.entry(vessel.0.clone()).or_default();
         if let Some(kind) = turns.get(turn) {
             return *kind;
         }
         let marked = self.pending.get_mut(&vessel.0).and_then(|marks| {
-            let at = marks.iter().position(|mark| mark == turn)?;
+            let at = marks.iter().position(|(mark, _)| mark == turn)?;
             marks.remove(at)
         });
-        let queued = self.queued.get_mut(&vessel.0).filter(|count| **count > 0);
-        let kind = match (marked, queued) {
-            (Some(_), _) => Kind::Spoken,
-            (None, Some(count)) => {
-                *count -= 1;
-                Kind::Spoken
-            }
-            (None, None) => Kind::Typed,
+        let kind = match marked {
+            Some((_, kind)) => kind,
+            None => self
+                .queued
+                .get_mut(&vessel.0)
+                .and_then(VecDeque::pop_front)
+                .unwrap_or(Kind::Typed),
         };
         turns.insert(turn.into(), kind);
         kind
@@ -176,8 +215,8 @@ mod tests {
     fn the_ledger_keeps_an_app_turn_apart_from_spoken_and_typed_ones() {
         let mut ledger = TurnLedger::default();
         let voyager = vessel("voyager");
-        ledger.spoken_prompt(&voyager, "s1");
-        ledger.app_prompt(&voyager, "a1");
+        ledger.marked_prompt(&voyager, "s1", Kind::Spoken);
+        ledger.marked_prompt(&voyager, "a1", Kind::App);
         assert_eq!(ledger.observe(&voyager, "a1"), Kind::App);
         assert_eq!(ledger.observe(&voyager, "s1"), Kind::Spoken);
         assert_eq!(ledger.observe(&voyager, "t1"), Kind::Typed);
@@ -288,10 +327,55 @@ mod tests {
     }
 
     #[test]
+    fn the_written_guide_is_the_guide_without_its_by_voice_section() {
+        let guide = guide();
+        let written = written_guide();
+        assert!(guide.contains("## By voice\n"));
+        assert!(!written.contains("## By voice"));
+        assert!(!written.contains("came by voice"));
+        assert_eq!(guide.len() - written.len(), 178);
+        assert!(written.contains("## Truth and actions") && written.contains("## Examples"));
+    }
+
+    #[test]
+    fn a_chat_prompt_is_its_own_kind_and_never_spoken() {
+        assert_eq!(kind_of(&chat_prompt("rename the build tab")), Kind::Chat);
+        assert_eq!(kind_of("  [chat] open the roadmap"), Kind::Chat);
+        assert_eq!(kind_of("[chat]"), Kind::Chat);
+        assert_eq!(kind_of("[chatty] rename"), Kind::Typed);
+        assert_eq!(kind_of("please [chat] rename"), Kind::Typed);
+        assert_eq!(kind_of(&prompt("rename")), Kind::Spoken);
+        assert_eq!(kind_of("rename"), Kind::Typed);
+        assert!(!is_spoken(&chat_prompt("rename")));
+    }
+
+    #[test]
+    fn a_handoff_keeps_the_marker_of_the_prompt_it_replaces() {
+        let file = std::path::Path::new("/profile/voyager/spoken/1.txt");
+        let typed = handoff_prompt(&chat_prompt("a long message"), file);
+        let said = handoff_prompt(&prompt("a long request"), file);
+        assert_eq!(kind_of(&typed), Kind::Chat, "{typed}");
+        assert_eq!(kind_of(&said), Kind::Spoken, "{said}");
+        assert!(typed.contains("/profile/voyager/spoken/1.txt"));
+        assert!(said.contains("/profile/voyager/spoken/1.txt"));
+    }
+
+    #[test]
+    fn a_chat_prompt_marks_its_turn_as_chat() {
+        let mut ledger = TurnLedger::default();
+        let voyager = vessel("v1");
+        ledger.marked_prompt(&voyager, "turn-1", Kind::Chat);
+        ledger.marked_prompt(&voyager, "turn-2", Kind::Spoken);
+        assert_eq!(ledger.observe(&voyager, "turn-2"), Kind::Spoken);
+        assert_eq!(ledger.observe(&voyager, "turn-1"), Kind::Chat);
+        assert_eq!(ledger.observe(&voyager, "turn-3"), Kind::Typed);
+    }
+
+    #[test]
     fn the_turn_after_a_spoken_prompt_is_spoken_and_keeps_its_mark() {
         let mut ledger = TurnLedger::default();
         let voyager = vessel("v1");
-        ledger.spoken_prompt(&voyager, "turn-1");
+        ledger.marked_prompt(&voyager, "turn-1", Kind::Spoken);
         assert_eq!(ledger.observe(&voyager, "turn-1"), Kind::Spoken);
         assert_eq!(ledger.observe(&voyager, "turn-1"), Kind::Spoken);
     }
@@ -300,8 +384,8 @@ mod tests {
     fn two_spoken_prompts_before_any_turn_give_two_spoken_turns_in_order() {
         let mut ledger = TurnLedger::default();
         let voyager = vessel("v1");
-        ledger.spoken_prompt(&voyager, "turn-1");
-        ledger.spoken_prompt(&voyager, "turn-2");
+        ledger.marked_prompt(&voyager, "turn-1", Kind::Spoken);
+        ledger.marked_prompt(&voyager, "turn-2", Kind::Spoken);
         assert_eq!(ledger.observe(&voyager, "turn-1"), Kind::Spoken);
         assert_eq!(ledger.observe(&voyager, "turn-2"), Kind::Spoken);
         assert_eq!(ledger.observe(&voyager, "turn-3"), Kind::Typed);
@@ -313,7 +397,7 @@ mod tests {
         let mut ledger = TurnLedger::default();
         let voyager = vessel("v1");
         assert_eq!(ledger.observe(&voyager, "turn-1"), Kind::Typed);
-        ledger.spoken_prompt(&voyager, "turn-2");
+        ledger.marked_prompt(&voyager, "turn-2", Kind::Spoken);
         assert_eq!(ledger.observe(&voyager, "turn-2"), Kind::Spoken);
         assert_eq!(ledger.observe(&voyager, "turn-3"), Kind::Typed);
         assert_eq!(ledger.observe(&voyager, "turn-2"), Kind::Spoken);
@@ -324,7 +408,7 @@ mod tests {
         let mut ledger = TurnLedger::default();
         let voyager = vessel("v1");
         assert_eq!(ledger.observe(&voyager, "turn-1"), Kind::Typed);
-        ledger.spoken_prompt(&voyager, "turn-2");
+        ledger.marked_prompt(&voyager, "turn-2", Kind::Spoken);
         assert_eq!(ledger.observe(&voyager, "turn-1"), Kind::Typed);
         assert_eq!(ledger.observe(&voyager, "turn-2"), Kind::Spoken);
     }
@@ -332,7 +416,7 @@ mod tests {
     #[test]
     fn a_mark_belongs_to_the_vessel_that_sent_it() {
         let mut ledger = TurnLedger::default();
-        ledger.spoken_prompt(&vessel("v1"), "turn-1");
+        ledger.marked_prompt(&vessel("v1"), "turn-1", Kind::Spoken);
         assert_eq!(ledger.observe(&vessel("v2"), "turn-1"), Kind::Typed);
         assert_eq!(ledger.observe(&vessel("v1"), "turn-1"), Kind::Spoken);
     }
@@ -340,7 +424,7 @@ mod tests {
     #[test]
     fn a_vessel_that_is_gone_loses_its_marks() {
         let mut ledger = TurnLedger::default();
-        ledger.spoken_prompt(&vessel("v1"), "turn-1");
+        ledger.marked_prompt(&vessel("v1"), "turn-1", Kind::Spoken);
         ledger.observe(&vessel("v2"), "turn-1");
         ledger.keep_only(|vessel| vessel == "v2");
         assert_eq!(ledger.observe(&vessel("v1"), "turn-1"), Kind::Typed);
@@ -351,8 +435,8 @@ mod tests {
     fn a_typed_prompt_between_two_spoken_ones_does_not_take_a_mark() {
         let mut ledger = TurnLedger::default();
         let voyager = vessel("v1");
-        ledger.spoken_prompt(&voyager, "p1");
-        ledger.spoken_prompt(&voyager, "p3");
+        ledger.marked_prompt(&voyager, "p1", Kind::Spoken);
+        ledger.marked_prompt(&voyager, "p3", Kind::Spoken);
         assert_eq!(ledger.observe(&voyager, "p1"), Kind::Spoken);
         assert_eq!(ledger.observe(&voyager, "p2"), Kind::Typed);
         assert_eq!(ledger.observe(&voyager, "p3"), Kind::Spoken);
@@ -362,7 +446,7 @@ mod tests {
     fn a_prompt_that_never_produced_a_turn_leaves_no_mark_for_a_later_one() {
         let mut ledger = TurnLedger::default();
         let voyager = vessel("v1");
-        ledger.spoken_prompt(&voyager, "p1");
+        ledger.marked_prompt(&voyager, "p1", Kind::Spoken);
         assert_eq!(ledger.observe(&voyager, "p2"), Kind::Typed);
     }
 
@@ -371,7 +455,7 @@ mod tests {
         let mut ledger = TurnLedger::default();
         let voyager = vessel("v1");
         for number in 0..=PENDING_LIMIT {
-            ledger.spoken_prompt(&voyager, &format!("p{number}"));
+            ledger.marked_prompt(&voyager, &format!("p{number}"), Kind::Spoken);
         }
         assert_eq!(ledger.observe(&voyager, "p0"), Kind::Typed);
         assert_eq!(ledger.observe(&voyager, "p1"), Kind::Spoken);
@@ -380,8 +464,8 @@ mod tests {
     #[test]
     fn a_prompt_folded_into_the_running_turn_leaves_a_credit_that_the_next_prompt_event_discards() {
         let (mut ledger, voyager) = (TurnLedger::default(), vessel("v1"));
-        ledger.spoken_prompt(&voyager, "02d45bde");
-        ledger.spoken_prompt(&voyager, "02d45bde");
+        ledger.marked_prompt(&voyager, "02d45bde", Kind::Spoken);
+        ledger.marked_prompt(&voyager, "02d45bde", Kind::Spoken);
         assert_eq!(ledger.observe(&voyager, "02d45bde"), Kind::Spoken);
         ledger.typed_prompt(&voyager);
         assert_eq!(ledger.observe(&voyager, "typed-9"), Kind::Typed);
@@ -391,8 +475,8 @@ mod tests {
     fn a_prompt_queued_behind_a_running_turn_marks_the_new_turn_that_answers_it_spoken() {
         for (running, queued) in [("bc538cac", "9459bd70"), ("72cba46d", "74f7db5f")] {
             let (mut ledger, voyager) = (TurnLedger::default(), vessel("v1"));
-            ledger.spoken_prompt(&voyager, running);
-            ledger.spoken_prompt(&voyager, running);
+            ledger.marked_prompt(&voyager, running, Kind::Spoken);
+            ledger.marked_prompt(&voyager, running, Kind::Spoken);
             assert_eq!(ledger.observe(&voyager, running), Kind::Spoken);
             assert_eq!(ledger.observe(&voyager, queued), Kind::Spoken, "{queued}");
             assert_eq!(ledger.observe(&voyager, "later"), Kind::Typed);
@@ -400,14 +484,56 @@ mod tests {
     }
 
     #[test]
+    fn a_chat_prompt_sent_during_a_spoken_or_typed_turn_marks_the_new_turn_that_answers_it_chat() {
+        for running in [Kind::Spoken, Kind::Typed] {
+            let (mut ledger, voyager) = (TurnLedger::default(), vessel("v1"));
+            ledger.marked_prompt(&voyager, "p1", running);
+            assert_eq!(ledger.observe(&voyager, "p1"), running);
+            ledger.marked_prompt(&voyager, "p1", Kind::Chat);
+            assert_eq!(ledger.observe(&voyager, "p1"), running, "{running:?}");
+            assert_eq!(ledger.observe(&voyager, "q1"), Kind::Chat, "{running:?}");
+        }
+    }
+
+    #[test]
+    fn a_chat_prompt_sent_before_a_typed_turn_is_first_observed_leaves_that_turn_typed() {
+        let (mut ledger, voyager) = (TurnLedger::default(), vessel("v1"));
+        ledger.marked_prompt(&voyager, "p1", Kind::Typed);
+        ledger.marked_prompt(&voyager, "p1", Kind::Chat);
+        assert_eq!(ledger.observe(&voyager, "p1"), Kind::Typed);
+        assert_eq!(ledger.observe(&voyager, "q1"), Kind::Chat);
+    }
+
+    #[test]
+    fn only_a_prompt_event_with_a_new_id_discards_a_credit_and_a_repeated_id_adds_one() {
+        for kind in [Kind::Spoken, Kind::Chat, Kind::Typed] {
+            let (mut ledger, voyager) = (TurnLedger::default(), vessel("v1"));
+            ledger.marked_prompt(&voyager, "p1", Kind::Spoken);
+            ledger.marked_prompt(&voyager, "p1", Kind::Spoken);
+            assert_eq!(ledger.observe(&voyager, "p1"), Kind::Spoken);
+            ledger.marked_prompt(&voyager, "p1", kind);
+            assert_eq!(ledger.observe(&voyager, "q1"), Kind::Spoken, "{kind:?}");
+            assert_eq!(ledger.observe(&voyager, "q2"), kind, "{kind:?}");
+
+            let (mut ledger, voyager) = (TurnLedger::default(), vessel("v1"));
+            ledger.marked_prompt(&voyager, "p1", Kind::Spoken);
+            ledger.marked_prompt(&voyager, "p1", Kind::Spoken);
+            assert_eq!(ledger.observe(&voyager, "p1"), Kind::Spoken);
+            ledger.marked_prompt(&voyager, "p2", kind);
+            assert_eq!(ledger.observe(&voyager, "p2"), kind, "{kind:?}");
+            assert_eq!(ledger.observe(&voyager, "q1"), Kind::Typed, "{kind:?}");
+        }
+    }
+
+    #[test]
     fn a_typed_prompt_after_a_fold_does_not_inherit_the_credit() {
         let (mut ledger, voyager) = (TurnLedger::default(), vessel("v1"));
-        ledger.spoken_prompt(&voyager, "p1");
-        ledger.spoken_prompt(&voyager, "p1");
+        ledger.marked_prompt(&voyager, "p1", Kind::Spoken);
+        ledger.marked_prompt(&voyager, "p1", Kind::Spoken);
         assert_eq!(ledger.observe(&voyager, "p1"), Kind::Spoken);
         ledger.typed_prompt(&voyager);
         assert_eq!(ledger.observe(&voyager, "t2"), Kind::Typed);
-        ledger.spoken_prompt(&voyager, "p3");
+        ledger.marked_prompt(&voyager, "p3", Kind::Spoken);
         assert_eq!(ledger.observe(&voyager, "p3"), Kind::Spoken);
     }
 
@@ -415,7 +541,7 @@ mod tests {
     fn two_prompts_queued_behind_one_turn_mark_at_most_two_new_turns_spoken() {
         let (mut ledger, voyager) = (TurnLedger::default(), vessel("v1"));
         for _ in 0..3 {
-            ledger.spoken_prompt(&voyager, "p1");
+            ledger.marked_prompt(&voyager, "p1", Kind::Spoken);
         }
         assert_eq!(ledger.observe(&voyager, "p1"), Kind::Spoken);
         assert_eq!(ledger.observe(&voyager, "q1"), Kind::Spoken);
@@ -426,8 +552,8 @@ mod tests {
     #[test]
     fn a_typed_prompt_whose_focus_hook_missed_its_deadline_after_a_fold_inherits_the_credit() {
         let (mut ledger, voyager) = (TurnLedger::default(), vessel("v1"));
-        ledger.spoken_prompt(&voyager, "p1");
-        ledger.spoken_prompt(&voyager, "p1");
+        ledger.marked_prompt(&voyager, "p1", Kind::Spoken);
+        ledger.marked_prompt(&voyager, "p1", Kind::Spoken);
         assert_eq!(ledger.observe(&voyager, "p1"), Kind::Spoken);
         assert_eq!(ledger.observe(&voyager, "typed-late"), Kind::Spoken);
     }
@@ -435,7 +561,7 @@ mod tests {
     #[test]
     fn a_queued_spoken_prompt_whose_prompt_read_missed_stays_silent_as_today() {
         let (mut ledger, voyager) = (TurnLedger::default(), vessel("v1"));
-        ledger.spoken_prompt(&voyager, "p1");
+        ledger.marked_prompt(&voyager, "p1", Kind::Spoken);
         ledger.typed_prompt(&voyager);
         assert_eq!(ledger.observe(&voyager, "p1"), Kind::Spoken);
         assert_eq!(ledger.observe(&voyager, "q1"), Kind::Typed);

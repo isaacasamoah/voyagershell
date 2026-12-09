@@ -2,7 +2,7 @@ use std::process::ExitCode;
 use voyager_app::voyager_agent::Hooked;
 use voyager_contract::{
     Context, Outcome, Reply, Request, Unapplied, content,
-    socket::{SocketReply, SocketRequest, VesselRequest},
+    socket::{SocketReply, SocketRequest, TurnKind, VesselRequest},
     worktree,
 };
 
@@ -27,8 +27,7 @@ fn parse(arguments: &[String]) -> Result<SocketRequest, String> {
     match arguments {
         [command] if command == "status" => Ok(SocketRequest::Overview),
         [command] if command == "focus" => Ok(SocketRequest::Focus {
-            spoken: false,
-            app: false,
+            kind: TurnKind::Typed,
             prompt: None,
         }),
         [verb, family, request] if verb == "do" => match family.as_str() {

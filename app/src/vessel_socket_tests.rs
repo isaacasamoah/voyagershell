@@ -275,7 +275,7 @@ fn the_turn_after_a_spoken_focus_read_is_spoken_and_typed_ones_are_not() {
         &call,
         &turns,
         &voyager,
-        r#"{"command":"focus","spoken":true,"prompt":"spoken-1"}"#,
+        r#"{"command":"focus","kind":"spoken","prompt":"spoken-1"}"#,
     );
     assert!(matches!(reply, SocketReply::Focus { .. }));
     assert_eq!(
@@ -305,7 +305,7 @@ fn a_refused_spoken_focus_read_marks_nothing() {
         &refused,
         &turns,
         &voyager,
-        r#"{"command":"focus","spoken":true,"prompt":"turn-1"}"#,
+        r#"{"command":"focus","kind":"spoken","prompt":"turn-1"}"#,
     );
     assert!(matches!(reply, SocketReply::Workspace { .. }));
     assert_eq!(
@@ -323,7 +323,7 @@ fn a_spoken_mark_from_one_vessel_never_marks_another_vessels_turn() {
         &call,
         &turns,
         &VesselId("crew".into()),
-        r#"{"command":"focus","spoken":true,"prompt":"turn-1"}"#,
+        r#"{"command":"focus","kind":"spoken","prompt":"turn-1"}"#,
     );
     assert_eq!(
         turns
@@ -366,7 +366,7 @@ fn a_spoken_claude_prompt_with_an_id_is_recorded_as_spoken_never_as_app() {
         &call,
         &turns,
         &voyager,
-        r#"{"command":"focus","spoken":true,"prompt":"spoken-1"}"#,
+        r#"{"command":"focus","kind":"spoken","prompt":"spoken-1"}"#,
     );
     assert_eq!(
         turns.lock().unwrap().observe(&voyager, "spoken-1"),
@@ -396,7 +396,7 @@ fn a_claude_app_prompt_and_its_ready_reply_are_never_spoken_or_noted_in_the_chat
             line,
         )
     };
-    let focus = send(r#"{"command":"focus","app":true,"prompt":"app-1"}"#);
+    let focus = send(r#"{"command":"focus","kind":"app","prompt":"app-1"}"#);
     assert!(matches!(focus, SocketReply::Focus { .. }));
     send(&reply_line(serde_json::json!(
         {"kind":"text","turn":"app-1","message":"m1","index":0,"last":true,"text":"[vy] ready"}
@@ -407,7 +407,8 @@ fn a_claude_app_prompt_and_its_ready_reply_are_never_spoken_or_noted_in_the_chat
     assert_eq!(turns.lock().unwrap().observe(&voyager, "app-1"), Kind::App);
     let seen = replies.snapshot().turns;
     assert_eq!(seen.len(), 1);
-    assert!(!seen[0].spoken);
+    assert_eq!(seen[0].kind, Kind::App);
+    assert!(!seen[0].in_chat);
     let lines = Watcher::default().lines(&seen, || Some(Standing::Idle));
     assert!(lines.iter().all(|line| !matches!(line, Line::Reply { .. })));
     assert!(lines.is_empty());
@@ -424,14 +425,14 @@ fn a_claude_app_prompt_leaves_the_queued_spoken_requests_alone() {
             &call,
             &turns,
             &voyager,
-            r#"{"command":"focus","spoken":true,"prompt":"s1"}"#,
+            r#"{"command":"focus","kind":"spoken","prompt":"s1"}"#,
         );
     }
     ask(
         &call,
         &turns,
         &voyager,
-        r#"{"command":"focus","app":true,"prompt":"app-1"}"#,
+        r#"{"command":"focus","kind":"app","prompt":"app-1"}"#,
     );
     assert_eq!(
         turns.lock().unwrap().observe(&voyager, "later"),
@@ -463,7 +464,7 @@ fn every_focus_read_from_voyager_records_its_prompt_as_arrived() {
     ask_with(
         &call,
         &replies,
-        r#"{"command":"focus","spoken":true,"prompt":"spoken-1"}"#,
+        r#"{"command":"focus","kind":"spoken","prompt":"spoken-1"}"#,
     );
     assert_eq!(replies.arrivals(), 2);
     replies.accept(voyager_contract::reply::ReplyEvent::TurnEnd {
@@ -483,7 +484,7 @@ fn only_a_spoken_focus_read_starts_the_persons_spoken_turn() {
     ask_with(
         &call,
         &replies,
-        r#"{"command":"focus","spoken":true,"prompt":"spoken-1"}"#,
+        r#"{"command":"focus","kind":"spoken","prompt":"spoken-1"}"#,
     );
     assert!(replies.spoken_turn_running());
 }
@@ -506,7 +507,7 @@ fn a_prompt_whose_focus_read_fails_still_counts_as_arrived() {
     let reply = ask_with(
         &refused,
         &replies,
-        r#"{"command":"focus","spoken":true,"prompt":"turn-1"}"#,
+        r#"{"command":"focus","kind":"spoken","prompt":"turn-1"}"#,
     );
     assert!(matches!(reply, SocketReply::Workspace { .. }));
     assert_eq!(replies.arrivals(), 1);

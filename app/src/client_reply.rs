@@ -125,7 +125,6 @@ mod tests {
             sequence: Arc::new(AtomicU64::new(0)),
             identity: "reply-test".into(),
             activity: Arc::default(),
-            prepared_context: Arc::default(),
             placement_notice: Arc::default(),
             workspace_words: Arc::default(),
             replies: crate::replies::Replies::default(),
@@ -142,7 +141,17 @@ mod tests {
     #[test]
     fn voice_inspection_enters_the_owner_queue_before_later_navigation() {
         let (client, receive) = detached();
-        let _inspection = client.queue_inspection().unwrap();
+        let _inspection = client
+            .queue_workspace(
+                None,
+                None,
+                Request {
+                    request_id: "voice-inspection".into(),
+                    expected_version: 0,
+                    action: Action::Inspect,
+                },
+            )
+            .unwrap();
         let _later = client
             .queue_workspace(
                 None,

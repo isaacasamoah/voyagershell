@@ -56,7 +56,7 @@ A new profile's Claude entry is `{"kind":"claude"}`. Its row has no model,
 effort or permission settings, so add any flags you want with a `program`
 launch instead. Codex permission names are not translated into Claude's.
 Settings apply to Vessels you create later. They never change a running program
-or the permissions of the private conversation.
+or Voyager's own launch.
 
 ## Voyager's entry
 
@@ -116,9 +116,12 @@ the Claude Code transcript. Later starts resume that id, on a fresh server if th
 ended. The model's commands run on the server, so Voyager's binding names the
 server's terminal too, and its own `voyager` commands keep Voyager's authority.
 The app never types into Codex's screen. Everything it sends goes through the
-server. A message carries its own id, and counts as delivered only when the
-server echoes that id on the user's message. The app sends Codex Voyager's first
-message, as an app message that starts with `[app]`, and the person's spoken requests. While the app's connection holds an
+server. A message carries its own id. One that starts a turn counts as delivered
+only when the server echoes that id on the user's message, and one steered into a
+running turn counts as delivered once the server accepts the steer. If that turn ends
+before Codex takes the steer in, the app has said "Sent." without knowing the message
+arrived. Its arrival still gates a restart, which waits for the echo. The app sends
+Codex Voyager's first message, as an app message that starts with `[app]`, the person's spoken requests and their chat messages. While the app's connection holds an
 approval request that is not yet answered, the app refuses a message before it
 reaches the server. For the first message, Voyager does not start, and the status
 line says so. For a spoken request, voice plays the needs-you line. The dock note goes in as a developer item when the dock changes.

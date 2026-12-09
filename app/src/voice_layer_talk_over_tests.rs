@@ -480,7 +480,7 @@ fn a_voyager_blocked_when_its_spoken_turn_would_be_stopped_gets_no_escape_and_no
             last: false,
             text: "[vy] Working on it.".into(),
         },
-        |_| true,
+        |_| crate::spoken::Kind::Spoken,
     );
     rig.reads(&[Standing::Working]);
     rig.serve("rename the fleet");

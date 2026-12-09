@@ -95,7 +95,7 @@ The environment is not yet accepted as a complete implementation of that design.
 | Voyages, Fleets and Vessels | Implemented by the `workspace` journey. Its recipe lists the checks that it does not drive. |
 | Seeded, live-edited and shared run profile, and a second identified build | Implemented by the `profile` journey. Checks the theme background only. See Profile fixtures below. |
 | Terminal typing, keys, output, selection, copy and paste | Implemented by the `terminal-input` journey. Its recipe lists the checks that it does not drive. |
-| Portal, provider, content and authority journeys | The `portals` and `chat` journeys are native. Content and authority coverage stays in the retained Python drivers; Rust migration and parity incomplete. |
+| Portal, chat, content and authority journeys | The `portals` and `chat` journeys are native. Content and authority coverage stays in the retained Python drivers; Rust migration and parity incomplete. |
 | Client decorations and window-manager requests (move, resize, minimise, maximise) | Implemented as `--decorations client` and the observer. `quit-restore` asserts the window buttons, the corner grip and the close button, and `workspace` asserts the drag, the double-click and the tab drag. See Client decorations and window requests below. |
 | Speech in and speech out on Linux | Implemented by `audio-selftest` and `run --audio on`. Samples only, no microphone or speaker. See Audio below. |
 | The real Codex program against a stand-in model | Implemented by `codex-selftest`, and by a `run` given `--codex`, which the `codex-voyager` and `agent-switch` journeys need and the `settings` journey needs for its cases that run Codex. See Codex stand-in below. |
@@ -557,7 +557,7 @@ one fault for the next request of one method, as
   uncertain through its read cannot be reached here, because the close inspects
   the workspace first and Core is silent for that too.
 
-Limits. No case drives the avatar's or the administrator's ask through a late
+Limits. No case drives the avatar's ask through a late
 reply, or a request cancelled while it waited in the queue. Seven cases wait for
 Core's deadline, so a run takes about six minutes. The journey reads labels, so
 it does not judge the one frame that the canvas fails to draw when a notice
@@ -927,11 +927,7 @@ second is a copy whose sidebar is 280 pixels wide.
   pid and start time, and Core must still hold the marker printed before the updates.
   The flag Vessel's saved data must have the same bytes, and the same Core must serve
   the app.
-- `conversation-stops-on-quit` opens the chat and sends one message, so the app
-  starts its private conversation process, the stand-in provider. It reads that
-  process, then quits with Ctrl+Q. That process must end,
-  while Core and its programs carry on. The run's sandbox outlives each launch of the
-  app, so a provider the app leaves running would still be there.
+- `quit` is a setup step. It quits with Ctrl+Q and checks that Core still answers.
 - `selection-after-relaunch` launches again. Core must hold the same canvas, with the
   stack's second view selected, at the layout version it had before Quit. The frame
   must draw that view too. The frame has no sidebar element, so the sidebar toggle's
@@ -957,8 +953,6 @@ Each case has its own control. Two cases check two things, so each has a second 
 - `tests/native/controls/canvas-stack-kept.patch` clears every terminal Vessel's Core
   terminal when the canvas changes, so `applied-equals-proposal` fails first on the
   changed Vessels, and the drive does not reach `terminal-and-content-kept`.
-- `tests/native/controls/canvas-stack-quit.patch` makes the provider's shutdown return
-  without stopping it, so `conversation-stops-on-quit` fails.
 - `tests/native/controls/canvas-stack-reopened.patch` resets a stack's selection to its
   first view on every load, and the app loads its layout after each save, so the live
   drawn view is lost too. Only `selection-after-relaunch` reads the drawn view, and the
@@ -1081,28 +1075,24 @@ window and never the app's. A run without `--decorations client` starts no
 observer and writes no `window-request` events. A thread that failed is a cleanup
 error.
 
-### Stand-in provider
+### Stand-in Voyager
 
-The app starts its private conversation by running `codex app-server` from
-`PATH`. In the sandbox that finds the verifier binary, which sees its own name
-and runs as a relay. The relay connects to `/voyager/runtime/provider.sock`,
-sends a hello line with its PID and arguments, then copies the app's stdin lines
-to the socket and the socket's lines to its stdout. It does not exit when stdin
-closes, only when the socket closes or the app stops it. Started with any first
-argument other than `app-server`, as an agent Vessel starts it, it prints
-`Stand-in codex started with:` and its arguments as JSON, then reads its input
-until it closes, so it stays the terminal's foreground program.
-
-`Provider::listen` in `src/provider.rs` owns that socket in the journey. It
-answers `initialize`, `thread/start` and `turn/start` at once, in the Codex
-app-server shapes the app decodes, and hands each turn to the journey. The
-journey then scripts the turn with `started`, `item_started`, `delta`,
-`finish`, `complete` and `fail`. No timer drives the stand-in. Each frame
-answers an app frame, or follows a state the journey has just observed. Every
-frame in both directions is recorded in `provider.jsonl` in the evidence folder,
-with its connection number. The frames are written by hand, so they are only as
-faithful as the shapes in `app/src/codex_protocol.rs`. No pinned app-server
-schema checks them yet.
+The app starts Voyager by running `claude` from `PATH`. In the sandbox that
+finds the verifier binary, which sees its own name and runs as the stand-in
+Voyager in `src/agent.rs`. It reads its terminal byte by byte and acts on each
+whole line, so a bare Escape reaches it at once, as it reaches Claude. Ctrl-D
+on an empty line ends it, and it gives its terminal back the mode it found. A line
+that starts with `[spoken]` gets a typed turn and then a spoken turn, and one
+that starts with `[chat]` gets a chat turn. Each turn runs the app's own prompt, display and
+stop hooks from the `--settings` it was started with, so the reply reaches the
+app the way Claude's does. A chat message with the word `hold` streams two
+parts and waits for the next line or for Escape before it stops. With neither,
+the hold ends on its own after 8 s (`CHAT_HOLD` in `src/agent.rs`), which stays
+inside the chat case's 12 s wait for the answer (`PATIENCE`). A message with
+`long` gets a 30-line answer, and one with `fail` gets a failed turn. A line that starts with `Typed:`
+gets a typed turn. The stand-in prints `Stand-in claude heard:`,
+`Stand-in claude streamed:` or `Stand-in claude was interrupted` for each, and
+the chat journey reads those lines from Voyager's terminal.
 
 ### Codex stand-in
 
@@ -1459,70 +1449,6 @@ canvas's own read after the attach.
   the create lands while Home is still being prepared, are covered by
   `created-while-preparing-is-drawn`, which holds the attach.
 
-#### Scripted tool calls
-
-`run --provider-script FILE` gives the stand-in a list of tool calls to play
-inside a turn. The file is JSON, `{"calls":[CALL,...]}`, and each call is
-`{"atMs":N,"tool":"voyager_workspace","arguments":{...}}`. `atMs` is optional,
-counts from the moment the journey calls `Provider::play`, and must not
-decrease from one call to the next. A time is at most 60000 ms. `arguments` is
-the object that the app's tool takes, with no other fields in the file. The
-driver reads and checks the file before it starts anything, so a malformed file
-ends the run `inconclusive` with no sandbox. `checks.json` records the script as
-`providerScript`.
-
-A later call can use an earlier result. An argument that is exactly
-`{"$result":[INDEX,"/json/pointer"]}` is replaced by the value at that pointer
-in the JSON that call INDEX returned. A workspace result is the app's whole
-response, so `/version` is the layout version to give as `expectedVersion`, and
-`/layout/selectedFleet` is the selected Fleet. A reference to a call that has not
-run, or to a pointer the result lacks, ends the run `inconclusive`, blamed on
-the verifier. A `--provider-script` given to a journey other than `chat` is
-refused before the run starts, because only that journey plays it.
-
-`Provider::play` first checks every scripted tool name against the tools the app
-offered in its `thread/start` request. A name the app did not offer ends the run
-`inconclusive`, blamed on the verifier, before any call is sent. Then it sends
-each call as the provider's `item/tool/call` request, in the Codex app-server
-shape, with a new call identity, and waits up to the usual patience for the
-app's reply to that identity. The call therefore takes the app's real tool path.
-`provider.jsonl` gets one `tool-call` line for each call, holding the call
-identity, the tool, the arguments the script resolved to (`scripted`), the
-arguments in the request frame as the stand-in wrote it (`arguments`), the app's
-reply frame exactly as returned and the round trip in milliseconds. A refusal is a reply like any other
-and is recorded as the app returned it, with `success` false or an error. The
-round trip runs from writing the request to reading the reply on the socket, so
-it includes the relay and the app's dispatch but not drawing. After the journey the
-driver reads those lines, and one that does not hold the app's reply to its own
-call, or whose written request carried arguments other than the scripted ones,
-ends the run `inconclusive` at `stand-in-ledger`, blamed on the verifier even
-when a case failed first. When a Core delay is also given, the driver checks both
-ledgers and the report names the first that failed, `core-relay-ledger` or
-`stand-in-ledger`.
-
-The `chat` journey's `tool-call-inspect` case plays one built-in workspace
-`inspect` and compares the returned selected Fleet with the saved layout. Its
-`tool-call-effect` case plays the file's script when `--provider-script` is
-given, and otherwise a built-in inspect followed by a rename of the selected
-Fleet. For a file script it checks only that every call was answered in order,
-so the journey does not know what a custom script should have done and the
-reader of `provider.jsonl` must judge each result. For the built-in script it
-also checks that the saved name and the drawn name are the new name. A
-`--provider-script` with no calls ends the run `inconclusive` in that case,
-blamed on the verifier, because nothing was played and the app did nothing
-wrong. The `streamed-reply` control patch still fails first with product blame,
-so the negative control runs with an empty script.
-
-Limits. The script runs only inside a turn that the journey has started, one
-call at a time, so it cannot test two calls in flight or a call that arrives
-after the turn ended. It does not play callbacks the app does not support, for
-example a method other than `item/tool/call`. The app allows 32 calls in a turn.
-The stand-in does not count them. Result text is read as JSON when it is JSON,
-so a plain-text refusal is kept as a string. The app's tool names and argument
-shapes come from `contract/generated`, and nothing in the verifier checks the
-script's arguments against them, so a call that the app refuses as malformed is
-a refusal to read in the ledger and not a verifier error.
-
 ### Audio
 
 `voyager-verification audio-selftest --evidence NEW_ABSOLUTE_PATH` proves that the
@@ -1768,7 +1694,10 @@ Four controls cover speech after a turn. `tests/native/controls/voice-hearing-ba
 `auto-on-speakers-keeps-the-microphone-paused` runs right after the two cases above. `tests/native/controls/voice-talk-over-auto.patch` reads Auto as headphones whatever the output is, so the microphone stays open while a reply plays. The fed speech then cuts the reply and becomes a turn, and `auto-on-speakers-keeps-the-microphone-paused` fails on it. The cases before it feed no speech while a reply plays, so an open microphone does not change what they observe.
 
 A case that checks what the chat gained reads the chat lines drawn before and after it.
-The new lines are the ones after the last line drawn before. The chat draws only its
+The inspection frame lists elements by key text, not in the order drawn, and the chat's
+keys (`chat-N`, `voyager-N`, `note-N`) share one counter. So every chat reader,
+`voice::drawn_chat_lines`, puts the lines in order by the key's number first. The new lines
+are the ones after the last line drawn before. The chat draws only its
 most recent messages, so a long reply can push that line out of view. Then the new
 lines are the drawn lines whose key number is higher than that line's, in order. A
 stray line that scrolled out above the new ones can't be seen this way. A case that
@@ -1982,6 +1911,30 @@ To run a control, use a checkout that you can discard:
    `checks.json` is the control case.
 5. Revert the patch with `git apply -R` and build again before any other run.
 
+Four controls of the voice and Codex Voyager journeys name their case here.
+`tests/native/controls/voice-queued-credit.patch` counts a spoken request that
+is answered in a turn of its own as typed, so the `voice` journey's
+`a-rest-queued-behind-a-turn-escape-did-not-stop-gets-both-replies` fails.
+`tests/native/controls/codex-voyager-voice.patch` makes the Voyager adapter take
+the Claude side for every call. The first message sent through the adapter is the
+chat case's `case chat hold`. The Claude side finds no terminal for a Codex
+Voyager, so the chat refuses that message with "Not sent. Voyager isn't running."
+and it never reaches Codex. The `codex-voyager` journey's
+`chat-message-steers-the-running-turn` then fails. Picked to
+`spoken-words-reach-the-codex-voyager-and-its-reply-is-spoken`, which runs
+without the chat case, the control fails that case, because the spoken words go
+the same wrong way.
+`tests/native/controls/codex-voyager-dock.patch` stops the dock note being sent
+to a Codex Voyager, so the `codex-voyager` journey's
+`dock-note-reaches-the-next-turn` fails.
+`tests/native/controls/codex-voyager-chat-hold.patch` holds every message
+behind a running Codex turn until that turn ends and then starts a new turn,
+instead of steering it into the running turn, so the `codex-voyager` journey's
+`chat-message-steers-the-running-turn` fails. The
+code names this one too, as `CHAT_HOLD_CONTROL` in
+`src/journey/codex_voyager.rs`, and `voyager-verification journeys` lists it
+under the journey's `moreControls`.
+
 The `terminal-scrolling` patch makes the terminal ignore an upward wheel in
 ordinary shell history. `normal-history` then fails on the expectation
 `wheel up draws the live screen's lines lower, below earlier history`. The `workspace` patch upper-cases a
@@ -2005,10 +1958,14 @@ closed Vessel stays out of the tree. The
 `portals` patch hides the Portal column whenever a Fleet is selected.
 `portal-across-fleets` then fails on the expectation `the Portal column stays
 shown on every Fleet`. The `chat`
-patch makes a streamed delta replace the reply instead of extending it.
-`streamed-reply` then fails on the expectation `the second part extends the
-first while the reply is in progress`. The final `item/completed` frame repairs
-the text, so only a read taken while the reply streams catches it. The `terminal-input` patch makes Ctrl+Shift+C an ordinary key, so copy does
+patch, `tests/native/controls/chat.patch`, makes the chat draw a chat turn's first
+part before the turn ends. A candidate built with it must fail `answer-drawn-whole`,
+on the expectation `while the answer streams, no part of it is drawn, and the chat
+shows Thinking and Send`. The chat journey's second patch,
+`tests/native/controls/chat-follow.patch`, gives the chat's message list a fixed
+follow key, so the list no longer scrolls to the end when a new answer is drawn. A
+candidate built with it must fail `scroll-and-follow`, because the long answer is
+drawn with the first message still in view. The `terminal-input` patch makes Ctrl+Shift+C an ordinary key, so copy does
 nothing. `copy-puts-the-selection-on-the-clipboard` then fails on the
 expectation `another X client reads exactly COPYβ界 from the clipboard`, and
 the observed text is the verifier's own `VERIFIER-SENTINEL`.
@@ -2204,7 +2161,7 @@ The `socket-dock` journey also covers typing right after an avatar dock and the 
 
 The `socket-dock-home` patch puts back the focus a dock home gave before. The canvas moves the keyboard to the first Vessel shown, as on any other dock. `dock-home-keeps-keyboard` then fails on the expectation `the canvas focus stayed on the Home Vessel the user had clicked`, because the focus moved to another Home Vessel.
 
-`tool-call-round-trip` and `dock-with-no-chosen-behaviour-adds-no-model-work` run before `voyager-creates-and-maximizes`. `tool-call-round-trip` runs `voyager status` and then a `voyager do workspace` maximize or restore of the docked Vessel 50 times, with Voyager's terminal as the caller. It records the wall time of each call from spawn to exit, with p50, p95, p99 and max, under `status calls` and `do calls`. 19 in 20 calls of each command must finish in under 50 ms, so a single slow call does not fail it. That limit is `CALL_LIMIT_MS` in `src/journey/socket_dock.rs`. It is a share of recorded samples, not a wait, so it is not an `Owed`. It then runs each command 5 more times through `RequestRelay`, which counts the connections, the request lines the command writes and the reply lines it reads. Every change must apply, and each counted call must make one connection, write one request line and read one reply line, which is the one round trip. The 50 timed calls do not pass through the relay, and the counted calls are not timed. `dock-with-no-chosen-behaviour-adds-no-model-work` docks from Voyager's terminal on the Fleet, the first Vessel and the docked Vessel, then drags the avatar onto the Fleet. Over the next 2 s, Voyager's terminal must show no new `Stand-in claude heard:` line. The app hands Voyager a turn as a line sent to that terminal, as the Voyager adapter in `app/src/voyager_adapter.rs` does for a spoken turn, and the stand-in Voyager prints `Stand-in claude heard:` for each line it reads. The dock control, which sends that terminal a line on every applied dock, fails on the heard line. The journey starts no stand-in provider, so the chat's provider is not watched here. No Vessel type declares a dock behaviour yet, so every dock in the case has none chosen. The case and its control say nothing about a dock whose behaviour the user chose.
+`tool-call-round-trip` and `dock-with-no-chosen-behaviour-adds-no-model-work` run before `voyager-creates-and-maximizes`. `tool-call-round-trip` runs `voyager status` and then a `voyager do workspace` maximize or restore of the docked Vessel 50 times, with Voyager's terminal as the caller. It records the wall time of each call from spawn to exit, with p50, p95, p99 and max, under `status calls` and `do calls`. 19 in 20 calls of each command must finish in under 50 ms, so a single slow call does not fail it. That limit is `CALL_LIMIT_MS` in `src/journey/socket_dock.rs`. It is a share of recorded samples, not a wait, so it is not an `Owed`. It then runs each command 5 more times through `RequestRelay`, which counts the connections, the request lines the command writes and the reply lines it reads. Every change must apply, and each counted call must make one connection, write one request line and read one reply line, which is the one round trip. The 50 timed calls do not pass through the relay, and the counted calls are not timed. `dock-with-no-chosen-behaviour-adds-no-model-work` docks from Voyager's terminal on the Fleet, the first Vessel and the docked Vessel, then drags the avatar onto the Fleet. Over the next 2 s, Voyager's terminal must show no new `Stand-in claude heard:` line. The app hands Voyager a turn as a line sent to that terminal, as the Voyager adapter in `app/src/voyager_adapter.rs` does for a spoken turn, and the stand-in Voyager prints `Stand-in claude heard:` for each line it reads. The dock control, which sends that terminal a line on every applied dock, fails on the heard line. No Vessel type declares a dock behaviour yet, so every dock in the case has none chosen. The case and its control say nothing about a dock whose behaviour the user chose.
 
 The `tool-call-round-trip` patch makes the `voyager` command write its request line a second time on the same connection. The app reads one line per connection, so the command still works, and `tool-call-round-trip` fails on the expectation `each counted voyager status and voyager do call made one connection, wrote one request line and read one reply line on the Vessel socket`. The `dock-with-no-chosen-behaviour-adds-no-model-work` patch sends a line to Voyager's terminal on every applied dock. `dock-with-no-chosen-behaviour-adds-no-model-work` then fails on the expectation `Voyager's terminal heard no new line in the 2 s after the docks`. The `tool-call-round-trip-slow` patch makes the `voyager` command wait 60 ms before it sends its request. `tool-call-round-trip` then fails on the expectation `19 in 20 voyager status calls and 19 in 20 voyager do calls finished in under 50 ms`.
 
@@ -2370,10 +2327,10 @@ The sandbox root is an empty tmpfs. It holds only these paths:
 | `/proc`, `/dev` and `/tmp` | New and private. |
 | `/voyager/runtime` | A private tmpfs. It is `XDG_RUNTIME_DIR` and holds the Core socket. |
 | `/voyager/bin/hc` | The hashed `hc`, read-only. It is the only `hc` on `PATH`. |
-| `/voyager/bin/codex` | The verifier binary itself, read-only. Under that name it runs as the stand-in provider's relay, so the app's private conversation never reaches a real model. It does nothing until the app starts a conversation. Under any first argument other than `app-server` it runs as a stand-in agent that prints its arguments. |
+| `/voyager/bin/codex` | The verifier binary itself, read-only. Under that name it runs as a stand-in agent that prints its arguments. |
 | `/voyager/bin/claude` | The verifier binary itself, read-only. Under that name it runs as a stand-in agent. It prints the task it was given and echoes each line it reads, so a journey can start a known agent program with no model. |
 | `/voyager/bin/voyager` | The candidate's sibling `voyager` command, read-only, when the candidate's folder holds one. Its hash is not pinned. |
-| `/voyager/codex` | The Codex package that `--codex` names, read-only, for `codex-selftest` and for a `run` given `--codex`. Its entrypoint must match `--codex-sha256` when the package opens. The self-test checks the hash again after its run, and a `run` does not. Such a run puts the package's `bin` folder on the app's `PATH` ahead of `/voyager/bin`. Without `--codex` nothing is bound here, so the app's private conversation reaches the stand-in provider. |
+| `/voyager/codex` | The Codex package that `--codex` names, read-only, for `codex-selftest` and for a `run` given `--codex`. Its entrypoint must match `--codex-sha256` when the package opens. The self-test checks the hash again after its run, and a `run` does not. Such a run puts the package's `bin` folder on the app's `PATH` ahead of `/voyager/bin`. Without `--codex` nothing is bound here. |
 | `/voyager/bin/hc-delay` | The verifier binary itself, read-only. Under that name it runs as the Core reply relay. It does nothing unless `--core-delay` names it as the app's Core bridge. |
 | `/voyager/home` | `home/` in the evidence directory. It is `HOME`. |
 | `/voyager/home/project` | The fixture project. It is the app's working directory, so it becomes the Voyage. |
@@ -2523,6 +2480,7 @@ declared once, with its source, and the pull request that adds one names it.
 | `FLOAT_SPACING` | 90 ms | The pace between two looks at the floating avatar. |
 | `KEY_SPACING` | 100 ms | The least gap between two timed keys in `typing-echo`, measured from one press to the next, so each echo lands before the next key. |
 | `STATUS_AFTER_CLICK` | 600 ms | How long `created-during-avatar-home-click-is-drawn` reads the status line after the click on the avatar at home, long enough for the canvas to show a render error. |
+| `CHAT_FOLLOW_LOOK` | 500 ms | How long the chat journey waits after Voyager's terminal shows a held answer's parts, or a typed turn, before it reads the chat. The chat reads the reply store every 100 ms, `LOOK` in `app/src/chat.rs`, so the wait covers five reads. |
 | `PROBE_AFTER_DOCK` | 50 ms | The bar for `typing-right-after-a-dock-reaches-the-vessel`. The probe key goes out this long after the first frame that shows the dock, and the keyboard must be back by then. |
 | `PROBE_LATEST` | 60 ms | How late the probe key may go out. A later send ends the run inconclusive. |
 | `MODEL_WORK_WAIT` | 2 s | How long `dock-with-no-chosen-behaviour-adds-no-model-work` watches Voyager's terminal after the docks for a new heard line. The control's line arrived inside it. |

@@ -1,18 +1,22 @@
 use super::{Cases, Verdict, cases};
 use crate::inspection::Target;
 use crate::native::{Native, bound_terminal, fleets, voyages};
+use crate::x11::Key;
 use anyhow::{Context as _, Result};
 use serde_json::json;
+use voyager_contract::inspection::Role;
 
 cases! {
     LineDrawn => "command-missing-line-drawn",
     NoVoyagerBound => "no-voyager-bound",
     LineSurvivesLayoutChange => "line-survives-a-layout-change",
+    ChatSaysWhy => "chat-says-why-nothing-was-sent",
 }
 
 pub const CONTROL: Case = Case::LineDrawn;
 
 const WORDS: &str = "Voyager can't reply: the voyager command is missing.";
+const TYPED: &str = "Is anyone there";
 
 fn voyager_terminals(native: &Native) -> Result<Vec<String>> {
     let listed = native.system.rpc("terminal.list", json!({"all":true}))?;
@@ -90,5 +94,47 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             .expect("the status line holds that line and no error text", drawn == WORDS)
             .observed("fleets before", had)?
             .observed("status line", drawn)
+    })?;
+    cases.check(native, Case::ChatSaysWhy, |native| {
+        native.click(&Target::CHAT_TOGGLE)?;
+        native.settle(
+            "the chat composer drawn",
+            |seen| Some(seen.shows(&Target::CHAT_COMPOSER)),
+            |shown| *shown,
+        )?;
+        native.click(&Target::CHAT_COMPOSER)?;
+        native.type_text(TYPED)?;
+        native.settle(
+            "the composer holding the typed text",
+            |seen| Some(seen.label(&Target::CHAT_COMPOSER).map(str::to_owned)),
+            |draft| draft.as_deref() == Some(TYPED),
+        )?;
+        native.press(Key::Return)?;
+        let (error, composer, messages) = native.settle(
+            "the chat's error line drawn",
+            |seen| {
+                Some((
+                    seen.label(&Target::CHAT_ERROR).map(str::to_owned),
+                    seen.label(&Target::CHAT_COMPOSER).map(str::to_owned),
+                    seen.frame
+                        .elements
+                        .iter()
+                        .filter(|element| element.role == Role::ChatMessage)
+                        .count(),
+                ))
+            },
+            |(error, _, _)| error.is_some(),
+        )?;
+        Verdict::new()
+            .expect(
+                "the chat says why the message was not sent",
+                error.as_deref() == Some(WORDS),
+            )
+            .expect(
+                "nothing is drawn as sent and the text stays in the composer",
+                messages == 0 && composer.as_deref() == Some(TYPED),
+            )
+            .observed("error", &error)?
+            .observed("composer", &composer)
     })
 }

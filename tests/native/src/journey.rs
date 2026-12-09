@@ -278,11 +278,24 @@ impl Journey {
         format!("tests/native/controls/{}.patch", self.name())
     }
 
+    pub fn more_controls(self) -> Vec<(&'static str, String)> {
+        match self {
+            Self::CodexVoyager => {
+                let (patch, case) = codex_voyager::CHAT_HOLD_CONTROL;
+                vec![(
+                    Case::name(case),
+                    format!("tests/native/controls/{patch}.patch"),
+                )]
+            }
+            _ => Vec::new(),
+        }
+    }
+
     pub fn listing() -> Value {
         Self::ALL
             .iter()
             .map(|journey| {
-                json!({"journey":journey,"cases":journey.cases(),"sidebar":journey.sidebar(),"smallestWindow":journey.window(),"coreDelay":journey.core_delay(),"talkOver":journey.talk_over(),"control":{"case":journey.control(),"patch":journey.control_patch()}})
+                json!({"journey":journey,"cases":journey.cases(),"sidebar":journey.sidebar(),"smallestWindow":journey.window(),"coreDelay":journey.core_delay(),"talkOver":journey.talk_over(),"control":{"case":journey.control(),"patch":journey.control_patch()},"moreControls":journey.more_controls().into_iter().map(|(case, patch)| json!({"case":case,"patch":patch})).collect::<Vec<_>>()})
             })
             .collect()
     }
@@ -672,6 +685,12 @@ mod tests {
         let patches = Journey::ALL
             .iter()
             .map(|journey| journey.control_patch())
+            .chain(
+                Journey::ALL
+                    .iter()
+                    .flat_map(|journey| journey.more_controls())
+                    .map(|(_, patch)| patch),
+            )
             .chain([
                 "tests/native/controls/frame-stall.patch".to_owned(),
                 "tests/native/controls/socket-dock-home.patch".to_owned(),
@@ -734,7 +753,6 @@ mod tests {
                 "tests/native/controls/canvas-stack-applied.patch".to_owned(),
                 "tests/native/controls/canvas-stack-inspected.patch".to_owned(),
                 "tests/native/controls/canvas-stack-kept.patch".to_owned(),
-                "tests/native/controls/canvas-stack-quit.patch".to_owned(),
                 "tests/native/controls/canvas-stack-reopened.patch".to_owned(),
                 "tests/native/controls/canvas-stack-untouched.patch".to_owned(),
                 "tests/native/controls/canvas-stack-once.patch".to_owned(),
@@ -769,6 +787,7 @@ mod tests {
                 "tests/native/controls/agent-switch-repeats.patch".to_owned(),
                 "tests/native/controls/agent-switch-notice-fades.patch".to_owned(),
                 "tests/native/controls/rename-keeps-keyboard.patch".to_owned(),
+                "tests/native/controls/chat-follow.patch".to_owned(),
                 "tests/native/controls/folder-at-once.patch".to_owned(),
                 "tests/native/controls/settings-last-good.patch".to_owned(),
                 "tests/native/controls/restart-waits.patch".to_owned(),
@@ -1242,7 +1261,37 @@ mod tests {
                     "reopen-portal",
                 ],
             ),
-            (Journey::Chat, "peek-stays-here", &["dock-takes-you-there"]),
+            (Journey::Chat, "send-message", &["open-chat"]),
+            (
+                Journey::Chat,
+                "scroll-and-follow",
+                &["open-chat", "send-message"],
+            ),
+            (Journey::Chat, "answer-drawn-whole", &["open-chat"]),
+            (
+                Journey::Chat,
+                "message-while-voyager-works-goes-at-once",
+                &["open-chat"],
+            ),
+            (
+                Journey::Chat,
+                "message-taken-into-the-running-turn",
+                &["open-chat"],
+            ),
+            (Journey::Chat, "collapse-and-reopen", &["open-chat"]),
+            (
+                Journey::Chat,
+                "home-with-chat-open",
+                &["open-chat", "collapse-and-reopen"],
+            ),
+            (Journey::Chat, "failed-turn-is-drawn", &["open-chat"]),
+            (Journey::Chat, "rename-while-voyager-works", &["open-chat"]),
+            (
+                Journey::Chat,
+                "typed-reply-only-in-chat",
+                &["open-chat", "send-message"],
+            ),
+            (Journey::Chat, "peek-stays-here", &["open-chat"]),
             (
                 Journey::AgentSplit,
                 "voyager-resizes-a-split",

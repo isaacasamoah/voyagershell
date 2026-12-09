@@ -16,8 +16,8 @@ groups:
     plain: 'What content is in general: Vessel types, packages, adoption of existing Core programs and seeding the profile.'
     features: [profile-updates, adopted-vessels, manifest-vessels]
   - id: assistant
-    name: Private assistant
-    plain: 'The avatar conversation, the Voyager tools it may call and the conversation client.'
+    name: Voyager
+    plain: 'The chat window, Voyager and its `voyager` command.'
     features: [chat, voyager-command-missing, codex-voyager, settings, agent-switch]
   - id: voice
     name: Voice

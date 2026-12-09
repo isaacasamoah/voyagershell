@@ -27,7 +27,7 @@ def run():
     parser = argparse.ArgumentParser()
     parser.add_argument("--native-mod-host", action="store_true")
     parser.add_argument("--foundation", action="store_true")
-    parser.add_argument("--journey", choices=["activity-refinement", "demo-feedback", "feedback-ux", "rename-typing", "workspace-ux", "workspace-unavailable", "portal-terminal", "terminal-grid", "terminal-scrolling", "terminal-reported-status", "arrangement", "layouts", "conversation", "conversation-interrupt", "conversation-administrator", "conversation-workspace-refresh", "conversation-process", "conversation-ux", "conversation-scroll", "conversation-stop", "conversation-voice", "avatar", "portal-avatar"])
+    parser.add_argument("--journey", choices=["activity-refinement", "demo-feedback", "feedback-ux", "rename-typing", "workspace-ux", "workspace-unavailable", "portal-terminal", "terminal-grid", "terminal-scrolling", "terminal-reported-status", "arrangement", "layouts", "avatar", "portal-avatar"])
     parser.add_argument("--launch", action="store_true")
     parser.add_argument("--quit", action="store_true")
     parser.add_argument("--review", action="store_true")
@@ -39,7 +39,6 @@ def run():
     parser.add_argument("--desktop-env", type=Path)
     parser.add_argument("--window-origin", nargs=2, type=int)
     parser.add_argument("--working-directory", type=Path)
-    parser.add_argument("--public-snapshot", type=Path)
     args = parser.parse_args()
     if args.review and (
         not args.foundation
@@ -58,11 +57,6 @@ def run():
         parser.error("Reported status requires compositor capture")
     if args.journey in ("workspace-ux", "activity-refinement", "demo-feedback", "feedback-ux", "rename-typing") and not args.compositor:
         parser.error("Canvas requires compositor capture")
-    if args.journey == "conversation-scroll":
-        if args.public_snapshot is None or not args.public_snapshot.is_absolute() or not args.public_snapshot.is_file():
-            parser.error("conversation-scroll requires an absolute public Snapshot file")
-    elif args.public_snapshot is not None:
-        parser.error("--public-snapshot is only for conversation-scroll")
     if not re.fullmatch(r"voyager-[a-z0-9-]+", args.session):
         parser.error("Use a dedicated voyager- session")
     root = Path(__file__).resolve().parent
@@ -95,19 +89,9 @@ def run():
         isolated_native = IsolatedNative(env, args.isolated_x11)
     wayland_display = env.pop("WAYLAND_DISPLAY", None)
     env.pop("VOYAGER_PROOF_WAYLAND_DISPLAY", None)
-    if args.journey in ("conversation-ux", "feedback-ux") and wayland_display:
+    if args.journey == "feedback-ux" and wayland_display:
         env["VOYAGER_PROOF_WAYLAND_DISPLAY"] = wayland_display
-    if args.journey in ("conversation-stop", "conversation-ux"):
-        if env.get("HC_SOCKET"):
-            raise RuntimeError("Selected Stop requires an unset HC_SOCKET before launch")
-        env.pop("HC_SESSION", None)
-        env.pop("HC_TERMINAL_ID", None)
-        if args.launch:
-            for selected in ((args.session, args.session + "-other") if args.journey == "conversation-stop" else (args.session,)):
-                socket = Path(env["XDG_RUNTIME_DIR"]) / "herdr-core" / (selected + ".sock")
-                if socket.exists():
-                    raise RuntimeError("Selected Stop requires two fresh dedicated Core sessions")
-    if args.review or args.journey in ("avatar", "portal-avatar", "workspace-ux", "activity-refinement", "demo-feedback", "feedback-ux", "rename-typing", "conversation-voice", "arrangement", "terminal-reported-status", "terminal-scrolling"):
+    if args.review or args.journey in ("avatar", "portal-avatar", "workspace-ux", "activity-refinement", "demo-feedback", "feedback-ux", "rename-typing", "arrangement", "terminal-reported-status", "terminal-scrolling"):
         if env.get("HC_SOCKET"):
             raise RuntimeError("This journey requires an unset HC_SOCKET before launch")
         env.pop("HC_SESSION", None)
@@ -116,14 +100,7 @@ def run():
             socket = Path(env["XDG_RUNTIME_DIR"]) / "herdr-core" / (args.session + ".sock")
             if socket.exists():
                 raise RuntimeError("This journey requires a fresh dedicated Core session")
-    env.pop("VOYAGER_PROOF_PUBLIC_SNAPSHOT", None)
-    if args.journey == "conversation-scroll":
-        env["VOYAGER_PROOF_PUBLIC_SNAPSHOT"] = str(args.public_snapshot)
     env["VOYAGER_WORKSPACE_SESSION"] = args.session
-    if args.journey and args.journey.startswith("conversation"):
-        env["VOYAGER_CONVERSATION_EVIDENCE"] = str(evidence / "conversation.json")
-    if args.journey == "conversation-voice":
-        env["VOYAGER_VOICE_EVIDENCE"] = str(evidence / "voice.json")
     if args.journey == "workspace-unavailable":
         env["VOYAGER_HC"] = "/bin/false"
     profile = evidence / "profile"
@@ -406,7 +383,7 @@ def run():
             passed.append("native-quit")
         elif args.foundation:
             import importlib
-            module = "proof_terminal_scroll" if args.journey == "terminal-scrolling" else "proof_demo_feedback" if args.journey in ("demo-feedback", "activity-refinement") else "proof_feedback_ux" if args.journey in ("activity-refinement", "demo-feedback", "feedback-ux", "rename-typing") else "proof_workspace_ux" if args.journey == "workspace-ux" else "proof_voice" if args.journey == "conversation-voice" else "proof_avatar" if args.journey in ("avatar", "portal-avatar") else "proof_selected_stop" if args.journey == "conversation-stop" else "proof_conversation_scroll" if args.journey == "conversation-scroll" else "proof_conversation" if args.journey and args.journey.startswith("conversation") else "proof_workspace"
+            module = "proof_terminal_scroll" if args.journey == "terminal-scrolling" else "proof_demo_feedback" if args.journey in ("demo-feedback", "activity-refinement") else "proof_feedback_ux" if args.journey in ("activity-refinement", "demo-feedback", "feedback-ux", "rename-typing") else "proof_workspace_ux" if args.journey == "workspace-ux" else "proof_avatar" if args.journey in ("avatar", "portal-avatar") else "proof_workspace"
             proof_workspace = importlib.import_module(module)
 
             options = dict(native=native, capture=capture, geometry=geometry, close=close, start_frame=start_frame, evidence=evidence, session=args.session, env=env, journey=args.journey)

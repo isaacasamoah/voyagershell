@@ -139,10 +139,11 @@ The avatar moves into the Portal, and the bottom right corner changes from
 **Overwatch** to **Voyager / Terminal 1**. Drop it on a Vessel instead and the
 label shows the full path, such as **Voyager / Fleet 1 / Agents 1**.
 
-Docking sets what the private assistant sees and what it may change.
-**Overwatch** means the whole workspace. Docking does not move keyboard focus,
-and it never limits your own clicks. The [avatar guide](avatar.md) and the
-[private conversation guide](conversation.md) explain both.
+Docking tells Voyager where you mean, and it sets where Voyager acts unless
+your request names another place. **Overwatch** means the whole workspace.
+Docking does not move keyboard focus, and it never limits your own clicks. The
+[avatar guide](avatar.md) and the [voyager command guide](voyager-command.md)
+explain both.
 
 ## Step 7. Quit and restore
 
@@ -236,9 +237,9 @@ from step 4. Open each file as you read and find the named function.
 9. The `Terminal` component in [`desktop/src/terminal.rs`](../desktop/src/terminal.rs)
    feeds the program's output to libghostty and paints the rows with GPUI.
 
-Every workspace operation from the interface takes this path. The assistant's
-tools join it at item 4, through `Client::scoped_call`, which
-`app/src/administrator.rs` calls. The data lives in two places:
+Every workspace operation from the interface takes this path. Voyager's
+`voyager do workspace` requests join it at item 4, through the Vessel socket in
+`app/src/vessel_socket.rs`. The data lives in two places:
 
 - Core holds the workspace document and the running programs.
 - The profile holds interface scripts, the theme, `launches.json`,
@@ -315,8 +316,7 @@ each other.
 
 Requests pass through three layers:
 
-1. A caller is a canvas script, the chat's tool calls or the `voyager` command
-   in a Vessel.
+1. A caller is a canvas script or the `voyager` command in a Vessel.
 2. The contract in `contract/src/` defines every request, identity and result
    once, in Rust. `npm run contract:generate` writes the TypeScript types and
    validators that the scripts use, and `npm run contract:check` fails when
@@ -330,9 +330,8 @@ An agent uses content through the same owners as a person:
 - **Discover.** The content catalogue, the `contentCatalog` contract, lists
   each Vessel type with its state schema and actions.
 - **Create.** `create-vessel` adds a Vessel of a named type to a Fleet.
-- **Inspect and act.** The chat's `voyager_vessel` tool, and Voyager's
-  `voyager do vessel`, describe a Vessel, read its state and revision, and
-  invoke a declared action with that revision.
+- **Inspect and act.** Voyager's `voyager do vessel` describes a Vessel, reads
+  its state and revision, and invokes a declared action with that revision.
 - **Edit live.** A Vessel type's manifest is checked while the app runs. A
   broken edit keeps the last version that passed.
 - **Remove and restore.** Removing a Vessel package keeps its data, and
@@ -367,8 +366,8 @@ procedure.
   the profile, checked by `app/src/content/manifest/check.rs`. A built-in type
   starts at `IMPLEMENTATIONS` in `app/src/content/description.rs`. See [Vessel
   types and content](content.md).
-- **An assistant tool.** Start at the tool catalog in
-  `app/src/administrator.rs`. See [Private conversation](conversation.md).
+- **A Voyager command.** Start at `answer` in `app/src/vessel_socket.rs`. See
+  [The voyager command](voyager-command.md).
 - **A spoken turn.** Start at `app/src/spoken.rs`. See [How a turn is marked
   spoken](workspace.md#how-a-turn-is-marked-spoken).
 - **A Core call.** Start at `app/src/core.rs` and `app/core-schema.cjs`. See

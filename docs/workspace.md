@@ -428,8 +428,9 @@ their own to hand over. A handoff still waiting from an earlier switch is carrie
 on unchanged.
 
 The new agent's first message begins with `[app]`, so the ledger holds it as an
-app turn that is never spoken and never counted as the person's typed message,
-and its reply to that message is neither spoken nor added to the chat.
+app turn that is never spoken and never counted as the person's typed message.
+Its reply to that message is never spoken, and stays out of the chat unless a chat
+message joins that turn while it runs (#550).
 Both texts end with `Reply with only [vy] ready.`
 
 - When the transcript is found, the text is `You are taking over as Voyager from <from>. Your conversation with the
@@ -520,6 +521,12 @@ the agent that a prompt starting with the marker came by voice and how to answer
 aloud. [How Voyager talks](voice.md#how-voyager-talks) describes the guide. The launch
 that appends the rule is [Voyager's start](#voyagers-start).
 
+A message typed in the chat window starts with the marker `[chat]` in the same
+way, which `spoken::chat_prompt` adds. `spoken::chat_rule` tells the agent that
+such a prompt came from the chat window and is answered in writing.
+`spoken::kind_of` reads either marker, or the app's own `[app]` marker, and gives
+`Kind::Spoken`, `Kind::Chat`, `Kind::App` or `Kind::Typed`.
+
 The same launch tells Voyager that this is the app's background Voyager session,
 that its reply marker is `[vy]` and that `[vy]` replaces any other reply marker
 its instructions name. It asks Voyager to start every reply with `[vy]`, which
@@ -534,6 +541,8 @@ words. Claude Code ignores `--append-system-prompt` when it resumes a
 conversation, and the earlier replies in that conversation carry the personal
 prefix. So at every prompt the focus hook output repeats the background-session
 line, `spoken::reply_rule` and the guide, which points to `voyager --skill`. A
+`[chat]` prompt gets `spoken::chat_rule` in place of the guide's "By voice"
+section. A
 launch with no hook command path has no such
 repeat, so a resumed Voyager conversation there keeps the personal prefix. The app strips
 the marker, and any text before it, where it stores a reply, so neither the speech filter
@@ -543,33 +552,32 @@ The hook reads the prompt from the `UserPromptSubmit` input it receives on
 stdin and waits at most 50 ms for it, inside the 200 ms deadline of the whole
 hook. A prompt that has not arrived by then is treated as typed and the dock is
 still printed. A prompt that starts
-with the marker sends `{"command":"focus","spoken":true,"prompt":"<prompt id>"}`.
-A prompt that starts with `[app]` sends
-`{"command":"focus","app":true,"prompt":"<prompt id>"}`. The hook never sets both
-flags on one prompt. The prompt id is the `prompt_id` that Claude puts on the same `UserPromptSubmit`
-input and on every `MessageDisplay` and `Stop` input of that prompt. A spoken
-or app prompt whose input has no `prompt_id` is sent as typed, and the
+with a marker sends `{"command":"focus","kind":"spoken","prompt":"<prompt id>"}`,
+`"kind":"chat"` for the chat marker or `"kind":"app"` for `[app]`. The prompt id is the `prompt_id` that Claude puts on the same `UserPromptSubmit`
+input and on every `MessageDisplay` and `Stop` input of that prompt. A marked
+prompt whose input has no `prompt_id` is sent as typed, and the
 hook says so on standard error, because a mark that names no prompt could be
 given to the wrong reply. A typed prompt sends the focus request with its
-`prompt` and no `spoken`, and an input the hook cannot read sends the plain
-focus request, so a typed Home prompt, a Core note and `voyager focus` itself
-are never spoken. `spoken`, `app` and `prompt` are omitted when empty. An
-app older than the fields refuses a spoken request, and the hook then prints
-nothing for that prompt.
+`prompt` and no `kind`, and an input the hook cannot read sends the plain focus
+request, so a typed Home prompt, a Core note and `voyager focus` itself are never
+spoken. `kind` is omitted for a typed prompt and `prompt` when empty. An app older
+than the `kind` field refuses a marked request, and the hook then prints nothing for
+that prompt.
 
 The app keeps one `spoken::TurnLedger` for its Vessel sockets. A focus request
-with `spoken` true and a `prompt`, answered with the dock and sent from the
-terminal that `voyager.json` names, adds that prompt id as a pending mark for
-that Vessel. The ledger keeps at most 16 pending marks per Vessel and drops the
-oldest first. `observe` gives a turn id it has not seen for that Vessel
-`Kind::Spoken` when a pending mark names the same id, and `Kind::Typed`
-otherwise. A turn is a prompt, so each reply is spoken only if its own prompt
-was spoken, however many prompts were sent before the first reply. A typed
+with a `kind` of spoken or chat and a `prompt`, answered with the dock and sent
+from the terminal that `voyager.json` names, adds that prompt id as a pending
+mark of that kind for that Vessel. One with a `kind` of app records that prompt id as
+an app turn at once and leaves the queued credits alone. The ledger keeps at most 16 pending marks per
+Vessel and drops the oldest first. `observe` gives a turn id it has not seen for
+that Vessel the kind of the pending mark that names the same id, and
+`Kind::Typed` otherwise. A turn is a prompt, so each reply is spoken only if its
+own prompt was spoken, however many prompts were sent before the first reply. A typed
 prompt between two spoken ones takes no mark, and a spoken prompt that never
 produced a reply leaves a mark that no other turn can take. The verdict stays
 with the turn id, so a late event never changes it. Marks are in memory, belong
 to one Vessel and are dropped when its socket closes. Nothing is stored. A
-spoken focus request from any other terminal sets no mark, and a spoken request
+marked focus request from any other terminal sets no mark, and a marked request
 with no `prompt` sets none and is logged.
 
 The same spoken focus request also tells `Replies` that the prompt arrived. When
@@ -583,7 +591,11 @@ first event. The reply path calls `observe` through `Replies::accept_with` when
 a turn's first text arrives. It also calls it when a `Stop` arrives for a turn
 that streamed no text, so a spoken turn with no streamed reply still gets its
 verdict. Each
-`Replies` turn carries it as `spoken`. Only the terminal that `voyager.json`
+`Replies` turn carries it as `kind`. The speaker speaks only `Kind::Spoken` turns.
+The chat window draws `Kind::Chat` turns and any turn that a chat message joined.
+A chat focus request whose prompt id names a turn that is already running calls
+`Replies::chat_joined`, which sets that turn's `in_chat` and leaves its kind as it
+is. Only the terminal that `voyager.json`
 names can send replies, so a turn of any other Vessel is never spoken. A reply
 hook input with no `prompt_id` is sent as `unreadable` and logged, and no turn
 is spoken for it.
@@ -610,10 +622,8 @@ request, so nothing was sent. It is `uncertain` when the owner took the request
 and gave no answer in time, and the caller's ask below got no answer either. The
 time is 22 seconds, or 120 seconds for a confirmed Voyage close. That wait is
 longer than Core's 20-second deadline, so the owner's
-answer to a Core timeout reaches the caller before the caller gives up. It is
-shorter than the conversation's 25-second wait, so a chat message that needs an
-inspect still gets the conversation owner's answer. The build fails if either
-order changes.
+answer to a Core timeout reaches the caller before the caller gives up. The
+build fails if that order changes.
 
 `Client::call` in `app/src/client_reply.rs` returns
 `Result<Response, Unanswered>`. The canvas bridge and the avatar's dock write
@@ -627,9 +637,8 @@ line and in the Voyage close dialog. After an uncertain result it marks its
 layout stale and drops every action that waited behind the request. It declines
 to send an unchanged name again until a Refresh.
 
-The process, terminal, worktree, content and conversation replies still say
-`rejected` for a refusal. The administrator's tool record converts a workspace
-status with `From<Outcome> for Status`.
+The process, terminal, worktree and content replies still say `rejected` for a
+refusal.
 
 An edited canvas script from an earlier build keeps running beside the updated
 `workspace.js` and `validate.js`. It treats `refused` like any reply that is not
@@ -682,8 +691,8 @@ the recorded answer, or that the request is still pending, and never runs the
 effect a second time. A request that was still queued when the wait ended was
 cancelled instead, so it is refused and never asked about.
 
-The conversation provider cannot be asked about a request by its id, so a
-conversation turn that comes back unconfirmed stays unconfirmed.
+A chat message that comes back unconfirmed is never sent again, as
+[The chat window](voice.md#the-chat-window) describes.
 
 ### Structure handling
 
@@ -861,8 +870,8 @@ package source or save a migration merely because the workspace is inspected.
 
 New names are stored once as Terminal 1, Agents 1 and the next available
 suffix in that owner. Hidden and unplaced names remain reserved. Legacy missing names are
-resolved deterministically before projection. UI, context facts and conversation
-tools receive the same required name; rendering and reordering do not renumber
+resolved deterministically before projection. UI, context facts and the
+`voyager` command receive the same required name; rendering and reordering do not renumber
 panels. Explicit rename preserves identity and may deliberately duplicate a name.
 Tools retain IDs and full paths for disambiguation. Home paths omit its internal
 container labels.
@@ -955,7 +964,7 @@ renders the sidebar, Fleet tabs and context bar. `panels.ts` selects groups and
 visible members from the Rust projection. `regions.ts` composes the saved outer
 tree of the canvas definition. Home uses the same panel factories and its retained global
 arrangement. These modules retain the existing
-terminal, Vessel, divider, avatar and conversation owners.
+terminal, Vessel, divider, avatar and chat owners.
 
 Collapsing the sidebar keeps a 48-pixel rail and sends only `set-sidebar`, without
 Dock. Expanded and compact speech/chat controls share their retained owners.
@@ -1075,7 +1084,7 @@ placement and sets explicit dock context. Voyage-wide Portals use the same
 placement/content interface and remain present across Fleet selection. Herdr Core
 stores the versioned layout. This branch integrates the independently reviewed
 terminal and placement providers; the combined native behavior is under review.
-Full avatar, conversation and UX parity remain open.
+Full avatar and UX parity remain open.
 
 The divider-resize candidate adds a validated first-child share to each split.
 Existing layouts without that field open at half. Shares travel with the saved
@@ -1319,13 +1328,13 @@ the rename. Composer uses its constructor string as its accessible label, with
 an empty visible placeholder and initially empty buffer. Chat keeps that same state through its
 open, close and sidebar placements. This adapter addresses the pinned Shell
 Input materializer's omitted accessibility metadata; it does not introduce
-another editor or change the conversation/provider contract. The integrated
-native chat journey verifies typing, one actual provider turn and draft retention
-through native clipboard copy, independently of the missing Text interface.
+another editor or change the chat contract. The native chat journey verifies
+typing, one message sent to the stand-in Voyager and the draft kept across
+collapse, reopen and Home, independently of the missing Text interface.
 Compact chat is anchored below the Fleet row and uses the opaque sidebar surface
 to keep terminal output from crossing its text. The regular sidebar keeps its
-original translucent surface. Following the newest reply automatically remains
-an open parity requirement.
+original translucent surface. The chat follows the newest answer to the end of
+its messages, and the native chat journey's `scroll-and-follow` case checks it.
 
 
 ## Sidebar disclosure and content menus
@@ -1336,7 +1345,7 @@ and retains the draft. Native height and opacity transitions use 180 millisecond
 matching the original Electron disclosure. MeasureHeight reports changed native
 container heights to the script so it can reserve room for navigation. It has
 one retained measurement per container and reports no unchanged height. It does
-not own conversation state or persistence. The compact conversation overlay
+not own chat state or persistence. The compact chat overlay
 exists only while Chat is present, including its closing transition.
 
 Creation and right-click menus share the same bordered surface and menu-item
@@ -1384,8 +1393,8 @@ This UX follows the [Herdr worktree mod](https://github.com/herdrdev/herdr-app/b
 Close Voyage prepares a typed inventory and asks the native user to confirm. It
 is distinct from hiding a panel, closing a Fleet or quitting the application.
 Those operations detach views and retain programs. Existing closed Voyages are
-not stopped by migration or inspection. An administrator can request the same
-confirmation but cannot confirm or cancel it through a scoped tool call.
+not stopped by migration or inspection. Voyager can request the same
+confirmation through `voyager do workspace` but cannot confirm or cancel it.
 
 The application owns one close plan. Its separate close revision wakes canvas
 even when no layout changed. Canvas displays the plan and uses compact shared
@@ -1737,8 +1746,8 @@ parts that a request changes.
 
 Change notices carry the structure revision and a navigation revision. The
 navigation revision moves only when a scoped caller changes navigation alone. A
-scoped caller is, for example, an agent through the administrator or a Vessel
-program through its socket. The canvas
+scoped caller is, for example, a Vessel program other than Voyager, through its
+socket. The canvas
 inspects again when either moves past what it holds. Its own navigation,
 including `focus-vessel`, and the native avatar's dock reach it through their
 replies, so they move no navigation revision. A dock that changes the selection

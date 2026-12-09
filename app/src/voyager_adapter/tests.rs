@@ -299,6 +299,32 @@ fn a_spoken_request_past_the_input_limit_arrives_whole_through_a_file_the_prompt
 }
 
 #[test]
+fn a_typed_message_past_the_input_limit_is_handed_over_as_a_chat_prompt_and_never_as_spoken() {
+    let handed = handed("typed", Standing::Idle);
+    let mut message = crate::spoken::chat_prompt("summarise the roadmap");
+    while message.len() <= MAX_INPUT_BYTES {
+        message.push_str(" and the rest");
+    }
+    handed.say(&message).unwrap();
+    let files = spoken_files(&handed);
+    assert_eq!(files.len(), 1, "{files:?}");
+    let prompts = said(&handed);
+    let path = handed.spoken.join(&files[0]);
+    assert_eq!(prompts.len(), 1);
+    assert!(prompts[0].len() <= MAX_INPUT_BYTES);
+    assert_eq!(
+        crate::spoken::kind_of(&prompts[0]),
+        crate::spoken::Kind::Chat,
+        "{}",
+        prompts[0]
+    );
+    assert!(!crate::spoken::is_spoken(&prompts[0]), "{}", prompts[0]);
+    assert!(prompts[0].contains(&path.display().to_string()));
+    assert_eq!(fs::read_to_string(&path).unwrap(), message);
+    let _ = fs::remove_dir_all(handed.spoken.parent().unwrap());
+}
+
+#[test]
 fn a_spoken_request_at_the_input_limit_goes_straight_to_voyager_and_writes_no_file() {
     let handed = handed("at", Standing::Idle);
     let request = spoken_request(MAX_INPUT_BYTES);

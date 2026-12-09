@@ -16,7 +16,7 @@ const {
 test("the current checkout passes with its known violations", () => {
   const result = run(scratch());
   assert.strictEqual(result.status, 0, result.out + result.err);
-  assert.match(result.out, /19 violations, 19 known\n.*PASS\n$/s);
+  assert.match(result.out, /13 violations, 13 known\n.*PASS\n$/s);
 });
 
 test("the report is identical across runs and checkout locations", () => {
@@ -314,11 +314,11 @@ function lines(directory, file) {
 
 test("growing a known large file by one line fails", () => {
   const directory = scratch();
-  const before = lines(directory, "app/src/administrator.rs");
-  edit(directory, "app/src/administrator.rs", (text) => `${text}\n`);
+  const before = lines(directory, "app/src/tests.rs");
+  edit(directory, "app/src/tests.rs", (text) => `${text}\n`);
   expectFailure(
     run(directory),
-    `NEW file-size: app/src/administrator.rs has ${before + 1} lines, over its recorded limit of ${before}`,
+    `NEW file-size: app/src/tests.rs has ${before + 1} lines, over its recorded limit of ${before}`,
   );
 });
 
@@ -358,23 +358,20 @@ test("a file at the limit passes", () => {
 
 test("shrinking a known large file tells you to lower its recorded limit", () => {
   const directory = scratch();
-  const before = lines(directory, "app/src/administrator.rs");
-  edit(directory, "app/src/administrator.rs", (text) =>
+  const before = lines(directory, "app/src/tests.rs");
+  edit(directory, "app/src/tests.rs", (text) =>
     text.replace(/\n[^\n]*\n$/, "\n"),
   );
   expectFailure(
     run(directory),
-    `STALE file-size: app/src/administrator.rs has ${before - 1} lines, lower its recorded limit from ${before} to ${before - 1} in known-violations.yaml`,
+    `STALE file-size: app/src/tests.rs has ${before - 1} lines, lower its recorded limit from ${before} to ${before - 1} in known-violations.yaml`,
   );
 });
 
 test("a large file that is not recorded fails", () => {
   expectFailure(
-    run(scratch(), [
-      "--known",
-      without(/file-size: app\/src\/administrator\.rs/),
-    ]),
-    "NEW file-size: app/src/administrator.rs has",
+    run(scratch(), ["--known", without(/file-size: app\/src\/tests\.rs/)]),
+    "NEW file-size: app/src/tests.rs has",
   );
 });
 
@@ -629,7 +626,7 @@ test("an agent name inside its adapter passes", () => {
   const directory = scratch();
   edit(
     directory,
-    "app/src/codex.rs",
+    "app/src/voyager_agent/codex.rs",
     (text) =>
       `${text}\nfn planted(name: &str) -> bool {\n    name == "claude"\n}\n`,
   );

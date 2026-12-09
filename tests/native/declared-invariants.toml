@@ -270,7 +270,7 @@ source = "AGENTS.md: 'context must remain explicit and separate from keyboard fo
 features = ["avatar", "chat", "voice", "portals"]
 guard = []
 type_gap = "Context::Vessel and Context::Portal both carry a PlacementId, so the variant can disagree with where that Placement sits in the Layout. DI16 makes one Context::Placement and renames the dock record."
-check = ["journey:portals/dock-portal", "journey:portals/portal-stays-in-its-voyage", "journey:portals/hide-portals", "journey:chat/dock-takes-you-there", "journey:codex-voyager/dock-note-reaches-the-next-turn"]
+check = ["journey:portals/dock-portal", "journey:portals/portal-stays-in-its-voyage", "journey:portals/hide-portals", "journey:socket-dock/socket-dock-takes-keyboard", "journey:codex-voyager/dock-note-reaches-the-next-turn"]
 gap = "The portals journey's control case, portal-across-fleets, is not linked here, so no linked case is proved to fail when the rule breaks."
 confidence = "stated"
 
@@ -495,7 +495,7 @@ features = ["voice"]
 guard = ["type:app/src/voyager_adapter/contract.rs#Voyager", "gate:agent-names-stay-in-adapters", "gate:intended-edges"]
 type_gap = "Voice holds the adapter's Voyager trait and nothing else of Voyager's, but a new voice module could still ask the application queue for Core directly. The intended-edges gate makes such an edge a reviewed change, and the agent-names gate keeps the agents' names in the adapter's files."
 check = ["journey:voice/words-reach-voyager", "journey:codex-voyager/spoken-words-reach-the-codex-voyager-and-its-reply-is-spoken"]
-gap = "The gates are their own checks, run by npm run architecture:check in CI. Two voice files still name Codex, app/src/voice_host.rs and app/src/conversation_audio.rs. They belong to Codex's own live voice, not to the path from voice to Voyager, and the agent-names gate lists them as known exceptions until Codex live voice moves behind the voice adapter."
+gap = "The gates are their own checks, run by npm run architecture:check in CI. No voice file names an agent."
 confidence = "stated"
 
 [[invariant]]
@@ -533,8 +533,8 @@ source = "Isaac, 30 Nov 2026: Voyager is a hidden Vessel, represented by the ava
 features = ["voice", "vessels", "portals"]
 guard = ["type:app/src/vessel_socket.rs#placed_terminals"]
 type_gap = "Voyager is the Vessel whose id is voyager and whose terminal voyager.json names. The socket set is computed from the layout on every change, so nothing in the types stops a later change from tying Voyager's socket to a placement again. Only the tests and the journey case hold it."
-gap = "A person can still surface Voyager, because it is a Vessel, and nothing stops them. The chat window shows Voyager's spoken replies only as notes the speaker adds after playing a reply, or in place of playing it when voice is off. A reply to a typed message sent straight to Voyager's terminal is never put in the chat. Linux X11 only, like the other native journeys."
-check = ["test:app/src/vessel_socket_wiring_tests.rs#the_bound_voyager_has_a_socket_with_no_placement_at_all", "test:app/src/vessel_socket_wiring_tests.rs#the_voyager_vessel_removed_from_the_workspace_loses_its_socket", "test:app/src/workspace/voyager_tests.rs#a_fresh_profile_gives_voyager_no_portal", "test:app/src/workspace/voyager_tests.rs#an_older_layout_loses_the_voyager_home_portal_on_first_load_and_keeps_everything_else", "test:app/src/workspace/voyager_tests.rs#a_voyager_portal_added_on_purpose_after_the_upgrade_is_kept_on_every_load", "journey:voice/a-reply-is-spoken-and-noted-in-the-chat-while-voyager-is-never-shown", "journey:quit-restore/a-live-voyager-is-kept-through-the-home-portal-removal", "journey:codex-voyager/server-and-screen-run-on-core"]
+gap = "A person can still surface Voyager, because it is a Vessel, and nothing stops them. A message typed straight into Voyager's terminal, if the person surfaces it, doesn't go through the chat window, and its reply isn't put in the chat. Linux X11 only, like the other native journeys."
+check = ["test:app/src/vessel_socket_wiring_tests.rs#the_bound_voyager_has_a_socket_with_no_placement_at_all", "test:app/src/vessel_socket_wiring_tests.rs#the_voyager_vessel_removed_from_the_workspace_loses_its_socket", "test:app/src/workspace/voyager_tests.rs#a_fresh_profile_gives_voyager_no_portal", "test:app/src/workspace/voyager_tests.rs#an_older_layout_loses_the_voyager_home_portal_on_first_load_and_keeps_everything_else", "test:app/src/workspace/voyager_tests.rs#a_voyager_portal_added_on_purpose_after_the_upgrade_is_kept_on_every_load", "journey:voice/a-reply-is-spoken-and-noted-in-the-chat-while-voyager-is-never-shown", "journey:quit-restore/a-live-voyager-is-kept-through-the-home-portal-removal", "journey:codex-voyager/server-and-screen-run-on-core", "journey:chat/typed-reply-only-in-chat"]
 confidence = "stated"
 
 [[invariant]]
@@ -576,28 +576,29 @@ confidence = "stated"
 
 [[invariant]]
 id = "conversation-acts-through-operations"
-says = "The Conversation streams its reply and shows a Provider error. Its tool calls read and change the live workspace, so a renamed Vessel is known by its new name."
+says = "When a message is typed in the chat window, Voyager's answer shows there, and so does an error reaching Voyager. Voyager acts on the live workspace, so a renamed Vessel is known by its new name."
 kind = "user"
 owner = "conversation-provider"
-source = "AGENTS.md, Content and provider boundaries; Isaac, 3 Nov 2026 owner UX note: wants to rename a Vessel such as Terminal T1 and then address it through the native assistant using that new name; merges renamed-vessel-is-addressable per the declared invariants design, section 3e, agreed by Isaac 19 Nov 2026"
+source = "AGENTS.md, Content and provider boundaries; Isaac, 3 Nov 2026 owner UX note: wants to rename a Vessel such as Terminal T1 and then address it through the native assistant using that new name; merges renamed-vessel-is-addressable per the declared invariants design, section 3e, agreed by Isaac 19 Nov 2026; reworded off the private chat, Isaac, 1 Dec 2026: this entry approved word for word"
 features = ["chat", "vessels", "scripts-live-edit"]
-guard = ["type:contract/src/administrator.rs#WorkspaceInput"]
-type_gap = "A conversation tool can be written by hand against a copy of the workspace, so a renamed Vessel keeps its old name there. S11b generates the avatar's tools from the operation catalogue."
-check = ["journey:chat/streamed-reply", "journey:chat/provider-error", "journey:chat/tool-call-inspect", "journey:chat/tool-call-effect", "journey:canvas-stack/voyager-creates-a-voyage-and-vessel"]
-gap = "The rename half needs a new case that renames a Vessel and asks the Administrator for it by the new name. The linked control case, chat/streamed-reply, proves reply text only, so the tool-call clause is not proved to fail."
+guard = ["type:contract/src/socket.rs#SocketRequest"]
+type_gap = "Voyager's `voyager do workspace` request is checked against the live layout at the owner, but nothing in the types stops a future caller from acting on a copy."
+check = ["journey:chat/answer-drawn-whole", "journey:chat/failed-turn-is-drawn", "journey:voyager-command/chat-says-why-nothing-was-sent", "test:app/src/chat_tests.rs#a_refused_send_draws_nothing_and_says_why", "journey:socket-dock/tool-call-round-trip", "journey:canvas-stack/voyager-creates-a-voyage-and-vessel"]
+gap = "No case renames a Vessel and then asks Voyager for it by the new name."
 confidence = "stated"
-
 
 [[invariant]]
-id = "conversation-ends-on-quit"
-says = "Quit stops Voyager's private conversation process and confirms it ended. Unlike Core and its programs, it does not carry on after Quit."
+id = "chat-goes-to-voyager"
+says = "A message typed in the chat window goes to Voyager the same way a spoken request does, and Voyager's answer shows in the same window. The chat window has no conversation of its own."
 kind = "user"
 owner = "conversation-provider"
-source = "Isaac via Voyager, 24 Nov about 11:05, through the Build commodore: keep the retained Python canvas-stack journey's private provider exit check as a native case"
-features = ["chat", "scripts-live-edit"]
-guard = ["type:app/src/codex.rs#shutdown"]
-check = ["journey:canvas-stack/conversation-stops-on-quit"]
+source = "Isaac, 1 Dec 2026: the chat window sends to Voyager like speech and its answer shows in the same window, and the private Codex chat retires; this entry approved word for word; 9 Dec 2026: the user approved the gap for what a typed message skips"
+features = ["chat", "voice"]
+guard = ["type:contract/src/socket.rs#TurnKind", "type:app/src/voyager_adapter/contract.rs#Voyager"]
+check = ["journey:chat/send-message", "journey:chat/answer-drawn-whole", "journey:chat/scroll-and-follow", "journey:chat/collapse-and-reopen", "journey:chat/home-with-chat-open", "test:app/src/chat_tests.rs#a_typed_message_goes_to_voyager_once_marked_as_chat_and_is_drawn", "test:app/src/voyager_adapter/tests.rs#a_typed_message_past_the_input_limit_is_handed_over_as_a_chat_prompt_and_never_as_spoken", "test:app/src/vessel_socket_wiring_tests.rs#a_chat_prompt_from_voyagers_hook_makes_a_chat_turn_that_is_never_spoken", "journey:chat/message-while-voyager-works-goes-at-once", "journey:chat/message-taken-into-the-running-turn", "journey:codex-voyager/chat-message-steers-the-running-turn", "test:app/src/voyager_adapter/codex_tests.rs#a_chat_message_while_a_turn_runs_steers_that_turn_and_nothing_stops_it", "test:app/src/voyager_adapter/codex_tests.rs#a_chat_message_is_delivered_when_the_server_accepts_it_without_waiting_for_its_echo", "test:app/src/voyager_adapter/codex_tests.rs#a_chat_message_whose_steer_is_refused_goes_once_as_a_new_turn", "test:app/src/chat_tests.rs#a_spoken_turn_that_a_chat_message_joined_is_drawn_in_the_chat_and_ends_thinking", "test:app/src/chat_tests.rs#a_chat_message_that_joined_a_turn_before_its_first_words_is_drawn_when_it_ends", "test:app/src/vessel_socket_wiring_tests.rs#a_chat_prompt_that_joins_a_running_spoken_turn_draws_that_turn_in_the_chat_and_still_speaks_it", "test:app/src/client_voyager_tests.rs#a_chat_message_steered_into_a_spoken_codex_turn_draws_that_turn_in_the_chat"]
+gap = "A typed message skips the voice's acknowledgement, and carries a chat marker in place of the spoken one. A typed answer is shown, not spoken."
 confidence = "stated"
+
 [[invariant]]
 id = "adopted-agents-follow-their-label"
 says = "An agent Program started through voyager appears in the Fleet or Portal its label names and can be docked. Its Vessel closes when its Program ends, and closing the agent removes its Vessel."
@@ -922,14 +923,14 @@ confidence = "stated"
 
 [[invariant]]
 id = "waiting-never-blocks-app"
-says = "Waiting on the Provider or a slow Core reply never holds up ordinary workspace actions or inspection."
+says = "Waiting on Voyager or a slow Core reply never holds up ordinary workspace actions or inspection."
 kind = "user"
 owner = "application-queue"
-source = "AGENTS.md: 'Do not block application actions on provider work'; widens assistant-never-blocks-app per the declared invariants design, section 3, agreed by Isaac 19 Nov 2026"
+source = "AGENTS.md: 'Do not block application actions on provider work'; widens assistant-never-blocks-app per the declared invariants design, section 3, agreed by Isaac 19 Nov 2026; reworded to Voyager when the private chat retired, Isaac, 1 Dec 2026: this entry approved word for word"
 features = ["chat", "front-door", "core-reports"]
 guard = []
 type_gap = "Not state-shaped: it is about which thread waits on a reply, not about a value."
-check = ["journey:chat/rename-while-provider-works", "journey:slow-save/inspect-answered-during-held-save", "journey:slow-list/inspect-answered-during-held-list", "test:app/tests/selected_stop.rs#delayed_process_send_does_not_hold_workspace_inspection"]
+check = ["journey:chat/rename-while-voyager-works", "journey:slow-save/inspect-answered-during-held-save", "journey:slow-list/inspect-answered-during-held-list", "test:app/tests/selected_stop.rs#delayed_process_send_does_not_hold_workspace_inspection"]
 gap = "No case runs a user action in the workspace while a Core reply is held."
 confidence = "stated"
 
@@ -1123,7 +1124,7 @@ owner = "conversation-provider"
 source = "Isaac, 17 Nov 2026 (D18); AGENTS.md, Content and provider boundaries"
 features = ["agent-vessels", "avatar"]
 guard = ["gate:agent-names-stay-in-adapters"]
-type_gap = "Agent names are plain strings in launch code, so agent-specific code can sit outside its adapter. S12c registers terminals and agents as types and clears ten of the exceptions, S19a clears the voice ones, and Avatar unit 9 removes the in-app Codex provider path and its name in app/src/provider_settings.rs."
+type_gap = "Agent names are plain strings in launch code, so agent-specific code can sit outside its adapter. S12c registers terminals and agents as types and clears ten of the exceptions, and S19a clears the voice ones."
 check = []
 gap = "The gate is its own check, run by npm run architecture:check in CI, and no check link names a gate. The terms claude and codex, case-insensitive, in identifiers, enum variants and strings of Rust and canvas TypeScript source may appear only in the adapter files the rule lists. Code already on main that names them is in known-violations with its migration unit."
 confidence = "stated"
