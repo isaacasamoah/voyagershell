@@ -48,7 +48,7 @@ const STREAMED: &str = "Stand-in claude streamed: ";
 const CHAT: &str = "[chat] ";
 const FIRST: &str = "Hello from the verifier";
 const HELD: &str = "Answer in two parts, hold";
-const FIRST_HELD: &str = "Start a long answer, hold";
+const FIRST_HELD: &str = "Start a first answer, hold";
 const MID_TURN: &str = "Then answer this too, hold";
 const FOLD_HELD: &str = "Wait for my next line, hold and fold";
 const FOLD_NEXT: &str = "Here is that next line";
@@ -681,28 +681,23 @@ mod tests {
     }
 
     #[test]
-    fn only_the_held_messages_ask_the_stand_in_to_hold() {
-        let held = |text: &str| {
-            text.to_lowercase()
-                .split([' ', ','])
-                .any(|word| word == "hold")
-        };
-        assert!(held(HELD) && held(DRAFT) && held(WORKING));
-        assert!(held(FIRST_HELD) && held(MID_TURN) && held(FOLD_HELD));
-        assert!(
-            !held(FIRST) && !held(FOLD_NEXT) && !held(LONG) && !held(FOLLOW) && !held(CARRY_ON)
-        );
-        assert!(!held(FAILING));
-        let folded = |text: &str| {
-            text.to_lowercase()
-                .split([' ', ','])
-                .any(|word| word == "fold")
-        };
-        assert!(folded(FOLD_HELD));
-        assert!(
-            ![HELD, FIRST_HELD, MID_TURN, FOLD_NEXT, WORKING, DRAFT]
-                .iter()
-                .any(|text| folded(text))
-        );
+    fn every_chat_case_text_gets_the_answer_its_case_waits_for() {
+        use crate::agent::{ChatAnswer, chat_answer};
+        let held = ChatAnswer::Held { folds: false };
+        for (text, wanted) in [
+            (HELD, held),
+            (FIRST_HELD, held),
+            (MID_TURN, held),
+            (WORKING, held),
+            (FOLD_HELD, ChatAnswer::Held { folds: true }),
+            (LONG, ChatAnswer::Long),
+            (FAILING, ChatAnswer::Fail),
+            (FIRST, ChatAnswer::Plain),
+            (FOLLOW, ChatAnswer::Plain),
+            (FOLD_NEXT, ChatAnswer::Plain),
+            (CARRY_ON, ChatAnswer::Plain),
+        ] {
+            assert_eq!(chat_answer(text), wanted, "{text}");
+        }
     }
 }

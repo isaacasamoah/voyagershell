@@ -212,6 +212,30 @@ struct Queued {
     submitted: bool,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ChatAnswer {
+    Fail,
+    Long,
+    Plain,
+    Held { folds: bool },
+}
+
+pub fn chat_answer(line: &str) -> ChatAnswer {
+    let asked = plain_words(line);
+    let has = |wanted: &str| asked.iter().any(|word| word == wanted);
+    if has(CHAT_FAIL_WORD) {
+        ChatAnswer::Fail
+    } else if has(CHAT_LONG_WORD) {
+        ChatAnswer::Long
+    } else if has(CHAT_HOLD_WORD) {
+        ChatAnswer::Held {
+            folds: has(CHAT_FOLD_WORD),
+        }
+    } else {
+        ChatAnswer::Plain
+    }
+}
+
 fn chat_turn(
     settings: &str,
     number: u32,
@@ -220,9 +244,8 @@ fn chat_turn(
     lines: &mpsc::Receiver<std::io::Result<String>>,
 ) -> Option<Queued> {
     let id = format!("chat-{number}");
-    let asked = plain_words(line);
-    let has = |wanted: &str| asked.iter().any(|word| word == wanted);
-    if has(CHAT_FAIL_WORD) {
+    let answer = chat_answer(line);
+    if answer == ChatAnswer::Fail {
         if submit {
             chat_submit(settings, &id, line);
         }
@@ -235,14 +258,14 @@ fn chat_turn(
         println!("Stand-in {AGENT_NAME} heard: {line}");
         return None;
     }
-    if has(CHAT_LONG_WORD) {
+    if answer == ChatAnswer::Long {
         let whole = chat_long_reply();
         chat_parts(settings, &id, line, &[&whole], submit);
         chat_stop(settings, &id, &whole);
         println!("Stand-in {AGENT_NAME} heard: {line}");
         return None;
     }
-    if !has(CHAT_HOLD_WORD) {
+    if answer == ChatAnswer::Plain {
         chat_parts(settings, &id, line, &[CHAT_REPLY], submit);
         chat_stop(settings, &id, CHAT_REPLY);
         println!("Stand-in {AGENT_NAME} heard: {line}");
@@ -264,7 +287,7 @@ fn chat_turn(
         Waited::Line(next) if next.trim_start().starts_with(CHAT_MARKER) => {
             chat_submit(settings, &id, &next);
             println!("Stand-in {AGENT_NAME} heard mid-turn: {next}");
-            if has(CHAT_FOLD_WORD) {
+            if answer == (ChatAnswer::Held { folds: true }) {
                 chat_stop(settings, &id, CHAT_FOLDED_REPLY);
                 println!("Stand-in {AGENT_NAME} heard: {line}");
                 return None;
