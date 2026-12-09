@@ -505,6 +505,27 @@ mod tests {
     }
 
     #[test]
+    fn only_a_prompt_event_with_a_new_id_discards_a_credit_and_a_repeated_id_adds_one() {
+        for kind in [Kind::Spoken, Kind::Chat, Kind::Typed] {
+            let (mut ledger, voyager) = (TurnLedger::default(), vessel("v1"));
+            ledger.marked_prompt(&voyager, "p1", Kind::Spoken);
+            ledger.marked_prompt(&voyager, "p1", Kind::Spoken);
+            assert_eq!(ledger.observe(&voyager, "p1"), Kind::Spoken);
+            ledger.marked_prompt(&voyager, "p1", kind);
+            assert_eq!(ledger.observe(&voyager, "q1"), Kind::Spoken, "{kind:?}");
+            assert_eq!(ledger.observe(&voyager, "q2"), kind, "{kind:?}");
+
+            let (mut ledger, voyager) = (TurnLedger::default(), vessel("v1"));
+            ledger.marked_prompt(&voyager, "p1", Kind::Spoken);
+            ledger.marked_prompt(&voyager, "p1", Kind::Spoken);
+            assert_eq!(ledger.observe(&voyager, "p1"), Kind::Spoken);
+            ledger.marked_prompt(&voyager, "p2", kind);
+            assert_eq!(ledger.observe(&voyager, "p2"), kind, "{kind:?}");
+            assert_eq!(ledger.observe(&voyager, "q1"), Kind::Typed, "{kind:?}");
+        }
+    }
+
+    #[test]
     fn a_typed_prompt_after_a_fold_does_not_inherit_the_credit() {
         let (mut ledger, voyager) = (TurnLedger::default(), vessel("v1"));
         ledger.marked_prompt(&voyager, "p1", Kind::Spoken);

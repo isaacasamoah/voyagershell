@@ -525,8 +525,10 @@ of its own kind in `spoken::TurnLedger`. The next new turn with no prompt event 
 own takes it and gets that kind, so a queued spoken request is spoken and a queued chat
 message is drawn in the chat. The credit is left whatever the kind of the running turn.
 A typed prompt is marked by its prompt id too, so a repeat of its id is known before
-the typed turn's first reply. The next spoken, chat or typed prompt event discards an
-unused credit, and an app prompt event leaves it. A Codex Voyager's new turn is marked by the server's echo of its own message.
+the typed turn's first reply. Only a prompt event with a new prompt id, or a typed one
+with no id, discards an unused credit. One that repeats the id of a turn already seen,
+or of a pending mark, keeps the credits and adds one of its own kind, a typed one
+included. An app prompt event with an id leaves the credits alone. A Codex Voyager's new turn is marked by the server's echo of its own message.
 A spoken or chat message steered into Codex's running turn echoes under that turn's
 id, so it leaves a credit, and a chat message steered in also marks that turn as drawn
 in the chat. Every Codex turn has an echo of its own, which is a prompt event, so the
