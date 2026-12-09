@@ -428,8 +428,9 @@ their own to hand over. A handoff still waiting from an earlier switch is carrie
 on unchanged.
 
 The new agent's first message begins with `[app]`, so the ledger holds it as an
-app turn that is never spoken and never counted as the person's typed message,
-and its reply to that message is neither spoken nor added to the chat.
+app turn that is never spoken and never counted as the person's typed message.
+Its reply to that message is never spoken, and stays out of the chat unless a chat
+message joins that turn while it runs (#550).
 Both texts end with `Reply with only [vy] ready.`
 
 - When the transcript is found, the text is `You are taking over as Voyager from <from>. Your conversation with the
@@ -523,8 +524,8 @@ that appends the rule is [Voyager's start](#voyagers-start).
 A message typed in the chat window starts with the marker `[chat]` in the same
 way, which `spoken::chat_prompt` adds. `spoken::chat_rule` tells the agent that
 such a prompt came from the chat window and is answered in writing.
-`spoken::kind_of` reads either marker and gives `Kind::Spoken`, `Kind::Chat` or
-`Kind::Typed`.
+`spoken::kind_of` reads either marker, or the app's own `[app]` marker, and gives
+`Kind::Spoken`, `Kind::Chat`, `Kind::App` or `Kind::Typed`.
 
 The same launch tells Voyager that this is the app's background Voyager session,
 that its reply marker is `[vy]` and that `[vy]` replaces any other reply marker

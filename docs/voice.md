@@ -235,8 +235,8 @@ first marker. That text alone is spoken and shown, and the marker never is.
 The app also sends Voyager messages of its own, such as the first message of a Codex
 start. They begin with `[app]`, built by `spoken::app_prompt`. The ledger holds such a turn as
 an app turn, apart from a spoken turn and from the person's typed one. Its reply is never
-read aloud and never added to the chat, and the message is never added to the chat as the
-person's. It does not clear the spoken requests the ledger has queued. For a Claude Voyager,
+read aloud, and stays out of the chat unless a chat message joins that turn while it runs
+(#550). The message is never added to the chat as the person's. It does not clear the spoken requests the ledger has queued. For a Claude Voyager,
 the focus hook reads the marker and sends the prompt id with `kind` app, and the socket
 records a turn as an app turn only when that kind is set. For a Codex Voyager, `served_event` in
 `app/src/client_voyager.rs` records the turn whose echoed text starts with the marker.
