@@ -280,6 +280,13 @@ impl Journey {
 
     pub fn more_controls(self) -> Vec<(&'static str, String)> {
         match self {
+            Self::DailyStart => {
+                let (patch, case) = daily_start::CORE_CONTROL;
+                vec![(
+                    Case::name(case),
+                    format!("tests/native/controls/{patch}.patch"),
+                )]
+            }
             Self::CodexVoyager => {
                 let (patch, case) = codex_voyager::CHAT_HOLD_CONTROL;
                 vec![(

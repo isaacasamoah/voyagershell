@@ -11,12 +11,37 @@ cases! {
     SecondStartFocuses => "second-start-focuses",
     UpdateAndRestart => "update-and-restart-keeps-programs",
     Rollback => "rollback-runs-the-previous-build",
-    FailedBuildReturns => "failed-build-returns";
+    FailedBuildReturns => "failed-build-returns",
+    CoreOnlyWhereInstalled => "starts-with-core-only-where-the-installer-put-it";
     "rollback-runs-the-previous-build" needs "update-and-restart-keeps-programs",
     "failed-build-returns" needs "rollback-runs-the-previous-build",
 }
 
 pub const CONTROL: Case = Case::FailedBuildReturns;
+pub const CORE_CONTROL: (&str, Case) = ("daily-start-core", Case::CoreOnlyWhereInstalled);
+
+const INSTALLED_CORE: &str = "/voyager/home/.local/bin/herdr-core";
+const DESKTOP_PATH: &str = "/usr/bin:/bin";
+
+fn core_connections(installed: &str) -> Vec<Vec<String>> {
+    let Ok(entries) = fs::read_dir("/proc") else {
+        return Vec::new();
+    };
+    entries
+        .flatten()
+        .filter_map(|entry| fs::read(entry.path().join("cmdline")).ok())
+        .map(|raw| {
+            raw.split(|byte| *byte == 0)
+                .filter(|part| !part.is_empty())
+                .map(|part| String::from_utf8_lossy(part).into_owned())
+                .collect::<Vec<_>>()
+        })
+        .filter(|argv| {
+            argv.first().is_some_and(|program| program == installed)
+                && argv.get(1).is_some_and(|verb| verb == "connect")
+        })
+        .collect()
+}
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
 struct Quiet {
@@ -336,5 +361,30 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             .observed("before", &before)?
             .observed("reads", seen.len())?
             .observed("changed", &changed)
+    })?;
+    cases.check(native, Case::CoreOnlyWhereInstalled, |native| {
+        native.close()?;
+        fs::create_dir_all(
+            std::path::Path::new(INSTALLED_CORE)
+                .parent()
+                .context("The installed Core has no folder")?,
+        )?;
+        fs::copy(crate::sandbox::CORE, INSTALLED_CORE)?;
+        native.install_path = Some(DESKTOP_PATH.into());
+        let started = native.install_start();
+        native.install_path = None;
+        let ran = started?;
+        let connected = core_connections(INSTALLED_CORE);
+        Verdict::new()
+            .expect("voyager start exited 0", ran.code == Some(0))
+            .expect("start launched one app, and it is running", ran.launched.len() == 1 && native.running())
+            .expect(
+                "the app reached Core through the copy in ~/.local/bin, with a PATH that lacks that folder",
+                !connected.is_empty(),
+            )
+            .observed("path", DESKTOP_PATH)?
+            .observed("core", INSTALLED_CORE)?
+            .observed("connections", &connected)?
+            .observed("start", &ran)
     })
 }

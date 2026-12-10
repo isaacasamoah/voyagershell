@@ -347,7 +347,11 @@ mod tests {
 
     #[test]
     fn a_set_voyager_hc_is_kept_and_nothing_is_run() {
-        let given = pairs(&[("VOYAGER_HC", "/opt/hc"), ("PATH", "/usr/bin"), ("HOME", "/home/x")]);
+        let given = pairs(&[
+            ("VOYAGER_HC", "/opt/hc"),
+            ("PATH", "/usr/bin"),
+            ("HOME", "/home/x"),
+        ]);
         let asked = std::cell::Cell::new(0);
         let kept = with_core(given.clone(), |_| {
             asked.set(asked.get() + 1);
