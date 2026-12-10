@@ -48,7 +48,7 @@ impl Phrase {
     pub fn words(self) -> &'static str {
         match self {
             Phrase::Sent => "Sent.",
-            Phrase::NeedsYou => "Voyager needs you on Home first.",
+            Phrase::NeedsYou => "Voyager is waiting for an answer I can't show you.",
             Phrase::NotRunning => "I couldn't pass that to Voyager.",
             Phrase::Missed => "I didn't catch that.",
             Phrase::Failed => "That didn't work.",

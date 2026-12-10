@@ -84,7 +84,7 @@ short hash of its words. The voice speaks as "I" and never as Voyager.
 | Key | Words | Played when | Words sent |
 | --- | --- | --- | --- |
 | `sent` | "Sent." | The words were sent to Voyager, whether it was idle or working | Yes |
-| `needs-you` | "Voyager needs you on Home first." | Voyager is blocked, when the words arrive or while a spoken turn is open, or Core refuses a send with kind `blocked` | No |
+| `needs-you` | "Voyager is waiting for an answer I can't show you." | Voyager is blocked, when the words arrive or while a spoken turn is open, or Core refuses a send with kind `blocked` | No |
 | `not-running` | "I couldn't pass that to Voyager." | Core refuses a send with a kind not listed in this table, including `conflict`, except `unavailable`. For a Codex Voyager, the server refuses the request, or the request's turn ends without the server echoing it. For either agent, a request over 65,536 bytes can't be written to its file in `voyager/spoken/` | No |
 | `gone` | "Voyager isn't running." | No Voyager is bound, a restart is stopping or starting Voyager, Core reports the program ended or gone, or Core refuses a send with kind `not_found` or `finished`. For a Codex Voyager, the app also holds no connection to its server yet | No |
 | `busy` | "Voyager can't take that right now. Try again in a moment." | Core refuses a send with kind `busy` | No |
@@ -260,7 +260,7 @@ same message never speak it again. A turn that carries on after its `Stop`, beca
 work.". Once the audio has started, the same words are added to the chat window as a
 Voyager line through the chat's `note`, which never sends anything to Voyager. That add never delays
 speech. A spoken reply that arrives after a click-off is not played, and the same words are still added to the chat. The trace marks `reply-unspoken` when that happens. While a spoken
-turn is open and Voyager's standing reads blocked, one fixed clip, "Voyager needs you on Home first.",
+turn is open and Voyager's standing reads blocked, one fixed clip, "Voyager is waiting for an answer I can't show you.",
 plays once. For a Claude Voyager, Core reports it blocked. For a Codex Voyager, the
 app's connection holds an approval request that is not yet answered.
 
@@ -754,11 +754,14 @@ for Codex, no connection to its server is held yet, while a restart stops or sta
 Voyager, and when a long request's file can't be written. The voice layer also refuses
 a turn itself when stopping Voyager's spoken turn finds Voyager waiting for a
 permission.
-The app plays one cached clip chosen by the refusal, adds a line to the chat that
-starts with "Not sent." and repeats the clip's words, and shows it in the voice
-control's tooltip. Neither Core's own message nor the Codex server's reaches either
+For a known refusal, the app plays one cached clip chosen by the refusal, adds a line
+to the chat that starts with "Not sent." and repeats the clip's words, and shows it in
+the voice control's tooltip. Neither Core's own message nor the Codex server's reaches either
 place. Each clip is true for every refusal mapped to it, and an unknown Core kind keeps
 "I couldn't pass that to Voyager." The table above lists each one.
+The voice layer reads Voyager's standing before it tries a send. When Voyager is waiting
+for a permission or isn't running, it sends nothing. It plays the `needs-you` or `gone`
+clip as the acknowledgement, and adds no chat line and no tooltip words.
 An unconfirmed send plays the `unconfirmed` clip, adds the same words to the chat and shows them in the tooltip, and never says "Not sent.". A refusal of kind `unavailable` counts as unconfirmed, because Core also uses it after the words were typed. A reply to an unconfirmed send still plays if the request arrived. A send is never repeated.
 Audio goes through the `Audio` trait. `System` implements it with `parec` and `paplay`, the
 PulseAudio command line tools, which PipeWire also serves. Linux is the only verified platform.

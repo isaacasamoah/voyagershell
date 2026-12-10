@@ -267,7 +267,7 @@ fn the_length_rule_holds_every_measured_good_render_and_no_measured_run_on() {
     let good = [
         ("Mm-hm.", 1_920),
         ("Okay, asking Voyager.", 2_400),
-        ("Voyager needs you on Home first.", 2_880),
+        ("Voyager is waiting for an answer I can't show you.", 3_325),
         (
             "Voyager can't take that right now. Try again in a moment.",
             4_480,

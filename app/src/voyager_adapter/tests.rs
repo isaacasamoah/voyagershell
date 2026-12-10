@@ -150,7 +150,10 @@ fn only_an_answer_that_says_not_working_counts_as_idle() {
 #[test]
 fn each_refusal_kind_gets_the_note_that_matches_its_spoken_line() {
     let notes = [
-        ("blocked", "Not sent. Voyager needs you on Home first."),
+        (
+            "blocked",
+            "Not sent. Voyager is waiting for an answer I can't show you.",
+        ),
         ("not_found", "Not sent. Voyager isn't running."),
         ("finished", "Not sent. Voyager isn't running."),
         (
@@ -199,15 +202,15 @@ fn a_lost_or_uncertain_send_never_says_not_sent() {
 
 #[test]
 fn no_chat_note_carries_a_terminal_address_or_core_text() {
-    let raw = "Not sent. t1 is blocked (waiting)";
+    let raw = "Not sent. t1 is blocked (parked)";
     let mut errors: Vec<ProgramError> = KINDS.iter().map(|(kind, _)| rejected(kind, raw)).collect();
     errors.push(ProgramError::Uncertain(format!("Core blocked: {raw}")));
     for error in &errors {
         let note = refusal(error);
         assert!(!names_a_terminal(&note), "{note}");
-        assert!(!note.contains("t1") && !note.contains("waiting"), "{note}");
+        assert!(!note.contains("t1") && !note.contains("parked"), "{note}");
         assert!(!note.contains("Core"), "{note}");
-        assert!(!failure_of(error).reason.contains("(waiting)"), "{note}");
+        assert!(!failure_of(error).reason.contains("(parked)"), "{note}");
     }
     assert!(names_a_terminal("Not sent. t1 is blocked"));
     assert!(!names_a_terminal("Voyager can't take that right now."));

@@ -10,6 +10,7 @@ const PROGRAM: &str = "claude";
 const FRESH: &str = "--session-id";
 const RESUME: &str = "--resume";
 const NAME: &str = "voyager";
+const COMMAND: &str = "voyager";
 const DEFAULT_ARGV: [&str; 5] = [PROGRAM, "--model", "claude-sonnet-5-5", "--effort", "low"];
 const TASK_TOOLS: &str = "TaskCreate,TaskUpdate,TaskList,TaskGet,TodoWrite";
 const BACKGROUND: &str = "VOYAGER_BACKGROUND";
@@ -41,8 +42,17 @@ fn hooks(command: &Path) -> serde_json::Value {
         "StopFailure":reply})
 }
 
+fn allowed(command: Option<&Path>) -> Vec<String> {
+    std::iter::once(COMMAND.to_owned())
+        .chain(command.map(|path| path.to_string_lossy().into_owned()))
+        .map(|program| format!("Bash({program} *)"))
+        .collect()
+}
+
 fn settings(command: Option<&Path>) -> serde_json::Value {
-    let mut settings = json!({"env":{BACKGROUND:"1"}});
+    let mut settings = json!({
+        "env":{BACKGROUND:"1"},
+        "permissions":{"allow":allowed(command)}});
     if let Some(command) = command {
         settings["hooks"] = hooks(command);
     }
