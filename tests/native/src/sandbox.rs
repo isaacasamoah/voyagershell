@@ -53,6 +53,7 @@ pub struct Sandbox<'a> {
     pub second_assets: Option<&'a Path>,
     pub voice: Option<&'a Path>,
     pub codex: Option<&'a Path>,
+    pub claude: Option<&'a Path>,
     pub evidence: Option<&'a Path>,
     pub command: bool,
 }
@@ -72,7 +73,11 @@ impl Sandbox<'_> {
             command.extend(["--ro-bind".into(), text(core)?, CORE.into()]);
         }
         for relay in [PROVIDER, CORE_RELAY, AGENT] {
-            command.extend(["--ro-bind".into(), text(self.verifier)?, relay.into()]);
+            let bound = match (relay, self.claude) {
+                (AGENT, Some(claude)) => claude.join(crate::claude::ENTRYPOINT),
+                _ => self.verifier.to_path_buf(),
+            };
+            command.extend(["--ro-bind".into(), text(&bound)?, relay.into()]);
         }
         let beside = |build: Option<&Path>| {
             build
@@ -107,6 +112,13 @@ impl Sandbox<'_> {
         .flatten()
         {
             command.extend(["--ro-bind".into(), text(path)?, text(path)?]);
+        }
+        if let Some(claude) = self.claude {
+            command.extend([
+                "--ro-bind".into(),
+                text(claude)?,
+                crate::claude::PACKAGE.into(),
+            ]);
         }
         if let Some(codex) = self.codex {
             command.extend([
@@ -393,6 +405,7 @@ mod tests {
                 second_assets: None,
                 voice: None,
                 codex: None,
+                claude: None,
                 evidence,
                 command: true,
             }

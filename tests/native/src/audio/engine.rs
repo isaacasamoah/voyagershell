@@ -262,6 +262,7 @@ mod tests {
             second_assets: None,
             voice: Some(folder),
             codex: None,
+            claude: None,
             evidence: None,
             command: false,
         }

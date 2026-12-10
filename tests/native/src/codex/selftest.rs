@@ -490,6 +490,7 @@ pub fn run(args: &[String]) -> Result<i32> {
         second_assets: None,
         voice: None,
         codex: Some(&package.folder),
+        claude: None,
         evidence: Some(&evidence),
         command: false,
     }

@@ -389,6 +389,19 @@ visual = "none"
 debug = "covered"
 
 [[feature]]
+id = "claude-voyager"
+name = "Claude Voyager"
+path = "Start the app with the real Claude Code as Voyager on a plain Claude setup. Ask in the chat to rename a Fleet and find it renamed with no permission prompt, first on the installed Claude Code's own default and then in its default permission mode, whether Voyager calls the voyager command by its name or by its full path. In default mode, ask for a command that joins voyager to another program and find Claude asks first and nothing runs."
+sources = ["app/src/voyager_agent/claude.rs", "tests/native/src/claude.rs", "tests/native/src/claude/voyager.rs"]
+journeys = ["claude-voyager"]
+platforms = ["linux"]
+python = []
+behavior = "covered"
+performance = "none"
+visual = "none"
+debug = "covered"
+
+[[feature]]
 id = "agent-switch"
 name = "Voyager keeps its conversation across an agent switch"
 path = "Change the voyager entry in launches.json from Codex to Claude or back, restart the app, and find the new agent's first message pointing at the previous agent's transcript. After the first switch, find the handoff gone from Voyager's record and no second handoff when the app restarts on the same agent. Remove the transcript first and find Voyager and the status line saying it was not found, and the line still there after Voyager renames a Fleet, until a click."

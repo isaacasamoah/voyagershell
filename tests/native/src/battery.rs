@@ -515,6 +515,10 @@ fn journey_inputs(
             "it needs --codex and --codex-sha256 for the Codex package, which the battery does not supply"
                 .into(),
         ),
+        Journey::ClaudeVoyager => Err(
+            "it needs --claude and --claude-sha256 for the Claude Code package, which the battery does not supply"
+                .into(),
+        ),
         Journey::ReleaseUpdate => Err(
             "it needs a release build and a newer source build as its second, which the battery does not supply"
                 .into(),
@@ -1068,6 +1072,7 @@ mod tests {
             Journey::CodexVoyager,
             Journey::AgentSwitch,
             Journey::Settings,
+            Journey::ClaudeVoyager,
         ];
         for journey in Journey::ALL.iter().filter(|j| !seeded.contains(j)) {
             let args = journey_inputs(*journey, &base, Path::new("/nowhere")).unwrap();
@@ -1090,6 +1095,14 @@ mod tests {
             let reason = journey_inputs(journey, &base, Path::new("/nowhere")).unwrap_err();
             assert!(reason.contains("--voice-engine"), "{reason}");
         }
+    }
+
+    #[test]
+    fn the_claude_voyager_journey_is_not_run_because_the_battery_has_no_claude_package() {
+        let base = build(Side::Base, "base");
+        let reason =
+            journey_inputs(Journey::ClaudeVoyager, &base, Path::new("/nowhere")).unwrap_err();
+        assert!(reason.contains("--claude"), "{reason}");
     }
 
     #[test]
