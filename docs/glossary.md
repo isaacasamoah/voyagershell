@@ -18,7 +18,7 @@ Retired words fail `npm run vocabulary:check`.
 | Core session | One named Core session. Stop session ends every program that Core started in it. | Core adapter |  |
 | Core terminal | A terminal that Core runs, addressed by a CoreTerminalId. | Core adapter |  |
 | Description | The catalogue entry that tells a caller the renderers, configuration, state, named actions and allowed Placements of a Vessel type. | Content |  |
-| Dock | To place the Avatar on a Vessel, a Portal, a Fleet, a Voyage or Overwatch. A dock on a Vessel shows it and gives it keyboard focus. A dock on Overwatch leaves focus where it was. | Desktop presentation |  |
+| Dock | To place the Avatar on a Vessel, a Portal, a Fleet, a Voyage or Overwatch. A dock on a Vessel shows that Vessel. It also gives it keyboard focus, unless the chat, a rename or a dialog is open. A dock on Overwatch leaves focus where it was. | Desktop presentation |  |
 | Evidence | The raw bundle a run writes. It names whether the product, the Fixture or an unknown cause failed. | Verification |  |
 | Fixture | The owned display, isolated Core, profile and cleanup that every Journey shares. | Verification |  |
 | Fleet | A tab in a Voyage. It holds a split tree of Placements. | Placement |  |

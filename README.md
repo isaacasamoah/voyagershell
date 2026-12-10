@@ -138,8 +138,8 @@ it on the whole workspace. The status bar names the dock, such as
 
 The dock tells Voyager what you mean by "this" and "here". For example, dock on
 the terminal where a test failed and ask why it failed. A dock on a Vessel shows
-that Vessel and gives it your keyboard, unless the chat, a rename or a dialog is
-open. A dock on **Overwatch** leaves the view and your keyboard where they were.
+that Vessel. It also gives it your keyboard, unless the chat, a rename or a
+dialog is open. A dock on **Overwatch** leaves the view and your keyboard where they were.
 Docking never limits your own clicks. Voyager reads the dock when
 it starts on a request, so a request that is still waiting its turn uses the
 dock as it is when Voyager gets to it.
