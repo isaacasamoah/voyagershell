@@ -168,7 +168,7 @@ sources = ["tests/native/src/journey/voice_talk_over.rs", "tests/native/src/audi
 
 [[section]]
 doc = "tests/native/README.md#daily-start"
-sources = ["tests/native/src/journey/daily_start.rs", "tests/native/src/native/install.rs", "tests/native/controls/daily-start.patch", "tests/native/controls/daily-start-installed.patch", "tests/native/controls/daily-start-update.patch", "tests/native/controls/daily-start-focus.patch", "tests/native/controls/daily-start-rollback.patch", "tests/native/controls/daily-start-counter.patch"]
+sources = ["tests/native/src/journey/daily_start.rs", "tests/native/src/native/install.rs", "tests/native/controls/daily-start.patch", "tests/native/controls/daily-start-installed.patch", "tests/native/controls/daily-start-update.patch", "tests/native/controls/daily-start-focus.patch", "tests/native/controls/daily-start-rollback.patch", "tests/native/controls/daily-start-counter.patch", "tests/native/controls/daily-start-core.patch"]
 
 [[section]]
 doc = "tests/native/README.md#release-update"

@@ -1675,6 +1675,32 @@ that does neither within the wait limit is reported with its pid and log, and
 start launches nothing else, because two apps on one profile is a known fault.
 The 60 second wait limit is a target to measure against time to first frame.
 
+`voyager start` also finds Herdr Core for the app. The app runs Core as `hc`
+from its `PATH`, or as `VOYAGER_HC` when that is set (`app/src/core.rs`). A
+desktop launcher's `PATH` often lacks `~/.local/bin`, which is where the
+installer has Herdr Core's own installer put Core. That installer always writes
+`herdr-core` there, and adds an `hc` link only when no `hc` exists yet. When
+`VOYAGER_HC` is unset and the first `hc` on the caller's `PATH` does not answer
+`--version` with `hc ...`, start looks in `~/.local/bin` for `herdr-core` and
+then `hc`. It runs once for each `voyager start`, before the first launch, and
+asks each distinct file `--version` at most once, so a file that is both the first
+`hc` on `PATH` and in `~/.local/bin` is asked once. A candidate gets 2 s to answer.
+One that doesn't is stopped and doesn't count, so a program that never answers
+can't hold the start. The 2 s is a safety bound, a target to measure against a real
+`hc --version`, and cuts nothing a person needs. When the folder can't be joined
+into `PATH`, `PATH` stays as it was. With one found, the app
+starts with `VOYAGER_HC` set to it and that folder first on `PATH`. Terminals
+inherit the app's `PATH`, so this also puts `~/.local/bin` ahead of the rest for
+Voyager's and the agents' terminals. With a working `hc` on `PATH`, or with none
+found, the environment stays as it was. With `VOYAGER_HC` set, start runs
+nothing and changes nothing (`with_core` in `app/src/app_start.rs`). This follows
+Herdr App's
+[`src/core_bin.rs`](https://github.com/herdrdev/herdr-app/blob/b67715e8985e6097f83f8120fc9b9e52e6596f50/src/core_bin.rs),
+which looks on `PATH`, then in its usual install folders, keeps a candidate only
+when `--version` answers `hc `, and puts the found folder first on `PATH`.
+VoyagerShell looks only in its installer's folder and skips Herdr App's
+login-shell lookup, which is slower and depends on the shell.
+
 ### The ready gate
 
 The app owns its start-up order, and the desktop only calls it.

@@ -1957,10 +1957,12 @@ exits 1 before it is ready.
 | `update-and-restart-keeps-programs` | `voyager update --from` stages B as `next`. After a quit, `voyager start` runs B, `current` names B and `previous` A, the same Voyage is selected, and the first Vessel runs the same live program with the same pid. |
 | `rollback-runs-the-previous-build` | After the update, `voyager rollback` stages A as `next`, and `voyager start` runs A with `previous` naming B. The programs carry on with the same pids. |
 | `failed-build-returns` | While A is current, after an update to the stand-in, `voyager start` launches the stand-in, then A. It prints the stand-in's log, `previous` still names B, and Core's terminals and the layout document do not change before A is ready. This is the control case. |
+| `starts-with-core-only-where-the-installer-put-it` | After A quits, the sandbox's Core is copied to `~/.local/bin/herdr-core` only, and `voyager start` runs with `PATH=/usr/bin:/bin`. Start exits 0, one app runs, and its Core connection is that copy. The fixture's own Core server was already running from `/voyager/bin/hc`, so this shows the app's connection came from the copy, not a Core server started cold from it. |
 
 Each plant fails one case. Every start runs the `voyager` command of the build
-`current` names, so `failed-build-returns` runs last, while A is current, and the
-failed start and its fall-back run in A. `tests/native/controls/daily-start.patch`
+`current` names, so `failed-build-returns` runs while A is current, after the update
+cases, and the failed start and its fall-back run in A. Only
+`starts-with-core-only-where-the-installer-put-it` runs after it, and it starts A again. `tests/native/controls/daily-start.patch`
 treats every exit before ready as a failure, so `failed-build-returns` fails.
 `daily-start-installed.patch` launches the build `previous` names, which a first start
 lacks. `daily-start-update.patch` clears `next` without moving `current`.
@@ -1973,6 +1975,9 @@ because `rollback-runs-the-previous-build` runs `voyager rollback` from B.
 `daily-start-counter.patch` kills every Core terminal when the app quits and keeps the
 session, so the first Vessel's counter stops at the update restart and
 `update-and-restart-keeps-programs` fails on the counter and the same pid.
+`daily-start-core.patch` starts the app with the caller's environment and no Core
+lookup, so `starts-with-core-only-where-the-installer-put-it` fails on the app's Core
+connection. The app opens to "Core is not connected" instead.
 
 ### Release update
 

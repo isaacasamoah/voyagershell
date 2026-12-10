@@ -1717,6 +1717,23 @@ features:
         checks: []
         formal: []
         journeys: []
+      - id: installed-app-finds-its-core
+        kind: user
+        says: 'An app installed with VoyagerShell''s installer and opened from its launcher finds Herdr Core where the installer put it, even when the launcher''s PATH doesn''t include that folder.'
+        owner: application-queue
+        guards: ['type:app/src/app_start.rs#with_core']
+        checks:
+          - 'test:app/src/app_start.rs#a_core_only_in_the_installers_folder_is_named_and_its_folder_goes_first'
+          - 'test:app/src/app_start.rs#a_working_hc_on_the_path_leaves_the_environment_as_it_was'
+          - 'test:app/src/app_start.rs#another_programs_hc_on_the_path_does_not_hide_the_installed_core'
+          - 'test:app/src/app_start.rs#a_set_voyager_hc_is_kept_and_nothing_is_run'
+          - 'test:app/src/app_start.rs#with_no_core_anywhere_the_environment_is_unchanged'
+          - 'test:app/src/app_start.rs#each_candidate_is_asked_at_most_once'
+          - 'test:app/src/app_start.rs#a_path_that_cannot_be_joined_is_left_as_it_was'
+          - 'test:app/src/app_start.rs#only_a_program_that_answers_hc_in_time_counts_as_core'
+          - 'journey:daily-start/starts-with-core-only-where-the-installer-put-it'
+        formal: []
+        journeys: [daily-start]
     docs: [docs/terminal.md, docs/workspace.md]
     sources:
       - desktop/src/quit.rs

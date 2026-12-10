@@ -71,7 +71,9 @@ else
   mkdir "$part"
   tar -xzf "$tmp/archive.tar.gz" -C "$part" --strip-components=1
   [ -x "$part/voyager-shell" ] && [ -x "$part/voyager" ] || fail "the archive lacks voyager-shell or voyager"
-  found=$("$part/voyager-shell" --version | sed -n '1s/^voyager-shell //p') || fail "the downloaded build does not run on this machine"
+  said=$("$part/voyager-shell" --version) || fail "the downloaded build does not run on this machine"
+  found=$(printf '%s\n' "$said" | sed -n '1s/^voyager-shell //p')
+  [ -n "$found" ] || fail "the downloaded build gives no version"
   [ "$found" = "$version" ] || fail "the build says $found, the manifest says $version"
   mv -T "$part" "$build"
   part=

@@ -707,7 +707,10 @@ impl Native {
         let logs = install.logs()?;
         let apps = install.apps();
         let command = install.root.join("current").join(COMMAND);
-        let env = self.launch_env()?;
+        let mut env = self.launch_env()?;
+        if let Some(path) = &self.install_path {
+            env.push(("PATH".into(), path.clone()));
+        }
         let at = stamp();
         let stdout = self.system.evidence.join(format!("install-{at}.out"));
         let stderr = self.system.evidence.join(format!("install-{at}.err"));
