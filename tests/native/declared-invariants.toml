@@ -538,6 +538,19 @@ check = ["test:app/src/vessel_socket_wiring_tests.rs#the_bound_voyager_has_a_soc
 confidence = "stated"
 
 [[invariant]]
+id = "voyager-is-allowed-only-its-own-commands"
+says = "When the app starts a Claude Voyager, the only permissions it adds are for Voyager's own voyager command, and, on its first start after an agent switch, for reading the folder that holds the previous agent's transcript. Any other command, hc included, and one chained after it, asks as it would on the person's own Claude Code setup. The voyager command can itself start any program in a new Vessel, which starts on the canvas and which Voyager can hide, and install or roll back the app, and those happen without a question."
+kind = "user"
+owner = "conversation-provider"
+source = "The user, 10 Dec 2026: the app allows only Voyager's own voyager command and Voyager works best in auto mode; this entry approved word for word"
+features = ["agent-switch"]
+guard = ["type:app/src/voyager_agent/claude.rs#allowed"]
+type_gap = "allowed builds the only rules the launch adds, Bash(voyager *) and Bash(<path> *) when the path of the voyager command is known, and settings puts them in permissions.allow. Nothing in the types stops a later change from adding another rule, a permission mode or a bypass flag. Only the unit tests hold it."
+gap = "The checks here hold Voyager's launch line only. Claude Code decides how a rule matches, and that the voyager command runs without a question while a command chained after it still asks is shown by the sealed real-Claude Code cases in the claude-voyager journey, which this entry does not cite yet, on Claude Code 2.1.322 in default mode. In auto mode, that version's own default, Claude Code runs or blocks other commands itself. The transcript folder comes from the --add-dir the launch adds on the first start after an agent switch, which the agent-switch journey checks. A question in the app before the voyager command starts a program or installs the app is logged for after 0.1."
+check = ["test:app/src/voyager_agent/tests.rs#the_launch_allows_the_voyager_command_by_its_bare_name_and_its_installed_path_only", "test:app/src/voyager_agent/tests.rs#a_launch_with_no_known_command_path_allows_only_the_bare_voyager_command", "test:app/src/voyager_agent/tests.rs#the_launch_grants_no_other_permission_flag"]
+confidence = "stated"
+
+[[invariant]]
 id = "voyager-keeps-one-conversation"
 says = "Voyager keeps one conversation with the person. Quitting and opening the app again, or Voyager's agent ending and starting again, carries on the same conversation, and the app never starts a new one in its place. When Voyager's agent changes, the new agent's first message points it at the previous agent's transcript, so it picks up from that conversation. If that transcript is not found, Voyager and the status line say so."
 kind = "user"
