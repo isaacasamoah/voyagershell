@@ -1359,6 +1359,8 @@ A case reads Claude's permission prompt from Voyager's terminal through Core's
 `terminal.read` of the visible screen, as the words `Do you want to proceed?`. The battery does not run this
 journey.
 
+This journey never runs in full in one run. It goes on a Journeys run: line when a bare run and a run of the installed-default case alone have both passed on the same build. Each of the two is partial on its own, so each prints its `PARTIAL` line, and together they cover every case.
+
 Limits. The proof was run on the Claude Code version installed here (2.1.322), on one
 machine. The journey accepts any
 version and records it. The stand-in fakes the model's words, timing and tool calls. It
@@ -2938,6 +2940,9 @@ A partial run says so on its own summary line. It prints
 listed, to the error stream after the report, and `checks.json` carries the same text as
 `"summary"`. A partial run never goes on a `Journeys run:` line. Name only the journeys
 that ran in full there. A picked case can be cited as the case it is, with the run marked partial.
+The one exception is `claude-voyager`, whose cases need two homes and so can't all run in one
+run. A pair of partial runs on the same build that together cover every case counts for it, as
+[Claude stand-in](#claude-stand-in) says.
 
 The `socket-dock` journey declares that `redock-takes-keyboard` needs
 `reread-keeps-clicked-pane`. The reread case clicks the first Vessel, so the focus is off
