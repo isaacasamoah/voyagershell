@@ -227,7 +227,10 @@ test("a build that cannot run says so and leaves no folder", () => {
     f.fakeHc("0.1.21");
     const result = f.install();
     assert.strictEqual(result.status, 1);
-    assert.match(result.stderr, /the downloaded build does not run on this machine/);
+    assert.match(
+      result.stderr,
+      /the downloaded build does not run on this machine/,
+    );
     assert.doesNotMatch(result.stderr, /the build says/);
     assert.deepStrictEqual(
       fs.readdirSync(path.join(f.data, "voyagershell", "builds")),
