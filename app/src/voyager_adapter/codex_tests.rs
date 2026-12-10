@@ -49,7 +49,10 @@ fn a_request_while_an_approval_is_open_gets_the_needs_you_line_and_nothing_reach
     settles(&mut turns, &voyager, Standing::Blocked);
     let failure = voyager.say("[spoken] open the roadmap").unwrap_err();
     assert_eq!(failure.phrase, Phrase::NeedsYou);
-    assert_eq!(failure.reason, "Not sent. Voyager is waiting for an answer I can't show you.");
+    assert_eq!(
+        failure.reason,
+        "Not sent. Voyager is waiting for an answer I can't show you."
+    );
     assert!(failure.refused);
     assert!(
         turns

@@ -150,7 +150,10 @@ fn only_an_answer_that_says_not_working_counts_as_idle() {
 #[test]
 fn each_refusal_kind_gets_the_note_that_matches_its_spoken_line() {
     let notes = [
-        ("blocked", "Not sent. Voyager is waiting for an answer I can't show you."),
+        (
+            "blocked",
+            "Not sent. Voyager is waiting for an answer I can't show you.",
+        ),
         ("not_found", "Not sent. Voyager isn't running."),
         ("finished", "Not sent. Voyager isn't running."),
         (
