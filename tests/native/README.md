@@ -1246,7 +1246,7 @@ key.
 
 `write_home` writes a plain Claude home into the empty sandbox home. Its `.claude.json`
 marks onboarding done, approves only the fake key and trusts only the fixture project,
-so no first-run screen opens. Its `settings.json` holds only `env`: the stand-in's
+so no first-run screen opens. Its `settings.json` holds only `env`, with the stand-in's
 loopback address, the fake key, `DISABLE_AUTOUPDATER` and
 `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`. It holds no permission rule, no hook and no
 mode. `CLAUDE_CONFIG_DIR` is that folder, so no run reads the person's own Claude
@@ -1301,8 +1301,8 @@ binds the package as above and puts `bin/claude.exe` at `/voyager/bin/claude`, i
 of the stand-in Voyager. The app finds it as `claude` on its `PATH` and starts the real
 Claude Code as Voyager, with its own launch line, hooks and launch prompt.
 `src/claude/voyager.rs` answers for the model. A chat message names the case and its
-words: `case rename fleet=<id> name=<name>`, with `command=<path>` to call the voyager
-command by its full path, or `case compound`. For a rename, the stand-in calls
+words, such as `case rename fleet=<id> name=<name>`, with `command=<path>` to call the
+voyager command by its full path, or `case compound`. For a rename, the stand-in calls
 `voyager status`, then `voyager do workspace` with a `rename` request that carries the
 `version` from that status, then answers `[vy] Renamed.`. The full path is the one in
 the launch's own hook command, which is the path the skill text gives Voyager.
