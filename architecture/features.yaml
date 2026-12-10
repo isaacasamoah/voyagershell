@@ -2563,6 +2563,19 @@ features:
     native_journeys: [agent-switch]
     python_journeys: []
     invariants:
+      - id: voyager-is-allowed-only-its-own-commands
+        kind: user
+        says: 'When the app starts a Claude Voyager, the only permissions it adds are for Voyager''s own voyager command, and, on its first start after an agent switch, for reading the folder that holds the previous agent''s transcript. Any other command, hc included, and one chained after it, asks as it would on the person''s own Claude Code setup. The voyager command can itself start any program in a new Vessel, which starts on the canvas and which Voyager can hide, and install or roll back the app, and those happen without a question.'
+        owner: conversation-provider
+        guards: ['type:app/src/voyager_agent/claude.rs#allowed']
+        checks:
+          - 'test:app/src/voyager_agent/tests.rs#the_launch_allows_the_voyager_command_by_its_bare_name_and_its_installed_path_only'
+          - 'test:app/src/voyager_agent/tests.rs#a_launch_with_no_known_command_path_allows_only_the_bare_voyager_command'
+          - 'test:app/src/voyager_agent/tests.rs#the_launch_grants_no_other_permission_flag'
+          - 'journey:claude-voyager/in-default-mode-a-compound-command-still-asks'
+          - 'journey:claude-voyager/in-default-mode-a-substituted-command-still-asks'
+        formal: []
+        journeys: [claude-voyager]
       - id: voyager-keeps-one-conversation
         kind: user
         says: 'Voyager keeps one conversation with the person. Quitting and opening the app again, or Voyager''s agent ending and starting again, carries on the same conversation, and the app never starts a new one in its place. When Voyager''s agent changes, the new agent''s first message points it at the previous agent''s transcript, so it picks up from that conversation. If that transcript is not found, Voyager and the status line say so.'

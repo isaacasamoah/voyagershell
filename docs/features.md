@@ -43,7 +43,7 @@ On a pull request, `npm run features:check -- --base <base>` fails when a change
 | Settings | Voyager | application-queue | native | settings | - | stop-is-explicit, voyager-keeps-one-conversation, live-edit-keeps-last-good | [docs/terminal.md](terminal.md), [docs/workspace.md](workspace.md) |
 | Codex Voyager | Voyager | application-queue | native | codex-voyager | - | voyager-keeps-one-conversation | [docs/voice.md](voice.md), [docs/workspace.md](workspace.md), [tests/native/README.md](../tests/native/README.md) |
 | Claude Voyager | Voyager | verification | native | claude-voyager | - | - | [docs/workspace.md](workspace.md), [tests/native/README.md](../tests/native/README.md) |
-| Voyager keeps its conversation across an agent switch | Voyager | application-queue | native | agent-switch | - | voyager-keeps-one-conversation | [docs/terminal.md](terminal.md), [docs/workspace.md](workspace.md), [tests/native/README.md](../tests/native/README.md) |
+| Voyager keeps its conversation across an agent switch | Voyager | application-queue | native | agent-switch | - | voyager-is-allowed-only-its-own-commands, voyager-keeps-one-conversation | [docs/terminal.md](terminal.md), [docs/workspace.md](workspace.md), [tests/native/README.md](../tests/native/README.md) |
 | Verification environment | Diagnostics | verification | tests | - | - | pass-means-observed, verification-leaves-nothing-behind, every-journey-has-a-control | [tests/native/README.md](../tests/native/README.md) |
 
 ## The doc map

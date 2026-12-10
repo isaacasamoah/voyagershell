@@ -45,7 +45,8 @@ VoyagerShell runs on Linux. You need these tools:
 
 Voyager and voice need more. Shells need none of these.
 
-- Claude Code, for Voyager. If you choose a Codex Voyager instead, you need
+- Claude Code, for Voyager. Voyager works best in Claude Code's auto mode, the
+  default in current versions. If you choose a Codex Voyager instead, you need
   Codex.
 - For voice, `llama-server`, the Omni model files, and `parec` and `paplay`
   from the `pulseaudio-utils` package. [Set up local voice](#set-up-local-voice)

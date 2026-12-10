@@ -290,7 +290,13 @@ sets `env.VOYAGER_BACKGROUND` to `1`, which lets the user's own agent
 instructions skip a personal reply prefix, and it adds the `voyager skills --hook
 claude` session-start hook, the `voyager focus --hook claude` hook and the three
 `voyager reply --hook claude` hooks described in Voyager's replies when the app
-knows the path of the `voyager` command. The
+knows the path of the `voyager` command. It always allows Voyager's own command
+by its bare name, `Bash(voyager *)`, and adds `Bash(<path> *)` for the command's
+full path when the app knows it, so Voyager's workspace operations never stop at
+a permission prompt in a terminal the person cannot see. It allows nothing else:
+no `hc`, no other command or tool, no permission mode and no bypass flag. Claude
+Code checks each part of a chained command on its own, so `voyager ... && other`
+still asks. The
 environment value stays out of argv, so the terminal still matches the test
 below. The identity prompt sends Voyager to `voyager --skill` and asks it to
 start every reply with the reply marker `[vy]`. The launch also passes
