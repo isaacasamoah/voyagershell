@@ -572,7 +572,6 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             .observed("started", started)
     })?;
     cases.check(native, Case::BadEntryStart, |native| {
-        hide_dialog(native)?;
         native.edit_profile_file(LAUNCHES, &program_entry(native)?)?;
         native.close()?;
         native.stop_core()?;
