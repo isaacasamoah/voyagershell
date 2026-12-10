@@ -1,13 +1,13 @@
 diff --git a/app/src/app_start.rs b/app/src/app_start.rs
-index b36f2d98..34c36ec5 100644
+index 66affcfa..65574d89 100644
 --- a/app/src/app_start.rs
 +++ b/app/src/app_start.rs
-@@ -160,7 +160,7 @@ fn launch(install: &Install, start: &Start) -> Result<(String, Child, PathBuf),
+@@ -211,7 +211,7 @@ fn launch(
+     let error_file = file
          .try_clone()
          .map_err(|error| NotStarted::Refused(error.to_string()))?;
-     let environment = with_core(std::env::vars_os().collect(), answers_as_core);
--    let child = app_command(&install.shell(Link::Current), start, environment)
-+    let child = app_command(&install.shell(Link::Previous), start, environment)
+-    let child = app_command(&install.shell(Link::Current), start, environment.to_vec())
++    let child = app_command(&install.shell(Link::Previous), start, environment.to_vec())
          .stdout(file)
          .stderr(error_file)
          .spawn()

@@ -1,13 +1,13 @@
 diff --git a/app/src/app_start.rs b/app/src/app_start.rs
-index 0a219559..86c14ec4 100644
+index 66affcfa..c4787c17 100644
 --- a/app/src/app_start.rs
 +++ b/app/src/app_start.rs
-@@ -159,7 +159,7 @@ fn launch(install: &Install, start: &Start) -> Result<(String, Child, PathBuf),
-     let error_file = file
-         .try_clone()
+@@ -281,7 +281,7 @@ fn start_within(install: &Install, limit: Duration) -> Result<Started, NotStarte
+     let switch = install
+         .apply_next()
          .map_err(|error| NotStarted::Refused(error.to_string()))?;
 -    let environment = with_core(std::env::vars_os().collect(), answers_as_core);
 +    let environment: Vec<(OsString, OsString)> = std::env::vars_os().collect();
-     let child = app_command(&install.shell(Link::Current), start, environment)
-         .stdout(file)
-         .stderr(error_file)
+     let (build, mut child, log) = launch(install, &start, &environment)?;
+     let started = match wait_ready(&start.session, &mut child) {
+         Outcome::Ready => Ok(Started::Ready { build, log }),

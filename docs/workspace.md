@@ -1675,7 +1675,13 @@ installer has Herdr Core's own installer put Core. That installer always writes
 `herdr-core` there, and adds an `hc` link only when no `hc` exists yet. When
 `VOYAGER_HC` is unset and the first `hc` on the caller's `PATH` does not answer
 `--version` with `hc ...`, start looks in `~/.local/bin` for `herdr-core` and
-then `hc`. It asks each candidate `--version` once. With one found, the app
+then `hc`. It runs once for each `voyager start`, before the first launch, and
+asks each distinct file `--version` at most once, so a file that is both the first
+`hc` on `PATH` and in `~/.local/bin` is asked once. A candidate gets 2 s to answer.
+One that doesn't is stopped and doesn't count, so a program that never answers
+can't hold the start. The 2 s is a safety bound, a target to measure against a real
+`hc --version`, and cuts nothing a person needs. When the folder can't be joined
+into `PATH`, `PATH` stays as it was. With one found, the app
 starts with `VOYAGER_HC` set to it and that folder first on `PATH`. Terminals
 inherit the app's `PATH`, so this also puts `~/.local/bin` ahead of the rest for
 Voyager's and the agents' terminals. With a working `hc` on `PATH`, or with none
