@@ -754,14 +754,11 @@ for Codex, no connection to its server is held yet, while a restart stops or sta
 Voyager, and when a long request's file can't be written. The voice layer also refuses
 a turn itself when stopping Voyager's spoken turn finds Voyager waiting for a
 permission.
-For a known refusal, the app plays one cached clip chosen by the refusal, adds a line
-to the chat that starts with "Not sent." and repeats the clip's words, and shows it in
-the voice control's tooltip. Neither Core's own message nor the Codex server's reaches either
+The app plays one cached clip chosen by the refusal, adds a line to the chat that
+starts with "Not sent." and repeats the clip's words, and shows it in the voice
+control's tooltip. Neither Core's own message nor the Codex server's reaches either
 place. Each clip is true for every refusal mapped to it, and an unknown Core kind keeps
 "I couldn't pass that to Voyager." The table above lists each one.
-The voice layer reads Voyager's standing before it tries a send. When Voyager is
-waiting for a permission or isn't running, it sends nothing. It plays the `needs-you` or
-`gone` clip as the acknowledgement, and adds no chat line and no tooltip words.
 An unconfirmed send plays the `unconfirmed` clip, adds the same words to the chat and shows them in the tooltip, and never says "Not sent.". A refusal of kind `unavailable` counts as unconfirmed, because Core also uses it after the words were typed. A reply to an unconfirmed send still plays if the request arrived. A send is never repeated.
 Audio goes through the `Audio` trait. `System` implements it with `parec` and `paplay`, the
 PulseAudio command line tools, which PipeWire also serves. Linux is the only verified platform.

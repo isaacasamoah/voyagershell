@@ -235,8 +235,7 @@ says why and keeps your text in the box.
 The chat window also shows Voyager's spoken replies. When the app tries to send
 a spoken request and it is refused, the chat shows a line that starts with
 "Not sent.". When Voyager is waiting for a permission or isn't running, the app
-doesn't try to send. Voice says why, such as "Voyager needs you on Home first.",
-and the chat shows nothing.
+doesn't try to send. Voice says why, and the chat shows nothing.
 
 ## Set up local voice
 

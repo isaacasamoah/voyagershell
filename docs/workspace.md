@@ -1429,9 +1429,10 @@ and complete foundation acceptance remain separately recorded in the walkthrough
 
 Activity derives scope from its placement. The Home Fleet sees the workspace,
 a Portal sees its Voyage, and an ordinary Vessel sees its Fleet. Avatar context
-and keyboard focus do not change that scope. Agents are listed directly with a
-status symbol, ordered by Needs attention, Working, Done and Idle. Idle is the
-presentation fallback for other or absent reports. Raw reports and diagnostic
+and keyboard focus do not change that scope. Each Voyage lists its agents in one
+Agents group, which starts collapsed, ordered by Needs attention, Working, Done
+and Idle. An agent with a reported state shows its status symbol. An agent with
+other or absent reports sorts with Idle and shows no symbol. Raw reports and diagnostic
 reasons remain distinct. Confirmed-ended programs and closed Voyages are absent.
 Voyage headings remain expandable, and Home uses its Home icon.
 
