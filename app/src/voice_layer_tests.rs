@@ -329,7 +329,7 @@ struct Rig {
 impl Rig {
     fn new(mics: Vec<Mic>, standing: Standing, refuse: bool) -> Self {
         let failure = refuse.then(|| SendFailure {
-            reason: "Not sent. Voyager needs you on Home".into(),
+            reason: "Not sent. Voyager is waiting for an answer I can't show you.".into(),
             refused: true,
             phrase: Phrase::NotRunning,
         });
@@ -655,12 +655,12 @@ fn a_refused_send_is_said_aloud_once_and_put_in_the_chat_and_never_retried() {
     let rig = Rig::new(vec![Mic::Opens(sentence())], Standing::Idle, true);
     rig.serve("open the roadmap");
     let notice = rig.snapshot().notice.unwrap();
-    assert_eq!(notice, "Not sent. Voyager needs you on Home");
+    assert_eq!(notice, "Not sent. Voyager is waiting for an answer I can't show you.");
     assert!(rig.said().is_empty());
     assert_eq!(rig.played(), vec![mark(Phrase::NotRunning)]);
     assert_eq!(
         rig.noted.lock().unwrap().clone(),
-        vec!["Not sent. Voyager needs you on Home"]
+        vec!["Not sent. Voyager is waiting for an answer I can't show you."]
     );
     assert_eq!(rig.attempts(), 1);
 }
