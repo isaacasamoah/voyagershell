@@ -225,3 +225,56 @@ fn only_the_claude_reply_flag_is_taken() {
     );
     assert_eq!(hook(&words(&["reply"]), String::new, |_| None), None);
 }
+
+fn allowed(words: &[String]) -> Vec<String> {
+    let settings = settings_argument(words);
+    assert_eq!(
+        settings["permissions"].as_object().unwrap().len(),
+        1,
+        "the launch only allows, it never denies, asks or changes the mode"
+    );
+    serde_json::from_value(settings["permissions"]["allow"].clone()).unwrap()
+}
+
+#[test]
+fn the_launch_allows_the_voyager_command_by_its_bare_name_and_its_installed_path_only() {
+    let installed = Path::new("/home/friend/.local/share/voyagershell/current/voyager");
+    for resume in [false, true] {
+        let words = agent().command(Vec::new(), "s1", resume, Some(installed), None);
+        assert_eq!(
+            allowed(&words),
+            [
+                "Bash(voyager *)",
+                "Bash(/home/friend/.local/share/voyagershell/current/voyager *)"
+            ]
+        );
+    }
+}
+
+#[test]
+fn a_launch_with_no_known_command_path_allows_only_the_bare_voyager_command() {
+    let words = agent().command(Vec::new(), "s1", false, None, None);
+    assert_eq!(allowed(&words), ["Bash(voyager *)"]);
+}
+
+#[test]
+fn the_launch_grants_no_other_permission_flag() {
+    let words = agent().command(
+        Vec::new(),
+        "s1",
+        false,
+        Some(Path::new("/opt/voyager")),
+        None,
+    );
+    for flag in [
+        "--allowedTools",
+        "--allowed-tools",
+        "--permission-mode",
+        "--dangerously-skip-permissions",
+    ] {
+        assert!(
+            !words.iter().any(|word| word.starts_with(flag)),
+            "{flag} in {words:?}"
+        );
+    }
+}
