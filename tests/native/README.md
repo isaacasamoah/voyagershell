@@ -1297,7 +1297,8 @@ tests in `src/claude/voyager.rs` and `src/journey/claude_voyager.rs` need none, 
 `cargo test` runs them there.
 
 **The `claude-voyager` journey.** `run --claude PACKAGE_FOLDER --claude-sha256 HASH`
-binds the package as above and puts `bin/claude.exe` at `/voyager/bin/claude`, in place
+binds the package as above, checks its entrypoint's hash again after the run, and
+puts `bin/claude.exe` at `/voyager/bin/claude`, in place
 of the stand-in Voyager. The app finds it as `claude` on its `PATH` and starts the real
 Claude Code as Voyager, with its own launch line, hooks and launch prompt.
 `src/claude/voyager.rs` answers for the model. A chat message names the case and its
@@ -2484,9 +2485,10 @@ The sandbox root is an empty tmpfs. It holds only these paths:
 | `/voyager/runtime` | A private tmpfs. It is `XDG_RUNTIME_DIR` and holds the Core socket. |
 | `/voyager/bin/hc` | The hashed `hc`, read-only. It is the only `hc` on `PATH`. |
 | `/voyager/bin/codex` | The verifier binary itself, read-only. Under that name it runs as a stand-in agent that prints its arguments. |
-| `/voyager/bin/claude` | The verifier binary itself, read-only. Under that name it runs as a stand-in agent. It prints the task it was given and echoes each line it reads, so a journey can start a known agent program with no model. |
+| `/voyager/bin/claude` | Without `--claude`, the verifier binary itself, read-only. Under that name it runs as a stand-in agent. It prints the task it was given and echoes each line it reads, so a journey can start a known agent program with no model. With `--claude`, the Claude Code package's `bin/claude.exe` instead, read-only, so the app starts the real Claude Code. |
 | `/voyager/bin/voyager` | The candidate's sibling `voyager` command, read-only, when the candidate's folder holds one. Its hash is not pinned. |
 | `/voyager/codex` | The Codex package that `--codex` names, read-only, for `codex-selftest` and for a `run` given `--codex`. Its entrypoint must match `--codex-sha256` when the package opens. The self-test checks the hash again after its run, and a `run` does not. Such a run puts the package's `bin` folder on the app's `PATH` ahead of `/voyager/bin`. Without `--codex` nothing is bound here. |
+| `/voyager/claude` | The Claude Code package that `--claude` names, read-only, for `claude-selftest` and for a `run` given `--claude`. Its entrypoint must match `--claude-sha256` when the package opens, and both the self-test and a `run` check the hash again after the run. A `run` whose package changed reports the run unavailable, as a changed build or `hc` does. Without `--claude` nothing is bound here. |
 | `/voyager/bin/hc-delay` | The verifier binary itself, read-only. Under that name it runs as the Core reply relay. It does nothing unless `--core-delay` names it as the app's Core bridge. |
 | `/voyager/home` | `home/` in the evidence directory. It is `HOME`. |
 | `/voyager/home/project` | The fixture project. It is the app's working directory, so it becomes the Voyage. |

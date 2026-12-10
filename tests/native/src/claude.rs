@@ -64,6 +64,17 @@ impl Package {
     }
 }
 
+pub fn entry_in(folder: &Path, sha256: &str) -> Pinned {
+    Pinned {
+        path: folder.join(ENTRYPOINT),
+        sha256: sha256.to_ascii_lowercase(),
+    }
+}
+
+pub fn bound_entry(sha256: &str) -> Pinned {
+    entry_in(Path::new(PACKAGE), sha256)
+}
+
 pub fn write_home(home: &Path, origin: &str) -> Result<PathBuf> {
     let config = home.join(".claude");
     fs::create_dir_all(&config)?;
@@ -329,5 +340,24 @@ impl Request {
         event(&mut stream, "message_stop", json!({}))?;
         record(&self.log, logged);
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_package_entrypoint_changed_during_the_run_fails_its_after_check() {
+        let folder =
+            std::env::temp_dir().join(format!("voyager-claude-entry-{}", std::process::id()));
+        fs::create_dir_all(folder.join("bin")).unwrap();
+        fs::write(folder.join(ENTRYPOINT), "the pinned build").unwrap();
+        let sha256 = crate::system::digest(&folder.join(ENTRYPOINT)).unwrap();
+        let entry = entry_in(&folder, &sha256);
+        assert!(entry.verify().is_ok());
+        fs::write(folder.join(ENTRYPOINT), "another build").unwrap();
+        assert!(entry.verify().is_err());
+        fs::remove_dir_all(folder).unwrap();
     }
 }

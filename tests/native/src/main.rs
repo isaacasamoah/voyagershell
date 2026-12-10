@@ -365,7 +365,7 @@ fn entry() -> Result<i32> {
         std::process::id(),
         system::stamp() as u32
     );
-    let plan = json!({"journey":journey,"cases":cases,"surface":surface,"candidate":candidate,"second":second,"documents":documents,"hc":{"path":sandbox::CORE,"sha256":hc.sha256},"evidence":evidence,"session":session,"probeFrames":probe_frames,"audio":audio,"video":video,"voiceEngine":voice_engine,"codex":codex.is_some(),"claude":claude.is_some(),"claudeVersion":claude.as_ref().map(|package| package.version.clone()),"claudeDefaultMode":claude_default_mode,"host":host,"fault":get("--fault").ok().map(|text| Fault::parse(&text)).transpose()?,"coreDelay":get("--core-delay").ok().or_else(|| journey.core_delay().map(str::to_owned)).map(|text| core_relay::CoreDelay::parse(&text)).transpose()?,"role":get("--role").ok().map(|text| manifest::Role::parse(&text)).transpose()?});
+    let plan = json!({"journey":journey,"cases":cases,"surface":surface,"candidate":candidate,"second":second,"documents":documents,"hc":{"path":sandbox::CORE,"sha256":hc.sha256},"evidence":evidence,"session":session,"probeFrames":probe_frames,"audio":audio,"video":video,"voiceEngine":voice_engine,"codex":codex.is_some(),"claude":claude.is_some(),"claudeSha256":claude.as_ref().map(|package| package.entry.sha256.clone()),"claudeVersion":claude.as_ref().map(|package| package.version.clone()),"claudeDefaultMode":claude_default_mode,"host":host,"fault":get("--fault").ok().map(|text| Fault::parse(&text)).transpose()?,"coreDelay":get("--core-delay").ok().or_else(|| journey.core_delay().map(str::to_owned)).map(|text| core_relay::CoreDelay::parse(&text)).transpose()?,"role":get("--role").ok().map(|text| manifest::Role::parse(&text)).transpose()?});
     let command = confine(
         Some(&evidence),
         journey.beside_command(),
@@ -430,6 +430,8 @@ struct Plan {
     claude_version: Option<String>,
     #[serde(default, rename = "claudeDefaultMode")]
     claude_default_mode: bool,
+    #[serde(default, rename = "claudeSha256")]
+    claude_sha256: Option<String>,
 }
 
 fn journey(
@@ -493,6 +495,7 @@ fn drive(plan: Plan) -> Result<i32> {
         plan.journey.select(&plan.cases)?,
     );
     let tested = plan.candidate.clone();
+    let claude_entry = plan.claude_sha256.as_deref().map(claude::bound_entry);
     let second = plan.second.clone();
     let mut native = Native::new(system, plan.candidate, plan.second, plan.hc, plan.surface);
     native.probe_frames = plan.probe_frames;
@@ -570,7 +573,10 @@ fn drive(plan: Plan) -> Result<i32> {
         .flatten()
         .chain(native.builds())
         .any(|build| build.verify().is_err())
-        || native.hc.verify().is_err();
+        || native.hc.verify().is_err()
+        || claude_entry
+            .as_ref()
+            .is_some_and(|entry| entry.verify().is_err());
     if identity_changed {
         gate.step(Event::Unavailable)?;
     }
