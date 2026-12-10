@@ -292,8 +292,9 @@ claude` session-start hook, the `voyager focus --hook claude` hook and the three
 `voyager reply --hook claude` hooks described in Voyager's replies when the app
 knows the path of the `voyager` command. It always allows Voyager's own command
 by its bare name, `Bash(voyager *)`, and adds `Bash(<path> *)` for the command's
-full path when the app knows it, so Voyager's workspace operations never stop at
-a permission prompt in a terminal the person cannot see. It allows nothing else:
+full path when the app knows it, so in Claude Code's default mode Voyager's
+workspace operations run without a permission prompt, unless the person's own
+settings deny or ask for them. It allows nothing else:
 no `hc`, no other command or tool, no permission mode and no bypass flag. Claude
 Code checks each part of a chained command on its own, so `voyager ... && other`
 still asks. The
