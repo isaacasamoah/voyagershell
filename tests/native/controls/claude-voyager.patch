@@ -1,0 +1,13 @@
+diff --git a/app/src/voyager_agent/claude.rs b/app/src/voyager_agent/claude.rs
+index 75ccde99..a08574eb 100644
+--- a/app/src/voyager_agent/claude.rs
++++ b/app/src/voyager_agent/claude.rs
+@@ -45,7 +45,7 @@ fn hooks(command: &Path) -> serde_json::Value {
+ fn allowed(command: Option<&Path>) -> Vec<String> {
+     std::iter::once(COMMAND.to_owned())
+         .chain(command.map(|path| path.to_string_lossy().into_owned()))
+-        .map(|program| format!("Bash({program} *)"))
++        .map(|_| "Bash".to_owned())
+         .collect()
+ }
+ 

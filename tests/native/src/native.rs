@@ -264,6 +264,10 @@ pub struct Native {
     pub voice_engine: Option<PathBuf>,
     pub codex: bool,
     pub codex_model: Option<crate::codex::voyager::Model>,
+    pub claude: bool,
+    pub claude_version: Option<String>,
+    pub claude_default_mode: bool,
+    pub claude_model: Option<crate::claude::voyager::Model>,
     pub talk_over: Option<TalkOver>,
     pub installs: Option<InstallLayout>,
     install: Option<install::Install>,
@@ -327,6 +331,10 @@ impl Native {
             voice_engine: None,
             codex: false,
             codex_model: None,
+            claude: false,
+            claude_version: None,
+            claude_default_mode: false,
+            claude_model: None,
             talk_over: None,
             installs: None,
             install: None,
@@ -811,6 +819,12 @@ impl Native {
             self.codex_model = Some(crate::codex::voyager::Model::begin(
                 &self.system.evidence,
                 &self.profile(),
+            )?);
+        }
+        if self.claude && self.claude_model.is_none() {
+            self.claude_model = Some(crate::claude::voyager::Model::begin(
+                &self.system.evidence,
+                self.claude_default_mode,
             )?);
         }
         if let (Some(folder), 1) = (&self.voice_engine, self.launches) {

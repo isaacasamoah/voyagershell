@@ -1,0 +1,16 @@
+diff --git a/app/src/voyager_agent/claude.rs b/app/src/voyager_agent/claude.rs
+index 75ccde99..1e8bda17 100644
+--- a/app/src/voyager_agent/claude.rs
++++ b/app/src/voyager_agent/claude.rs
+@@ -50,9 +50,8 @@ fn allowed(command: Option<&Path>) -> Vec<String> {
+ }
+ 
+ fn settings(command: Option<&Path>) -> serde_json::Value {
+-    let mut settings = json!({
+-        "env":{BACKGROUND:"1"},
+-        "permissions":{"allow":allowed(command)}});
++    let mut settings = json!({"env":{BACKGROUND:"1"}});
++    let _ = allowed(command);
+     if let Some(command) = command {
+         settings["hooks"] = hooks(command);
+     }

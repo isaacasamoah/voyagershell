@@ -99,6 +99,7 @@ The environment is not yet accepted as a complete implementation of that design.
 | Client decorations and window-manager requests (move, resize, minimise, maximise) | Implemented as `--decorations client` and the observer. `quit-restore` asserts the window buttons, the corner grip and the close button, and `workspace` asserts the drag, the double-click and the tab drag. See Client decorations and window requests below. |
 | Speech in and speech out on Linux | Implemented by `audio-selftest` and `run --audio on`. Samples only, no microphone or speaker. See Audio below. |
 | The real Codex program against a stand-in model | Implemented by `codex-selftest`, and by a `run` given `--codex`, which the `codex-voyager` and `agent-switch` journeys need and the `settings` journey needs for its cases that run Codex. See Codex stand-in below. |
+| The real Claude Code against a stand-in model | Implemented by `claude-selftest`, and by a `run` given `--claude`, which the `claude-voyager` journey needs. See Claude stand-in below. |
 | Window-manager behavior, IME, other OS and performance | Not established by this pilot. Coordinate existing repair and input ownership. |
 | Configurable architecture YAML and typed Jev review | Separate later work. |
 
@@ -1220,6 +1221,150 @@ The `agent-switch` journey changes Voyager's agent between Claude and Codex and 
 its own home, so no run reads the person's real Claude or Codex folders. The Claude stand-in records each prompt it handles, and its positional prompt, in a transcript under `CLAUDE_CONFIG_DIR/projects`,
 and runs a turn for the positional prompt through the real hooks. The real pinned Codex writes its own rollouts under `CODEX_HOME/sessions`. The battery does not run this journey.
 
+### Claude stand-in
+
+`voyager-verification claude-selftest --claude PACKAGE_FOLDER --claude-sha256 HASH --evidence NEW_ABSOLUTE_PATH`
+proves that the environment can run the real Claude Code with no account and no
+network. It needs no candidate build and starts no app.
+
+`PACKAGE_FOLDER` is an installed Claude Code npm package, the folder that holds its
+`package.json`. `Package::open` in `src/claude.rs` reads that file at the boundary. It
+accepts only the package `@anthropic-ai/claude-code` whose `claude` command is
+`bin/claude.exe`. It refuses an entrypoint whose SHA256 differs from `--claude-sha256`
+or that leaves the folder. The sandbox binds the folder read-only at `/voyager/claude`.
+The hash is checked again after the run.
+
+The stand-in model in `src/model.rs` also speaks the Anthropic Messages wire. It answers
+`POST /v1/messages` with a streamed or a whole message, and
+`POST /v1/messages/count_tokens` with a count. `src/claude.rs` writes the replies. A
+text reply streams `message_start`, one text block word by word, `message_delta` with
+`end_turn` and `message_stop`. A tool call streams one `tool_use` block, its input as
+one `input_json_delta`, and `message_delta` with `tool_use`. Every request and reply is
+a line of the model log. A request line records whether its `x-api-key` header is the
+stand-in's fake key, another key or none, never the value. The model counts any other
+key.
+
+`write_home` writes a plain Claude home into the empty sandbox home. Its `.claude.json`
+marks onboarding done, approves only the fake key and trusts only the fixture project,
+so no first-run screen opens. Its `settings.json` holds only `env`: the stand-in's
+loopback address, the fake key, `DISABLE_AUTOUPDATER` and
+`CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`. It holds no permission rule, no hook and no
+mode. `CLAUDE_CONFIG_DIR` is that folder, so no run reads the person's own Claude
+folder. The package is read-only and updates are off, so no update writes anywhere.
+
+**The self-test.** `claude-selftest` runs four exchanges in one sandbox. Each is a fresh
+`claude -p` in the fixture project. The request shapes it expects come from a recorded
+run of Claude Code 2.1.322. Every call was a streamed `POST /v1/messages?beta=true`
+carrying `model`, `messages`, `system`, `tools`, `max_tokens` and `stream`, with the
+fake key and no `Authorization` header. A request that offers the `Bash` tool is the
+main conversation. Any other request gets a side reply and is counted.
+
+- A turn exchange asks for words and gets `[vy] Stand-in reply.`
+- A tool exchange runs with `--allowedTools Bash`. The stand-in returns one `Bash` call
+  that writes `ran` into a file in the fixture project. It answers the request that
+  carries the call's result with `[vy] The command ran.`
+
+The checks run in this order:
+
+1. `main-request-carries-the-tools`. A request offered the `Bash` tool.
+2. `every-request-streams-on-the-messages-wire`. Every request asked for a stream.
+3. `prompt-reached-the-model`. The prompt is in the last user message.
+4. For a tool exchange, `tool-result-reached-the-model`, which means a later request
+   carries a `tool_result`, and `command-ran-in-the-sandbox`, which means the file holds
+   `ran`.
+5. `reply-reached-the-cli`. Claude Code exits 0 and prints exactly the stand-in's reply.
+
+`turn` and `tool` must meet every check. Two controls must fail at their own check, and
+the command runs them itself. `other-reply` streams other words, so the first unmet
+check must be `reply-reached-the-cli`. `no-command` answers the tool exchange with words
+and no call, so the first unmet check must be `tool-result-reached-the-model`. A
+control that stops at another check, or that passes, fails the self-test. Keys are
+judged across the whole run. The run passes only when no request carried another key or
+an `Authorization` header. `selftest.json` holds every check with what it saw, what the
+stand-in saw of each exchange and the key counts under `keys`. Exit 0 is `passed`, 1 is
+`failed` and 2 is `inconclusive`. Each exchange's output is `claude-<exchange>.out` and
+`claude-<exchange>.err`.
+
+```sh
+package=$(dirname "$(dirname "$(readlink -f "$(command -v claude)")")")
+tests/native/target/debug/voyager-verification claude-selftest --claude "$package" \
+  --claude-sha256 "$(sha256sum "$package/bin/claude.exe" | cut -d' ' -f1)" \
+  --evidence "$run_parent/claude"
+```
+
+CI does not run the self-test, because the runners have no Claude Code package. The unit
+tests in `src/claude/voyager.rs` and `src/journey/claude_voyager.rs` need none, so
+`cargo test` runs them there.
+
+**The `claude-voyager` journey.** `run --claude PACKAGE_FOLDER --claude-sha256 HASH`
+binds the package as above and puts `bin/claude.exe` at `/voyager/bin/claude`, in place
+of the stand-in Voyager. The app finds it as `claude` on its `PATH` and starts the real
+Claude Code as Voyager, with its own launch line, hooks and launch prompt.
+`src/claude/voyager.rs` answers for the model. A chat message names the case and its
+words: `case rename fleet=<id> name=<name>`, with `command=<path>` to call the voyager
+command by its full path, or `case compound`. For a rename, the stand-in calls
+`voyager status`, then `voyager do workspace` with a `rename` request that carries the
+`version` from that status, then answers `[vy] Renamed.`. The full path is the one in
+the launch's own hook command, which is the path the skill text gives Voyager.
+
+Each run gives Voyager a fresh home, profile, Core and Claude session, and the cases it
+picks decide that home. The Claude Code version installed here (2.1.322) starts a fresh
+setup in auto mode, its own default permission mode, which runs the tool calls it judges
+lower-risk without asking. The app always resumes Voyager's one conversation, so one run
+cannot hold both modes without resuming an auto-mode conversation in default mode, and
+Claude then asks whether to keep auto mode in Voyager's terminal.
+
+- `on-the-installed-claude-codes-own-default-the-voyager-command-runs-without-a-prompt`
+  runs only when it is the one case named with `--case`, on the plain home untouched.
+  It renames the first Fleet by the bare `voyager` command. It passes when Voyager's
+  screen shows `auto mode on`, both calls ran with no permission prompt, both results
+  reached the stand-in, and the saved Fleet name changed. Its evidence records the
+  installed Claude Code version as `claudeVersion`.
+
+A run with no `--case`, or one that names only `in-default-mode` cases, writes
+`"permissions": {"defaultMode": "default"}` into the sandbox's `settings.json` before
+Voyager starts. It also writes `"hasSeenAutoDefaultNudge": true` into `.claude.json`,
+which is the state that version records once a person answers "No, keep manual mode"
+to its "Make auto mode your default permission mode?" offer. Without it, that offer opens
+in Voyager's terminal at the first start and Voyager waits on it. This was read from the
+installed package's code and seen in a run, not taken from documentation. A person in
+default mode who has already answered that offer is the person the allow rule is for, so
+the fixture starts there. The action log records the home as a `claude-home` event, with
+the mode, the answered state and why. In that mode Claude asks before any call that no rule allows, so these
+cases show what the app's allow rule changes and say nothing about auto mode. A run that
+names the installed-default case with any other case is refused before it starts.
+
+- `in-default-mode-the-voyager-command-runs-without-a-prompt` renames the Fleet by the
+  bare `voyager` command. It passes when Voyager's screen does not show auto mode, both
+  calls ran with no permission prompt, both results reached the stand-in, and the saved
+  Fleet name changed.
+- `in-default-mode-the-voyager-command-by-its-full-path-runs-without-a-prompt` does the
+  same by the full path.
+- `in-default-mode-a-compound-command-still-asks` has the stand-in call
+  `voyager status && touch /voyager/home/project/compound-ran`. It passes when Claude's
+  permission prompt shows on Voyager's screen, no result for that call reached the
+  stand-in and the file does not exist. The prompt stays open.
+- `in-default-mode-a-substituted-command-still-asks` needs Voyager free of the compound
+  case's prompt. When a prompt is open, the driver quits the app, ends Voyager's Claude
+  through Core and launches the app again, which resumes the same default-mode
+  conversation. Nothing is typed into Voyager's terminal. The action log records
+  `claude-voyager-stopped` and `claude-voyager-relaunched`. The case also checks that the
+  prompt on screen names its own file, so a prompt left from the compound case cannot
+  pass it. It does the same as the compound case for
+  `voyager status $(touch /voyager/home/project/subst-ran)`, a command substitution
+  inside the voyager call.
+
+A case reads Claude's permission prompt from Voyager's terminal through Core's
+`terminal.read` of the visible screen, as the words `Do you want to proceed?`. The battery does not run this
+journey.
+
+Limits. The proof was run on the Claude Code version installed here (2.1.322), on one
+machine. The journey accepts any
+version and records it. The stand-in fakes the model's words, timing and tool calls. It
+cannot show how a real model chooses a command, real latency or a sign-in. The prompt
+is read from the screen's words, so a later Claude Code that words its prompt
+differently fails the compound case until the words here change.
+
 ### Core reply relay
 
 `run --core-delay METHOD=MS[,METHOD=MS]` holds Core's replies to the named
@@ -1911,7 +2056,7 @@ To run a control, use a checkout that you can discard:
    `checks.json` is the control case.
 5. Revert the patch with `git apply -R` and build again before any other run.
 
-Four controls of the voice and Codex Voyager journeys name their case here.
+Six controls of the voice, Codex Voyager and Claude Voyager journeys name their case here.
 `tests/native/controls/voice-queued-credit.patch` counts a spoken request that
 is answered in a turn of its own as typed, so the `voice` journey's
 `a-rest-queued-behind-a-turn-escape-did-not-stop-gets-both-replies` fails.
@@ -1927,6 +2072,17 @@ the same wrong way.
 `tests/native/controls/codex-voyager-dock.patch` stops the dock note being sent
 to a Codex Voyager, so the `codex-voyager` journey's
 `dock-note-reaches-the-next-turn` fails.
+`tests/native/controls/claude-voyager.patch` turns Voyager's allow list into all of
+`Bash`, so the `claude-voyager` journey's `in-default-mode-a-compound-command-still-asks` fails at
+"Claude asks before running a command whose other half is not voyager".
+`tests/native/controls/claude-voyager-allow.patch` removes the allow list from
+Voyager's launch, as before the fix, so the journey's
+`in-default-mode-the-voyager-command-runs-without-a-prompt` fails. Claude asks before
+`voyager status`, so the stand-in never gets to call the rename, and the first unmet
+expectation is "the stand-in called voyager status and then the rename, by the form the
+case names". The code names this one too, as `ALLOW_CONTROL` in
+`src/journey/claude_voyager.rs`, and `voyager-verification journeys` lists it under
+the journey's `moreControls`.
 `tests/native/controls/codex-voyager-chat-hold.patch` holds every message
 behind a running Codex turn until that turn ends and then starts a new turn,
 instead of steering it into the running turn, so the `codex-voyager` journey's

@@ -363,8 +363,11 @@ features:
           - 'journey:quit-restore/a-live-voyager-is-kept-through-the-home-portal-removal'
           - 'journey:codex-voyager/server-and-screen-run-on-core'
           - 'journey:chat/typed-reply-only-in-chat'
+          - 'journey:claude-voyager/on-the-installed-claude-codes-own-default-the-voyager-command-runs-without-a-prompt'
+          - 'journey:claude-voyager/in-default-mode-the-voyager-command-runs-without-a-prompt'
+          - 'journey:claude-voyager/in-default-mode-the-voyager-command-by-its-full-path-runs-without-a-prompt'
         formal: []
-        journeys: [chat, codex-voyager, quit-restore, voice]
+        journeys: [chat, claude-voyager, codex-voyager, quit-restore, voice]
       - id: conversation-acts-through-operations
         kind: user
         says: 'When a message is typed in the chat window, Voyager''s answer shows there, and so does an error reaching Voyager. Voyager acts on the live workspace, so a renamed Vessel is known by its new name.'
@@ -674,8 +677,11 @@ features:
           - 'journey:quit-restore/a-live-voyager-is-kept-through-the-home-portal-removal'
           - 'journey:codex-voyager/server-and-screen-run-on-core'
           - 'journey:chat/typed-reply-only-in-chat'
+          - 'journey:claude-voyager/on-the-installed-claude-codes-own-default-the-voyager-command-runs-without-a-prompt'
+          - 'journey:claude-voyager/in-default-mode-the-voyager-command-runs-without-a-prompt'
+          - 'journey:claude-voyager/in-default-mode-the-voyager-command-by-its-full-path-runs-without-a-prompt'
         formal: []
-        journeys: [chat, codex-voyager, quit-restore, voice]
+        journeys: [chat, claude-voyager, codex-voyager, quit-restore, voice]
     docs: ['.agents/skills/verify/features/portals.md', docs/content.md, docs/terminal.md, docs/workspace.md]
     sources: [app/src/content.rs, 'app/src/content/*.rs', app/src/workspace.rs, app/src/panels.rs, desktop/canvas/panels.ts, desktop/canvas/panel-view.ts]
     code:
@@ -1408,8 +1414,11 @@ features:
           - 'journey:quit-restore/a-live-voyager-is-kept-through-the-home-portal-removal'
           - 'journey:codex-voyager/server-and-screen-run-on-core'
           - 'journey:chat/typed-reply-only-in-chat'
+          - 'journey:claude-voyager/on-the-installed-claude-codes-own-default-the-voyager-command-runs-without-a-prompt'
+          - 'journey:claude-voyager/in-default-mode-the-voyager-command-runs-without-a-prompt'
+          - 'journey:claude-voyager/in-default-mode-the-voyager-command-by-its-full-path-runs-without-a-prompt'
         formal: []
-        journeys: [chat, codex-voyager, quit-restore, voice]
+        journeys: [chat, claude-voyager, codex-voyager, quit-restore, voice]
       - id: voice-hears-verbatim
         kind: user
         says: 'Voice hands Voyager the words the person spoke, never an answer to them.'
@@ -2525,6 +2534,22 @@ features:
       - app/src/voyager_agent/codex_run.rs
       - app/src/voyager_binding.rs
       - tests/native/src/codex/voyager.rs
+  - id: claude-voyager
+    name: 'Claude Voyager'
+    summary: 'Start the app with the real Claude Code as Voyager on a plain Claude setup. Ask in the chat to rename a Fleet and find it renamed with no permission prompt, first on the installed Claude Code''s own default and then in its default permission mode, whether Voyager calls the voyager command by its name or by its full path. In default mode, ask for a command that joins voyager to another program and find Claude asks first and nothing runs.'
+    group: assistant
+    owner: verification
+    shared_with: [application-queue]
+    proof: native
+    state: {behavior: covered, performance: none, visual: none, debug: covered}
+    platforms: [linux]
+    checks: []
+    native_journeys: [claude-voyager]
+    python_journeys: []
+    invariants: []
+    docs: [docs/workspace.md, tests/native/README.md]
+    sources: [app/src/voyager_agent/claude.rs, tests/native/src/claude.rs, tests/native/src/claude/voyager.rs]
+    code: [app/src/voyager_agent/claude.rs, tests/native/src/claude.rs, tests/native/src/claude/voyager.rs]
   - id: agent-switch
     name: 'Voyager keeps its conversation across an agent switch'
     summary: 'Change the voyager entry in launches.json from Codex to Claude or back, restart the app, and find the new agent''s first message pointing at the previous agent''s transcript. After the first switch, find the handoff gone from Voyager''s record and no second handoff when the app restarts on the same agent. Remove the transcript first and find Voyager and the status line saying it was not found, and the line still there after Voyager renames a Fleet, until a click.'
@@ -2627,6 +2652,9 @@ features:
       - tests/native/src/audio/speech.rs
       - tests/native/src/audio/voice.rs
       - tests/native/src/battery.rs
+      - tests/native/src/claude.rs
+      - tests/native/src/claude/selftest.rs
+      - tests/native/src/claude/voyager.rs
       - tests/native/src/codex.rs
       - tests/native/src/codex/selftest.rs
       - tests/native/src/codex/voyager.rs
@@ -2644,6 +2672,7 @@ features:
       - tests/native/src/journey/avatar_drag.rs
       - tests/native/src/journey/canvas_stack.rs
       - tests/native/src/journey/chat.rs
+      - tests/native/src/journey/claude_voyager.rs
       - tests/native/src/journey/codex_voyager.rs
       - tests/native/src/journey/core_events.rs
       - tests/native/src/journey/daily_start.rs

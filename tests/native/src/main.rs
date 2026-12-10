@@ -3,6 +3,7 @@ mod agent;
 mod alone;
 mod audio;
 mod battery;
+mod claude;
 mod codex;
 mod core_relay;
 mod declared_invariants;
@@ -62,7 +63,7 @@ fn entry() -> Result<i32> {
     let mut args: Vec<_> = std::env::args().skip(1).collect();
     if args.iter().any(|arg| arg == "--help") || args.is_empty() {
         println!(
-            "VoyagerShell Rust verification\nCommands: doctor, check-lifecycle, run, battery, audio-selftest, codex-selftest, probe, features, lint, journeys, manifest\naudio-selftest --evidence NEW_ABSOLUTE_PATH starts a private audio server in the sandbox, feeds synthetic speech to a program's microphone path, captures what the program plays and judges both, then runs two controls that must fail. It needs no candidate and runs no app.\ncodex-selftest --codex PACKAGE_FOLDER --codex-sha256 HASH --evidence NEW_ABSOLUTE_PATH binds the Codex package read-only in the sandbox, points an empty Codex home at a loopback stand-in model, runs a turn with a command, a command that asks for approval and a turn held open through a Codex server on a private socket, then runs five controls that must each fail at their own check. It needs no candidate and runs no app.\nbattery --base PATH --base-assets PATH --head PATH --head-assets PATH --evidence NEW_ABSOLUTE_PATH [--runs N] [--threshold FRACTION] [--history FILE] [--journeys a,b] [--fixtures DIR] runs every journey on both builds, interleaved, reruns a failure once, compares wall time and writes battery.json and battery.md. A journey that needs a fixture or a second build gets the other side\'s build and the committed fixtures; one the battery cannot supply is listed as not run with its reason.\nfeatures [--check | --write | --changed GIT_RANGE [--journeys]] validates the registry and prints, checks or writes the coverage table, or selects features by diff. With --journeys and a BASE..HEAD range it prints the after-merge journey list, the core set plus every journey of a selected feature, on one journeys: line, then one case: journey/case line for each case that is new at HEAD or whose needs changed.\nlint [--root DIR] fails with rule check-loosened on a Duration constructor, a sleep or a wall-clock reading in a journey file outside src/native/settle.rs, and names the fix.\njourneys prints each native journey with its cases, its required sidebar, its smallest window, the Core delay it runs under, the talk-over setting it launches the app with and its negative control.\nrun --journey {} [--case NAME[,NAME]] --binary PATH --sha256 HASH --hc-sha256 HASH --evidence NEW_ABSOLUTE_PATH [--assets PATH] [--profile-fixture DIR] [--second-binary PATH --second-sha256 HASH [--second-assets PATH]] [--core-document NAME=JSON_FILE] [--fault kill:SECONDS|stop:SECONDS] [--core-delay METHOD=MS[,METHOD=MS]] [--window WIDTHxHEIGHT] [--sidebar open|collapsed] [--decorations server|client] [--role head|trunk|control|mutant] [--audio on] [--voice-engine DIR] [--video on]\nmanifest --folder VERDICT_FOLDER --input INPUT_JSON writes verdict.json in the folder. The input lists the pull request, the head, every run folder with an optional role, and the gates, mutants, perf pairs and media. The writer refuses a run with no role (checks.json records it when run was given --role, otherwise the input must declare it) and any cited file that does not exist.\ndoctor --binary PATH --sha256 HASH --hc-sha256 HASH [--assets PATH]\ncheck-lifecycle exhaustively explores the actual finite run gate.\n--decorations client makes the owned display look composited so the app takes client-side decorations, and records the move, resize, minimise and maximise requests that clients send to the window manager.\nEach run is confined to a private user, mount, PID and network namespace.\nOnly owned Linux X11 is supported. No real display or model calls.",
+            "VoyagerShell Rust verification\nCommands: doctor, check-lifecycle, run, battery, audio-selftest, codex-selftest, claude-selftest, probe, features, lint, journeys, manifest\naudio-selftest --evidence NEW_ABSOLUTE_PATH starts a private audio server in the sandbox, feeds synthetic speech to a program's microphone path, captures what the program plays and judges both, then runs two controls that must fail. It needs no candidate and runs no app.\ncodex-selftest --codex PACKAGE_FOLDER --codex-sha256 HASH --evidence NEW_ABSOLUTE_PATH binds the Codex package read-only in the sandbox, points an empty Codex home at a loopback stand-in model, runs a turn with a command, a command that asks for approval and a turn held open through a Codex server on a private socket, then runs five controls that must each fail at their own check. It needs no candidate and runs no app.\nclaude-selftest --claude PACKAGE_FOLDER --claude-sha256 HASH --evidence NEW_ABSOLUTE_PATH binds the Claude Code package read-only in the sandbox, points an empty Claude home at a loopback stand-in that speaks the Messages wire, runs a turn and a turn with a Bash tool call in print mode, then runs two controls that must each fail at their own check. It needs no candidate and runs no app.\nbattery --base PATH --base-assets PATH --head PATH --head-assets PATH --evidence NEW_ABSOLUTE_PATH [--runs N] [--threshold FRACTION] [--history FILE] [--journeys a,b] [--fixtures DIR] runs every journey on both builds, interleaved, reruns a failure once, compares wall time and writes battery.json and battery.md. A journey that needs a fixture or a second build gets the other side\'s build and the committed fixtures; one the battery cannot supply is listed as not run with its reason.\nfeatures [--check | --write | --changed GIT_RANGE [--journeys]] validates the registry and prints, checks or writes the coverage table, or selects features by diff. With --journeys and a BASE..HEAD range it prints the after-merge journey list, the core set plus every journey of a selected feature, on one journeys: line, then one case: journey/case line for each case that is new at HEAD or whose needs changed.\nlint [--root DIR] fails with rule check-loosened on a Duration constructor, a sleep or a wall-clock reading in a journey file outside src/native/settle.rs, and names the fix.\njourneys prints each native journey with its cases, its required sidebar, its smallest window, the Core delay it runs under, the talk-over setting it launches the app with and its negative control.\nrun --journey {} [--case NAME[,NAME]] --binary PATH --sha256 HASH --hc-sha256 HASH --evidence NEW_ABSOLUTE_PATH [--assets PATH] [--profile-fixture DIR] [--second-binary PATH --second-sha256 HASH [--second-assets PATH]] [--core-document NAME=JSON_FILE] [--fault kill:SECONDS|stop:SECONDS] [--core-delay METHOD=MS[,METHOD=MS]] [--window WIDTHxHEIGHT] [--sidebar open|collapsed] [--decorations server|client] [--role head|trunk|control|mutant] [--audio on] [--voice-engine DIR] [--video on] [--codex PACKAGE_FOLDER --codex-sha256 HASH] [--claude PACKAGE_FOLDER --claude-sha256 HASH]\nmanifest --folder VERDICT_FOLDER --input INPUT_JSON writes verdict.json in the folder. The input lists the pull request, the head, every run folder with an optional role, and the gates, mutants, perf pairs and media. The writer refuses a run with no role (checks.json records it when run was given --role, otherwise the input must declare it) and any cited file that does not exist.\ndoctor --binary PATH --sha256 HASH --hc-sha256 HASH [--assets PATH]\ncheck-lifecycle exhaustively explores the actual finite run gate.\n--decorations client makes the owned display look composited so the app takes client-side decorations, and records the move, resize, minimise and maximise requests that clients send to the window manager.\nEach run is confined to a private user, mount, PID and network namespace.\nOnly owned Linux X11 is supported. No real display or model calls.",
             Journey::names().join("|")
         );
         return Ok(0);
@@ -96,6 +97,13 @@ fn entry() -> Result<i32> {
     }
     if command == "codex-selftest" {
         return codex::selftest::run(&args);
+    }
+    if command == "claude-selftest" {
+        return claude::selftest::run(&args);
+    }
+    if command == "internal-claude" {
+        ensure!(args.len() == 1, "Sandboxed Claude self-test needs its plan");
+        return claude::selftest::internal(serde_json::from_str(&args[0])?);
     }
     if command == "internal-codex" {
         ensure!(args.len() == 1, "Sandboxed Codex self-test needs its plan");
@@ -158,6 +166,8 @@ fn entry() -> Result<i32> {
         "--video",
         "--codex",
         "--codex-sha256",
+        "--claude",
+        "--claude-sha256",
     ];
     ensure!(args.len().is_multiple_of(2), "Every option needs a value");
     for pair in args.as_chunks::<2>().0 {
@@ -229,6 +239,13 @@ fn entry() -> Result<i32> {
         ),
         Err(_) => None,
     };
+    let claude = match get("--claude") {
+        Ok(path) => Some(
+            claude::Package::open(Path::new(&path), &get("--claude-sha256")?)
+                .context("Claude package")?,
+        ),
+        Err(_) => None,
+    };
     let second_assets = match &second {
         Some(second) => {
             ensure!(
@@ -281,6 +298,7 @@ fn entry() -> Result<i32> {
             second_assets: second_assets.as_ref().and_then(system::Assets::folder),
             voice: voice_engine.as_deref(),
             codex: codex.as_ref().map(|package| package.folder.as_path()),
+            claude: claude.as_ref().map(|package| package.folder.as_path()),
             evidence,
             command: with_command,
         }
@@ -302,9 +320,11 @@ fn entry() -> Result<i32> {
         return Ok(0);
     }
     let journey = Journey::parse(&get("--journey")?)?;
-    let cases: Vec<String> = get("--case")
-        .map(|text| text.split(',').map(str::to_owned).collect())
-        .unwrap_or_default();
+    let (cases, claude_default_mode) = journey.claude_home(
+        get("--case")
+            .map(|text| text.split(',').map(str::to_owned).collect())
+            .unwrap_or_default(),
+    )?;
     journey.select(&cases)?;
     let surface = Surface::parse(
         get("--window").ok().as_deref(),
@@ -345,7 +365,7 @@ fn entry() -> Result<i32> {
         std::process::id(),
         system::stamp() as u32
     );
-    let plan = json!({"journey":journey,"cases":cases,"surface":surface,"candidate":candidate,"second":second,"documents":documents,"hc":{"path":sandbox::CORE,"sha256":hc.sha256},"evidence":evidence,"session":session,"probeFrames":probe_frames,"audio":audio,"video":video,"voiceEngine":voice_engine,"codex":codex.is_some(),"host":host,"fault":get("--fault").ok().map(|text| Fault::parse(&text)).transpose()?,"coreDelay":get("--core-delay").ok().or_else(|| journey.core_delay().map(str::to_owned)).map(|text| core_relay::CoreDelay::parse(&text)).transpose()?,"role":get("--role").ok().map(|text| manifest::Role::parse(&text)).transpose()?});
+    let plan = json!({"journey":journey,"cases":cases,"surface":surface,"candidate":candidate,"second":second,"documents":documents,"hc":{"path":sandbox::CORE,"sha256":hc.sha256},"evidence":evidence,"session":session,"probeFrames":probe_frames,"audio":audio,"video":video,"voiceEngine":voice_engine,"codex":codex.is_some(),"claude":claude.is_some(),"claudeVersion":claude.as_ref().map(|package| package.version.clone()),"claudeDefaultMode":claude_default_mode,"host":host,"fault":get("--fault").ok().map(|text| Fault::parse(&text)).transpose()?,"coreDelay":get("--core-delay").ok().or_else(|| journey.core_delay().map(str::to_owned)).map(|text| core_relay::CoreDelay::parse(&text)).transpose()?,"role":get("--role").ok().map(|text| manifest::Role::parse(&text)).transpose()?});
     let command = confine(
         Some(&evidence),
         journey.beside_command(),
@@ -404,6 +424,12 @@ struct Plan {
     voice_engine: Option<PathBuf>,
     #[serde(default)]
     codex: bool,
+    #[serde(default)]
+    claude: bool,
+    #[serde(default, rename = "claudeVersion")]
+    claude_version: Option<String>,
+    #[serde(default, rename = "claudeDefaultMode")]
+    claude_default_mode: bool,
 }
 
 fn journey(
@@ -475,6 +501,9 @@ fn drive(plan: Plan) -> Result<i32> {
     native.video = plan.video;
     native.voice_engine = plan.voice_engine;
     native.codex = plan.codex;
+    native.claude = plan.claude;
+    native.claude_version = plan.claude_version;
+    native.claude_default_mode = plan.claude_default_mode;
     native.talk_over = plan.journey.talk_over();
     native.installs = plan.journey.installs();
     native.seed_documents(plan.documents);
@@ -603,6 +632,12 @@ const SOURCES: &[(&str, &[u8])] = &[
     ("src/audio/speech.rs", include_bytes!("audio/speech.rs")),
     ("src/audio/voice.rs", include_bytes!("audio/voice.rs")),
     ("src/battery.rs", include_bytes!("battery.rs")),
+    ("src/claude.rs", include_bytes!("claude.rs")),
+    (
+        "src/claude/selftest.rs",
+        include_bytes!("claude/selftest.rs"),
+    ),
+    ("src/claude/voyager.rs", include_bytes!("claude/voyager.rs")),
     ("src/codex.rs", include_bytes!("codex.rs")),
     ("src/codex/selftest.rs", include_bytes!("codex/selftest.rs")),
     ("src/codex/voyager.rs", include_bytes!("codex/voyager.rs")),
@@ -731,6 +766,10 @@ const SOURCES: &[(&str, &[u8])] = &[
     (
         "src/journey/codex_voyager.rs",
         include_bytes!("journey/codex_voyager.rs"),
+    ),
+    (
+        "src/journey/claude_voyager.rs",
+        include_bytes!("journey/claude_voyager.rs"),
     ),
     (
         "src/journey/agent_switch.rs",

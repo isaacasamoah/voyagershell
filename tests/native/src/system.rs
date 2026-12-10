@@ -1185,6 +1185,7 @@ pub(crate) mod tests {
                 second_assets: None,
                 voice: None,
                 codex: None,
+                claude: None,
                 evidence: None,
                 command: false,
             }

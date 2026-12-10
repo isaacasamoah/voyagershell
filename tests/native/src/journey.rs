@@ -5,6 +5,7 @@ mod arrangement;
 mod avatar_drag;
 mod canvas_stack;
 mod chat;
+mod claude_voyager;
 mod codex_voyager;
 mod core_events;
 mod daily_start;
@@ -177,6 +178,7 @@ journeys! {
     Voice => "voice" in voice, sidebar: Some(Sidebar::Open), window: Some((1180, 1000));
     VoyagerCommand => "voyager-command" in voyager_command, sidebar: None, window: None;
     CodexVoyager => "codex-voyager" in codex_voyager, sidebar: None, window: None;
+    ClaudeVoyager => "claude-voyager" in claude_voyager, sidebar: None, window: None;
     AgentSwitch => "agent-switch" in agent_switch, sidebar: None, window: None;
     AvatarDrag => "avatar-drag" in avatar_drag, sidebar: Some(Sidebar::Open), window: Some((1800, 1000));
     VoiceTalkOver => "voice-talk-over" in voice_talk_over, sidebar: Some(Sidebar::Open), window: Some((1180, 1000));
@@ -274,6 +276,16 @@ impl Journey {
         }
     }
 
+    pub fn claude_home(self, picked: Vec<String>) -> Result<(Vec<String>, bool)> {
+        match self {
+            Self::ClaudeVoyager => {
+                let (cases, home) = claude_voyager::home(&picked)?;
+                Ok((cases, home == claude_voyager::Home::DefaultMode))
+            }
+            _ => Ok((picked, false)),
+        }
+    }
+
     pub fn control_patch(self) -> String {
         format!("tests/native/controls/{}.patch", self.name())
     }
@@ -282,6 +294,13 @@ impl Journey {
         match self {
             Self::CodexVoyager => {
                 let (patch, case) = codex_voyager::CHAT_HOLD_CONTROL;
+                vec![(
+                    Case::name(case),
+                    format!("tests/native/controls/{patch}.patch"),
+                )]
+            }
+            Self::ClaudeVoyager => {
+                let (patch, case) = claude_voyager::ALLOW_CONTROL;
                 vec![(
                     Case::name(case),
                     format!("tests/native/controls/{patch}.patch"),

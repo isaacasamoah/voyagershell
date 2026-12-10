@@ -10,12 +10,13 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 const TITLE: &str = "Stand-in title";
+pub const FAKE_KEY: &str = "sk-ant-stand-in-not-a-key";
 const HEADER_LIMIT: usize = 64 * 1024;
 const BODY_LIMIT: usize = 16 * 1024 * 1024;
 
-type Log = Arc<Mutex<File>>;
+pub(crate) type Log = Arc<Mutex<File>>;
 
-fn record(log: &Log, entry: Value) {
+pub(crate) fn record(log: &Log, entry: Value) {
     let mut file = log.lock().unwrap_or_else(PoisonError::into_inner);
     let _ = writeln!(file, "{entry}");
 }
@@ -30,13 +31,21 @@ pub struct Model {
 struct Counts {
     numbers: AtomicUsize,
     credentials: AtomicUsize,
+    foreign_keys: AtomicUsize,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Wire {
+    Responses,
+    Messages,
 }
 
 pub struct Request {
     pub number: usize,
+    pub wire: Wire,
     pub body: Value,
-    stream: TcpStream,
-    log: Log,
+    pub(crate) stream: TcpStream,
+    pub(crate) log: Log,
 }
 
 pub struct Reply {
@@ -51,6 +60,15 @@ struct Head {
     path: String,
     length: usize,
     authorized: bool,
+    key: Key,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "kebab-case")]
+enum Key {
+    None,
+    Fake,
+    Other,
 }
 
 impl Model {
@@ -77,11 +95,19 @@ impl Model {
     }
 
     pub fn base_url(&self) -> String {
-        format!("http://127.0.0.1:{}/v1", self.port)
+        format!("{}/v1", self.origin())
+    }
+
+    pub fn origin(&self) -> String {
+        format!("http://127.0.0.1:{}", self.port)
     }
 
     pub fn credentials(&self) -> usize {
         self.counts.credentials.load(Ordering::SeqCst)
+    }
+
+    pub fn foreign_keys(&self) -> usize {
+        self.counts.foreign_keys.load(Ordering::SeqCst)
     }
 
     pub fn next(&self, wait: Duration) -> Result<Request> {
@@ -123,14 +149,24 @@ fn serve(stream: TcpStream, counts: &Counts, sender: &Sender<Request>, log: &Log
                     return;
                 }
             }
-            ("POST", "/v1/responses") => {
+            ("POST", path) if path.split('?').next() == Some("/v1/messages/count_tokens") => {
+                record(
+                    log,
+                    json!({"number":number,"method":"POST","path":path,"key":head.key}),
+                );
+                if answer_json(writer, &json!({"input_tokens":1})).is_err() {
+                    return;
+                }
+            }
+            ("POST", path) if wire(path).is_some() => {
                 let body: Value = serde_json::from_slice(&raw).unwrap_or(Value::Null);
                 record(
                     log,
-                    json!({"number":number,"method":"POST","authorized":head.authorized,"body":body}),
+                    json!({"number":number,"method":"POST","path":path,"authorized":head.authorized,"key":head.key,"body":body}),
                 );
                 let request = Request {
                     number,
+                    wire: wire(path).unwrap_or(Wire::Responses),
                     body,
                     stream: writer,
                     log: log.clone(),
@@ -150,6 +186,14 @@ fn serve(stream: TcpStream, counts: &Counts, sender: &Sender<Request>, log: &Log
                 return;
             }
         }
+    }
+}
+
+fn wire(path: &str) -> Option<Wire> {
+    match path.split('?').next()? {
+        "/v1/responses" => Some(Wire::Responses),
+        "/v1/messages" => Some(Wire::Messages),
+        _ => None,
     }
 }
 
@@ -182,6 +226,21 @@ fn read_head(reader: &mut impl BufRead, counts: &Counts) -> Result<Option<Head>>
     if authorized {
         counts.credentials.fetch_add(1, Ordering::SeqCst);
     }
+    let key = lines
+        .iter()
+        .skip(1)
+        .find_map(|line| {
+            line.split_once(':')
+                .filter(|(name, _)| name.trim().eq_ignore_ascii_case("x-api-key"))
+                .map(|(_, value)| match value.trim() {
+                    FAKE_KEY => Key::Fake,
+                    _ => Key::Other,
+                })
+        })
+        .unwrap_or(Key::None);
+    if key == Key::Other {
+        counts.foreign_keys.fetch_add(1, Ordering::SeqCst);
+    }
     let mut first = lines.first().context("Empty request")?.split(' ');
     let method = first.next().context("No method")?.to_owned();
     let path = first.next().context("No path")?.to_owned();
@@ -204,10 +263,11 @@ fn read_head(reader: &mut impl BufRead, counts: &Counts) -> Result<Option<Head>>
         path,
         length,
         authorized,
+        key,
     }))
 }
 
-fn answer_json(mut stream: TcpStream, body: &Value) -> Result<()> {
+pub(crate) fn answer_json(mut stream: TcpStream, body: &Value) -> Result<()> {
     let body = body.to_string();
     write!(
         stream,
@@ -270,10 +330,12 @@ impl Request {
     }
 
     fn wants_title(&self) -> bool {
-        self.body
-            .pointer("/text/format/name")
-            .and_then(Value::as_str)
-            == Some("codex_output_schema")
+        self.wire == Wire::Responses
+            && self
+                .body
+                .pointer("/text/format/name")
+                .and_then(Value::as_str)
+                == Some("codex_output_schema")
             && self
                 .user_texts()
                 .last()
