@@ -13,10 +13,19 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
 use voyager_contract::{CoreTerminalId, TerminalRequest, Vessel, VesselId};
 
+const SERVER_START: &str = "voyager_server";
 const CONVERSATION_NOT_SAVED: &str = "Voyager didn't start, because its conversation couldn't be saved. Press Restart Voyager in Settings to try again.";
+
+pub(super) fn served_error(message: String) -> Error {
+    Error::Rejected {
+        kind: SERVER_START.into(),
+        message,
+    }
+}
 
 pub(super) fn start_line(error: &Error) -> String {
     match error {
+        Error::Rejected { kind, .. } if kind == SERVER_START => "Voyager didn't start, because its agent didn't start the conversation. Press Restart Voyager in Settings to try again.".into(),
         Error::Rejected { kind, message } if kind == INVALID_WORKSPACE => format!(
             "Voyager didn't start. {}. Press Restart Voyager in Settings to try again.",
             message.trim_end_matches('.')
@@ -252,7 +261,8 @@ impl Owner {
         let voyager = match result {
             Ok(voyager) => voyager,
             Err(error) => {
-                self.say(format!("Voyager was not started: {error}"));
+                eprintln!("Voyager start failed: {error}");
+                self.say(start_line(&served_error(error)));
                 return;
             }
         };

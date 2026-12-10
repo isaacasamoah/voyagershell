@@ -220,6 +220,20 @@ fn every_start_failure_reads_as_a_plain_sentence_with_what_to_do() {
             "Voyager didn't start, because Herdr Core couldn't run it. Press Restart Voyager in Settings to try again.",
         ),
         (
+            served_error(
+                "The Codex server did not open /voyager/home/.voyager/codex-7f3a.sock within 5s"
+                    .into(),
+            ),
+            "Voyager didn't start, because its agent didn't start the conversation. Press Restart Voyager in Settings to try again.",
+        ),
+        (
+            served_error(
+                "Voyager's Codex conversation 0199e6b2-thread did not resume: {\"code\":-32600}"
+                    .into(),
+            ),
+            "Voyager didn't start, because its agent didn't start the conversation. Press Restart Voyager in Settings to try again.",
+        ),
+        (
             crate::core::Error::Uncertain("Core result unconfirmed".into()),
             "Voyager may not have started, because Herdr Core didn't answer. Press Restart Voyager in Settings once Core answers.",
         ),
@@ -233,8 +247,12 @@ fn every_start_failure_reads_as_a_plain_sentence_with_what_to_do() {
             "invalid_workspace",
             "disconnected",
             "spawn_failed",
+            "voyager_server",
             "eof",
             "t4",
+            ".sock",
+            "0199e6b2",
+            "-32600",
         ] {
             assert!(!said.contains(leak), "{said}");
         }
