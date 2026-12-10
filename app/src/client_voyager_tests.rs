@@ -193,3 +193,50 @@ fn a_typed_message_after_an_app_message_is_still_typed() {
         Kind::Typed
     );
 }
+
+#[test]
+fn every_start_failure_reads_as_a_plain_sentence_with_what_to_do() {
+    let cases = [
+        (
+            crate::layout_store::rejected("Voyager's Vessel is missing".into()),
+            "Voyager didn't start. Voyager's Vessel is missing. Press Restart Voyager in Settings to try again.",
+        ),
+        (
+            crate::layout_store::rejected(crate::voyager_agent::PROGRAM_LAUNCH_REFUSED.into()),
+            "Voyager didn't start. Voyager's entry in launches.json is a program launch of codex. Set it to {\"kind\":\"codex\"} to run Voyager on Codex. Press Restart Voyager in Settings to try again.",
+        ),
+        (
+            crate::core::Error::Rejected {
+                kind: "disconnected".into(),
+                message: "Core connection ended (eof); nothing was queued".into(),
+            },
+            "Voyager didn't start, because the app lost its connection to Herdr Core. Check that Herdr Core is running, then press Restart Voyager in Settings.",
+        ),
+        (
+            crate::core::Error::Rejected {
+                kind: "spawn_failed".into(),
+                message: "t4 could not run".into(),
+            },
+            "Voyager didn't start, because Herdr Core couldn't run it. Press Restart Voyager in Settings to try again.",
+        ),
+        (
+            crate::core::Error::Uncertain("Core result unconfirmed".into()),
+            "Voyager may not have started, because Herdr Core didn't answer. Press Restart Voyager in Settings once Core answers.",
+        ),
+    ];
+    for (error, line) in cases {
+        let said = start_line(&error);
+        assert_eq!(said, line);
+        for leak in [
+            "Rejected",
+            "Uncertain",
+            "invalid_workspace",
+            "disconnected",
+            "spawn_failed",
+            "eof",
+            "t4",
+        ] {
+            assert!(!said.contains(leak), "{said}");
+        }
+    }
+}

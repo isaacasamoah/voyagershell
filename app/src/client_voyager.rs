@@ -2,7 +2,7 @@ use super::terminal_start::{CreatedTerminal, Owned, start_terminal};
 use super::{Message, Owner, Start};
 use crate::core::Error;
 use crate::core_shapes::RunParams;
-use crate::layout_store::{rejected, save};
+use crate::layout_store::{INVALID_WORKSPACE, rejected, save};
 use crate::replies::Replies;
 use crate::spoken::{Kind, TurnLedger, kind_of};
 use crate::voyager_agent::{self, Agent, Served, ServedEvent, ServedReplies, Server, Settings};
@@ -12,6 +12,20 @@ use crate::workspace::Model;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
 use voyager_contract::{CoreTerminalId, TerminalRequest, Vessel, VesselId};
+
+const CONVERSATION_NOT_SAVED: &str = "Voyager didn't start, because its conversation couldn't be saved. Press Restart Voyager in Settings to try again.";
+
+pub(super) fn start_line(error: &Error) -> String {
+    match error {
+        Error::Rejected { kind, message } if kind == INVALID_WORKSPACE => format!(
+            "Voyager didn't start. {}. Press Restart Voyager in Settings to try again.",
+            message.trim_end_matches('.')
+        ),
+        Error::Rejected { kind, .. } if kind == "disconnected" => "Voyager didn't start, because the app lost its connection to Herdr Core. Check that Herdr Core is running, then press Restart Voyager in Settings.".into(),
+        Error::Rejected { .. } => "Voyager didn't start, because Herdr Core couldn't run it. Press Restart Voyager in Settings to try again.".into(),
+        Error::Uncertain(_) => "Voyager may not have started, because Herdr Core didn't answer. Press Restart Voyager in Settings once Core answers.".into(),
+    }
+}
 
 impl Owner {
     pub(super) fn bind_voyager(&self, terminal: &CoreTerminalId, server: Option<&CoreTerminalId>) {
@@ -49,7 +63,8 @@ impl Owner {
         }
         let started = self.bring_up_voyager();
         if let Err(error) = &started {
-            self.say(format!("Voyager was not started: {error:?}"));
+            eprintln!("Voyager start failed: {error:?}");
+            self.say(start_line(error));
         }
         started
     }
@@ -259,15 +274,15 @@ impl Owner {
             && let Err(error) =
                 self.save_model(|model| model.record_voyager_thread(recorded).map(|()| true))
         {
-            self.say(format!(
-                "Voyager's conversation id was not recorded: {error:?}"
-            ));
+            eprintln!("Voyager's conversation id was not recorded: {error:?}");
+            self.say(CONVERSATION_NOT_SAVED.into());
             return;
         }
         self.follow_served(&voyager);
         self.client.serve(voyager);
         if let Err(error) = self.start_voyager_screen(Some(server)) {
-            self.say(format!("Voyager was not started: {error:?}"));
+            eprintln!("Voyager start failed: {error:?}");
+            self.say(start_line(&error));
         }
     }
 

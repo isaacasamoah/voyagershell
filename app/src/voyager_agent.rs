@@ -33,8 +33,7 @@ pub(crate) use codex_run::{
 pub(crate) use contract::Server;
 pub(crate) use transcript::Lookup;
 
-pub(crate) const PROGRAM_LAUNCH_REFUSED: &str =
-    "A Codex Voyager is set with {\"kind\":\"codex\"} in launches.json, not a program launch";
+pub(crate) const PROGRAM_LAUNCH_REFUSED: &str = "Voyager's entry in launches.json is a program launch of codex. Set it to {\"kind\":\"codex\"} to run Voyager on Codex.";
 
 const AGENTS: [&dyn Agent; 2] = [&claude::ClaudeCode, &codex::CodexCli];
 

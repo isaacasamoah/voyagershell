@@ -121,9 +121,11 @@ impl Seen {
     }
 }
 
+pub(crate) const INVALID_WORKSPACE: &str = "invalid_workspace";
+
 pub(crate) fn rejected(message: String) -> Error {
     Error::Rejected {
-        kind: "invalid_workspace".into(),
+        kind: INVALID_WORKSPACE.into(),
         message,
     }
 }
