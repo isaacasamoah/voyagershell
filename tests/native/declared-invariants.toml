@@ -1246,6 +1246,19 @@ check = []
 gap = "No guard or check. A gate is added only on a reachable defect."
 confidence = "stated"
 
+[[invariant]]
+id = "installed-app-finds-its-core"
+says = "An app installed with VoyagerShell's installer and opened from its launcher finds Herdr Core where the installer put it, even when the launcher's PATH doesn't include that folder."
+kind = "user"
+owner = "application-queue"
+source = "The user, 11 Dec 2026: the app finds Herdr Core where the installer put it when the desktop PATH lacks that folder; its says, type_gap and gap approved word for word"
+features = ["close-quit-restore"]
+guard = ["type:app/src/app_start.rs#with_core"]
+type_gap = "with_core takes the caller's environment and returns the one app_command starts the app with, less the four Vessel variables. Nothing in the types makes a start path go through it. Only voyager start calls it. Only the daily-start case, with its control daily-start-core.patch, holds that voyager start calls it before the first launch. The unit tests hold what it returns. A unit that makes app_command take an environment type that only with_core can build would remove this gap. No such unit is planned yet."
+gap = "Only the installer's folder, ~/.local/bin, is searched when hc on PATH is missing or isn't Herdr Core. A Core installed somewhere else and also off the launcher's PATH, such as by Homebrew or cargo, is not found, while Herdr App also looks in those folders and in the login shell's PATH. A build started as voyager-shell directly, not through voyager start, still needs hc on its PATH or VOYAGER_HC set. The lookup needs HOME set. A set VOYAGER_HC is trusted without a check, even when it names nothing. Each candidate gets 2 s to answer, a target not yet measured against a real hc --version. A Core slower than that is not counted. When another program's hc is on PATH, Core's installer adds no hc link. The app still finds herdr-core, but hc typed in a terminal, by a person, Voyager or an agent, reaches the other program. No check holds that the fall-back launch, after a build that exits before it is ready, gets the found environment. The real runs are Linux X11 only, in the sandbox, at e3a2e752: a copy of the pinned hc as ~/.local/bin/herdr-core, and voyager start run with PATH=/usr/bin:/bin. The head build passed and the control daily-start-core failed at the case. They used no OS account and no real desktop launcher. The runs' Core server was already up, started from the fixture's own hc. They show the app's connection came from the copy, not a Core server started cold from it."
+check = ["test:app/src/app_start.rs#a_core_only_in_the_installers_folder_is_named_and_its_folder_goes_first", "test:app/src/app_start.rs#a_working_hc_on_the_path_leaves_the_environment_as_it_was", "test:app/src/app_start.rs#another_programs_hc_on_the_path_does_not_hide_the_installed_core", "test:app/src/app_start.rs#a_set_voyager_hc_is_kept_and_nothing_is_run", "test:app/src/app_start.rs#with_no_core_anywhere_the_environment_is_unchanged", "test:app/src/app_start.rs#each_candidate_is_asked_at_most_once", "test:app/src/app_start.rs#a_path_that_cannot_be_joined_is_left_as_it_was", "test:app/src/app_start.rs#only_a_program_that_answers_hc_in_time_counts_as_core", "journey:daily-start/starts-with-core-only-where-the-installer-put-it"]
+confidence = "stated"
+
 # Usage envelope. Leave measured empty until a real measurement exists.
 
 [[envelope]]
