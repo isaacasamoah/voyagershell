@@ -1119,13 +1119,17 @@ records whether the request carried an `Authorization` header, never its value.
 `Model::credentials` counts every request whose head carried one, whatever its method,
 including a request the stand-in refuses. Codex's own side request for a conversation
 title is answered at once with `Stand-in title`, so a journey never sees it. Every
-other request goes to the journey, which answers it in one of three ways:
+other request on the Responses wire goes to the journey, which answers it in one of three
+ways:
 
 - `reply` streams a message word by word.
 - `stream` opens a message. The journey adds each `delta` and calls `finish` when a
   state it observed says so. No timer drives the stand-in.
 - `command` returns one `exec_command` call, marked to ask for approval when the journey
   asks. The next request carries its output, which `outputs` reads.
+
+[Claude stand-in](#claude-stand-in) describes the Messages wire. The stand-in answers its
+token-count request itself, and the Claude driver answers the rest.
 
 `write_home` writes `config.toml` into the empty `.codex` folder of the sandbox home. It
 points Codex at the stand-in as its only model provider, turns off the update check and

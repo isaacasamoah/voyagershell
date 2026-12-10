@@ -152,7 +152,7 @@ fn serve(stream: TcpStream, counts: &Counts, sender: &Sender<Request>, log: &Log
             ("POST", path) if path.split('?').next() == Some("/v1/messages/count_tokens") => {
                 record(
                     log,
-                    json!({"number":number,"method":"POST","path":path,"key":head.key}),
+                    json!({"number":number,"method":"POST","path":path,"authorized":head.authorized,"key":head.key}),
                 );
                 if answer_json(writer, &json!({"input_tokens":1})).is_err() {
                     return;
@@ -540,6 +540,37 @@ mod tests {
         assert_eq!(model.credentials(), 2);
         let log = std::fs::read_to_string(folder.join("model.jsonl"))?;
         assert!(!log.contains("Bearer"));
+        std::fs::remove_dir_all(folder)?;
+        Ok(())
+    }
+
+    #[test]
+    fn a_token_count_line_records_whether_it_carried_a_credential_and_never_its_value() -> Result<()>
+    {
+        let folder = std::env::temp_dir().join(format!("model-{}-count", std::process::id()));
+        std::fs::create_dir_all(&folder)?;
+        let model = Model::listen(&folder.join("model.jsonl"))?;
+        let address = model.base_url().replace("http://", "").replace("/v1", "");
+        for header in ["", "authorization: Bearer x\r\n"] {
+            let mut stream = TcpStream::connect(&address)?;
+            write!(
+                stream,
+                "POST /v1/messages/count_tokens?beta=true HTTP/1.1\r\nhost: x\r\n{header}content-length: 2\r\n\r\n{{}}"
+            )?;
+            stream.shutdown(std::net::Shutdown::Write)?;
+            let mut answer = String::new();
+            stream.read_to_string(&mut answer)?;
+            assert!(answer.contains("\"input_tokens\":1"), "{answer}");
+        }
+        let log = std::fs::read_to_string(folder.join("model.jsonl"))?;
+        let lines: Vec<Value> = log
+            .lines()
+            .map(serde_json::from_str)
+            .collect::<std::result::Result<_, _>>()?;
+        let authorized: Vec<&Value> = lines.iter().map(|line| &line["authorized"]).collect();
+        assert_eq!(authorized, [&json!(false), &json!(true)]);
+        assert!(!log.contains("Bearer"));
+        assert!(model.next(Duration::from_millis(200)).is_err());
         std::fs::remove_dir_all(folder)?;
         Ok(())
     }
