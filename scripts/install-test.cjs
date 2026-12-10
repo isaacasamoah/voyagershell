@@ -27,11 +27,13 @@ function build(
 function release(
   directory,
   version,
-  { banner, corrupt = false, coreMin = "0.1.18" } = {},
+  { banner, corrupt = false, coreMin = "0.1.18", shell } = {},
 ) {
   const staging = path.join(directory, "staging", "voyagershell");
   fs.rmSync(path.join(directory, "staging"), { recursive: true, force: true });
-  for (const [name, text] of Object.entries(build(version, banner))) {
+  const files = build(version, banner);
+  if (shell !== undefined) files["voyager-shell"] = shell;
+  for (const [name, text] of Object.entries(files)) {
     write(path.join(staging, name), text, 0o755);
   }
   write(path.join(staging, "LICENSE"), "license\n");
@@ -216,6 +218,32 @@ test("a build that reports another version is refused and leaves no folder", () 
       [],
     );
     assert.ok(!fs.existsSync(path.join(f.data, "voyagershell", "current")));
+  });
+});
+
+test("a build that cannot run says so and leaves no folder", () => {
+  withFixture((f) => {
+    release(f.root, "0.1.0", { shell: "#!/bin/sh\nexit 1\n" });
+    f.fakeHc("0.1.21");
+    const result = f.install();
+    assert.strictEqual(result.status, 1);
+    assert.match(result.stderr, /the downloaded build does not run on this machine/);
+    assert.doesNotMatch(result.stderr, /the build says/);
+    assert.deepStrictEqual(
+      fs.readdirSync(path.join(f.data, "voyagershell", "builds")),
+      [],
+    );
+  });
+});
+
+test("a build that runs but names no version says so", () => {
+  withFixture((f) => {
+    release(f.root, "0.1.0", { shell: "#!/bin/sh\necho something else\n" });
+    f.fakeHc("0.1.21");
+    const result = f.install();
+    assert.strictEqual(result.status, 1);
+    assert.match(result.stderr, /the downloaded build gives no version/);
+    assert.doesNotMatch(result.stderr, /the build says ,/);
   });
 });
 

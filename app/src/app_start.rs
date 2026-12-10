@@ -18,6 +18,9 @@ const VESSEL_VARIABLES: [&str; 4] = [
     "HC_TERMINAL_SOCKET",
 ];
 const READY_LIMIT: Duration = Duration::from_secs(60);
+const CORE: &str = "VOYAGER_HC";
+const CORE_NAMES: [&str; 2] = ["herdr-core", "hc"];
+const INSTALLED_CORE: &str = ".local/bin";
 const POLL: Duration = Duration::from_millis(50);
 
 #[derive(Debug)]
@@ -81,6 +84,65 @@ pub fn app_command(
     command
 }
 
+fn answers_as_core(program: &Path) -> bool {
+    Command::new(program)
+        .arg("--version")
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .is_ok_and(|out| out.status.success() && out.stdout.starts_with(b"hc "))
+}
+
+fn variable<'a>(environment: &'a [(OsString, OsString)], name: &str) -> Option<&'a OsString> {
+    environment
+        .iter()
+        .find(|(key, _)| key == name)
+        .map(|(_, value)| value)
+}
+
+fn on_path(path: Option<&OsString>, name: &str) -> Option<PathBuf> {
+    std::env::split_paths(path?)
+        .map(|folder| folder.join(name))
+        .find(|candidate| candidate.is_file())
+}
+
+fn with_core(
+    mut environment: Vec<(OsString, OsString)>,
+    is_core: impl Fn(&Path) -> bool,
+) -> Vec<(OsString, OsString)> {
+    if variable(&environment, CORE).is_some() {
+        return environment;
+    }
+    let path = variable(&environment, "PATH").cloned();
+    if on_path(path.as_ref(), "hc").is_some_and(|found| is_core(&found)) {
+        return environment;
+    }
+    let Some(home) = variable(&environment, "HOME") else {
+        return environment;
+    };
+    let folder = Path::new(home).join(INSTALLED_CORE);
+    let Some(found) = CORE_NAMES
+        .iter()
+        .map(|name| folder.join(name))
+        .find(|candidate| candidate.is_file() && is_core(candidate))
+    else {
+        return environment;
+    };
+    let joined = std::env::join_paths(
+        std::iter::once(folder.clone()).chain(
+            path.iter()
+                .flat_map(std::env::split_paths)
+                .filter(|part| part != &folder && !part.as_os_str().is_empty()),
+        ),
+    );
+    environment.retain(|(key, _)| key != "PATH");
+    if let Ok(joined) = joined {
+        environment.push(("PATH".into(), joined));
+    }
+    environment.push((CORE.into(), found.into_os_string()));
+    environment
+}
+
 fn launch(install: &Install, start: &Start) -> Result<(String, Child, PathBuf), NotStarted> {
     let build = install
         .linked(Link::Current)
@@ -97,7 +159,8 @@ fn launch(install: &Install, start: &Start) -> Result<(String, Child, PathBuf), 
     let error_file = file
         .try_clone()
         .map_err(|error| NotStarted::Refused(error.to_string()))?;
-    let child = app_command(&install.shell(Link::Current), start, std::env::vars_os())
+    let environment = with_core(std::env::vars_os().collect(), answers_as_core);
+    let child = app_command(&install.shell(Link::Current), start, environment)
         .stdout(file)
         .stderr(error_file)
         .spawn()
@@ -213,6 +276,122 @@ mod tests {
     use super::*;
     use crate::alone::{alone, executable};
     use crate::install::{SHELL, Staged};
+
+    fn pairs(list: &[(&str, &str)]) -> Vec<(OsString, OsString)> {
+        list.iter()
+            .map(|(name, value)| (OsString::from(name), OsString::from(value)))
+            .collect()
+    }
+
+    fn get(environment: &[(OsString, OsString)], name: &str) -> Option<String> {
+        variable(environment, name).map(|value| value.to_string_lossy().into_owned())
+    }
+
+    fn folders(name: &str) -> (PathBuf, PathBuf) {
+        let root = std::env::temp_dir().join(format!("voyager-core-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let home = root.join("home");
+        fs::create_dir_all(home.join(INSTALLED_CORE)).unwrap();
+        fs::create_dir_all(root.join("usr/bin")).unwrap();
+        (root, home)
+    }
+
+    #[test]
+    fn a_core_only_in_the_installers_folder_is_named_and_its_folder_goes_first() {
+        let (root, home) = folders("installed");
+        let core = home.join(INSTALLED_CORE).join("herdr-core");
+        fs::write(&core, "").unwrap();
+        let desktop = root.join("usr/bin").to_string_lossy().into_owned();
+        let found = with_core(
+            pairs(&[("HOME", &home.to_string_lossy()), ("PATH", &desktop)]),
+            |program| program == core,
+        );
+        assert_eq!(get(&found, CORE), Some(core.to_string_lossy().into_owned()));
+        assert_eq!(
+            get(&found, "PATH"),
+            Some(format!("{}:{desktop}", home.join(INSTALLED_CORE).display()))
+        );
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_working_hc_on_the_path_leaves_the_environment_as_it_was() {
+        let (root, home) = folders("on-path");
+        let hc = root.join("usr/bin/hc");
+        fs::write(&hc, "").unwrap();
+        fs::write(home.join(INSTALLED_CORE).join("herdr-core"), "").unwrap();
+        let given = pairs(&[
+            ("HOME", &home.to_string_lossy()),
+            ("PATH", &root.join("usr/bin").to_string_lossy()),
+        ]);
+        assert_eq!(with_core(given.clone(), |program| program == hc), given);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn another_programs_hc_on_the_path_does_not_hide_the_installed_core() {
+        let (root, home) = folders("other-hc");
+        fs::write(root.join("usr/bin/hc"), "").unwrap();
+        let core = home.join(INSTALLED_CORE).join("herdr-core");
+        fs::write(&core, "").unwrap();
+        let found = with_core(
+            pairs(&[
+                ("HOME", &home.to_string_lossy()),
+                ("PATH", &root.join("usr/bin").to_string_lossy()),
+            ]),
+            |program| program == core,
+        );
+        assert_eq!(get(&found, CORE), Some(core.to_string_lossy().into_owned()));
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_set_voyager_hc_is_kept_and_nothing_is_run() {
+        let given = pairs(&[("VOYAGER_HC", "/opt/hc"), ("PATH", "/usr/bin"), ("HOME", "/home/x")]);
+        let asked = std::cell::Cell::new(0);
+        let kept = with_core(given.clone(), |_| {
+            asked.set(asked.get() + 1);
+            true
+        });
+        assert_eq!(kept, given);
+        assert_eq!(asked.get(), 0);
+    }
+
+    #[test]
+    fn with_no_core_anywhere_the_environment_is_unchanged() {
+        let (root, home) = folders("none");
+        let given = pairs(&[
+            ("HOME", &home.to_string_lossy()),
+            ("PATH", &root.join("usr/bin").to_string_lossy()),
+        ]);
+        assert_eq!(with_core(given.clone(), |_| true), given);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn each_candidate_is_asked_at_most_once() {
+        let (root, home) = folders("once");
+        fs::write(root.join("usr/bin/hc"), "").unwrap();
+        fs::write(home.join(INSTALLED_CORE).join("herdr-core"), "").unwrap();
+        fs::write(home.join(INSTALLED_CORE).join("hc"), "").unwrap();
+        let asked = std::cell::RefCell::new(Vec::new());
+        with_core(
+            pairs(&[
+                ("HOME", &home.to_string_lossy()),
+                ("PATH", &root.join("usr/bin").to_string_lossy()),
+            ]),
+            |program| {
+                asked.borrow_mut().push(program.to_path_buf());
+                false
+            },
+        );
+        let asked = asked.into_inner();
+        let mut unique = asked.clone();
+        unique.dedup();
+        assert_eq!(asked.len(), 3);
+        assert_eq!(asked, unique);
+        fs::remove_dir_all(root).unwrap();
+    }
 
     #[test]
     fn the_app_gets_the_callers_environment_without_the_vessel_variables() {
