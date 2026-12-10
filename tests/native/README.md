@@ -1359,7 +1359,7 @@ A case reads Claude's permission prompt from Voyager's terminal through Core's
 `terminal.read` of the visible screen, as the words `Do you want to proceed?`. The battery does not run this
 journey.
 
-This journey never runs in full in one run. It goes on a Journeys run: line when a bare run and a run of the installed-default case alone have both passed on the same build. Each of the two is partial on its own, so each prints its `PARTIAL` line, and together they cover every case.
+This journey never runs in full in one run. It goes on a `Journeys run:` line when a bare run and a run of the installed-default case alone have both passed on the same build. Each of the two is partial on its own, so each prints its `PARTIAL` line, and together they cover every case.
 
 Limits. The proof was run on the Claude Code version installed here (2.1.322), on one
 machine. The journey accepts any
