@@ -880,7 +880,7 @@ terms:
     meaning: 'The Voyager assistant figure. It holds its user''s authority, and docking it selects the Context.'
   - term: Dock
     context: desktop-presentation
-    meaning: 'To place the Avatar on a Vessel, a Portal, a Fleet, a Voyage or Overwatch. It never moves keyboard focus.'
+    meaning: 'To place the Avatar on a Vessel, a Portal, a Fleet, a Voyage or Overwatch. A dock on a Vessel shows that Vessel. It also gives it keyboard focus, unless the chat, a rename or a dialog is open. A dock on Overwatch leaves focus where it was.'
   - term: Profile
     context: desktop-presentation
     meaning: 'The user''s data directory, passed as --profile. It holds canvas, vessels, data, themes and the avatar pack.'

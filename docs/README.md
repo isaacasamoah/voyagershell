@@ -141,7 +141,9 @@ label shows the full path, such as **Voyager / Fleet 1 / Agents 1**.
 
 Docking tells Voyager where you mean, and it sets where Voyager acts unless
 your request names another place. **Overwatch** means the whole workspace.
-Docking does not move keyboard focus, and it never limits your own clicks. The
+A dock on a Vessel shows that Vessel. It also gives it keyboard focus, unless
+the chat, a rename or a dialog is open. A dock on **Overwatch** leaves the view and keyboard
+focus where they were. Docking never limits your own clicks. The
 [avatar guide](avatar.md) and the [voyager command guide](voyager-command.md)
 explain both.
 

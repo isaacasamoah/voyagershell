@@ -137,8 +137,10 @@ it on the whole workspace. The status bar names the dock, such as
 **Voyager / Fleet 1 / Terminal 1**.
 
 The dock tells Voyager what you mean by "this" and "here". For example, dock on
-the terminal where a test failed and ask why it failed. Docking never moves your
-keyboard focus and never limits your own clicks. Voyager reads the dock when
+the terminal where a test failed and ask why it failed. A dock on a Vessel shows
+that Vessel. It also gives it your keyboard, unless the chat, a rename or a
+dialog is open. A dock on **Overwatch** leaves the view and your keyboard where they were.
+Docking never limits your own clicks. Voyager reads the dock when
 it starts on a request, so a request that is still waiting its turn uses the
 dock as it is when Voyager gets to it.
 
@@ -230,8 +232,10 @@ in a turn of its own. Codex takes it into the answer it is working on. The answe
 is drawn when Voyager's turn ends. If a message can't reach Voyager, the chat
 says why and keeps your text in the box.
 
-The chat window also shows Voyager's spoken replies and any spoken request that
-was refused before it reached Voyager.
+The chat window also shows Voyager's spoken replies. When the app tries to send
+a spoken request and it is refused, the chat shows a line that starts with
+"Not sent.". When Voyager is waiting for a permission or isn't running, the app
+doesn't try to send. Voice says why, and the chat shows nothing.
 
 ## Set up local voice
 
@@ -307,10 +311,13 @@ every voice setting.
 
 ## Watch your agents from Home
 
-Home opens with an Agents page called **Agents 1**. It lists the Vessels in
-each open Voyage. Agents that report their state are grouped as
-**Needs attention**, **Working**, **Done** or **Idle**. Click a row to go to
-that Vessel.
+Home opens with an Agents page called **Agents 1**. Its heading reads
+**Activity**. It lists the Vessels in each open Voyage under the Voyage's name.
+Each Voyage has one **Agents** group that shows how many agents it holds. The
+group starts collapsed, so click it to see them. Agents are sorted by state,
+with **Needs attention** first, then **Working**, **Done** and **Idle**. An
+agent that reports its state shows a symbol for it. Other Vessels are grouped by
+the program they run, such as **Bash**. Click a row to go to that Vessel.
 
 To add another Agents page, split a panel and choose **Agents**. The same
 chooser offers **Terminal**, and **Codex** and **Claude** when they are
