@@ -1,7 +1,17 @@
-use std::{collections::HashSet, io::Read as _, path::Path};
+use std::{
+    collections::HashSet,
+    ffi::{OsStr, OsString},
+    io::Read as _,
+    path::Path,
+    process::{Command, Stdio},
+    time::{Duration, Instant},
+};
 use voyager_contract::launch::{Catalog, Defaults, Launch, LaunchSettings, LaunchSpec};
 
 pub(crate) const VOYAGER_ENTRY: &str = "voyager";
+pub(crate) const SHELL_LOOKUP: Duration = Duration::from_secs(3);
+const AGENT_SHELL: &str = "voyager-agent";
+const SHELL_POLL: Duration = Duration::from_millis(20);
 
 pub fn load(path: &Path) -> Result<LaunchSettings, String> {
     let mut source = Vec::new();
@@ -130,6 +140,52 @@ pub fn path_with_command() -> Option<String> {
     )
 }
 
+pub(crate) fn start_path() -> Option<OsString> {
+    path_with_command()
+        .map(OsString::from)
+        .or_else(|| std::env::var_os("PATH"))
+}
+
+pub(crate) fn found_by_shell(
+    program: &str,
+    path: Option<&OsStr>,
+    cwd: &str,
+    within: Duration,
+) -> Option<bool> {
+    let shell = which::which("bash").ok()?;
+    answered_within(&mut shell_lookup(&shell, program, path, cwd), within)
+}
+
+fn shell_lookup(shell: &Path, program: &str, path: Option<&OsStr>, cwd: &str) -> Command {
+    let mut command = Command::new(shell);
+    command
+        .args(["-i", "-c", "command -v -- \"$1\"", AGENT_SHELL, program])
+        .current_dir(cwd)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    if let Some(path) = path {
+        command.env("PATH", path);
+    }
+    command
+}
+
+fn answered_within(command: &mut Command, within: Duration) -> Option<bool> {
+    let mut child = command.spawn().ok()?;
+    let started = Instant::now();
+    loop {
+        if let Some(status) = child.try_wait().ok()? {
+            return Some(status.success());
+        }
+        if started.elapsed() >= within {
+            let _ = child.kill();
+            let _ = child.wait();
+            return None;
+        }
+        std::thread::sleep(SHELL_POLL);
+    }
+}
+
 fn path_with_command_for(executable: &Path, rest: std::ffi::OsString) -> Option<String> {
     let directory = command_path_for(executable)?.parent()?.to_path_buf();
     let joined = std::env::join_paths(
@@ -167,7 +223,7 @@ fn shell_command(launch: &Launch, args: Vec<String>) -> Result<Vec<String>, Stri
         "-i".into(),
         "-c".into(),
         "\"$@\"; exec \"$BASH\" -i".into(),
-        "voyager-agent".into(),
+        AGENT_SHELL.into(),
     ];
     command.extend(args);
     Ok(command)
@@ -332,5 +388,50 @@ mod tests {
         for entry in &seeded.entries {
             assert!(spec_argv(&entry.launch).is_ok(), "{} resolves", entry.id);
         }
+    }
+
+    fn home_with_rc(name: &str, rc: &str) -> std::path::PathBuf {
+        let home = std::env::temp_dir().join(format!(
+            "voyager-shell-lookup-{name}-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&home);
+        std::fs::create_dir_all(home.join("bin")).unwrap();
+        std::fs::write(home.join(".bashrc"), rc).unwrap();
+        home
+    }
+
+    fn looked_up(home: &Path, program: &str, within: Duration) -> Option<bool> {
+        let shell = which::which("bash").unwrap();
+        let mut command = shell_lookup(&shell, program, Some(OsStr::new("/usr/bin:/bin")), "/");
+        command.env("HOME", home);
+        answered_within(&mut command, within)
+    }
+
+    #[test]
+    fn a_program_the_shells_startup_file_puts_on_the_path_is_found() {
+        crate::alone::alone(|| {
+            let home = home_with_rc("rc", "export PATH=\"$HOME/bin:$PATH\"\n");
+            crate::alone::executable(&home.join("bin/voyager-test-agent"), "#!/bin/sh\n");
+            assert!(which::which_in("voyager-test-agent", Some("/usr/bin:/bin"), "/").is_err());
+            assert_eq!(
+                looked_up(&home, "voyager-test-agent", SHELL_LOOKUP),
+                Some(true)
+            );
+            assert_eq!(
+                looked_up(&home, "voyager-test-missing-agent", SHELL_LOOKUP),
+                Some(false)
+            );
+            std::fs::remove_dir_all(home).unwrap();
+        });
+    }
+
+    #[test]
+    fn a_lookup_that_does_not_answer_in_time_is_unknown() {
+        let home = home_with_rc("slow", "exec sleep 10\n");
+        let started = Instant::now();
+        assert_eq!(looked_up(&home, "sh", Duration::from_millis(300)), None);
+        assert!(started.elapsed() < Duration::from_secs(5));
+        std::fs::remove_dir_all(home).unwrap();
     }
 }

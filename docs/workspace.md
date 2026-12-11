@@ -361,7 +361,17 @@ three phases.
   Voyager idle and the count met, and stop Voyager before B has arrived. The stop
   then drops B. The app cannot tell A's arrival from B's, because it gives a
   prompt no identity of its own when it accepts it.
-- **Stopping.** The owner reloads the layout and reads Voyager's record. It
+- **Stopping.** First a thread checks that the chosen agent can start, in
+  `voyager_start::startable`, without asking Core anything. It resolves the
+  choice from `settings.json` and `launches.json` as the launch does. It then
+  looks up the program the launch will run, with the `PATH` the launch gives
+  Core: the folder of the `voyager` command first, then the app's own `PATH`.
+  A served agent's server runs through `env`, so its program is looked up in
+  that `PATH` directly. Claude's screen runs through `bash -i`, whose startup
+  files can add to `PATH`, so its program is looked up by
+  `bash -i -c 'command -v -- "$1"'` with that `PATH` in the project folder. A
+  lookup that can't run `bash`, or gets no answer within 3 s, counts as found,
+  and the restart goes on as before. The owner then reloads the layout and reads Voyager's record. It
   reads the saved terminal and checks it as the launch does, and for a served
   agent it finds the server by its label. It reads every program before it stops
   any. It then stops the screen first and the server second, each by its
@@ -373,7 +383,9 @@ three phases.
   described below, so the chosen agent starts. On the same agent the owner
   keeps the saved record and the conversation resumes.
 
-Three results end the restart, and the app retries none of them. Another program
+Four results end the restart, and the app retries none of them. A chosen agent
+that can't start, because its choice is refused or its program isn't found,
+ends it before any read, and the app stops nothing. Another program
 or another pid on Voyager's terminal refuses the restart, and the app stops
 nothing. A read that gets no answer ends it before any stop. A stop whose read still shows
 the program live, or gets no answer, ends it with nothing started, so no second

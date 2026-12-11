@@ -1,5 +1,5 @@
 use super::super::Message;
-use super::super::restart::{Halt, PAUSE, Programs, TurnRead, stop};
+use super::super::restart::{Halt, PAUSE, Programs, TurnRead, stop, unless_unstartable};
 use super::{Owner, Start};
 use crate::core::{Core, Error};
 use crate::core_shapes::Terminal;
@@ -52,7 +52,22 @@ impl Owner {
     }
 
     pub(super) fn restart_turn_over(&mut self) {
-        match self.stop_voyager() {
+        let launches = self.launches.clone();
+        let setting = self.client.settings.agent();
+        let cwd = self.cwd.clone();
+        let wake = self.sender.clone();
+        thread::spawn(move || {
+            let check = voyager_start::startable(
+                launches.as_deref(),
+                setting.as_deref(),
+                |agent, program| voyager_start::found_where_started(agent, program, &cwd),
+            );
+            let _ = wake.send_blocking(Message::RestartChecked { check });
+        });
+    }
+
+    pub(super) fn restart_checked(&mut self, check: Result<(), voyager_start::Unstartable>) {
+        match unless_unstartable(check, || self.stop_voyager()) {
             Ok(()) => self.start_voyager_again(),
             Err(line) => {
                 self.say(line.clone());
