@@ -22,8 +22,9 @@ You need:
 - Linux on x86_64. Releases are built on Ubuntu 22.04.
 - A working Vulkan driver.
 - Claude Code, for Voyager. Voyager works best in Claude Code's auto mode, the
-  default in current versions. If you choose a Codex Voyager instead, you need
-  Codex. Shells need neither.
+  default in current versions. If you
+  [choose a Codex Voyager](docs/workspace.md#settings) instead, you need Codex.
+  Shells need neither.
 
 The installer checks the download's sha256 and checks that the build runs. It
 puts the build in `~/.local/share/voyagershell`, links the `voyager` command
@@ -147,7 +148,7 @@ Start the app from the project you want to work in:
 ```sh
 cd ~/your-project
 /path/to/voyagershell/target/release/voyager-shell \
-	--profile "$HOME/.local/share/voyagershell" \
+	--profile "$HOME/.local/share/voyagershell-dev" \
 	--session voyager-main
 ```
 
