@@ -365,7 +365,8 @@ three phases.
   `voyager_start::startable`, without asking Core anything. It resolves the
   choice from `settings.json` and `launches.json` as the launch does. It then
   looks up the program the launch will run, with the `PATH` the launch gives
-  Core: the folder of the `voyager` command first, then the app's own `PATH`.
+  Core. That `PATH` holds the folder of the `voyager` command first, then the
+  app's own `PATH`.
   A served agent's server runs through `env`, so its program is looked up in
   that `PATH` directly. Claude's screen runs through `bash -i`, whose startup
   files can add to `PATH`, so its program is looked up by
