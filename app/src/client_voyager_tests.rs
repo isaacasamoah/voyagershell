@@ -195,7 +195,7 @@ fn a_typed_message_after_an_app_message_is_still_typed() {
 }
 
 #[test]
-fn every_start_failure_reads_as_a_plain_sentence_with_what_to_do() {
+fn every_start_failure_reads_as_a_plain_sentence() {
     let cases = [
         (
             crate::layout_store::rejected("Voyager's Vessel is missing".into()),
@@ -210,7 +210,7 @@ fn every_start_failure_reads_as_a_plain_sentence_with_what_to_do() {
                 kind: "disconnected".into(),
                 message: "Core connection ended (eof); nothing was queued".into(),
             },
-            "Voyager didn't start, because the app lost its connection to Herdr Core. Check that Herdr Core is running, then press Restart Voyager in Settings.",
+            "Voyager didn't start, because the app lost its connection to Herdr Core. Quit VoyagerShell and open it again.",
         ),
         (
             crate::core::Error::Rejected {
@@ -235,7 +235,7 @@ fn every_start_failure_reads_as_a_plain_sentence_with_what_to_do() {
         ),
         (
             crate::core::Error::Uncertain("Core result unconfirmed".into()),
-            "Voyager may not have started, because Herdr Core didn't answer. Press Restart Voyager in Settings once Core answers.",
+            "Voyager may have started, but the app couldn't confirm it, so it won't start it again.",
         ),
     ];
     for (error, line) in cases {

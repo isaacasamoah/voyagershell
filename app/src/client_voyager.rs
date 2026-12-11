@@ -30,9 +30,9 @@ pub(super) fn start_line(error: &Error) -> String {
             "Voyager didn't start. {}. Press Restart Voyager in Settings to try again.",
             message.trim_end_matches('.')
         ),
-        Error::Rejected { kind, .. } if kind == "disconnected" => "Voyager didn't start, because the app lost its connection to Herdr Core. Check that Herdr Core is running, then press Restart Voyager in Settings.".into(),
+        Error::Rejected { kind, .. } if kind == "disconnected" => "Voyager didn't start, because the app lost its connection to Herdr Core. Quit VoyagerShell and open it again.".into(),
         Error::Rejected { .. } => "Voyager didn't start, because Herdr Core couldn't run it. Press Restart Voyager in Settings to try again.".into(),
-        Error::Uncertain(_) => "Voyager may not have started, because Herdr Core didn't answer. Press Restart Voyager in Settings once Core answers.".into(),
+        Error::Uncertain(_) => "Voyager may have started, but the app couldn't confirm it, so it won't start it again.".into(),
     }
 }
 
