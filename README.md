@@ -12,8 +12,8 @@ Your programs run in [Herdr Core](https://github.com/herdrdev/herdr-core), not
 in the app. Quit the app and they keep running. Open it again and your layout
 comes back.
 
-VoyagerShell 0.1 is an early release for a small group of people. You build it
-from source.
+VoyagerShell 0.1 is an early release for a small group of people. You can
+install a release or build it from source.
 
 ![A project opens as a Voyage. A second Fleet gets two Claude Vessels and a Portal terminal. The avatar is dragged onto a Claude Vessel to dock it. The Agents page then shows one Claude Vessel working and one idle.](docs/media/voyager-basics.gif)
 
@@ -115,9 +115,8 @@ VoyagerShell.
 
 ### Install a release
 
-No release is published yet. Build from source until one is. Releases will be
-Linux x86_64 builds on GitHub Releases, built on Ubuntu 22.04. This command
-installs the latest one:
+Releases are Linux x86_64 builds on GitHub Releases, built on Ubuntu 22.04.
+This command installs the latest one:
 
 ```sh
 curl -fsSL https://github.com/isaacasamoah/voyagershell/releases/latest/download/install.sh | sh
