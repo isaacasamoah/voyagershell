@@ -2502,7 +2502,7 @@ features:
         journeys: [manifest-vessel, profile, settings]
       - id: voyager-start-failure-reads-plainly
         kind: user
-        says: 'When Voyager doesn''t start, the status line says so in a plain sentence, never the program''s debug text such as Rejected { kind: … }. Wherever a step inside the app can work, the sentence names it.'
+        says: 'When Voyager doesn''t start, the status line says so in a plain sentence, never the program''s debug text such as `Rejected { kind: … }`. Wherever a step inside the app can work, the sentence names it.'
         owner: application-queue
         guards: ['type:app/src/client_voyager.rs#start_line']
         checks:

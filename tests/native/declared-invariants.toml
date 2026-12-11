@@ -1274,7 +1274,7 @@ confidence = "stated"
 
 [[invariant]]
 id = "voyager-start-failure-reads-plainly"
-says = "When Voyager doesn't start, the status line says so in a plain sentence, never the program's debug text such as Rejected { kind: … }. Wherever a step inside the app can work, the sentence names it."
+says = "When Voyager doesn't start, the status line says so in a plain sentence, never the program's debug text such as `Rejected { kind: … }`. Wherever a step inside the app can work, the sentence names it."
 kind = "user"
 owner = "application-queue"
 source = "The user, 11 Dec 2026: a Voyager start failure reads as a plain sentence with its reason and what to do, not raw error text; its says, type_gap and gap approved word for word"
