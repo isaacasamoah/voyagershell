@@ -15,6 +15,8 @@ use voyager_contract::{CoreTerminalId, TerminalRequest, Vessel, VesselId};
 
 const SERVER_START: &str = "voyager_server";
 const CONVERSATION_NOT_SAVED: &str = "Voyager didn't start, because its conversation couldn't be saved. Press Restart Voyager in Settings to try again.";
+const LOST_CONNECTION: &str = "Voyager didn't start, because the app lost its connection to Herdr Core. Quit VoyagerShell and open it again.";
+const DISCONNECTED: &str = "disconnected";
 
 pub(super) fn served_error(message: String) -> Error {
     Error::Rejected {
@@ -23,16 +25,24 @@ pub(super) fn served_error(message: String) -> Error {
     }
 }
 
-pub(super) fn start_line(error: &Error) -> String {
+pub(super) fn conversation_line(error: &Error) -> String {
+    match error {
+        Error::Rejected { kind, .. } if kind == DISCONNECTED => LOST_CONNECTION.into(),
+        _ => CONVERSATION_NOT_SAVED.into(),
+    }
+}
+
+pub(super) fn start_line(error: &Error, marked: bool) -> String {
     match error {
         Error::Rejected { kind, .. } if kind == SERVER_START => "Voyager didn't start, because its agent didn't start the conversation. Press Restart Voyager in Settings to try again.".into(),
         Error::Rejected { kind, message } if kind == INVALID_WORKSPACE => format!(
             "Voyager didn't start. {}. Press Restart Voyager in Settings to try again.",
             message.trim_end_matches('.')
         ),
-        Error::Rejected { kind, .. } if kind == "disconnected" => "Voyager didn't start, because the app lost its connection to Herdr Core. Quit VoyagerShell and open it again.".into(),
+        Error::Rejected { kind, .. } if kind == DISCONNECTED => LOST_CONNECTION.into(),
         Error::Rejected { .. } => "Voyager didn't start, because Herdr Core couldn't run it. Press Restart Voyager in Settings to try again.".into(),
-        Error::Uncertain(_) => "Voyager may have started, but the app couldn't confirm it, so it won't start it again.".into(),
+        Error::Uncertain(_) if marked => "Voyager may have started, but the app couldn't confirm it, so it won't start it again.".into(),
+        Error::Uncertain(_) => "Voyager may not have started, because Herdr Core didn't answer. Press Restart Voyager in Settings to try again.".into(),
     }
 }
 
@@ -73,9 +83,14 @@ impl Owner {
         let started = self.bring_up_voyager();
         if let Err(error) = &started {
             eprintln!("Voyager start failed: {error:?}");
-            self.say(start_line(error));
+            self.say(start_line(error, self.start_marked()));
         }
         started
+    }
+
+    fn start_marked(&self) -> bool {
+        self.voyager_vessel()
+            .is_ok_and(|vessel| vessel.start_pending.is_some())
     }
 
     pub(super) fn voyager_vessel(&self) -> Result<Vessel, Error> {
@@ -262,7 +277,7 @@ impl Owner {
             Ok(voyager) => voyager,
             Err(error) => {
                 eprintln!("Voyager start failed: {error}");
-                self.say(start_line(&served_error(error)));
+                self.say(start_line(&served_error(error), self.start_marked()));
                 return;
             }
         };
@@ -285,14 +300,14 @@ impl Owner {
                 self.save_model(|model| model.record_voyager_thread(recorded).map(|()| true))
         {
             eprintln!("Voyager's conversation id was not recorded: {error:?}");
-            self.say(CONVERSATION_NOT_SAVED.into());
+            self.say(conversation_line(&error));
             return;
         }
         self.follow_served(&voyager);
         self.client.serve(voyager);
         if let Err(error) = self.start_voyager_screen(Some(server)) {
             eprintln!("Voyager start failed: {error:?}");
-            self.say(start_line(&error));
+            self.say(start_line(&error, self.start_marked()));
         }
     }
 

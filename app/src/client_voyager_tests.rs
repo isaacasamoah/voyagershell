@@ -199,10 +199,12 @@ fn every_start_failure_reads_as_a_plain_sentence() {
     let cases = [
         (
             crate::layout_store::rejected("Voyager's Vessel is missing".into()),
+            false,
             "Voyager didn't start. Voyager's Vessel is missing. Press Restart Voyager in Settings to try again.",
         ),
         (
             crate::layout_store::rejected(crate::voyager_agent::PROGRAM_LAUNCH_REFUSED.into()),
+            false,
             "Voyager didn't start. Voyager's entry in launches.json is a program launch of codex. Set it to {\"kind\":\"codex\"} to run Voyager on Codex. Press Restart Voyager in Settings to try again.",
         ),
         (
@@ -210,6 +212,7 @@ fn every_start_failure_reads_as_a_plain_sentence() {
                 kind: "disconnected".into(),
                 message: "Core connection ended (eof); nothing was queued".into(),
             },
+            false,
             "Voyager didn't start, because the app lost its connection to Herdr Core. Quit VoyagerShell and open it again.",
         ),
         (
@@ -217,6 +220,7 @@ fn every_start_failure_reads_as_a_plain_sentence() {
                 kind: "spawn_failed".into(),
                 message: "t4 could not run".into(),
             },
+            false,
             "Voyager didn't start, because Herdr Core couldn't run it. Press Restart Voyager in Settings to try again.",
         ),
         (
@@ -224,6 +228,7 @@ fn every_start_failure_reads_as_a_plain_sentence() {
                 "The Codex server did not open /voyager/home/.voyager/codex-7f3a.sock within 5s"
                     .into(),
             ),
+            false,
             "Voyager didn't start, because its agent didn't start the conversation. Press Restart Voyager in Settings to try again.",
         ),
         (
@@ -231,15 +236,22 @@ fn every_start_failure_reads_as_a_plain_sentence() {
                 "Voyager's Codex conversation 0199e6b2-thread did not resume: {\"code\":-32600}"
                     .into(),
             ),
+            false,
             "Voyager didn't start, because its agent didn't start the conversation. Press Restart Voyager in Settings to try again.",
         ),
         (
             crate::core::Error::Uncertain("Core result unconfirmed".into()),
+            true,
             "Voyager may have started, but the app couldn't confirm it, so it won't start it again.",
         ),
+        (
+            crate::core::Error::Uncertain("Core did not answer the read".into()),
+            false,
+            "Voyager may not have started, because Herdr Core didn't answer. Press Restart Voyager in Settings to try again.",
+        ),
     ];
-    for (error, line) in cases {
-        let said = start_line(&error);
+    for (error, marked, line) in cases {
+        let said = start_line(&error, marked);
         assert_eq!(said, line);
         for leak in [
             "Rejected",
@@ -256,5 +268,29 @@ fn every_start_failure_reads_as_a_plain_sentence() {
         ] {
             assert!(!said.contains(leak), "{said}");
         }
+    }
+}
+
+#[test]
+fn a_conversation_that_could_not_be_saved_says_quit_and_reopen_only_on_a_lost_connection() {
+    let lost = crate::core::Error::Rejected {
+        kind: "disconnected".into(),
+        message: "Core connection ended (eof); nothing was queued".into(),
+    };
+    assert_eq!(
+        conversation_line(&lost),
+        "Voyager didn't start, because the app lost its connection to Herdr Core. Quit VoyagerShell and open it again."
+    );
+    for other in [
+        crate::core::Error::Rejected {
+            kind: "conflict".into(),
+            message: "the layout changed".into(),
+        },
+        crate::core::Error::Uncertain("Core did not confirm the save".into()),
+    ] {
+        assert_eq!(
+            conversation_line(&other),
+            "Voyager didn't start, because its conversation couldn't be saved. Press Restart Voyager in Settings to try again."
+        );
     }
 }
