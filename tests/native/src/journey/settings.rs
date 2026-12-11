@@ -16,11 +16,13 @@ cases! {
     RestartWaits => "restart-waits-for-the-turn",
     RestartStopsOnlyVoyager => "restart-stops-only-voyager-and-starts-the-chosen-agent",
     RestartResumes => "restart-on-the-same-agent-resumes-the-same-conversation",
-    BrokenStart => "a-file-broken-before-the-next-start-starts-the-last-good-agent";
+    BrokenStart => "a-file-broken-before-the-next-start-starts-the-last-good-agent",
+    BadEntryStart => "a-voyager-entry-that-cannot-start-says-why-in-plain-words";
     "a-broken-hand-edit-shows-its-error-and-keeps-the-last-good" needs "choosing-an-agent-writes-the-file-and-stops-nothing",
     "restart-stops-only-voyager-and-starts-the-chosen-agent" needs "restart-waits-for-the-turn",
     "restart-on-the-same-agent-resumes-the-same-conversation" needs "restart-stops-only-voyager-and-starts-the-chosen-agent",
     "a-file-broken-before-the-next-start-starts-the-last-good-agent" needs "restart-stops-only-voyager-and-starts-the-chosen-agent",
+    "a-voyager-entry-that-cannot-start-says-why-in-plain-words" needs "a-file-broken-before-the-next-start-starts-the-last-good-agent",
 }
 
 pub const CONTROL: Case = Case::ChoosingAnAgent;
@@ -38,6 +40,15 @@ const SWITCH_TO_CODEX: &str = "Voyager is still running on Claude. Restart Voyag
 const BROKEN: &[u8] = b"{\"voyager\": {\"agent\": ";
 const LAST_GOOD: &[u8] = b"{\"voyager\": {\"agent\": \"claude\"}}\n";
 const FIXED: &[u8] = b"{\"voyager\": {\"agent\": \"codex\"}}\n";
+const LAUNCHES: &str = "launches.json";
+const NOT_STARTED: &str = "Voyager didn't start. Voyager's entry in launches.json is a program launch of codex. Set it to {\"kind\":\"codex\"} to run Voyager on Codex. Press Restart Voyager in Settings to try again.";
+const DEBUG_TEXT: [&str; 5] = [
+    "Rejected",
+    "kind:",
+    "message:",
+    "invalid_workspace",
+    "was not started",
+];
 
 fn chosen_in_file(native: &Native) -> Option<String> {
     let stored: Value = serde_json::from_slice(&fs::read(native.profile_path(FILE)).ok()?).ok()?;
@@ -56,6 +67,16 @@ fn default_agent(native: &Native) -> String {
         .filter(|kind| ["claude", "codex"].contains(kind))
         .unwrap_or("claude")
         .to_owned()
+}
+
+fn program_entry(native: &Native) -> Result<Vec<u8>> {
+    let mut launches: Value = serde_json::from_slice(&fs::read(native.profile_path(LAUNCHES))?)?;
+    let entries = launches["entries"]
+        .as_array_mut()
+        .context("launches.json has no entries")?;
+    entries.retain(|entry| entry["id"] != "voyager");
+    entries.push(json!({"id": "voyager", "name": "Voyager", "launch": {"kind": "program", "argv": ["codex"]}}));
+    Ok(serde_json::to_vec_pretty(&launches)?)
 }
 
 fn last_good_agent(native: &Native) -> Option<String> {
@@ -549,5 +570,30 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             .observed("defaults", defaults)?
             .observed("error", error)?
             .observed("started", started)
+    })?;
+    cases.check(native, Case::BadEntryStart, |native| {
+        native.edit_profile_file(LAUNCHES, &program_entry(native)?)?;
+        native.close()?;
+        native.stop_core()?;
+        native.launch()?;
+        let drawn = native
+            .screen_status("the line that says Voyager didn't start", |label| {
+                label.contains("Voyager") && label.contains("start")
+            })
+            .ok();
+        let debug: Vec<&str> = DEBUG_TEXT
+            .into_iter()
+            .filter(|word| drawn.as_deref().is_some_and(|line| line.contains(word)))
+            .collect();
+        native.keep_window("settings-bad-entry-start")?;
+        Verdict::new()
+            .expect(
+                "the status line on screen says Voyager didn't start, gives the entry's reason and says what to do",
+                drawn.as_deref() == Some(NOT_STARTED),
+            )
+            .expect("the status line holds no Debug text", drawn.is_some() && debug.is_empty())
+            .observed("status line", drawn)?
+            .observed("debug text", debug)?
+            .observed("bound", bound_terminal(native))
     })
 }

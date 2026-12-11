@@ -2275,6 +2275,15 @@ Voyager is running on Claude, and the broken bytes to stay as they were.
 the defaults instead of the last good settings. Codex then starts, and the case
 fails on the expectation that Voyager starts on Claude.
 
+`a-voyager-entry-that-cannot-start-says-why-in-plain-words` runs after that case.
+It replaces the `voyager` entry of `launches.json` with a program launch of `codex`,
+quits the app, stops Core and launches again, so the app refuses the entry at
+Voyager's start. It expects the status line on screen to read the plain sentence
+with the entry's reason and what to do, and to hold no Debug text such as
+`Rejected` or `invalid_workspace`. `settings-bad-entry-start.patch` puts the raw
+error back on the status line, and the case fails on both expectations. It runs
+only after the broken-start case, so it also needs `--codex`.
+
 Before either broken-file case breaks the file, it checks that the last good copy,
 `settings.last-good.json`, names a different agent from the one the defaults
 resolve to. The defaults resolve to the `voyager` entry of `launches.json`, or to

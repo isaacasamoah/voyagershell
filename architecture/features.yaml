@@ -2500,6 +2500,17 @@ features:
           - 'journey:settings/a-file-broken-before-the-next-start-starts-the-last-good-agent'
         formal: []
         journeys: [manifest-vessel, profile, settings]
+      - id: voyager-start-failure-reads-plainly
+        kind: user
+        says: 'When Voyager doesn''t start, the status line says so in a plain sentence, never the program''s debug text such as `Rejected { kind: … }`. Wherever a step inside the app can work, the sentence names it.'
+        owner: application-queue
+        guards: ['type:app/src/client_voyager.rs#start_line']
+        checks:
+          - 'test:app/src/client_voyager_tests.rs#every_start_failure_reads_as_a_plain_sentence'
+          - 'test:app/src/client_voyager_tests.rs#a_conversation_that_could_not_be_saved_says_quit_and_reopen_only_on_a_lost_connection'
+          - 'journey:settings/a-voyager-entry-that-cannot-start-says-why-in-plain-words'
+        formal: []
+        journeys: [settings]
     docs: [docs/terminal.md, docs/workspace.md]
     sources: [app/src/settings.rs, contract/src/settings.rs, app/src/voyager_start.rs, desktop/canvas/settings.ts, app/src/client_restart.rs, app/src/client_restart_calls.rs]
     code: [app/src/client_restart.rs, app/src/client_restart_calls.rs, app/src/settings.rs, app/src/voyager_start.rs, contract/src/settings.rs, desktop/canvas/settings.ts]
