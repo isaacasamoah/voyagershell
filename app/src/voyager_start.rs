@@ -118,6 +118,9 @@ impl Unstartable {
     pub(crate) fn reason(&self) -> String {
         match self {
             Self::Refused(reason) => reason.clone(),
+            Self::Missing { agent, program } if program.contains('/') => format!(
+                "{agent} can't start, because {program} can't be run. Fix Voyager's entry in launches.json, or choose another agent in Settings."
+            ),
             Self::Missing { agent, program } => format!(
                 "{agent} isn't installed here, because no {program} program is on your PATH. Install {agent}, or choose another agent in Settings."
             ),
@@ -506,6 +509,10 @@ mod tests {
                 agent: "Claude",
                 program: "/opt/agents/claude".into()
             }
+        );
+        assert_eq!(
+            refused.reason(),
+            "Claude can't start, because /opt/agents/claude can't be run. Fix Voyager's entry in launches.json, or choose another agent in Settings."
         );
         std::fs::remove_file(launches).unwrap();
     }
