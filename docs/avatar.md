@@ -4,7 +4,9 @@ The avatar is the astronaut figure that stands for Voyager on the canvas. You
 dock it on a Vessel, a Portal, a Fleet, a Voyage or Overwatch, the whole
 workspace, to choose what Voyager works
 on. This guide explains how the native app draws, moves and docks it, and how a
-pose pack changes its look.
+pose pack changes its look. Voyager reads the dock when it starts on a request,
+so a request that is still waiting its turn uses the dock as it is when Voyager
+gets to it.
 
 The workspace chrome places the original Voyager avatar through the bound
 `voyager_avatar` module. `Layer` supplies placement and context, and `Target`

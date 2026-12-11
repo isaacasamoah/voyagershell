@@ -16,7 +16,7 @@ Plan for about 30 minutes. The release build took three minutes from a clean
 ## Before you start
 
 You need the tools listed in the README's
-[Build and run](../README.md#build-and-run) section. They are Git, Python 3,
+[Build from source](../README.md#build-from-source) section. They are Git, Python 3,
 Node.js 24, Rust, Zig 0.17, a working Vulkan driver, the GPUI native libraries
 and Herdr Core's `hc` command on `PATH`. Voyager's Core API is generated from
 Core 0.1.18, the oldest release it supports; it refuses an older Core at
@@ -309,6 +309,29 @@ Each part of the system owns one thing and leaves the rest to another part.
 | The desktop, in `desktop/` | Native views, the terminal view, the avatar and the canvas scripts | Placement rules, which it reads from the application |
 | A Vessel type | Its state schema, its declared actions and its view | Authority, and any process it did not declare |
 | A placement | Where one Vessel appears, in a Fleet or as a Portal | The Vessel's data and its program |
+
+Every request reaches Herdr Core through the application.
+
+```mermaid
+flowchart LR
+	UI["Interface scripts<br/>TypeScript"] -->|"typed operations"| App["VoyagerShell<br/>Rust"]
+	Voyager["Voyager<br/>Claude Code or Codex, hidden Vessel"] -->|"voyager command"| App
+	Voice["Local voice<br/>Omni"] -->|"heard words"| Voyager
+	Chat["Chat window"] -->|"typed messages"| Voyager
+	App -->|"workspace document and programs"| Core["Herdr Core"]
+	App -->|"layout and terminal output"| View["Native views<br/>GPUI and libghostty"]
+	UI --> View
+```
+
+Each top-level folder holds one part.
+
+| Directory | Contents |
+| --- | --- |
+| [contract/](../contract/) | Shared operations, identities and results, with generated types. |
+| [app/](../app/) | Workspace, content and dock owners, plus the Core connector and the Voyager adapters. |
+| [desktop/](../desktop/) | Native views, the terminal, the Voyager avatar and the interface scripts. |
+| [content/](../content/) | Built-in Vessel type manifests, agent programs and shared controls. |
+| [tests/](../tests/) | The native verification environment and the architecture checks. |
 
 Four identities stay separate. A placement points to a Vessel. A Vessel has a
 Vessel type, its own data and a revision, and may point to a Core terminal.
