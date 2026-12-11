@@ -2275,6 +2275,16 @@ Voyager is running on Claude, and the broken bytes to stay as they were.
 the defaults instead of the last good settings. Codex then starts, and the case
 fails on the expectation that Voyager starts on Claude.
 
+`restart-to-an-agent-that-cannot-start-keeps-voyager-running-and-says-why` runs
+after that case, with Claude chosen and a Claude Voyager live. It points the
+`voyager` entry of `launches.json` at `/voyager/missing/claude`, a program that
+isn't there, and presses Restart. It expects the dialog and the status line to
+say the restart was refused, why, what to do and that nothing was stopped. It
+also expects Voyager's terminal to stay live with the same program and
+`voyager.json` to still name it. `settings-restart-unstartable.patch` removes the
+check, so the restart stops Voyager and starts the missing program. The case
+then fails on the line and on the program that kept running.
+
 `a-voyager-entry-that-cannot-start-says-why-in-plain-words` runs after that case.
 It replaces the `voyager` entry of `launches.json` with a program launch of `codex`,
 quits the app, stops Core and launches again, so the app refuses the entry at

@@ -210,7 +210,9 @@ line say so. To switch without
 closing the app, press **Restart Voyager after this turn** in Settings. The
 restart waits until Voyager's turn ends, stops only Voyager's own programs and
 starts Voyager on the chosen agent. Every other program keeps running. While
-the restart waits, press **Cancel restart** to cancel it. A restart on the same
+the restart waits, press **Cancel restart** to cancel it. If the chosen agent
+isn't installed, the restart stops nothing, Voyager keeps running and the status
+line says why. A restart on the same
 agent keeps the conversation. A Claude Code Voyager
 also picks up other changes, such as the model, at that start and keeps its
 conversation. A Codex Voyager keeps the settings its conversation began with.

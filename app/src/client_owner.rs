@@ -425,6 +425,7 @@ impl Owner {
             Message::RestartVoyager { turn } => self.restart_voyager(turn),
             Message::CancelRestart => self.client.restart.cancel(),
             Message::RestartTurnOver => self.restart_turn_over(),
+            Message::RestartChecked { check } => self.restart_checked(check),
             Message::WorkspaceChanges { after, reply } => {
                 let (send, receive) = async_channel::bounded(1);
                 let current = self.notices.current(self.version, self.closing.revision);

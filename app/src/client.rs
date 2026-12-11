@@ -89,6 +89,9 @@ enum Message {
     },
     CancelRestart,
     RestartTurnOver,
+    RestartChecked {
+        check: Result<(), crate::voyager_start::Unstartable>,
+    },
     WorkspaceChanges {
         after: Option<WorkspaceNotice>,
         reply: async_channel::Sender<async_channel::Receiver<WorkspaceNotice>>,
@@ -236,6 +239,7 @@ impl Message {
             | Self::Listed { .. }
             | Self::ServerReady { .. }
             | Self::RestartTurnOver
+            | Self::RestartChecked { .. }
             | Self::WorktreeRemoveReady { .. }
             | Self::WorktreeDone { .. } => return true,
             Self::CoreReported

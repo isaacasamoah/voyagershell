@@ -578,3 +578,35 @@ fn a_restart_on_the_same_agent_keeps_voyagers_record() {
         assert_eq!(voyager_agent::of(kept.launch.as_ref()).name(), agent.name());
     }
 }
+
+#[test]
+fn a_restart_to_an_agent_that_cannot_start_stops_nothing_and_says_why() {
+    let missing = crate::voyager_start::Unstartable::Missing {
+        agent: "Codex",
+        program: "codex".into(),
+    };
+    let mut stopped = false;
+    let said = unless_unstartable(Err(missing), || {
+        stopped = true;
+        Ok(())
+    });
+    assert!(!stopped);
+    let line = "Restart refused: Codex isn't installed here, because no codex program is on your PATH. Install Codex, or choose another agent in Settings. Nothing was stopped.";
+    assert_eq!(said, Err(line.into()));
+    let restart = stopping();
+    restart.halt(line.into());
+    assert_eq!(restart.view(), View::settled(Some(line.into())));
+    assert!(!restart.closed());
+    assert!(restart.press().is_some());
+}
+
+#[test]
+fn a_restart_to_an_agent_that_can_start_goes_on_to_the_stop() {
+    let mut stopped = false;
+    let said = unless_unstartable(Ok(()), || {
+        stopped = true;
+        Err(Halt::Unread.line())
+    });
+    assert!(stopped);
+    assert_eq!(said, Err(Halt::Unread.line()));
+}

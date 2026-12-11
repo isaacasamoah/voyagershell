@@ -821,6 +821,7 @@ mod tests {
                 "tests/native/controls/restart-resumes.patch".to_owned(),
                 "tests/native/controls/settings-broken-start.patch".to_owned(),
                 "tests/native/controls/settings-bad-entry-start.patch".to_owned(),
+                "tests/native/controls/settings-restart-unstartable.patch".to_owned(),
             ]);
         for patch in patches {
             let check = Command::new("git")
@@ -1440,6 +1441,15 @@ mod tests {
                 &[
                     "restart-waits-for-the-turn",
                     "restart-stops-only-voyager-and-starts-the-chosen-agent",
+                ],
+            ),
+            (
+                Journey::Settings,
+                "restart-to-an-agent-that-cannot-start-keeps-voyager-running-and-says-why",
+                &[
+                    "restart-waits-for-the-turn",
+                    "restart-stops-only-voyager-and-starts-the-chosen-agent",
+                    "a-file-broken-before-the-next-start-starts-the-last-good-agent",
                 ],
             ),
             (

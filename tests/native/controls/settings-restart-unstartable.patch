@@ -1,0 +1,12 @@
+diff --git a/app/src/client_restart_calls.rs b/app/src/client_restart_calls.rs
+--- a/app/src/client_restart_calls.rs
++++ b/app/src/client_restart_calls.rs
+@@ -67,7 +67,7 @@ impl Owner {
+     }
+ 
+     pub(super) fn restart_checked(&mut self, check: Result<(), voyager_start::Unstartable>) {
+-        match unless_unstartable(check, || self.stop_voyager()) {
++        match self.stop_voyager() {
+             Ok(()) => self.start_voyager_again(),
+             Err(line) => {
+                 self.say(line.clone());

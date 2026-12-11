@@ -17,11 +17,13 @@ cases! {
     RestartStopsOnlyVoyager => "restart-stops-only-voyager-and-starts-the-chosen-agent",
     RestartResumes => "restart-on-the-same-agent-resumes-the-same-conversation",
     BrokenStart => "a-file-broken-before-the-next-start-starts-the-last-good-agent",
+    RestartUnstartable => "restart-to-an-agent-that-cannot-start-keeps-voyager-running-and-says-why",
     BadEntryStart => "a-voyager-entry-that-cannot-start-says-why-in-plain-words";
     "a-broken-hand-edit-shows-its-error-and-keeps-the-last-good" needs "choosing-an-agent-writes-the-file-and-stops-nothing",
     "restart-stops-only-voyager-and-starts-the-chosen-agent" needs "restart-waits-for-the-turn",
     "restart-on-the-same-agent-resumes-the-same-conversation" needs "restart-stops-only-voyager-and-starts-the-chosen-agent",
     "a-file-broken-before-the-next-start-starts-the-last-good-agent" needs "restart-stops-only-voyager-and-starts-the-chosen-agent",
+    "restart-to-an-agent-that-cannot-start-keeps-voyager-running-and-says-why" needs "a-file-broken-before-the-next-start-starts-the-last-good-agent",
     "a-voyager-entry-that-cannot-start-says-why-in-plain-words" needs "a-file-broken-before-the-next-start-starts-the-last-good-agent",
 }
 
@@ -42,6 +44,8 @@ const LAST_GOOD: &[u8] = b"{\"voyager\": {\"agent\": \"claude\"}}\n";
 const FIXED: &[u8] = b"{\"voyager\": {\"agent\": \"codex\"}}\n";
 const LAUNCHES: &str = "launches.json";
 const NOT_STARTED: &str = "Voyager didn't start. Voyager's entry in launches.json is a program launch of codex. Set it to {\"kind\":\"codex\"} to run Voyager on Codex. Press Restart Voyager in Settings to try again.";
+const MISSING_CLAUDE: &str = "/voyager/missing/claude";
+const RESTART_UNSTARTABLE: &str = "Restart refused: Claude can't start, because /voyager/missing/claude can't be run. Fix Voyager's entry in launches.json, or choose another agent in Settings. Nothing was stopped.";
 const DEBUG_TEXT: [&str; 5] = [
     "Rejected",
     "kind:",
@@ -70,12 +74,18 @@ fn default_agent(native: &Native) -> String {
 }
 
 fn program_entry(native: &Native) -> Result<Vec<u8>> {
+    voyager_entry(native, &["codex"])
+}
+
+fn voyager_entry(native: &Native, argv: &[&str]) -> Result<Vec<u8>> {
     let mut launches: Value = serde_json::from_slice(&fs::read(native.profile_path(LAUNCHES))?)?;
     let entries = launches["entries"]
         .as_array_mut()
         .context("launches.json has no entries")?;
     entries.retain(|entry| entry["id"] != "voyager");
-    entries.push(json!({"id": "voyager", "name": "Voyager", "launch": {"kind": "program", "argv": ["codex"]}}));
+    entries.push(
+        json!({"id": "voyager", "name": "Voyager", "launch": {"kind": "program", "argv": argv}}),
+    );
     Ok(serde_json::to_vec_pretty(&launches)?)
 }
 
@@ -570,6 +580,51 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             .observed("defaults", defaults)?
             .observed("error", error)?
             .observed("started", started)
+    })?;
+    cases.check(native, Case::RestartUnstartable, |native| {
+        show_dialog(native)?;
+        let (address, reported) = running_voyager(native)?;
+        let program = Identity::read(pid(&reported)?)?;
+        native.edit_profile_file(LAUNCHES, &voyager_entry(native, &[MISSING_CLAUDE])?)?;
+        native.click(&Target::SETTINGS_RESTART)?;
+        let line = native
+            .drawn_label(
+                &Target::SETTINGS_RESTART_LINE,
+                "the restart's line in the dialog",
+                |label| !label.is_empty(),
+            )
+            .ok();
+        let status = native
+            .screen_status("the restart's line in the status line", |label| {
+                label.starts_with("Restart")
+            })
+            .ok();
+        let still = watched(native, &address)?;
+        let kept = still["state"] == "live" && program.verify().is_ok();
+        let bound = bound_terminal(native);
+        native.keep_window("settings-restart-unstartable")?;
+        Verdict::new()
+            .expect(
+                "the dialog says the restart was refused, why, what to do, and that nothing was stopped",
+                line.as_deref() == Some(RESTART_UNSTARTABLE),
+            )
+            .expect(
+                "the status line on screen says the same",
+                status.as_deref() == Some(RESTART_UNSTARTABLE),
+            )
+            .expect(
+                "Voyager's terminal is still live with the same program Core named before the press",
+                kept,
+            )
+            .expect(
+                "voyager.json still names that terminal",
+                bound.as_deref() == Some(address.as_str()),
+            )
+            .observed("before", reported)?
+            .observed("after", still)?
+            .observed("dialog line", line)?
+            .observed("status line", status)?
+            .observed("bound", bound)
     })?;
     cases.check(native, Case::BadEntryStart, |native| {
         native.edit_profile_file(LAUNCHES, &program_entry(native)?)?;

@@ -105,6 +105,72 @@ pub(crate) fn chosen(
     Ok((agent, voyager_agent::Settings::default()))
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Unstartable {
+    Refused(String),
+    Missing {
+        agent: &'static str,
+        program: String,
+    },
+}
+
+impl Unstartable {
+    pub(crate) fn reason(&self) -> String {
+        match self {
+            Self::Refused(reason) => reason.clone(),
+            Self::Missing { agent, program } if program.contains('/') => format!(
+                "{agent} can't start, because {program} can't be run. Fix Voyager's entry in launches.json, or choose another agent in Settings."
+            ),
+            Self::Missing { agent, program } => format!(
+                "{agent} isn't installed here, because no {program} program is on your PATH. Install {agent}, or choose another agent in Settings."
+            ),
+        }
+    }
+}
+
+pub(crate) fn startable(
+    launches: Option<&Path>,
+    setting: Option<&str>,
+    found: impl FnOnce(&dyn voyager_agent::Agent, &str) -> Option<bool>,
+) -> Result<(), Unstartable> {
+    let (agent, _) = chosen(launches, setting).map_err(Unstartable::Refused)?;
+    let argv = match agent.served() {
+        true => agent.default_entry(),
+        false => {
+            let entry = entry(launches).map_err(Unstartable::Refused)?;
+            match voyager_agent::chosen(entry.spec.as_ref(), None).name() == agent.name() {
+                true => entry.argv,
+                false => agent.default_entry(),
+            }
+        }
+    };
+    let program = argv.first().cloned().unwrap_or_default();
+    match found(agent, &program) {
+        Some(false) => Err(Unstartable::Missing {
+            agent: agent.title(),
+            program,
+        }),
+        Some(true) | None => Ok(()),
+    }
+}
+
+pub(crate) fn found_where_started(
+    agent: &dyn voyager_agent::Agent,
+    program: &str,
+    cwd: &str,
+) -> Option<bool> {
+    let path = crate::launch::start_path();
+    match agent.served() {
+        true => Some(which::which_in(program, path, cwd).is_ok()),
+        false => crate::launch::found_by_shell(
+            program,
+            path.as_deref(),
+            cwd,
+            crate::launch::SHELL_LOOKUP,
+        ),
+    }
+}
+
 pub(crate) fn command(
     launches: Option<&Path>,
     record: Option<&Launch>,
@@ -400,5 +466,76 @@ mod tests {
             let default = command(Some(&codex), None, SESSION, false, "/", None).unwrap();
             assert!(default.iter().any(|word| word == "claude-sonnet-5-5"));
         });
+    }
+
+    #[test]
+    fn a_chosen_agent_whose_program_is_not_found_is_named_as_missing() {
+        let mut asked = Vec::new();
+        let refused = startable(None, Some("codex"), |agent, program| {
+            asked.push((agent.name(), program.to_owned()));
+            Some(false)
+        })
+        .unwrap_err();
+        assert_eq!(asked, [("codex", "codex".to_owned())]);
+        assert_eq!(
+            refused,
+            Unstartable::Missing {
+                agent: "Codex",
+                program: "codex".into()
+            }
+        );
+        assert_eq!(
+            refused.reason(),
+            "Codex isn't installed here, because no codex program is on your PATH. Install Codex, or choose another agent in Settings."
+        );
+    }
+
+    #[test]
+    fn a_claude_entry_is_looked_up_by_its_own_program() {
+        let launches = launches_with(
+            "claude-entry",
+            r#"{"kind":"program","argv":["/opt/agents/claude","--model","m"]}"#,
+        );
+        let mut asked = Vec::new();
+        let refused = startable(Some(&launches), None, |agent, program| {
+            asked.push((agent.name(), program.to_owned()));
+            Some(false)
+        })
+        .unwrap_err();
+        assert_eq!(asked, [("claude", "/opt/agents/claude".to_owned())]);
+        assert_eq!(
+            refused,
+            Unstartable::Missing {
+                agent: "Claude",
+                program: "/opt/agents/claude".into()
+            }
+        );
+        assert_eq!(
+            refused.reason(),
+            "Claude can't start, because /opt/agents/claude can't be run. Fix Voyager's entry in launches.json, or choose another agent in Settings."
+        );
+        std::fs::remove_file(launches).unwrap();
+    }
+
+    #[test]
+    fn a_program_that_is_found_or_cannot_be_looked_up_does_not_stop_the_start() {
+        for answer in [Some(true), None] {
+            assert_eq!(startable(None, None, |_, _| answer), Ok(()));
+            assert_eq!(startable(None, Some("codex"), |_, _| answer), Ok(()));
+        }
+    }
+
+    #[test]
+    fn a_refused_choice_keeps_its_reason_and_looks_nothing_up() {
+        let launches = launches_with("program-codex", r#"{"kind":"program","argv":["codex"]}"#);
+        let refused = startable(Some(&launches), None, |_, _| {
+            panic!("a refused choice looks nothing up")
+        })
+        .unwrap_err();
+        assert_eq!(
+            refused,
+            Unstartable::Refused(voyager_agent::PROGRAM_LAUNCH_REFUSED.into())
+        );
+        std::fs::remove_file(launches).unwrap();
     }
 }

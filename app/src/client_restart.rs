@@ -216,6 +216,7 @@ pub(crate) enum Halt {
     Refused,
     Unread,
     Unstopped(String),
+    Unstartable(String),
 }
 
 impl Halt {
@@ -224,6 +225,7 @@ impl Halt {
             Self::Refused => RESTART_REFUSED.into(),
             Self::Unread => RESTART_UNREAD.into(),
             Self::Unstopped(program) => restart_unstopped(program),
+            Self::Unstartable(reason) => format!("Restart refused: {reason} Nothing was stopped."),
         }
     }
 }
@@ -277,6 +279,14 @@ fn screen(agent: &dyn Agent, read: Result<Terminal, Error>, session: &str) -> Se
         (Standing::Absent, _) => Seen::Gone,
         (Standing::Unread(_) | Standing::Running, _) => Seen::Unread,
     }
+}
+
+pub(crate) fn unless_unstartable(
+    check: Result<(), voyager_start::Unstartable>,
+    stop: impl FnOnce() -> Result<(), String>,
+) -> Result<(), String> {
+    check.map_err(|refused| Halt::Unstartable(refused.reason()).line())?;
+    stop()
 }
 
 pub(crate) fn stop(
