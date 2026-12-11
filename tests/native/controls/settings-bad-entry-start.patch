@@ -1,11 +1,11 @@
 diff --git a/app/src/client_voyager.rs b/app/src/client_voyager.rs
 --- a/app/src/client_voyager.rs
 +++ b/app/src/client_voyager.rs
-@@ -73,7 +73,7 @@ impl Owner {
+@@ -83,7 +83,7 @@ impl Owner {
          let started = self.bring_up_voyager();
          if let Err(error) = &started {
              eprintln!("Voyager start failed: {error:?}");
--            self.say(start_line(error));
+-            self.say(start_line(error, self.start_marked()));
 +            self.say(format!("Voyager was not started: {error:?}"));
          }
          started
