@@ -61,27 +61,11 @@ One line may name several sections of one doc, with one reason that holds for al
 | Section | Sources |
 | --- | --- |
 | [README.md](../README.md) | - |
-| [README.md#how-your-work-is-laid-out](../README.md#how-your-work-is-laid-out) | `app/src/workspace.rs`, `app/src/workspace/home.rs`, `app/src/panels.rs`, `desktop/src/split.rs` |
-| [README.md#build-and-run](../README.md#build-and-run) | `desktop/prepare-sdk.py`, `distribution/core-version`, `app/src/core_hello.rs`, `desktop/src/main.rs`, `app/src/session_name.rs`, `app/src/app_start.rs`, `app/src/workspace.rs`, `app/src/layout_store.rs`, `.github/workflows/checks.yml` |
-| [README.md#start-each-day-from-an-install](../README.md#start-each-day-from-an-install) | `app/src/bin/voyager.rs`, `app/src/app_start.rs`, `app/src/install.rs`, `app/src/release.rs`, `desktop/src/banner.rs`, `desktop/src/quit.rs` |
-| [README.md#install-a-release](../README.md#install-a-release) | `distribution/install.sh`, `scripts/release-data.cjs` |
-| [README.md#dock-the-avatar](../README.md#dock-the-avatar) | `desktop/src/avatar.rs`, `app/src/context.rs`, `app/src/scope.rs` |
-| [README.md#talk-to-voyager](../README.md#talk-to-voyager) | `app/src/voice_layer.rs`, `app/src/voice_layer_decide.rs`, `desktop/src/speech.rs`, `app/src/voyager_start.rs`, `app/src/workspace/voyager.rs`, `app/src/voyager_adapter/**`, `app/src/voyager_adapter.rs` |
-| [README.md#what-voyager-can-do](../README.md#what-voyager-can-do) | `app/src/voyager_agent/claude.rs`, `app/src/voyager_agent/codex.rs` |
-| [README.md#choose-voyagers-agent](../README.md#choose-voyagers-agent) | `app/src/voyager_agent/codex.rs`, `app/src/voyager_agent.rs`, `app/src/voyager_start.rs`, `app/src/launch.rs`, `app/src/agent_programs.rs`, `app/src/settings.rs`, `contract/src/settings.rs` |
-| [README.md#use-the-chat-window](../README.md#use-the-chat-window) | `desktop/canvas/chat.ts`, `app/src/chat.rs`, `desktop/src/chat.rs`, `app/src/voyager_adapter/**`, `app/src/voyager_agent/codex.rs`, `app/src/voyager_agent/codex_link.rs`, `app/src/voyager_agent/codex_run.rs`, `app/src/voyager_agent/codex_standin.rs`, `app/src/voice_speaker.rs`, `app/src/voyager_adapter.rs` |
+| [README.md#install](../README.md#install) | `distribution/install.sh`, `scripts/release-data.cjs`, `app/src/bin/voyager.rs`, `app/src/app_start.rs`, `app/src/install.rs`, `app/src/release.rs`, `desktop/src/banner.rs`, `desktop/src/quit.rs`, `.github/workflows/release.yml` |
+| [README.md#first-steps](../README.md#first-steps) | `app/src/workspace.rs`, `app/src/workspace/home.rs`, `app/src/panels.rs`, `desktop/src/split.rs`, `desktop/src/avatar.rs`, `app/src/context.rs`, `app/src/voice_layer.rs`, `desktop/canvas/chat.ts`, `desktop/canvas/agents.ts`, `desktop/src/quit.rs`, `app/src/families/worktree.rs` |
 | [README.md#set-up-local-voice](../README.md#set-up-local-voice) | `app/src/omni.rs`, `app/src/audio_io.rs`, `app/src/voice_settings.rs`, `app/src/folders.rs` |
-| [README.md#watch-your-agents-from-home](../README.md#watch-your-agents-from-home) | `desktop/canvas/agents.ts`, `desktop/canvas/creation.ts`, `app/src/agent_programs.rs`, `app/src/workspace.rs`, `desktop/canvas/processes.ts`, `contract/src/administrator.rs` |
-| [README.md#work-in-git-worktrees](../README.md#work-in-git-worktrees) | `app/src/families/worktree.rs`, `app/src/families/worktree/**`, `app/src/client_worktree.rs`, `desktop/canvas/worktrees.ts` |
-| [README.md#let-agents-arrange-the-workspace](../README.md#let-agents-arrange-the-workspace) | `app/src/bin/voyager.rs`, `app/src/adoption.rs` |
-| [README.md#make-your-own-vessel-type](../README.md#make-your-own-vessel-type) | `app/src/content/manifest.rs`, `app/src/content/manifest/**` |
-| [README.md#change-the-interface-while-it-runs](../README.md#change-the-interface-while-it-runs) | `desktop/src/shipped.rs`, `desktop/src/source_snapshot.rs`, `desktop/src/notice_listener.rs`, `app/src/content/install.rs`, `app/src/content/install/diff.rs` |
-| [README.md#quit-close-a-voyage-or-stop-the-session](../README.md#quit-close-a-voyage-or-stop-the-session) | `desktop/src/quit.rs`, `desktop/src/lifecycle.rs`, `app/src/families/voyage_close.rs`, `app/src/families/terminal/lifecycle.rs`, `desktop/canvas/stop-session.ts`, `desktop/canvas/voyage-close.ts`, `app/src/layout_store.rs`, `app/src/voyager_start.rs`, `app/src/workspace/discard.rs` |
-| [README.md#which-platforms-are-supported](../README.md#which-platforms-are-supported) | `.github/workflows/release.yml` |
-| [README.md#how-it-works](../README.md#how-it-works) | `contract/build.cjs`, `content/ui.js` |
+| [README.md#build-from-source](../README.md#build-from-source) | `desktop/prepare-sdk.py`, `distribution/core-version`, `app/src/core_hello.rs`, `desktop/src/main.rs`, `app/src/session_name.rs`, `app/src/app_start.rs`, `app/src/workspace.rs`, `app/src/layout_store.rs`, `.github/workflows/checks.yml` |
 | [README.md#documentation](../README.md#documentation) | - |
-| [README.md#release-a-version](../README.md#release-a-version) | `scripts/release`, `scripts/release-data.cjs`, `scripts/package`, `scripts/ci-steps-local.cjs`, `.github/workflows/release.yml`, `distribution/install.sh` |
-| [README.md#contributing](../README.md#contributing) | - |
 | [README.md#license](../README.md#license) | - |
 | [docs/README.md](README.md) | - |
 | [docs/README.md#before-you-start](README.md#before-you-start) | `distribution/core-version`, `app/src/core_hello.rs`, `app/core-schema.cjs`, `desktop/prepare-sdk.py` |
@@ -96,7 +80,7 @@ One line may name several sections of one doc, with one reason that holds for al
 | [docs/README.md#step-9-follow-one-click-through-the-code](README.md#step-9-follow-one-click-through-the-code) | `desktop/canvas/creation.ts`, `contract/generated/workspace.ts`, `desktop/src/host.rs`, `contract/src/lib.rs`, `app/src/client.rs`, `app/src/scope.rs`, `app/src/workspace.rs`, `app/src/panels.rs`, `app/src/core.rs`, `app/src/client_terminal.rs`, `desktop/src/terminal.rs` |
 | [docs/README.md#step-10-run-the-checks](README.md#step-10-run-the-checks) | `package.json`, `.github/workflows/checks.yml` |
 | [docs/README.md#step-11-clean-up](README.md#step-11-clean-up) | - |
-| [docs/README.md#who-owns-what](README.md#who-owns-what) | `contract/src/lib.rs`, `contract/src/content.rs`, `app/src/content/description.rs`, `app/src/content/manifest/registry.rs`, `app/src/content/package.rs`, `app/src/scope.rs` |
+| [docs/README.md#who-owns-what](README.md#who-owns-what) | `contract/src/lib.rs`, `contract/src/content.rs`, `app/src/content/description.rs`, `app/src/content/manifest/registry.rs`, `app/src/content/package.rs`, `app/src/scope.rs`, `contract/build.cjs`, `content/ui.js` |
 | [docs/README.md#next-steps](README.md#next-steps) | `contract/src/lib.rs`, `app/src/workspace.rs`, `desktop/src/lib.rs`, `app/src/content/manifest/check.rs`, `app/src/content/description.rs`, `app/src/spoken.rs`, `app/src/core.rs`, `app/core-schema.cjs` |
 | [docs/agent-launch.md](agent-launch.md) | `desktop/canvas/creation.ts`, `desktop/canvas/menu.ts`, `app/src/launch.rs`, `content/agent-programs.json` |
 | [docs/agent-launch.md#personal-defaults](agent-launch.md#personal-defaults) | `app/src/launch.rs`, `contract/src/launch.rs`, `app/src/agent_programs.rs`, `content/agent-programs.json` |
@@ -131,7 +115,7 @@ One line may name several sections of one doc, with one reason that holds for al
 | [docs/content.md#first-party-profile-files](content.md#first-party-profile-files) | `app/src/content/install.rs`, `app/src/content/install/diff.rs`, `app/src/content/pre-record-history.tsv`, `desktop/src/shipped.rs`, `desktop/src/banner.rs` |
 | [docs/content.md#saved-notes-placements](content.md#saved-notes-placements) | `app/src/content/install.rs`, `desktop/src/manifest_view.rs`, `desktop/src/content_host.rs`, `app/src/content/manifest/registry.rs` |
 | [docs/content.md#vessel-engine-limits](content.md#vessel-engine-limits) | `desktop/patches/gpui-shell-engine-limits.patch`, `desktop/src/host.rs`, `desktop/src/content_host.rs` |
-| [docs/content.md#vessel-type-manifests](content.md#vessel-type-manifests) | `contract/src/content.rs`, `contract/generated/contentManifest.schema.json`, `app/src/content/manifest/effect.rs` |
+| [docs/content.md#vessel-type-manifests](content.md#vessel-type-manifests) | `contract/src/content.rs`, `contract/generated/contentManifest.schema.json`, `app/src/content/manifest/effect.rs`, `app/src/content/manifest.rs` |
 | [docs/content.md#expressions](content.md#expressions) | `app/src/content/manifest/expression.rs`, `app/src/content/manifest/eval.rs` |
 | [docs/content.md#the-checker](content.md#the-checker) | `app/src/content/manifest/check.rs`, `app/src/content/manifest/problem.rs`, `app/src/content/manifest/read.rs` |
 | [docs/content.md#last-good-manifest](content.md#last-good-manifest) | `app/src/content/manifest/registry.rs` |
@@ -232,11 +216,12 @@ One line may name several sections of one doc, with one reason that holds for al
 | [docs/workspace.md#sidebar-disclosure-and-content-menus](workspace.md#sidebar-disclosure-and-content-menus) | `desktop/canvas/chat.ts`, `desktop/canvas/navigation-view.ts`, `desktop/canvas/menu.ts`, `desktop/canvas/creation.ts`, `desktop/src/measure.rs`, `desktop/src/split.rs` |
 | [docs/workspace.md#worktrees-and-home](workspace.md#worktrees-and-home) | `app/src/families/worktree.rs`, `app/src/families/worktree/git.rs`, `app/src/client_worktree.rs`, `desktop/canvas/worktrees.ts`, `desktop/canvas/menu.ts`, `desktop/canvas/navigation-view.ts`, `desktop/canvas/activity.ts`, `desktop/canvas/voyage-colours.ts` |
 | [docs/workspace.md#confirmed-voyage-shutdown](workspace.md#confirmed-voyage-shutdown) | `app/src/families/voyage_close.rs`, `app/src/families/terminal/lifecycle.rs`, `app/src/client_reply.rs`, `app/src/client_structure.rs`, `contract/src/voyage_close.rs`, `desktop/canvas/voyage-close.ts`, `content/ui.ts`, `app/src/client.rs` |
-| [docs/workspace.md#activity-scope-and-portal-closure](workspace.md#activity-scope-and-portal-closure) | `desktop/canvas/activity.ts`, `desktop/canvas/agents.ts`, `contract/src/activity.rs`, `app/src/scope.rs`, `app/src/panels.rs`, `app/src/workspace.rs`, `app/src/context.rs`, `app/src/families/worktree.rs`, `desktop/canvas/creation.ts` |
+| [docs/workspace.md#activity-scope-and-portal-closure](workspace.md#activity-scope-and-portal-closure) | `desktop/canvas/activity.ts`, `desktop/canvas/agents.ts`, `contract/src/activity.rs`, `app/src/scope.rs`, `app/src/panels.rs`, `app/src/workspace.rs`, `app/src/context.rs`, `app/src/families/worktree.rs`, `desktop/canvas/creation.ts`, `desktop/canvas/processes.ts`, `contract/src/administrator.rs` |
 | [docs/workspace.md#delayed-process-effects](workspace.md#delayed-process-effects) | `app/src/core_pending.rs`, `app/src/families/terminal.rs`, `app/src/front_door.rs` |
 | [docs/workspace.md#restoring-a-decorated-linux-window](workspace.md#restoring-a-decorated-linux-window) | `desktop/canvas/navigation-view.ts`, `desktop/src/window_frame.rs`, `desktop/patches/gpui-shell-window-drag.patch` |
 | [docs/workspace.md#restoring-the-window-position](workspace.md#restoring-the-window-position) | `desktop/src/platform.rs`, `desktop/src/lifecycle.rs` |
 | [docs/workspace.md#tested-core-upgrade](workspace.md#tested-core-upgrade) | `app/src/core_hello.rs`, `app/src/client_ready.rs`, `distribution/core-version` |
+| [docs/workspace.md#release-a-version](workspace.md#release-a-version) | `scripts/release`, `scripts/release-data.cjs`, `scripts/package`, `scripts/ci-steps-local.cjs`, `.github/workflows/release.yml`, `distribution/install.sh` |
 | [docs/workspace.md#install-and-daily-start](workspace.md#install-and-daily-start) | `app/src/install.rs`, `app/src/release.rs`, `app/src/app_start.rs`, `app/src/launch.rs`, `app/src/bin/voyager.rs`, `desktop/src/banner.rs`, `desktop/src/avatar.rs`, `desktop/src/quit.rs`, `distribution/install.sh` |
 | [docs/workspace.md#the-ready-gate](workspace.md#the-ready-gate) | `app/src/profile_lock.rs`, `app/src/client_ready.rs`, `app/src/app_socket.rs`, `app/src/client_service.rs`, `app/src/client_owner.rs`, `app/src/core_hello.rs`, `desktop/src/lib.rs`, `desktop/src/main.rs` |
 | [docs/workspace.md#navigation-and-the-structure-revision](workspace.md#navigation-and-the-structure-revision) | `contract/src/lib.rs`, `app/src/layout_store.rs`, `app/src/families/structure.rs`, `app/src/workspace.rs`, `app/src/client_structure.rs`, `desktop/canvas/panel-view.ts`, `desktop/canvas/panels.ts` |

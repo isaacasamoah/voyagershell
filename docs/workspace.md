@@ -1439,7 +1439,8 @@ a Portal sees its Voyage, and an ordinary Vessel sees its Fleet. Avatar context
 and keyboard focus do not change that scope. Each Voyage lists its agents in one
 Agents group, which starts collapsed, ordered by Needs attention, Working, Done
 and Idle. An agent with a reported state shows its status symbol. An agent with
-other or absent reports sorts with Idle and shows no symbol. Raw reports and diagnostic
+other or absent reports sorts with Idle and shows no symbol. Other Vessels are
+grouped by the program they run, such as **Bash**. Raw reports and diagnostic
 reasons remain distinct. Confirmed-ended programs and closed Voyages are absent.
 Voyage headings remain expandable, and Home uses its Home icon.
 
@@ -1567,6 +1568,45 @@ It does not establish a general compatibility matrix. Generation, capability
 and minimum-release checks are the admission rule. A newer release is accepted,
 and one older than 0.1.18 is refused.
 
+## Release a version
+
+Releasing takes two approvals from the owner. Running
+`scripts/release publish` is the first. Approving the `release` environment in
+GitHub is the second.
+
+1. Add the version's entry to `CHANGELOG.md` as `## [x.y.z] - YYYY-MM-DD`, in
+   plain words. If the release changes the shape of stored data, say so,
+   because `voyager rollback` does not convert it.
+2. Run `scripts/release prepare x.y.z`. It checks that the version has a
+   changelog entry, that the tree is clean and equal to `origin/main`, and
+   that no such tag exists. It sets the crate versions, refreshes the
+   generated files, commits `Release x.y.z` on `release/x.y.z`, runs
+   `npm run ci:local`, prints the commits since the last tag and opens a pull
+   request. It never tags. If the crates already read `x.y.z`, it says so and
+   stops. Run it under your load control, for example `heavy`, because
+   `ci:local` builds.
+3. Merge that pull request through the normal path.
+4. Run `scripts/release publish x.y.z` from a clean checkout of `origin/main`.
+   It waits for the `checks` run on that exact commit. If the run fails, it
+   prints `nothing published` and tags nothing. If the run passes, it tags
+   `vx.y.z` and pushes the tag.
+5. The `release` workflow builds on Ubuntu 22.04, checks that the build
+   reports the tag's version, packs `voyagershell-linux-x86_64.tar.gz` and
+   waits for the environment's required reviewer. After approval, it creates
+   the release from the changelog entry, uploads the archive and `install.sh`,
+   and uploads `latest.json` last.
+
+Set up GitHub once, in the repository's settings, before the first release.
+Create the environment `release` and add yourself as its required reviewer.
+The repository names no account. Anyone who may push tags can start the
+workflow, but nothing publishes until the required reviewer approves that run.
+
+A pull request that changes the release files rehearses a release, and so does
+a hand-run of the `release` workflow from the Actions tab. A rehearsal builds
+the archive and writes `latest.json` as a workflow artifact named
+`voyagershell-dist`. It publishes nothing and never reaches the `release`
+environment. Check that the archive's sha256 matches the one in `latest.json`.
+
 ## Install and daily start
 
 An install keeps each build in its own folder and three links that name the
@@ -1580,6 +1620,15 @@ builds in use. `app/src/install.rs` owns the layout.
 <install>/start.json       {"profile": "<absolute path>", "session": "voyager-..."}
 <install>/logs/            one log for each launch
 ```
+
+The installer, `distribution/install.sh`, reads `latest.json`, checks the
+archive's sha256 and checks that the build runs. It then sets up this layout
+in `~/.local/share/voyagershell`, or under `XDG_DATA_HOME` when that is set. It
+writes `start.json` only when none exists, and it adds a launcher entry. It
+installs Herdr Core with Core's own installer only when it finds no Core. It
+leaves an older Core alone and tells you. None of `voyager start`,
+`voyager update` and `voyager rollback` restarts or updates Herdr Core, and
+none of them stops a program.
 
 The links are the only update record. Each link changes by writing a new link
 beside it and renaming it over the old one, so a crash leaves the old link or

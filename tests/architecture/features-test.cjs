@@ -417,12 +417,12 @@ test("a new guide section with no doc map entry fails and offers a stub from the
 test("a doc map entry for a renamed section fails and says to rename it", () => {
   const directory = scratch();
   edit(directory, "README.md", (text) =>
-    text.replace("## Use the chat window", "## Type to Voyager"),
+    text.replace("## First steps", "## Get started"),
   );
   fails(
     check(directory),
-    "README.md#use-the-chat-window is not a section of README.md",
-    "has no entry for README.md#type-to-voyager",
+    "README.md#first-steps is not a section of README.md",
+    "has no entry for README.md#get-started",
   );
 });
 

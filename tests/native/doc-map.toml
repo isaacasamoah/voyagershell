@@ -3,87 +3,23 @@ doc = "README.md"
 sources = []
 
 [[section]]
-doc = "README.md#how-your-work-is-laid-out"
-sources = ["app/src/workspace.rs", "app/src/workspace/home.rs", "app/src/panels.rs", "desktop/src/split.rs"]
-
-[[section]]
-doc = "README.md#build-and-run"
-sources = ["desktop/prepare-sdk.py", "distribution/core-version", "app/src/core_hello.rs", "desktop/src/main.rs", "app/src/session_name.rs", "app/src/app_start.rs", "app/src/workspace.rs", "app/src/layout_store.rs", ".github/workflows/checks.yml"]
-
-[[section]]
-doc = "README.md#start-each-day-from-an-install"
-sources = ["app/src/bin/voyager.rs", "app/src/app_start.rs", "app/src/install.rs", "app/src/release.rs", "desktop/src/banner.rs", "desktop/src/quit.rs"]
-
-[[section]]
-doc = "README.md#install-a-release"
-sources = ["distribution/install.sh", "scripts/release-data.cjs"]
-
-[[section]]
-doc = "README.md#dock-the-avatar"
-sources = ["desktop/src/avatar.rs", "app/src/context.rs", "app/src/scope.rs"]
-
-[[section]]
-doc = "README.md#talk-to-voyager"
-sources = ["app/src/voice_layer.rs", "app/src/voice_layer_decide.rs", "desktop/src/speech.rs", "app/src/voyager_start.rs", "app/src/workspace/voyager.rs", "app/src/voyager_adapter/**", "app/src/voyager_adapter.rs"]
-
-[[section]]
-doc = "README.md#what-voyager-can-do"
-sources = ["app/src/voyager_agent/claude.rs", "app/src/voyager_agent/codex.rs"]
-
-[[section]]
-doc = "README.md#choose-voyagers-agent"
-sources = ["app/src/voyager_agent/codex.rs", "app/src/voyager_agent.rs", "app/src/voyager_start.rs", "app/src/launch.rs", "app/src/agent_programs.rs", "app/src/settings.rs", "contract/src/settings.rs"]
-
-[[section]]
-doc = "README.md#use-the-chat-window"
-sources = ["desktop/canvas/chat.ts", "app/src/chat.rs", "desktop/src/chat.rs", "app/src/voyager_adapter/**", "app/src/voyager_agent/codex.rs", "app/src/voyager_agent/codex_link.rs", "app/src/voyager_agent/codex_run.rs", "app/src/voyager_agent/codex_standin.rs", "app/src/voice_speaker.rs", "app/src/voyager_adapter.rs"]
+doc = "README.md#install"
+sources = ["distribution/install.sh", "scripts/release-data.cjs", "app/src/bin/voyager.rs", "app/src/app_start.rs", "app/src/install.rs", "app/src/release.rs", "desktop/src/banner.rs", "desktop/src/quit.rs", ".github/workflows/release.yml"]
 
 [[section]]
 doc = "README.md#set-up-local-voice"
 sources = ["app/src/omni.rs", "app/src/audio_io.rs", "app/src/voice_settings.rs", "app/src/folders.rs"]
 
 [[section]]
-doc = "README.md#watch-your-agents-from-home"
-sources = ["desktop/canvas/agents.ts", "desktop/canvas/creation.ts", "app/src/agent_programs.rs", "app/src/workspace.rs", "desktop/canvas/processes.ts", "contract/src/administrator.rs"]
+doc = "README.md#first-steps"
+sources = ["app/src/workspace.rs", "app/src/workspace/home.rs", "app/src/panels.rs", "desktop/src/split.rs", "desktop/src/avatar.rs", "app/src/context.rs", "app/src/voice_layer.rs", "desktop/canvas/chat.ts", "desktop/canvas/agents.ts", "desktop/src/quit.rs", "app/src/families/worktree.rs"]
 
 [[section]]
-doc = "README.md#work-in-git-worktrees"
-sources = ["app/src/families/worktree.rs", "app/src/families/worktree/**", "app/src/client_worktree.rs", "desktop/canvas/worktrees.ts"]
-
-[[section]]
-doc = "README.md#let-agents-arrange-the-workspace"
-sources = ["app/src/bin/voyager.rs", "app/src/adoption.rs"]
-
-[[section]]
-doc = "README.md#make-your-own-vessel-type"
-sources = ["app/src/content/manifest.rs", "app/src/content/manifest/**"]
-
-[[section]]
-doc = "README.md#change-the-interface-while-it-runs"
-sources = ["desktop/src/shipped.rs", "desktop/src/source_snapshot.rs", "desktop/src/notice_listener.rs", "app/src/content/install.rs", "app/src/content/install/diff.rs"]
-
-[[section]]
-doc = "README.md#quit-close-a-voyage-or-stop-the-session"
-sources = ["desktop/src/quit.rs", "desktop/src/lifecycle.rs", "app/src/families/voyage_close.rs", "app/src/families/terminal/lifecycle.rs", "desktop/canvas/stop-session.ts", "desktop/canvas/voyage-close.ts", "app/src/layout_store.rs", "app/src/voyager_start.rs", "app/src/workspace/discard.rs"]
-
-[[section]]
-doc = "README.md#which-platforms-are-supported"
-sources = [".github/workflows/release.yml"]
-
-[[section]]
-doc = "README.md#how-it-works"
-sources = ["contract/build.cjs", "content/ui.js"]
+doc = "README.md#build-from-source"
+sources = ["desktop/prepare-sdk.py", "distribution/core-version", "app/src/core_hello.rs", "desktop/src/main.rs", "app/src/session_name.rs", "app/src/app_start.rs", "app/src/workspace.rs", "app/src/layout_store.rs", ".github/workflows/checks.yml"]
 
 [[section]]
 doc = "README.md#documentation"
-sources = []
-
-[[section]]
-doc = "README.md#release-a-version"
-sources = ["scripts/release", "scripts/release-data.cjs", "scripts/package", "scripts/ci-steps-local.cjs", ".github/workflows/release.yml", "distribution/install.sh"]
-
-[[section]]
-doc = "README.md#contributing"
 sources = []
 
 [[section]]
@@ -272,7 +208,7 @@ sources = []
 
 [[section]]
 doc = "docs/README.md#who-owns-what"
-sources = ["contract/src/lib.rs", "contract/src/content.rs", "app/src/content/description.rs", "app/src/content/manifest/registry.rs", "app/src/content/package.rs", "app/src/scope.rs"]
+sources = ["contract/src/lib.rs", "contract/src/content.rs", "app/src/content/description.rs", "app/src/content/manifest/registry.rs", "app/src/content/package.rs", "app/src/scope.rs", "contract/build.cjs", "content/ui.js"]
 
 [[section]]
 doc = "docs/README.md#next-steps"
@@ -412,7 +348,7 @@ sources = ["desktop/patches/gpui-shell-engine-limits.patch", "desktop/src/host.r
 
 [[section]]
 doc = "docs/content.md#vessel-type-manifests"
-sources = ["contract/src/content.rs", "contract/generated/contentManifest.schema.json", "app/src/content/manifest/effect.rs"]
+sources = ["contract/src/content.rs", "contract/generated/contentManifest.schema.json", "app/src/content/manifest/effect.rs", "app/src/content/manifest.rs"]
 
 [[section]]
 doc = "docs/content.md#expressions"
@@ -816,7 +752,7 @@ sources = ["app/src/families/voyage_close.rs", "app/src/families/terminal/lifecy
 
 [[section]]
 doc = "docs/workspace.md#activity-scope-and-portal-closure"
-sources = ["desktop/canvas/activity.ts", "desktop/canvas/agents.ts", "contract/src/activity.rs", "app/src/scope.rs", "app/src/panels.rs", "app/src/workspace.rs", "app/src/context.rs", "app/src/families/worktree.rs", "desktop/canvas/creation.ts"]
+sources = ["desktop/canvas/activity.ts", "desktop/canvas/agents.ts", "contract/src/activity.rs", "app/src/scope.rs", "app/src/panels.rs", "app/src/workspace.rs", "app/src/context.rs", "app/src/families/worktree.rs", "desktop/canvas/creation.ts", "desktop/canvas/processes.ts", "contract/src/administrator.rs"]
 
 [[section]]
 doc = "docs/workspace.md#delayed-process-effects"
@@ -833,6 +769,10 @@ sources = ["desktop/src/platform.rs", "desktop/src/lifecycle.rs"]
 [[section]]
 doc = "docs/workspace.md#tested-core-upgrade"
 sources = ["app/src/core_hello.rs", "app/src/client_ready.rs", "distribution/core-version"]
+
+[[section]]
+doc = "docs/workspace.md#release-a-version"
+sources = ["scripts/release", "scripts/release-data.cjs", "scripts/package", "scripts/ci-steps-local.cjs", ".github/workflows/release.yml", "distribution/install.sh"]
 
 [[section]]
 doc = "docs/workspace.md#install-and-daily-start"
