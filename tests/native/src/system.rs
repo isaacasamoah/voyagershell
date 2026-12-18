@@ -724,9 +724,7 @@ pub fn source_stamp(bytes: &[u8]) -> Option<String> {
         .position(|window| window == marker)
     {
         rest = &rest[at + marker.len()..];
-        let Some(end) = rest.iter().position(|byte| *byte == 0) else {
-            return None;
-        };
+        let end = rest.iter().position(|byte| *byte == 0)?;
         let Ok(stamp) = std::str::from_utf8(&rest[..end]) else {
             continue;
         };

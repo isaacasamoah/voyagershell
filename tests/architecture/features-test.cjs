@@ -51,7 +51,10 @@ test("the committed map and page match their inputs", () => {
 });
 
 test("an unknown option fails and names the valid ones", () => {
-  for (const extra of [["--base", "origin/main"], ["--ran", "workspace"]])
+  for (const extra of [
+    ["--base", "origin/main"],
+    ["--ran", "workspace"],
+  ])
     fails(
       check(ROOT, extra),
       `Unknown option ${extra[0]}, the valid options are --write and --repository DIR`,
