@@ -14,7 +14,7 @@ use crate::{
     voice_settings::TalkOver,
     voice_speaker,
     voice_talk_over::Sounding,
-    voyager_adapter::{Voyager, refusal_note},
+    voyager_adapter::Voyager,
 };
 use std::{
     collections::VecDeque,
@@ -434,11 +434,11 @@ impl Exchange<'_> {
         self.finish(finish);
     }
 
-    fn refused(&self, failure: &SendFailure) -> Option<Finish> {
-        self.seam.report(Event::Chat(failure.reason.clone()));
-        let finish = self.play(failure.phrase, None);
+    fn refused(&self, failure: SendFailure) -> Option<Finish> {
+        self.seam.report(Event::Chat(failure.reason()));
+        let finish = self.play(failure.phrase(), None);
         self.trace
-            .mark_words("refusal-started", failure.phrase.key());
+            .mark_words("refusal-started", failure.phrase().key());
         finish
     }
 
@@ -483,8 +483,8 @@ impl Exchange<'_> {
                 };
                 match said {
                     Err(failure) => {
-                        notice = Some(failure.reason.clone());
-                        self.refused(&failure)
+                        notice = Some(failure.reason());
+                        self.refused(failure)
                     }
                     Ok(phrase) if listening => {
                         let sounding = self.sound(phrase, speaker);

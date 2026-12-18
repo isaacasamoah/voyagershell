@@ -401,13 +401,9 @@ pub(super) fn refusal(voyager: &Standin) -> Option<SendFailure> {
         .map(|queue| queue.pop_front().unwrap_or(voyager.standing));
     let now = core.or_else(|| voyager.readings.lock().unwrap().front().copied());
     let blocked = now.unwrap_or(voyager.standing) == Standing::Blocked;
-    voyager.failure.clone().or_else(|| {
-        blocked.then(|| SendFailure {
-            reason: "Not sent. Voyager is blocked".into(),
-            refused: true,
-            phrase: Phrase::NeedsYou,
-        })
-    })
+    voyager
+        .failure
+        .or_else(|| blocked.then_some(SendFailure::Refused(Phrase::NeedsYou)))
 }
 
 pub(super) fn prompts(writes: &[String]) -> Vec<String> {

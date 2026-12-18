@@ -3,14 +3,13 @@ use crate::{
     speech::{Phrase, Standing},
     spoken::Kind,
     voice_parts::SendFailure,
-    voyager_adapter::refusal_note,
 };
 use voyager_contract::reply::ReplyEvent;
 
 #[derive(Default)]
 struct StandIn {
     said: Mutex<Vec<String>>,
-    failure: Option<(bool, Phrase)>,
+    failure: Option<SendFailure>,
 }
 
 impl Voyager for StandIn {
@@ -22,15 +21,7 @@ impl Voyager for StandIn {
         self.said.lock().unwrap().push(prompt.into());
         match self.failure {
             None => Ok(()),
-            Some((refused, phrase)) => Err(SendFailure {
-                reason: if refused {
-                    refusal_note(phrase)
-                } else {
-                    phrase.words().into()
-                },
-                refused,
-                phrase,
-            }),
+            Some(failure) => Err(failure),
         }
     }
 
@@ -162,12 +153,15 @@ fn a_failed_chat_turn_is_drawn_with_its_error() {
 #[test]
 fn a_refused_send_draws_nothing_and_says_why() {
     let (chat, _, _) = chat(StandIn {
-        failure: Some((true, Phrase::Gone)),
+        failure: Some(SendFailure::Refused(Phrase::Gone)),
         ..StandIn::default()
     });
     let reply = send(&chat, "hello");
     assert_eq!(reply.delivery, Delivery::Rejected);
-    assert_eq!(reply.error, Some(refusal_note(Phrase::Gone)));
+    assert_eq!(
+        reply.error.as_deref(),
+        Some("Not sent. Voyager isn't running.")
+    );
     let shown = chat.snapshot(None).unwrap();
     assert!(shown.messages.is_empty());
     assert_eq!(shown.phase, Phase::Idle);
@@ -176,7 +170,7 @@ fn a_refused_send_draws_nothing_and_says_why() {
 #[test]
 fn an_unconfirmed_send_keeps_the_line_says_so_and_is_not_waited_on() {
     let (chat, voyager, _) = chat(StandIn {
-        failure: Some((false, Phrase::Unconfirmed)),
+        failure: Some(SendFailure::Uncertain),
         ..StandIn::default()
     });
     let reply = send(&chat, "hello");

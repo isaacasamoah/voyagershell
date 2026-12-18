@@ -21,11 +21,26 @@ pub type Vocabulary = Arc<dyn Fn() -> Vec<String> + Send + Sync>;
 
 pub const TRACE_VARIABLE: &str = "VOYAGER_VOICE_TRACE";
 
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct SendFailure {
-    pub reason: String,
-    pub refused: bool,
-    pub phrase: Phrase,
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum SendFailure {
+    Refused(Phrase),
+    Uncertain,
+}
+
+impl SendFailure {
+    pub fn phrase(self) -> Phrase {
+        match self {
+            Self::Refused(phrase) => phrase,
+            Self::Uncertain => Phrase::Unconfirmed,
+        }
+    }
+
+    pub fn reason(self) -> String {
+        match self {
+            Self::Refused(phrase) => format!("Not sent. {}", phrase.words()),
+            Self::Uncertain => Phrase::Unconfirmed.words().to_owned(),
+        }
+    }
 }
 
 pub trait Frames {

@@ -13,7 +13,48 @@ const TERMINAL_LIMIT: usize = 256;
 const REPORT_LIMIT: usize = 1024;
 const ENDED: &str = "Program observation ended or was lost";
 const ABSENT: &str = "Terminal absent from Core snapshot";
-const GAP: &str = "Activity sequence gap";
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum Lapse {
+    Disconnected,
+    Quitting,
+    CreditUnavailable,
+    ChannelClosed,
+    InvalidFrame,
+    SubscriptionUnavailable,
+    InvalidMetadata,
+    InvalidNotification,
+    SequenceGap,
+    EarlyBytesOverLimit,
+    LineOverLimit,
+    ReportsOverLimit,
+}
+
+impl Lapse {
+    fn words(self) -> &'static str {
+        match self {
+            Self::Disconnected => "Core is disconnected",
+            Self::Quitting => "Voyager is quitting",
+            Self::CreditUnavailable => "Activity credit is unavailable",
+            Self::ChannelClosed => "Activity channel closed",
+            Self::InvalidFrame => "Invalid activity frame",
+            Self::SubscriptionUnavailable => "Activity subscription is unavailable",
+            Self::InvalidMetadata => "Invalid terminal activity metadata",
+            Self::InvalidNotification => "Invalid activity notification",
+            Self::SequenceGap => "Activity sequence gap",
+            Self::EarlyBytesOverLimit => "Early activity byte limit exceeded",
+            Self::LineOverLimit => "Activity line limit exceeded",
+            Self::ReportsOverLimit => "Activity report limit exceeded",
+        }
+    }
+
+    fn limited(self) -> bool {
+        matches!(
+            self,
+            Self::EarlyBytesOverLimit | Self::LineOverLimit | Self::ReportsOverLimit
+        )
+    }
+}
 
 #[derive(Deserialize)]
 struct Root {
@@ -93,7 +134,7 @@ pub(crate) enum Report {
     },
     Removed,
     Document,
-    Gap(String),
+    Gap(Lapse),
 }
 
 pub(crate) struct Event {
@@ -106,7 +147,7 @@ pub(crate) struct Event {
 pub(crate) struct Activity {
     entries: BTreeMap<String, Entry>,
     pub(crate) revision: u64,
-    unavailable: Option<String>,
+    unavailable: Option<Lapse>,
     binding_limited: bool,
     dirty: bool,
     pub(crate) channel: Option<u32>,
@@ -135,7 +176,14 @@ fn unknown(reason: &str) -> ReportedActivity {
         source_ms: None,
         observed_ms: None,
         sequence: None,
-        limited: reason.contains("limit"),
+        limited: false,
+    }
+}
+
+fn lapsed(lapse: Lapse) -> ReportedActivity {
+    ReportedActivity {
+        limited: lapse.limited(),
+        ..unknown(lapse.words())
     }
 }
 
@@ -213,7 +261,7 @@ impl Activity {
             self.stalled = true;
             if let Some(last) = self.inbox.back_mut() {
                 last.terminal = None;
-                last.report = Report::Gap("Activity report limit exceeded".into());
+                last.report = Report::Gap(Lapse::ReportsOverLimit);
             }
             return;
         }
@@ -235,12 +283,12 @@ impl Activity {
         }
     }
 
-    fn gap(&mut self, reason: &str) {
+    fn gap(&mut self, lapse: Lapse) {
         self.stalled = true;
         self.push(Event {
             sequence: self.sequence.unwrap_or(0),
             terminal: None,
-            report: Report::Gap(reason.into()),
+            report: Report::Gap(lapse),
         });
     }
 
@@ -286,8 +334,8 @@ impl Activity {
                 }
                 exited
             }
-            (Report::Gap(reason), _) => {
-                self.invalidate(&reason);
+            (Report::Gap(lapse), _) => {
+                self.invalidate(lapse);
                 Vec::new()
             }
             (
@@ -359,7 +407,7 @@ impl Activity {
                 }
                 fact
             })
-            .unwrap_or_else(|_| unknown("Invalid terminal activity metadata"))
+            .unwrap_or_else(|_| lapsed(Lapse::InvalidMetadata))
     }
 
     pub(crate) fn projection(&self) -> Projection {
@@ -414,18 +462,20 @@ impl Activity {
             self.entries.insert(
                 address.into(),
                 Entry {
-                    fact: unknown(self.unavailable.as_deref().unwrap_or("Not yet observed")),
+                    fact: self
+                        .unavailable
+                        .map_or_else(|| unknown("Not yet observed"), lapsed),
                     revision: self.revision,
                 },
             );
         }
     }
 
-    fn invalidate(&mut self, reason: &str) {
-        self.unavailable = Some(reason.into());
+    fn invalidate(&mut self, lapse: Lapse) {
+        self.unavailable = Some(lapse);
         self.changed();
         for entry in self.entries.values_mut() {
-            entry.fact = unknown(reason);
+            entry.fact = lapsed(lapse);
             entry.revision = self.revision;
         }
     }
@@ -436,12 +486,12 @@ impl Activity {
             && (self.pending || self.channel == Some(channel))
     }
 
-    pub(crate) fn fail(&mut self, reason: &str) {
+    pub(crate) fn fail(&mut self, lapse: Lapse) {
         self.close = self.channel.take().or(self.early_channel.take());
         self.pending = false;
         self.partial = Vec::new();
         self.early = Vec::new();
-        self.gap(reason);
+        self.gap(lapse);
     }
 
     pub(crate) fn take_close(&mut self) -> Option<u32> {
@@ -588,7 +638,7 @@ impl Activity {
                     .as_u64()
                     .ok_or("Invalid heartbeat sequence")?;
                 if self.sequence.is_some_and(|prior| seq > prior) {
-                    self.gap(GAP);
+                    self.gap(Lapse::SequenceGap);
                 }
             }
             Some("event") => {
@@ -600,7 +650,7 @@ impl Activity {
                 let next = self.sequence.and_then(|prior| prior.checked_add(1)) == Some(notice.seq);
                 self.sequence = Some(notice.seq);
                 if !next {
-                    self.gap(GAP);
+                    self.gap(Lapse::SequenceGap);
                     return Ok(());
                 }
                 if self.stalled {
@@ -628,7 +678,7 @@ impl Activity {
                     || self.early.len().saturating_add(bytes.len()) > EARLY_LIMIT
                 {
                     self.early_channel = Some(channel);
-                    self.fail("Early activity byte limit exceeded");
+                    self.fail(Lapse::EarlyBytesOverLimit);
                 } else {
                     self.early_channel = Some(channel);
                     self.early.extend_from_slice(bytes);
@@ -638,7 +688,7 @@ impl Activity {
         }
         for part in bytes.split_inclusive(|byte| *byte == b'\n') {
             if self.partial.len().saturating_add(part.len()) > LINE_LIMIT {
-                self.fail("Activity line limit exceeded");
+                self.fail(Lapse::LineOverLimit);
                 return 0;
             }
             self.partial.extend_from_slice(part);
@@ -648,7 +698,7 @@ impl Activity {
                     .and_then(|value| self.notification(value));
                 self.partial.clear();
                 if result.is_err() {
-                    self.fail("Invalid activity notification");
+                    self.fail(Lapse::InvalidNotification);
                     return 0;
                 }
             }

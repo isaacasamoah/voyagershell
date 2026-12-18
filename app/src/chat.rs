@@ -1,6 +1,7 @@
 use crate::{
     replies::{Ending, Replies, Turn},
     spoken,
+    voice_parts::SendFailure,
     voyager_adapter::Voyager,
 };
 use std::{
@@ -212,8 +213,12 @@ impl Chat {
         let sent = self.voyager.say(&spoken::chat_prompt(text));
         let (delivery, error) = match sent {
             Ok(()) => (Delivery::Accepted, None),
-            Err(failure) if failure.refused => return (Delivery::Rejected, Some(failure.reason)),
-            Err(failure) => (Delivery::Unconfirmed, Some(failure.reason)),
+            Err(failure @ SendFailure::Refused(_)) => {
+                return (Delivery::Rejected, Some(failure.reason()));
+            }
+            Err(failure @ SendFailure::Uncertain) => {
+                (Delivery::Unconfirmed, Some(failure.reason()))
+            }
         };
         self.lines.edit(|record| {
             record.push(id.to_owned(), Role::User, text);

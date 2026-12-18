@@ -36,30 +36,11 @@ impl Terminal for Recorded {
     }
 }
 
-const KINDS: [(&str, Phrase); 7] = [
-    ("blocked", Phrase::NeedsYou),
-    ("not_found", Phrase::Gone),
-    ("finished", Phrase::Gone),
-    ("busy", Phrase::Busy),
-    ("disconnected", Phrase::Disconnected),
-    ("conflict", Phrase::NotRunning),
-    ("anything_else", Phrase::NotRunning),
-];
-
 fn rejected(kind: &str, message: &str) -> ProgramError {
     ProgramError::Rejected {
         kind: kind.into(),
         message: message.into(),
     }
-}
-
-fn names_a_terminal(text: &str) -> bool {
-    let chars: Vec<char> = text.chars().collect();
-    chars.windows(2).enumerate().any(|(at, pair)| {
-        pair[0].eq_ignore_ascii_case(&'t')
-            && pair[1].is_ascii_digit()
-            && (at == 0 || !chars[at - 1].is_alphanumeric())
-    })
 }
 
 #[test]
@@ -91,19 +72,6 @@ fn a_failed_read_of_core_is_unknown_and_never_not_running() {
         message: "no such program".into(),
     };
     assert_eq!(standing_from(Err(refused)), Standing::Unknown);
-}
-
-#[test]
-fn a_refusal_from_core_is_known_and_an_unconfirmed_send_is_not() {
-    let known = failure_of(&rejected("not_found", "no such terminal"));
-    assert!(known.refused);
-    assert_eq!(known.reason, "Not sent. Voyager isn't running.");
-    let lost = failure_of(&ProgramError::Uncertain("no answer".into()));
-    assert!(!lost.refused);
-    assert_eq!(
-        lost.reason,
-        "I can't tell whether that reached Voyager, so I didn't send it again."
-    );
 }
 
 #[test]
@@ -148,7 +116,7 @@ fn only_an_answer_that_says_not_working_counts_as_idle() {
 }
 
 #[test]
-fn each_refusal_kind_gets_the_note_that_matches_its_spoken_line() {
+fn each_refusal_kind_gets_its_note() {
     let notes = [
         (
             "blocked",
@@ -171,19 +139,16 @@ fn each_refusal_kind_gets_the_note_that_matches_its_spoken_line() {
         ),
     ];
     for (kind, note) in notes {
-        assert_eq!(refusal(&rejected(kind, "Core's own words")), note, "{kind}");
-    }
-    for (kind, phrase) in KINDS {
-        assert_eq!(failure_of(&rejected(kind, "x")).phrase, phrase, "{kind}");
-        assert!(
-            refusal(&rejected(kind, "x")).ends_with(phrase.words()),
+        assert_eq!(
+            failure_of(&rejected(kind, "Core's own words")).reason(),
+            note,
             "{kind}"
         );
     }
 }
 
 #[test]
-fn a_lost_or_uncertain_send_never_says_not_sent() {
+fn a_lost_or_unavailable_send_is_uncertain() {
     let lost = [
         ProgramError::Uncertain("Core result unconfirmed".into()),
         ProgramError::Uncertain("Core cancelled: send cancelled before typing".into()),
@@ -192,28 +157,8 @@ fn a_lost_or_uncertain_send_never_says_not_sent() {
         rejected("unavailable", "t1 is still starting"),
     ];
     for error in &lost {
-        let failure = failure_of(error);
-        assert!(!failure.refused, "{error:?}");
-        assert!(!failure.reason.contains("Not sent"), "{error:?}");
-        assert_eq!(failure.reason, Phrase::Unconfirmed.words(), "{error:?}");
-        assert_eq!(failure.phrase, Phrase::Unconfirmed, "{error:?}");
+        assert_eq!(failure_of(error), SendFailure::Uncertain, "{error:?}");
     }
-}
-
-#[test]
-fn no_chat_note_carries_a_terminal_address_or_core_text() {
-    let raw = "Not sent. t1 is blocked (parked)";
-    let mut errors: Vec<ProgramError> = KINDS.iter().map(|(kind, _)| rejected(kind, raw)).collect();
-    errors.push(ProgramError::Uncertain(format!("Core blocked: {raw}")));
-    for error in &errors {
-        let note = refusal(error);
-        assert!(!names_a_terminal(&note), "{note}");
-        assert!(!note.contains("t1") && !note.contains("parked"), "{note}");
-        assert!(!note.contains("Core"), "{note}");
-        assert!(!failure_of(error).reason.contains("(parked)"), "{note}");
-    }
-    assert!(names_a_terminal("Not sent. t1 is blocked"));
-    assert!(!names_a_terminal("Voyager can't take that right now."));
 }
 
 #[test]
@@ -422,12 +367,10 @@ fn a_restart_that_is_stopping_or_starting_refuses_prompts_with_the_not_running_n
     starting.starting("TWO");
     for restart in [stopping(), starting] {
         let voyager = restarting(&restart);
-        let refusal = SendFailure {
-            reason: refusal_note(Phrase::Gone),
-            refused: true,
-            phrase: Phrase::Gone,
-        };
-        assert_eq!(voyager.say("hello"), Err(refusal));
+        assert_eq!(
+            voyager.say("hello"),
+            Err(SendFailure::Refused(Phrase::Gone))
+        );
         assert_eq!(voyager.standing(), Standing::NotRunning);
         assert!(written(&voyager).is_empty());
     }
@@ -456,11 +399,7 @@ impl Voyager for Still {
     }
     fn say(&self, prompt: &str) -> Result<(), SendFailure> {
         if let Some(phrase) = self.refusal {
-            return Err(SendFailure {
-                reason: refusal_note(phrase),
-                refused: true,
-                phrase,
-            });
+            return Err(SendFailure::Refused(phrase));
         }
         self.said.lock().unwrap().push(prompt.into());
         Ok(())
@@ -711,7 +650,7 @@ fn a_prompt_core_refused_is_not_owed() {
     assert!(
         refusing
             .say("[spoken] four")
-            .is_err_and(|failure| failure.refused)
+            .is_err_and(|failure| matches!(failure, SendFailure::Refused(_)))
     );
     let read = read_turn(idle_voyager(&restart), restart.clone());
     assert!(restart.wait(wait, &read, std::time::Duration::ZERO));
@@ -959,7 +898,7 @@ fn a_restart_goes_ahead_once_the_escaped_turn_ends_when_the_follow_up_is_refused
                 assert!(
                     sending
                         .say("[spoken] all of it")
-                        .is_err_and(|failure| failure.refused)
+                        .is_err_and(|failure| matches!(failure, SendFailure::Refused(_)))
                 );
             }),
             Box::new(|| {}),

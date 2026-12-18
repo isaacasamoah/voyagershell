@@ -42,11 +42,9 @@ impl Voyager for Absent {
     }
 
     fn say(&self, _: &str) -> Result<(), voyager_app::voice_parts::SendFailure> {
-        Err(voyager_app::voice_parts::SendFailure {
-            reason: "Not sent. Voyager is absent.".into(),
-            refused: true,
-            phrase: voyager_app::speech::Phrase::Gone,
-        })
+        Err(voyager_app::voice_parts::SendFailure::Refused(
+            voyager_app::speech::Phrase::Gone,
+        ))
     }
 
     fn interrupt(&self) -> Option<String> {
