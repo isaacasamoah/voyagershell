@@ -268,6 +268,25 @@ impl Declared {
     }
 }
 
+pub const OUTSIDE_APP: &[&str] = &[
+    ".agents/",
+    ".claude/",
+    ".github/",
+    "architecture/",
+    "docs/",
+    "experiments/",
+    "tests/architecture/",
+    "tests/formal/",
+    "LICENSE",
+];
+pub const READ_BY_APP: &[&str] = &["docs/voyager-command.md"];
+
+pub fn app_input(file: &str) -> bool {
+    let outside = OUTSIDE_APP.iter().any(|prefix| file.starts_with(prefix))
+        || (!file.contains('/') && file.ends_with(".md"));
+    !outside || READ_BY_APP.contains(&file)
+}
+
 pub fn after_merge(root: &Path, registry: &Registry, range: &str) -> Result<AfterMerge> {
     let (base, head) = range
         .split_once("..")
@@ -305,10 +324,7 @@ pub fn after_merge(root: &Path, registry: &Registry, range: &str) -> Result<Afte
         })
         .map(|journey| journey.name())
         .collect();
-    let touched = picked
-        .iter()
-        .any(|selection| !selection.feature.journeys.is_empty())
-        || Journey::ALL.iter().any(edited);
+    let touched = changed.iter().any(|file| app_input(file));
     Ok(AfterMerge {
         journeys,
         cases,
@@ -676,11 +692,33 @@ debug = "none"
     }
 
     #[test]
-    fn a_range_touching_only_a_feature_without_journeys_needs_none_before_merge() {
+    fn a_range_touching_app_code_outside_every_journey_feature_needs_the_core_set() {
         let repo = Repo::new();
-        let base = repo.commit(&[("desktop/src/text.rs", "a\n")]);
-        let head = repo.commit(&[("desktop/src/text.rs", "b\n")]);
-        assert!(repo.after_merge(&base, &head).before_merge().is_empty());
+        let base = repo.commit(&[("app/src/core_reader.rs", "a\n")]);
+        let head = repo.commit(&[("app/src/core_reader.rs", "b\n")]);
+        assert_eq!(repo.after_merge(&base, &head).before_merge(), core());
+    }
+
+    #[test]
+    fn only_paths_outside_the_app_need_no_journey() {
+        for file in [
+            "docs/workspace.md",
+            "README.md",
+            ".github/workflows/checks.yml",
+            "tests/architecture/gate.cjs",
+        ] {
+            assert!(!app_input(file), "{file}");
+        }
+        for file in [
+            "app/src/core_reader.rs",
+            "Cargo.lock",
+            "desktop/patches/gpui-linux-mailbox.patch",
+            "tests/native/src/native.rs",
+            "docs/voyager-command.md",
+            "app/README.md",
+        ] {
+            assert!(app_input(file), "{file}");
+        }
     }
 
     #[test]

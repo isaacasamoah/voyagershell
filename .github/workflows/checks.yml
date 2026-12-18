@@ -125,12 +125,12 @@ jobs:
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Journey deadlines
         run: cargo run --locked --manifest-path tests/native/Cargo.toml -- lint
+      - run: cargo test --locked --manifest-path tests/native/Cargo.toml
+      - name: Core viewers model
+        run: sh tests/formal/core-viewers/check.sh
       - name: Journey status when no app source changed
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
         env:
           GH_TOKEN: ${{ github.token }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: cargo run --locked --manifest-path tests/native/Cargo.toml -- status --no-app-change HEAD^1..HEAD --commit "$HEAD_SHA"
-      - run: cargo test --locked --manifest-path tests/native/Cargo.toml
-      - name: Core viewers model
-        run: sh tests/formal/core-viewers/check.sh

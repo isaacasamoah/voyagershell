@@ -106,8 +106,8 @@ guard each promise where they can, and a `type_gap` says where they cannot
 yet. Unit tests check one owner at a time. Native journeys in `tests/native`
 drive the real app with `voyager-verification`. The feature map in
 `tests/native/features.toml` and `architecture/features.yaml` ties each feature
-to its sources and journeys, and a pull request that changes the sources of
-a feature with journeys needs the `journeys/merge` status that `voyager-verification status`
+to its sources and journeys, and a pull request that changes any file the app
+is built or tested from needs the `journeys/merge` status that `voyager-verification status`
 posts after its journeys pass. The architecture checks in
 `tests/architecture` keep each file with one owner, as
 [the architecture gate](docs/architecture-gate.md) describes.

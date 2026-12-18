@@ -56,8 +56,8 @@ hold the full mechanism.
    name it. You edit `tests/native/features.toml` and
    `architecture/atlas-features.yaml`. `npm run features:generate` writes
    `architecture/features.yaml` and the table in
-   [docs/features.md](../../docs/features.md). A pull request that changes a
-   journey, or the sources of a feature that has journeys, needs a `journeys/merge` status on its head
+   [docs/features.md](../../docs/features.md). A pull request that changes any
+   file the app is built or tested from needs a `journeys/merge` status on its head
    commit, which `voyager-verification status` posts once the journeys have
    passed on that commit. [Feature registry](#feature-registry) says how.
 6. **Architecture checks.** The architecture checks keep the code's shape.
@@ -133,9 +133,10 @@ commit through `gh`. Write `verdict.json` with `manifest` first. The command ref
 unless every change is committed, `verdict.json` names that commit, every run was
 recorded by a verifier built from this checkout, and the passing head runs on one build
 leave out no case of each journey that the branch needs. The branch needs the list below
-for its merge base with `origin/main` when it changes a journey, or the sources of a feature that has journeys,
-and nothing otherwise. A pull request that needs nothing gets the status from the CI step
-`status --no-app-change`. `status --folder VERDICT_FOLDER --full` posts `journeys/full`
+for its merge base with `origin/main` when it changes any file outside `OUTSIDE_APP` in
+`src/features.rs`, apart from `READ_BY_APP`, and nothing otherwise. A pull request from a
+branch of this repository that needs nothing gets the status from the last CI step,
+`status --no-app-change`. For a pull request from a fork, a maintainer runs that command. `status --folder VERDICT_FOLDER --full` posts `journeys/full`
 and needs every journey. The status proves which verifier ran on which commit. It does
 not prove that the tested binary was built from that commit.
 
