@@ -5,6 +5,8 @@ const net = require("node:net");
 const os = require("node:os");
 const path = require("node:path");
 const { before, after, afterEach } = require("node:test");
+const { main } = require("./gate.cjs");
+const { Snapshot } = require("./snapshot.cjs");
 
 const ROOT = path.resolve(__dirname, "../..");
 const GATE = path.join(__dirname, "gate.cjs");
@@ -74,7 +76,7 @@ function folder(prefix) {
   return directory;
 }
 
-function scratch() {
+function copy() {
   const directory = folder("architecture-gate-");
   const files = execFileSync(
     "git",
@@ -92,18 +94,56 @@ function scratch() {
   return directory;
 }
 
-function run(directory, extra = []) {
+function editCopy(directory, file, change) {
+  const target = path.join(directory, file);
+  fs.writeFileSync(target, change(fs.readFileSync(target, "utf8")));
+}
+
+let checkout;
+
+function scratch() {
+  checkout ??= Snapshot.workingTree(ROOT);
+  return { changes: {} };
+}
+
+function snapshotOf(tree) {
+  return checkout.with(tree.changes);
+}
+
+function read(tree, file) {
+  return file in tree.changes ? tree.changes[file] : checkout.read(file);
+}
+
+function write(tree, file, text) {
+  tree.changes[file] = text;
+}
+
+function edit(tree, file, change) {
+  write(tree, file, change(read(tree, file)));
+}
+
+function config(tree) {
+  const directory = folder("architecture-config-");
+  const snapshot = snapshotOf(tree);
+  for (const file of snapshot.files("tests/architecture/*.yaml"))
+    fs.writeFileSync(
+      path.join(directory, path.posix.basename(file)),
+      snapshot.read(file),
+    );
+  return directory;
+}
+
+function run(tree, extra = []) {
+  return main(extra, () => snapshotOf(tree));
+}
+
+function cli(directory, extra = []) {
   const result = spawnSync(
     "node",
     [GATE, "--repository", directory, ...extra],
     { encoding: "utf8", env: ENV },
   );
   return { status: result.status, out: result.stdout, err: result.stderr };
-}
-
-function edit(directory, file, change) {
-  const target = path.join(directory, file);
-  fs.writeFileSync(target, change(fs.readFileSync(target, "utf8")));
 }
 
 function without(pattern) {
@@ -127,10 +167,16 @@ module.exports = {
   GATE,
   KNOWN,
   ENV,
+  copy,
+  editCopy,
   scratch,
   folder,
-  run,
+  read,
+  write,
   edit,
+  config,
+  run,
+  cli,
   without,
   expectFailure,
 };

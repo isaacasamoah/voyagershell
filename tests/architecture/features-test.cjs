@@ -3,7 +3,7 @@ const { spawnSync } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
 const { test } = require("node:test");
-const { ROOT, ENV, scratch, edit } = require("./fixture.cjs");
+const { ROOT, ENV, copy: scratch, editCopy: edit } = require("./fixture.cjs");
 const { parse } = require("./yaml.cjs");
 
 const SCRIPT = path.join(__dirname, "features.cjs");

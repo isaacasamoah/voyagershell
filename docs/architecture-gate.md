@@ -110,6 +110,8 @@ A missing or unknown input prints one `architecture delta:` line that names it, 
 
 ## Test the gate
 
-`tests/architecture/gate-test.cjs` copies the checkout, plants a failure, and runs the gate on the copy. Each rule has a test that plants its mistake and expects the `NEW` line, and a test that removes the mistake and expects `PASS`. Run it with `node --test tests/architecture/gate-test.cjs`.
+`tests/architecture/gate-test.cjs` reads the checkout into memory once. Each test plants a failure in its own in-memory change set over that read, and runs the gate in the same process. Each rule has a test that plants its mistake and expects the `NEW` line, and a test that removes the mistake and expects `PASS`. One test runs `node tests/architecture/gate.cjs` on the real checkout, so the command line and the working tree reader stay covered. Run it with `node --test tests/architecture/gate-test.cjs`.
+
+The gate reads the tree in one pass. `--rev` reads the files from git objects with `git ls-tree` and `git cat-file --batch`. Without it, the gate reads the working tree files that `git add -A` would stage into an empty index. That is every file git does not ignore, without symbolic links. Each Rust file is tokenized once and every rule reads that result. `cargo metadata` runs once per set of Cargo manifests and Rust file paths, on a folder that holds only those.
 
 `tests/architecture/delta-test.cjs` covers the report. Its unit tests give `compare` hand-built facts and check an added edge, a removed edge, an added host function, an agent tool and an offered operation. Its command tests commit two revisions of a small crate and run the command on them, so they do not need the repository history. Run it with `node --test tests/architecture/delta-test.cjs`.

@@ -1,20 +1,29 @@
 const assert = require("node:assert");
-const { execFileSync, spawnSync } = require("node:child_process");
+const { execFileSync } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
 const { test } = require("node:test");
 const {
+  ROOT,
   KNOWN,
   scratch,
   folder,
-  run,
+  read,
+  write,
   edit,
+  config,
+  run,
+  cli,
   without,
   expectFailure,
 } = require("./fixture.cjs");
+const { Snapshot } = require("./snapshot.cjs");
+
+let checkout;
+const current = () => (checkout ??= cli(ROOT));
 
 test("the current checkout passes with its known violations", () => {
-  const result = run(scratch());
+  const result = current();
   assert.strictEqual(result.status, 0, result.out + result.err);
   assert.match(result.out, /13 violations, 13 known\n.*PASS\n$/s);
 });
@@ -24,6 +33,48 @@ test("the report is identical across runs and checkout locations", () => {
   const second = scratch();
   assert.strictEqual(run(first).out, run(second).out);
   assert.strictEqual(run(first).out, run(first).out);
+  assert.strictEqual(run(first).out, current().out);
+});
+
+test("the working tree snapshot keeps untracked files and leaves out links, ignored and deleted files", () => {
+  const directory = folder("architecture-tree-");
+  const git = (...args) =>
+    execFileSync(
+      "git",
+      ["-c", "user.name=t", "-c", "user.email=t@t", ...args],
+      { cwd: directory, stdio: "pipe" },
+    );
+  git("init", "-q");
+  fs.writeFileSync(path.join(directory, ".gitignore"), "ignored.md\n");
+  fs.writeFileSync(path.join(directory, "kept.md"), "kept\n");
+  fs.writeFileSync(path.join(directory, "gone.md"), "gone\n");
+  fs.writeFileSync(path.join(directory, "tracked-ignored.md"), "tracked\n");
+  fs.symlinkSync("kept.md", path.join(directory, "link.md"));
+  git("add", "-A");
+  git("commit", "-q", "-m", "first");
+  fs.appendFileSync(path.join(directory, ".gitignore"), "tracked-ignored.md\n");
+  fs.rmSync(path.join(directory, "gone.md"));
+  fs.writeFileSync(path.join(directory, "untracked.md"), "new\n");
+  fs.writeFileSync(path.join(directory, "ignored.md"), "ignored\n");
+  const snapshot = Snapshot.workingTree(directory);
+  assert.deepStrictEqual([...snapshot.blobs.keys()].sort(), [
+    ".gitignore",
+    "kept.md",
+    "untracked.md",
+  ]);
+  assert.strictEqual(snapshot.read("untracked.md"), "new\n");
+  assert.strictEqual(
+    snapshot.blobs.get("kept.md"),
+    git("hash-object", "kept.md").toString().trim(),
+  );
+  const committed = Snapshot.at(directory, "HEAD");
+  assert.deepStrictEqual([...committed.blobs.keys()].sort(), [
+    ".gitignore",
+    "gone.md",
+    "kept.md",
+    "tracked-ignored.md",
+  ]);
+  assert.strictEqual(committed.read("gone.md"), "gone\n");
 });
 
 test("a new #[path] include of experiments source fails", () => {
@@ -65,14 +116,7 @@ function reaching(file, planted) {
 }
 
 function plant(directory, file, planted, text, line) {
-  fs.mkdirSync(path.join(directory, "experiments/planted"), {
-    recursive: true,
-  });
-  if (planted)
-    fs.writeFileSync(
-      path.join(directory, "experiments/planted", planted),
-      text,
-    );
+  if (planted) write(directory, `experiments/planted/${planted}`, text);
   edit(directory, file, (source) => `${source}\n${line}\n`);
 }
 
@@ -130,11 +174,8 @@ for (const [file, owner] of BINARY_ROOTS)
 
 test("include_str! and include! of a product file still pass", () => {
   const directory = scratch();
-  fs.writeFileSync(path.join(directory, "app/planted.md"), "# planted\n");
-  fs.writeFileSync(
-    path.join(directory, "app/src/content/planted.rs"),
-    "fn planted() {}\n",
-  );
+  write(directory, "app/planted.md", "# planted\n");
+  write(directory, "app/src/content/planted.rs", "fn planted() {}\n");
   edit(
     directory,
     "app/src/lib.rs",
@@ -149,41 +190,21 @@ const UNRESOLVED = [
   [
     "a computed path",
     (directory) => {
-      fs.mkdirSync(path.join(directory, "experiments/planted"), {
-        recursive: true,
-      });
-      fs.writeFileSync(
-        path.join(directory, "experiments/planted/AGENTS.md"),
-        "# planted\n",
-      );
+      write(directory, "experiments/planted/AGENTS.md", "# planted\n");
       return 'include_str!(concat!("../../experiments/", "planted/AGENTS.md"))';
     },
   ],
   [
     "a symlink the snapshot drops",
     (directory) => {
-      fs.mkdirSync(path.join(directory, "experiments/planted"), {
-        recursive: true,
-      });
-      fs.writeFileSync(
-        path.join(directory, "experiments/planted/AGENTS.md"),
-        "# planted\n",
-      );
-      fs.symlinkSync(
-        "../experiments/planted/AGENTS.md",
-        path.join(directory, "app/planted-link.md"),
-      );
+      write(directory, "experiments/planted/AGENTS.md", "# planted\n");
       return 'include_str!("../planted-link.md")';
     },
   ],
   [
     "a file git ignores",
     (directory) => {
-      fs.appendFileSync(
-        path.join(directory, ".gitignore"),
-        "\napp/ignored.md\n",
-      );
-      fs.writeFileSync(path.join(directory, "app/ignored.md"), "# ignored\n");
+      edit(directory, ".gitignore", (text) => `${text}\napp/ignored.md\n`);
       return 'include_str!("../ignored.md")';
     },
   ],
@@ -307,9 +328,7 @@ test("a known entry without an owner is refused", () => {
 });
 
 function lines(directory, file) {
-  return (
-    fs.readFileSync(path.join(directory, file), "utf8").split("\n").length - 1
-  );
+  return read(directory, file).split("\n").length - 1;
 }
 
 test("growing a known large file by one line fails", () => {
@@ -324,10 +343,7 @@ test("growing a known large file by one line fails", () => {
 
 test("a new file over the limit fails", () => {
   const directory = scratch();
-  fs.writeFileSync(
-    path.join(directory, "app/src/planted.rs"),
-    "fn planted() {}\n".repeat(1001),
-  );
+  write(directory, "app/src/planted.rs", "fn planted() {}\n".repeat(1001));
   expectFailure(
     run(directory),
     "NEW file-size: app/src/planted.rs has 1001 lines, over the limit of 1000",
@@ -336,8 +352,9 @@ test("a new file over the limit fails", () => {
 
 test("a new architecture tool file over the limit fails", () => {
   const directory = scratch();
-  fs.writeFileSync(
-    path.join(directory, "tests/architecture/planted.cjs"),
+  write(
+    directory,
+    "tests/architecture/planted.cjs",
     "const planted = 1;\n".repeat(1001),
   );
   expectFailure(
@@ -348,8 +365,9 @@ test("a new architecture tool file over the limit fails", () => {
 
 test("a file at the limit passes", () => {
   const directory = scratch();
-  fs.writeFileSync(
-    path.join(directory, "app/src/content/planted.rs"),
+  write(
+    directory,
+    "app/src/content/planted.rs",
     "fn planted() {}\n".repeat(1000),
   );
   const result = run(directory);
@@ -377,12 +395,14 @@ test("a large file that is not recorded fails", () => {
 
 test("a new TypeScript import cycle fails", () => {
   const directory = scratch();
-  fs.writeFileSync(
-    path.join(directory, "desktop/canvas/planted-a.ts"),
+  write(
+    directory,
+    "desktop/canvas/planted-a.ts",
     'import { b } from "./planted-b.js";\nexport const a = b;\n',
   );
-  fs.writeFileSync(
-    path.join(directory, "desktop/canvas/planted-b.ts"),
+  write(
+    directory,
+    "desktop/canvas/planted-b.ts",
     'import { a } from "./planted-a.js";\nexport const b = a;\n',
   );
   expectFailure(
@@ -402,15 +422,10 @@ const CHILD_CYCLE =
   "rs:voyager_app::content <-> rs:voyager_app::content::package";
 
 function ruled(directory, change) {
-  const file = path.join(directory, "tests/architecture/rules-planted.yaml");
+  const file = path.join(config(directory), "rules-planted.yaml");
   fs.writeFileSync(
     file,
-    change(
-      fs.readFileSync(
-        path.join(directory, "tests/architecture/rules.yaml"),
-        "utf8",
-      ),
-    ),
+    change(read(directory, "tests/architecture/rules.yaml")),
   );
   return file;
 }

@@ -1,8 +1,15 @@
 const assert = require("node:assert");
-const fs = require("node:fs");
 const path = require("node:path");
 const { test } = require("node:test");
-const { scratch, run, edit, expectFailure } = require("./fixture.cjs");
+const {
+  scratch,
+  read,
+  write,
+  edit,
+  config,
+  run,
+  expectFailure,
+} = require("./fixture.cjs");
 
 const STUB =
   "pub(crate) mod inner { pub(crate) fn probe() {} }\npub(crate) fn probe() {}\n";
@@ -21,7 +28,7 @@ function prepared() {
   const directory = scratch();
   const root = "app/src/families.rs";
   for (const name of ["sample", "content", "layering"])
-    fs.writeFileSync(path.join(directory, FAMILY_FILES[name]), STUB);
+    write(directory, FAMILY_FILES[name], STUB);
   edit(
     directory,
     root,
@@ -38,7 +45,8 @@ function prepared() {
 }
 
 function inScratch(directory) {
-  const own = (name) => path.join(directory, "tests/architecture", name);
+  const folder = config(directory);
+  const own = (name) => path.join(folder, name);
   return run(directory, [
     "--rules",
     own("rules.yaml"),
@@ -84,7 +92,7 @@ function families(plant) {
     root,
     appendTo: (file, text) => at(file, (old) => old + text),
     prependTo: (file, text) => at(file, (old) => text + old),
-    write: (file, text) => fs.writeFileSync(path.join(directory, file), text),
+    write: (file, text) => write(directory, file, text),
   });
   return inScratch(directory);
 }
@@ -397,12 +405,11 @@ for (const [name, rule, exact, plant] of ALIASES) {
 }
 
 function withoutRule(directory, id) {
-  const file = path.join(directory, "tests/architecture/rules.yaml");
-  const kept = fs
-    .readFileSync(file, "utf8")
+  const file = "tests/architecture/rules.yaml";
+  const kept = read(directory, file)
     .split("\n  - id: ")
     .filter((entry, index) => index === 0 || !entry.startsWith(id));
-  fs.writeFileSync(file, kept.join("\n  - id: "));
+  write(directory, file, kept.join("\n  - id: "));
 }
 
 for (const [name, rule, exact, plant] of [SHARED_ALIAS, ALIASES[2]]) {
@@ -415,7 +422,7 @@ for (const [name, rule, exact, plant] of [SHARED_ALIAS, ALIASES[2]]) {
       root,
       appendTo: (file, text) => at(file, (old) => old + text),
       prependTo: (file, text) => at(file, (old) => text + old),
-      write: (file, text) => fs.writeFileSync(path.join(directory, file), text),
+      write: (file, text) => write(directory, file, text),
     });
     withoutRule(directory, rule);
     const result = inScratch(directory);

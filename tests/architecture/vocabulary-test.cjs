@@ -5,6 +5,8 @@ const path = require("node:path");
 const { test } = require("node:test");
 const {
   ENV,
+  copy,
+  editCopy,
   scratch,
   folder,
   run,
@@ -102,10 +104,12 @@ function vocabularyCheck(directory, extra = []) {
 
 test("a link into another repository passes the vocabulary rule and the codemod leaves it", () => {
   const link = `[Herdr](https://github.com/herdrdev/herdr-app/blob/x/defaults/${["mo", "ds"].join("")}/worktree/main.js)`;
-  const directory = scratch();
-  edit(directory, "docs/workspace.md", (text) => `${text}\n${link}\n`);
-  const result = run(directory);
+  const tree = scratch();
+  edit(tree, "docs/workspace.md", (text) => `${text}\n${link}\n`);
+  const result = run(tree);
   assert.strictEqual(result.status, 0, result.out + result.err);
+  const directory = copy();
+  editCopy(directory, "docs/workspace.md", (text) => `${text}\n${link}\n`);
   execFileSync("git", ["add", "-A"], { cwd: directory });
   for (const stage of ["2", "5"]) codemod(directory, stage);
   assert.ok(
@@ -116,7 +120,7 @@ test("a link into another repository passes the vocabulary rule and the codemod 
 });
 
 test("the codemod rewrites a planted old word with the table", () => {
-  const directory = scratch();
+  const directory = copy();
   const planted = path.join(directory, "app/src/planted.rs");
   fs.writeFileSync(planted, `pub struct ${OLD_WORD}(pub String);\n`);
   execFileSync("git", ["add", "-A"], { cwd: directory });
@@ -424,7 +428,7 @@ test("the gate names a planted retired form end to end", () => {
 });
 
 test("the codemod swaps an identifier form and keeps its case", () => {
-  const directory = scratch();
+  const directory = copy();
   const planted = path.join(directory, "desktop/src/planted.rs");
   fs.writeFileSync(
     planted,
@@ -440,7 +444,7 @@ test("the codemod swaps an identifier form and keeps its case", () => {
 });
 
 test("the codemod rewrites a Python get of an old stored key", () => {
-  const directory = scratch();
+  const directory = copy();
   const planted = path.join(directory, "tests/native/planted.py");
   fs.writeFileSync(
     planted,
@@ -455,14 +459,14 @@ test("the codemod rewrites a Python get of an old stored key", () => {
 });
 
 test("the vocabulary check passes on the current checkout", () => {
-  const result = vocabularyCheck(scratch());
+  const result = vocabularyCheck(copy());
   assert.strictEqual(result.status, 0, result.out + result.err);
   assert.match(result.out, /PASS\n$/);
 });
 
 test("the vocabulary check names a stale glossary", () => {
-  const directory = scratch();
-  edit(directory, "docs/glossary.md", (text) => `${text}\nextra\n`);
+  const directory = copy();
+  editCopy(directory, "docs/glossary.md", (text) => `${text}\nextra\n`);
   const result = vocabularyCheck(directory);
   assert.strictEqual(result.status, 1);
   assert.match(
@@ -472,8 +476,8 @@ test("the vocabulary check names a stale glossary", () => {
 });
 
 test("the vocabulary check names a word with two owners or no meaning", () => {
-  const directory = scratch();
-  edit(
+  const directory = copy();
+  editCopy(
     directory,
     "tests/architecture/vocabulary.yaml",
     (text) =>
@@ -488,8 +492,8 @@ test("the vocabulary check names a word with two owners or no meaning", () => {
 });
 
 test("the vocabulary check names a retired word in a definition", () => {
-  const directory = scratch();
-  edit(directory, "tests/architecture/vocabulary.yaml", (text) =>
+  const directory = copy();
+  editCopy(directory, "tests/architecture/vocabulary.yaml", (text) =>
     text.replace("A tab in a Voyage.", `A ${OLD_UI} package in a Voyage.`),
   );
   const result = vocabularyCheck(directory, [
@@ -503,8 +507,8 @@ test("the vocabulary check names a retired word in a definition", () => {
 });
 
 test("the vocabulary check names a context that owns a missing file", () => {
-  const directory = scratch();
-  edit(directory, "tests/architecture/vocabulary.yaml", (text) =>
+  const directory = copy();
+  editCopy(directory, "tests/architecture/vocabulary.yaml", (text) =>
     text.replace("app/src/core.rs,", "app/src/gone.rs,"),
   );
   const result = vocabularyCheck(directory, [
@@ -521,8 +525,8 @@ test("the vocabulary check names a context that owns a missing file", () => {
 const GONE = join("FleetId", "ThatIsGone");
 
 test("the vocabulary check names a code name that is gone", () => {
-  const directory = scratch();
-  edit(directory, "tests/architecture/vocabulary.yaml", (text) =>
+  const directory = copy();
+  editCopy(directory, "tests/architecture/vocabulary.yaml", (text) =>
     text.replace("code: [FleetId]", `code: [${GONE}]`),
   );
   const result = vocabularyCheck(directory, [
@@ -537,7 +541,7 @@ test("the vocabulary check names a code name that is gone", () => {
 });
 
 test("renaming a glossary code name out of the product makes the check fail", () => {
-  const directory = scratch();
+  const directory = copy();
   const rename = (folder) => {
     for (const entry of fs.readdirSync(path.join(directory, folder), {
       withFileTypes: true,
@@ -562,7 +566,7 @@ test("renaming a glossary code name out of the product makes the check fail", ()
 });
 
 test("the codemod writes Vessel ID with the glossary case", () => {
-  const directory = scratch();
+  const directory = copy();
   const planted = path.join(directory, "docs/planted.md");
   fs.writeFileSync(planted, `The ${join("content", " ID")} is stable.\n`);
   execFileSync("git", ["add", "-A"], { cwd: directory });
@@ -575,7 +579,7 @@ test("the codemod writes Vessel ID with the glossary case", () => {
 });
 
 test("the vocabulary check names a deleted tracked document as stale", () => {
-  const directory = scratch();
+  const directory = copy();
   execFileSync("git", ["add", "-A"], { cwd: directory });
   fs.rmSync(path.join(directory, "docs/context-map.md"));
   const result = spawnSync(
