@@ -129,9 +129,10 @@ and [the doc map](../../docs/features.md#the-doc-map) says what a pull request o
 when it changes that code.
 
 `desktop/build.rs` stamps `voyager-shell` with the commit it was built from. The stamp is
-the `HEAD` commit, with `-dirty` added when a tracked file under `app/`, `contract/`,
+the `HEAD` commit, with `-dirty` added when a file under `app/`, `contract/`,
 `content/`, `desktop/` or `distribution/`, or `Cargo.toml` or `Cargo.lock`, differs from
-`HEAD`, or `unknown` when git is unavailable. Cargo reruns the script when any of those
+`HEAD`, an untracked file that git does not ignore included, or `unknown` when git is
+unavailable. Cargo reruns the script when any of those
 inputs changes or the checkout moves to another commit. `run` reads the stamp from the
 candidate and from the second build and records them as `sourceCommit` and
 `secondSourceCommit` in `checks.json`.
