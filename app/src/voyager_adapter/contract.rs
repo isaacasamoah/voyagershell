@@ -1,13 +1,9 @@
-use crate::speech::{Phrase, Standing};
+use crate::speech::Standing;
 use crate::voice_parts::SendFailure;
 use crate::voyager_agent::Served;
 use std::sync::Arc;
 
 pub type Note = Arc<dyn Fn(&str) + Send + Sync>;
-
-pub fn refusal_note(phrase: Phrase) -> String {
-    format!("Not sent. {}", phrase.words())
-}
 
 pub trait Voyager: Send + Sync {
     fn standing(&self) -> Standing;

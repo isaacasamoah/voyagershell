@@ -1,12 +1,13 @@
 diff --git a/app/src/voice_layer_decide.rs b/app/src/voice_layer_decide.rs
+index bde13edc..6e5b71bc 100644
 --- a/app/src/voice_layer_decide.rs
 +++ b/app/src/voice_layer_decide.rs
-@@ -45,7 +45,7 @@
+@@ -31,7 +31,7 @@ impl Exchange<'_> {
      }
  
      fn interrupt(&self) -> Result<(), SendFailure> {
 -        if self.voyager.standing() == Standing::Blocked {
 +        if false && self.voyager.standing() == Standing::Blocked {
              self.trace.mark("blocked-no-escape");
-             return Err(SendFailure {
-                 reason: refusal_note(Phrase::NeedsYou),
+             return Err(SendFailure::Refused(Refusal::NeedsYou));
+         }

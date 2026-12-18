@@ -1,11 +1,14 @@
 use crate::adoption::{Labelled, Origin};
 use serde::Deserialize;
 use serde_json::Value;
-use std::{
-    collections::{BTreeMap, BTreeSet, HashMap, VecDeque},
-    time::{SystemTime, UNIX_EPOCH},
-};
-use voyager_contract::activity::{ActivityState, Projection, ReportedActivity};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use voyager_contract::activity::{Projection, ReportedActivity};
+
+#[path = "activity_fact.rs"]
+mod fact;
+
+pub(crate) use fact::Lapse;
+use fact::{Fact, lapsed, observed, unknown};
 
 pub(crate) const LINE_LIMIT: usize = 1024 * 1024;
 pub(crate) const EARLY_LIMIT: usize = 256 * 1024;
@@ -13,29 +16,6 @@ const TERMINAL_LIMIT: usize = 256;
 const REPORT_LIMIT: usize = 1024;
 const ENDED: &str = "Program observation ended or was lost";
 const ABSENT: &str = "Terminal absent from Core snapshot";
-const GAP: &str = "Activity sequence gap";
-
-#[derive(Deserialize)]
-struct Root {
-    state: String,
-    kind: Option<String>,
-    progress: Option<u8>,
-    #[serde(default)]
-    app: String,
-    #[serde(default)]
-    title: String,
-    #[serde(default)]
-    msg: String,
-}
-
-#[derive(Deserialize)]
-struct Fact {
-    status: Option<Root>,
-    reported: Option<bool>,
-    status_ms: Option<u64>,
-    #[serde(default)]
-    records: HashMap<String, serde::de::IgnoredAny>,
-}
 
 #[derive(Deserialize)]
 struct Terminal {
@@ -93,7 +73,7 @@ pub(crate) enum Report {
     },
     Removed,
     Document,
-    Gap(String),
+    Gap(Lapse),
 }
 
 pub(crate) struct Event {
@@ -106,7 +86,7 @@ pub(crate) struct Event {
 pub(crate) struct Activity {
     entries: BTreeMap<String, Entry>,
     pub(crate) revision: u64,
-    unavailable: Option<String>,
+    unavailable: Option<Lapse>,
     binding_limited: bool,
     dirty: bool,
     pub(crate) channel: Option<u32>,
@@ -120,78 +100,6 @@ pub(crate) struct Activity {
     stalled: bool,
     inbox: VecDeque<Event>,
     wake: Option<Box<dyn Fn() + Send + Sync>>,
-}
-
-fn unknown(reason: &str) -> ReportedActivity {
-    ReportedActivity {
-        state: ActivityState::Unknown,
-        reason: Some(reason.into()),
-        reported: None,
-        app: None,
-        title: None,
-        message: None,
-        kind: None,
-        progress: None,
-        source_ms: None,
-        observed_ms: None,
-        sequence: None,
-        limited: reason.contains("limit"),
-    }
-}
-
-fn observed(fact: Fact, seq: Option<u64>) -> ReportedActivity {
-    let mut result = unknown(if fact.reported.is_none() {
-        "Core reported flag is unavailable"
-    } else if fact.reported == Some(false) {
-        "No status was reported"
-    } else if !fact.records.is_empty() {
-        "Only child records were reported"
-    } else {
-        "The root status was cleared"
-    });
-    result.reported = fact.reported;
-    result.source_ms = fact.status_ms.map(|value| value.to_string());
-    result.observed_ms = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .ok()
-        .map(|value| value.as_millis().to_string());
-    result.sequence = seq.map(|value| value.to_string());
-    if fact.reported != Some(true) && fact.status.is_some() {
-        result.reason = Some("Root metadata was not marked reported".into());
-        return result;
-    }
-    if let Some(root) = fact.status {
-        result.state = match root.state.as_str() {
-            "working" => ActivityState::Working,
-            "blocked" => ActivityState::Blocked,
-            "idle" => ActivityState::Idle,
-            "done" => ActivityState::Done,
-            "error" => ActivityState::Error,
-            _ => ActivityState::Unknown,
-        };
-        result.reason =
-            (result.state == ActivityState::Unknown).then(|| "Unsupported reported word".into());
-        if root.app.len() <= 32 {
-            result.app = (!root.app.is_empty()).then_some(root.app);
-        } else {
-            result.limited = true;
-        }
-        if root
-            .kind
-            .as_deref()
-            .is_none_or(|kind| matches!(kind, "permission" | "question" | "auth"))
-        {
-            result.kind = root.kind;
-        } else {
-            result.limited = true;
-        }
-        result.progress = root.progress.filter(|value| *value <= 100);
-        result.limited |= root.progress.is_some() && result.progress.is_none();
-        if result.limited && result.reason.is_none() {
-            result.reason = Some("Unsupported optional metadata was omitted".into());
-        }
-    }
-    result
 }
 
 impl Activity {
@@ -213,7 +121,7 @@ impl Activity {
             self.stalled = true;
             if let Some(last) = self.inbox.back_mut() {
                 last.terminal = None;
-                last.report = Report::Gap("Activity report limit exceeded".into());
+                last.report = Report::Gap(Lapse::ReportsOverLimit);
             }
             return;
         }
@@ -235,12 +143,12 @@ impl Activity {
         }
     }
 
-    fn gap(&mut self, reason: &str) {
+    fn gap(&mut self, lapse: Lapse) {
         self.stalled = true;
         self.push(Event {
             sequence: self.sequence.unwrap_or(0),
             terminal: None,
-            report: Report::Gap(reason.into()),
+            report: Report::Gap(lapse),
         });
     }
 
@@ -286,8 +194,8 @@ impl Activity {
                 }
                 exited
             }
-            (Report::Gap(reason), _) => {
-                self.invalidate(&reason);
+            (Report::Gap(lapse), _) => {
+                self.invalidate(lapse);
                 Vec::new()
             }
             (
@@ -318,7 +226,10 @@ impl Activity {
         self.entries
             .get(address)
             .map(|entry| entry.fact.clone())
-            .unwrap_or_else(|| unknown("Terminal observation limit or unbound address"))
+            .unwrap_or_else(|| ReportedActivity {
+                limited: true,
+                ..unknown("Terminal observation limit or unbound address")
+            })
     }
 
     pub(crate) fn running(&self, address: &str) -> Option<bool> {
@@ -359,7 +270,7 @@ impl Activity {
                 }
                 fact
             })
-            .unwrap_or_else(|_| unknown("Invalid terminal activity metadata"))
+            .unwrap_or_else(|_| lapsed(Lapse::InvalidMetadata))
     }
 
     pub(crate) fn projection(&self) -> Projection {
@@ -414,18 +325,20 @@ impl Activity {
             self.entries.insert(
                 address.into(),
                 Entry {
-                    fact: unknown(self.unavailable.as_deref().unwrap_or("Not yet observed")),
+                    fact: self
+                        .unavailable
+                        .map_or_else(|| unknown("Not yet observed"), lapsed),
                     revision: self.revision,
                 },
             );
         }
     }
 
-    fn invalidate(&mut self, reason: &str) {
-        self.unavailable = Some(reason.into());
+    fn invalidate(&mut self, lapse: Lapse) {
+        self.unavailable = Some(lapse);
         self.changed();
         for entry in self.entries.values_mut() {
-            entry.fact = unknown(reason);
+            entry.fact = lapsed(lapse);
             entry.revision = self.revision;
         }
     }
@@ -436,12 +349,12 @@ impl Activity {
             && (self.pending || self.channel == Some(channel))
     }
 
-    pub(crate) fn fail(&mut self, reason: &str) {
+    pub(crate) fn fail(&mut self, lapse: Lapse) {
         self.close = self.channel.take().or(self.early_channel.take());
         self.pending = false;
         self.partial = Vec::new();
         self.early = Vec::new();
-        self.gap(reason);
+        self.gap(lapse);
     }
 
     pub(crate) fn take_close(&mut self) -> Option<u32> {
@@ -588,7 +501,7 @@ impl Activity {
                     .as_u64()
                     .ok_or("Invalid heartbeat sequence")?;
                 if self.sequence.is_some_and(|prior| seq > prior) {
-                    self.gap(GAP);
+                    self.gap(Lapse::SequenceGap);
                 }
             }
             Some("event") => {
@@ -600,7 +513,7 @@ impl Activity {
                 let next = self.sequence.and_then(|prior| prior.checked_add(1)) == Some(notice.seq);
                 self.sequence = Some(notice.seq);
                 if !next {
-                    self.gap(GAP);
+                    self.gap(Lapse::SequenceGap);
                     return Ok(());
                 }
                 if self.stalled {
@@ -628,7 +541,7 @@ impl Activity {
                     || self.early.len().saturating_add(bytes.len()) > EARLY_LIMIT
                 {
                     self.early_channel = Some(channel);
-                    self.fail("Early activity byte limit exceeded");
+                    self.fail(Lapse::EarlyBytesOverLimit);
                 } else {
                     self.early_channel = Some(channel);
                     self.early.extend_from_slice(bytes);
@@ -638,7 +551,7 @@ impl Activity {
         }
         for part in bytes.split_inclusive(|byte| *byte == b'\n') {
             if self.partial.len().saturating_add(part.len()) > LINE_LIMIT {
-                self.fail("Activity line limit exceeded");
+                self.fail(Lapse::LineOverLimit);
                 return 0;
             }
             self.partial.extend_from_slice(part);
@@ -648,7 +561,7 @@ impl Activity {
                     .and_then(|value| self.notification(value));
                 self.partial.clear();
                 if result.is_err() {
-                    self.fail("Invalid activity notification");
+                    self.fail(Lapse::InvalidNotification);
                     return 0;
                 }
             }
@@ -972,6 +885,7 @@ mod tests {
         facts.bind(names.iter().map(String::as_str));
         assert_eq!(facts.entries.len(), TERMINAL_LIMIT);
         assert_eq!(facts.get("not-bound").state, ActivityState::Unknown);
+        assert!(facts.get("not-bound").limited);
         let projection = serde_json::to_value(facts.projection()).unwrap();
         assert_eq!(projection["limited"], true);
         assert_eq!(

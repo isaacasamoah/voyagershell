@@ -1,5 +1,8 @@
 use super::{Core, Stream, Streams, TOTAL_LIMIT, VIEW_LIMIT, pending::Replies};
-use crate::{activity::Activity, wire::Frame};
+use crate::{
+    activity::{Activity, Lapse},
+    wire::Frame,
+};
 use serde_json::Value;
 use std::{
     collections::HashSet,
@@ -132,7 +135,7 @@ impl Reader {
             replies.clear();
         }
         if let Ok(mut activity) = self.activity.lock() {
-            activity.fail("Core is disconnected");
+            activity.fail(Lapse::Disconnected);
         }
         if let Ok(streams) = self.streams.lock() {
             for stream in streams.buffers.values() {

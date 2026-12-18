@@ -328,11 +328,7 @@ struct Rig {
 
 impl Rig {
     fn new(mics: Vec<Mic>, standing: Standing, refuse: bool) -> Self {
-        let failure = refuse.then(|| SendFailure {
-            reason: "Not sent. Voyager is waiting for an answer I can't show you.".into(),
-            refused: true,
-            phrase: Phrase::NotRunning,
-        });
+        let failure = refuse.then_some(SendFailure::Refused(Refusal::NeedsYou));
         Self::failing(mics, standing, failure)
     }
 
@@ -660,7 +656,7 @@ fn a_refused_send_is_said_aloud_once_and_put_in_the_chat_and_never_retried() {
         "Not sent. Voyager is waiting for an answer I can't show you."
     );
     assert!(rig.said().is_empty());
-    assert_eq!(rig.played(), vec![mark(Phrase::NotRunning)]);
+    assert_eq!(rig.played(), vec![mark(Phrase::NeedsYou)]);
     assert_eq!(
         rig.noted.lock().unwrap().clone(),
         vec!["Not sent. Voyager is waiting for an answer I can't show you."]

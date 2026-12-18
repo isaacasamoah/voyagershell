@@ -448,7 +448,7 @@ sources = ["app/src/families/terminal/lifecycle.rs", "app/src/families/terminal.
 
 [[section]]
 doc = "docs/terminal.md#program-reported-activity"
-sources = ["app/src/activity.rs", "app/src/core_reader.rs", "app/src/client_core.rs", "desktop/canvas/activity.ts", "contract/src/activity.rs", "app/core-schema.json", "tests/native/src/agent.rs"]
+sources = ["app/src/activity.rs", "app/src/activity_fact.rs", "app/src/core_reader.rs", "app/src/client_core.rs", "desktop/canvas/activity.ts", "contract/src/activity.rs", "app/core-schema.json", "tests/native/src/agent.rs"]
 
 [[section]]
 doc = "docs/terminal.md#stop-session-transaction"

@@ -104,7 +104,7 @@ fn a_rest_sent_as_a_new_turn_while_a_restart_stops_voyager_is_refused() {
     let restart = Restart::default();
     let rig = talked_over_through(&restart, true);
     assert_eq!(writes(&rig), vec![talk_over::ESCAPE]);
-    assert_eq!(rig.notes(), vec![refusal_note(Phrase::Gone)]);
+    assert_eq!(rig.notes(), vec!["Not sent. Voyager isn't running."]);
 }
 
 #[test]
