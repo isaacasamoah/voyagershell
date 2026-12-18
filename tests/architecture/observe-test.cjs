@@ -4,7 +4,8 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { test, after } = require("node:test");
-const { observe } = require("./observe.cjs");
+const { observe: observeSnapshot } = require("./observe.cjs");
+const { Snapshot } = require("./snapshot.cjs");
 const { stringify, parse } = require("./yaml.cjs");
 const { analyse, modules } = require("./rust.cjs");
 
@@ -51,6 +52,10 @@ after(() => {
   for (const directory of temporary)
     fs.rmSync(directory, { recursive: true, force: true });
 });
+
+function observe(repository, revision, config) {
+  return observeSnapshot(Snapshot.at(repository, revision), config);
+}
 
 function scratch(prefix) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
@@ -222,7 +227,8 @@ function hidden(directory, revision) {
     [
       "-e",
       `const { observe } = require(${JSON.stringify(path.join(tool, "observe.cjs"))});
-const { observed } = observe(${JSON.stringify(directory)}, ${JSON.stringify(revision)}, ${JSON.stringify(CONFIG)});
+const { Snapshot } = require(${JSON.stringify(path.join(tool, "snapshot.cjs"))});
+const { observed } = observe(Snapshot.at(${JSON.stringify(directory)}, ${JSON.stringify(revision)}), ${JSON.stringify(CONFIG)});
 console.log(observed.edges.filter((edge) => edge.kind === "imports").length);`,
     ],
     { cwd: tool, encoding: "utf8", env: ENV },

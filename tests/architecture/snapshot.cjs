@@ -1,7 +1,6 @@
 const { execFileSync } = require("node:child_process");
 const crypto = require("node:crypto");
 const fs = require("node:fs");
-const os = require("node:os");
 const path = require("node:path");
 
 function glob(pattern) {
@@ -22,59 +21,153 @@ function digest(text, size = 64) {
   return crypto.createHash("sha256").update(text).digest("hex").slice(0, size);
 }
 
+function git(repository, args, options = {}) {
+  return execFileSync("git", ["-C", repository, ...args], {
+    maxBuffer: 1 << 30,
+    ...options,
+  });
+}
+
+function blobId(text) {
+  const bytes = Buffer.from(text, "utf8");
+  return crypto
+    .createHash("sha1")
+    .update(`blob ${bytes.length}\0`)
+    .update(bytes)
+    .digest("hex");
+}
+
+function byPath(a, b) {
+  return Buffer.compare(Buffer.from(a), Buffer.from(b));
+}
+
+function names(output) {
+  return output.toString("utf8").split("\0").filter(Boolean);
+}
+
+function batch(repository, ids) {
+  const unique = [...new Set(ids)];
+  const output = git(repository, ["cat-file", "--batch"], {
+    input: unique.map((id) => `${id}\n`).join(""),
+  });
+  const texts = new Map();
+  let cursor = 0;
+  for (const id of unique) {
+    const end = output.indexOf(10, cursor);
+    const header = output.toString("utf8", cursor, end).split(" ");
+    if (header[0] !== id || header[1] !== "blob")
+      throw new Error(`git cat-file did not return blob ${id}`);
+    const size = Number(header[2]);
+    texts.set(id, output.toString("utf8", end + 1, end + 1 + size));
+    cursor = end + 1 + size + 1;
+  }
+  return texts;
+}
+
 class Snapshot {
-  constructor(repository, revision) {
+  constructor(repository, texts, blobs, { tree = null, commit = null } = {}) {
     this.repository = repository;
-    this.tree = this.git([
+    this.root = "/snapshot";
+    this.tree = tree;
+    this.commit = commit;
+    this.texts = texts;
+    this.blobs = blobs;
+    this.split = new Map();
+    this.folders = null;
+  }
+  static at(repository, revision) {
+    const tree = git(repository, [
       "rev-parse",
       "--verify",
       `${revision}^{tree}`,
-    ]).trim();
-    this.commit =
-      this.git(["cat-file", "-t", revision]).trim() === "tree"
+    ])
+      .toString()
+      .trim();
+    const commit =
+      git(repository, ["cat-file", "-t", revision]).toString().trim() === "tree"
         ? null
-        : this.git(["rev-parse", `${revision}^{commit}`]).trim();
-    this.blobs = new Map();
-    for (const entry of this.git(["ls-tree", "-r", "-z", this.tree]).split(
-      "\0",
-    )) {
+        : git(repository, ["rev-parse", `${revision}^{commit}`])
+            .toString()
+            .trim();
+    const blobs = new Map();
+    for (const entry of names(git(repository, ["ls-tree", "-r", "-z", tree]))) {
       const match = /^(\d+) blob ([0-9a-f]+)\t([\s\S]*)$/.exec(entry);
-      if (match && match[1] !== "120000") this.blobs.set(match[3], match[2]);
+      if (match && match[1] !== "120000") blobs.set(match[3], match[2]);
     }
-    this.root = fs.mkdtempSync(path.join(os.tmpdir(), "architecture-map-"));
-    execFileSync("sh", [
-      "-c",
-      'git -C "$1" archive "$2" | tar -x -C "$3"',
-      "sh",
-      repository,
-      this.tree,
-      this.root,
-    ]);
-    this.texts = new Map();
+    const byId = batch(repository, [...blobs.values()]);
+    const texts = new Map([...blobs].map(([file, id]) => [file, byId.get(id)]));
+    return new Snapshot(repository, texts, blobs, { tree, commit });
   }
-  git(args) {
-    return execFileSync("git", ["-C", this.repository, ...args], {
-      encoding: "utf8",
-      maxBuffer: 1 << 30,
-    });
+  static workingTree(repository) {
+    const ignored = new Set(
+      names(git(repository, ["ls-files", "-ci", "--exclude-standard", "-z"])),
+    );
+    const texts = new Map();
+    const blobs = new Map();
+    for (const file of names(
+      git(repository, ["ls-files", "-co", "--exclude-standard", "-z"]),
+    ).sort(byPath)) {
+      if (ignored.has(file) || texts.has(file)) continue;
+      let stat;
+      try {
+        stat = fs.lstatSync(path.join(repository, file));
+      } catch (error) {
+        if (error.code === "ENOENT") continue;
+        throw error;
+      }
+      if (!stat.isFile()) continue;
+      const text = fs.readFileSync(path.join(repository, file), "utf8");
+      texts.set(file, text);
+      blobs.set(file, blobId(text));
+    }
+    return new Snapshot(repository, texts, blobs);
+  }
+  with(changes) {
+    const texts = new Map(this.texts);
+    for (const [file, text] of Object.entries(changes))
+      if (text === null) texts.delete(file);
+      else texts.set(file, text);
+    const order = [...texts.keys()].sort(byPath);
+    return new Snapshot(
+      this.repository,
+      new Map(order.map((file) => [file, texts.get(file)])),
+      new Map(
+        order.map((file) => [
+          file,
+          file in changes ? blobId(texts.get(file)) : this.blobs.get(file),
+        ]),
+      ),
+    );
   }
   has(file) {
     return this.blobs.has(file);
   }
   read(file) {
     if (!this.texts.has(file))
-      this.texts.set(file, fs.readFileSync(path.join(this.root, file), "utf8"));
+      throw new Error(`${file} is not in the snapshot`);
     return this.texts.get(file);
   }
   line(file, number) {
-    return (this.read(file).split("\n")[number - 1] ?? "").trim();
+    if (!this.split.has(file))
+      this.split.set(file, this.read(file).split("\n"));
+    return (this.split.get(file)[number - 1] ?? "").trim();
   }
   files(pattern) {
     const regex = glob(pattern);
     return [...this.blobs.keys()].filter((file) => regex.test(file)).sort();
   }
-  close() {
-    fs.rmSync(this.root, { recursive: true, force: true });
+  hasFolder(folder) {
+    if (!this.folders) {
+      this.folders = new Set([""]);
+      for (const file of this.blobs.keys())
+        for (
+          let parent = path.posix.dirname(file);
+          parent !== "." && !this.folders.has(parent);
+          parent = path.posix.dirname(parent)
+        )
+          this.folders.add(parent);
+    }
+    return this.folders.has(folder);
   }
 }
 
