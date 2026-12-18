@@ -22,10 +22,10 @@ function withStep(step) {
   return TEXT.replace(AFTER_GATE, `${AFTER_GATE}${step}`);
 }
 
-test("the workflow plan holds every step after the gate and npm test", () => {
+test("the workflow plan holds every step from the feature map check and npm test", () => {
   const commands = plan(TEXT, "BASE").map((step) => step.command);
   assert.deepStrictEqual(commands, [
-    "npm run features:check -- --base BASE",
+    "npm run features:check",
     "npm run comments:check -- --base BASE",
     "npm run prose:check -- --base BASE",
     "cargo fmt --all --check",
@@ -59,7 +59,7 @@ test("a new step in the workflow is planned, so it cannot be skipped", () => {
   assert.ok(commands.includes("cargo deny check"));
 });
 
-test("a new action step after the gate fails the plan and is named", () => {
+test("a new action step after the first step fails the plan and is named", () => {
   assert.throws(
     () =>
       plan(
@@ -83,14 +83,17 @@ test("a new sudo step that is not on the ignore list fails the plan", () => {
   );
 });
 
-test("a renamed ignored step or a missing gate fails the plan", () => {
+test("a renamed ignored step or a missing first step fails the plan", () => {
   const renamed = TEXT.replace(
     "name: Sandbox tools for the native crate tests",
     "name: Sandbox tools",
   );
   assert.throws(() => plan(renamed, "BASE"), /ignored step/);
-  const noGate = TEXT.replace("name: Feature map change gate", "name: Gate");
-  assert.throws(() => plan(noGate, "BASE"), /Feature map change gate/);
+  const noFirst = TEXT.replace(
+    "- run: npm run features:check\n",
+    "- run: npm run features:list\n",
+  );
+  assert.throws(() => plan(noFirst, "BASE"), /features:check/);
 });
 
 test("a workflow that drops npm test fails the plan", () => {

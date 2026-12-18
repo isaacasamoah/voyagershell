@@ -1,10 +1,13 @@
+use crate::features::{self, git};
+use crate::journey::Journey;
 use crate::system;
 use anyhow::{Context, Result, bail, ensure};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Component, Path, PathBuf};
+use std::process::Command;
 
 pub const FILE: &str = "verdict.json";
 const SCHEMA: u32 = 1;
@@ -334,9 +337,208 @@ pub fn run_command(args: &[String]) -> Result<i32> {
     Ok(0)
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Scope {
+    Merge,
+    Full,
+}
+
+impl Scope {
+    fn context(self) -> &'static str {
+        match self {
+            Scope::Merge => "journeys/merge",
+            Scope::Full => "journeys/full",
+        }
+    }
+}
+
+#[derive(Debug)]
+pub struct Passed {
+    journey: String,
+    build: String,
+    left_out: BTreeSet<String>,
+}
+
+pub fn missing<'a>(required: &[&'a str], passed: &[Passed]) -> Vec<&'a str> {
+    required
+        .iter()
+        .copied()
+        .filter(|journey| {
+            let mut builds: BTreeMap<&str, Option<BTreeSet<&str>>> = BTreeMap::new();
+            for run in passed.iter().filter(|run| run.journey == *journey) {
+                let unrun = builds.entry(&run.build).or_default();
+                let left: BTreeSet<&str> = run.left_out.iter().map(String::as_str).collect();
+                *unrun = Some(match unrun.take() {
+                    None => left,
+                    Some(before) => before.intersection(&left).copied().collect(),
+                });
+            }
+            !builds.values().flatten().any(BTreeSet::is_empty)
+        })
+        .collect()
+}
+
+fn passed_head_runs(folder: &Path, verdict: &Value, source: &str) -> Result<Vec<Passed>> {
+    let mut passed = Vec::new();
+    for run in verdict["runs"]
+        .as_array()
+        .context("verdict.json has no runs")?
+    {
+        if run["role"] != "head" || run["runtimeResult"] != "passed" {
+            continue;
+        }
+        let cited = run["checks"].as_str().context("A run has no checks path")?;
+        let checks: Value = serde_json::from_slice(&fs::read(inside(folder, cited)?)?)
+            .with_context(|| format!("{cited} is not JSON"))?;
+        ensure!(
+            checks["verificationSource"] == source,
+            "{cited} was recorded by a verifier built from other source; rerun it with the verifier built at this commit"
+        );
+        let left_out = checks["selection"]["leftOut"]
+            .as_array()
+            .map(|cases| {
+                cases
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .map(str::to_owned)
+                    .collect()
+            })
+            .unwrap_or_default();
+        passed.push(Passed {
+            journey: field(&checks, "journey", cited)?,
+            build: field(&checks, "sha256", cited)?,
+            left_out,
+        });
+    }
+    Ok(passed)
+}
+
+fn repository() -> Result<PathBuf> {
+    Ok(PathBuf::from(
+        git(Path::new("."), &["rev-parse", "--show-toplevel"])?.trim(),
+    ))
+}
+
+fn post(root: &Path, commit: &str, scope: Scope, description: &str) -> Result<()> {
+    let output = Command::new("gh")
+        .current_dir(root)
+        .args(["api", "-X", "POST"])
+        .arg(format!("repos/{{owner}}/{{repo}}/statuses/{commit}"))
+        .args(["-f", "state=success", "-f"])
+        .arg(format!("context={}", scope.context()))
+        .arg("-f")
+        .arg(format!("description={description}"))
+        .output()
+        .context("gh")?;
+    ensure!(
+        output.status.success(),
+        "gh could not post {}: {}",
+        scope.context(),
+        String::from_utf8_lossy(&output.stderr).trim()
+    );
+    println!("Posted {} on {commit}: {description}", scope.context());
+    Ok(())
+}
+
+fn required(root: &Path, scope: Scope, range: &str) -> Result<Vec<&'static str>> {
+    Ok(match scope {
+        Scope::Full => Journey::names(),
+        Scope::Merge => features::after_merge(root, &features::load(root)?, range)?
+            .before_merge()
+            .to_vec(),
+    })
+}
+
+pub fn status_command(args: &[String], source: &str) -> Result<i32> {
+    let usage =
+        "status --folder VERDICT_FOLDER [--full] | status --no-app-change BASE..HEAD --commit SHA";
+    let root = repository()?;
+    if let [flag, range, commit_flag, commit] = args
+        && flag == "--no-app-change"
+        && commit_flag == "--commit"
+    {
+        let needed = required(&root, Scope::Merge, range)?;
+        if needed.is_empty() {
+            post(&root, commit, Scope::Merge, "No app source changed")?;
+        } else {
+            println!("Journeys needed before merge: {}", needed.join(", "));
+        }
+        return Ok(0);
+    }
+    let scope = match args {
+        [flag, _] if flag == "--folder" => Scope::Merge,
+        [flag, _, full] if flag == "--folder" && full == "--full" => Scope::Full,
+        _ => bail!(usage),
+    };
+    ensure!(
+        git(&root, &["status", "--porcelain", "--untracked-files=no"])?.is_empty(),
+        "Commit every change first, because the status names the commit"
+    );
+    let head = git(&root, &["rev-parse", "HEAD"])?.trim().to_owned();
+    let folder = fs::canonicalize(&args[1]).context("Verdict folder")?;
+    let verdict: Value = serde_json::from_slice(
+        &fs::read(folder.join(FILE))
+            .context("The folder has no verdict.json; run manifest first")?,
+    )?;
+    ensure!(
+        verdict["head"] == head.as_str(),
+        "verdict.json names head {}, but this checkout is at {head}",
+        verdict["head"]
+    );
+    let base = git(&root, &["merge-base", "origin/main", "HEAD"])?;
+    let needed = required(&root, scope, &format!("{}..HEAD", base.trim()))?;
+    let passed = passed_head_runs(&folder, &verdict, source)?;
+    let absent = missing(&needed, &passed);
+    ensure!(
+        absent.is_empty(),
+        "No passing head run on one build covers every case of: {}",
+        absent.join(", ")
+    );
+    post(
+        &root,
+        &head,
+        scope,
+        &format!("{} journeys passed", needed.len()),
+    )?;
+    Ok(0)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn passed(journey: &str, build: &str, left_out: &[&str]) -> Passed {
+        Passed {
+            journey: journey.to_owned(),
+            build: build.to_owned(),
+            left_out: left_out.iter().map(|case| (*case).to_owned()).collect(),
+        }
+    }
+
+    #[test]
+    fn a_full_passing_run_covers_its_journey() {
+        let runs = [passed("portals", "b1", &[])];
+        assert!(missing(&["portals"], &runs).is_empty());
+        assert_eq!(missing(&["portals", "workspace"], &runs), ["workspace"]);
+    }
+
+    #[test]
+    fn partial_runs_on_one_build_cover_a_journey_only_together() {
+        let one = passed("claude-voyager", "b1", &["installed-default"]);
+        let other = passed("claude-voyager", "b1", &["bare"]);
+        assert_eq!(missing(&["claude-voyager"], &[one]), ["claude-voyager"]);
+        let one = passed("claude-voyager", "b1", &["installed-default"]);
+        assert!(missing(&["claude-voyager"], &[one, other]).is_empty());
+    }
+
+    #[test]
+    fn partial_runs_on_different_builds_do_not_combine() {
+        let runs = [
+            passed("claude-voyager", "b1", &["installed-default"]),
+            passed("claude-voyager", "b2", &["bare"]),
+        ];
+        assert_eq!(missing(&["claude-voyager"], &runs), ["claude-voyager"]);
+    }
     use crate::scratch::Scratch;
     use serde_json::json;
 

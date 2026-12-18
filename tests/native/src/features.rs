@@ -58,6 +58,7 @@ pub struct Selection<'a> {
 pub struct AfterMerge {
     pub journeys: Vec<&'static str>,
     pub cases: Vec<(&'static str, String)>,
+    pub touched: bool,
 }
 
 #[derive(Default)]
@@ -210,6 +211,10 @@ impl Registry {
 }
 
 impl AfterMerge {
+    pub fn before_merge(&self) -> &[&'static str] {
+        if self.touched { &self.journeys } else { &[] }
+    }
+
     pub fn lines(&self) -> String {
         let mut text = format!("journeys: {}\n", self.journeys.join(","));
         for (journey, case) in &self.cases {
@@ -290,16 +295,22 @@ pub fn after_merge(root: &Path, registry: &Registry, range: &str) -> Result<Afte
             }
         }
     }
+    let edited = |journey: &Journey| changed.iter().any(|file| file == journey.source());
     let journeys = Journey::ALL
         .iter()
         .filter(|journey| {
             AFTER_MERGE_CORE.contains(&journey.name())
                 || touched.contains(journey.name())
-                || changed.iter().any(|file| file == journey.source())
+                || edited(journey)
         })
         .map(|journey| journey.name())
         .collect();
-    Ok(AfterMerge { journeys, cases })
+    let touched = !picked.is_empty() || Journey::ALL.iter().any(edited);
+    Ok(AfterMerge {
+        journeys,
+        cases,
+        touched,
+    })
 }
 
 pub fn splice(readme: &str, table: &str) -> Result<String> {
@@ -317,7 +328,7 @@ pub fn splice(readme: &str, table: &str) -> Result<String> {
     ))
 }
 
-fn git(root: &Path, args: &[&str]) -> Result<String> {
+pub fn git(root: &Path, args: &[&str]) -> Result<String> {
     let output = Command::new("git")
         .arg("-C")
         .arg(root)
@@ -348,15 +359,20 @@ fn python_journeys(root: &Path) -> Result<BTreeSet<String>> {
         .collect())
 }
 
-pub fn run(args: &[String]) -> Result<i32> {
-    let root = git(Path::new("."), &["rev-parse", "--show-toplevel"])?;
-    let root = Path::new(root.trim());
+pub fn load(root: &Path) -> Result<Registry> {
     let registry = Registry::parse(&std::fs::read_to_string(root.join(REGISTRY))?)?;
     let files: Vec<String> = git(root, &["ls-files"])?
         .lines()
         .map(String::from)
         .collect();
     registry.validate(&files, &Journey::names(), &python_journeys(root)?)?;
+    Ok(registry)
+}
+
+pub fn run(args: &[String]) -> Result<i32> {
+    let root = git(Path::new("."), &["rev-parse", "--show-toplevel"])?;
+    let root = Path::new(root.trim());
+    let registry = load(root)?;
     let ids = registry.feature.iter().map(|f| f.id.as_str()).collect();
     let (model, ratchets) = declared_invariants::load(root, &ids)?;
     let readme_path = root.join(TABLE_FILE);
@@ -648,6 +664,15 @@ debug = "none"
     }
 
     #[test]
+    fn a_range_touching_a_feature_needs_the_after_merge_list_before_merge() {
+        let repo = Repo::new();
+        let base = repo.commit(&[("desktop/src/terminal_scroll.rs", "a\n")]);
+        let head = repo.commit(&[("desktop/src/terminal_scroll.rs", "b\n")]);
+        let selected = repo.after_merge(&base, &head);
+        assert_eq!(selected.before_merge(), selected.journeys.as_slice());
+    }
+
+    #[test]
     fn a_range_adding_a_case_prints_its_case_line() {
         let repo = Repo::new();
         let base = repo.commit(&[(SCROLLING, TWO_CASES)]);
@@ -741,6 +766,7 @@ debug = "none"
         let head = repo.commit(&[("docs/a.md", "b\n")]);
         let selected = repo.after_merge(&base, &head);
         assert_eq!(selected.journeys, core());
+        assert!(selected.before_merge().is_empty());
         assert_eq!(
             selected.lines(),
             format!("journeys: {}\n", core().join(","))
