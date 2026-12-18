@@ -1,9 +1,9 @@
 diff --git a/app/src/core.rs b/app/src/core.rs
-index fb7f87b8..9e7c4f0a 100644
+index 96e4bcdc..3f2ceb4b 100644
 --- a/app/src/core.rs
 +++ b/app/src/core.rs
-@@ -717,6 +717,11 @@ impl Core {
-             activity.fail("Voyager is quitting");
+@@ -714,6 +714,11 @@ impl Core {
+             activity.fail(Lapse::Quitting);
          }
          Self::activity_flow(&self.activity, &self.control, 0);
 +        if !stop {

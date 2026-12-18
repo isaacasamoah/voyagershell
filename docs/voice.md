@@ -758,6 +758,9 @@ For a known refusal, the app plays one cached clip chosen by the refusal, adds a
 to the chat that starts with "Not sent." and repeats the clip's words, and shows it in
 the voice control's tooltip. Each clip is true for every refusal mapped to it, and an unknown Core kind keeps
 "I couldn't pass that to Voyager." The table above lists each one.
+A failed send is either `SendFailure::Refused`, which carries a `Refusal` naming one of
+the five refusal clips, or `SendFailure::Uncertain`, which carries nothing. Code that
+builds a refusal from any other clip does not compile.
 The voice layer reads Voyager's standing before it tries a send. When Voyager is waiting
 for a permission or isn't running, it sends nothing. It plays the `needs-you` or `gone`
 clip as the acknowledgement, and adds no chat line and no tooltip words.
