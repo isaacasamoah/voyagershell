@@ -294,6 +294,13 @@ for (const [form, file, line, group] of FORMS)
     assert.ok(groups(file, `${line}\n`).has(group), `${group} missing`);
   });
 
+test("a file listed twice, as a conflicted file is, counts once", () => {
+  const [form, file, line, group] = FORMS[0];
+  const once = vocabulary.scan(TABLE, [file], () => `${line}\n`);
+  const twice = vocabulary.scan(TABLE, [file, file], () => `${line}\n`);
+  assert.strictEqual(twice.get(group).length, once.get(group).length, form);
+});
+
 const ALLOWED = [
   ["a Rust module declaration", "app/src/lib.rs", `pub ${OLD_PKG} planted;`],
   [

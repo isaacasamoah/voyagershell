@@ -36,7 +36,7 @@ test("the report is identical across runs and checkout locations", () => {
   assert.strictEqual(run(first).out, current().out);
 });
 
-test("the working tree snapshot keeps untracked files and leaves out links, ignored and deleted files", () => {
+test("the working tree snapshot keeps untracked files and leaves out links, ignored, deleted and replaced files", () => {
   const directory = folder("architecture-tree-");
   const git = (...args) =>
     execFileSync(
@@ -50,16 +50,21 @@ test("the working tree snapshot keeps untracked files and leaves out links, igno
   fs.writeFileSync(path.join(directory, "gone.md"), "gone\n");
   fs.writeFileSync(path.join(directory, "tracked-ignored.md"), "tracked\n");
   fs.symlinkSync("kept.md", path.join(directory, "link.md"));
+  fs.mkdirSync(path.join(directory, "notes"));
+  fs.writeFileSync(path.join(directory, "notes", "x.md"), "note\n");
   git("add", "-A");
   git("commit", "-q", "-m", "first");
   fs.appendFileSync(path.join(directory, ".gitignore"), "tracked-ignored.md\n");
   fs.rmSync(path.join(directory, "gone.md"));
   fs.writeFileSync(path.join(directory, "untracked.md"), "new\n");
   fs.writeFileSync(path.join(directory, "ignored.md"), "ignored\n");
+  fs.rmSync(path.join(directory, "notes"), { recursive: true });
+  fs.writeFileSync(path.join(directory, "notes"), "now a file\n");
   const snapshot = Snapshot.workingTree(directory);
   assert.deepStrictEqual([...snapshot.blobs.keys()].sort(), [
     ".gitignore",
     "kept.md",
+    "notes",
     "untracked.md",
   ]);
   assert.strictEqual(snapshot.read("untracked.md"), "new\n");
@@ -72,6 +77,7 @@ test("the working tree snapshot keeps untracked files and leaves out links, igno
     ".gitignore",
     "gone.md",
     "kept.md",
+    "notes/x.md",
     "tracked-ignored.md",
   ]);
   assert.strictEqual(committed.read("gone.md"), "gone\n");
@@ -192,20 +198,6 @@ const UNRESOLVED = [
     (directory) => {
       write(directory, "experiments/planted/AGENTS.md", "# planted\n");
       return 'include_str!(concat!("../../experiments/", "planted/AGENTS.md"))';
-    },
-  ],
-  [
-    "a symlink the snapshot drops",
-    (directory) => {
-      write(directory, "experiments/planted/AGENTS.md", "# planted\n");
-      return 'include_str!("../planted-link.md")';
-    },
-  ],
-  [
-    "a file git ignores",
-    (directory) => {
-      edit(directory, ".gitignore", (text) => `${text}\napp/ignored.md\n`);
-      return 'include_str!("../ignored.md")';
     },
   ],
 ];

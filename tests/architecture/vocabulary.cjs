@@ -222,7 +222,7 @@ function scan(table, names, read) {
   if (!SCANNED.has(table)) SCANNED.set(table, new Map());
   const scanned = SCANNED.get(table);
   const found = new Map();
-  for (const name of names) {
+  for (const name of new Set(names)) {
     if (table.skipped(name)) continue;
     const source = read(name);
     if (!isText(source)) continue;

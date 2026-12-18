@@ -112,7 +112,7 @@ class Snapshot {
       try {
         stat = fs.lstatSync(path.join(repository, file));
       } catch (error) {
-        if (error.code === "ENOENT") continue;
+        if (error.code === "ENOENT" || error.code === "ENOTDIR") continue;
         throw error;
       }
       if (!stat.isFile()) continue;
