@@ -149,7 +149,7 @@ for its merge base with `origin/main` when it changes any file outside `OUTSIDE_
 branch of this repository that needs nothing gets the status from the last CI step,
 `status --no-app-change`. For a pull request from a fork, a maintainer runs that command. `status --folder VERDICT_FOLDER --full` posts `journeys/full`
 and needs every journey. The status proves which verifier ran the journeys on an app
-built from which commit. The `voyager` command beside the candidate carries no stamp.
+built from which commit. Any file under the app's inputs that git does not ignore and that differs from that commit, an untracked one included, makes the stamp `-dirty`. The stamp is taken when the build starts, so an app file edited during a build and reverted before `status` is not caught; do not edit app files while a build runs. The `voyager` command beside the candidate carries no stamp.
 
 `features --changed BASE..HEAD --journeys` prints the journeys to run after a merge,
 as `journeys: a,b,c`. The list is the core set in `AFTER_MERGE_CORE` in

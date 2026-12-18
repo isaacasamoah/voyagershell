@@ -12,9 +12,8 @@ const APP_INPUTS: &[&str] = &[
 ];
 
 fn main() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .expect("workspace root");
+    let manifest = std::env::var_os("CARGO_MANIFEST_DIR").expect("cargo sets CARGO_MANIFEST_DIR");
+    let root = Path::new(&manifest).parent().expect("workspace root");
     for input in [
         ".cargo/config.toml",
         "desktop/prepare-sdk.py",
@@ -76,7 +75,7 @@ fn source(root: &Path) -> String {
     let Some(head) = git(root, &["rev-parse", "--verify", "HEAD"]) else {
         return "unknown".to_owned();
     };
-    let mut status = vec!["status", "--porcelain", "--untracked-files=no", "--"];
+    let mut status = vec!["status", "--porcelain", "--untracked-files=normal", "--"];
     status.extend(APP_INPUTS);
     match git(root, &status) {
         Some(changes) if changes.is_empty() => head,
