@@ -110,6 +110,7 @@ Owns files:
 - `app/tests/profile_open.rs`
 - `app/src/agent_programs.rs`
 - `app/src/activity.rs`
+- `app/src/activity_fact.rs`
 - `app/src/diagnostics.rs`
 - `app/src/observation.rs`
 - `app/src/lib.rs`
