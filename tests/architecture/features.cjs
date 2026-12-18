@@ -27,7 +27,6 @@ const FIELDS = [
   "python",
   ...TIERS,
 ];
-const RAN = /^journeys run:\s*(.*)$/gim;
 const WORKFLOW = ".github/workflows/checks.yml";
 
 class Missing extends Error {}
@@ -329,9 +328,9 @@ The feature map ties each feature of the app to its source files, its declared i
 
 The \`proof\` column says how a feature is proven. It is \`native\` when a native journey covers the feature, and \`python-only\` when only a retained Python journey does. It is \`tests\` when the feature has no journey and a CI step named in \`${GROUPS}\` is its proof. Such a feature is shown as proven by its tests. Only a feature with no journey may take such a step.
 
-## The change gate
+## Before merge
 
-On a pull request, \`npm run features:check -- --base <base>\` fails when a change touches a feature's source paths with no change to its map entry and no recorded run. Record the run by adding a line \`Journeys run: <journey>, <journey>\` to the PR description, then push a new commit, because editing the description does not rerun CI. Every such line counts. A feature needs all of its native journeys, or one Python journey when it has no native journey. Another way through is to change the feature's entry in \`${REGISTRY}\` and run \`npm run features:generate\`. A change to a declared invariant alone does not count, because the gate compares each entry without its invariants. A feature proven by its tests needs no record, because that CI step runs on the same pull request.
+A pull request that changes any file the app is built or tested from needs a \`journeys/merge\` status on its head commit. \`voyager-verification status --folder <verdict folder>\` posts it after the journeys that \`voyager-verification features --changed <base>..HEAD --journeys\` lists have passed on that commit. A pull request that changes only files outside the app, as \`OUTSIDE_APP\` in \`tests/native/src/features.rs\` lists them, gets the status from CI. [How a change is verified](../tests/native/README.md#how-a-change-is-verified) has the steps.
 
 | Feature | Group | Owner | Proof | Native journeys | Python journeys | Declared invariants | Docs |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -340,68 +339,7 @@ ${rows.map((row) => `| ${row} |`).join("\n")}
 ${docMapText(model.docMap)}`;
 }
 
-function git(repository, args) {
-  return execFileSync("git", ["-C", repository, ...args], {
-    encoding: "utf8",
-    stdio: ["ignore", "pipe", "pipe"],
-  });
-}
-
-function baseMap(repository, base) {
-  try {
-    return parse(git(repository, ["show", `${base}:${MAP}`])).features ?? null;
-  } catch {
-    return null;
-  }
-}
-
-function recorded(argument, environment) {
-  let text = argument ?? "";
-  const event = environment.GITHUB_EVENT_PATH;
-  if (!text && environment.GITHUB_EVENT_NAME === "pull_request" && event) {
-    const body =
-      JSON.parse(fs.readFileSync(event, "utf8")).pull_request?.body ?? "";
-    text = [...body.matchAll(RAN)].map((m) => m[1]).join(",");
-  }
-  return new Set(text.split(/[\s,]+/).filter(Boolean));
-}
-
-function changedCode(repository, base, ran) {
-  const previous = baseMap(repository, base);
-  if (!previous)
-    return { problems: [], note: `${base} has no ${MAP}, change gate skipped` };
-  const head = parse(read(repository, MAP)).features;
-  const changed = git(repository, ["diff", "--name-only", base, "HEAD"])
-    .split("\n")
-    .filter(Boolean);
-  const own = ({ invariants, ...entry }) => JSON.stringify(entry);
-  const before = new Map(previous.map((entry) => [entry.id, own(entry)]));
-  const problems = [];
-  for (const feature of head) {
-    const hit = changed.filter((file) =>
-      feature.sources.some((pattern) => matcher(pattern).test(file)),
-    );
-    if (
-      !hit.length ||
-      feature.checks.length ||
-      before.get(feature.id) !== own(feature)
-    )
-      continue;
-    const named = feature.native_journeys.length
-      ? feature.native_journeys
-      : feature.python_journeys;
-    const proved = feature.native_journeys.length
-      ? named.every((journey) => ran.has(journey))
-      : named.some((journey) => ran.has(journey));
-    if (!proved)
-      problems.push(
-        `${feature.name} (${feature.id}) changed in ${hit.slice(0, 3).join(", ")} with no map change and no recorded run, add "Journeys run: ${named.join(", ")}" to the PR description and push again, or change its entry in ${REGISTRY} and run npm run features:generate`,
-      );
-  }
-  return { problems, note: null };
-}
-
-function main(argv, environment = process.env) {
+function main(argv) {
   const option = (name) => {
     const at = argv.indexOf(name);
     return at < 0 ? undefined : argv[at + 1];
@@ -438,19 +376,7 @@ function main(argv, environment = process.env) {
         `${file} differs from its inputs${file === MAP ? drift(fs.readFileSync(target, "utf8"), model) : ""}, run npm run features:generate`,
       );
   }
-  const base = option("--base");
-  let note = null;
-  if (base) {
-    const result = changedCode(
-      repository,
-      base,
-      recorded(option("--ran"), environment),
-    );
-    problems.push(...result.problems);
-    note = result.note;
-  }
   for (const problem of problems) out(`FAIL ${problem}`);
-  if (note) out(note);
   out(
     problems.length
       ? "FAIL"

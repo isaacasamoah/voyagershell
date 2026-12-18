@@ -104,9 +104,8 @@ which cases were picked, included and left out and that the run is partial, and 
 run is never a full pass. List it in the manifest input with `"partial": true`. If a picked
 case did not run, the run fails and names the earlier cases it left out. A partial run
 prints a `PARTIAL: N cases left out, not a journey pass` summary line that lists the cases left
-out, and it never goes on a `Journeys run:` line, except that `claude-voyager` counts when its
-bare run and its installed-default run both pass on the same build, as the README's Claude
-stand-in section says. A new case's needs are part of its pull request, and the table test in
+out. For `status`, passing partial runs on one build cover a journey only when together they
+leave out no case, as `claude-voyager`'s bare and installed-default runs do. A new case's needs are part of its pull request, and the table test in
 `journey.rs` checks them. The README section "Running chosen cases"
 has the rest.
 
@@ -117,6 +116,10 @@ done, write `verdict.json` once with `voyager-verification manifest --folder
 VERDICT_FOLDER --input INPUT_JSON` and read the README section "Run roles and the
 verdict manifest" for the input. The writer refuses a run without a role and any
 cited file that does not exist; fix the input, never the check.
+
+Then run `voyager-verification status --folder VERDICT_FOLDER` on the same commit to post
+the `journeys/merge` status, or add `--full` before a release. The README's Feature
+registry section says what it refuses.
 
 ## Negative control
 

@@ -6,12 +6,16 @@ const ROOT = path.join(__dirname, "..");
 const WORKFLOW =
   process.env.CI_STEPS_LOCAL_WORKFLOW ||
   path.join(ROOT, ".github", "workflows", "checks.yml");
-const GATE = "Feature map change gate";
+const FIRST = "npm run features:check";
 const CI_BASE = "HEAD^1";
 const IGNORED = [
   {
     name: "Sandbox tools for the native crate tests",
     reason: "needs sudo and changes the CI runner only",
+  },
+  {
+    name: "Journey status when no app source changed",
+    reason: "posts a GitHub status on the pull request head",
   },
 ];
 const ALSO = ["npm test"];
@@ -77,9 +81,9 @@ function label(step) {
 
 function plan(text, base) {
   const steps = parseSteps(text);
-  const gate = steps.findIndex((step) => step.name === GATE);
-  if (gate === -1) {
-    throw new PlanError(`the workflow has no step named "${GATE}"`);
+  const first = steps.findIndex((step) => step.run === FIRST);
+  if (first === -1) {
+    throw new PlanError(`the workflow has no step that runs "${FIRST}"`);
   }
   for (const ignored of IGNORED) {
     if (!steps.some((step) => step.name === ignored.name)) {
@@ -89,7 +93,7 @@ function plan(text, base) {
     }
   }
   const planned = [];
-  for (const step of steps.slice(gate)) {
+  for (const step of steps.slice(first)) {
     if (IGNORED.some((ignored) => ignored.name === step.name)) {
       continue;
     }

@@ -6,9 +6,9 @@ The feature map ties each feature of the app to its source files, its declared i
 
 The `proof` column says how a feature is proven. It is `native` when a native journey covers the feature, and `python-only` when only a retained Python journey does. It is `tests` when the feature has no journey and a CI step named in `architecture/atlas-features.yaml` is its proof. Such a feature is shown as proven by its tests. Only a feature with no journey may take such a step.
 
-## The change gate
+## Before merge
 
-On a pull request, `npm run features:check -- --base <base>` fails when a change touches a feature's source paths with no change to its map entry and no recorded run. Record the run by adding a line `Journeys run: <journey>, <journey>` to the PR description, then push a new commit, because editing the description does not rerun CI. Every such line counts. A feature needs all of its native journeys, or one Python journey when it has no native journey. Another way through is to change the feature's entry in `tests/native/features.toml` and run `npm run features:generate`. A change to a declared invariant alone does not count, because the gate compares each entry without its invariants. A feature proven by its tests needs no record, because that CI step runs on the same pull request.
+A pull request that changes any file the app is built or tested from needs a `journeys/merge` status on its head commit. `voyager-verification status --folder <verdict folder>` posts it after the journeys that `voyager-verification features --changed <base>..HEAD --journeys` lists have passed on that commit. A pull request that changes only files outside the app, as `OUTSIDE_APP` in `tests/native/src/features.rs` lists them, gets the status from CI. [How a change is verified](../tests/native/README.md#how-a-change-is-verified) has the steps.
 
 | Feature | Group | Owner | Proof | Native journeys | Python journeys | Declared invariants | Docs |
 | --- | --- | --- | --- | --- | --- | --- | --- |

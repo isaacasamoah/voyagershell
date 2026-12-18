@@ -56,12 +56,10 @@ hold the full mechanism.
    name it. You edit `tests/native/features.toml` and
    `architecture/atlas-features.yaml`. `npm run features:generate` writes
    `architecture/features.yaml` and the table in
-   [docs/features.md](../../docs/features.md). On a pull request,
-   `npm run features:check -- --base <base>` fails when the change touches a
-   feature's sources with no recorded run. Record the run with a line
-   `Journeys run: <journey>, <journey>` in the pull request description, then
-   push a new commit. [Feature registry](#feature-registry) and
-   [docs/features.md](../../docs/features.md) describe the gate.
+   [docs/features.md](../../docs/features.md). A pull request that changes any
+   file the app is built or tested from needs a `journeys/merge` status on its head
+   commit, which `voyager-verification status` posts once the journeys have
+   passed on that commit. [Feature registry](#feature-registry) says how.
 6. **Architecture checks.** The architecture checks keep the code's shape.
    `npm run architecture:check` reads `tests/architecture/rules.yaml` and
    fails on a broken rule, a file with no single owner or an import between
@@ -129,6 +127,18 @@ validates it and prints the coverage table. `features --write` regenerates the t
 README, this guide and the guides in `docs/` describes. `npm run features:check` checks it,
 and [the doc map](../../docs/features.md#the-doc-map) says what a pull request owes the docs
 when it changes that code.
+
+`status --folder VERDICT_FOLDER` posts the `journeys/merge` status on the checked-out
+commit through `gh`. Write `verdict.json` with `manifest` first. The command refuses
+unless every change is committed, `verdict.json` names that commit, every run was
+recorded by a verifier built from this checkout, and the passing head runs on one build
+leave out no case of each journey that the branch needs. The branch needs the list below
+for its merge base with `origin/main` when it changes any file outside `OUTSIDE_APP` in
+`src/features.rs`, apart from `READ_BY_APP`, and nothing otherwise. A pull request from a
+branch of this repository that needs nothing gets the status from the last CI step,
+`status --no-app-change`. For a pull request from a fork, a maintainer runs that command. `status --folder VERDICT_FOLDER --full` posts `journeys/full`
+and needs every journey. The status proves which verifier ran on which commit. It does
+not prove that the tested binary was built from that commit.
 
 `features --changed BASE..HEAD --journeys` prints the journeys to run after a merge,
 as `journeys: a,b,c`. The list is the core set in `AFTER_MERGE_CORE` in
@@ -1363,7 +1373,7 @@ A case reads Claude's permission prompt from Voyager's terminal through Core's
 `terminal.read` of the visible screen, as the words `Do you want to proceed?`. The battery does not run this
 journey.
 
-This journey never runs in full in one run. It goes on a `Journeys run:` line when a bare run and a run of the installed-default case alone have both passed on the same build. Each of the two is partial on its own, so each prints its `PARTIAL` line, and together they cover every case.
+This journey never runs in full in one run. It counts for `status` when a bare run and a run of the installed-default case alone have both passed on the same build. Each of the two is partial on its own, so each prints its `PARTIAL` line, and together they cover every case.
 
 Limits. The proof was run on the Claude Code version installed here (2.1.322), on one
 machine. The journey accepts any
@@ -2956,11 +2966,10 @@ it, and the layout those cases leave behind is the one that needs restoring.
 A partial run says so on its own summary line. It prints
 `PARTIAL: N cases left out, not a journey pass. Left out: ...` with every left-out case
 listed, to the error stream after the report, and `checks.json` carries the same text as
-`"summary"`. A partial run never goes on a `Journeys run:` line. Name only the journeys
-that ran in full there. A picked case can be cited as the case it is, with the run marked partial.
-The one exception is `claude-voyager`, whose cases need two homes and so can't all run in one
-run. A pair of partial runs on the same build that together cover every case counts for it, as
-[Claude stand-in](#claude-stand-in) says.
+`"summary"`. A partial run alone never covers a journey for `status`. Passing partial runs on
+the same build cover it only when together they leave out no case, which is how
+`claude-voyager`, whose cases need two homes, is covered, as [Claude stand-in](#claude-stand-in)
+says. A picked case can be cited as the case it is, with the run marked partial.
 
 The `socket-dock` journey declares that `redock-takes-keyboard` needs
 `reread-keeps-clicked-pane`. The reread case clicks the first Vessel, so the focus is off

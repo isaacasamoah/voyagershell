@@ -8,6 +8,7 @@ on:
 
 permissions:
   contents: read
+  statuses: write
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.sha }}
@@ -112,33 +113,24 @@ jobs:
       - run: npm run architecture:check
       - run: npm run vocabulary:check
       - run: npm run features:check
-      - name: Feature map change gate
-        id: feature-gate
-        if: github.event_name == 'pull_request'
-        run: npm run features:check -- --base HEAD^1
       - run: npm run comments:check -- --base HEAD^1
-        if: ${{ !cancelled() && (success() || steps.feature-gate.outcome == 'failure') }}
       - run: npm run prose:check -- --base HEAD^1
-        if: ${{ !cancelled() && (success() || steps.feature-gate.outcome == 'failure') }}
       - run: cargo fmt --all --check
-        if: ${{ !cancelled() && (success() || steps.feature-gate.outcome == 'failure') }}
       - run: cargo test --workspace --locked
-        if: ${{ !cancelled() && (success() || steps.feature-gate.outcome == 'failure') }}
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
-        if: ${{ !cancelled() && (success() || steps.feature-gate.outcome == 'failure') }}
       - run: cargo fmt --check --manifest-path tests/native/Cargo.toml
-        if: ${{ !cancelled() && (success() || steps.feature-gate.outcome == 'failure') }}
       - run: cargo clippy --all-targets --locked --manifest-path tests/native/Cargo.toml -- -D warnings
-        if: ${{ !cancelled() && (success() || steps.feature-gate.outcome == 'failure') }}
       - name: Sandbox tools for the native crate tests
-        if: ${{ !cancelled() && (success() || steps.feature-gate.outcome == 'failure') }}
         run: |
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Journey deadlines
-        if: ${{ !cancelled() && (success() || steps.feature-gate.outcome == 'failure') }}
         run: cargo run --locked --manifest-path tests/native/Cargo.toml -- lint
       - run: cargo test --locked --manifest-path tests/native/Cargo.toml
-        if: ${{ !cancelled() && (success() || steps.feature-gate.outcome == 'failure') }}
       - name: Core viewers model
-        if: ${{ !cancelled() && (success() || steps.feature-gate.outcome == 'failure') }}
         run: sh tests/formal/core-viewers/check.sh
+      - name: Journey status when no app source changed
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: cargo run --locked --manifest-path tests/native/Cargo.toml -- status --no-app-change HEAD^1..HEAD --commit "$HEAD_SHA"
