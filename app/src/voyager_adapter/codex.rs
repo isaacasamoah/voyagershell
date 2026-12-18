@@ -1,5 +1,5 @@
 use super::contract::{Server, Voyager};
-use crate::speech::{Phrase, Standing};
+use crate::speech::{Refusal, Standing};
 use crate::voice_parts::SendFailure;
 use crate::voyager_agent::{Sent, Served};
 
@@ -8,9 +8,9 @@ pub(crate) struct Codex<S>(pub(crate) S);
 fn failure_of(sent: Sent, closed: bool) -> Option<SendFailure> {
     match sent {
         Sent::Delivered { .. } => None,
-        Sent::NeedsYou => Some(SendFailure::Refused(Phrase::NeedsYou)),
-        Sent::Refused(_) if closed => Some(SendFailure::Refused(Phrase::Disconnected)),
-        Sent::Refused(_) | Sent::Dropped => Some(SendFailure::Refused(Phrase::NotRunning)),
+        Sent::NeedsYou => Some(SendFailure::Refused(Refusal::NeedsYou)),
+        Sent::Refused(_) if closed => Some(SendFailure::Refused(Refusal::Disconnected)),
+        Sent::Refused(_) | Sent::Dropped => Some(SendFailure::Refused(Refusal::NotRunning)),
         Sent::Uncertain(_) => Some(SendFailure::Uncertain),
     }
 }
@@ -18,7 +18,7 @@ fn failure_of(sent: Sent, closed: bool) -> Option<SendFailure> {
 impl<S: Server + Clone + 'static> Codex<S> {
     fn served(&self) -> Result<Served, SendFailure> {
         match (self.0.running(), self.0.served()) {
-            (Some(false), _) | (_, None) => Err(SendFailure::Refused(Phrase::Gone)),
+            (Some(false), _) | (_, None) => Err(SendFailure::Refused(Refusal::Gone)),
             (_, Some(served)) => Ok(served),
         }
     }

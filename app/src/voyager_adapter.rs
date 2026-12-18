@@ -1,7 +1,7 @@
 use crate::{
     client::{Client, ProgramError, ProgramReply, ProgramRequest, Restart, Turn, TurnRead},
     core::MAX_INPUT_BYTES,
-    speech::{Phrase, Standing},
+    speech::{Refusal, Standing},
     spoken,
     voice_parts::SendFailure,
     voyager_agent::Served,
@@ -81,7 +81,7 @@ struct Restarting<V> {
 impl<V> Restarting<V> {
     fn open(&self) -> Result<(), SendFailure> {
         if !self.restart.admit() {
-            return Err(SendFailure::Refused(Phrase::Gone));
+            return Err(SendFailure::Refused(Refusal::Gone));
         }
         Ok(())
     }
@@ -126,7 +126,7 @@ impl<V: Voyager> Handed<V> {
             return Ok(Cow::Borrowed(prompt));
         }
         let Ok(file) = write_spoken(&self.spoken, prompt) else {
-            return Err(SendFailure::Refused(Phrase::NotRunning));
+            return Err(SendFailure::Refused(Refusal::NotRunning));
         };
         if self.voyager.standing() == Standing::Idle {
             keep_latest_spoken(&self.spoken);
@@ -258,7 +258,7 @@ fn standing_from(read: Result<ProgramReply, ProgramError>) -> Standing {
 fn failure_of(error: &ProgramError) -> SendFailure {
     match error {
         ProgramError::Rejected { kind, .. } if kind != "unavailable" => {
-            SendFailure::Refused(Phrase::refused(kind))
+            SendFailure::Refused(Refusal::of(kind))
         }
         _ => SendFailure::Uncertain,
     }
@@ -273,7 +273,7 @@ impl Terminal for Bound {
     }
 
     fn say(&self, text: &str) -> Result<(), SendFailure> {
-        let terminal = self.terminal().ok_or(SendFailure::Refused(Phrase::Gone))?;
+        let terminal = self.terminal().ok_or(SendFailure::Refused(Refusal::Gone))?;
         self.client
             .service(ProgramRequest::Send {
                 terminal,

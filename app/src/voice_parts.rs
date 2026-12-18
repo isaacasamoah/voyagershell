@@ -1,7 +1,7 @@
 use crate::{
     audio_io::{Capture, Playing, SpeechDetector},
     silero::Silero,
-    speech::{Clip, Phrase, SpokenText},
+    speech::{Clip, Phrase, Refusal, SpokenText},
 };
 use std::{
     collections::VecDeque,
@@ -23,21 +23,21 @@ pub const TRACE_VARIABLE: &str = "VOYAGER_VOICE_TRACE";
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum SendFailure {
-    Refused(Phrase),
+    Refused(Refusal),
     Uncertain,
 }
 
 impl SendFailure {
     pub fn phrase(self) -> Phrase {
         match self {
-            Self::Refused(phrase) => phrase,
+            Self::Refused(refusal) => refusal.phrase(),
             Self::Uncertain => Phrase::Unconfirmed,
         }
     }
 
     pub fn reason(self) -> String {
         match self {
-            Self::Refused(phrase) => format!("Not sent. {}", phrase.words()),
+            Self::Refused(refusal) => format!("Not sent. {}", refusal.phrase().words()),
             Self::Uncertain => Phrase::Unconfirmed.words().to_owned(),
         }
     }

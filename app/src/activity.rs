@@ -366,7 +366,10 @@ impl Activity {
         self.entries
             .get(address)
             .map(|entry| entry.fact.clone())
-            .unwrap_or_else(|| unknown("Terminal observation limit or unbound address"))
+            .unwrap_or_else(|| ReportedActivity {
+                limited: true,
+                ..unknown("Terminal observation limit or unbound address")
+            })
     }
 
     pub(crate) fn running(&self, address: &str) -> Option<bool> {
@@ -1022,6 +1025,7 @@ mod tests {
         facts.bind(names.iter().map(String::as_str));
         assert_eq!(facts.entries.len(), TERMINAL_LIMIT);
         assert_eq!(facts.get("not-bound").state, ActivityState::Unknown);
+        assert!(facts.get("not-bound").limited);
         let projection = serde_json::to_value(facts.projection()).unwrap();
         assert_eq!(projection["limited"], true);
         assert_eq!(

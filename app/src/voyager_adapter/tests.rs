@@ -369,7 +369,7 @@ fn a_restart_that_is_stopping_or_starting_refuses_prompts_with_the_not_running_n
         let voyager = restarting(&restart);
         assert_eq!(
             voyager.say("hello"),
-            Err(SendFailure::Refused(Phrase::Gone))
+            Err(SendFailure::Refused(Refusal::Gone))
         );
         assert_eq!(voyager.standing(), Standing::NotRunning);
         assert!(written(&voyager).is_empty());
@@ -390,7 +390,7 @@ fn prompts_pass_again_once_the_restart_has_started_voyager() {
 struct Still {
     standing: Standing,
     said: Mutex<Vec<String>>,
-    refusal: Option<Phrase>,
+    refusal: Option<Refusal>,
 }
 
 impl Voyager for Still {
@@ -398,8 +398,8 @@ impl Voyager for Still {
         self.standing
     }
     fn say(&self, prompt: &str) -> Result<(), SendFailure> {
-        if let Some(phrase) = self.refusal {
-            return Err(SendFailure::Refused(phrase));
+        if let Some(refusal) = self.refusal {
+            return Err(SendFailure::Refused(refusal));
         }
         self.said.lock().unwrap().push(prompt.into());
         Ok(())
@@ -642,7 +642,7 @@ fn a_prompt_core_refused_is_not_owed() {
         voyager: Still {
             standing: Standing::Idle,
             said: Mutex::default(),
-            refusal: Some(Phrase::refused("not_found")),
+            refusal: Some(Refusal::of("not_found")),
         },
         restart: restart.clone(),
     };
@@ -876,7 +876,7 @@ fn a_restart_goes_ahead_once_the_escaped_turn_ends_when_the_follow_up_is_refused
         voyager: Still {
             standing: Standing::Idle,
             said: Mutex::default(),
-            refusal: Some(Phrase::NotRunning),
+            refusal: Some(Refusal::NotRunning),
         },
         restart: restart.clone(),
     });

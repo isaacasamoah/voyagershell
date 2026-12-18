@@ -76,14 +76,35 @@ impl Phrase {
             Phrase::NoMicrophone => "no-microphone",
         }
     }
+}
 
-    pub fn refused(kind: &str) -> Phrase {
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Refusal {
+    NeedsYou,
+    NotRunning,
+    Gone,
+    Busy,
+    Disconnected,
+}
+
+impl Refusal {
+    pub fn of(kind: &str) -> Refusal {
         match kind {
-            "not_found" | "finished" => Phrase::Gone,
-            "blocked" => Phrase::NeedsYou,
-            "busy" => Phrase::Busy,
-            "disconnected" => Phrase::Disconnected,
-            _ => Phrase::NotRunning,
+            "not_found" | "finished" => Refusal::Gone,
+            "blocked" => Refusal::NeedsYou,
+            "busy" => Refusal::Busy,
+            "disconnected" => Refusal::Disconnected,
+            _ => Refusal::NotRunning,
+        }
+    }
+
+    pub fn phrase(self) -> Phrase {
+        match self {
+            Refusal::NeedsYou => Phrase::NeedsYou,
+            Refusal::NotRunning => Phrase::NotRunning,
+            Refusal::Gone => Phrase::Gone,
+            Refusal::Busy => Phrase::Busy,
+            Refusal::Disconnected => Phrase::Disconnected,
         }
     }
 }
@@ -91,14 +112,14 @@ impl Phrase {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Acknowledgement {
     Send,
-    Refuse(Phrase),
+    Refuse(Refusal),
 }
 
 pub fn acknowledge(standing: Standing) -> Acknowledgement {
     match standing {
         Standing::Idle | Standing::Unknown | Standing::Working => Acknowledgement::Send,
-        Standing::Blocked => Acknowledgement::Refuse(Phrase::NeedsYou),
-        Standing::NotRunning => Acknowledgement::Refuse(Phrase::Gone),
+        Standing::Blocked => Acknowledgement::Refuse(Refusal::NeedsYou),
+        Standing::NotRunning => Acknowledgement::Refuse(Refusal::Gone),
     }
 }
 
@@ -610,16 +631,16 @@ mod tests {
 
     #[test]
     fn a_refusal_kind_gets_a_phrase_that_is_true_for_it_and_an_unknown_kind_the_generic_one() {
-        for (kind, phrase) in [
-            ("not_found", Phrase::Gone),
-            ("finished", Phrase::Gone),
-            ("blocked", Phrase::NeedsYou),
-            ("busy", Phrase::Busy),
-            ("disconnected", Phrase::Disconnected),
-            ("conflict", Phrase::NotRunning),
-            ("anything_else", Phrase::NotRunning),
+        for (kind, refusal) in [
+            ("not_found", Refusal::Gone),
+            ("finished", Refusal::Gone),
+            ("blocked", Refusal::NeedsYou),
+            ("busy", Refusal::Busy),
+            ("disconnected", Refusal::Disconnected),
+            ("conflict", Refusal::NotRunning),
+            ("anything_else", Refusal::NotRunning),
         ] {
-            assert_eq!(Phrase::refused(kind), phrase, "{kind}");
+            assert_eq!(Refusal::of(kind), refusal, "{kind}");
         }
     }
 

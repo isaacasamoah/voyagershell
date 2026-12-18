@@ -48,7 +48,7 @@ fn a_request_while_an_approval_is_open_gets_the_needs_you_line_and_nothing_reach
     turns.approval();
     settles(&mut turns, &voyager, Standing::Blocked);
     let failure = voyager.say("[spoken] open the roadmap").unwrap_err();
-    assert_eq!(failure, SendFailure::Refused(Phrase::NeedsYou));
+    assert_eq!(failure, SendFailure::Refused(Refusal::NeedsYou));
     assert!(
         turns
             .calls()
@@ -136,7 +136,7 @@ fn a_closed_connection_while_core_reports_the_program_running_is_unreachable_not
     settles(&mut turns, &voyager, Standing::Unknown);
     assert_eq!(
         voyager.say("[spoken] open the roadmap"),
-        Err(SendFailure::Refused(Phrase::Disconnected))
+        Err(SendFailure::Refused(Refusal::Disconnected))
     );
     let ended = Codex(Fake {
         running: Some(false),
@@ -145,7 +145,7 @@ fn a_closed_connection_while_core_reports_the_program_running_is_unreachable_not
     assert_eq!(ended.standing(), Standing::NotRunning);
     assert_eq!(
         ended.say("[spoken] hi"),
-        Err(SendFailure::Refused(Phrase::Gone))
+        Err(SendFailure::Refused(Refusal::Gone))
     );
 }
 

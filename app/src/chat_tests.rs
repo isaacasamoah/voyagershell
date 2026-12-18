@@ -1,6 +1,6 @@
 use super::*;
 use crate::{
-    speech::{Phrase, Standing},
+    speech::{Phrase, Refusal, Standing},
     spoken::Kind,
     voice_parts::SendFailure,
 };
@@ -153,7 +153,7 @@ fn a_failed_chat_turn_is_drawn_with_its_error() {
 #[test]
 fn a_refused_send_draws_nothing_and_says_why() {
     let (chat, _, _) = chat(StandIn {
-        failure: Some(SendFailure::Refused(Phrase::Gone)),
+        failure: Some(SendFailure::Refused(Refusal::Gone)),
         ..StandIn::default()
     });
     let reply = send(&chat, "hello");

@@ -403,7 +403,7 @@ pub(super) fn refusal(voyager: &Standin) -> Option<SendFailure> {
     let blocked = now.unwrap_or(voyager.standing) == Standing::Blocked;
     voyager
         .failure
-        .or_else(|| blocked.then_some(SendFailure::Refused(Phrase::NeedsYou)))
+        .or_else(|| blocked.then_some(SendFailure::Refused(Refusal::NeedsYou)))
 }
 
 pub(super) fn prompts(writes: &[String]) -> Vec<String> {

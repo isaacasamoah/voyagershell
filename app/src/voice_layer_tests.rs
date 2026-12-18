@@ -328,7 +328,7 @@ struct Rig {
 
 impl Rig {
     fn new(mics: Vec<Mic>, standing: Standing, refuse: bool) -> Self {
-        let failure = refuse.then_some(SendFailure::Refused(Phrase::NeedsYou));
+        let failure = refuse.then_some(SendFailure::Refused(Refusal::NeedsYou));
         Self::failing(mics, standing, failure)
     }
 

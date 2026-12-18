@@ -43,7 +43,7 @@ impl Voyager for Absent {
 
     fn say(&self, _: &str) -> Result<(), voyager_app::voice_parts::SendFailure> {
         Err(voyager_app::voice_parts::SendFailure::Refused(
-            voyager_app::speech::Phrase::Gone,
+            voyager_app::speech::Refusal::Gone,
         ))
     }
 

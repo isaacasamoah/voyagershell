@@ -33,7 +33,7 @@ impl Exchange<'_> {
     fn interrupt(&self) -> Result<(), SendFailure> {
         if self.voyager.standing() == Standing::Blocked {
             self.trace.mark("blocked-no-escape");
-            return Err(SendFailure::Refused(Phrase::NeedsYou));
+            return Err(SendFailure::Refused(Refusal::NeedsYou));
         }
         if let Some(outcome) = self.voyager.interrupt() {
             self.trace.mark_words("interrupted", &outcome);

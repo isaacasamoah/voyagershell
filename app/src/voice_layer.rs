@@ -4,8 +4,8 @@ use crate::{
     omni::{self, Clips, Settings},
     replies::Replies,
     speech::{
-        Acknowledgement, Clip, Fault, Hearing, Kept, Phrase, Speaking, Standing, acknowledge,
-        heard_nothing,
+        Acknowledgement, Clip, Fault, Hearing, Kept, Phrase, Refusal, Speaking, Standing,
+        acknowledge, heard_nothing,
     },
     spoken,
     voice_adapter::{Adapter, Event, Phase, Seam, Wanted},
@@ -434,7 +434,7 @@ impl Exchange<'_> {
         self.finish(finish);
     }
 
-    fn refused(&self, failure: SendFailure) -> Option<Finish> {
+    fn not_sent(&self, failure: SendFailure) -> Option<Finish> {
         self.seam.report(Event::Chat(failure.reason()));
         let finish = self.play(failure.phrase(), None);
         self.trace
@@ -479,12 +479,12 @@ impl Exchange<'_> {
                         }
                         .map(|()| Phrase::Sent)
                     }
-                    Acknowledgement::Refuse(phrase) => Ok(phrase),
+                    Acknowledgement::Refuse(refusal) => Ok(refusal.phrase()),
                 };
                 match said {
                     Err(failure) => {
                         notice = Some(failure.reason());
-                        self.refused(failure)
+                        self.not_sent(failure)
                     }
                     Ok(phrase) if listening => {
                         let sounding = self.sound(phrase, speaker);
