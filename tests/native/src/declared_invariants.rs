@@ -66,7 +66,8 @@ pub enum Policy {
     Hold,
 }
 
-#[derive(Clone, PartialEq, Eq, Debug)]
+#[derive(Deserialize, Clone, PartialEq, Eq, Debug)]
+#[serde(try_from = "String")]
 pub struct Item {
     pub path: String,
     pub name: String,
@@ -98,6 +99,14 @@ pub struct Formal {
     pub property: String,
 }
 
+#[derive(Deserialize, Clone, PartialEq, Eq, Debug)]
+#[serde(try_from = "String")]
+pub enum PrincipleCheck {
+    Check(Check),
+    Gate(String),
+    Formal(Formal),
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Status {
     GuardedAndChecked,
@@ -110,6 +119,7 @@ pub enum Status {
 #[serde(deny_unknown_fields)]
 pub struct Invariant {
     pub id: String,
+    pub principle: String,
     pub says: String,
     pub kind: Kind,
     pub owner: Option<String>,
@@ -134,6 +144,26 @@ impl Invariant {
             (true, true) => Status::Gap,
         }
     }
+}
+
+#[derive(Deserialize, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct Principle {
+    pub id: String,
+    pub says: String,
+    pub source: String,
+    pub check: Vec<PrincipleCheck>,
+    #[serde(default)]
+    pub types: Vec<Item>,
+    #[serde(default)]
+    pub clause: Vec<Clause>,
+}
+
+#[derive(Deserialize, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct Clause {
+    pub says: String,
+    pub why: String,
 }
 
 #[derive(Deserialize, Debug)]
@@ -166,6 +196,7 @@ pub struct Ratchets {
 
 #[derive(Debug)]
 pub struct Model {
+    pub principle: Vec<Principle>,
     pub invariant: Vec<Invariant>,
     pub envelope: Vec<Envelope>,
     pub out_of_scope: Vec<OutOfScope>,
@@ -248,6 +279,20 @@ fn prefixed<'a>(link: &'a str, field: &str, prefixes: &str) -> Result<(&'a str, 
     }
 }
 
+impl TryFrom<String> for Item {
+    type Error = String;
+
+    fn try_from(link: String) -> Result<Self, String> {
+        match link.split_once('#') {
+            Some((path, name)) if !path.is_empty() && !name.is_empty() => Ok(Self {
+                path: path.into(),
+                name: name.into(),
+            }),
+            _ => Err(format!("types {link} is not <path>#<name>")),
+        }
+    }
+}
+
 impl TryFrom<String> for Guard {
     type Error = String;
 
@@ -302,6 +347,25 @@ impl TryFrom<String> for Check {
                 ));
             }
         })
+    }
+}
+
+impl TryFrom<String> for PrincipleCheck {
+    type Error = String;
+
+    fn try_from(link: String) -> Result<Self, String> {
+        const PREFIXES: &str = "journey:, test:, perf:, manual:, gate: or formal:";
+        let (prefix, rest) = prefixed(&link, "check", PREFIXES)?;
+        match prefix {
+            "gate" => Ok(Self::Gate(rest.into())),
+            "formal" => Formal::try_from(rest.to_string()).map(Self::Formal),
+            "journey" | "test" | "perf" | "manual" => {
+                Check::try_from(link.clone()).map(Self::Check)
+            }
+            _ => Err(format!(
+                "check {link} has an unknown prefix; use {PREFIXES}"
+            )),
+        }
     }
 }
 
@@ -381,12 +445,28 @@ impl Targets {
     fn guard(&self, guard: &Guard) -> Option<String> {
         match guard {
             Guard::Type(item) => self.resolve(item, &TYPE_KEYWORDS, "type"),
-            Guard::Gate(id) => (!self.gates.contains(id))
-                .then(|| located("gate", id, GATES, self.gates.iter().map(String::as_str))),
+            Guard::Gate(id) => self.gate(id),
             Guard::Hook(path) => {
                 (!self.files.contains_key(path)).then(|| format!("hook {path} does not exist"))
             }
             Guard::Lint(_) | Guard::Policy(_) => None,
+        }
+    }
+
+    fn gate(&self, id: &str) -> Option<String> {
+        (!self.gates.contains(id))
+            .then(|| located("gate", id, GATES, self.gates.iter().map(String::as_str)))
+    }
+
+    fn principle_check(
+        &self,
+        check: &PrincipleCheck,
+        envelopes: &BTreeSet<&str>,
+    ) -> Option<String> {
+        match check {
+            PrincipleCheck::Check(check) => self.check(check, envelopes),
+            PrincipleCheck::Gate(id) => self.gate(id),
+            PrincipleCheck::Formal(formal) => self.formal(formal),
         }
     }
 
@@ -450,7 +530,8 @@ impl Targets {
     }
 }
 
-const KINDS: [&str; 3] = ["invariant", "envelope", "out_of_scope"];
+const KINDS: [&str; 4] = ["principle", "invariant", "envelope", "out_of_scope"];
+const NO_PRINCIPLE: &str = "none";
 
 fn entries<T: DeserializeOwned>(
     table: &toml::Table,
@@ -479,6 +560,16 @@ fn entries<T: DeserializeOwned>(
     parsed
 }
 
+fn code_name(word: &str) -> bool {
+    let snake = word.trim_matches('_').contains('_');
+    let file = word.rsplit_once('.').is_some_and(|(name, extension)| {
+        !name.is_empty()
+            && (1..=5).contains(&extension.len())
+            && extension.chars().all(|c| c.is_ascii_lowercase())
+    });
+    snake || file || word.contains("::") || word.contains('/')
+}
+
 fn filled(problems: &mut Vec<String>, kind: &str, id: &str, fields: &[(&str, &str)]) {
     for (name, text) in fields {
         if text.trim().is_empty() {
@@ -496,6 +587,7 @@ impl Model {
             problems.push(format!("Unknown section {key}"));
         }
         let model = Model {
+            principle: entries(&table, "principle", &mut problems),
             invariant: entries(&table, "invariant", &mut problems),
             envelope: entries(&table, "envelope", &mut problems),
             out_of_scope: entries(&table, "out_of_scope", &mut problems),
@@ -510,7 +602,16 @@ impl Model {
 
     pub fn linked_files(&self) -> BTreeSet<&str> {
         let guards = self.invariant.iter().flat_map(|entry| &entry.guard);
-        let checks = self.invariant.iter().flat_map(|entry| &entry.check);
+        let pointers = self.principle.iter().flat_map(|entry| &entry.types);
+        let principles = self.principle.iter().flat_map(|entry| &entry.check);
+        let checks =
+            self.invariant
+                .iter()
+                .flat_map(|entry| &entry.check)
+                .chain(principles.filter_map(|check| match check {
+                    PrincipleCheck::Check(check) => Some(check),
+                    PrincipleCheck::Gate(_) | PrincipleCheck::Formal(_) => None,
+                }));
         guards
             .filter_map(|guard| match guard {
                 Guard::Type(item) => Some(item.path.as_str()),
@@ -521,6 +622,7 @@ impl Model {
                 Check::Test(item) => Some(item.path.as_str()),
                 _ => None,
             }))
+            .chain(pointers.map(|item| item.path.as_str()))
             .collect()
     }
 
@@ -582,9 +684,10 @@ impl Model {
         let mut problems = Vec::new();
         let mut seen = BTreeSet::new();
         let ids = self
-            .invariant
+            .principle
             .iter()
             .map(|entry| entry.id.as_str())
+            .chain(self.invariant.iter().map(|entry| entry.id.as_str()))
             .chain(self.envelope.iter().map(|entry| entry.id.as_str()))
             .chain(self.out_of_scope.iter().map(|entry| entry.id.as_str()));
         for id in ids {
@@ -593,6 +696,9 @@ impl Model {
             }
         }
         let envelopes: BTreeSet<&str> = self.envelope.iter().map(|e| e.id.as_str()).collect();
+        for entry in &self.principle {
+            principle_problems(entry, targets, &envelopes, &mut problems);
+        }
         for entry in &self.invariant {
             self.invariant_problems(entry, targets, &envelopes, &mut problems);
         }
@@ -655,6 +761,10 @@ impl Model {
         );
         filled(problems, "invariant", id, &texts);
         let mut push = |problem: String| problems.push(format!("invariant {id}: {problem}"));
+        let principles = self.principle.iter().map(|p| p.id.as_str());
+        if entry.principle != NO_PRINCIPLE && !principles.clone().any(|p| p == entry.principle) {
+            push(unknown("principle", &entry.principle, principles));
+        }
         for feature in entry
             .features
             .iter()
@@ -716,6 +826,11 @@ impl Model {
     }
 
     pub fn counts(&self, ratchets: &Ratchets) -> String {
+        let unprincipled = self
+            .invariant
+            .iter()
+            .filter(|entry| entry.principle == NO_PRINCIPLE)
+            .count();
         let unmeasured: Vec<&str> = self
             .envelope
             .iter()
@@ -738,10 +853,12 @@ impl Model {
         };
         let ownerless = self.invariant.iter().filter(|e| e.owner.is_none()).count();
         format!(
-            "{} invariants ({} user, {} developer, {} structure), {} envelope entries, {} out of scope, {stated} stated\n\
+            "{} principles; {unprincipled} invariants name none\n\
+             {} invariants ({} user, {} developer, {} structure), {} envelope entries, {} out of scope, {stated} stated\n\
              status: {} guarded and checked, {} checked only, {} guarded only, {} gap; {ownerless} with no owner\n\
              envelope entries with no measurement ({}): {}\n\
              ratchets, which may only fall: {} unguarded invariants, {} orphan guards and checks",
+            self.principle.len(),
             self.invariant.len(),
             kind(Kind::User),
             kind(Kind::Developer),
@@ -757,6 +874,50 @@ impl Model {
             ratchets.unguarded.len(),
             ratchets.orphans.len()
         )
+    }
+}
+
+fn principle_problems(
+    entry: &Principle,
+    targets: &Targets,
+    envelopes: &BTreeSet<&str>,
+    problems: &mut Vec<String>,
+) {
+    let id = &entry.id;
+    let mut texts = vec![
+        ("id", id.as_str()),
+        ("says", entry.says.as_str()),
+        ("source", entry.source.as_str()),
+    ];
+    for clause in &entry.clause {
+        texts.extend([
+            ("clause says", clause.says.as_str()),
+            ("clause why", clause.why.as_str()),
+        ]);
+    }
+    filled(problems, "principle", id, &texts);
+    let mut push = |problem: String| problems.push(format!("principle {id}: {problem}"));
+    if entry.check.is_empty() {
+        push("check is empty; link a journey, test, gate or formal property that holds it".into());
+    }
+    entry
+        .check
+        .iter()
+        .filter_map(|check| targets.principle_check(check, envelopes))
+        .for_each(&mut push);
+    entry
+        .types
+        .iter()
+        .filter_map(|item| targets.resolve(item, &TYPE_KEYWORDS, "type"))
+        .for_each(&mut push);
+    let sentences = std::iter::once(&entry.says).chain(entry.clause.iter().map(|c| &c.says));
+    let words = sentences
+        .flat_map(|says| says.split_whitespace())
+        .map(|word| word.trim_matches(|c: char| !(c.is_alphanumeric() || c == '_')));
+    for word in words.filter(|word| code_name(word)) {
+        push(format!(
+            "says names {word}; say it without a path, :: or snake_case name, so a refactor cannot make it false"
+        ));
     }
 }
 
@@ -851,8 +1012,20 @@ mod tests {
     use super::*;
 
     const SEED: &str = r#"
+[[principle]]
+id = "keep-programs"
+says = "Programs outlive views."
+source = "the user"
+check = ["journey:quit-restore/quit-and-keep", "gate:agent-names-stay-in-adapters"]
+types = ["app/src/core_viewer.rs#grant"]
+
+[[principle.clause]]
+says = "A view never stops a program."
+why = "Nothing can watch every view."
+
 [[invariant]]
 id = "keep"
+principle = "keep-programs"
 says = "Quit keeps programs."
 kind = "user"
 owner = "core-adapter"
@@ -866,6 +1039,7 @@ confidence = "stated"
 
 [[invariant]]
 id = "tidy"
+principle = "none"
 says = "Tests leave nothing."
 kind = "developer"
 source = "a verdict"
@@ -986,6 +1160,7 @@ confidence = "stated"
     const FRESH: &str = r#"
 [[invariant]]
 id = "fresh"
+principle = "none"
 says = "A new promise."
 kind = "user"
 owner = "core-adapter"
@@ -1222,6 +1397,101 @@ confidence = "stated"
     fn duplicate_id_names_the_entry() {
         assert!(broken("id = \"tidy\"", "id = \"keep\"").contains("Duplicate id keep"));
         assert!(broken("id = \"other-os\"", "id = \"latency\"").contains("Duplicate id latency"));
+        assert!(
+            broken("id = \"tidy\"", "id = \"keep-programs\"")
+                .contains("Duplicate id keep-programs")
+        );
+    }
+
+    #[test]
+    fn an_entry_names_a_principle_or_none() {
+        assert_eq!(
+            broken(
+                "principle = \"keep-programs\"",
+                "principle = \"keep-programz\""
+            ),
+            "invariant keep: unknown principle keep-programz; the nearest is keep-programs"
+        );
+        assert!(broken("principle = \"none\"\n", "").contains("missing field `principle`"));
+    }
+
+    #[test]
+    fn a_principle_needs_a_check_that_resolves() {
+        assert_eq!(
+            broken(
+                "check = [\"journey:quit-restore/quit-and-keep\", \"gate:agent-names-stay-in-adapters\"]",
+                "check = []"
+            ),
+            "principle keep-programs: check is empty; link a journey, test, gate or formal property that holds it"
+        );
+        assert_eq!(
+            broken("gate:agent-names-stay-in-adapters", "gate:agent-names-stay"),
+            "principle keep-programs: unknown gate agent-names-stay in tests/architecture/rules.yaml; the nearest is agent-names-stay-in-adapters"
+        );
+        assert_eq!(
+            broken(
+                "gate:agent-names-stay-in-adapters",
+                "formal:core-viewers:SlotsWithin"
+            ),
+            "principle keep-programs: unknown core-viewers property SlotsWithin; the nearest is SlotsWithinLimit"
+        );
+        assert!(
+            broken("gate:agent-names-stay-in-adapters", "lint:clippy").contains(
+                "has an unknown prefix; use journey:, test:, perf:, manual:, gate: or formal:"
+            )
+        );
+    }
+
+    #[test]
+    fn a_type_pointer_names_a_type_that_exists() {
+        assert_eq!(
+            broken(
+                "\"app/src/core_viewer.rs#grant\"",
+                "\"app/src/core_viewer.rs#grand\""
+            ),
+            "principle keep-programs: unknown type grand in app/src/core_viewer.rs; the nearest is grant"
+        );
+        assert!(
+            broken(
+                "\"app/src/core_viewer.rs#grant\"",
+                "\"app/src/core_viewer.rs\""
+            )
+            .contains("types app/src/core_viewer.rs is not <path>#<name>")
+        );
+    }
+
+    #[test]
+    fn a_clause_needs_its_why() {
+        assert!(
+            broken("why = \"Nothing can watch every view.\"\n", "").contains("missing field `why`")
+        );
+        assert_eq!(
+            broken("why = \"Nothing can watch every view.\"", "why = \" \""),
+            "principle keep-programs: clause why is empty"
+        );
+    }
+
+    #[test]
+    fn a_principle_sentence_names_no_code() {
+        for name in [
+            "voice_parts.rs",
+            "app/src/client.rs",
+            "Core::begin",
+            "send_failure",
+        ] {
+            assert_eq!(
+                broken("outlive views.", &format!("outlive {name}.")),
+                format!(
+                    "principle keep-programs: says names {name}; say it without a path, :: or snake_case name, so a refactor cannot make it false"
+                )
+            );
+        }
+        assert!(
+            broken("stops a program.", "stops a program_id.").contains("says names program_id;")
+        );
+        for word in ["0.1", "person's", "Voyager", "re-run", "U.S"] {
+            assert!(!code_name(word), "{word}");
+        }
     }
 
     #[test]
