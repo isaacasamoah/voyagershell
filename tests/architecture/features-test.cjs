@@ -50,6 +50,14 @@ test("the committed map and page match their inputs", () => {
   assert.match(result.out, /^PASS 33 features, 1 proven by its tests\n$/);
 });
 
+test("an unknown option fails and names the valid ones", () => {
+  for (const extra of [["--base", "origin/main"], ["--ran", "workspace"]])
+    fails(
+      check(ROOT, extra),
+      `Unknown option ${extra[0]}, the valid options are --write and --repository DIR`,
+    );
+});
+
 test("a feature row added without regenerating fails and names it", () => {
   const directory = scratch();
   edit(directory, "tests/native/features.toml", (text) => text + ADDED);

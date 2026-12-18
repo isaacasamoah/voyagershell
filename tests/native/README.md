@@ -128,17 +128,28 @@ README, this guide and the guides in `docs/` describes. `npm run features:check`
 and [the doc map](../../docs/features.md#the-doc-map) says what a pull request owes the docs
 when it changes that code.
 
+`desktop/build.rs` stamps `voyager-shell` with the commit it was built from. The stamp is
+the `HEAD` commit, with `-dirty` added when a tracked file under `app/`, `contract/`,
+`content/`, `desktop/` or `distribution/`, or `Cargo.toml` or `Cargo.lock`, differs from
+`HEAD`, or `unknown` when git is unavailable. Cargo reruns the script when any of those
+inputs changes or the checkout moves to another commit. `run` reads the stamp from the
+candidate and from the second build and records them as `sourceCommit` and
+`secondSourceCommit` in `checks.json`.
+
 `status --folder VERDICT_FOLDER` posts the `journeys/merge` status on the checked-out
 commit through `gh`. Write `verdict.json` with `manifest` first. The command refuses
-unless every change is committed, `verdict.json` names that commit, every run was
-recorded by a verifier built from this checkout, and the passing head runs on one build
-leave out no case of each journey that the branch needs. The branch needs the list below
+unless the verifier was built from the `tests/native` source of this checkout, every
+change is committed and `verdict.json` names that commit. It refuses a passing head run
+that another verifier recorded or whose `sourceCommit` is not exactly that commit, and
+names the run and the stamp it found. The passing head runs on one build must leave out
+no case of each journey that the branch needs. Only the candidate's stamp counts, because
+the second build is often the base build. The branch needs the list below
 for its merge base with `origin/main` when it changes any file outside `OUTSIDE_APP` in
 `src/features.rs`, apart from `READ_BY_APP`, and nothing otherwise. A pull request from a
 branch of this repository that needs nothing gets the status from the last CI step,
 `status --no-app-change`. For a pull request from a fork, a maintainer runs that command. `status --folder VERDICT_FOLDER --full` posts `journeys/full`
-and needs every journey. The status proves which verifier ran on which commit. It does
-not prove that the tested binary was built from that commit.
+and needs every journey. The status proves which verifier ran the journeys on an app
+built from which commit. The `voyager` command beside the candidate carries no stamp.
 
 `features --changed BASE..HEAD --journeys` prints the journeys to run after a merge,
 as `journeys: a,b,c`. The list is the core set in `AFTER_MERGE_CORE` in

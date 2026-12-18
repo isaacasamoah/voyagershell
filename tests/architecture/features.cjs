@@ -339,16 +339,31 @@ ${rows.map((row) => `| ${row} |`).join("\n")}
 ${docMapText(model.docMap)}`;
 }
 
+function options(argv) {
+  const chosen = { write: false, repository: path.join(__dirname, "../..") };
+  for (let at = 0; at < argv.length; at++) {
+    if (argv[at] === "--write") chosen.write = true;
+    else if (argv[at] === "--repository" && at + 1 < argv.length)
+      chosen.repository = argv[++at];
+    else
+      throw new Error(
+        `Unknown option ${argv[at]}, the valid options are --write and --repository DIR`,
+      );
+  }
+  return chosen;
+}
+
 function main(argv) {
-  const option = (name) => {
-    const at = argv.indexOf(name);
-    return at < 0 ? undefined : argv[at + 1];
-  };
-  const repository = path.resolve(
-    option("--repository") ?? path.join(__dirname, "../.."),
-  );
-  const write = argv.includes("--write");
   const out = (text) => process.stdout.write(`${text}\n`);
+  let chosen;
+  try {
+    chosen = options(argv);
+  } catch (error) {
+    out(`FAIL ${error.message}`);
+    return 1;
+  }
+  const repository = path.resolve(chosen.repository);
+  const write = chosen.write;
   let model;
   try {
     model = build(repository);

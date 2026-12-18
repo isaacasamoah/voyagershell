@@ -1,6 +1,9 @@
 use anyhow::{Context as _, Result, bail};
 use std::{env, path::PathBuf};
 
+#[used]
+static SOURCE: &str = concat!("voyager-source:", env!("VOYAGER_SOURCE"), "\0");
+
 #[derive(Debug)]
 struct Arguments {
     profile: PathBuf,

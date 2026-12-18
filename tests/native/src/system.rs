@@ -710,6 +710,38 @@ impl Pinned {
     }
 }
 
+pub const SOURCE_MARKER: &str = "voyager-source:";
+
+pub fn source_commit(binary: &Path) -> Result<Option<String>> {
+    Ok(source_stamp(&fs::read(binary)?))
+}
+
+pub fn source_stamp(bytes: &[u8]) -> Option<String> {
+    let marker = SOURCE_MARKER.as_bytes();
+    let mut rest = bytes;
+    while let Some(at) = rest
+        .windows(marker.len())
+        .position(|window| window == marker)
+    {
+        rest = &rest[at + marker.len()..];
+        let Some(end) = rest.iter().position(|byte| *byte == 0) else {
+            return None;
+        };
+        let Ok(stamp) = std::str::from_utf8(&rest[..end]) else {
+            continue;
+        };
+        let commit = stamp.strip_suffix("-dirty").unwrap_or(stamp);
+        let hex = commit.len() == 40
+            && commit
+                .bytes()
+                .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'));
+        if stamp == "unknown" || hex {
+            return Some(stamp.to_owned());
+        }
+    }
+    None
+}
+
 fn executable(path: &Path) -> bool {
     fs::metadata(path).is_ok_and(|found| found.is_file() && found.permissions().mode() & 0o111 != 0)
 }
@@ -877,6 +909,42 @@ pub(crate) mod tests {
     use crate::scratch::Scratch;
     use std::cell::Cell;
     use std::collections::BTreeSet;
+
+    const COMMIT: &str = "0123456789abcdef0123456789abcdef01234567";
+
+    fn built(stamp: &str) -> Vec<u8> {
+        [
+            b"\x7fELF\0text".as_slice(),
+            SOURCE_MARKER.as_bytes(),
+            stamp.as_bytes(),
+            b"\0more",
+        ]
+        .concat()
+    }
+
+    #[test]
+    fn a_binary_names_the_commit_it_was_built_from() {
+        assert_eq!(source_stamp(&built(COMMIT)).as_deref(), Some(COMMIT));
+        let dirty = format!("{COMMIT}-dirty");
+        assert_eq!(source_stamp(&built(&dirty)), Some(dirty));
+        assert_eq!(source_stamp(&built("unknown")).as_deref(), Some("unknown"));
+    }
+
+    #[test]
+    fn a_binary_without_a_well_formed_stamp_names_no_commit() {
+        assert_eq!(source_stamp(b"\x7fELF\0voyager-shell\0"), None);
+        assert_eq!(source_stamp(&built("0123abc")), None);
+        assert_eq!(source_stamp(&built(&COMMIT.to_uppercase())), None);
+        assert_eq!(source_stamp(&built(&format!("{COMMIT};"))), None);
+        let unterminated = [SOURCE_MARKER.as_bytes(), COMMIT.as_bytes()].concat();
+        assert_eq!(source_stamp(&unterminated), None);
+    }
+
+    #[test]
+    fn a_stray_marker_before_the_stamp_is_skipped() {
+        let bytes = [built("help text"), built(COMMIT)].concat();
+        assert_eq!(source_stamp(&bytes).as_deref(), Some(COMMIT));
+    }
 
     #[test]
     fn core_comes_from_the_named_file_else_the_first_hc_on_path() -> Result<()> {
