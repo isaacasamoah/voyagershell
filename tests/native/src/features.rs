@@ -305,7 +305,10 @@ pub fn after_merge(root: &Path, registry: &Registry, range: &str) -> Result<Afte
         })
         .map(|journey| journey.name())
         .collect();
-    let touched = !picked.is_empty() || Journey::ALL.iter().any(edited);
+    let touched = picked
+        .iter()
+        .any(|selection| !selection.feature.journeys.is_empty())
+        || Journey::ALL.iter().any(edited);
     Ok(AfterMerge {
         journeys,
         cases,
@@ -670,6 +673,14 @@ debug = "none"
         let head = repo.commit(&[("desktop/src/terminal_scroll.rs", "b\n")]);
         let selected = repo.after_merge(&base, &head);
         assert_eq!(selected.before_merge(), selected.journeys.as_slice());
+    }
+
+    #[test]
+    fn a_range_touching_only_a_feature_without_journeys_needs_none_before_merge() {
+        let repo = Repo::new();
+        let base = repo.commit(&[("desktop/src/text.rs", "a\n")]);
+        let head = repo.commit(&[("desktop/src/text.rs", "b\n")]);
+        assert!(repo.after_merge(&base, &head).before_merge().is_empty());
     }
 
     #[test]

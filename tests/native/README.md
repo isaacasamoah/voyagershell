@@ -57,7 +57,7 @@ hold the full mechanism.
    `architecture/atlas-features.yaml`. `npm run features:generate` writes
    `architecture/features.yaml` and the table in
    [docs/features.md](../../docs/features.md). A pull request that changes a
-   feature's sources or a journey needs a `journeys/merge` status on its head
+   journey, or the sources of a feature that has journeys, needs a `journeys/merge` status on its head
    commit, which `voyager-verification status` posts once the journeys have
    passed on that commit. [Feature registry](#feature-registry) says how.
 6. **Architecture checks.** The architecture checks keep the code's shape.
@@ -133,7 +133,7 @@ commit through `gh`. Write `verdict.json` with `manifest` first. The command ref
 unless every change is committed, `verdict.json` names that commit, every run was
 recorded by a verifier built from this checkout, and the passing head runs on one build
 leave out no case of each journey that the branch needs. The branch needs the list below
-for its merge base with `origin/main` when it changes a feature's sources or a journey,
+for its merge base with `origin/main` when it changes a journey, or the sources of a feature that has journeys,
 and nothing otherwise. A pull request that needs nothing gets the status from the CI step
 `status --no-app-change`. `status --folder VERDICT_FOLDER --full` posts `journeys/full`
 and needs every journey. The status proves which verifier ran on which commit. It does

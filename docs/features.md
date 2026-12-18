@@ -8,7 +8,7 @@ The `proof` column says how a feature is proven. It is `native` when a native jo
 
 ## Before merge
 
-A pull request that changes a feature's sources or a journey needs a `journeys/merge` status on its head commit. `voyager-verification status --folder <verdict folder>` posts it after the journeys that `voyager-verification features --changed <base>..HEAD --journeys` lists have passed on that commit. A pull request that changes neither gets the status from CI. [How a change is verified](../tests/native/README.md#how-a-change-is-verified) has the steps.
+A pull request that changes a journey, or the sources of a feature that has journeys, needs a `journeys/merge` status on its head commit. `voyager-verification status --folder <verdict folder>` posts it after the journeys that `voyager-verification features --changed <base>..HEAD --journeys` lists have passed on that commit. A pull request that changes neither gets the status from CI. [How a change is verified](../tests/native/README.md#how-a-change-is-verified) has the steps.
 
 | Feature | Group | Owner | Proof | Native journeys | Python journeys | Declared invariants | Docs |
 | --- | --- | --- | --- | --- | --- | --- | --- |
