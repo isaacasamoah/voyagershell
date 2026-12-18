@@ -36,7 +36,7 @@ test("the report is identical across runs and checkout locations", () => {
   assert.strictEqual(run(first).out, current().out);
 });
 
-test("the working tree snapshot keeps untracked files and leaves out links, ignored, deleted and replaced files", () => {
+test("the working tree snapshot keeps untracked files and leaves out links, files under a linked folder, ignored, deleted and replaced files", () => {
   const directory = folder("architecture-tree-");
   const git = (...args) =>
     execFileSync(
@@ -52,6 +52,8 @@ test("the working tree snapshot keeps untracked files and leaves out links, igno
   fs.symlinkSync("kept.md", path.join(directory, "link.md"));
   fs.mkdirSync(path.join(directory, "notes"));
   fs.writeFileSync(path.join(directory, "notes", "x.md"), "note\n");
+  fs.mkdirSync(path.join(directory, "linked"));
+  fs.writeFileSync(path.join(directory, "linked", "y.md"), "inside\n");
   git("add", "-A");
   git("commit", "-q", "-m", "first");
   fs.appendFileSync(path.join(directory, ".gitignore"), "tracked-ignored.md\n");
@@ -60,6 +62,10 @@ test("the working tree snapshot keeps untracked files and leaves out links, igno
   fs.writeFileSync(path.join(directory, "ignored.md"), "ignored\n");
   fs.rmSync(path.join(directory, "notes"), { recursive: true });
   fs.writeFileSync(path.join(directory, "notes"), "now a file\n");
+  const outside = folder("architecture-outside-");
+  fs.writeFileSync(path.join(outside, "y.md"), "outside\n");
+  fs.rmSync(path.join(directory, "linked"), { recursive: true });
+  fs.symlinkSync(outside, path.join(directory, "linked"));
   const snapshot = Snapshot.workingTree(directory);
   assert.deepStrictEqual([...snapshot.blobs.keys()].sort(), [
     ".gitignore",
@@ -77,6 +83,7 @@ test("the working tree snapshot keeps untracked files and leaves out links, igno
     ".gitignore",
     "gone.md",
     "kept.md",
+    "linked/y.md",
     "notes/x.md",
     "tracked-ignored.md",
   ]);

@@ -102,12 +102,25 @@ class Snapshot {
     const ignored = new Set(
       names(git(repository, ["ls-files", "-ci", "--exclude-standard", "-z"])),
     );
+    const root = fs.realpathSync(repository);
+    const folders = new Map();
+    const inside = (file) => {
+      const folder = path.dirname(file);
+      if (!folders.has(folder)) {
+        let real = null;
+        try {
+          real = fs.realpathSync(path.join(repository, folder));
+        } catch {}
+        folders.set(folder, real === path.join(root, folder));
+      }
+      return folders.get(folder);
+    };
     const texts = new Map();
     const blobs = new Map();
     for (const file of names(
       git(repository, ["ls-files", "-co", "--exclude-standard", "-z"]),
     ).sort(byPath)) {
-      if (ignored.has(file) || texts.has(file)) continue;
+      if (ignored.has(file) || texts.has(file) || !inside(file)) continue;
       let stat;
       try {
         stat = fs.lstatSync(path.join(repository, file));
