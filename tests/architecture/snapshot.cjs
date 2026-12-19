@@ -110,7 +110,9 @@ class Snapshot {
         let real = null;
         try {
           real = fs.realpathSync(path.join(repository, folder));
-        } catch {}
+        } catch (error) {
+          if (error.code !== "ENOENT" && error.code !== "ENOTDIR") throw error;
+        }
         folders.set(folder, real === path.join(root, folder));
       }
       return folders.get(folder);
