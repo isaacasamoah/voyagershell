@@ -9,8 +9,16 @@ const TABLE = path.join(HERE, "vocabulary.yaml");
 const KNOWN = path.join(HERE, "known-violations.yaml");
 const PREFIX = "one-vocabulary: ";
 
+const LOADED = new Map();
+
 function load(file = TABLE) {
-  const table = parse(fs.readFileSync(file, "utf8"));
+  const text = fs.readFileSync(file, "utf8");
+  if (!LOADED.has(text)) LOADED.set(text, table(text));
+  return LOADED.get(text);
+}
+
+function table(text) {
+  const table = parse(text);
   const files = (list) => any((list ?? []).map(glob));
   const rules = (table.rules ?? []).map((rule) => {
     for (const key of ["id", "stage", "old", "new"])
@@ -179,36 +187,52 @@ function lineOf(starts, position) {
   return low;
 }
 
-function scan(table, names, read) {
-  const found = new Map();
+function fileHits(table, name, source) {
+  const hits = [];
   const seen = new Set();
-  const record = (key, file, line, text, rule) => {
-    const mark = `${key}\0${file}\0${line}`;
+  const record = (key, line, text, rule) => {
+    const mark = `${key}\0${line}`;
     if (seen.has(mark)) return;
     seen.add(mark);
-    if (!found.has(key)) found.set(key, []);
-    found.get(key).push({ file, line, text, rule });
+    hits.push([key, { file: name, line, text, rule }]);
   };
-  for (const name of names) {
+  const { masked } = shield(table, source);
+  const lines = masked.split("\n");
+  for (const rule of table.rules) {
+    if (!rule.banned || !rule.applies(name)) continue;
+    lines.forEach((text, index) => {
+      if (rule.ban.test(text))
+        record(rule.group ?? rule.id, index + 1, text, rule.id);
+    });
+  }
+  const starts = lineStarts(masked);
+  for (const rule of table.retired) {
+    if (rule.skipped(name)) continue;
+    for (const hit of phrases(rule, name, masked)) {
+      const index = lineOf(starts, hit[0].start);
+      record(rule.group, index + 1, lines[index], rule.id);
+    }
+  }
+  return hits;
+}
+
+const SCANNED = new WeakMap();
+
+function scan(table, names, read) {
+  if (!SCANNED.has(table)) SCANNED.set(table, new Map());
+  const scanned = SCANNED.get(table);
+  const found = new Map();
+  for (const name of new Set(names)) {
     if (table.skipped(name)) continue;
     const source = read(name);
     if (!isText(source)) continue;
-    const { masked } = shield(table, source);
-    const lines = masked.split("\n");
-    for (const rule of table.rules) {
-      if (!rule.banned || !rule.applies(name)) continue;
-      lines.forEach((text, index) => {
-        if (rule.ban.test(text))
-          record(rule.group ?? rule.id, name, index + 1, text, rule.id);
-      });
-    }
-    const starts = lineStarts(masked);
-    for (const rule of table.retired) {
-      if (rule.skipped(name)) continue;
-      for (const hit of phrases(rule, name, masked)) {
-        const index = lineOf(starts, hit[0].start);
-        record(rule.group, name, index + 1, lines[index], rule.id);
-      }
+    const cached = scanned.get(name);
+    const hits =
+      cached?.source === source ? cached.hits : fileHits(table, name, source);
+    scanned.set(name, { source, hits });
+    for (const [key, hit] of hits) {
+      if (!found.has(key)) found.set(key, []);
+      found.get(key).push(hit);
     }
   }
   return found;

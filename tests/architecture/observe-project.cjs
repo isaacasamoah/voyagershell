@@ -221,11 +221,35 @@ function observeTypeScript(snapshot, graph, config) {
     moduleResolution: ts.ModuleResolutionKind.Bundler,
     module: ts.ModuleKind.ES2022,
   };
+  const inside = (absolute) => {
+    const file = path.posix.relative(snapshot.root, absolute);
+    return file.startsWith("..") || path.posix.isAbsolute(file) ? null : file;
+  };
+  const host = {
+    useCaseSensitiveFileNames: true,
+    getCurrentDirectory: () => snapshot.root,
+    realpath: (absolute) => absolute,
+    fileExists: (absolute) => {
+      const file = inside(absolute);
+      return file !== null && snapshot.has(file);
+    },
+    readFile: (absolute) => {
+      const file = inside(absolute);
+      return file !== null && snapshot.has(file)
+        ? snapshot.read(file)
+        : undefined;
+    },
+    directoryExists: (absolute) => {
+      const file = inside(absolute);
+      return file !== null && snapshot.hasFolder(file);
+    },
+    readDirectory: () => [],
+  };
   if (snapshot.has(settings.tsconfig)) {
     const absolute = path.join(snapshot.root, settings.tsconfig);
     const parsed = ts.parseJsonConfigFileContent(
-      ts.readConfigFile(absolute, ts.sys.readFile).config,
-      ts.sys,
+      ts.readConfigFile(absolute, host.readFile).config,
+      host,
       path.dirname(absolute),
     );
     options = parsed.options;
@@ -237,11 +261,6 @@ function observeTypeScript(snapshot, graph, config) {
   ]
     .filter((file) => !file.endsWith(".d.ts"))
     .sort();
-  const host = {
-    ...ts.sys,
-    fileExists: ts.sys.fileExists,
-    readFile: ts.sys.readFile,
-  };
   for (const file of files) {
     const container = graph.ownerOf(file) ?? undefined;
     graph.node(`ts:${file}`, {

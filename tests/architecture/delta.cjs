@@ -1,6 +1,7 @@
 const { execFileSync } = require("node:child_process");
 const path = require("node:path");
 const { observe } = require("./observe.cjs");
+const { Snapshot } = require("./snapshot.cjs");
 
 const HERE = __dirname;
 const SCHEMA = "architecture-delta/v0";
@@ -155,7 +156,7 @@ function delta({ repository, base, head }) {
   resolve(repository, head);
   const read = (revision) => ({
     revision,
-    ...observe(repository, revision),
+    ...observe(Snapshot.at(repository, revision)),
   });
   return compare(read(base), read(head));
 }

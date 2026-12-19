@@ -6,8 +6,10 @@ const {
   ROOT,
   scratch,
   folder,
-  run,
+  write,
   edit,
+  config,
+  run,
   expectFailure,
 } = require("./fixture.cjs");
 
@@ -69,10 +71,7 @@ test("an edge that is listed but gone fails as stale", () => {
 
 test("a source file in no context fails and names the file", () => {
   const directory = scratch();
-  fs.writeFileSync(
-    path.join(directory, "app/src/planted.rs"),
-    "pub fn planted() {}\n",
-  );
+  write(directory, "app/src/planted.rs", "pub fn planted() {}\n");
   expectFailure(
     run(directory),
     "NEW one-owner-per-module: app/src/planted.rs is in no context",
@@ -88,10 +87,7 @@ test("a source file claimed by two contexts fails and names both", () => {
     ),
   );
   expectFailure(
-    run(directory, [
-      "--rules",
-      path.join(directory, "tests/architecture/rules.yaml"),
-    ]),
+    run(directory, ["--rules", path.join(config(directory), "rules.yaml")]),
     "NEW one-owner-per-module: app/src/content/package.rs is claimed by placement and content",
   );
 });

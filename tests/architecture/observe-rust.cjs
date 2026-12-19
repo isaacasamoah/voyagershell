@@ -1,33 +1,72 @@
 const { execFileSync } = require("node:child_process");
+const fs = require("node:fs");
+const os = require("node:os");
 const path = require("node:path");
+const { digest } = require("./snapshot.cjs");
 const { analyse, modules, call } = require("./rust.cjs");
 const { sourceNode } = require("./nodes.cjs");
 const { tokenHandlers } = require("./tokens.cjs");
 
+const METADATA = new Map();
+
+function cargoInputs(snapshot) {
+  return [...snapshot.blobs.keys()]
+    .filter((file) =>
+      ["Cargo.toml", "Cargo.lock"].includes(path.posix.basename(file)),
+    )
+    .sort()
+    .map((file) => [file, snapshot.read(file)])
+    .concat(
+      [...snapshot.blobs.keys()]
+        .filter((file) => file.endsWith(".rs"))
+        .sort()
+        .map((file) => [file, ""]),
+    );
+}
+
+function cargoMetadata(snapshot) {
+  const inputs = cargoInputs(snapshot);
+  const key = digest(JSON.stringify(inputs));
+  if (!METADATA.has(key)) {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "architecture-cargo-"));
+    try {
+      for (const [file, text] of inputs) {
+        fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+        fs.writeFileSync(path.join(root, file), text);
+      }
+      const metadata = JSON.parse(
+        execFileSync(
+          "cargo",
+          [
+            "metadata",
+            "--format-version",
+            "1",
+            "--no-deps",
+            "--offline",
+            "--locked",
+            "--manifest-path",
+            path.join(root, "Cargo.toml"),
+          ],
+          {
+            encoding: "utf8",
+            maxBuffer: 1 << 28,
+            stdio: ["ignore", "pipe", "pipe"],
+          },
+        ),
+      );
+      METADATA.set(key, { root, metadata });
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  }
+  return METADATA.get(key);
+}
+
 function observeCargo(snapshot, graph) {
   if (!snapshot.has("Cargo.toml")) return [];
-  const metadata = JSON.parse(
-    execFileSync(
-      "cargo",
-      [
-        "metadata",
-        "--format-version",
-        "1",
-        "--no-deps",
-        "--offline",
-        "--locked",
-        "--manifest-path",
-        path.join(snapshot.root, "Cargo.toml"),
-      ],
-      {
-        encoding: "utf8",
-        maxBuffer: 1 << 28,
-        stdio: ["ignore", "pipe", "pipe"],
-      },
-    ),
-  );
+  const { root, metadata } = cargoMetadata(snapshot);
   const local = (absolute) =>
-    path.relative(snapshot.root, absolute).split(path.sep).join("/");
+    path.relative(root, absolute).split(path.sep).join("/");
   const members = new Set(metadata.workspace_members);
   const crates = [];
   graph.node("group:external-crates", {

@@ -1,7 +1,6 @@
-const { execFileSync } = require("node:child_process");
 const fs = require("node:fs");
-const os = require("node:os");
 const path = require("node:path");
+const { Snapshot } = require("./snapshot.cjs");
 const { observe, lockReach } = require("./observe.cjs");
 const { parse } = require("./yaml.cjs");
 const vocabulary = require("./vocabulary.cjs");
@@ -23,23 +22,6 @@ function wildcard(pattern) {
 function matcher(patterns) {
   const regexes = (patterns ?? []).map(wildcard);
   return (id) => regexes.some((regex) => regex.test(id));
-}
-
-function workingTree(repository) {
-  const index = path.join(
-    fs.mkdtempSync(path.join(os.tmpdir(), "architecture-index-")),
-    "index",
-  );
-  try {
-    const env = { ...process.env, GIT_INDEX_FILE: index };
-    execFileSync("git", ["-C", repository, "add", "-A"], { env });
-    return execFileSync("git", ["-C", repository, "write-tree"], {
-      env,
-      encoding: "utf8",
-    }).trim();
-  } finally {
-    fs.rmSync(path.dirname(index), { recursive: true, force: true });
-  }
 }
 
 function topModule(id) {
@@ -243,14 +225,12 @@ function violations(rule, facts) {
 }
 
 function gate({
-  repository,
-  revision,
+  snapshot,
   rules = path.join(HERE, "rules.yaml"),
   known = path.join(HERE, "known-violations.yaml"),
   intended = path.join(HERE, "intended.yaml"),
   write = false,
 }) {
-  const tree = revision ?? workingTree(repository);
   const ruleList = parse(fs.readFileSync(rules, "utf8")).rules;
   const tables = new Map(
     ruleList
@@ -267,8 +247,7 @@ function gate({
     .filter((rule) => rule.check === "forbid_text")
     .map((rule) => texts.load(rule));
   const observation = observe(
-    repository,
-    tree,
+    snapshot,
     undefined,
     (snapshot) =>
       new Map([
@@ -362,27 +341,37 @@ function gate({
   };
 }
 
-if (require.main === module) {
-  const args = process.argv.slice(2);
+function main(
+  args,
+  read = (repository, revision) =>
+    revision
+      ? Snapshot.at(repository, revision)
+      : Snapshot.workingTree(repository),
+) {
   const option = (name) =>
     args.includes(name) ? args[args.indexOf(name) + 1] : undefined;
   try {
     const result = gate({
-      repository: path.resolve(
-        option("--repository") ?? path.join(HERE, "../.."),
+      snapshot: read(
+        path.resolve(option("--repository") ?? path.join(HERE, "../..")),
+        option("--rev"),
       ),
-      revision: option("--rev"),
       rules: option("--rules") && path.resolve(option("--rules")),
       known: option("--known") && path.resolve(option("--known")),
       intended: option("--intended") && path.resolve(option("--intended")),
       write: args.includes("--write-intended"),
     });
-    process.stdout.write(result.report);
-    process.exitCode = result.ok ? 0 : 1;
+    return { status: result.ok ? 0 : 1, out: result.report, err: "" };
   } catch (error) {
-    process.stderr.write(`architecture gate: ${error.message}\n`);
-    process.exitCode = 2;
+    return { status: 2, out: "", err: `architecture gate: ${error.message}\n` };
   }
 }
 
-module.exports = { gate };
+if (require.main === module) {
+  const result = main(process.argv.slice(2));
+  process.stdout.write(result.out);
+  process.stderr.write(result.err);
+  process.exitCode = result.status;
+}
+
+module.exports = { gate, main };

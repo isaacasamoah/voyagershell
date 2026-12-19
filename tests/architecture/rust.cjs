@@ -67,7 +67,14 @@ function lex(text) {
   return { text, masked: masked.join(""), bare: bare.join("") };
 }
 
+const ANALYSED = new Map();
+
 function analyse(text) {
+  if (!ANALYSED.has(text)) ANALYSED.set(text, analyseText(text));
+  return ANALYSED.get(text);
+}
+
+function analyseText(text) {
   const source = lex(text);
   const { bare } = source;
   const starts = [0];
