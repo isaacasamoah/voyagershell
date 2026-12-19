@@ -137,6 +137,8 @@ function pythonJourneys(repository) {
 function linkInvariants(repository, rows, problems) {
   const linked = new Map(rows.map((row) => [row.id, []]));
   const entries = parseTables(read(repository, INVARIANTS), "invariant", [
+    "principle",
+    "principle.clause",
     "envelope",
     "out_of_scope",
   ]);

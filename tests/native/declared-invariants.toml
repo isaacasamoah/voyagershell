@@ -1,10 +1,176 @@
 # A finding or plan item that names no entry here is a note, not a fix round.
 # confidence: "stated" means Isaac or AGENTS.md says it directly; "inferred" means derived from a defect or a doc.
 
+# Principles: what the app is, each held by its checks
+
+[[principle]]
+id = "programs-outlive-views"
+says = "Only an explicit, confirmed stop ends a program, and only the programs it names. Quitting, closing, hiding, moving or switching a view, an update, a rollback and a failed start never start or stop one. Every program runs in Core."
+source = "the user, 3 Nov 2026 owner UX note; AGENTS.md lifecycle rules; #184, a close button wired to Stop session"
+check = [
+  "journey:quit-restore/quit-and-keep",
+  "test:app/tests/ready_gate.rs#a_held_client_changes_nothing_until_ready_then_reconciles_as_today",
+  "test:app/src/profile_lock.rs#one_app_holds_a_profile_until_it_ends",
+  "journey:daily-start/rollback-runs-the-previous-build",
+  "test:app/src/release_tests.rs#the_app_offers_only_a_newer_release_and_never_itself",
+  "test:app/src/release_tests.rs#only_a_release_build_running_from_its_own_release_folder_checks",
+  "journey:portals/hide-portals",
+  "journey:quit-restore/stop-session",
+  "journey:quit-restore/cold-restart-restores",
+  "journey:arrangement/layout-save-load-then-home",
+  "journey:terminal-agent/typed-agent-runs-under-the-retained-shell",
+  "test:app/tests/viewer_streams.rs#ended_terminals_do_not_exhaust_viewers",
+]
+
+[[principle]]
+id = "work-is-never-lost"
+says = "The person's placements, layouts, edits, terminal output and conversation with Voyager survive restarts, updates and unreadable files. A file the app cannot read is backed up and named, and a broken edit leaves the last good version running."
+source = "AGENTS.md live authoring rules; #171 and #173 verdicts; the user, 8 Dec 2026, the settings start case"
+check = [
+  "journey:workspace/relaunch-restores",
+  "journey:codex-voyager/relaunch-resumes-the-same-conversation",
+  "journey:avatar-drag/kept",
+  "journey:terminal-input/keys-reach-the-program",
+  "journey:canvas-stack/applied-equals-proposal",
+  "journey:layout-compat/newer-layout-opens",
+  "journey:profile-updates/untouched-files-update-and-stop-session-shows",
+  "journey:profile-updates/kept-edit-that-cannot-load-still-draws",
+  "journey:profile/live-edit-recolours",
+]
+
+[[principle]]
+id = "arrangement-is-the-persons"
+says = "Things stay where the person put them. Agents add beside the person's placements and never rearrange them or move the view, unless the person asks Voyager to. The avatar moves only when the person moves it."
+source = "the user, 26 Oct, 3 Nov and 27 Nov 2026 on the avatar; the user, 1 Dec 2026, on Voyager's authority; grid decision D13"
+check = [
+  "journey:portals/portal-across-fleets",
+  "journey:chat/peek-stays-here",
+  "journey:workspace/rests-where-put",
+  "journey:adopt-by-label/agent-in-fleet",
+  "journey:agent-split/label-splits-each-side",
+  "journey:agent-split/agent-split-keeps-maximize",
+]
+
+[[principle]]
+id = "context-is-explicit"
+says = "What the assistant, voice and tools act on comes from where the avatar is docked, never from keyboard focus or selection. A dock or a switch gives the keyboard to the Vessel it shows."
+source = "the user, 3 Nov 2026; AGENTS.md context rules"
+check = [
+  "journey:portals/dock-portal",
+  "journey:socket-dock/socket-dock-takes-keyboard",
+  "journey:workspace/fleet-tab-gives-keyboard",
+  "journey:socket-dock/avatar-click-at-home-opens-home",
+]
+
+[[principle]]
+id = "authority-is-the-persons"
+says = "The avatar and Voyager act with the person's authority. Any other agent instructs another only through a recorded assignment, and membership or parentage grants nothing. An agent gets only the permissions its launch names, and an irreversible act waits for the person's click. Spending waits for the person's fresh yes each time, whatever the settings say."
+source = "the user, 17 Nov and 1 Dec 2026; the admin plan's click-yes rule; the user, 19 Dec 2026, spending"
+check = [
+  "test:app/src/voyager_agent/tests.rs#the_launch_allows_the_voyager_command_by_its_bare_name_and_its_installed_path_only",
+  "journey:socket-dock/voyager-creates-and-maximizes",
+  "journey:agent-split/agent-starts-plain",
+  "journey:agent-split/person-keeps-table-default",
+]
+
+[[principle]]
+id = "every-effect-is-known"
+says = "Every request ends in one known way. It takes effect once, or it is refused with the owner's reason and nothing changes, or it is uncertain and settled by asking the provider of that hop. A retry happens only when that read proves the effect did not happen and the retry cannot double it."
+source = "the user, 16 Nov 2026, settle by reading; the user, 25 Nov 2026, one request one effect; AGENTS.md"
+check = [
+  "journey:quit-restore/relaunch-adopts-and-attaches",
+  "test:app/src/voice_layer_busy_tests.rs#speaking_to_a_voyager_waiting_for_a_permission_stops_nothing_and_sends_nothing",
+  "journey:chat/answer-drawn-whole",
+  "journey:outcomes/rename-stalled-applied",
+  "journey:outcomes/refused-shows-reason",
+  "journey:canvas-stack/voyager-creates-a-voyage-and-vessel",
+  "journey:canvas-stack/update-carries-inspected-version",
+  "test:app/src/activity.rs#reported_words_optional_limits_and_nonreporters_are_literal",
+  "test:app/src/client_voyager_tests.rs#every_start_failure_reads_as_a_plain_sentence",
+]
+
+[[principle]]
+id = "responsive-at-any-load"
+says = "Nothing the person does waits on Voyager or a slow Core. Typing, dragging, the avatar and voice stay within the limits in the usage envelope, at the load it names."
+source = "the user, 8 Nov 2026 on typing; the user, 22 Nov 2026 on dragging at full load; AGENTS.md"
+check = [
+  "journey:home-create/created-while-preparing-is-drawn",
+  "journey:voice/long-reply-waits-only-for-rendering",
+  "journey:voice/engine-memory-stays-flat-across-requests",
+  "journey:socket-dock/tool-call-round-trip",
+  "journey:avatar-drag/idle",
+  "journey:avatar-drag/still",
+  "journey:terminal-input/typing-echo",
+  "journey:chat/rename-while-voyager-works",
+]
+
+[[principle]]
+id = "voice-is-the-persons"
+says = "Voice listens only between the person's clicks and costs nothing per use. Their words reach Voyager verbatim and once, like a typed chat message, and words the voice answers itself reach Voyager with the next message sent. Voyager answers in plain spoken words. Reports never interrupt the person."
+source = "the user, 17 and 21 Nov 2026; the user, 4 Dec 2026, voice works like typing in a chat; the user, 19 Dec 2026, words the voice answers itself"
+check = [
+  "manual:an agent proof where one exists, otherwise Isaac by ear",
+  "journey:voice/long-reply-is-clear",
+  "journey:voice/no-capture-without-click",
+  "journey:voice/click-off-keeps-the-microphone-closed",
+  "journey:voice-talk-over/speech-during-the-acknowledgement-cuts-it-and-gets-both-replies",
+  "journey:voice/a-paused-request-reaches-voyager-as-two-messages-in-order",
+  "journey:voice/a-rest-while-voyager-works-stops-it-and-gets-one-reply",
+  "journey:voice/reply-is-spoken",
+  "journey:voice/small-talk-is-sent-to-voyager-and-says-sent",
+  "test:app/src/voyager_agent/tests.rs#both_launch_lines_carry_one_sync_skills_hook_at_session_start",
+  "journey:voice/requests-are-written-down",
+  "journey:voice/room-sound-is-never-a-turn",
+  "journey:chat/send-message",
+]
+
+[[principle]]
+id = "agnostic-of-agent-and-workflow"
+says = "VoyagerShell works with any installed agent and any way of working. Agent-specific code lives only in that agent's adapter, and the app never writes an agent's own setup. The app stores shared state and attaches no meaning to it, and the workflow stays in the person's configuration."
+source = "the user, 17 Nov 2026 (D18); the user, 29 Nov 2026, the adapters design; the user, 18 Dec 2026, Fleet per feature with workflow-free primitives"
+check = [
+  "journey:voice/words-reach-voyager",
+  "test:app/src/vessel_socket_wiring_tests.rs#the_bound_voyager_has_a_socket_with_no_placement_at_all",
+  "gate:agent-names-stay-in-adapters",
+]
+
+[[principle]]
+id = "one-source-for-each-fact"
+says = "Each fact has one source. Views, agents and the voyager command share one contract and one list of operations. Generated files match their source, each id is written once, code uses one vocabulary, and contexts link only along intended edges."
+source = "AGENTS.md contract and vocabulary rules; declared invariants design, agreed by the user 19 Nov 2026"
+check = [
+  "gate:contract-stays-low",
+  "gate:families-stay-apart",
+  "gate:families-not-aliased",
+  "gate:families-reach-shared-only",
+  "gate:families-no-widened-visibility",
+  "gate:one-owner-per-module",
+  "gate:intended-edges",
+  "gate:no-module-cycles",
+  "gate:no-child-cycles",
+  "gate:no-script-cycles",
+  "gate:voyage-close-not-on-client",
+  "gate:one-vocabulary",
+  "gate:no-experiment-includes",
+  "gate:no-unresolved-includes",
+  "gate:agents-type-has-one-home",
+]
+
+[[principle]]
+id = "checks-tell-the-truth"
+says = "A check passes only when what it checks was observed, and every journey has a control that fails it. Only the person loosens or removes a check. Verification never touches the person's live session."
+source = "AGENTS.md: do not weaken the written checks; #169 and #171 verdicts; the verification-lifecycle skill"
+check = [
+  "test:tests/native/src/proof.rs#the_lifecycle_gate_holds_over_every_reachable_run",
+  "test:tests/native/src/scratch.rs#a_failing_test_removes_its_folder",
+  "test:tests/native/src/journey.rs#every_control_patch_still_applies",
+]
+
 # Lifecycle: what keeps and what stops programs
 
 [[invariant]]
 id = "quit-keeps-programs"
+principle = "programs-outlive-views"
 says = "Ctrl+Q, the window's close button and a window-manager close all quit and keep. Core, every program and its output carry on, and the next launch reattaches to the same programs."
 kind = "user"
 owner = "application-queue"
@@ -16,6 +182,7 @@ confidence = "stated"
 
 [[invariant]]
 id = "failed-start-touches-nothing"
+principle = "programs-outlive-views"
 says = "When a build started by voyager start exits before it is ready, start returns to the previous build. The failed build started, stopped and closed no program, and the person's Voyages reopen as they were."
 kind = "user"
 owner = "application-queue"
@@ -27,6 +194,7 @@ confidence = "stated"
 
 [[invariant]]
 id = "one-app-per-profile"
+principle = "programs-outlive-views"
 says = "One VoyagerShell runs per profile. A second voyager start brings the running window forward and starts nothing."
 kind = "user"
 owner = "application-queue"
@@ -38,6 +206,7 @@ confidence = "stated"
 
 [[invariant]]
 id = "rollback-runs-the-previous-build"
+principle = "programs-outlive-views"
 says = "voyager rollback chooses the build that ran before the current one. The next voyager start runs it, and the person's programs keep running."
 kind = "user"
 owner = "application-queue"
@@ -49,6 +218,7 @@ confidence = "stated"
 
 [[invariant]]
 id = "update-waits-for-restart"
+principle = "programs-outlive-views"
 says = "A release build checks for a newer release a little after it opens and then hourly. It downloads and checks the newer build without touching anything that runs, then offers Restart. Restart quits and keeps, and the newer build reopens the same Voyages with every program still running."
 kind = "user"
 owner = "application-queue"
@@ -60,6 +230,7 @@ confidence = "stated"
 
 [[invariant]]
 id = "failed-update-changes-nothing"
+principle = "programs-outlive-views"
 says = "A source build, a cargo run and a build added with voyager update --from never check for a release and never stage one. A failed download, a checksum mismatch or a build that reports another version stages nothing, and the running app and every program stay as they were."
 kind = "user"
 owner = "application-queue"
@@ -71,6 +242,7 @@ confidence = "stated"
 
 [[invariant]]
 id = "restart-card-clears-the-avatar"
+principle = "none"
 says = "The Restart card keeps clear of where the avatar is drawn, beside or above it when there is room. When there is no room, it sits in the top-right corner of the Fleet area and is drawn over the avatar, so its words can be read. It holds still while the avatar is dragged and moves when the drag ends. When the avatar floats in its own small window, the card ignores where it used to be."
 kind = "user"
 owner = "desktop-presentation"
@@ -84,6 +256,7 @@ confidence = "stated"
 
 [[invariant]]
 id = "views-never-start-or-stop-programs"
+principle = "programs-outlive-views"
 says = "Showing, hiding, closing, moving or switching to a Vessel or Portal never starts or stops its Program, and reopening it shows the same Program."
 kind = "user"
 owner = "placement"
@@ -96,6 +269,7 @@ confidence = "stated"
 
 [[invariant]]
 id = "stop-is-explicit"
+principle = "programs-outlive-views"
 says = "Programs end only through Stop session after its confirmation dialog, a confirmed Close Voyage, or Restart Voyager in Settings, and only the programs that action names. Close Voyage lists exactly the programs it will stop, stops nothing before Confirm, and Cancel changes nothing. Restart Voyager stops only Voyager's own verified programs, and only after Voyager's turn ends. Choosing Voyager's agent stops nothing. No key chord stops the session."
 kind = "user"
 owner = "application-queue"
@@ -109,6 +283,7 @@ confidence = "stated"
 
 [[invariant]]
 id = "restart-reopens-plain-shells"
+principle = "programs-outlive-views"
 says = "An adopted agent's Vessel whose program ended closes, at once or on the next reopen, and starts no new program. A Vessel the person opened keeps its shell when an agent run inside it ends, a typed exit closes it, and after a restart or a Voyage reopen it runs a new plain shell in place of a program that ended. An agent is never resumed automatically."
 kind = "user"
 owner = "application-queue"
@@ -122,6 +297,7 @@ confidence = "stated"
 
 [[invariant]]
 id = "live-vessel-attaches"
+principle = "every-effect-is-known"
 says = "A view of a live Program always attaches, and the user never sees a stale-revision refusal for it."
 kind = "user"
 source = "'Layout changed' on Voyager's own Vessel after a relaunch (unit bf1); declared invariants design, section 3c, reworded in 3e, agreed by Isaac 19 Nov 2026"
@@ -136,6 +312,7 @@ confidence = "inferred"
 
 [[invariant]]
 id = "placement-survives-relaunch"
+principle = "work-is-never-lost"
 says = "The Voyages, Fleets, placements, Portals, names, arrangements, the canvas with the view each stack has selected, the avatar's dock and closed Voyages are the same after a relaunch. Reopening a Voyage restores its last-used Fleet, Vessel, split focus and maximize focus. The one exception is a Voyager Portal on Home saved by an earlier version, which the app removes once, because Voyager is a hidden Vessel."
 kind = "user"
 owner = "placement"
@@ -149,6 +326,7 @@ confidence = "stated"
 
 [[invariant]]
 id = "fresh-profile-home-has-one-terminal"
+principle = "none"
 says = "A fresh profile's Home Fleet starts with the Agents page and one plain terminal Vessel beside it, with its shell running. It is an ordinary Vessel. The person can move, close or remove it, and it is never made again on a later start. A profile that already has a stored layout, from any version, gets no terminal added and none removed."
 kind = "user"
 owner = "placement"
@@ -161,6 +339,7 @@ confidence = "stated"
 
 [[invariant]]
 id = "portal-belongs-to-voyage"
+principle = "arrangement-is-the-persons"
 says = "A Portal belongs to its Voyage. It stays shown with the same program on every Fleet of that Voyage, is not drawn in other Voyages, and opens as an overlay by default with make-room as the other mode."
 kind = "user"
 owner = "placement"
@@ -174,6 +353,7 @@ confidence = "stated"
 
 [[invariant]]
 id = "rename-and-drag-everything"
+principle = "none"
 says = "Every Voyage, Fleet, Vessel and Portal can be renamed in place, and Vessels can be dragged into a new arrangement that is kept."
 kind = "user"
 owner = "placement"
@@ -187,6 +367,7 @@ confidence = "stated"
 
 [[invariant]]
 id = "split-resize-maximize"
+principle = "none"
 says = "Any panel can be split, resized and maximized, by pointer and by shortcut, and a window resize keeps the grid."
 kind = "user"
 owner = "placement"
@@ -198,6 +379,7 @@ confidence = "inferred"
 
 [[invariant]]
 id = "loading-a-layout-keeps-programs"
+principle = "programs-outlive-views"
 says = "Save layout in a Fleet's layout menu keeps that Fleet's current split tree under the name given. Loading it puts that tree back over the same Vessels and keeps every program running, with no backend replaced, started or stopped. Loading a saved tree that names a missing or repeated placement, or missing content, is refused and changes nothing. Going Home afterwards starts no program and leaves the loaded tree as it is."
 kind = "user"
 owner = "placement"
@@ -211,6 +393,7 @@ confidence = "inferred"
 
 [[invariant]]
 id = "drag-never-moves-window"
+principle = "none"
 says = "A drag that starts on a Fleet tab, a Vessel, a Voyage row or a terminal selection never moves the window, wherever it is released. Only a drag that starts on the empty top bar or the sidebar moves it."
 kind = "user"
 owner = "desktop-presentation"
@@ -224,6 +407,7 @@ confidence = "inferred"
 
 [[invariant]]
 id = "window-controls-work"
+principle = "none"
 says = "Under client decorations the window buttons, the corner grip and a double-click on the bar send the right window-manager requests, and under server decorations the app draws none of them."
 kind = "user"
 owner = "desktop-presentation"
@@ -237,6 +421,7 @@ confidence = "inferred"
 
 [[invariant]]
 id = "user-placement-is-kept"
+principle = "arrangement-is-the-persons"
 says = "Agents other than Voyager never rearrange what the user placed and never move the user's view, and their Vessels go in the grid. Voyager acts with the user's authority, so when the user asks, it may rearrange the workspace and move the view. Voyager never moves the user's remembered Vessel except through a dock the user asked for. It is never offered focus-vessel, and its peek looks without moving the view, the dock or any remembered Vessel."
 kind = "user"
 source = "D13 grid decision, D2 and C6 (focus-vessel removed, voyager peek); declared invariants design, section 3c, agreed by Isaac 19 Nov 2026; Isaac via the admiral, 1 Dec 2026: Voyager acts with the user's authority and the dock sets focus, not scope, while every other agent stays bound as before; this entry approved word for word"
@@ -249,6 +434,7 @@ confidence = "stated"
 
 [[invariant]]
 id = "fleets-stay-readable"
+principle = "arrangement-is-the-persons"
 says = "No Vessel is shown narrower than a measured readable width. Past that point the Fleet becomes a grid."
 kind = "user"
 source = "Verify nested nine splits deep (D13); declared invariants design, section 3c, agreed by Isaac 19 Nov 2026"
@@ -263,6 +449,7 @@ confidence = "inferred"
 
 [[invariant]]
 id = "context-follows-dock"
+principle = "context-is-explicit"
 says = "The context the assistant, voice and tools act in comes from where the avatar is docked, never from keyboard focus or visual selection, and hiding or switching does not change it."
 kind = "user"
 owner = "placement"
@@ -276,6 +463,7 @@ confidence = "stated"
 
 [[invariant]]
 id = "dock-gives-the-keyboard"
+principle = "context-is-explicit"
 says = "A dock on a Vessel, from the avatar or from Voyager's voyager command, shows that Vessel and gives it the keyboard, unless a chat, a rename or a dialog is open. This holds for a second dock on the Vessel already shown after the user clicked another. Typed keys then reach only the docked Vessel. A dock home leaves the view and the keyboard where they were. A later layout re-read that is not a dock leaves the keyboard where the user put it."
 kind = "user"
 owner = "desktop-presentation"
@@ -287,6 +475,7 @@ confidence = "stated"
 
 [[invariant]]
 id = "switch-gives-the-keyboard"
+principle = "context-is-explicit"
 says = "Clicking a Fleet tab or a Voyage gives the keyboard to the Vessel last focused in the Fleet it shows, or, when none is remembered, to that Fleet's first Vessel that takes keyboard input in split order, top left first, unless a chat, a rename or a dialog is open. A Fleet with no Vessel that takes input leaves the keyboard in no Vessel and shows no error. Moving the keyboard this way never changes the dock."
 kind = "user"
 owner = "desktop-presentation"
@@ -300,6 +489,7 @@ confidence = "stated"
 
 [[invariant]]
 id = "created-while-preparing-is-drawn"
+principle = "responsive-at-any-load"
 says = "A Vessel that Voyager creates while the canvas is still preparing the view it shows is drawn with its terminal, whether the person opened that view from the sidebar or by clicking the avatar at home. The canvas opens every Vessel that the owner reports as created in any reply it takes, not only in the reply to its own request."
 kind = "user"
 owner = "desktop-presentation"
@@ -311,6 +501,7 @@ confidence = "stated"
 
 [[invariant]]
 id = "avatar-stays-put"
+principle = "arrangement-is-the-persons"
 says = "The avatar is still at rest and moves only when the person moves it. Switching Fleets, opening Home or switching Voyage never docks or undocks it. While the place it is docked on is off screen, it is drawn parked in the status row, and it is drawn back at that place when the place is shown again. The floating avatar stays where it was dragged."
 kind = "user"
 owner = "desktop-presentation"
@@ -324,6 +515,7 @@ confidence = "stated"
 
 [[invariant]]
 id = "avatar-click-opens-home"
+principle = "context-is-explicit"
 says = "Clicking the avatar while it is home opens the home Voyage and the window stays up. Clicking it while it is parked, because the Fleet, Voyage or Vessel it is docked on is not on screen, shows that place again and the avatar stays docked on it. Clicking it while it is docked on a place that is on screen, or while it is docked on a Portal, changes nothing; opening a hidden Portal column is the Portals button's job. A click made while a dock is still waiting for its reply waits for that reply and then does what a click does where the avatar lands."
 kind = "user"
 owner = "desktop-presentation"
@@ -336,6 +528,7 @@ confidence = "stated"
 
 [[invariant]]
 id = "one-window-by-default"
+principle = "none"
 says = "Launching the app again reveals the existing window and avatar. A second instance opens only when the person asks for one explicitly, such as New Window from the right-click menu."
 kind = "user"
 owner = "desktop-presentation"
@@ -349,6 +542,7 @@ confidence = "stated"
 
 [[invariant]]
 id = "voice-is-audible"
+principle = "voice-is-the-persons"
 says = "When the assistant speaks, the person hears it through the selected output."
 kind = "user"
 owner = "conversation-provider"
@@ -361,6 +555,7 @@ confidence = "stated"
 
 [[invariant]]
 id = "voice-long-reply-is-clear"
+principle = "voice-is-the-persons"
 says = "A long spoken reply is heard clearly from its first word to its last, with its numbers said as words, and it starts playing before the rest of it has been made."
 kind = "user"
 owner = "conversation-provider"
@@ -373,6 +568,7 @@ confidence = "stated"
 
 [[invariant]]
 id = "voice-speaker-waits-only-for-rendering"
+principle = "responsive-at-any-load"
 says = "A spoken reply plays through one speaker stream, and the speaker never pauses while the next sentence is ready. A pause longer than the speech's own comes only from the engine still rendering the next sentence."
 kind = "user"
 owner = "conversation-provider"
@@ -385,6 +581,7 @@ confidence = "stated"
 
 [[invariant]]
 id = "voice-engine-memory-stays-flat"
+principle = "responsive-at-any-load"
 says = "The voice engine's memory stops growing after its first turns, however many different things the person says, so talking for a long time never makes the engine use more and more memory."
 kind = "user"
 owner = "conversation-provider"
@@ -398,6 +595,7 @@ confidence = "stated"
 
 [[invariant]]
 id = "voice-is-click-to-talk"
+principle = "voice-is-the-persons"
 says = "Voice listens only after the user clicks, stays on until the user clicks again, and never adds per-use API charges. A click while audio is playing lets that audio finish, and then voice is off."
 kind = "user"
 owner = "conversation-provider"
@@ -410,6 +608,7 @@ confidence = "stated"
 
 [[invariant]]
 id = "voice-mic-stays-off-after-a-click-off"
+principle = "voice-is-the-persons"
 says = "After a click turns voice off, the microphone is not opened again until the next click, even when a reply was playing at the click."
 kind = "user"
 owner = "conversation-provider"
@@ -422,6 +621,7 @@ confidence = "stated"
 
 [[invariant]]
 id = "voice-waits-for-the-speaker"
+principle = "voice-is-the-persons"
 says = "After a click, voice shows connecting and then green while it listens. A turn ends only after the person stops speaking, and a click or a thump is never a turn. While Voyager speaks, the microphone stays open only when Talk over Voyager is On, or Auto with headphones as the output, and the button stays green. Otherwise the microphone is paused, the button is grey, and the app's own voice is never a turn. With the microphone open, speech over a reply stops it where it is, and when the person's words end they reach Voyager once, as a new message."
 kind = "user"
 owner = "conversation-provider"
@@ -435,6 +635,7 @@ confidence = "stated"
 
 [[invariant]]
 id = "voice-every-word-reaches-voyager"
+principle = "voice-is-the-persons"
 says = "However long the person talks, every word they say reaches Voyager once, in order, and the wait after they stop stays short. A part that can't be heard reaches Voyager as a marker in its place, so nothing goes missing without a sign. A click sends everything said up to the click."
 kind = "user"
 owner = "conversation-provider"
@@ -448,6 +649,7 @@ confidence = "stated"
 
 [[invariant]]
 id = "voice-is-like-typing-in-a-chat"
+principle = "voice-is-the-persons"
 says = "Each time the person stops speaking, their words go to Voyager as a new message, like a message typed and sent in a chat. If Voyager is speaking then, its spoken reply stops where it is. If Voyager is working on one of the person's spoken messages, that turn is stopped through the agent's own interrupt, as Esc does in Claude, before the words go. If Voyager is working on a typed message or a message from another agent, that work is not stopped, and the words go to Voyager while it works, the way the agent takes a message sent while it is busy. Everything said before stays in the conversation, and Voyager answers all of it. While Voyager is waiting for a permission, the app stops nothing and sends nothing, and the person hears that Voyager needs them."
 kind = "user"
 owner = "conversation-provider"
@@ -461,6 +663,7 @@ confidence = "stated"
 
 [[invariant]]
 id = "voice-speaks-each-message"
+principle = "voice-is-the-persons"
 says = "While voice is on, each message Voyager writes in a turn that one of the person's spoken messages started or reached is spoken once, as soon as Voyager finishes writing it. A turn that answers only messages typed in the chat window or sent by other agents is never spoken."
 kind = "user"
 owner = "conversation-provider"
@@ -474,6 +677,7 @@ confidence = "stated"
 
 [[invariant]]
 id = "voice-says-the-request-was-sent"
+principle = "voice-is-the-persons"
 says = "When the person's words are sent to Voyager, the voice says \"Sent.\" The words never wait on any other decision. When they can't be sent, or the app can't tell whether they were, the voice says why instead. Voice never speaks words a model wrote, except Voyager's own."
 kind = "user"
 owner = "conversation-provider"
@@ -487,6 +691,7 @@ confidence = "stated"
 
 [[invariant]]
 id = "voice-reaches-voyager-through-its-adapter"
+principle = "agnostic-of-agent-and-workflow"
 says = "Voice reaches Voyager only through the Voyager adapter, and no voice code names an agent."
 kind = "structure"
 owner = "conversation-provider"
@@ -500,6 +705,7 @@ confidence = "stated"
 
 [[invariant]]
 id = "approval-wait-is-never-written"
+principle = "every-effect-is-known"
 says = "A send to a Voyager waiting for approval is refused with the needs-you line. It is never held or forced."
 kind = "user"
 owner = "conversation-provider"
@@ -513,6 +719,7 @@ confidence = "stated"
 
 [[invariant]]
 id = "voice-replies-in-plain-words"
+principle = "voice-is-the-persons"
 says = "Voyager's standing instructions carry the unslop and bro skills for its spoken replies, word for word, at every start, every resume and after every compaction. They come from the installed pstack when it is there, and otherwise from the copy shipped with the app."
 kind = "user"
 owner = "application-queue"
@@ -526,6 +733,7 @@ confidence = "stated"
 
 [[invariant]]
 id = "voyager-is-a-hidden-vessel"
+principle = "agnostic-of-agent-and-workflow"
 says = "Voyager is a hidden Vessel. It runs on Core, is not shown in the app's interface by default, and the avatar and the chat window are how the person reaches it. Hiding, closing or never showing a view does not cut Voyager off from the app."
 kind = "user"
 owner = "application-queue"
@@ -539,6 +747,7 @@ confidence = "stated"
 
 [[invariant]]
 id = "voyager-is-allowed-only-its-own-commands"
+principle = "authority-is-the-persons"
 says = "When the app starts a Claude Voyager, the only permissions it adds are for Voyager's own voyager command, and, on its first start after an agent switch, for reading the folder that holds the previous agent's transcript. Any other command, hc included, and one chained after it, asks as it would on the person's own Claude Code setup. The voyager command can itself start any program in a new Vessel, which starts on the canvas and which Voyager can hide, and install or roll back the app, and those happen without a question."
 kind = "user"
 owner = "conversation-provider"
@@ -552,6 +761,7 @@ confidence = "stated"
 
 [[invariant]]
 id = "voyager-keeps-one-conversation"
+principle = "work-is-never-lost"
 says = "Voyager keeps one conversation with the person. Quitting and opening the app again, or Voyager's agent ending and starting again, carries on the same conversation, and the app never starts a new one in its place. When Voyager's agent changes, the new agent's first message points it at the previous agent's transcript, so it picks up from that conversation. If that transcript is not found, Voyager and the status line say so."
 kind = "user"
 owner = "application-queue"
@@ -565,6 +775,7 @@ confidence = "stated"
 
 [[invariant]]
 id = "voice-hears-verbatim"
+principle = "voice-is-the-persons"
 says = "Voice hands Voyager the words the person spoke, never an answer to them."
 kind = "user"
 owner = "conversation-provider"
@@ -577,6 +788,7 @@ confidence = "stated"
 
 [[invariant]]
 id = "voice-silence-makes-no-turn"
+principle = "voice-is-the-persons"
 says = "When the person says nothing, nothing happens. Room sound with no speech in it, such as a fan, typing, a distant door or the echo of the app's own reply, is never a turn, is never acknowledged and never reaches Voyager, and a transcript with no words in it is dropped without a word."
 kind = "user"
 owner = "conversation-provider"
@@ -589,6 +801,7 @@ confidence = "stated"
 
 [[invariant]]
 id = "conversation-acts-through-operations"
+principle = "every-effect-is-known"
 says = "When a message is typed in the chat window, Voyager's answer shows there, and so does an error reaching Voyager. Voyager acts on the live workspace, so a renamed Vessel is known by its new name."
 kind = "user"
 owner = "conversation-provider"
@@ -602,6 +815,7 @@ confidence = "stated"
 
 [[invariant]]
 id = "chat-goes-to-voyager"
+principle = "voice-is-the-persons"
 says = "A message typed in the chat window goes to Voyager the same way a spoken request does, and Voyager's answer shows in the same window. The chat window has no conversation of its own."
 kind = "user"
 owner = "conversation-provider"
@@ -614,6 +828,7 @@ confidence = "stated"
 
 [[invariant]]
 id = "adopted-agents-follow-their-label"
+principle = "arrangement-is-the-persons"
 says = "An agent Program started through voyager appears in the Fleet or Portal its label names and can be docked. Its Vessel closes when its Program ends, and closing the agent removes its Vessel."
 kind = "user"
 owner = "application-queue"
@@ -627,6 +842,7 @@ confidence = "stated"
 
 [[invariant]]
 id = "authority-comes-from-assignment"
+principle = "authority-is-the-persons"
 says = "The avatar always acts with its user's authority. Any other agent instructs another only through a recorded Assignment with a Rank, stored by the app. Fleet membership and Core parentage grant nothing."
 kind = "user"
 owner = "application-queue"
@@ -640,6 +856,7 @@ confidence = "stated"
 
 [[invariant]]
 id = "only-the-bound-voyager-is-offered-voyager-only-operations"
+principle = "authority-is-the-persons"
 says = "The bound Voyager is offered every workspace operation through its Vessel socket except focus-vessel and the user's own confirmations, confirm-voyage-close and cancel-voyage-close, and it is offered peek, vessel and worktree as well. Any other Vessel is offered only inspect, create-fleet, rename, move-voyage, move-fleet, move-placement, remove-placement, select-voyage, select-fleet and create-vessel beside a placement of a Fleet. A call outside what the caller is offered is refused with nothing queued, and the workspace stays as it was."
 kind = "user"
 owner = "application-queue"
@@ -652,6 +869,7 @@ confidence = "stated"
 
 [[invariant]]
 id = "any-agent-splits-a-placement"
+principle = "arrangement-is-the-persons"
 says = "Any agent Vessel can put a terminal or agent beside a named placement of a Fleet on the left, right, top or bottom through the voyager.place label, or a Vessel of any ready type there through create-vessel with a beside insertion. A bad side, a malformed label, a closed Fleet, or a placement that is not in the named Fleet places nothing. A created Vessel starts nothing that the same agent's hc run could not start, and neither route resizes a split."
 kind = "user"
 owner = "application-queue"
@@ -664,6 +882,7 @@ confidence = "stated"
 
 [[invariant]]
 id = "agents-start-plain-unless-they-name-permissions"
+principle = "authority-is-the-persons"
 says = "When a Vessel other than Voyager creates an agent and names no permissions, the agent starts in its plain mode, with the arguments a plain hc run of that agent would carry and no bypass flag. Voyager and the person keep the table default."
 kind = "user"
 owner = "application-queue"
@@ -676,6 +895,7 @@ confidence = "stated"
 
 [[invariant]]
 id = "person-keeps-the-table-default"
+principle = "authority-is-the-persons"
 says = "When the person creates an agent from the app, such as Create Codex, it starts with the agent table's default, with its model, effort and permission flags, as before. Only a Vessel other than Voyager that names no permissions gets the plain mode."
 kind = "user"
 owner = "application-queue"
@@ -688,6 +908,7 @@ confidence = "stated"
 
 [[invariant]]
 id = "agents-run-under-their-own-program"
+principle = "programs-outlive-views"
 says = "An agent the person starts by typing in a Vessel's shell runs as a child of that shell, and the Vessel keeps the same Program. Create Codex starts the agent under its own new Program in a new Vessel beside the first, and the first Vessel's Program is not touched."
 kind = "user"
 owner = "application-queue"
@@ -701,6 +922,7 @@ confidence = "stated"
 
 [[invariant]]
 id = "agent-splits-keep-the-maximize"
+principle = "arrangement-is-the-persons"
 says = "A placement that a working agent makes, by the voyager.place label or by create-vessel, leaves the Fleet's maximize as it was, and the new Vessel is drawn when the person un-maximizes. A placement that the person or Voyager makes clears the maximize. Every placement made through the label counts as a working agent's, whatever Core records as its parent. Voyager is the Vessel on the bound terminal, which clears the maximize through create-vessel."
 kind = "user"
 owner = "application-queue"
@@ -713,6 +935,7 @@ confidence = "stated"
 
 [[invariant]]
 id = "avatar-stays-fast"
+principle = "responsive-at-any-load"
 says = "Each avatar tool call is one round trip and finishes within the limit in the usage envelope. A dock adds model work only when a dock behaviour the user chose asks for it."
 kind = "user"
 source = "Isaac's top complaint, corrected by Isaac on 18 Nov 2026; declared invariants design, section 3c, reworded in 3e, agreed by Isaac 19 Nov 2026"
@@ -725,6 +948,7 @@ confidence = "stated"
 
 [[invariant]]
 id = "avatar-drag-follows-pointer"
+principle = "responsive-at-any-load"
 says = "While the user drags the avatar, it is drawn under the pointer on every display frame, at idle and up to the load in the usage envelope."
 kind = "user"
 owner = "desktop-presentation"
@@ -738,6 +962,7 @@ confidence = "stated"
 
 [[invariant]]
 id = "terminal-output-is-kept"
+principle = "work-is-never-lost"
 says = "A terminal Vessel's screen and scrollback show every line its Program prints, in order, and the Program never waits on the view, during an avatar drag as at rest."
 kind = "user"
 owner = "desktop-presentation"
@@ -751,6 +976,7 @@ confidence = "stated"
 
 [[invariant]]
 id = "terminals-wait-for-the-drag"
+principle = "responsive-at-any-load"
 says = "While the user moves the avatar, terminal Vessels keep their last drawn screen, and they show their current output once the pointer has rested 120 ms or the drag ends."
 kind = "user"
 owner = "desktop-presentation"
@@ -764,6 +990,7 @@ confidence = "stated"
 
 [[invariant]]
 id = "reports-wait-for-the-user"
+principle = "voice-is-the-persons"
 says = "Reports to Voyager never interrupt the user's chat. Only click-yes cards and blockers raise a badge."
 kind = "user"
 source = "Admiral reports typed into Isaac's chat all day; declared invariants design, section 3c, agreed by Isaac 19 Nov 2026"
@@ -776,6 +1003,7 @@ confidence = "inferred"
 
 [[invariant]]
 id = "irreversible-needs-the-user"
+principle = "authority-is-the-persons"
 says = "Stopping Core, updating Core and removing a machine each wait for the user's click."
 kind = "user"
 source = "Admin plan, click-yes; declared invariants design, section 3c, agreed by Isaac 19 Nov 2026"
@@ -790,6 +1018,7 @@ confidence = "inferred"
 
 [[invariant]]
 id = "typing-feels-immediate"
+principle = "responsive-at-any-load"
 says = "Typing into a terminal or agent Vessel shows on screen within the limit in the usage envelope, while a full captain and crew run is going."
 kind = "user"
 owner = "desktop-presentation"
@@ -803,6 +1032,7 @@ confidence = "stated"
 
 [[invariant]]
 id = "terminal-input-arrives-intact"
+principle = "work-is-never-lost"
 says = "Every key, paste and click in a focused terminal, Tab included, reaches the Program once and in order, and selecting or copying sends no bytes."
 kind = "user"
 owner = "desktop-presentation"
@@ -816,6 +1046,7 @@ confidence = "inferred"
 
 [[invariant]]
 id = "wheel-scrolls-full-screen-programs"
+principle = "none"
 says = "The mouse wheel scrolls full-screen programs such as Codex, as it does in Herdr, and scrolls shell history otherwise, including after reattach."
 kind = "user"
 owner = "desktop-presentation"
@@ -828,6 +1059,7 @@ confidence = "stated"
 
 [[invariant]]
 id = "terminals-never-run-out"
+principle = "programs-outlive-views"
 says = "Opening and ending terminals any number of times in one session never stops input to the live ones."
 kind = "user"
 owner = "core-adapter"
@@ -843,6 +1075,7 @@ confidence = "inferred"
 
 [[invariant]]
 id = "uncertain-settled-by-reading"
+principle = "every-effect-is-known"
 says = "When the app cannot tell whether an action took effect, it asks the provider of that hop (Core for the app, the app for the canvas and the avatar). It retries only when the read proves the effect did not happen and a retry cannot double it."
 kind = "user"
 owner = "application-queue"
@@ -856,6 +1089,7 @@ confidence = "stated"
 
 [[invariant]]
 id = "refusal-says-why"
+principle = "every-effect-is-known"
 says = "An action the app declines leaves the state unchanged and shows the owner's reason, to the person and to an agent caller alike."
 kind = "user"
 owner = "application-queue"
@@ -869,6 +1103,7 @@ confidence = "stated"
 
 [[invariant]]
 id = "canvas-applied-as-proposed"
+principle = "work-is-never-lost"
 says = "A canvas update that the app applies is saved exactly as proposed, with no node, size or stack selection added, dropped or changed. It leaves the Vessels, Voyages, context and selected Voyage and Fleet as they were."
 kind = "user"
 owner = "placement"
@@ -880,6 +1115,7 @@ confidence = "stated"
 
 [[invariant]]
 id = "request-takes-effect-once"
+principle = "every-effect-is-known"
 says = "A workspace request that the app applies takes effect once. One create-voyage makes one Voyage, one create-vessel makes one Vessel, and each request carries its own request id."
 kind = "user"
 owner = "application-queue"
@@ -891,6 +1127,7 @@ confidence = "stated"
 
 [[invariant]]
 id = "change-carries-inspected-version"
+principle = "every-effect-is-known"
 says = "A workspace change applies only when nothing it touches has changed since the inspect whose Layout version it carries. Otherwise it is refused with the reason below, and nothing changes. The reason is 'Layout changed; part of what this change touches moved since version N, and it is now M. Inspect the layout again, check your change still fits, then resend it with version M.', where N is the version sent and M the current one."
 kind = "user"
 owner = "application-queue"
@@ -902,6 +1139,7 @@ confidence = "stated"
 
 [[invariant]]
 id = "new-shell-starts-in-its-folder"
+principle = "none"
 says = "A new terminal starts its shell in its Vessel's folder, and a new Voyage's first terminal takes the folder the Voyage was made for. Core reports that folder as the shell's working directory."
 kind = "user"
 owner = "core-adapter"
@@ -913,6 +1151,7 @@ confidence = "stated"
 
 [[invariant]]
 id = "new-vessel-shows-its-folder"
+principle = "none"
 says = "A new Vessel's header shows its folder and the footer its branch within a second of it opening. While a value is still being read the app shows a neutral loading label, and it says unavailable only for a folder or branch that can't be read."
 kind = "user"
 owner = "desktop-presentation"
@@ -923,6 +1162,7 @@ check = ["journey:workspace/new-vessel-shows-folder-at-once", "test:app/src/obse
 confidence = "stated"
 [[invariant]]
 id = "status-is-reported-or-unknown"
+principle = "every-effect-is-known"
 says = "A Program's status is Core's latest report or unknown. Silence, or a turn that ended while the agent's work continues, is never shown as idle or finished."
 kind = "user"
 owner = "core-adapter"
@@ -936,6 +1176,7 @@ confidence = "stated"
 
 [[invariant]]
 id = "waiting-never-blocks-app"
+principle = "responsive-at-any-load"
 says = "Waiting on Voyager or a slow Core reply never holds up ordinary workspace actions or inspection."
 kind = "user"
 owner = "application-queue"
@@ -951,6 +1192,7 @@ confidence = "stated"
 
 [[invariant]]
 id = "layout-is-never-lost"
+principle = "work-is-never-lost"
 says = "An older build keeps the fields of a newer Layout that it does not know. A Layout it cannot read is backed up and left unchanged, the app starts fresh, and a notice naming the backup stays until the person acts."
 kind = "user"
 owner = "placement"
@@ -963,6 +1205,7 @@ confidence = "inferred"
 
 [[invariant]]
 id = "personal-edits-kept"
+principle = "work-is-never-lost"
 says = "An update never overwrites or moves a Profile file the person edited. It announces each kept file once with a diff, and does not announce it again until a newer version of that file ships."
 kind = "user"
 owner = "desktop-presentation"
@@ -976,6 +1219,7 @@ confidence = "stated"
 
 [[invariant]]
 id = "kept-edit-never-blanks-workspace"
+principle = "work-is-never-lost"
 says = "After an update, a first-party file the person edited never stops the workspace drawing. If the kept file cannot load beside the new ones, the app still shows a workspace and names the file to fix."
 kind = "user"
 owner = "desktop-presentation"
@@ -989,6 +1233,7 @@ confidence = "inferred"
 
 [[invariant]]
 id = "live-edit-keeps-last-good"
+principle = "work-is-never-lost"
 says = "A valid edit to settings.json, a theme, canvas script or Vessel package shows while the app runs, with no relaunch. A broken edit shows its error and leaves the last usable version running. A settings.json broken while the app was closed is treated the same way when the app next starts."
 kind = "user"
 owner = "content"
@@ -1004,6 +1249,7 @@ confidence = "stated"
 
 [[invariant]]
 id = "pass-means-observed"
+principle = "checks-tell-the-truth"
 says = "A journey passes only when it was observed, finished, recorded and clean. One the battery cannot supply is reported not run, with its reason."
 kind = "developer"
 owner = "verification"
@@ -1016,6 +1262,7 @@ confidence = "inferred"
 
 [[invariant]]
 id = "verification-leaves-nothing-behind"
+principle = "checks-tell-the-truth"
 says = "A verifier unit-test run or a crew, passed, failed or killed, leaves no folder, repository copy or scratch file behind."
 kind = "developer"
 owner = "verification"
@@ -1029,6 +1276,7 @@ confidence = "inferred"
 
 [[invariant]]
 id = "live-sessions-untouched"
+principle = "checks-tell-the-truth"
 says = "Agents never stop, restart or upgrade Core."
 kind = "developer"
 owner = "verification"
@@ -1042,6 +1290,7 @@ confidence = "stated"
 
 [[invariant]]
 id = "sdk-graph-coherent"
+principle = "one-source-for-each-fact"
 says = "Every native build uses the SDK prepared from the current patch list."
 kind = "developer"
 owner = "desktop-presentation"
@@ -1055,6 +1304,7 @@ confidence = "stated"
 
 [[invariant]]
 id = "generated-matches-source"
+principle = "one-source-for-each-fact"
 says = "Generated client types, schemas, scripts, docs and tables always match their source."
 kind = "developer"
 owner = "application-queue"
@@ -1068,6 +1318,7 @@ confidence = "stated"
 
 [[invariant]]
 id = "agent-setup-untouched"
+principle = "agnostic-of-agent-and-workflow"
 says = "Voyager never writes to an agent's own home or configuration. It passes its settings through launch flags and the environment."
 kind = "developer"
 source = "Admin plan, and the focus hook passed by flag (#243); declared invariants design, section 3c, agreed by Isaac 19 Nov 2026"
@@ -1080,6 +1331,7 @@ confidence = "inferred"
 
 [[invariant]]
 id = "one-operation-list"
+principle = "one-source-for-each-fact"
 says = "Views, agents, the voyager command and the authority check all use one catalogue of Operations."
 kind = "developer"
 source = "AGENTS.md: 'Use one typed application contract for UI, content and agent callers'; plan unit S11a; declared invariants design, section 3c, agreed by Isaac 19 Nov 2026"
@@ -1092,6 +1344,7 @@ confidence = "stated"
 
 [[invariant]]
 id = "loosening-escalates"
+principle = "checks-tell-the-truth"
 says = "Removing or loosening an invariant, a check, a gate or a known-violation limit goes to Isaac. A known exception names the unit that removes it, and its limit only goes down."
 kind = "developer"
 owner = "verification"
@@ -1105,6 +1358,7 @@ confidence = "stated"
 
 [[invariant]]
 id = "every-journey-has-a-control"
+principle = "checks-tell-the-truth"
 says = "Each journey has a control patch that must fail it."
 kind = "developer"
 owner = "verification"
@@ -1117,6 +1371,7 @@ confidence = "stated"
 
 [[invariant]]
 id = "checks-have-a-way-through"
+principle = "checks-tell-the-truth"
 says = "A failing repository check names a change the developer can make to pass it."
 kind = "developer"
 source = "The feature map verdict on #260, where the change gate blocked every edit under tests/native/src and its message offered no way through"
@@ -1131,6 +1386,7 @@ confidence = "inferred"
 
 [[invariant]]
 id = "any-agent-works"
+principle = "agnostic-of-agent-and-workflow"
 says = "The avatar and Voyager work with any installed agent, and VoyagerShell stays orthogonal to a developer's agent setup. Agent-specific code lives only in that agent's adapter."
 kind = "structure"
 owner = "conversation-provider"
@@ -1144,6 +1400,7 @@ confidence = "stated"
 
 [[invariant]]
 id = "contract-stays-low"
+principle = "one-source-for-each-fact"
 says = "The contract crate never depends on GPUI, the app or the desktop."
 kind = "structure"
 owner = "placement"
@@ -1157,6 +1414,7 @@ confidence = "inferred"
 
 [[invariant]]
 id = "families-stay-apart"
+principle = "one-source-for-each-fact"
 says = "Vessel type families never use each other."
 kind = "structure"
 owner = "application-queue"
@@ -1170,6 +1428,7 @@ confidence = "inferred"
 
 [[invariant]]
 id = "contexts-link-only-as-intended"
+principle = "one-source-for-each-fact"
 says = "Every source file belongs to one context. A context uses another only along a link listed in intended.yaml, and imports form no loop."
 kind = "structure"
 owner = "verification"
@@ -1183,6 +1442,7 @@ confidence = "inferred"
 
 [[invariant]]
 id = "files-stay-small"
+principle = "none"
 says = "Product source files stay under 1000 lines."
 kind = "structure"
 owner = "verification"
@@ -1196,6 +1456,7 @@ confidence = "stated"
 
 [[invariant]]
 id = "source-is-comment-free"
+principle = "none"
 says = "Changed product and verifier source carries no comments."
 kind = "structure"
 owner = "verification"
@@ -1209,6 +1470,7 @@ confidence = "stated"
 
 [[invariant]]
 id = "one-vocabulary"
+principle = "one-source-for-each-fact"
 says = "Code, docs and UI use only glossary words, and retired words fail."
 kind = "structure"
 owner = "verification"
@@ -1222,6 +1484,7 @@ confidence = "stated"
 
 [[invariant]]
 id = "product-excludes-experiments"
+principle = "one-source-for-each-fact"
 says = "Product code never includes experiment code or an unresolved file."
 kind = "structure"
 owner = "verification"
@@ -1235,6 +1498,7 @@ confidence = "stated"
 
 [[invariant]]
 id = "vessel-type-id-has-one-home"
+principle = "one-source-for-each-fact"
 says = "A Vessel type id is written in one place and read from there."
 kind = "structure"
 owner = "content"
@@ -1248,6 +1512,7 @@ confidence = "inferred"
 
 [[invariant]]
 id = "core-owns-programs"
+principle = "programs-outlive-views"
 says = "Every Program a person or agent works in runs in Core. The app starts only short helpers through named adapters."
 kind = "structure"
 owner = "core-adapter"
@@ -1261,6 +1526,7 @@ confidence = "stated"
 
 [[invariant]]
 id = "installed-app-finds-its-core"
+principle = "none"
 says = "An app installed with VoyagerShell's installer and opened from its launcher finds Herdr Core where the installer put it, even when the launcher's PATH doesn't include that folder."
 kind = "user"
 owner = "application-queue"
@@ -1274,6 +1540,7 @@ confidence = "stated"
 
 [[invariant]]
 id = "voyager-start-failure-reads-plainly"
+principle = "every-effect-is-known"
 says = "When Voyager doesn't start, the status line says so in a plain sentence, never the program's debug text such as `Rejected { kind: … }`. Wherever a step inside the app can work, the sentence names it."
 kind = "user"
 owner = "application-queue"

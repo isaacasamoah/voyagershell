@@ -172,10 +172,20 @@ change to that block's format would make the reading wrong.
 
 `tests/native/declared-invariants.toml` holds the declared invariants the app keeps. The same
 `features` run parses it and resolves every link, and `committed_model_passes` runs that
-check in `cargo test`. Each `[[invariant]]` has these fields.
+check in `cargo test`.
+
+The file opens with the app's principles. Each `[[principle]]` has an `id`, a `says`
+sentence, a `source` and a `check` list that must not be empty. A principle's `check`
+takes every invariant check link, and also `gate:<rules.yaml id>` and
+`formal:<model>:<property>`. A `[[principle.clause]]` holds one sentence that no check
+holds yet, with a `why` saying why none can. A principle's or a clause's `says` names
+no path, `::` or snake_case name, so a refactor cannot make it false.
+
+Each `[[invariant]]` has these fields.
 
 | Field | Takes |
 | --- | --- |
+| `principle` | The id of the principle the entry serves, or `none` |
 | `kind` | `user`, `developer` or `structure` |
 | `owner` | A context id from `tests/architecture/vocabulary.yaml` |
 | `guard` | `type:<path>#<item>`, `gate:<rules.yaml id>`, `lint:<comments, prose, clippy or fmt>`, `hook:<path>` or `policy:<review-policy rule>` |
@@ -197,7 +207,7 @@ Workshop reports, so a renamed rule there needs the same rename in `Policy`.
 Two counts may only fall. An unguarded invariant has an empty `guard`. An orphan is a
 guard or check that serves no invariant. Every rule in `tests/architecture/rules.yaml`,
 every lint, every formal property and every journey case must be named by some entry's
-`guard`, `formal` or `check`. The prose lint is exempt as a style rule, and `TypeOK` is
+`guard`, `formal` or `check`, and a principle's links do not count. The prose lint is exempt as a style rule, and `TypeOK` is
 exempt as a model's type sanity property. A case that only prepares a later case is
 declared setup in its `cases!` list, as in `CreateFleet => "create-fleet" setup`, and is
 not counted. Type, hook, policy, test, perf and manual links are not counted, because
