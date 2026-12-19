@@ -63,7 +63,7 @@ fn entry() -> Result<i32> {
     let mut args: Vec<_> = std::env::args().skip(1).collect();
     if args.iter().any(|arg| arg == "--help") || args.is_empty() {
         println!(
-            "VoyagerShell Rust verification\nCommands: doctor, check-lifecycle, run, battery, audio-selftest, codex-selftest, claude-selftest, probe, features, lint, journeys, manifest, status\naudio-selftest --evidence NEW_ABSOLUTE_PATH starts a private audio server in the sandbox, feeds synthetic speech to a program's microphone path, captures what the program plays and judges both, then runs two controls that must fail. It needs no candidate and runs no app.\ncodex-selftest --codex PACKAGE_FOLDER --codex-sha256 HASH --evidence NEW_ABSOLUTE_PATH binds the Codex package read-only in the sandbox, points an empty Codex home at a loopback stand-in model, runs a turn with a command, a command that asks for approval and a turn held open through a Codex server on a private socket, then runs five controls that must each fail at their own check. It needs no candidate and runs no app.\nclaude-selftest --claude PACKAGE_FOLDER --claude-sha256 HASH --evidence NEW_ABSOLUTE_PATH binds the Claude Code package read-only in the sandbox, points an empty Claude home at a loopback stand-in that speaks the Messages wire, runs a turn and a turn with a Bash tool call in print mode, then runs two controls that must each fail at their own check. It needs no candidate and runs no app.\nbattery --base PATH --base-assets PATH --head PATH --head-assets PATH --evidence NEW_ABSOLUTE_PATH [--runs N] [--threshold FRACTION] [--history FILE] [--journeys a,b] [--fixtures DIR] runs every journey on both builds, interleaved, reruns a failure once, compares wall time and writes battery.json and battery.md. A journey that needs a fixture or a second build gets the other side\'s build and the committed fixtures; one the battery cannot supply is listed as not run with its reason.\nfeatures [--check | --write | --changed GIT_RANGE [--journeys]] validates the registry and prints, checks or writes the coverage table, or selects features by diff. With --journeys and a BASE..HEAD range it prints the after-merge journey list, the core set plus every journey of a selected feature, on one journeys: line, then one case: journey/case line for each case that is new at HEAD or whose needs changed.\nlint [--root DIR] fails with rule check-loosened on a Duration constructor, a sleep or a wall-clock reading in a journey file outside src/native/settle.rs, and names the fix.\njourneys prints each native journey with its cases, its required sidebar, its smallest window, the Core delay it runs under, the talk-over setting it launches the app with and its negative control.\nrun --journey {} [--case NAME[,NAME]] --binary PATH --sha256 HASH --hc-sha256 HASH --evidence NEW_ABSOLUTE_PATH [--assets PATH] [--profile-fixture DIR] [--second-binary PATH --second-sha256 HASH [--second-assets PATH]] [--core-document NAME=JSON_FILE] [--fault kill:SECONDS|stop:SECONDS] [--core-delay METHOD=MS[,METHOD=MS]] [--window WIDTHxHEIGHT] [--sidebar open|collapsed] [--decorations server|client] [--role head|trunk|control|mutant] [--audio on] [--voice-engine DIR] [--video on] [--codex PACKAGE_FOLDER --codex-sha256 HASH] [--claude PACKAGE_FOLDER --claude-sha256 HASH]\nmanifest --folder VERDICT_FOLDER --input INPUT_JSON writes verdict.json in the folder. The input lists the pull request, the head, every run folder with an optional role, and the gates, mutants, perf pairs and media. The writer refuses a run with no role (checks.json records it when run was given --role, otherwise the input must declare it) and any cited file that does not exist.\nstatus --folder VERDICT_FOLDER [--full] posts the journeys/merge status, or journeys/full with --full, on the checked-out commit through gh. It refuses unless the checkout is committed, verdict.json names that commit, every run was recorded by a verifier built from this checkout, and passing head runs on one build cover every case of each needed journey. journeys/merge needs the after-merge list when the branch changes any file the app is built or tested from since its merge base with origin/main, and nothing when every changed file is outside the app. journeys/full needs every journey. status --no-app-change BASE..HEAD --commit SHA posts journeys/merge on SHA when that range needs no journey, and otherwise prints the journeys it needs.\ndoctor --binary PATH --sha256 HASH --hc-sha256 HASH [--assets PATH]\ncheck-lifecycle exhaustively explores the actual finite run gate.\n--decorations client makes the owned display look composited so the app takes client-side decorations, and records the move, resize, minimise and maximise requests that clients send to the window manager.\nEach run is confined to a private user, mount, PID and network namespace.\nOnly owned Linux X11 is supported. No real display or model calls.",
+            "VoyagerShell Rust verification\nCommands: doctor, check-lifecycle, run, battery, audio-selftest, codex-selftest, claude-selftest, probe, features, lint, journeys, manifest, status\naudio-selftest --evidence NEW_ABSOLUTE_PATH starts a private audio server in the sandbox, feeds synthetic speech to a program's microphone path, captures what the program plays and judges both, then runs two controls that must fail. It needs no candidate and runs no app.\ncodex-selftest --codex PACKAGE_FOLDER --codex-sha256 HASH --evidence NEW_ABSOLUTE_PATH binds the Codex package read-only in the sandbox, points an empty Codex home at a loopback stand-in model, runs a turn with a command, a command that asks for approval and a turn held open through a Codex server on a private socket, then runs five controls that must each fail at their own check. It needs no candidate and runs no app.\nclaude-selftest --claude PACKAGE_FOLDER --claude-sha256 HASH --evidence NEW_ABSOLUTE_PATH binds the Claude Code package read-only in the sandbox, points an empty Claude home at a loopback stand-in that speaks the Messages wire, runs a turn and a turn with a Bash tool call in print mode, then runs two controls that must each fail at their own check. It needs no candidate and runs no app.\nbattery --base PATH --base-assets PATH --head PATH --head-assets PATH --evidence NEW_ABSOLUTE_PATH [--runs N] [--threshold FRACTION] [--history FILE] [--journeys a,b] [--fixtures DIR] runs every journey on both builds, interleaved, reruns a failure once, compares wall time and writes battery.json and battery.md. A journey that needs a fixture or a second build gets the other side\'s build and the committed fixtures; one the battery cannot supply is listed as not run with its reason.\nfeatures [--check | --write | --changed GIT_RANGE [--journeys]] validates the registry and prints, checks or writes the coverage table, or selects features by diff. With --journeys and a BASE..HEAD range it prints the after-merge journey list, the core set plus every journey of a selected feature, on one journeys: line, then one case: journey/case line for each case that is new at HEAD or whose needs changed.\nlint [--root DIR] fails with rule check-loosened on a Duration constructor, a sleep or a wall-clock reading in a journey file outside src/native/settle.rs, and names the fix.\njourneys prints each native journey with its cases, its required sidebar, its smallest window, the Core delay it runs under, the talk-over setting it launches the app with and its negative control.\nrun --journey {} [--case NAME[,NAME]] --binary PATH --sha256 HASH --hc-sha256 HASH --evidence NEW_ABSOLUTE_PATH [--assets PATH] [--profile-fixture DIR] [--second-binary PATH --second-sha256 HASH [--second-assets PATH]] [--core-document NAME=JSON_FILE] [--fault kill:SECONDS|stop:SECONDS] [--core-delay METHOD=MS[,METHOD=MS]] [--window WIDTHxHEIGHT] [--sidebar open|collapsed] [--decorations server|client] [--role head|trunk|control|mutant] [--audio on] [--voice-engine DIR] [--video on] [--codex PACKAGE_FOLDER --codex-sha256 HASH] [--claude PACKAGE_FOLDER --claude-sha256 HASH] records the commit stamped in the candidate and the second build as sourceCommit and secondSourceCommit in checks.json.\nmanifest --folder VERDICT_FOLDER --input INPUT_JSON writes verdict.json in the folder. The input lists the pull request, the head, every run folder with an optional role, and the gates, mutants, perf pairs and media. The writer refuses a run with no role (checks.json records it when run was given --role, otherwise the input must declare it) and any cited file that does not exist.\nstatus --folder VERDICT_FOLDER [--full] posts the journeys/merge status, or journeys/full with --full, on the checked-out commit through gh. It refuses unless the verifier was built from the tests/native source of this checkout, the checkout is committed, verdict.json names that commit, every passing head run was recorded by this verifier and tested a voyager-shell whose sourceCommit stamp is that commit, and passing head runs on one build cover every case of each needed journey. journeys/merge needs the after-merge list when the branch changes any file the app is built or tested from since its merge base with origin/main, and nothing when every changed file is outside the app. journeys/full needs every journey. status --no-app-change BASE..HEAD --commit SHA posts journeys/merge on SHA when that range needs no journey, and otherwise prints the journeys it needs.\ndoctor --binary PATH --sha256 HASH --hc-sha256 HASH [--assets PATH]\ncheck-lifecycle exhaustively explores the actual finite run gate.\n--decorations client makes the owned display look composited so the app takes client-side decorations, and records the move, resize, minimise and maximise requests that clients send to the window manager.\nEach run is confined to a private user, mount, PID and network namespace.\nOnly owned Linux X11 is supported. No real display or model calls.",
             Journey::names().join("|")
         );
         return Ok(0);
@@ -90,7 +90,9 @@ fn entry() -> Result<i32> {
         return manifest::run_command(&args);
     }
     if command == "status" {
-        return manifest::status_command(&args, &current_source()?);
+        let root = manifest::repository()?;
+        let source = checked_source(&root.join("tests/native"))?;
+        return manifest::status_command(&args, &root, &source);
     }
     if command == "battery" {
         return battery::run(&args);
@@ -498,6 +500,13 @@ fn drive(plan: Plan) -> Result<i32> {
         plan.journey.select(&plan.cases)?,
     );
     let tested = plan.candidate.clone();
+    let source_commit = system::source_commit(&tested.path)?;
+    let second_source_commit = plan
+        .second
+        .as_ref()
+        .map(|second| system::source_commit(&second.path))
+        .transpose()?
+        .flatten();
     let claude_entry = plan.claude_sha256.as_deref().map(claude::bound_entry);
     let second = plan.second.clone();
     let mut native = Native::new(system, plan.candidate, plan.second, plan.hc, plan.surface);
@@ -607,7 +616,7 @@ fn drive(plan: Plan) -> Result<i32> {
             &json!({"runtimeResult":verdict,"firstFailingCheck":first_failure,"snapshotGaps":snapshot_gaps,"files":{"candidateLog":"../native.log","displayLog":"../display.log","actions":"../actions.jsonl","observations":"../observations.json","processes":"processes.json","coreDocument":"core-doc.json","coreTerminals":"core-terminals.json","coreLogs":"core/","inspection":"inspection.json","captures":"captures/","finalScreen":"final-screen.png","ledgerTail":"actions-tail.jsonl"}}),
         )?;
     }
-    let mut report = json!({"schema":3,"journey":plan.journey,"selection":outcomes.selection(),"role":plan.role,"runtimeResult":verdict,"lifecycle":gate,"error":error,"firstFailingCheck":first_failure,"bundle":bundled.then_some("bundle"),"fault":plan.fault,"audio":plan.audio,"coreDelay":plan.core_delay,"layout":plan.surface,"recordingError":recording_error,"cleanupErrors":cleanup_errors,"evidenceRetained":evidence_retained,"binary":tested.path,"sha256":tested.sha256,"second":second,"builds":native.builds(),"hcSha256":native.hc.sha256,"verificationSource":built_source(),"verifierSha256":system::digest(&std::env::current_exe()?)?,"session":native.system.session,"qualityResult":"independent ETC/ORTH/DRY review required","limits":system::LIMITS});
+    let mut report = json!({"schema":3,"journey":plan.journey,"selection":outcomes.selection(),"role":plan.role,"runtimeResult":verdict,"lifecycle":gate,"error":error,"firstFailingCheck":first_failure,"bundle":bundled.then_some("bundle"),"fault":plan.fault,"audio":plan.audio,"coreDelay":plan.core_delay,"layout":plan.surface,"recordingError":recording_error,"cleanupErrors":cleanup_errors,"evidenceRetained":evidence_retained,"binary":tested.path,"sha256":tested.sha256,"sourceCommit":source_commit,"second":second,"secondSourceCommit":second_source_commit,"builds":native.builds(),"hcSha256":native.hc.sha256,"verificationSource":built_source(),"verifierSha256":system::digest(&std::env::current_exe()?)?,"session":native.system.session,"qualityResult":"independent ETC/ORTH/DRY review required","limits":system::LIMITS});
     if let Some(Ok(summary)) = frames {
         report["frames"] = summary;
     }
@@ -849,28 +858,58 @@ fn built_source() -> String {
     format!("{:x}", built.finalize())
 }
 
-fn current_source() -> Result<String> {
+fn source_in(folder: &Path) -> Result<String> {
     use sha2::{Digest, Sha256};
     let mut current = Sha256::new();
     for (name, _) in SOURCES {
-        current.update(std::fs::read(
-            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(name),
-        )?);
+        let file = folder.join(name);
+        current
+            .update(std::fs::read(&file).with_context(|| format!("Reading {}", file.display()))?);
     }
+    Ok(format!("{:x}", current.finalize()))
+}
+
+fn checked_source(folder: &Path) -> Result<String> {
     let built = built_source();
     ensure!(
-        built == format!("{:x}", current.finalize()),
-        "Verifier source changed; rebuild before driving"
+        built == source_in(folder)?,
+        "The verifier was built from other source than {}; rebuild it from there",
+        folder.display()
     );
     Ok(built)
 }
 
+fn current_source() -> Result<String> {
+    checked_source(Path::new(env!("CARGO_MANIFEST_DIR")))
+}
+
 #[cfg(test)]
 mod tests {
-    use super::SOURCES;
+    use super::{SOURCES, checked_source};
+    use crate::scratch::Scratch;
     use std::collections::BTreeSet;
     use std::fs;
     use std::path::Path;
+
+    #[test]
+    fn a_checkout_holding_other_verifier_source_is_refused() {
+        let scratch = Scratch::new("verifier-source").unwrap();
+        for (name, bytes) in SOURCES {
+            let file = scratch.path().join(name);
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            fs::write(file, bytes).unwrap();
+        }
+        assert!(checked_source(scratch.path()).is_ok());
+        let changed = scratch.path().join("src/manifest.rs");
+        let mut text = fs::read(&changed).unwrap();
+        text.extend_from_slice(b"\n");
+        fs::write(&changed, text).unwrap();
+        let error = checked_source(scratch.path()).unwrap_err();
+        assert!(
+            error.to_string().contains("built from other source"),
+            "{error:#}"
+        );
+    }
 
     fn sources(folder: &Path, found: &mut BTreeSet<String>) {
         for entry in fs::read_dir(folder).expect("a readable source folder") {

@@ -378,7 +378,23 @@ pub fn missing<'a>(required: &[&'a str], passed: &[Passed]) -> Vec<&'a str> {
         .collect()
 }
 
-fn passed_head_runs(folder: &Path, verdict: &Value, source: &str) -> Result<Vec<Passed>> {
+fn built_from(stamp: Option<&str>) -> String {
+    match stamp {
+        None => "an app that records no source commit".to_owned(),
+        Some("unknown") => "an app built without git".to_owned(),
+        Some(stamp) => match stamp.strip_suffix("-dirty") {
+            Some(commit) => format!("an app built from uncommitted changes on {commit}"),
+            None => format!("an app built from {stamp}"),
+        },
+    }
+}
+
+fn passed_head_runs(
+    folder: &Path,
+    verdict: &Value,
+    source: &str,
+    head: &str,
+) -> Result<Vec<Passed>> {
     let mut passed = Vec::new();
     for run in verdict["runs"]
         .as_array()
@@ -393,6 +409,12 @@ fn passed_head_runs(folder: &Path, verdict: &Value, source: &str) -> Result<Vec<
         ensure!(
             checks["verificationSource"] == source,
             "{cited} was recorded by a verifier built from other source; rerun it with the verifier built at this commit"
+        );
+        let stamp = checks["sourceCommit"].as_str();
+        ensure!(
+            stamp == Some(head),
+            "{cited} tested {}, not {head}; rebuild the app at this commit and rerun the journey",
+            built_from(stamp)
         );
         let left_out = checks["selection"]["leftOut"]
             .as_array()
@@ -413,7 +435,7 @@ fn passed_head_runs(folder: &Path, verdict: &Value, source: &str) -> Result<Vec<
     Ok(passed)
 }
 
-fn repository() -> Result<PathBuf> {
+pub fn repository() -> Result<PathBuf> {
     Ok(PathBuf::from(
         git(Path::new("."), &["rev-parse", "--show-toplevel"])?.trim(),
     ))
@@ -449,17 +471,16 @@ fn required(root: &Path, scope: Scope, range: &str) -> Result<Vec<&'static str>>
     })
 }
 
-pub fn status_command(args: &[String], source: &str) -> Result<i32> {
+pub fn status_command(args: &[String], root: &Path, source: &str) -> Result<i32> {
     let usage =
         "status --folder VERDICT_FOLDER [--full] | status --no-app-change BASE..HEAD --commit SHA";
-    let root = repository()?;
     if let [flag, range, commit_flag, commit] = args
         && flag == "--no-app-change"
         && commit_flag == "--commit"
     {
-        let needed = required(&root, Scope::Merge, range)?;
+        let needed = required(root, Scope::Merge, range)?;
         if needed.is_empty() {
-            post(&root, commit, Scope::Merge, "No app source changed")?;
+            post(root, commit, Scope::Merge, "No app source changed")?;
         } else {
             println!("Journeys needed before merge: {}", needed.join(", "));
         }
@@ -471,10 +492,10 @@ pub fn status_command(args: &[String], source: &str) -> Result<i32> {
         _ => bail!(usage),
     };
     ensure!(
-        git(&root, &["status", "--porcelain", "--untracked-files=no"])?.is_empty(),
+        git(root, &["status", "--porcelain", "--untracked-files=no"])?.is_empty(),
         "Commit every change first, because the status names the commit"
     );
-    let head = git(&root, &["rev-parse", "HEAD"])?.trim().to_owned();
+    let head = git(root, &["rev-parse", "HEAD"])?.trim().to_owned();
     let folder = fs::canonicalize(&args[1]).context("Verdict folder")?;
     let verdict: Value = serde_json::from_slice(
         &fs::read(folder.join(FILE))
@@ -485,9 +506,9 @@ pub fn status_command(args: &[String], source: &str) -> Result<i32> {
         "verdict.json names head {}, but this checkout is at {head}",
         verdict["head"]
     );
-    let base = git(&root, &["merge-base", "origin/main", "HEAD"])?;
-    let needed = required(&root, scope, &format!("{}..HEAD", base.trim()))?;
-    let passed = passed_head_runs(&folder, &verdict, source)?;
+    let base = git(root, &["merge-base", "origin/main", "HEAD"])?;
+    let needed = required(root, scope, &format!("{}..HEAD", base.trim()))?;
+    let passed = passed_head_runs(&folder, &verdict, source, &head)?;
     let absent = missing(&needed, &passed);
     ensure!(
         absent.is_empty(),
@@ -495,7 +516,7 @@ pub fn status_command(args: &[String], source: &str) -> Result<i32> {
         absent.join(", ")
     );
     post(
-        &root,
+        root,
         &head,
         scope,
         &format!("{} journeys passed", needed.len()),
@@ -541,6 +562,67 @@ mod tests {
     }
     use crate::scratch::Scratch;
     use serde_json::json;
+
+    const HEAD: &str = "0123456789abcdef0123456789abcdef01234567";
+    const OTHER: &str = "89abcdef0123456789abcdef0123456789abcdef";
+
+    fn status_runs(stamp: Value, recorded_by: &str) -> Result<Vec<Passed>> {
+        let scratch = Scratch::new("status").unwrap();
+        let run = scratch.path().join("head-1");
+        fs::create_dir_all(&run).unwrap();
+        let checks = json!({"journey":"portals","sha256":"b1","verificationSource":recorded_by,"sourceCommit":stamp});
+        fs::write(run.join("checks.json"), checks.to_string()).unwrap();
+        let verdict = json!({"runs":[{"role":"head","runtimeResult":"passed","checks":"head-1/checks.json"}]});
+        passed_head_runs(scratch.path(), &verdict, "verifier", HEAD)
+    }
+
+    fn refused(stamp: Value, recorded_by: &str, says: &str) {
+        let error = format!("{:#}", status_runs(stamp, recorded_by).unwrap_err());
+        assert!(error.contains(says), "{error}");
+    }
+
+    #[test]
+    fn a_run_of_an_app_built_at_the_head_commit_counts() {
+        let passed = status_runs(json!(HEAD), "verifier").unwrap();
+        assert!(missing(&["portals"], &passed).is_empty());
+    }
+
+    #[test]
+    fn a_run_of_an_app_built_from_another_commit_is_refused() {
+        refused(
+            json!(OTHER),
+            "verifier",
+            &format!("an app built from {OTHER}, not {HEAD}"),
+        );
+    }
+
+    #[test]
+    fn a_run_of_an_app_built_from_uncommitted_changes_is_refused() {
+        refused(
+            json!(format!("{HEAD}-dirty")),
+            "verifier",
+            &format!("an app built from uncommitted changes on {HEAD}"),
+        );
+    }
+
+    #[test]
+    fn a_run_of_an_app_without_a_known_commit_is_refused() {
+        refused(json!("unknown"), "verifier", "an app built without git");
+        refused(
+            Value::Null,
+            "verifier",
+            "an app that records no source commit",
+        );
+    }
+
+    #[test]
+    fn a_run_recorded_by_another_verifier_is_refused() {
+        refused(
+            json!(HEAD),
+            "older verifier",
+            "recorded by a verifier built from other source",
+        );
+    }
 
     fn checks(folder: &Path, path: &str, role: Option<&str>) {
         let run = folder.join(path);
