@@ -690,7 +690,9 @@ the core shows `Stopped`.
 them, the clip table and the speech filter.
 `SpokenText` and its `Piece`s can only be built by the filter, so unfiltered reply text
 never reaches an engine. The filter keeps every paragraph, drops code, tables, links,
-paths and long ids, and says plain numbers as words.
+paths and long ids, and says plain numbers as words. It also drops any word that is
+wholly in square brackets, such as `[whole]`, so a marker an agent writes is never
+read aloud. A link keeps its words.
 
 `app/src/voice_layer.rs` owns the local exchange. One listening thread converges on the
 switch, so two utterances never overlap. It reaches Voyager only through the Voyager
