@@ -30,12 +30,6 @@ Before adding a rule, ask these in order. The first answer that ends the walk de
 - Use the beautiful-rust `rust-best-practices` skill for Rust, and its `rust-review` skill alongside pstack's `thermos` for Rust review.
 - Voyager inspects, arranges, delegates and verifies. Working Vessels change code, prose, configuration, skills and extension source.
 
-## Proportionate safeguards
-
-Establish the intended user-visible behavior before designing recovery or protection. Preserve the user's agreed interactions. Do not add prompts, fallback movement, reduced capabilities or recovery machinery for a speculative concern. Ask a focused question only when a consequential interaction is unspecified, and do not re-ask settled choices.
-
-Name concrete risks reachable through supported user, content, client, provider or process actions. Distinguish an observed failure, a reachable risk and a speculative contingency. Use the smallest sufficient safeguard that keeps the agreed workflow, and state its UX cost. If a fix needs a change to an agreed interaction, explain the scenario to the user before choosing.
-
 ## Branches and integration
 
 Use `feature/<name>` or `experiment/<name>` branches in `.worktrees/feature-<name>` or `.worktrees/experiment-<name>`. Never use an admin bypass or merge without the owner's approval. Keep exploratory source under `experiments/<name>/`.
