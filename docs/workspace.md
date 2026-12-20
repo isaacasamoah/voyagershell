@@ -725,6 +725,11 @@ children of the owner module and add methods to `Owner`, so `client` never
 names the owner module's children. `app/src/client.rs` holds the
 messages, the receipts, the front door glue and the public `Client` calls.
 
+Closing a Voyage and creating from a live source wait for Core's terminal list,
+then are decided again. The request keeps its program through that wait, so the
+front door keeps its caller and a retry with the same request id gets its first
+answer.
+
 **A change carries the version its inspect saw.** Every change other than navigation
 carries the layout version of an inspect. `route` in `app/src/families/structure.rs`
 applies it when that version is the current one. It also applies it when nothing the
@@ -884,8 +889,8 @@ owner, not the request, names the setter. `edit` in `app/src/families/structure.
 takes a `Writer`, which holds the calling program, its `Caller`, the config snapshot
 and the time, and derives the `Actor` from the first two. Only the person with no
 program, Voyager with its program and an agent with its program name a setter, and any
-other pair is refused, not recorded as the person. A request that waits for a Core
-terminal list keeps its program when it is decided again. A request body that names a
+other pair is refused, not recorded as the person. The owner builds only those three
+pairs today, so the refusal guards a later caller. A request body that names a
 setter does not parse, because the action refuses unknown fields. An agent other than
 Voyager may set only a Fleet that holds one of its placements, which
 `scope::placed_in` checks. Voyager and the person may set any Fleet, and a scoped

@@ -174,3 +174,31 @@ fn settings_shows_the_file_of_the_words_in_force_until_they_are_reloaded() {
     assert_eq!(words(&client), ["ship"]);
     std::fs::remove_dir_all(profile).unwrap();
 }
+
+#[test]
+fn a_relisted_request_keeps_its_program_so_a_retry_gets_its_first_answer() {
+    let client = Client::open("not-a-voyager-session".into(), "/tmp".into());
+    let program = VesselId("vessel-relisted".into());
+    let request = Request {
+        request_id: "relisted-1".into(),
+        expected_version: 0,
+        action: Action::SelectFleet {
+            id: voyager_contract::FleetId("fleet-relisted".into()),
+        },
+    };
+    let (reply, receive) = mpsc::sync_channel(1);
+    client
+        .sender
+        .send_blocking(Message::Relisted {
+            request: request.clone(),
+            scope: None,
+            program: Some(program.clone()),
+            reply,
+            terminals: Ok(Vec::new()),
+        })
+        .unwrap();
+    let first = receive.recv().unwrap();
+    let retried = client.program_call(program, None, request).unwrap();
+    assert_eq!(retried.status, first.status);
+    assert_eq!(retried.message, first.message, "{retried:?}");
+}
