@@ -601,3 +601,40 @@ fn a_cough_before_the_answer_plays_joins_nothing_and_the_answer_plays() {
     assert_eq!(rig.said(), vec!["[spoken] open the roadmap"]);
     assert!(rig.played().contains(&WAITING_CLIP));
 }
+
+const NEEDS_YOU_CLIP: usize = 41;
+
+fn needs_you() -> Reply {
+    let (_, rest) = mpsc::channel();
+    Reply {
+        turn: None,
+        text: None,
+        label: Phrase::NeedsYou.words().into(),
+        first: (piece(NEEDS_YOU_CLIP), String::new()),
+        rest,
+    }
+}
+
+#[test]
+fn a_needs_you_line_waiting_at_a_join_stays_and_plays() {
+    let mut second = vec![Step::Reply(needs_you())];
+    second.extend(spoken(10));
+    let rig = Rig::new(
+        vec![Mic::Opens(answer_arrives_during_part_two(second))],
+        Standing::Idle,
+        false,
+    );
+    rig.serve_with(&Arc::new(Hears::new(
+        &["open the roadmap", "and the fleet beside it"],
+        Duration::ZERO,
+    )));
+    assert_eq!(
+        rig.said(),
+        vec![
+            "[spoken] open the roadmap",
+            "[spoken] [joins] and the fleet beside it"
+        ]
+    );
+    assert!(!rig.played().contains(&WAITING_CLIP));
+    assert!(rig.played().contains(&NEEDS_YOU_CLIP));
+}

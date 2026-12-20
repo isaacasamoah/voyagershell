@@ -147,24 +147,6 @@ struct AnswersDuringTheSend<'a> {
 const FIRST_ANSWER: &str = "The first answer.";
 const JOINED_ANSWER: &str = "The joined answer, at last.";
 
-fn answer(rig: &Rig, turn: &str, words: &str) {
-    rig.replies.accept_with(
-        voyager_contract::reply::ReplyEvent::Text {
-            turn: turn.into(),
-            message: format!("answer-{turn}"),
-            index: 0,
-            last: true,
-            text: format!("[vy] {words}"),
-        },
-        |_| crate::spoken::Kind::Spoken,
-    );
-    rig.replies
-        .accept(voyager_contract::reply::ReplyEvent::TurnEnd {
-            turn: turn.into(),
-            text: format!("[vy] {words}"),
-        });
-}
-
 impl Voyager for AnswersDuringTheSend<'_> {
     fn standing(&self) -> Standing {
         self.rig.voyager.standing()
@@ -173,8 +155,8 @@ impl Voyager for AnswersDuringTheSend<'_> {
     fn say(&self, prompt: &str) -> Result<(), SendFailure> {
         self.rig.voyager.say(prompt)?;
         if crate::spoken::is_spoken(prompt) {
-            answer(self.rig, "p0", FIRST_ANSWER);
-            answer(self.rig, "p1", JOINED_ANSWER);
+            answered(&self.rig.replies, "p0", FIRST_ANSWER);
+            answered(&self.rig.replies, "p1", JOINED_ANSWER);
             let until = Instant::now() + Duration::from_secs(3);
             while self.rig.waiting.queued() < 2 && Instant::now() < until {
                 thread::sleep(Duration::from_millis(10));

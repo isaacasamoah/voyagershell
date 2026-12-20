@@ -495,7 +495,8 @@ unspoken (`Waiting::sent` in `app/src/voice_parts.rs`). A later message of a clo
 to the chat and is never spoken (`say` in `app/src/voice_speaker.rs`). A turn that begins
 during the send answers the joined request, so its answer is spoken even when it arrives
 before the send returns. The trace marks `reply-joined` for each answer moved to the
-chat. Once an answer has started playing, the next words are a new request with no join
+chat. A line that belongs to no turn, such as "Voyager is waiting for an answer I can't show you." or "That didn't work.",
+stays in the queue and plays, because a join closes turns and such a line has none. Once an answer has started playing, the next words are a new request with no join
 mark. Speech over a playing answer cuts it, as [Talking over Voyager](#talking-over-voyager)
 describes. A sound that holds no words joins nothing, and the waiting answer plays.
 

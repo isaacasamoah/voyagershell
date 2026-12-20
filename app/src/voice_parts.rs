@@ -111,7 +111,7 @@ impl Waiting {
                         reply
                             .turn
                             .as_ref()
-                            .is_none_or(|turn| closing.contains(turn))
+                            .is_some_and(|turn| closing.contains(turn))
                     });
                 queue.replies = kept.into();
                 queue.closed = closing;

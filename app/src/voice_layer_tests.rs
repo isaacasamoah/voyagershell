@@ -45,14 +45,33 @@ struct Script {
     steps: VecDeque<Step>,
     shared: Arc<Shared>,
     waiting: Arc<Waiting>,
+    replies: Replies,
 }
 
 const WAITING_CLIP: usize = 7;
+const WAITING_TURN: &str = "waiting";
+
+fn answered(replies: &Replies, turn: &str, words: &str) {
+    replies.accept_with(
+        voyager_contract::reply::ReplyEvent::Text {
+            turn: turn.into(),
+            message: format!("answer-{turn}"),
+            index: 0,
+            last: true,
+            text: format!("[vy] {words}"),
+        },
+        |_| crate::spoken::Kind::Spoken,
+    );
+    replies.accept(voyager_contract::reply::ReplyEvent::TurnEnd {
+        turn: turn.into(),
+        text: format!("[vy] {words}"),
+    });
+}
 
 fn waiting_reply() -> Reply {
     let (_, rest) = std::sync::mpsc::channel();
     Reply {
-        turn: None,
+        turn: Some(WAITING_TURN.into()),
         text: SpokenText::from_reply("Done."),
         label: "Done.".into(),
         first: (
@@ -74,6 +93,7 @@ impl Frames for Script {
                 Some(Step::Click) => click(&self.shared),
                 Some(Step::Quit) => self.shared.update(|state| state.shutdown = true),
                 Some(Step::WaitingReply) => {
+                    answered(&self.replies, WAITING_TURN, "Done.");
                     let _ = self.waiting.push(waiting_reply());
                 }
                 Some(Step::Fail) => return Err(io::Error::other("ended")),
@@ -121,6 +141,7 @@ struct Fake {
     speakers: AtomicUsize,
     shared: Arc<Shared>,
     waiting: Arc<Waiting>,
+    replies: Replies,
     live: bool,
     clip_time: Duration,
 }
@@ -158,11 +179,13 @@ impl Audio for Fake {
                 steps: steps.into(),
                 shared: self.shared.clone(),
                 waiting: self.waiting.clone(),
+                replies: self.replies.clone(),
             })),
             None => Ok(Box::new(Script {
                 steps: VecDeque::new(),
                 shared: self.shared.clone(),
                 waiting: self.waiting.clone(),
+                replies: self.replies.clone(),
             })),
         }
     }
@@ -340,6 +363,7 @@ impl Rig {
     fn failing(mics: Vec<Mic>, standing: Standing, failure: Option<SendFailure>) -> Self {
         let shared = Arc::new(Shared::new(Phase::Ready));
         let waiting = Arc::new(Waiting::default());
+        let replies = Replies::default();
         let noted: Arc<Mutex<Vec<String>>> = Arc::default();
         let noting = noted.clone();
         let seam = Seam {
@@ -356,6 +380,7 @@ impl Rig {
                 speakers: AtomicUsize::new(0),
                 shared: shared.clone(),
                 waiting: waiting.clone(),
+                replies: replies.clone(),
                 live: false,
                 clip_time: Duration::ZERO,
             },
@@ -365,7 +390,7 @@ impl Rig {
             seam,
             noted,
             waiting,
-            replies: Replies::default(),
+            replies,
             talk_over: TalkOver::Off,
             headphones: Headphones::fixed(false),
         }
