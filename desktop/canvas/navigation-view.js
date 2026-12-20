@@ -504,7 +504,10 @@ function setterName(layout, state) {
   if (by.kind === "voyager") return "Voyager";
   const placed = layout.voyages
     .concat(layout.home ? [layout.home] : [])
-    .flatMap((voyage) => voyage.fleets.flatMap((item) => item.placements))
+    .flatMap((voyage) => [
+      ...voyage.fleets.flatMap((item) => item.placements),
+      ...voyage.portals,
+    ])
     .find((placement) => placement.vessel === by.id);
   return placed ? placed.name : "a Vessel that is no longer placed";
 }

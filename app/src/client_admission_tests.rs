@@ -122,3 +122,55 @@ fn a_restart_change_asks_the_settings_dialog_to_redraw_once() {
         voyager_contract::settings::Restart::waiting()
     );
 }
+
+#[test]
+fn settings_shows_the_file_of_the_words_in_force_until_they_are_reloaded() {
+    let profile = std::env::temp_dir().join(format!("voyager-shown-file-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&profile);
+    std::fs::create_dir_all(&profile).unwrap();
+    let list = |word: &str| format!("[[states]]\nword = \"{word}\"\nmeans = \"m\"\nwhen = \"w\"\n");
+    std::fs::write(profile.join("a.toml"), list("build")).unwrap();
+    std::fs::write(profile.join("b.toml"), list("ship")).unwrap();
+    std::fs::write(
+        profile.join("settings.json"),
+        r#"{"orchestrationFile":"a.toml"}"#,
+    )
+    .unwrap();
+    let (sender, _queue) = async_channel::bounded(8);
+    let mut client = detached(sender, "shown-file");
+    client.settings = crate::settings::Store::load(&profile);
+    client.orchestration = crate::orchestration::Store::load(
+        &profile,
+        client.settings.orchestration_file().as_deref(),
+    );
+    let words = |client: &Client| {
+        client
+            .fleet_states()
+            .unwrap_or_default()
+            .iter()
+            .map(|state| state.word.as_str().to_owned())
+            .collect::<Vec<_>>()
+    };
+
+    let revision = client.settings_view().revision;
+    std::fs::write(
+        profile.join("settings.json"),
+        r#"{"orchestrationFile":"b.toml"}"#,
+    )
+    .unwrap();
+    assert!(
+        client
+            .settings_change(&revision, "voyager.agent", "claude")
+            .is_err()
+    );
+    let shown = client.settings_view().orchestration;
+    assert!(shown.path.ends_with("a.toml"), "{shown:?}");
+    assert_eq!(shown.error, None);
+    assert_eq!(words(&client), ["build"]);
+
+    assert!(client.reload_settings());
+    let shown = client.settings_view().orchestration;
+    assert!(shown.path.ends_with("b.toml"), "{shown:?}");
+    assert_eq!(words(&client), ["ship"]);
+    std::fs::remove_dir_all(profile).unwrap();
+}

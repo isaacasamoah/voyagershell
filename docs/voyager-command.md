@@ -288,7 +288,7 @@ in the order they work through them, each with its meaning and when to set it.
 With a list, any other word is refused, and the refusal names the word and the
 listed words with their meanings. Without one, any word works. `voyager --skill`
 ends with the list as the running app holds it, or says that no list is set.
-Printed outside a Vessel, it says that the list could not be read.
+Printed outside a Vessel, it says that the list could not be read. Inside a Vessel, if the app refuses or does not answer, it prints that reason instead.
 
 ## Create and navigate Vessels
 

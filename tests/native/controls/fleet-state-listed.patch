@@ -1,9 +1,9 @@
 diff --git a/app/src/workspace/fleet_state.rs b/app/src/workspace/fleet_state.rs
-index 8d03fe81..0f0cf4c1 100644
+index e435a264..4111b262 100644
 --- a/app/src/workspace/fleet_state.rs
 +++ b/app/src/workspace/fleet_state.rs
-@@ -34,7 +34,7 @@ impl Model {
-             return Err("A state line must be one line with no control characters".into());
+@@ -33,7 +33,7 @@ impl Model {
+             );
          }
          if let Some(listed) = &config.states
 -            && !listed.iter().any(|state| state.word == word)

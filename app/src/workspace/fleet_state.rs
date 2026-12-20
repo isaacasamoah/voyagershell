@@ -27,7 +27,10 @@ impl Model {
         config: &Orchestration,
     ) -> Result<(), String> {
         if line.chars().any(char::is_control) {
-            return Err("A state line must be one line with no control characters".into());
+            return Err(
+                "A state line must be one line with no control characters. Nothing was changed"
+                    .into(),
+            );
         }
         if let Some(listed) = &config.states
             && !listed.iter().any(|state| state.word == word)

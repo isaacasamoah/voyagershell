@@ -18,6 +18,7 @@ pub enum Missing {
 #[derive(Debug)]
 pub struct Held<T> {
     pub revision: String,
+    pub source: PathBuf,
     pub good: T,
     pub error: Option<String>,
 }
@@ -98,6 +99,7 @@ impl<T: Clone + Default> Kept<T> {
             parse,
             held: Arc::new(Mutex::new(Held {
                 revision: ABSENT.into(),
+                source: PathBuf::new(),
                 good: T::default(),
                 error: None,
             })),
@@ -122,6 +124,7 @@ impl<T: Clone + Default> Kept<T> {
             parse,
             held: Arc::new(Mutex::new(Held {
                 revision: UNREAD.into(),
+                source: source.to_owned(),
                 good,
                 error: None,
             })),
@@ -156,6 +159,7 @@ impl<T: Clone + Default> Kept<T> {
         };
         let loaded = self.load_file(source, missing);
         let mut held = self.held();
+        held.source = source.to_owned();
         if held.revision == loaded.revision {
             return false;
         }

@@ -127,12 +127,23 @@ fn fleet_state_words(states: Option<&[State]>) -> String {
 }
 
 fn fleet_state_section() -> String {
-    match send(&SocketRequest::Overview) {
-        Ok(SocketReply::Overview { overview }) => {
-            fleet_state_words(overview.status.states.as_deref())
-        }
-        _ => "\nThis guide was printed outside a VoyagerShell Vessel, so it cannot say which words this setup lists. Run `voyager --skill` inside a Vessel to see them.\n".to_owned(),
+    let outside = ["HC_SESSION", "HC_TERMINAL_ID"]
+        .iter()
+        .any(|name| std::env::var(name).is_err());
+    if outside {
+        return "\nThis guide was printed outside a VoyagerShell Vessel, so it cannot say which words this setup lists. Run `voyager --skill` inside a Vessel to see them.\n".to_owned();
     }
+    let reason = match send(&SocketRequest::Overview) {
+        Ok(SocketReply::Overview { overview }) => {
+            return fleet_state_words(overview.status.states.as_deref());
+        }
+        Ok(SocketReply::Refused { message } | SocketReply::Uncertain { message }) => message,
+        Ok(_) => "the app answered something other than an overview".to_owned(),
+        Err((_, message)) => message,
+    };
+    format!(
+        "\nThis setup's words could not be read, so this guide cannot list them: {reason}. Run `voyager --skill` again to see them.\n"
+    )
 }
 
 fn read_stdin() -> String {

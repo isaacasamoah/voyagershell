@@ -199,15 +199,15 @@ impl Store {
         self.kept.good()
     }
 
-    pub fn view(&self, pointer: Option<&str>) -> FileView {
-        FileView {
-            path: self
-                .profile
-                .as_deref()
-                .map(|profile| source(profile, pointer).0.display().to_string())
-                .unwrap_or_default(),
-            error: self.kept.error(),
-        }
+    pub fn view(&self, _pointer: Option<&str>) -> FileView {
+        self.kept.with(|held| FileView {
+            path: if self.profile.is_some() {
+                held.source.display().to_string()
+            } else {
+                String::new()
+            },
+            error: held.error.clone(),
+        })
     }
 
     pub fn write_schema(&self) -> io::Result<()> {
