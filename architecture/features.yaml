@@ -1752,13 +1752,6 @@ features:
           - 'test:app/tests/selected_stop.rs#delayed_process_send_does_not_hold_workspace_inspection'
         formal: []
         journeys: [chat, slow-list, slow-save]
-      - id: one-operation-list
-        kind: developer
-        says: 'Views, agents, the voyager command and the authority check all use one catalogue of Operations.'
-        guards: []
-        checks: []
-        formal: []
-        journeys: []
     docs: [docs/terminal.md, docs/workspace.md]
     sources: [app/src/front_door.rs, app/src/client.rs, app/src/client_core.rs, app/src/client_owner.rs, app/src/client_structure.rs]
     code: [app/src/client.rs, app/src/client_core.rs, app/src/client_owner.rs, app/src/client_structure.rs, app/src/front_door.rs]
