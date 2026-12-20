@@ -435,17 +435,14 @@ impl Signals {
 
     fn served(&self, event: crate::voyager_agent::ServedEvent) {
         if let crate::voyager_agent::ServedEvent::UserMessage { text, .. } = &event {
-            self.turns
-                .lock()
-                .unwrap()
-                .sent(&VesselId(VOYAGER_VESSEL.into()), text);
+            self.turns.lock().unwrap().sent(&voyager(), text);
         }
         crate::client::served_event(
             &event,
             &mut self.mapped.lock().unwrap(),
             &self.replies,
             &self.turns,
-            &voyager_contract::VesselId(crate::workspace::VOYAGER_VESSEL.into()),
+            &voyager(),
         );
     }
 
@@ -931,6 +928,10 @@ fn a_restart_goes_ahead_once_the_escaped_turn_ends_when_the_follow_up_is_refused
     a_restart_goes_ahead_once_the_escaped_turn_ends_when_the_follow_up_is_refused(Agent::Codex);
 }
 
+fn voyager() -> VesselId {
+    VesselId(VOYAGER_VESSEL.into())
+}
+
 struct Hooked {
     turns: Arc<Mutex<TurnLedger>>,
     refuse: bool,
@@ -947,11 +948,8 @@ impl Voyager for Hooked {
         }
         let wrapped =
             format!("<pasted_content id=\"5db2\">\n{prompt}\n</pasted_content id=\"5db2\">");
-        let kind =
-            self.turns
-                .lock()
-                .unwrap()
-                .arrived(&VesselId(VOYAGER_VESSEL.into()), "p1", &wrapped);
+        let mut turns = self.turns.lock().unwrap();
+        let kind = turns.arrived(&voyager(), "p1", &wrapped);
         self.seen.lock().unwrap().push(kind);
         Ok(())
     }
@@ -993,11 +991,7 @@ fn a_refused_send_leaves_nothing_to_claim() {
     let handed = hooked(true);
     let request = crate::spoken::prompt("open the roadmap");
     assert!(handed.say(&request).is_err());
-    let kind =
-        handed
-            .turns
-            .lock()
-            .unwrap()
-            .arrived(&VesselId(VOYAGER_VESSEL.into()), "p1", &request);
+    let mut turns = handed.turns.lock().unwrap();
+    let kind = turns.arrived(&voyager(), "p1", &request);
     assert_eq!(kind, crate::spoken::Kind::Typed);
 }
