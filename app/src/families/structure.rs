@@ -1,9 +1,4 @@
-use crate::{
-    core::Error,
-    core_shapes::Terminal,
-    observation, panels, scope,
-    workspace::{Claim, Model},
-};
+use crate::{core::Error, core_shapes::Terminal, observation, panels, scope, workspace::Model};
 use std::{collections::HashMap, sync::Arc};
 use voyager_contract::{
     Action, Actor, Context, CoreTerminalId, DirectorySource, Layout, PlacementId, Request,
@@ -153,6 +148,13 @@ pub(crate) struct Writer<'a> {
 }
 
 impl Writer<'_> {
+    fn placed_in(&self, layout: &Layout, fleet: &voyager_contract::FleetId) -> Result<(), String> {
+        match (self.caller, self.program) {
+            (Caller::Agent, program) => scope::placed_in(layout, program, fleet),
+            _ => Ok(()),
+        }
+    }
+
     fn actor(&self) -> Actor {
         match (self.caller, self.program) {
             (Caller::Voyager, _) => Actor::Voyager,
@@ -193,15 +195,13 @@ pub(crate) fn edit(
             None,
         ) => candidate.start_new_shell(vessel_id, expected_backend, &request.request_id),
         (Action::SetFleetState { fleet, word, line }, None) => {
-            scope::placed_in(layout, caller, program, fleet).and_then(|()| {
+            writer.placed_in(layout, fleet).and_then(|()| {
                 candidate.set_fleet_state(
                     fleet,
                     word.clone(),
                     line.clone(),
-                    Claim {
-                        actor: writer.actor(),
-                        now: writer.now,
-                    },
+                    writer.actor(),
+                    writer.now,
                     writer.config,
                 )
             })

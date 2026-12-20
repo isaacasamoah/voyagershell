@@ -512,6 +512,10 @@ impl Tools for Recording {
             checkouts: Vec::new(),
         }))
     }
+
+    fn states(&self) -> Option<Vec<voyager_contract::orchestration::State>> {
+        None
+    }
 }
 
 fn vessel_line() -> String {

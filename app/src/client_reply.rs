@@ -9,6 +9,10 @@ use voyager_contract::{
 };
 
 impl Client {
+    pub fn fleet_states(&self) -> Option<Vec<voyager_contract::orchestration::State>> {
+        self.orchestration.current().states
+    }
+
     pub fn replies(&self) -> crate::replies::Replies {
         self.replies.clone()
     }
@@ -76,6 +80,10 @@ impl Tools for Client {
 
     fn worktree(&self, request: worktree::Request) -> Result<Arc<worktree::Response>, CallError> {
         Client::worktree(self, Some(Context::Workspace), request)
+    }
+
+    fn states(&self) -> Option<Vec<voyager_contract::orchestration::State>> {
+        self.fleet_states()
     }
 }
 

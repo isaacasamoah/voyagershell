@@ -27,19 +27,16 @@ pub(crate) type Call =
 pub(crate) type Activities =
     Arc<dyn Fn() -> std::collections::BTreeMap<String, ReportedActivity> + Send + Sync>;
 
-pub(crate) type States =
-    Arc<dyn Fn() -> Option<Vec<voyager_contract::orchestration::State>> + Send + Sync>;
-
 pub(crate) trait Tools: Send + Sync {
     fn vessel(&self, request: VesselRequest) -> Result<Arc<content::Response>, CallError>;
     fn worktree(&self, request: worktree::Request) -> Result<Arc<worktree::Response>, CallError>;
+    fn states(&self) -> Option<Vec<voyager_contract::orchestration::State>>;
 }
 
 #[derive(Clone)]
 pub(crate) struct Services {
     pub(crate) call: Call,
     pub(crate) activities: Activities,
-    pub(crate) states: States,
     pub(crate) tools: Arc<dyn Tools>,
 }
 
@@ -306,7 +303,7 @@ fn status(services: &Services, vessel: &VesselId, terminal: &CoreTerminalId) -> 
             reply: Reply::Unanswered(unanswered),
         },
         Ok(response) => SocketReply::Status {
-            status: vessel_status(&response, vessel, terminal, (services.states)()),
+            status: vessel_status(&response, vessel, terminal, services.tools.states()),
         },
     }
 }
@@ -359,7 +356,7 @@ fn overview(services: &Services, vessel: &VesselId, terminal: &CoreTerminalId) -
         },
         Ok(response) => SocketReply::Overview {
             overview: Overview {
-                status: vessel_status(&response, vessel, terminal, (services.states)()),
+                status: vessel_status(&response, vessel, terminal, services.tools.states()),
                 voyages: crate::vessel_overview::voyages(
                     &response.layout,
                     vessel,

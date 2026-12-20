@@ -14,7 +14,6 @@ mod home;
 mod voyager;
 
 pub(crate) use discard::discard_vessels;
-pub(crate) use fleet_state::Claim;
 pub(crate) use voyager::{VOYAGER_VESSEL, drop_voyager_home_portal, is_voyager};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

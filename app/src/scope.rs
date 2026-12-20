@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use voyager_contract::{
     Action, ContentDestination, Context, Fleet, FleetId, Layout, PlacementInsertion,
-    PlacementOwner, RenameTarget, Split, VesselId, Voyage, caller::Caller,
+    PlacementOwner, RenameTarget, Split, VesselId, Voyage,
 };
 
 pub(crate) fn project(layout: &Arc<Layout>, scope: Option<&Context>) -> Arc<Layout> {
@@ -145,13 +145,9 @@ pub(crate) fn project(layout: &Arc<Layout>, scope: Option<&Context>) -> Arc<Layo
 
 pub(crate) fn placed_in(
     layout: &Layout,
-    caller: Caller,
     program: Option<&VesselId>,
     fleet: &FleetId,
 ) -> Result<(), String> {
-    if caller != Caller::Agent {
-        return Ok(());
-    }
     let placed = program.is_some_and(|program| {
         layout
             .containers()
@@ -465,7 +461,7 @@ mod state_tests {
     }
 
     #[test]
-    fn only_an_agent_must_be_placed_in_the_fleet() {
+    fn a_program_is_placed_in_a_fleet_only_when_the_fleet_holds_one_of_its_placements() {
         let mut model = Model::default();
         model
             .apply(Action::CreateVoyage {
@@ -477,10 +473,8 @@ mod state_tests {
         let placed = fleet.placements[0].vessel.clone();
         let stranger = VesselId("vessel-elsewhere".into());
         let layout = &model.layout;
-        assert!(placed_in(layout, Caller::Agent, Some(&placed), &fleet.id).is_ok());
-        assert!(placed_in(layout, Caller::Agent, Some(&stranger), &fleet.id).is_err());
-        assert!(placed_in(layout, Caller::Agent, None, &fleet.id).is_err());
-        assert!(placed_in(layout, Caller::Voyager, Some(&stranger), &fleet.id).is_ok());
-        assert!(placed_in(layout, Caller::Person, None, &fleet.id).is_ok());
+        assert!(placed_in(layout, Some(&placed), &fleet.id).is_ok());
+        assert!(placed_in(layout, Some(&stranger), &fleet.id).is_err());
+        assert!(placed_in(layout, None, &fleet.id).is_err());
     }
 }

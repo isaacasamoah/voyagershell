@@ -84,13 +84,16 @@ impl Tools for Refusing {
     fn worktree(&self, _: worktree::Request) -> Result<Arc<worktree::Response>, CallError> {
         Err(CallError::Rejected("stand-in".into()))
     }
+
+    fn states(&self) -> Option<Vec<voyager_contract::orchestration::State>> {
+        None
+    }
 }
 
 pub(super) fn services(call: &Call) -> Services {
     Services {
         call: call.clone(),
         activities: Arc::new(Default::default),
-        states: Arc::new(|| None),
         tools: Arc::new(Refusing),
     }
 }

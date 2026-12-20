@@ -4,11 +4,6 @@ use voyager_contract::{
     orchestration::{Orchestration, State, StateWord},
 };
 
-pub(crate) struct Claim {
-    pub(crate) actor: Actor,
-    pub(crate) now: u64,
-}
-
 fn unlisted(word: &StateWord, listed: &[State]) -> String {
     let words = listed
         .iter()
@@ -27,7 +22,8 @@ impl Model {
         fleet: &FleetId,
         word: StateWord,
         line: String,
-        claim: Claim,
+        actor: Actor,
+        now: u64,
         config: &Orchestration,
     ) -> Result<(), String> {
         if line.chars().any(char::is_control) {
@@ -46,14 +42,14 @@ impl Model {
             .ok_or("Fleet not found")?;
         let since = match &fleet.state {
             Some(held) if held.word == word => held.since,
-            _ => claim.now,
+            _ => now,
         };
         fleet.state = Some(FleetState {
             word,
             line,
-            set_by: claim.actor,
+            set_by: actor,
             since,
-            updated: claim.now,
+            updated: now,
         });
         Ok(())
     }
@@ -95,10 +91,6 @@ mod tests {
         (model, fleet)
     }
 
-    fn claim(actor: Actor, now: u64) -> Claim {
-        Claim { actor, now }
-    }
-
     fn state(model: &Model) -> FleetState {
         model.layout.voyages[0].fleets[0].state.clone().unwrap()
     }
@@ -114,7 +106,8 @@ mod tests {
                 &fleet,
                 word("build"),
                 "writing the parser".into(),
-                claim(agent.clone(), 100),
+                agent.clone(),
+                100,
                 &Orchestration::default(),
             )
             .unwrap();
@@ -135,13 +128,7 @@ mod tests {
             ("verify", "three", 400, 400),
         ] {
             model
-                .set_fleet_state(
-                    &fleet,
-                    word(text),
-                    line.into(),
-                    claim(Actor::Person, now),
-                    &none,
-                )
+                .set_fleet_state(&fleet, word(text), line.into(), Actor::Person, now, &none)
                 .unwrap();
             let held = state(&model);
             assert_eq!((held.since, held.updated), (since, now), "{line}");
@@ -158,7 +145,8 @@ mod tests {
                 &fleet,
                 word("build"),
                 String::new(),
-                claim(Actor::Voyager, 1),
+                Actor::Voyager,
+                1,
                 &config,
             )
             .unwrap();
@@ -168,7 +156,8 @@ mod tests {
                 &fleet,
                 word("shipping"),
                 "x".into(),
-                claim(Actor::Voyager, 2),
+                Actor::Voyager,
+                2,
                 &config,
             )
             .unwrap_err();
@@ -188,7 +177,8 @@ mod tests {
                     &fleet,
                     word("anything at all"),
                     String::new(),
-                    claim(Actor::Person, 1),
+                    Actor::Person,
+                    1,
                     &none
                 )
                 .is_ok()
@@ -199,7 +189,8 @@ mod tests {
                     &fleet,
                     word("build"),
                     "two\nlines".into(),
-                    claim(Actor::Person, 2),
+                    Actor::Person,
+                    2,
                     &none
                 )
                 .is_err()
@@ -217,7 +208,8 @@ mod tests {
                     &missing,
                     word("build"),
                     String::new(),
-                    claim(Actor::Person, 1),
+                    Actor::Person,
+                    1,
                     &Orchestration::default()
                 )
                 .is_err()
@@ -239,7 +231,8 @@ mod tests {
                 &first,
                 word("build"),
                 "line".into(),
-                claim(Actor::Voyager, 5),
+                Actor::Voyager,
+                5,
                 &Orchestration::default(),
             )
             .unwrap();

@@ -365,10 +365,6 @@ impl Client {
         )
     }
 
-    pub fn fleet_states(&self) -> Option<Vec<voyager_contract::orchestration::State>> {
-        self.orchestration.current().states
-    }
-
     pub fn settings_change(&self, revision: &str, key: &str, value: &str) -> Result<(), String> {
         self.settings.change(revision, key, value)
     }
