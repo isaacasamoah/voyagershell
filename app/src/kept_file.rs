@@ -6,7 +6,7 @@ use std::{
     sync::{Arc, Mutex, MutexGuard, PoisonError},
 };
 
-pub const ABSENT: &str = "absent";
+const ABSENT: &str = "absent";
 const UNREAD: &str = "unread";
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -47,7 +47,7 @@ struct Loaded<T> {
     bytes: Option<Vec<u8>>,
 }
 
-pub fn revision_of(bytes: &[u8]) -> String {
+fn revision_of(bytes: &[u8]) -> String {
     Sha256::digest(bytes)
         .iter()
         .take(8)

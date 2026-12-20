@@ -651,6 +651,10 @@ doc = "docs/voyager-command.md#manage-git-worktrees"
 sources = ["app/src/families/worktree.rs", "app/src/families/worktree/git.rs", "contract/src/worktree.rs", "app/src/client_worktree.rs", "app/src/bin/voyager.rs"]
 
 [[section]]
+doc = "docs/voyager-command.md#check-an-orchestration-file"
+sources = ["app/src/bin/voyager.rs", "app/src/orchestration.rs"]
+
+[[section]]
 doc = "docs/voyager-command.md#authority"
 sources = ["app/src/vessel_socket.rs", "app/src/app_socket.rs", "app/src/voyager_binding.rs"]
 

@@ -3290,6 +3290,7 @@ function settingsView(restart) {
     runningOn: { agent: { id: "one", name: "One" }, running: true },
     status: "Voyager is running on One.",
     restart,
+    orchestration: { path: "/profile/orchestration.toml", error: null },
   };
 }
 

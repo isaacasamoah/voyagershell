@@ -6,10 +6,8 @@ use std::{
     path::{Path, PathBuf},
 };
 use toml::Spanned;
-use voyager_contract::{
-    orchestration::{FILE, Line, Orchestration, SCHEMA_FILE, State, StateWord},
-    settings::FileView,
-};
+use voyager_contract::orchestration::{FILE, Line, Orchestration, SCHEMA_FILE, State, StateWord};
+use voyager_contract::settings::FileView;
 
 pub const LAST_GOOD_FILE: &str = "orchestration.last-good.toml";
 

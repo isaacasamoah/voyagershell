@@ -819,8 +819,8 @@ with its copy at `orchestration.last-good.toml` in the profile, and writes
 `orchestration.schema.json` beside `settings.json`. The same 250 ms loop reloads
 it, reading the setting first, so pointing the setting at another file takes
 effect without a relaunch. `voyager config check <file>` runs the same parser
-without the app and names every problem with its line and column: a syntax
-error, a section or key the format does not have, a missing `means` or `when`,
+without the app and names every problem with its line and column. A problem
+is a syntax error, a section or key the format does not have, a missing `means` or `when`,
 a word that is empty, too long, more than one line or listed twice, and a list
 with no words. `contract/src/orchestration.rs` holds the types and the schema.
 
