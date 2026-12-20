@@ -80,7 +80,12 @@ pub fn write_if_changed(path: &Path, bytes: &[u8]) -> io::Result<()> {
     if fs::read(path).is_ok_and(|current| current == bytes) {
         return Ok(());
     }
-    write(path, bytes)
+    write(path, bytes).map_err(|error| {
+        io::Error::new(
+            error.kind(),
+            format!("{} was not written: {error}", path.display()),
+        )
+    })
 }
 
 impl<T: Clone + Default> Kept<T> {

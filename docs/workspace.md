@@ -779,7 +779,8 @@ caller names its machine. Only the local machine exists today.
 ## Settings
 
 `settings.json` in the profile holds the app's own choices. In this version it
-holds one, `voyager.agent`, which is `claude` or `codex`. A missing file or key
+holds two. `voyager.agent` is `claude` or `codex`, and `orchestrationFile` names
+the orchestration file described below. A missing file or key
 means the default, and the app never writes a default out. A person can write
 the file by hand or choose in the Settings dialog. `settings.schema.json`, which
 the app writes beside it, lets an editor check the file.
@@ -819,13 +820,14 @@ with its copy at `orchestration.last-good.toml` in the profile, and writes
 `orchestration.schema.json` beside `settings.json`. The same 250 ms loop reloads
 it, reading the setting first, so pointing the setting at another file takes
 effect without a relaunch. `voyager config check <file>` runs the same parser
-without the app and names every problem, with its line and column when it has
-one. A problem is a syntax error, a section or key the format does not have, a
-missing `word`, `means` or `when`, a word that is empty, longer than 32
-characters, more than one line, starts or ends with a space, or is listed twice,
-a `means` or `when` that is empty or more than one line, and a list
-with no words. A file that is not UTF-8 or is over 64 KiB is named too, with
-no position. `contract/src/orchestration.rs` holds the types and the schema.
+without the app. A syntax error, a section or key the format does not have, or
+a missing `word`, `means` or `when` stops the parse, so it is named alone. Once
+the file parses, every bad value is named, with its line and column when it has
+one. A bad value is a word that is empty, longer than 32 characters, listed
+twice, starts or ends with a space, or holds a line break or another control
+character such as a tab. It is also a `means` or `when` that is empty, starts or
+ends with a space, or holds a control character, or a list with no words. A
+file that is not UTF-8 or is over 64 KiB is named too, with no position. `contract/src/orchestration.rs` holds the types and the schema.
 
 The dialog reads the view through `settings()` and writes through
 `settings_change(revision, key, value)`. The change is refused when the revision

@@ -158,7 +158,7 @@ pub fn run(profile: PathBuf, session: String, inspect: Option<PathBuf>) -> Resul
         profile.clone(),
     );
     if let Err(error) = client.write_settings_schema() {
-        eprintln!("settings.schema.json was not written: {error}");
+        eprintln!("{error}");
     }
     let ready_client = client.clone();
     let animations = avatar_pack::prepare(&profile.join("avatar"))?;
