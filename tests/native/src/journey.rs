@@ -115,6 +115,12 @@ macro_rules! journeys {
                 }
             }
 
+            pub fn control(self) -> controls::Registered {
+                match self {
+                    $(Journey::$variant => controls::primary(controls::$module())),+
+                }
+            }
+
             pub fn controls(self) -> Vec<controls::Registered> {
                 match self {
                     $(Journey::$variant => controls::registered(controls::$module())),+
@@ -291,10 +297,9 @@ impl Journey {
         Self::ALL
             .iter()
             .map(|journey| {
-                let rows = journey.controls();
-                let (primary, more) = rows
-                    .split_first()
-                    .expect("every journey registers a control");
+                let mut rows = journey.controls();
+                let more = rows.split_off(1);
+                let primary = journey.control();
                 json!({"journey":journey,"cases":journey.cases(),"setup":journey.setup(),"needs":journey.needs(),"sidebar":journey.sidebar(),"smallestWindow":journey.window(),"coreDelay":journey.core_delay(),"talkOver":journey.talk_over(),"control":primary,"moreControls":more})
             })
             .collect()
