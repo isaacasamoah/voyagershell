@@ -189,9 +189,7 @@ impl Voyager for AnswersDuringTheSend<'_> {
     }
 }
 
-#[test]
-fn answers_queued_while_the_joined_words_are_sent_go_by_turn_the_running_one_to_the_chat_the_new_one_spoken()
- {
+fn answers_queued_while_the_joined_words_are_sent(begin: fn(&Rig)) {
     let mut steps = sentence();
     steps.push(listening_again());
     steps.push(Step::QuietUntil(Phase::Speaking, PHASE_LOOKS));
@@ -206,7 +204,7 @@ fn answers_queued_while_the_joined_words_are_sent_go_by_turn_the_running_one_to_
         seam: rig.seam.clone(),
     });
     thread::sleep(Duration::from_millis(250));
-    running(&rig, "p0", true);
+    begin(&rig);
     let voyager = AnswersDuringTheSend { rig: &rig };
     rig.serve_through(&voyager, &Arc::new(Heard("rename the fleet")));
     rig.shared
@@ -224,4 +222,16 @@ fn answers_queued_while_the_joined_words_are_sent_go_by_turn_the_running_one_to_
     );
     assert!(!rig.played().contains(&FIRST_ANSWER.len()));
     assert!(!rig.played().contains(&"Working on it.".len()));
+}
+
+#[test]
+fn a_running_spoken_turn_with_no_message_yet_closes_at_the_join_and_a_turn_begun_during_the_send_is_spoken()
+ {
+    answers_queued_while_the_joined_words_are_sent(|rig| rig.replies.spoken_arrived("p0"));
+}
+
+#[test]
+fn a_running_spoken_turn_with_a_message_closes_at_the_join_and_a_turn_begun_during_the_send_is_spoken()
+ {
+    answers_queued_while_the_joined_words_are_sent(|rig| running(rig, "p0", true));
 }

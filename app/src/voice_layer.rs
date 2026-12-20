@@ -379,16 +379,6 @@ impl Exchange<'_> {
         }
     }
 
-    fn spoken_turns(&self) -> HashSet<String> {
-        self.replies
-            .snapshot()
-            .turns
-            .into_iter()
-            .filter(|turn| turn.kind == spoken::Kind::Spoken)
-            .map(|turn| turn.id)
-            .collect()
-    }
-
     fn joined(&self, closing: Option<HashSet<String>>) {
         for reply in self.waiting.sent(closing) {
             self.trace.mark("reply-joined");
@@ -490,7 +480,7 @@ impl Exchange<'_> {
                     true => spoken::joined_prompt(&words),
                     false => spoken::prompt(&words),
                 };
-                let closing = joins.then(|| self.spoken_turns());
+                let closing = joins.then(|| self.replies.spoken_turns());
                 let standing = match interrupting {
                     true => Standing::Idle,
                     false => standing,

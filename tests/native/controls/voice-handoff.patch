@@ -1,12 +1,12 @@
 diff --git a/app/src/voice_layer.rs b/app/src/voice_layer.rs
 --- a/app/src/voice_layer.rs
 +++ b/app/src/voice_layer.rs
-@@ -488,7 +488,7 @@
+@@ -478,7 +478,7 @@
                  let joins = self.waiting.joins(running);
                  let prompt = match joins {
                      true => spoken::joined_prompt(&words),
 -                    false => spoken::prompt(&words),
 +                    false => words.clone(),
                  };
-                 let closing = joins.then(|| self.spoken_turns());
+                 let closing = joins.then(|| self.replies.spoken_turns());
                  let standing = match interrupting {

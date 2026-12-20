@@ -1,6 +1,6 @@
 use crate::spoken::{Kind, has_reply_marker, strip_reply_marker};
 use std::{
-    collections::{BTreeMap, VecDeque},
+    collections::{BTreeMap, HashSet, VecDeque},
     io::Write,
     sync::{Arc, Mutex, PoisonError},
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
@@ -130,6 +130,22 @@ impl Replies {
                 .turns
                 .back()
                 .is_some_and(|slot| slot.kind == Kind::Spoken && slot.stop.is_none() && !slot.lost)
+    }
+
+    pub fn spoken_turns(&self) -> HashSet<String> {
+        let state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        state
+            .started
+            .iter()
+            .cloned()
+            .chain(
+                state
+                    .turns
+                    .iter()
+                    .filter(|slot| slot.kind == Kind::Spoken)
+                    .map(|slot| slot.id.clone()),
+            )
+            .collect()
     }
 
     pub fn set_unbound(&self, reason: Option<Unbound>) {
@@ -727,6 +743,16 @@ mod tests {
         replies.accept(chunk("a1", "m1", 0, false, "Relaying."));
         replies.spoken_arrived("a1");
         assert!(!replies.spoken_turn_running());
+    }
+
+    #[test]
+    fn a_spoken_turn_counts_from_its_arrival_before_its_first_message() {
+        let replies = Replies::default();
+        replies.accept(chunk("a1", "m1", 0, true, "Relayed."));
+        replies.spoken_arrived("p1");
+        assert_eq!(replies.spoken_turns(), HashSet::from(["p1".to_owned()]));
+        replies.accept_with(chunk("p1", "m1", 0, false, "Working."), |_| Kind::Spoken);
+        assert_eq!(replies.spoken_turns(), HashSet::from(["p1".to_owned()]));
     }
 
     #[test]
