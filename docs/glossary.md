@@ -22,6 +22,7 @@ Retired words fail `npm run vocabulary:check`.
 | Evidence | The raw bundle a run writes. It names whether the product, the Fixture or an unknown cause failed. | Verification |  |
 | Fixture | The owned display, isolated Core, profile and cleanup that every Journey shares. | Verification |  |
 | Fleet | A tab in a Voyage. It holds a split tree of Placements. | Placement |  |
+| Fleet state | The word that a person or an agent claims for the phase of a Fleet's main line of work, with a one-line note beside it. It is separate from the activity Core reports. | Placement |  |
 | Journey | A Rust test in tests/native that drives the real app on an owned display and writes evidence. | Verification |  |
 | Layout | The whole stored workspace document. It holds the Voyages, Fleets, Placements, Vessels, Arrangements, Context and Canvas regions. | Placement |  |
 | Operation | A named request in the typed application contract. A view, a Vessel or an agent sends the same Operation. | Application queue and front door |  |

@@ -1,7 +1,7 @@
 use serde::Serialize;
 use std::collections::BTreeMap;
 use voyager_contract::{
-    Layout, Placement, VesselId, Voyage, WorkspaceView,
+    Actor, FleetState, Layout, Placement, VesselId, Voyage, WorkspaceView,
     activity::{ActivityState, ReportedActivity},
     socket::{
         FleetOverview, Overview, PieceOverview, PortalsOverview, VesselStatus, VoyageOverview,
@@ -74,6 +74,23 @@ fn piece_line(piece: &PieceOverview, indent: &str) -> String {
     line
 }
 
+fn state_text(state: Option<&FleetState>) -> String {
+    let Some(state) = state else {
+        return String::new();
+    };
+    let line = if state.line.is_empty() {
+        String::new()
+    } else {
+        format!(": {}", state.line)
+    };
+    let setter = match &state.set_by {
+        Actor::Person => "the person".to_owned(),
+        Actor::Voyager => "Voyager".to_owned(),
+        Actor::Vessel { id } => format!("Vessel {}", id.0),
+    };
+    format!(", state {}{line} (set by {setter})", state.word.as_str())
+}
+
 fn picture(voyages: &[VoyageOverview]) -> Vec<String> {
     let mut lines = Vec::new();
     for voyage in voyages {
@@ -81,7 +98,12 @@ fn picture(voyages: &[VoyageOverview]) -> Vec<String> {
         lines.push(format!("{} ({}){open}", voyage.name, voyage.id.0));
         for fleet in &voyage.fleets {
             let open = if fleet.on_screen { ", open" } else { "" };
-            lines.push(format!("  Fleet {} ({}){open}", fleet.name, fleet.id.0));
+            lines.push(format!(
+                "  Fleet {} ({}){open}{}",
+                fleet.name,
+                fleet.id.0,
+                state_text(fleet.state.as_ref())
+            ));
             lines.extend(fleet.pieces.iter().map(|piece| piece_line(piece, "    ")));
         }
         let state = if voyage.portals.visible {
@@ -128,6 +150,7 @@ impl Reading<'_> {
                         id: fleet.id.clone(),
                         name: fleet.name.clone(),
                         on_screen,
+                        state: fleet.state.clone(),
                         pieces: self.pieces(
                             &fleet.placements,
                             Some(crate::panels::Group::of_fleet(fleet)),
@@ -456,6 +479,37 @@ mod tests {
     }
 
     #[test]
+    fn a_fleet_with_a_state_prints_its_word_line_and_setter_in_the_picture() {
+        let mut layout = two_voyages();
+        layout.voyages[1].fleets[0].state = Some(FleetState {
+            word: voyager_contract::orchestration::StateWord::try_from("build".to_owned()).unwrap(),
+            line: "writing the parser".into(),
+            set_by: Actor::Vessel {
+                id: VesselId("vessel-4".into()),
+            },
+            since: 1,
+            updated: 2,
+        });
+        let own = layout.voyages[1].fleets[0].placements[0].vessel.clone();
+        let lines = picture(&read(&layout, &own, &[]));
+        assert_eq!(
+            lines
+                .iter()
+                .filter(|line| line
+                    .contains(", state build: writing the parser (set by Vessel vessel-4)"))
+                .count(),
+            1
+        );
+        assert_eq!(
+            lines
+                .iter()
+                .filter(|line| line.contains(", state "))
+                .count(),
+            1
+        );
+    }
+
+    #[test]
     fn the_printed_reply_puts_the_picture_before_the_status_and_keeps_the_status_paths() {
         let layout = two_voyages();
         let overview = Overview {
@@ -464,6 +518,7 @@ mod tests {
                 terminal: CoreTerminalId("t1".into()),
                 version: 7,
                 placements: Vec::new(),
+                states: None,
             },
             voyages: voyages(&layout, &VesselId("vessel-1".into()), &BTreeMap::new()),
         };

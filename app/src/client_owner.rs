@@ -214,6 +214,9 @@ impl Owner {
         let observer = client.clone();
         let activities: crate::vessel_socket::Activities =
             Arc::new(move || observer.reported_activity().terminals);
+        let listed = client.clone();
+        let states: crate::vessel_socket::States =
+            Arc::new(move || listed.orchestration.current().states);
         let binding = client.binding.clone();
         if profile.is_some() && crate::launch::command_path().is_none() {
             client
@@ -230,6 +233,7 @@ impl Owner {
                 crate::vessel_socket::Services {
                     call,
                     activities,
+                    states,
                     tools: Arc::new(client.clone()),
                 },
                 binding,

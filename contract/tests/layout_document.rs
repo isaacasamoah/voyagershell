@@ -49,6 +49,7 @@ fn an_unknown_field_survives_a_save_and_follows_its_entity() {
         placements: vec![],
         root: None,
         maximized_placement: None,
+        state: None,
     });
     let moved = write(&layout, &kept).unwrap();
     assert!(moved["voyages"][0]["fleets"][0].get("pinned").is_none());
@@ -225,4 +226,56 @@ fn a_layout_with_no_migrations_writes_no_field_and_one_with_them_keeps_every_nam
         write(&layout, &kept).unwrap()["migrations"],
         raw["migrations"]
     );
+}
+
+#[test]
+fn a_fleet_state_is_an_optional_field_that_reads_writes_and_never_asks_for_a_new_reader_level() {
+    let (without, kept) = open(baseline());
+    assert!(without.voyages[0].fleets[0].state.is_none());
+    assert!(kept.is_empty());
+    let written = write(&without, &kept).unwrap();
+    assert!(written["voyages"][0]["fleets"][0].get("state").is_none());
+    assert!(written.get("minReader").is_none());
+
+    let mut raw = baseline();
+    raw["voyages"][0]["fleets"][0]["state"] = json!({
+        "word": "build", "line": "writing the parser",
+        "setBy": {"kind": "vessel", "id": "vessel-1"},
+        "since": "1700000000000", "updated": "1700000060000"
+    });
+    let (with, kept) = open(raw.clone());
+    let state = with.voyages[0].fleets[0].state.clone().unwrap();
+    assert_eq!(state.word.as_str(), "build");
+    assert_eq!(
+        state.set_by,
+        voyager_contract::Actor::Vessel {
+            id: voyager_contract::VesselId("vessel-1".into())
+        }
+    );
+    assert_eq!(
+        (state.since, state.updated),
+        (1_700_000_000_000, 1_700_000_060_000)
+    );
+    let written = write(&with, &kept).unwrap();
+    assert_eq!(
+        written["voyages"][0]["fleets"][0]["state"],
+        raw["voyages"][0]["fleets"][0]["state"]
+    );
+    assert!(written.get("minReader").is_none());
+}
+
+#[test]
+fn a_fleet_state_with_a_bad_word_or_an_unknown_setter_kind_is_not_readable() {
+    for edit in [
+        json!({"word": "", "line": "", "setBy": {"kind": "person"}, "since": "1", "updated": "1"}),
+        json!({"word": "x".repeat(33), "line": "", "setBy": {"kind": "person"}, "since": "1", "updated": "1"}),
+        json!({"word": "build", "line": "", "setBy": {"kind": "robot"}, "since": "1", "updated": "1"}),
+    ] {
+        let mut raw = baseline();
+        raw["voyages"][0]["fleets"][0]["state"] = edit;
+        let read = serde_json::from_value::<voyager_contract::Fleet>(
+            raw["voyages"][0]["fleets"][0].clone(),
+        );
+        assert!(read.is_err());
+    }
 }

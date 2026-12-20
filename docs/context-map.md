@@ -182,7 +182,7 @@ Owns files:
 - `contract/tests/panels.rs`
 - `contract/generated/workspace.ts`
 
-It owns the words Voyage, Fleet, Placement, Portal, Arrangement, Layout, Context, Overwatch, Region.
+It owns the words Voyage, Fleet, Fleet state, Placement, Portal, Arrangement, Layout, Context, Overwatch, Region.
 
 It uses the words Vessel.
 

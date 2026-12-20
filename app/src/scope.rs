@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use voyager_contract::{
-    Action, ContentDestination, Context, Fleet, Layout, PlacementInsertion, PlacementOwner,
-    RenameTarget, Split, Voyage,
+    Action, ContentDestination, Context, Fleet, FleetId, Layout, PlacementInsertion,
+    PlacementOwner, RenameTarget, Split, VesselId, Voyage, caller::Caller,
 };
 
 pub(crate) fn project(layout: &Arc<Layout>, scope: Option<&Context>) -> Arc<Layout> {
@@ -57,6 +57,7 @@ pub(crate) fn project(layout: &Arc<Layout>, scope: Option<&Context>) -> Arc<Layo
                         .as_ref()
                         .filter(|selected| *selected == id)
                         .cloned(),
+                    state: fleet.state.clone(),
                     root: crate::panels::Group::of_fleet(fleet)
                         .placed(id)
                         .then(|| Split::Leaf {
@@ -140,6 +141,30 @@ pub(crate) fn project(layout: &Arc<Layout>, scope: Option<&Context>) -> Arc<Layo
         })
         .cloned();
     Arc::new(scoped)
+}
+
+pub(crate) fn placed_in(
+    layout: &Layout,
+    caller: Caller,
+    program: Option<&VesselId>,
+    fleet: &FleetId,
+) -> Result<(), String> {
+    if caller != Caller::Agent {
+        return Ok(());
+    }
+    let placed = program.is_some_and(|program| {
+        layout
+            .containers()
+            .flat_map(|voyage| &voyage.fleets)
+            .filter(|item| &item.id == fleet)
+            .flat_map(|item| &item.placements)
+            .any(|placement| &placement.vessel == program)
+    });
+    if placed {
+        Ok(())
+    } else {
+        Err("An agent sets the state of a Fleet it is placed in; this Vessel is not placed in that Fleet. Nothing was changed".into())
+    }
 }
 
 pub(crate) fn check(
@@ -285,6 +310,7 @@ pub(crate) fn check(
                 .any(|panel| &panel.id == id)
         }),
         Action::SelectFleet { id } => fleet(id).is_some(),
+        Action::SetFleetState { fleet: id, .. } => fleet(id).is_some(),
     };
     let retained_in_scope = !matches!(action, Action::ReopenPlacement { id, .. }
         if crate::panels::owner_of(&scoped, id).is_err());
@@ -389,5 +415,72 @@ mod tests {
             Some(&Context::Vessel { id: panel.id }),
         );
         assert!(removed.home.as_ref().unwrap().fleets[0].root.is_none());
+    }
+}
+
+#[cfg(test)]
+mod state_tests {
+    use super::*;
+    use crate::workspace::Model;
+    use voyager_contract::orchestration::StateWord;
+
+    fn action(fleet: &FleetId) -> Action {
+        Action::SetFleetState {
+            fleet: fleet.clone(),
+            word: StateWord::try_from("build".to_owned()).unwrap(),
+            line: String::new(),
+        }
+    }
+
+    #[test]
+    fn a_scoped_caller_sets_only_a_fleet_its_context_shows() {
+        let mut model = Model::default();
+        model
+            .apply(Action::CreateVoyage {
+                name: "Crew".into(),
+                cwd: "/tmp".into(),
+            })
+            .unwrap();
+        model
+            .apply(Action::CreateFleet {
+                voyage: model.layout.voyages[0].id.clone(),
+                name: "Other".into(),
+            })
+            .unwrap();
+        let (first, second) = (
+            model.layout.voyages[0].fleets[0].clone(),
+            model.layout.voyages[0].fleets[1].id.clone(),
+        );
+        let layout = Arc::new(model.layout);
+        let mine = Context::Fleet {
+            id: first.id.clone(),
+        };
+        assert!(check(&layout, Some(&mine), &action(&first.id)).is_ok());
+        assert!(check(&layout, Some(&mine), &action(&second)).is_err());
+        let vessel = Context::Vessel {
+            id: first.placements[0].id.clone(),
+        };
+        assert!(check(&layout, Some(&vessel), &action(&first.id)).is_ok());
+        assert!(check(&layout, Some(&vessel), &action(&second)).is_err());
+    }
+
+    #[test]
+    fn only_an_agent_must_be_placed_in_the_fleet() {
+        let mut model = Model::default();
+        model
+            .apply(Action::CreateVoyage {
+                name: "Crew".into(),
+                cwd: "/tmp".into(),
+            })
+            .unwrap();
+        let fleet = &model.layout.voyages[0].fleets[0];
+        let placed = fleet.placements[0].vessel.clone();
+        let stranger = VesselId("vessel-elsewhere".into());
+        let layout = &model.layout;
+        assert!(placed_in(layout, Caller::Agent, Some(&placed), &fleet.id).is_ok());
+        assert!(placed_in(layout, Caller::Agent, Some(&stranger), &fleet.id).is_err());
+        assert!(placed_in(layout, Caller::Agent, None, &fleet.id).is_err());
+        assert!(placed_in(layout, Caller::Voyager, Some(&stranger), &fleet.id).is_ok());
+        assert!(placed_in(layout, Caller::Person, None, &fleet.id).is_ok());
     }
 }

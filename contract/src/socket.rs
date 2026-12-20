@@ -80,6 +80,8 @@ pub struct VesselStatus {
     #[schemars(with = "String")]
     pub version: u64,
     pub placements: Vec<VesselPlacement>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub states: Option<Vec<crate::orchestration::State>>,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, JsonSchema)]
@@ -103,6 +105,8 @@ pub struct FleetOverview {
     pub id: FleetId,
     pub name: String,
     pub on_screen: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub state: Option<crate::FleetState>,
     pub pieces: Vec<PieceOverview>,
 }
 

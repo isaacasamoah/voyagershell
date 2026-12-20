@@ -187,6 +187,7 @@ fn fleet() -> Fleet {
         ],
         root: pair("shown", "hidden"),
         maximized_placement: None,
+        state: None,
     }
 }
 

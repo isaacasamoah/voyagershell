@@ -821,6 +821,10 @@ terms:
     context: placement
     meaning: 'A tab in a Voyage. It holds a split tree of Placements.'
     code: [FleetId]
+  - term: Fleet state
+    context: placement
+    meaning: 'The word that a person or an agent claims for the phase of a Fleet''s main line of work, with a one-line note beside it. It is separate from the activity Core reports.'
+    code: [FleetState]
   - term: Placement
     context: placement
     meaning: 'Where one Vessel sits, in a Fleet or as a Portal. It has a PlacementId, a Vessel, a name and a hidden flag.'

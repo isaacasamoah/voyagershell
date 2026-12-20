@@ -626,3 +626,84 @@ fn confirming_or_cancelling_a_voyage_close_is_refused_to_voyager_and_every_vesse
     }
     assert!(seen.lock().unwrap().is_empty());
 }
+
+fn state_action(word: &str) -> Action {
+    Action::SetFleetState {
+        fleet: voyager_contract::FleetId("fleet-2".into()),
+        word: voyager_contract::orchestration::StateWord::try_from(word.to_owned()).unwrap(),
+        line: "writing the parser".into(),
+    }
+}
+
+#[test]
+fn any_vessel_may_set_a_fleet_state_and_the_call_names_the_socket_it_arrived_on() {
+    for (name, bound, caller) in [
+        ("nothing bound", false, "t9"),
+        ("another terminal", true, "t9"),
+        ("the bound terminal", true, "t8"),
+    ] {
+        let calls = Arc::new(Mutex::new(Vec::new()));
+        let log = calls.clone();
+        let call: Call = Arc::new(move |vessel, scope, request: Request| {
+            log.lock().unwrap().push((vessel, scope, request.action));
+            Err(voyager_contract::Unanswered::refused(
+                request.request_id,
+                "stand-in".into(),
+            ))
+        });
+        let binding = Binding::unbound();
+        if bound {
+            binding.bind(terminal("t8")).unwrap();
+        }
+        let owner = VesselId("vessel-7".into());
+        let reply = answer(
+            &services(&call),
+            &binding,
+            &Mutex::default(),
+            &Replies::default(),
+            &owner,
+            &terminal(caller),
+            &workspace_line("state-1", state_action("build")),
+        );
+        assert!(matches!(reply, SocketReply::Workspace { .. }), "{name}");
+        let seen = calls.lock().unwrap();
+        let [(vessel, scope, action)] = seen.as_slice() else {
+            panic!("{name}: the call was not queued once");
+        };
+        assert_eq!(vessel, &owner, "{name}");
+        assert_eq!(
+            *scope,
+            (bound && caller == "t8").then_some(Context::Workspace)
+        );
+        assert_eq!(action, &state_action("build"), "{name}");
+    }
+}
+
+#[test]
+fn a_request_that_claims_a_setter_or_a_word_over_the_limit_is_refused_before_it_is_queued() {
+    let (call, seen) = recorded();
+    let binding = Binding::unbound();
+    binding.bind(terminal("t8")).unwrap();
+    let mut claimed: serde_json::Value =
+        serde_json::from_str(&workspace_line("state-2", state_action("build"))).unwrap();
+    claimed["request"]["action"]["setBy"] = serde_json::json!({"kind":"person"});
+    let mut long: serde_json::Value =
+        serde_json::from_str(&workspace_line("state-3", state_action("build"))).unwrap();
+    long["request"]["action"]["word"] = serde_json::json!("x".repeat(33));
+    for (name, line) in [("setBy", claimed), ("word", long)] {
+        let reply = answer(
+            &services(&call),
+            &binding,
+            &Mutex::default(),
+            &Replies::default(),
+            &VesselId("vessel-1".into()),
+            &terminal("t8"),
+            &line.to_string(),
+        );
+        assert!(
+            matches!(&reply, SocketReply::Refused { message } if message.contains("nothing was queued")),
+            "{name}: {reply:?}"
+        );
+    }
+    assert!(seen.lock().unwrap().is_empty());
+}

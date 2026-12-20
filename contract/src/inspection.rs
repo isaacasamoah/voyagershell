@@ -60,6 +60,7 @@ macro_rules! roles {
 roles! {
     VoyageName => "voyage-name",
     FleetName => "fleet-name",
+    FleetState => "fleet-state",
     VesselName => "vessel-name",
     PortalName => "portal-name",
     Terminal => "terminal",

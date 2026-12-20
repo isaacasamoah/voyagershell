@@ -14,6 +14,7 @@ use crate::layout_store::{
 };
 use std::sync::{Arc, mpsc::SyncSender};
 use std::thread;
+use std::time::{SystemTime, UNIX_EPOCH};
 use voyager_contract::{
     Action, Context, CoreTerminalId, DirectorySource, Layout, Request, Response, TerminalRequest,
     VesselId, VoyageId,
@@ -619,10 +620,21 @@ impl Owner {
                 closing: &self.closing,
             },
             &self.layout,
-            resume.program.as_ref(),
-            self.sockets
-                .binding()
-                .caller(&self.layout, resume.program.as_ref()),
+            &structure::Writer {
+                program: resume.program.as_ref(),
+                caller: self
+                    .sockets
+                    .binding()
+                    .caller(&self.layout, resume.program.as_ref()),
+                config: &self.client.orchestration.current(),
+                now: u64::try_from(
+                    SystemTime::now()
+                        .duration_since(UNIX_EPOCH)
+                        .unwrap_or_default()
+                        .as_millis(),
+                )
+                .unwrap_or(u64::MAX),
+            },
             request,
             &self.unconfirmed,
         )?;

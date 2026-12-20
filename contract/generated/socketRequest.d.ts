@@ -127,6 +127,12 @@ export type Action =
       target: RenameTarget;
     }
   | {
+      fleet: string;
+      line: string;
+      operation: "set-fleet-state";
+      word: StateWord;
+    }
+  | {
       operation: "resize-placement-split";
       owner: PlacementOwner;
       /**
@@ -327,6 +333,7 @@ export type RenameTarget =
       id: string;
       kind: "portal";
     };
+export type StateWord = string;
 export type SplitChild = "first" | "second";
 export type SplitShare = number;
 export type Context =

@@ -75,6 +75,7 @@ fn voyage(id: &str, name: &str, fleet: &str, fleet_name: &str, pid: &str, pname:
             placements: vec![placement(pid, pname)],
             root: None,
             maximized_placement: None,
+            state: None,
         }],
         portals: vec![placement(&format!("portal-{pid}"), "Admiral")],
         portal_layout: None,
@@ -319,6 +320,15 @@ fn each_change_kind_says_what_changed_by_name() {
             "Renamed the Fleet to Notes.",
         ),
         (
+            Action::SetFleetState {
+                fleet: fleet("fleet-1"),
+                word: voyager_contract::orchestration::StateWord::try_from("build".to_owned())
+                    .unwrap(),
+                line: "writing the parser".into(),
+            },
+            "Set the state of the Build Fleet to build.",
+        ),
+        (
             Action::MoveVoyage {
                 id: voyage_id("voyage-1"),
                 target: voyage_id("voyage-2"),
@@ -417,6 +427,7 @@ fn an_inspect_and_a_plain_read_say_nothing() {
                 terminal: voyager_contract::CoreTerminalId("t1".into()),
                 version: 1,
                 placements: Vec::new(),
+                states: None,
             },
             voyages: Vec::new(),
         },

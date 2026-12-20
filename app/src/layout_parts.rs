@@ -7,6 +7,7 @@ pub(crate) enum Part {
     Workspace,
     Voyage(VoyageId),
     Fleet(FleetId),
+    FleetState(FleetId),
     Placement(PlacementId),
     Vessel(VesselId),
     Vessels,
@@ -18,6 +19,10 @@ impl Part {
             Self::Workspace => same_workspace(before, after),
             Self::Voyage(id) => both(voyage(before, id), voyage(after, id), same_voyage),
             Self::Fleet(id) => both(fleet(before, id), fleet(after, id), same_fleet),
+            Self::FleetState(id) => {
+                fleet(before, id).map(|fleet| &fleet.state)
+                    == fleet(after, id).map(|fleet| &fleet.state)
+            }
             Self::Placement(id) => placement(before, id) == placement(after, id),
             Self::Vessels => before.vessels == after.vessels,
             Self::Vessel(id) => {
@@ -59,6 +64,7 @@ pub(crate) fn written(before: &Layout, after: &Layout) -> Vec<Part> {
             parts.push(Part::Voyage(voyage.id.clone()));
             for fleet in &voyage.fleets {
                 parts.push(Part::Fleet(fleet.id.clone()));
+                parts.push(Part::FleetState(fleet.id.clone()));
                 parts.extend(
                     fleet
                         .placements
@@ -90,6 +96,9 @@ pub(crate) fn written(before: &Layout, after: &Layout) -> Vec<Part> {
 }
 
 pub(crate) fn parts(layout: &Layout, action: &Action) -> Option<Vec<Part>> {
+    if let Action::SetFleetState { fleet: id, .. } = action {
+        return fleet(layout, id).map(|_| vec![Part::FleetState(id.clone())]);
+    }
     let mut model = crate::workspace::Model {
         layout: layout.clone(),
     };
@@ -176,6 +185,7 @@ fn same_fleet(before: &Fleet, after: &Fleet) -> bool {
         placements,
         root,
         maximized_placement,
+        state: _,
     } = before;
     id == &after.id
         && name == &after.name
@@ -186,4 +196,65 @@ fn same_fleet(before: &Fleet, after: &Fleet) -> bool {
             .eq(after.placements.iter().map(|placement| &placement.id))
         && root == &after.root
         && maximized_placement == &after.maximized_placement
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::workspace::Model;
+    use voyager_contract::{RenameTarget, orchestration::StateWord};
+
+    fn layout() -> (Layout, FleetId) {
+        let mut model = Model::default();
+        model
+            .apply(Action::CreateVoyage {
+                name: "Crew".into(),
+                cwd: "/tmp".into(),
+            })
+            .unwrap();
+        let fleet = model.layout.voyages[0].fleets[0].id.clone();
+        (model.layout, fleet)
+    }
+
+    fn set(fleet: &FleetId) -> Action {
+        Action::SetFleetState {
+            fleet: fleet.clone(),
+            word: StateWord::try_from("build".to_owned()).unwrap(),
+            line: String::new(),
+        }
+    }
+
+    #[test]
+    fn a_state_write_touches_only_its_fleets_state_and_a_rename_never_touches_it() {
+        let (before, fleet) = layout();
+        assert_eq!(
+            parts(&before, &set(&fleet)),
+            Some(vec![Part::FleetState(fleet.clone())])
+        );
+        let rename = Action::Rename {
+            target: RenameTarget::Fleet { id: fleet.clone() },
+            name: "Later".into(),
+        };
+        assert_eq!(
+            parts(&before, &rename),
+            Some(vec![Part::Fleet(fleet.clone())])
+        );
+        let mut after = before.clone();
+        after.voyages[0].fleets[0].state = Some(voyager_contract::FleetState {
+            word: StateWord::try_from("build".to_owned()).unwrap(),
+            line: String::new(),
+            set_by: voyager_contract::Actor::Person,
+            since: 1,
+            updated: 1,
+        });
+        assert!(Part::Fleet(fleet.clone()).same(&before, &after));
+        assert!(!Part::FleetState(fleet.clone()).same(&before, &after));
+        assert_eq!(written(&before, &after), vec![Part::FleetState(fleet)]);
+    }
+
+    #[test]
+    fn a_state_write_for_a_missing_fleet_has_no_parts() {
+        let (before, _) = layout();
+        assert_eq!(parts(&before, &set(&FleetId("nowhere".into()))), None);
+    }
 }

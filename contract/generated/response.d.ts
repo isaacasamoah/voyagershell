@@ -79,6 +79,18 @@ export type Context =
       kind: "portal";
     };
 export type NameOrigin = "automatic" | "deliberate";
+export type Actor =
+  | {
+      kind: "person";
+    }
+  | {
+      kind: "voyager";
+    }
+  | {
+      id: string;
+      kind: "vessel";
+    };
+export type StateWord = string;
 export type Transcript =
   | {
       kind: "found";
@@ -172,6 +184,7 @@ export interface Fleet {
   name: string;
   placements: Placement[];
   root?: Split | null;
+  state?: FleetState | null;
 }
 export interface Placement {
   hidden?: boolean;
@@ -179,6 +192,13 @@ export interface Placement {
   name: string;
   nameOrigin?: NameOrigin;
   vessel: string;
+}
+export interface FleetState {
+  line: string;
+  setBy: Actor;
+  since: string;
+  updated: string;
+  word: StateWord;
 }
 export interface PortalLayout {
   maximizedPlacement?: string | null;

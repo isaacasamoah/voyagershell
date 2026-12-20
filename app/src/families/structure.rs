@@ -1,8 +1,13 @@
-use crate::{core::Error, core_shapes::Terminal, observation, panels, scope, workspace::Model};
+use crate::{
+    core::Error,
+    core_shapes::Terminal,
+    observation, panels, scope,
+    workspace::{Claim, Model},
+};
 use std::{collections::HashMap, sync::Arc};
 use voyager_contract::{
-    Action, Context, CoreTerminalId, DirectorySource, Layout, PlacementId, Request, VesselId,
-    VoyageId, WorkspaceView, caller::Caller,
+    Action, Actor, Context, CoreTerminalId, DirectorySource, Layout, PlacementId, Request,
+    VesselId, VoyageId, WorkspaceView, caller::Caller, orchestration::Orchestration,
 };
 
 pub(crate) trait Calls {
@@ -140,14 +145,33 @@ pub(crate) fn check_viewer(
     scope::check(layout, scope, action).map_err(refused)
 }
 
+pub(crate) struct Writer<'a> {
+    pub(crate) program: Option<&'a VesselId>,
+    pub(crate) caller: Caller,
+    pub(crate) config: &'a Orchestration,
+    pub(crate) now: u64,
+}
+
+impl Writer<'_> {
+    fn actor(&self) -> Actor {
+        match (self.caller, self.program) {
+            (Caller::Voyager, _) => Actor::Voyager,
+            (Caller::Agent, Some(id)) => Actor::Vessel { id: id.clone() },
+            _ => Actor::Person,
+        }
+    }
+}
+
 pub(crate) fn edit(
     calls: &mut impl Calls,
     layout: &Layout,
-    program: Option<&VesselId>,
-    caller: Caller,
+    writer: &Writer<'_>,
     request: &Request,
     unconfirmed: &HashMap<String, String>,
 ) -> Result<Edit, Error> {
+    let Writer {
+        program, caller, ..
+    } = *writer;
     let mut candidate = Model {
         layout: layout.clone(),
     };
@@ -168,6 +192,20 @@ pub(crate) fn edit(
             },
             None,
         ) => candidate.start_new_shell(vessel_id, expected_backend, &request.request_id),
+        (Action::SetFleetState { fleet, word, line }, None) => {
+            scope::placed_in(layout, caller, program, fleet).and_then(|()| {
+                candidate.set_fleet_state(
+                    fleet,
+                    word.clone(),
+                    line.clone(),
+                    Claim {
+                        actor: writer.actor(),
+                        now: writer.now,
+                    },
+                    writer.config,
+                )
+            })
+        }
         _ => candidate.apply_from(program, caller, request.action.clone()),
     }
     .map_err(refused)?;
@@ -381,6 +419,17 @@ mod tests {
         assert!(route(true, versions, || true, &layout, None, &action).is_ok());
     }
 
+    static NONE: Orchestration = Orchestration { states: None };
+
+    fn agent() -> Writer<'static> {
+        Writer {
+            program: None,
+            caller: Caller::Agent,
+            config: &NONE,
+            now: 0,
+        }
+    }
+
     struct Core(Result<Terminal, Error>, Result<(), Error>);
 
     impl Calls for Core {
@@ -446,11 +495,137 @@ mod tests {
         edit(
             &mut Core(core, Ok(())),
             layout,
-            None,
-            Caller::Agent,
+            &agent(),
             &request,
             &HashMap::new(),
         )
+    }
+
+    fn crew() -> (Layout, voyager_contract::FleetId, VesselId) {
+        let mut model = Model::default();
+        model
+            .apply(Action::CreateVoyage {
+                name: "Crew".into(),
+                cwd: "/tmp".into(),
+            })
+            .unwrap();
+        model
+            .apply(Action::CreateFleet {
+                voyage: model.layout.voyages[0].id.clone(),
+                name: "Other".into(),
+            })
+            .unwrap();
+        let fleet = model.layout.voyages[0].fleets[0].id.clone();
+        let vessel = model.layout.voyages[0].fleets[0].placements[0]
+            .vessel
+            .clone();
+        (model.layout, fleet, vessel)
+    }
+
+    fn set_state(
+        layout: &Layout,
+        fleet: &voyager_contract::FleetId,
+        word: &str,
+        writer: &Writer<'_>,
+    ) -> Result<Edit, Error> {
+        let request = Request {
+            request_id: "state".into(),
+            expected_version: 1,
+            action: Action::SetFleetState {
+                fleet: fleet.clone(),
+                word: voyager_contract::orchestration::StateWord::try_from(word.to_owned())
+                    .unwrap(),
+                line: "writing the parser".into(),
+            },
+        };
+        edit(
+            &mut Core(Ok(terminal("live", "")), Ok(())),
+            layout,
+            writer,
+            &request,
+            &HashMap::new(),
+        )
+    }
+
+    #[test]
+    fn a_state_write_names_the_bound_caller_as_its_setter() {
+        let (layout, fleet, vessel) = crew();
+        let cases = [
+            (Caller::Person, None, Actor::Person),
+            (
+                Caller::Voyager,
+                Some(VesselId("voyager".into())),
+                Actor::Voyager,
+            ),
+            (
+                Caller::Agent,
+                Some(vessel.clone()),
+                Actor::Vessel { id: vessel.clone() },
+            ),
+        ];
+        for (caller, program, actor) in cases {
+            let writer = Writer {
+                program: program.as_ref(),
+                caller,
+                config: &NONE,
+                now: 9,
+            };
+            let done = set_state(&layout, &fleet, "build", &writer).unwrap();
+            let state = done.candidate.voyages[0].fleets[0].state.clone().unwrap();
+            assert_eq!(state.set_by, actor, "{caller:?}");
+            assert_eq!((state.since, state.updated), (9, 9));
+        }
+    }
+
+    #[test]
+    fn an_agent_sets_only_a_fleet_that_holds_one_of_its_placements() {
+        let (layout, fleet, vessel) = crew();
+        let other = layout.voyages[0].fleets[1].id.clone();
+        let writer = Writer {
+            program: Some(&vessel),
+            caller: Caller::Agent,
+            config: &NONE,
+            now: 9,
+        };
+        assert!(set_state(&layout, &fleet, "build", &writer).is_ok());
+        let Err(Error::Rejected { message, .. }) = set_state(&layout, &other, "build", &writer)
+        else {
+            panic!("an agent set a Fleet it is not placed in");
+        };
+        assert!(message.contains("not placed in that Fleet"), "{message}");
+        let voyager = Writer {
+            program: Some(&vessel),
+            caller: Caller::Voyager,
+            config: &NONE,
+            now: 9,
+        };
+        assert!(set_state(&layout, &other, "build", &voyager).is_ok());
+    }
+
+    #[test]
+    fn a_listed_set_of_words_is_enforced_before_anything_is_saved() {
+        use voyager_contract::orchestration::{Line, State, StateWord};
+        let (layout, fleet, _) = crew();
+        let config = Orchestration {
+            states: Some(vec![State {
+                word: StateWord::try_from("build".to_owned()).unwrap(),
+                means: Line::try_from("code is written".to_owned()).unwrap(),
+                when: Line::try_from("when the plan is approved".to_owned()).unwrap(),
+            }]),
+        };
+        let writer = Writer {
+            program: None,
+            caller: Caller::Person,
+            config: &config,
+            now: 1,
+        };
+        assert!(set_state(&layout, &fleet, "build", &writer).is_ok());
+        let Err(Error::Rejected { message, .. }) = set_state(&layout, &fleet, "shipping", &writer)
+        else {
+            panic!("an unlisted word was accepted");
+        };
+        assert!(message.contains("\"shipping\""), "{message}");
+        assert!(message.contains("build (code is written)"), "{message}");
     }
 
     #[test]
@@ -510,14 +685,7 @@ mod tests {
             Ok(terminal("live", "")),
             Err(Error::Uncertain("Core did not answer".into())),
         );
-        let error = edit(
-            &mut core,
-            &layout,
-            None,
-            Caller::Agent,
-            &request,
-            &HashMap::new(),
-        );
+        let error = edit(&mut core, &layout, &agent(), &request, &HashMap::new());
         assert!(matches!(error, Err(Error::Uncertain(_))));
     }
 }

@@ -130,6 +130,7 @@ union all come from that list.
 | --- | --- | --- | --- |
 | `voyage-name` | Voyage id | The Voyage's row in the sidebar | `renderName` in `navigation-view.ts` |
 | `fleet-name` | Fleet id | The Fleet's tab | `renderName` |
+| `fleet-state` | Fleet id | The state word drawn on the Fleet's tab, drawn only while the Fleet has a state. Its `label` is the word | `renderFleets` in `navigation-view.ts` |
 | `vessel-name` | Placement id | The Vessel's title | `renderName` |
 | `portal-name` | Placement id | The Portal's title | `renderName` |
 | `terminal` | Placement id of the Vessel or Portal | The terminal view, once it is attached and accepts input | `renderPanel` in `panel-view.ts` |

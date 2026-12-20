@@ -9,10 +9,12 @@ use voyager_contract::{
 };
 
 mod discard;
+mod fleet_state;
 mod home;
 mod voyager;
 
 pub(crate) use discard::discard_vessels;
+pub(crate) use fleet_state::Claim;
 pub(crate) use voyager::{VOYAGER_VESSEL, drop_voyager_home_portal, is_voyager};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -52,6 +54,7 @@ impl Model {
                 }),
                 placements: vec![panel],
                 maximized_placement: None,
+                state: None,
             };
             self.layout.home = Some(Voyage {
                 id,
@@ -137,6 +140,7 @@ impl Model {
             }),
             placements: placement.into_iter().collect(),
             maximized_placement: None,
+            state: None,
         })
     }
 
@@ -596,6 +600,9 @@ impl Model {
             Action::RemoveVesselPackage { .. } | Action::RestoreVesselPackage { .. } => {
                 return Err("Vessel package operations require the application owner".into());
             }
+            Action::SetFleetState { .. } => {
+                return Err("A Fleet state is stamped by the application owner".into());
+            }
             Action::Home => self.layout.view = WorkspaceView::Home,
             Action::UpdateCanvas { canvas } => {
                 crate::canvas::validate(&canvas)?;
@@ -679,6 +686,7 @@ impl Model {
                     }),
                     placements: vec![panel],
                     maximized_placement: None,
+                    state: None,
                 };
                 self.layout.selected_fleet = Some(fleet.id.clone());
                 self.layout

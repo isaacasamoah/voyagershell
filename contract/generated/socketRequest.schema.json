@@ -313,6 +313,31 @@
         {
           "additionalProperties": false,
           "properties": {
+            "fleet": {
+              "type": "string"
+            },
+            "line": {
+              "type": "string"
+            },
+            "operation": {
+              "const": "set-fleet-state",
+              "type": "string"
+            },
+            "word": {
+              "$ref": "#/definitions/StateWord"
+            }
+          },
+          "required": [
+            "operation",
+            "fleet",
+            "word",
+            "line"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
             "operation": {
               "const": "resize-placement-split",
               "type": "string"
@@ -1685,6 +1710,9 @@
       "maximum": 9999,
       "minimum": 1,
       "type": "integer"
+    },
+    "StateWord": {
+      "type": "string"
     },
     "TurnKind": {
       "enum": [

@@ -14,6 +14,7 @@ pub(crate) fn register(bridge: Bridge, client: &Client, turn: &TurnRead) -> Brid
     let writer = client.clone();
     let restarter = client.clone();
     let canceller = client.clone();
+    let lister = client.clone();
     let turn = turn.clone();
     bridge
         .function("settings", move |_| view(&reader))
@@ -26,6 +27,11 @@ pub(crate) fn register(bridge: Bridge, client: &Client, turn: &TurnRead) -> Brid
                 )
                 .map_err(HostError::new)?;
             view(&writer)
+        })
+        .function("fleet_states", move |_| {
+            serde_json::to_string(&lister.fleet_states())
+                .map(HostValue::from)
+                .map_err(|error| HostError::new(error.to_string()))
         })
         .function("restart_voyager", move |_| {
             restarter

@@ -27,6 +27,9 @@ pub(crate) type Call =
 pub(crate) type Activities =
     Arc<dyn Fn() -> std::collections::BTreeMap<String, ReportedActivity> + Send + Sync>;
 
+pub(crate) type States =
+    Arc<dyn Fn() -> Option<Vec<voyager_contract::orchestration::State>> + Send + Sync>;
+
 pub(crate) trait Tools: Send + Sync {
     fn vessel(&self, request: VesselRequest) -> Result<Arc<content::Response>, CallError>;
     fn worktree(&self, request: worktree::Request) -> Result<Arc<worktree::Response>, CallError>;
@@ -36,6 +39,7 @@ pub(crate) trait Tools: Send + Sync {
 pub(crate) struct Services {
     pub(crate) call: Call,
     pub(crate) activities: Activities,
+    pub(crate) states: States,
     pub(crate) tools: Arc<dyn Tools>,
 }
 
@@ -226,6 +230,7 @@ fn offered(action: &Action, bound: bool) -> bool {
         Action::Inspect
         | Action::CreateFleet { .. }
         | Action::Rename { .. }
+        | Action::SetFleetState { .. }
         | Action::MoveVoyage { .. }
         | Action::MoveFleet { .. }
         | Action::MovePlacement { .. }
@@ -237,7 +242,7 @@ fn offered(action: &Action, bound: bool) -> bool {
     }
 }
 
-const NOT_OFFERED: &str = "A Vessel other than Voyager is offered only inspect, create-fleet, rename, move-voyage, move-fleet, move-placement, remove-placement, select-voyage and select-fleet, and create-vessel beside a placement; nothing was queued";
+const NOT_OFFERED: &str = "A Vessel other than Voyager is offered only inspect, create-fleet, rename, set-fleet-state, move-voyage, move-fleet, move-placement, remove-placement, select-voyage and select-fleet, and create-vessel beside a placement; nothing was queued";
 
 const PEEK_NOT_OFFERED: &str = "peek is offered only to Voyager; nothing was read";
 
@@ -282,8 +287,8 @@ fn refusal(action: &Action, bound: bool) -> Option<&'static str> {
     })
 }
 
-fn status(call: &Call, vessel: &VesselId, terminal: &CoreTerminalId) -> SocketReply {
-    let inspected = call(
+fn status(services: &Services, vessel: &VesselId, terminal: &CoreTerminalId) -> SocketReply {
+    let inspected = (services.call)(
         vessel.clone(),
         None,
         Request {
@@ -301,7 +306,7 @@ fn status(call: &Call, vessel: &VesselId, terminal: &CoreTerminalId) -> SocketRe
             reply: Reply::Unanswered(unanswered),
         },
         Ok(response) => SocketReply::Status {
-            status: vessel_status(&response, vessel, terminal),
+            status: vessel_status(&response, vessel, terminal, (services.states)()),
         },
     }
 }
@@ -310,11 +315,13 @@ fn vessel_status(
     response: &Response,
     vessel: &VesselId,
     terminal: &CoreTerminalId,
+    states: Option<Vec<voyager_contract::orchestration::State>>,
 ) -> VesselStatus {
     VesselStatus {
         vessel: vessel.clone(),
         terminal: terminal.clone(),
         version: response.version,
+        states,
         placements: owners(&response.layout)
             .into_iter()
             .flat_map(|(voyage, owner, placements)| {
@@ -352,7 +359,7 @@ fn overview(services: &Services, vessel: &VesselId, terminal: &CoreTerminalId) -
         },
         Ok(response) => SocketReply::Overview {
             overview: Overview {
-                status: vessel_status(&response, vessel, terminal),
+                status: vessel_status(&response, vessel, terminal, (services.states)()),
                 voyages: crate::vessel_overview::voyages(
                     &response.layout,
                     vessel,
@@ -430,7 +437,7 @@ fn answer(
         Err(error) => SocketReply::Refused {
             message: format!("Invalid voyager request: {error}; nothing was queued"),
         },
-        Ok(SocketRequest::Status) => status(&services.call, vessel, terminal),
+        Ok(SocketRequest::Status) => status(services, vessel, terminal),
         Ok(SocketRequest::Overview) => overview(services, vessel, terminal),
         Ok(SocketRequest::Focus { kind, prompt }) => {
             let reply = focus(&services.call, vessel);

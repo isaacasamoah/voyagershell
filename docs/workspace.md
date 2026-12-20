@@ -170,8 +170,12 @@ a `SocketReply` (`contract/src/socket.rs`, generated as
 
 - `status` inspects the workspace through the front door and answers with the
   calling Vessel, its terminal, the layout version and each of its placements.
+  It also carries the state words of the orchestration file, as the running app
+  holds them, when the file lists any. `voyager --skill` prints those words from
+  the same reply, and the Fleet picture of `voyager status` carries each Fleet's
+  state.
 - `workspace` carries a workspace `Request`. A socket other than Voyager's offers `inspect`, `create-fleet`, `rename`,
-`move-voyage`, `move-fleet`, `move-placement`, `remove-placement`,
+`set-fleet-state`, `move-voyage`, `move-fleet`, `move-placement`, `remove-placement`,
 `select-voyage`, `select-fleet` and `create-vessel` beside a placement of a
 Fleet, and refuses any other operation before queueing it. It also offers `dock`, but only on the
   socket of the terminal that `voyager.json` names (see
@@ -860,6 +864,42 @@ from the Home button's menu and with Ctrl+comma, and Escape closes it.
 `settings-restart-line`, `settings-restart-cancel`, `settings-path`,
 `settings-orchestration-path`, `settings-orchestration-error` and
 `settings-error` mark its parts for inspection.
+
+## A Fleet's state
+
+A Fleet holds one optional `state` in the layout (`FleetState` in
+`contract/src/lib.rs`). It has a `word`, a one-line `line`, `setBy`, `since` and
+`updated`. `setBy` is an `Actor`, tagged by `kind`, that is `person`, `voyager` or
+`vessel` with the Vessel's id. `since` is the time in milliseconds when the word
+last changed, and `updated` is the time of the last write, so a write that keeps
+the word and changes the line moves `updated` and leaves `since`. The word is a
+claim by a person or an agent. Core's activity (`working`, `blocked`, `idle`,
+`done`, `error`) is a separate fact that the app observes, and the app never
+copies one into the other.
+
+`set-fleet-state` goes through the structure family like any layout edit. The
+owner, not the request, names the setter. `edit` in `app/src/families/structure.rs`
+takes a `Writer`, which holds the calling program, its `Caller`, the config snapshot
+and the time, and derives the `Actor` from the first two. A request body that names a
+setter does not parse, because the action refuses unknown fields. An agent other than
+Voyager may set only a Fleet that holds one of its placements, which
+`scope::placed_in` checks. Voyager and the person may set any Fleet, and a scoped
+caller is held to the Fleets its context shows. `Model::set_fleet_state` in
+`app/src/workspace/fleet_state.rs` checks the word against the orchestration file
+and stamps the times.
+
+The owner reads the orchestration file's last good copy for each write. With a
+`states` list, a word outside it is refused, and the refusal names the word and each
+listed word with its meaning. Without a list, any word of 1 to 32 characters on one
+line works. A line must be one line and has no other limit.
+
+The canvas draws the word on the Fleet's tab. Hovering shows the line, who set it,
+how long the Fleet has held the word and the word's meaning when the file lists one.
+`renderFleets` in `desktop/canvas/navigation-view.ts` marks the drawn word with the
+`fleet-state` role, and reads the words and meanings through `fleet_states()`. The
+state stays with the Fleet through selecting, moving, closing and reopening it and
+through a restart, because it is part of the stored layout. Each write saves the
+whole layout, and the trial of this feature counts the writes.
 
 ## Shared panel arrangements
 
@@ -2001,10 +2041,12 @@ same old revision is refused, and the refusal carries the current layout.
 
 `Part` in `app/src/layout_parts.rs` names the parts. They are the workspace itself
 (the Voyage order, Home, the canvas and the saved arrangements), each Voyage,
-each Fleet, each placement, each Vessel and the whole set of Vessels. A Voyage holds its own fields and
+each Fleet, each Fleet's state, each placement, each Vessel and the whole set of Vessels. A Voyage holds its own fields and
 the order of its Fleets and Portals, not their contents. A Fleet holds its name,
-state, placement order, split tree and maximized placement, not the placement
-records. `Part::same` destructures every field it compares, and it ignores
+closed flag, placement order, split tree and maximized placement, not the placement
+records or its state word. `set-fleet-state` names only the Fleet's state part, so a
+state write never makes a rename or a split of the same Fleet stale, and a rename never
+makes a state write stale. `Part::same` destructures every field it compares, and it ignores
 navigation and `next_id`, so a new field does not build until it is placed.
 
 `layout_parts::parts` finds the parts that a workspace action changes. It applies
@@ -2030,9 +2072,9 @@ in that layout and the current one. It refuses an unrecorded or future revision.
 A content request from an agent that passes this check runs at the current
 revision. The bound of 32 is a target to measure, not a measured limit.
 
-The stored layout and the wire shapes do not change. Revisions stay inside the
-one layout document, and an older build reads and writes the same document. An
-older build still refuses any stale structure revision.
+Revisions stay inside the one layout document, and an older build reads and
+writes the same document. An older build still refuses any stale structure
+revision.
 
 ## The stored layout across builds
 
@@ -2086,6 +2128,10 @@ keys. A build from before it reads the document, keeps `navigation` as an unknow
 root field and writes it back unchanged. That build opens each Voyage on its
 first open Fleet. Its entries can go stale, and a stale entry falls back to the
 first open Fleet here.
+
+**Fleet state across builds.** A Fleet's `state` is an optional field, so this
+build stamps no `minReader`. A build from before it keeps the field as an unknown
+field of the Fleet and writes it back unchanged.
 
 **Older documents.** `voyager-layout-v1` is the name before the Vessel and
 Placement vocabulary. A build that finds no v2 document and a v1 document renames

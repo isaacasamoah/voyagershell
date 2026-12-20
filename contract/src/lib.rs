@@ -229,6 +229,30 @@ pub struct Fleet {
         skip_serializing_if = "Option::is_none"
     )]
     pub maximized_placement: Option<PlacementId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub state: Option<FleetState>,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, JsonSchema)]
+#[serde(tag = "kind", rename_all = "kebab-case", deny_unknown_fields)]
+pub enum Actor {
+    Person,
+    Voyager,
+    Vessel { id: VesselId },
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct FleetState {
+    pub word: orchestration::StateWord,
+    pub line: String,
+    pub set_by: Actor,
+    #[serde(with = "decimal")]
+    #[schemars(with = "String")]
+    pub since: u64,
+    #[serde(with = "decimal")]
+    #[schemars(with = "String")]
+    pub updated: u64,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, JsonSchema)]
@@ -407,6 +431,11 @@ pub enum Action {
     Rename {
         target: RenameTarget,
         name: String,
+    },
+    SetFleetState {
+        fleet: FleetId,
+        word: orchestration::StateWord,
+        line: String,
     },
     ResizePlacementSplit {
         owner: PlacementOwner,

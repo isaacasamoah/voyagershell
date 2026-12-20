@@ -43,7 +43,20 @@ export type PlacementOwner =
       kind: "portals";
       voyage: string;
     };
+export type Line = string;
+export type StateWord = string;
 export type ActivityState = "unknown" | "working" | "blocked" | "idle" | "done" | "error";
+export type Actor =
+  | {
+      kind: "person";
+    }
+  | {
+      kind: "voyager";
+    }
+  | {
+      id: string;
+      kind: "vessel";
+    };
 export type Context =
   | {
       kind: "workspace";
@@ -189,6 +202,7 @@ export type Status = "applied" | "rejected" | "uncertain";
 
 export interface VesselStatus {
   placements: VesselPlacement[];
+  states?: State[] | null;
   terminal: string;
   version: string;
   vessel: string;
@@ -198,6 +212,20 @@ export interface VesselPlacement {
   owner: PlacementOwner;
   placement: string;
   voyage: string;
+}
+export interface State {
+  /**
+   * What the word means, in one line.
+   */
+  means: Line;
+  /**
+   * When to set the word, in one line.
+   */
+  when: Line;
+  /**
+   * The word the Fleet's tab shows.
+   */
+  word: StateWord;
 }
 export interface Overview {
   status: VesselStatus;
@@ -215,6 +243,7 @@ export interface FleetOverview {
   name: string;
   onScreen: boolean;
   pieces: PieceOverview[];
+  state?: FleetState | null;
 }
 export interface PieceOverview {
   activity?: ActivityState | null;
@@ -224,6 +253,13 @@ export interface PieceOverview {
   terminal?: string | null;
   typeId: string;
   you?: boolean;
+}
+export interface FleetState {
+  line: string;
+  setBy: Actor;
+  since: string;
+  updated: string;
+  word: StateWord;
 }
 export interface PortalsOverview {
   pieces: PieceOverview[];
@@ -307,6 +343,7 @@ export interface Fleet {
   name: string;
   placements: Placement[];
   root?: Split | null;
+  state?: FleetState | null;
 }
 export interface Placement {
   hidden?: boolean;

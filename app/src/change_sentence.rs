@@ -112,6 +112,14 @@ fn intent(action: &Action, names: &Names) -> Option<Intent> {
                 format!("rename {old} to {name}"),
             )
         }
+        Action::SetFleetState { fleet, word, .. } => {
+            let target = noun("Fleet", names.fleet(fleet));
+            let word = word.as_str();
+            both(
+                format!("Set the state of {target} to {word}."),
+                format!("set the state of {target} to {word}"),
+            )
+        }
         Action::MoveVoyage { id, target, before } => {
             let (moved, other) = (
                 noun("Voyage", names.voyage(id)),

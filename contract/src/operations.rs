@@ -312,6 +312,7 @@ pub const WORKSPACE: Module = Module {
         promise("refresh_activity", &[], Ty::Void),
         function("stop_session", &[], Ty::Void),
         function("settings", &[], Ty::Text),
+        function("fleet_states", &[], Ty::Text),
         function(
             "settings_change",
             &[

@@ -12,6 +12,53 @@
       ],
       "type": "string"
     },
+    "Actor": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "person",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "voyager",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "kind": {
+              "const": "vessel",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "id"
+          ],
+          "type": "object"
+        }
+      ]
+    },
     "Arrangement": {
       "additionalProperties": false,
       "properties": {
@@ -262,6 +309,16 @@
               "type": "null"
             }
           ]
+        },
+        "state": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/FleetState"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -288,6 +345,16 @@
             "$ref": "#/definitions/PieceOverview"
           },
           "type": "array"
+        },
+        "state": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/FleetState"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -295,6 +362,34 @@
         "name",
         "onScreen",
         "pieces"
+      ],
+      "type": "object"
+    },
+    "FleetState": {
+      "additionalProperties": false,
+      "properties": {
+        "line": {
+          "type": "string"
+        },
+        "setBy": {
+          "$ref": "#/definitions/Actor"
+        },
+        "since": {
+          "type": "string"
+        },
+        "updated": {
+          "type": "string"
+        },
+        "word": {
+          "$ref": "#/definitions/StateWord"
+        }
+      },
+      "required": [
+        "word",
+        "line",
+        "setBy",
+        "since",
+        "updated"
       ],
       "type": "object"
     },
@@ -573,6 +668,9 @@
         "nextId"
       ],
       "type": "object"
+    },
+    "Line": {
+      "type": "string"
     },
     "NameOrigin": {
       "enum": [
@@ -1376,6 +1474,41 @@
       "minimum": 1,
       "type": "integer"
     },
+    "State": {
+      "additionalProperties": false,
+      "properties": {
+        "means": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Line"
+            }
+          ],
+          "description": "What the word means, in one line."
+        },
+        "when": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Line"
+            }
+          ],
+          "description": "When to set the word, in one line."
+        },
+        "word": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/StateWord"
+            }
+          ],
+          "description": "The word the Fleet's tab shows."
+        }
+      },
+      "required": [
+        "word",
+        "means",
+        "when"
+      ],
+      "type": "object"
+    },
     "StateSnapshot": {
       "additionalProperties": false,
       "properties": {
@@ -1393,6 +1526,9 @@
         "state"
       ],
       "type": "object"
+    },
+    "StateWord": {
+      "type": "string"
     },
     "Status": {
       "enum": [
@@ -1573,6 +1709,15 @@
             "$ref": "#/definitions/VesselPlacement"
           },
           "type": "array"
+        },
+        "states": {
+          "items": {
+            "$ref": "#/definitions/State"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
         },
         "terminal": {
           "type": "string"

@@ -9,6 +9,53 @@
     }
   ],
   "definitions": {
+    "Actor": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "person",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "voyager",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "kind": {
+              "const": "vessel",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "id"
+          ],
+          "type": "object"
+        }
+      ]
+    },
     "Arrangement": {
       "additionalProperties": false,
       "properties": {
@@ -218,12 +265,50 @@
               "type": "null"
             }
           ]
+        },
+        "state": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/FleetState"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
         "id",
         "name",
         "placements"
+      ],
+      "type": "object"
+    },
+    "FleetState": {
+      "additionalProperties": false,
+      "properties": {
+        "line": {
+          "type": "string"
+        },
+        "setBy": {
+          "$ref": "#/definitions/Actor"
+        },
+        "since": {
+          "type": "string"
+        },
+        "updated": {
+          "type": "string"
+        },
+        "word": {
+          "$ref": "#/definitions/StateWord"
+        }
+      },
+      "required": [
+        "word",
+        "line",
+        "setBy",
+        "since",
+        "updated"
       ],
       "type": "object"
     },
@@ -956,6 +1041,9 @@
       "maximum": 9999,
       "minimum": 1,
       "type": "integer"
+    },
+    "StateWord": {
+      "type": "string"
     },
     "Transcript": {
       "oneOf": [
