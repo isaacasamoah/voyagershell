@@ -34,7 +34,7 @@ pub struct Control<C: 'static> {
     patch: &'static str,
     build: Patched,
     run: Run<C>,
-    case: C,
+    case: Option<C>,
     basis: Basis,
     expect: Expect,
 }
@@ -45,8 +45,19 @@ impl<C: Case> Control<C> {
             patch,
             build: Patched::Candidate,
             run: Run::Whole,
-            case,
+            case: Some(case),
             basis: Basis::Recorded,
+            expect: Expect::Unrecorded,
+        }
+    }
+
+    pub const fn unsettled(patch: &'static str) -> Self {
+        Self {
+            patch,
+            build: Patched::Candidate,
+            run: Run::Whole,
+            case: None,
+            basis: Basis::Predicted,
             expect: Expect::Unrecorded,
         }
     }
@@ -91,7 +102,7 @@ pub struct Registered {
     pub patch: String,
     pub build: Patched,
     pub picked: Vec<&'static str>,
-    pub case: &'static str,
+    pub case: Option<&'static str>,
     pub basis: Basis,
     pub expect: Expect,
 }
@@ -104,7 +115,7 @@ fn register<C: Case>(row: &Control<C>) -> Registered {
             Run::Whole => Vec::new(),
             Run::Picking(cases) => cases.iter().map(|case| case.name()).collect(),
         },
-        case: row.case.name(),
+        case: row.case.map(|case| case.name()),
         basis: row.basis,
         expect: row.expect,
     }
@@ -240,7 +251,7 @@ pub(super) fn codex_voyager() -> Controls<super::codex_voyager::Case> {
             Control::of("codex-voyager-voice", K::ChatSteers),
             Control::of("codex-voyager-voice", K::SpokenReachesVoyager)
                 .picking(&[K::SpokenReachesVoyager]),
-            Control::of("codex-voyager-interrupt", K::SpeechStopsTheSpokenTurn).predicted(),
+            Control::unsettled("codex-voyager-interrupt"),
         ],
     };
     ROWS
@@ -520,13 +531,9 @@ pub(super) fn voice() -> Controls<super::voice::Case> {
                 .on(&["previous reply still playing after "]),
             Control::of("voice-speak", K::TypedReplyIsSilent)
                 .picking(&[K::ReplyIsSpoken, K::TypedReplyIsSilent]),
-            Control::of("voice-first-paragraph", K::ReplyIsSpoken)
-                .picking(&[K::ReplyIsSpoken])
-                .predicted(),
+            Control::unsettled("voice-first-paragraph"),
             Control::of("voice-hearing", K::RequestsAreWrittenDown),
-            Control::of("voice-reply-marker", K::RefusalIsInTheChat)
-                .predicted()
-                .on(&["no chat line carries the reply marker"]),
+            Control::unsettled("voice-reply-marker"),
             Control::of("voice-room", K::RoomSoundIsNeverATurn),
             Control::of("voice-quiet", K::QuietVoiceIsATurn),
             Control::of("voice-floor-wait", K::SmallTalkIsSent)
@@ -678,6 +685,44 @@ mod tests {
     }
 
     #[test]
+    fn every_journey_control_names_its_case() {
+        for journey in Journey::ALL {
+            let first = journey.control();
+            assert!(
+                first.case.is_some(),
+                "{} registers a control with no case",
+                journey.name()
+            );
+        }
+    }
+
+    #[test]
+    fn an_unsettled_row_is_predicted_and_names_nothing() {
+        let unsettled: Vec<_> = rows()
+            .into_iter()
+            .filter(|(_, row)| row.case.is_none())
+            .collect();
+        assert!(!unsettled.is_empty());
+        for (journey, row) in unsettled {
+            assert_eq!(
+                row.basis,
+                Basis::Predicted,
+                "{} of {}",
+                row.patch,
+                journey.name()
+            );
+            assert!(row.picked.is_empty(), "{} of {}", row.patch, journey.name());
+            assert_eq!(
+                row.expect,
+                Expect::Unrecorded,
+                "{} of {}",
+                row.patch,
+                journey.name()
+            );
+        }
+    }
+
+    #[test]
     fn a_patch_and_its_run_register_one_control() {
         let mut seen = BTreeSet::new();
         for (journey, row) in rows() {
@@ -696,8 +741,9 @@ mod tests {
             let names: Vec<String> = row.picked.iter().map(|name| (*name).to_owned()).collect();
             let selection = journey.select(&names).expect("the picked cases select");
             assert!(
-                selection.picked.contains(&row.case),
-                "{} picks {:?} but fails {}",
+                row.case
+                    .is_some_and(|case| selection.picked.contains(&case)),
+                "{} picks {:?} but fails {:?}",
                 row.patch,
                 row.picked,
                 row.case
