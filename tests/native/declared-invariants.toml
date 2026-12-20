@@ -87,7 +87,65 @@ check = [
   "journey:canvas-stack/update-carries-inspected-version",
   "test:app/src/activity.rs#reported_words_optional_limits_and_nonreporters_are_literal",
   "test:app/src/client_voyager_tests.rs#every_start_failure_reads_as_a_plain_sentence",
+  "test:app/src/voice_layer_talk_over_tests.rs#a_voyager_blocked_when_its_spoken_turn_would_be_stopped_gets_no_escape_and_nothing_is_sent",
+  "test:app/src/voice_layer_line_tests.rs#a_blocked_voyager_is_told_and_receives_nothing",
+  "journey:voice/a-rest-to-a-voyager-waiting-for-a-permission-sends-nothing-and-says-it-needs-you",
+  "journey:voice/the-escape-read-catches-a-voyager-that-turned-blocked",
+  "test:app/src/voyager_adapter/codex_tests.rs#a_request_while_an_approval_is_open_gets_the_needs_you_line_and_nothing_reaches_the_server",
+  "journey:chat/failed-turn-is-drawn",
+  "journey:voyager-command/chat-says-why-nothing-was-sent",
+  "test:app/src/chat_tests.rs#a_refused_send_draws_nothing_and_says_why",
+  "journey:socket-dock/tool-call-round-trip",
+  "journey:outcomes/rename-dropped-retried",
+  "journey:outcomes/stop-dropped-retried",
+  "journey:outcomes/stop-held-closed",
+  "journey:outcomes/rename-uncertain-declines-second-enter",
+  "journey:outcomes/close-unanswered-stops-nothing",
+  "journey:outcomes/start-held-adopted",
+  "journey:outcomes/start-stalled-not-repeated",
+  "journey:outcomes/tool-refusal-carries-reason",
+  "journey:outcomes/close-refused-says-why",
+  "journey:workspace/rename-empty-refused",
+  "journey:voice/refusal-is-in-the-chat",
+  "journey:voyager-command/command-missing-line-drawn",
+  "journey:voyager-command/no-voyager-bound",
+  "journey:voyager-command/line-survives-a-layout-change",
+  "journey:canvas-stack/invalid-stack-refused-unchanged",
+  "journey:workspace/stale-agent-edit-refused",
+  "test:app/src/activity.rs#split_early_events_missed_and_timestamps_preserve_reported_facts",
+  "test:app/src/activity.rs#bounds_and_new_binding_seed_cannot_replace_a_later_report",
+  "journey:core-events/silent-program-is-unknown",
+  "journey:core-events/report-stays-until-replaced",
+  "test:app/src/client_voyager_tests.rs#a_conversation_that_could_not_be_saved_says_quit_and_reopen_only_on_a_lost_connection",
+  "journey:settings/a-voyager-entry-that-cannot-start-says-why-in-plain-words",
+  "test:app/src/front_door.rs#a_repeat_returns_the_first_outcome_and_admits_no_second_effect",
 ]
+types = [
+  "app/src/voice_parts.rs#SendFailure",
+  "app/src/speech.rs#Refusal",
+  "app/src/activity_fact.rs#Lapse",
+  "app/src/client.rs#request_id",
+]
+
+[[principle.clause]]
+says = "A refusal can still be built with no reason."
+why = "The refused reply's message is optional, and the journeys can only show the refusals the app makes today, so only one outcome type whose refusal requires a reason can hold this, and that type is not built yet."
+
+[[principle.clause]]
+says = "A plain spoken request to a Voyager that is already waiting for approval is refused, and nothing is sent."
+why = "The journeys block the stand-in Voyager only during a rest or before the Escape, so no case makes a plain spoken request meet an approval that is already open."
+
+[[principle.clause]]
+says = "When the agent's server fails to start a conversation, the status line still reads as a plain sentence."
+why = "The journey shows only a workspace refusal on the first start, and a unit test holds the sentence for this failure, but nothing holds that this failure reaches the status line through it."
+
+[[principle.clause]]
+says = "Voyager asked about a renamed Vessel finds it by its new name."
+why = "No journey renames a Vessel and then asks Voyager for it by the new name."
+
+[[principle.clause]]
+says = "The Vessel panel's badge, and an agent whose turn ended while its work goes on, never read idle or finished unless Core reported it."
+why = "The journeys read only the Agents list, and the app does not yet tell a turn that ended from work that finished."
 
 [[principle]]
 id = "responsive-at-any-load"
@@ -280,21 +338,6 @@ type_gap = "A Vessel can hold a backend terminal and a pending start at once, an
 check = ["journey:quit-restore/cold-restart-restores", "journey:voyage-close/reopen-voyage", "journey:voyage-close/reopen-after-restart", "journey:adopt-by-label/reopen-restarts-own-terminal", "journey:adopt-by-label/reopen-closes-ended-adopted", "journey:adopt-by-label/ended-away-adopted-removed-when-shown", "journey:adopt-by-label/agent-exit-in-own-shell-keeps-shell", "journey:adopt-by-label/user-started-agent-vessel-keeps-shell", "journey:adopt-by-label/typed-exit-closes-vessel"]
 gap = "No linked case is proved to fail when this breaks. The control cases of its three journeys are quit-restore/relaunch-reattaches, voyage-close/close-voyage-confirm and adopt-by-label/agent-in-fleet, and none is linked here."
 confidence = "stated"
-
-[[invariant]]
-id = "live-vessel-attaches"
-principle = "every-effect-is-known"
-says = "A view of a live Program always attaches, and the user never sees a stale-revision refusal for it."
-kind = "user"
-source = "'Layout changed' on Voyager's own Vessel after a relaunch (unit bf1); declared invariants design, section 3c, reworded in 3e, agreed by Isaac 19 Nov 2026"
-features = ["vessels"]
-guard = []
-type_gap = "Every request carries a Layout-wide expected_version u64 that any stale value can fill, and it is a bare number beside the per-Vessel revision String. DI14 adds LayoutVersion and VesselRevision so one cannot stand in for the other. A stale value for a live Program stays representable, and no planned unit removes it."
-check = ["journey:quit-restore/relaunch-adopts-and-attaches"]
-gap = "No owner is set. Section 3c named none, so a later unit sets it."
-confidence = "inferred"
-
-# Placement and arrangement
 
 [[invariant]]
 id = "placement-survives-relaunch"
@@ -609,20 +652,6 @@ gap = "The gates are their own checks, run by npm run architecture:check in CI. 
 confidence = "stated"
 
 [[invariant]]
-id = "approval-wait-is-never-written"
-principle = "every-effect-is-known"
-says = "A send to a Voyager waiting for approval is refused with the needs-you line. It is never held or forced."
-kind = "user"
-owner = "conversation-provider"
-source = "Isaac via Voyager, 29 Nov 2026: the adapters design, one rule for every agent at an approval prompt, and this entry approved word for word"
-features = ["voice"]
-guard = ["type:app/src/voyager_agent/codex_run.rs#Sent", "type:app/src/speech.rs#Acknowledgement"]
-type_gap = "A plain send relies on Core's send, which refuses a terminal that reports it is blocked and is never forced. Core checks before it pastes and waits 200 ms before Enter, so a permission dialog that opens in that time still gets the Enter. A Codex Voyager's send goes through the Codex server, which takes a request even while an approval is open, so the app refuses while its own connection holds an approval request that is not yet answered."
-check = ["test:app/src/voice_layer_busy_tests.rs#speaking_to_a_voyager_waiting_for_a_permission_stops_nothing_and_sends_nothing", "test:app/src/voice_layer_talk_over_tests.rs#a_voyager_blocked_when_its_spoken_turn_would_be_stopped_gets_no_escape_and_nothing_is_sent", "test:app/src/voice_layer_line_tests.rs#a_blocked_voyager_is_told_and_receives_nothing", "journey:voice/a-rest-to-a-voyager-waiting-for-a-permission-sends-nothing-and-says-it-needs-you", "journey:voice/the-escape-read-catches-a-voyager-that-turned-blocked", "test:app/src/voyager_adapter/codex_tests.rs#a_request_while_an_approval_is_open_gets_the_needs_you_line_and_nothing_reaches_the_server"]
-gap = "No journey sends a plain spoken request to a Voyager that is already blocked. A request that reaches a Codex Voyager at the instant it asks for approval is held by Codex, not by the app, and Codex adds it to the turn once the user approves or declines. If the user cancels instead, Codex drops it and the chat says the request was not sent."
-confidence = "stated"
-
-[[invariant]]
 id = "voice-replies-in-plain-words"
 principle = "voice-is-the-persons"
 says = "Voyager's standing instructions carry the unslop and bro skills for its spoken replies, word for word, at every start, every resume and after every compaction. They come from the installed pstack when it is there, and otherwise from the copy shipped with the app."
@@ -702,20 +731,6 @@ features = ["voice"]
 guard = ["type:app/src/audio_io.rs#Gate", "type:app/src/speech.rs#heard_nothing"]
 type_gap = "Speech is told from other sound by a voice activity model, the Silero v6 port, so speech that is not the person, such as distant talk or a television, can still pass as a turn."
 check = ["journey:voice/room-sound-is-never-a-turn", "journey:voice/request-in-room-sound-is-sent", "journey:voice/quiet-voice-is-a-turn", "test:app/src/audio_io.rs#a_steady_loud_hiss_is_never_speech", "test:app/src/audio_io.rs#a_low_thud_like_a_distant_door_is_not_speech", "test:app/src/voice_layer_tests.rs#empty_heard_text_says_nothing_more_and_sends_nothing"]
-confidence = "stated"
-
-[[invariant]]
-id = "conversation-acts-through-operations"
-principle = "every-effect-is-known"
-says = "When a message is typed in the chat window, Voyager's answer shows there, and so does an error reaching Voyager. Voyager acts on the live workspace, so a renamed Vessel is known by its new name."
-kind = "user"
-owner = "conversation-provider"
-source = "AGENTS.md, Content and provider boundaries; Isaac, 3 Nov 2026 owner UX note: wants to rename a Vessel such as Terminal T1 and then address it through the native assistant using that new name; merges renamed-vessel-is-addressable per the declared invariants design, section 3e, agreed by Isaac 19 Nov 2026; reworded off the private chat, Isaac, 1 Dec 2026: this entry approved word for word"
-features = ["chat", "vessels", "scripts-live-edit"]
-guard = ["type:contract/src/socket.rs#SocketRequest"]
-type_gap = "Voyager's `voyager do workspace` request is checked against the live layout at the owner, but nothing in the types stops a future caller from acting on a copy."
-check = ["journey:chat/answer-drawn-whole", "journey:chat/failed-turn-is-drawn", "journey:voyager-command/chat-says-why-nothing-was-sent", "test:app/src/chat_tests.rs#a_refused_send_draws_nothing_and_says_why", "journey:socket-dock/tool-call-round-trip", "journey:canvas-stack/voyager-creates-a-voyage-and-vessel"]
-gap = "No case renames a Vessel and then asks Voyager for it by the new name."
 confidence = "stated"
 
 [[invariant]]
@@ -966,34 +981,6 @@ confidence = "inferred"
 # Results of an action
 
 [[invariant]]
-id = "uncertain-settled-by-reading"
-principle = "every-effect-is-known"
-says = "When the app cannot tell whether an action took effect, it asks the provider of that hop (Core for the app, the app for the canvas and the avatar). It retries only when the read proves the effect did not happen and a retry cannot double it."
-kind = "user"
-owner = "application-queue"
-source = "Isaac, 16 Nov 2026: settle an uncertain outcome by asking the provider (replaces the never-replay rule); AGENTS.md: 'A received request is not a completed effect'; renamed from uncertain-never-replayed, whose id contradicted its own text, per the declared invariants design, section 3, agreed by Isaac 19 Nov 2026"
-features = ["outcomes"]
-guard = []
-type_gap = "request_id is a bare String in every request and reply, and a TerminalResponse can be Applied with reason Ended. DI14 adds RequestId. DI16 makes one Outcome with data per variant, including UncertainEffect."
-check = ["journey:outcomes/rename-stalled-applied", "journey:outcomes/rename-dropped-retried", "journey:outcomes/stop-dropped-retried", "journey:outcomes/stop-held-closed", "journey:outcomes/rename-uncertain-declines-second-enter", "journey:outcomes/close-unanswered-stops-nothing", "journey:outcomes/start-held-adopted", "journey:outcomes/start-stalled-not-repeated"]
-gap = "The outcomes journey's control case, refused-shows-reason, is not linked here, so no linked case is proved to fail when the rule breaks."
-confidence = "stated"
-
-[[invariant]]
-id = "refusal-says-why"
-principle = "every-effect-is-known"
-says = "An action the app declines leaves the state unchanged and shows the owner's reason, to the person and to an agent caller alike."
-kind = "user"
-owner = "application-queue"
-source = "AGENTS.md: 'Preserve request/target identity, structured Core errors and the difference between known refusal and uncertain effect'"
-features = ["outcomes", "voyager-command-missing", "scripts-live-edit"]
-guard = []
-type_gap = "A refused Response has message: Option<String>, so a refusal with no reason can be built, and Status, Outcome and Unapplied each name refusal in their own words. DI16 makes one Outcome whose Refusal requires a reason."
-check = ["journey:outcomes/refused-shows-reason", "journey:outcomes/tool-refusal-carries-reason", "journey:outcomes/close-refused-says-why", "journey:workspace/rename-empty-refused", "journey:voice/refusal-is-in-the-chat", "journey:voyager-command/command-missing-line-drawn", "journey:voyager-command/no-voyager-bound", "journey:voyager-command/line-survives-a-layout-change", "journey:canvas-stack/invalid-stack-refused-unchanged"]
-confidence = "stated"
-
-
-[[invariant]]
 id = "canvas-applied-as-proposed"
 principle = "work-is-never-lost"
 says = "A canvas update that the app applies is saved exactly as proposed, with no node, size or stack selection added, dropped or changed. It leaves the Vessels, Voyages, context and selected Voyage and Fleet as they were."
@@ -1003,44 +990,6 @@ source = "Isaac via Voyager, 24 Nov about 11:05, through the Build commodore: th
 features = ["scripts-live-edit"]
 guard = ["type:app/src/canvas.rs#validate"]
 check = ["journey:canvas-stack/applied-equals-proposal"]
-confidence = "stated"
-
-[[invariant]]
-id = "request-takes-effect-once"
-principle = "every-effect-is-known"
-says = "A workspace request that the app applies takes effect once. One create-voyage makes one Voyage, one create-vessel makes one Vessel, and each request carries its own request id."
-kind = "user"
-owner = "application-queue"
-source = "Isaac via Voyager, 25 Nov 07:40"
-features = ["scripts-live-edit"]
-guard = ["type:app/src/client.rs#request_id"]
-check = ["journey:canvas-stack/voyager-creates-a-voyage-and-vessel"]
-confidence = "stated"
-
-[[invariant]]
-id = "change-carries-inspected-version"
-principle = "every-effect-is-known"
-says = "A workspace change applies only when nothing it touches has changed since the inspect whose Layout version it carries. Otherwise it is refused with the reason below, and nothing changes. The reason is 'Layout changed; part of what this change touches moved since version N, and it is now M. Inspect the layout again, check your change still fits, then resend it with version M.', where N is the version sent and M the current one."
-kind = "user"
-owner = "application-queue"
-source = "Isaac via Voyager, 24 Nov about 11:05, through the Build commodore: the scripts live-edit feature's canvas-stack checks become a native journey, and a stale refusal names both versions and what to do, so an agent can retry well"
-features = ["scripts-live-edit"]
-guard = ["type:app/src/families/structure.rs#route"]
-check = ["journey:canvas-stack/update-carries-inspected-version", "journey:workspace/stale-agent-edit-refused"]
-confidence = "stated"
-
-[[invariant]]
-id = "status-is-reported-or-unknown"
-principle = "every-effect-is-known"
-says = "A Program's status is Core's latest report or unknown. Silence, or a turn that ended while the agent's work continues, is never shown as idle or finished."
-kind = "user"
-owner = "core-adapter"
-source = "Isaac, 3 Nov 2026 owner UX note: 'Unknown/unavailable facts must not be invented'; hc wait woke coordinators on 'done' while work was still running (turn-ended-is-not-finished); widens unknown-is-not-invented and merges turn-ended-is-not-finished per the declared invariants design, sections 3 and 3e, agreed by Isaac 19 Nov 2026"
-features = ["agent-vessels", "layouts-home", "core-reports"]
-guard = []
-type_gap = "ReportedActivity holds state and reported as separate fields, so Idle can be set with no report. Terminal keeps state and reason as strings that has_ended and has_exited compare by hand. DI15 parses the terminal words once, and MIG-STATUS moves status into the agent type."
-check = ["test:app/src/activity.rs#reported_words_optional_limits_and_nonreporters_are_literal", "test:app/src/activity.rs#split_early_events_missed_and_timestamps_preserve_reported_facts", "test:app/src/activity.rs#bounds_and_new_binding_seed_cannot_replace_a_later_report", "journey:core-events/silent-program-is-unknown", "journey:core-events/report-stays-until-replaced"]
-gap = "The unit tests pin the activity record. Two journeys pin what the Agents list draws, for an agent that never reported and for one that reported Working and then went silent, with one stand-in agent. Nothing pins the Vessel panel badge. The turn-ended half waits for the Status v1 unit."
 confidence = "stated"
 
 [[invariant]]
@@ -1378,22 +1327,6 @@ type_gap = "Nothing in the types stops app code from starting a process itself, 
 check = []
 gap = "No guard or check. A gate is added only on a reachable defect."
 confidence = "stated"
-
-[[invariant]]
-id = "voyager-start-failure-reads-plainly"
-principle = "every-effect-is-known"
-says = "When Voyager doesn't start, the status line says so in a plain sentence, never the program's debug text such as `Rejected { kind: … }`. Wherever a step inside the app can work, the sentence names it."
-kind = "user"
-owner = "application-queue"
-source = "The user, 11 Dec 2026: a Voyager start failure reads as a plain sentence with its reason and what to do, not raw error text; its says, type_gap and gap approved word for word"
-features = ["settings"]
-guard = ["type:app/src/client_voyager.rs#start_line"]
-type_gap = "start_line turns every start error, from Core, the workspace or the agent's server, into one of six fixed sentences, and only a workspace refusal carries its own reason. A fourth place, a conversation that couldn't be saved, calls conversation_line, which gives its own fixed sentence or the lost-connection one. Nothing in the types makes a place that shows a start failure call start_line. Each of the three that do calls it by hand, and a new one could still print the error itself. Nothing makes a caller pass the start marker the app holds either. Each passes it by hand. Only the settings case, with its control settings-bad-entry-start.patch, holds that the first start calls it. The unit tests hold what start_line and conversation_line return. A unit that makes the status line take a line type that only start_line and the app's other line builders can make would remove this gap. No such unit is planned yet."
-gap = "The journey case shows only the first start, with one workspace refusal: a program launch of codex as the voyager entry in launches.json. The agent's server failing to start the conversation, and the screen start that follows it, have no check that they call start_line. The unit test holds only the sentence it returns for them. A unit test holds which sentence a conversation that couldn't be saved gets, and nothing holds that the save calls it. After an unconfirmed run, the start marker stays, and no step in the app starts Voyager again: not Restart, not a reopen, not an agent switch. Its sentence says the app won't start it again and gives no step. When a read or an early save got no answer before any run, no marker is kept, and the other no-answer sentence names Restart, which starts Voyager once Core answers. The app picks between them by the marker it holds after the failure. A marker save the app couldn't confirm may have landed in Core anyway, and then the next start meets it and shows the won't-start-it-again sentence. A saved terminal in a state the app can't read gets the no-answer sentence, though Core did answer, and Restart ends unread while that state lasts. A refused run whose marker cleanup the app couldn't confirm gets the won't-start-it-again sentence, though the run was refused, and its reason isn't shown. When Core itself ends during the wait for the agent's server, the agent's-server sentence names Restart, which can't help until the app is reopened, because the app has no lost-connection error in hand there. A missing codex program gets the agent's-server sentence, which doesn't say that Codex is missing. The Herdr Core couldn't run it sentence also covers the app's own refusals, such as a full request queue or a refused layout save. A workspace refusal passes its own reason through as it is, so that reason must itself be plain. A launches.json that can't be parsed passes the parser's message, such as a line and column, and no check reads it. The raw error goes to stderr, which an app opened from its launcher shows nowhere the person looks. Lines outside Voyager's start, such as the Home terminal's and the voice engine's start lines, still show raw errors. The real runs are Linux X11 only, in the sandbox, at 4311cf1c. On the head build the case read the sentence with its reason and no Debug text. On the control build, with settings-bad-entry-start.patch, the status line held the old Voyager was not started line with the Rejected Debug text and its invalid_workspace kind, and the case failed. Both ran under the sandbox's own Core and Claude stand-in, with the Codex package needed by the cases before it."
-check = ["test:app/src/client_voyager_tests.rs#every_start_failure_reads_as_a_plain_sentence", "test:app/src/client_voyager_tests.rs#a_conversation_that_could_not_be_saved_says_quit_and_reopen_only_on_a_lost_connection", "journey:settings/a-voyager-entry-that-cannot-start-says-why-in-plain-words"]
-confidence = "stated"
-
-# Usage envelope. Leave measured empty until a real measurement exists.
 
 [[envelope]]
 id = "core-latency-idle"
