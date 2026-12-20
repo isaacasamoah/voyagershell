@@ -20,7 +20,7 @@ cargo build --release --locked -p voyager-desktop -p voyager-app --bin voyager-s
 
 Run `npm run ci:local` before you call a change code-ready, inside your own load control such as `heavy`, because it starts the cargo builds. It and the comment and prose checks read the diff from the merge base with `origin/main`, so commit first, or pass `--base <rev>`.
 
-A failing check names its file and line. The commands that fix one are `npm run contract:generate` after a contract change, `npm run scripts:generate` after a composition or registration change, `npm run vocabulary:generate` after editing `tests/architecture/vocabulary.yaml`, `npm run architecture:intended` for a new cross-context edge, which you commit so reviewers see it, and `npm run notices:generate` after a dependency change.
+The commands that fix a failing check are `npm run contract:generate` after a contract change, `npm run scripts:generate` after a composition or registration change, `npm run vocabulary:generate` after editing `tests/architecture/vocabulary.yaml`, `npm run architecture:intended` for a new cross-context edge, which you commit so reviewers see it, and `npm run notices:generate` after a dependency change.
 
 Keep the prepared SDK checkout and installed dependency checkouts intact. Keep X11 presentation and the monitor clock in the platform patches in `desktop/patches/`, and application contracts, terminals and avatar timing in their owners. Record the selected patches with any measured release artifact.
 
