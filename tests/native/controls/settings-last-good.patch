@@ -1,15 +1,15 @@
-diff --git a/app/src/settings.rs b/app/src/settings.rs
-index 4b295d96..d1912007 100644
---- a/app/src/settings.rs
-+++ b/app/src/settings.rs
-@@ -157,7 +157,10 @@ impl Store {
-                 state.good = settings;
-                 state.error = None;
+diff --git a/app/src/kept_file.rs b/app/src/kept_file.rs
+index a5018ac7..433a8ed5 100644
+--- a/app/src/kept_file.rs
++++ b/app/src/kept_file.rs
+@@ -148,7 +148,10 @@ impl<T: Clone + Default> Kept<T> {
+                 held.good = value;
+                 held.error = None;
              }
--            Err(error) => state.error = Some(error),
+-            Err(error) => held.error = Some(error),
 +            Err(error) => {
-+                state.good = Settings::default();
-+                state.error = Some(error);
++                held.good = T::default();
++                held.error = Some(error);
 +            }
          }
          true

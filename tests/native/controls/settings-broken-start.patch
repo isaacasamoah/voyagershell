@@ -1,13 +1,17 @@
-diff --git a/app/src/settings.rs b/app/src/settings.rs
-index c791323f..8ed483a2 100644
---- a/app/src/settings.rs
-+++ b/app/src/settings.rs
-@@ -165,7 +165,7 @@ impl Store {
-                 keep(&path, read.bytes.as_deref());
-                 (settings, None)
-             }
--            Err(error) => (last_good(&path), Some(error)),
-+            Err(error) => (Settings::default(), Some(error)),
-         };
-         Self {
-             path: Some(path),
+diff --git a/app/src/kept_file.rs b/app/src/kept_file.rs
+index a5018ac7..a50546c4 100644
+--- a/app/src/kept_file.rs
++++ b/app/src/kept_file.rs
+@@ -97,11 +97,7 @@ impl<T: Clone + Default> Kept<T> {
+         limit: u64,
+         parse: fn(&[u8]) -> Result<T, String>,
+     ) -> Self {
+-        let good = read(&copy, limit)
+-            .ok()
+-            .flatten()
+-            .and_then(|bytes| parse(&bytes).ok())
+-            .unwrap_or_default();
++        let good = T::default();
+         let kept = Self {
+             copy: Some(copy),
+             limit,
