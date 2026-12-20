@@ -76,6 +76,13 @@ pub fn write(path: &Path, bytes: &[u8]) -> io::Result<()> {
     fs::rename(&staged, path)
 }
 
+pub fn write_if_changed(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    if fs::read(path).is_ok_and(|current| current == bytes) {
+        return Ok(());
+    }
+    write(path, bytes)
+}
+
 impl<T: Clone + Default> Kept<T> {
     pub fn unbound(limit: u64, parse: fn(&[u8]) -> Result<T, String>) -> Self {
         Self {
@@ -116,8 +123,12 @@ impl<T: Clone + Default> Kept<T> {
         kept
     }
 
-    pub fn held(&self) -> MutexGuard<'_, Held<T>> {
+    fn held(&self) -> MutexGuard<'_, Held<T>> {
         self.held.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub fn with<R>(&self, read: impl FnOnce(&Held<T>) -> R) -> R {
+        read(&self.held())
     }
 
     pub fn good(&self) -> T {
@@ -188,8 +199,7 @@ fn keep(copy: &Path, bytes: Option<&[u8]>) {
             Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
             removed => removed,
         },
-        Some(bytes) if fs::read(copy).is_ok_and(|current| current == bytes) => Ok(()),
-        Some(bytes) => write(copy, bytes),
+        Some(bytes) => write_if_changed(copy, bytes),
     };
     if let Err(error) = kept {
         eprintln!("{} was not written: {error}", copy.display());

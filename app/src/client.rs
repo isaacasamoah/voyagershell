@@ -370,9 +370,9 @@ impl Client {
     }
 
     pub fn write_settings_schema(&self) -> std::io::Result<()> {
-        self.settings
-            .write_schema()
-            .and_then(|()| self.orchestration.write_schema())
+        let settings = self.settings.write_schema();
+        let orchestration = self.orchestration.write_schema();
+        settings.and(orchestration)
     }
 
     pub fn reload_settings(&self) -> bool {

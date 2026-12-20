@@ -1234,15 +1234,15 @@ confidence = "inferred"
 [[invariant]]
 id = "live-edit-keeps-last-good"
 principle = "work-is-never-lost"
-says = "A valid edit to settings.json, a theme, canvas script or Vessel package shows while the app runs, with no relaunch. A broken edit shows its error and leaves the last usable version running. A settings.json broken while the app was closed is treated the same way when the app next starts."
+says = "A valid edit to settings.json, the orchestration file, a theme, canvas script or Vessel package shows while the app runs, with no relaunch. A broken edit shows its error and leaves the last usable version running. A settings.json broken while the app was closed is treated the same way when the app next starts."
 kind = "user"
 owner = "content"
-source = "AGENTS.md: 'A valid edit updates the existing instance; a broken edit must expose its error and retain the usable version where supported'; 8 Dec 2026: the user added the start case for settings.json"
+source = "AGENTS.md: 'A valid edit updates the existing instance; a broken edit must expose its error and retain the usable version where supported'; 8 Dec 2026: the user added the start case for settings.json; 20 Dec 2026: the orchestration file added under the user's principle that a broken edit leaves the last good version running"
 features = ["scripts-live-edit", "profile-theme", "settings"]
 guard = []
 type_gap = "No type holds a last-good copy beside the edit, so a broken edit can replace the running version. S14a keeps the last good copy per script Vessel."
-check = ["journey:profile/live-edit-recolours", "journey:manifest-vessel/a-broken-manifest-keeps-the-last-good-type-listed", "journey:settings/a-broken-hand-edit-shows-its-error-and-keeps-the-last-good", "journey:settings/a-file-broken-before-the-next-start-starts-the-last-good-agent"]
-gap = "Apart from settings.json, the broken-edit half is checked only by a retained Python journey. The profile journey's control case, seeded-theme-drawn, is not linked, so the live-edit-recolours case is not proved to fail when the rule breaks."
+check = ["journey:profile/live-edit-recolours", "journey:manifest-vessel/a-broken-manifest-keeps-the-last-good-type-listed", "journey:settings/a-broken-hand-edit-shows-its-error-and-keeps-the-last-good", "journey:settings/a-file-broken-before-the-next-start-starts-the-last-good-agent", "journey:settings/a-broken-orchestration-file-shows-its-error-and-a-fix-clears-it"]
+gap = "Apart from settings.json, the broken-edit half is checked only by a retained Python journey. The profile journey's control case, seeded-theme-drawn, is not linked, so the live-edit-recolours case is not proved to fail when the rule breaks. For the orchestration file the case checks the shown error and a live fix. Nothing on screen uses the kept state words yet, so only unit tests check that a broken orchestration file keeps the last good words."
 confidence = "stated"
 
 # Developer experience

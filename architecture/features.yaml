@@ -1838,7 +1838,7 @@ features:
         journeys: [profile, profile-updates]
       - id: live-edit-keeps-last-good
         kind: user
-        says: 'A valid edit to settings.json, a theme, canvas script or Vessel package shows while the app runs, with no relaunch. A broken edit shows its error and leaves the last usable version running. A settings.json broken while the app was closed is treated the same way when the app next starts.'
+        says: 'A valid edit to settings.json, the orchestration file, a theme, canvas script or Vessel package shows while the app runs, with no relaunch. A broken edit shows its error and leaves the last usable version running. A settings.json broken while the app was closed is treated the same way when the app next starts.'
         owner: content
         guards: []
         checks:
@@ -1846,6 +1846,7 @@ features:
           - 'journey:manifest-vessel/a-broken-manifest-keeps-the-last-good-type-listed'
           - 'journey:settings/a-broken-hand-edit-shows-its-error-and-keeps-the-last-good'
           - 'journey:settings/a-file-broken-before-the-next-start-starts-the-last-good-agent'
+          - 'journey:settings/a-broken-orchestration-file-shows-its-error-and-a-fix-clears-it'
         formal: []
         journeys: [manifest-vessel, profile, settings]
       - id: pass-means-observed
@@ -2066,7 +2067,7 @@ features:
         journeys: [profile-updates]
       - id: live-edit-keeps-last-good
         kind: user
-        says: 'A valid edit to settings.json, a theme, canvas script or Vessel package shows while the app runs, with no relaunch. A broken edit shows its error and leaves the last usable version running. A settings.json broken while the app was closed is treated the same way when the app next starts.'
+        says: 'A valid edit to settings.json, the orchestration file, a theme, canvas script or Vessel package shows while the app runs, with no relaunch. A broken edit shows its error and leaves the last usable version running. A settings.json broken while the app was closed is treated the same way when the app next starts.'
         owner: content
         guards: []
         checks:
@@ -2074,6 +2075,7 @@ features:
           - 'journey:manifest-vessel/a-broken-manifest-keeps-the-last-good-type-listed'
           - 'journey:settings/a-broken-hand-edit-shows-its-error-and-keeps-the-last-good'
           - 'journey:settings/a-file-broken-before-the-next-start-starts-the-last-good-agent'
+          - 'journey:settings/a-broken-orchestration-file-shows-its-error-and-a-fix-clears-it'
         formal: []
         journeys: [manifest-vessel, profile, settings]
     docs: [docs/terminal.md, docs/workspace.md]
@@ -2490,7 +2492,7 @@ features:
         journeys: [agent-switch, codex-voyager, settings]
       - id: live-edit-keeps-last-good
         kind: user
-        says: 'A valid edit to settings.json, a theme, canvas script or Vessel package shows while the app runs, with no relaunch. A broken edit shows its error and leaves the last usable version running. A settings.json broken while the app was closed is treated the same way when the app next starts.'
+        says: 'A valid edit to settings.json, the orchestration file, a theme, canvas script or Vessel package shows while the app runs, with no relaunch. A broken edit shows its error and leaves the last usable version running. A settings.json broken while the app was closed is treated the same way when the app next starts.'
         owner: content
         guards: []
         checks:
@@ -2498,6 +2500,7 @@ features:
           - 'journey:manifest-vessel/a-broken-manifest-keeps-the-last-good-type-listed'
           - 'journey:settings/a-broken-hand-edit-shows-its-error-and-keeps-the-last-good'
           - 'journey:settings/a-file-broken-before-the-next-start-starts-the-last-good-agent'
+          - 'journey:settings/a-broken-orchestration-file-shows-its-error-and-a-fix-clears-it'
         formal: []
         journeys: [manifest-vessel, profile, settings]
       - id: voyager-start-failure-reads-plainly

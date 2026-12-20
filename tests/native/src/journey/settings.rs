@@ -13,6 +13,7 @@ use voyager_contract::settings::RESTART_WAITING;
 cases! {
     ChoosingAnAgent => "choosing-an-agent-writes-the-file-and-stops-nothing",
     BrokenHandEdit => "a-broken-hand-edit-shows-its-error-and-keeps-the-last-good",
+    BrokenOrchestration => "a-broken-orchestration-file-shows-its-error-and-a-fix-clears-it",
     RestartWaits => "restart-waits-for-the-turn",
     RestartStopsOnlyVoyager => "restart-stops-only-voyager-and-starts-the-chosen-agent",
     RestartResumes => "restart-on-the-same-agent-resumes-the-same-conversation",
@@ -41,6 +42,10 @@ const BROKEN: &[u8] = b"{\"voyager\": {\"agent\": ";
 const LAST_GOOD: &[u8] = b"{\"voyager\": {\"agent\": \"claude\"}}\n";
 const FIXED: &[u8] = b"{\"voyager\": {\"agent\": \"codex\"}}\n";
 const LAUNCHES: &str = "launches.json";
+const ORCHESTRATION_FILE: &str = "orchestration.toml";
+const ORCHESTRATION_BROKEN: &[u8] =
+    b"[[states]]\nword = \"shipping-to-everyone-on-the-planet\"\nmeans = \"x\"\nwhen = \"y\"\n";
+const ORCHESTRATION_FIXED: &[u8] = b"[[states]]\nword = \"build\"\nmeans = \"x\"\nwhen = \"y\"\n";
 const NOT_STARTED: &str = "Voyager didn't start. Voyager's entry in launches.json is a program launch of codex. Set it to {\"kind\":\"codex\"} to run Voyager on Codex. Press Restart Voyager in Settings to try again.";
 const DEBUG_TEXT: [&str; 5] = [
     "Rejected",
@@ -335,6 +340,42 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
                 redrawn.is_ok(),
             )
             .observed("error", json!({"first": error, "refused": refused}))
+    })?;
+    cases.check(native, Case::BrokenOrchestration, |native| {
+        show_dialog(native)?;
+        let path = native.drawn_label(
+            &Target::SETTINGS_ORCHESTRATION_PATH,
+            "the orchestration file's path",
+            |label| label.ends_with(ORCHESTRATION_FILE),
+        )?;
+        let clean = native.observe("no orchestration error before the edit", |seen| {
+            (!seen.shows(&Target::SETTINGS_ORCHESTRATION_ERROR)).then_some(())
+        });
+        native.edit_profile_file(ORCHESTRATION_FILE, ORCHESTRATION_BROKEN)?;
+        let error = native.drawn_label(
+            &Target::SETTINGS_ORCHESTRATION_ERROR,
+            "the orchestration file's error",
+            |label| !label.is_empty(),
+        )?;
+        native.keep_window("settings-orchestration-broken")?;
+        native.edit_profile_file(ORCHESTRATION_FILE, ORCHESTRATION_FIXED)?;
+        let cleared = native.observe("the dialog after the orchestration fix", |seen| {
+            (!seen.shows(&Target::SETTINGS_ORCHESTRATION_ERROR)).then_some(())
+        });
+        Verdict::new()
+            .expect(
+                "the dialog shows no orchestration error before the edit",
+                clean.is_ok(),
+            )
+            .expect(
+                "the dialog names the long word's line and why it is refused",
+                error.contains("line 2,") && error.contains("longer than 32"),
+            )
+            .expect(
+                "a fixed file clears the error without a relaunch",
+                cleared.is_ok(),
+            )
+            .observed("orchestration", json!({"path": path, "error": error}))
     })?;
     let shell = cases.make(native, Case::RestartWaits, |native| {
         hide_dialog(native)?;

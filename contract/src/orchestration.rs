@@ -33,7 +33,7 @@ pub struct State {
     Clone, Debug, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize, JsonSchema,
 )]
 #[serde(try_from = "String", into = "String")]
-pub struct StateWord(#[schemars(length(min = 1, max = 32))] String);
+pub struct StateWord(#[schemars(length(min = 1, max = WORD_LIMIT))] String);
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, JsonSchema)]
 #[serde(try_from = "String", into = "String")]

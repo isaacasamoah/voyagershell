@@ -245,9 +245,10 @@ fn config_check(file: &std::path::Path) -> ExitCode {
         Ok(orchestration) => {
             match orchestration.states {
                 Some(states) => println!(
-                    "{} is valid. It lists {} state words: {}.",
+                    "{} is valid. It lists {} state {}: {}.",
                     file.display(),
                     states.len(),
+                    if states.len() == 1 { "word" } else { "words" },
                     states
                         .iter()
                         .map(|state| state.word.as_str())
@@ -255,8 +256,9 @@ fn config_check(file: &std::path::Path) -> ExitCode {
                         .join(", ")
                 ),
                 None => println!(
-                    "{} is valid. It lists no state words, so any word of 1 to 32 characters works.",
-                    file.display()
+                    "{} is valid. It lists no state words, so any word of 1 to {} characters works.",
+                    file.display(),
+                    voyager_contract::orchestration::WORD_LIMIT
                 ),
             }
             ExitCode::SUCCESS
@@ -265,7 +267,7 @@ fn config_check(file: &std::path::Path) -> ExitCode {
             for problem in problems {
                 eprintln!("{}: {problem}", file.display());
             }
-            ExitCode::from(1)
+            ExitCode::FAILURE
         }
     }
 }

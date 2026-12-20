@@ -46,7 +46,7 @@ struct RawState {
 }
 
 fn position(text: &str, offset: usize) -> (usize, usize) {
-    let before = &text[..offset.min(text.len())];
+    let before = text.get(..offset).unwrap_or(text);
     let line = before.matches('\n').count() + 1;
     let column = before
         .rsplit('\n')
@@ -119,6 +119,7 @@ pub fn check(bytes: &[u8]) -> Result<Orchestration, Vec<Problem>> {
             states.push(State { word, means, when });
         }
     }
+    problems.sort_by_key(|problem| problem.at);
     if problems.is_empty() {
         Ok(Orchestration {
             states: Some(states),
@@ -215,10 +216,7 @@ impl Store {
         };
         let path = profile.join(SCHEMA_FILE);
         let schema = serde_json::to_vec_pretty(&voyager_contract::orchestration::schema())?;
-        if std::fs::read(&path).is_ok_and(|current| current == schema) {
-            return Ok(());
-        }
-        kept_file::write(&path, &schema)
+        kept_file::write_if_changed(&path, &schema)
     }
 }
 
@@ -288,10 +286,10 @@ mod tests {
         assert!(
             problems[0].starts_with("line 2, column 8:") && problems[0].contains("longer than 32")
         );
-        assert!(problems[1].starts_with("line 14, column 8:") && problems[1].contains("empty"));
         assert!(
-            problems[2].starts_with("line 12, column 8:") && problems[2].contains("listed twice")
+            problems[1].starts_with("line 12, column 8:") && problems[1].contains("listed twice")
         );
+        assert!(problems[2].starts_with("line 14, column 8:") && problems[2].contains("empty"));
     }
 
     #[test]

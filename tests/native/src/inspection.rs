@@ -44,6 +44,8 @@ impl Target {
     pub const SETTINGS_RESTART_CANCEL: Self = Self::single(Role::SettingsRestartCancel);
     pub const SETTINGS_ERROR: Self = Self::single(Role::SettingsError);
     pub const SETTINGS_PATH: Self = Self::single(Role::SettingsPath);
+    pub const SETTINGS_ORCHESTRATION_PATH: Self = Self::single(Role::SettingsOrchestrationPath);
+    pub const SETTINGS_ORCHESTRATION_ERROR: Self = Self::single(Role::SettingsOrchestrationError);
 
     const fn single(role: Role) -> Self {
         Self {

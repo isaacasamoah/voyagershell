@@ -18,10 +18,7 @@ const LIMIT: u64 = 8192;
 fn write_schema(profile: &Path) -> io::Result<()> {
     let path = profile.join(SCHEMA_FILE);
     let schema = serde_json::to_vec_pretty(&voyager_contract::settings::schema())?;
-    if std::fs::read(&path).is_ok_and(|current| current == schema) {
-        return Ok(());
-    }
-    kept_file::write(&path, &schema)
+    kept_file::write_if_changed(&path, &schema)
 }
 
 #[derive(Clone, Debug)]
@@ -96,11 +93,11 @@ impl Store {
     }
 
     pub fn agent(&self) -> Option<String> {
-        self.kept.held().good.voyager.agent.clone()
+        self.kept.with(|held| held.good.voyager.agent.clone())
     }
 
     pub fn orchestration_file(&self) -> Option<String> {
-        self.kept.held().good.orchestration_file.clone()
+        self.kept.with(|held| held.good.orchestration_file.clone())
     }
 
     pub fn revision(&self) -> String {
@@ -122,24 +119,25 @@ impl Store {
         restart: Restart,
         orchestration: FileView,
     ) -> View {
-        let held = self.kept.held();
-        let chosen = resolve(held.good.voyager.agent.as_deref());
-        View {
-            revision: held.revision.clone(),
-            settings: held.good.clone(),
-            status: running_on.line(&chosen),
-            agent: chosen.id,
-            choices,
-            error: held.error.clone(),
-            path: self
-                .path
-                .as_ref()
-                .map(|path| path.display().to_string())
-                .unwrap_or_default(),
-            running_on,
-            restart,
-            orchestration,
-        }
+        self.kept.with(|held| {
+            let chosen = resolve(held.good.voyager.agent.as_deref());
+            View {
+                revision: held.revision.clone(),
+                settings: held.good.clone(),
+                status: running_on.line(&chosen),
+                agent: chosen.id,
+                choices,
+                error: held.error.clone(),
+                path: self
+                    .path
+                    .as_ref()
+                    .map(|path| path.display().to_string())
+                    .unwrap_or_default(),
+                running_on,
+                restart,
+                orchestration,
+            }
+        })
     }
 
     pub fn change(&self, revision: &str, key: &str, value: &str) -> Result<(), String> {
