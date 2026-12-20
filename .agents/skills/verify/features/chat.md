@@ -73,32 +73,8 @@ panel is desktop/canvas/chat.ts.
 showing the message. It includes the terminal read, so it compares builds, not
 absolute latency.
 
-## Negative control
-
-tests/native/controls/chat.patch makes the chat draw a chat turn's first part
-before the turn ends. A candidate built with it must fail `answer-drawn-whole`
-on the expectation `while the answer streams, no part of it is drawn, and the
-chat shows Thinking and Send`.
-
-tests/native/controls/chat-follow.patch fixes the follow revision in
-desktop/canvas/chat.ts and the compiled chat.js, so a new answer no longer
-scrolls into view. A candidate built with it must fail `scroll-and-follow` on
-the expectation `a long answer is drawn at the end of the chat, with the first
-message scrolled out of view`.
-
-tests/native/controls/rename-keeps-keyboard.patch lets a Fleet selection,
-answered after the name editor opened, give the keyboard to the open chat, in
-desktop/canvas/panel-view.ts and in the compiled panel-view.js. A candidate
-built with it must fail `rename-while-voyager-works` on the expectation `the
-Fleet's saved name is the typed name while Voyager's turn is still in progress`.
-
-tests/native/controls/codex-voyager-chat-hold.patch holds a chat message behind
-a running Codex turn, as a spoken request is held. A candidate built with it
-must fail the codex-voyager journey's `chat-message-steers-the-running-turn`.
-That case types two chat messages to a Codex Voyager while the stand-in model
-runs an 8 s command, and checks that the model's first request after the
-command holds both, that the command ran to its end, and that the chat draws
-one answer after both messages with Thinking gone.
+The `codex-voyager` journey's `chat-message-steers-the-running-turn` covers chat
+messages sent while a Codex Voyager's turn runs a command.
 
 ## Gotchas
 

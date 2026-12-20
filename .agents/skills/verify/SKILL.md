@@ -53,7 +53,7 @@ socket requests. A changed verifier source fingerprint requires a rebuild.
 
 Read features/README.md and the selected feature file. `voyager-verification
 journeys` prints each native journey with its cases, the sidebar state it needs
-and its negative control. For scrolling:
+and its negative controls. For scrolling:
 
 ```sh
 run_parent=$(mktemp -d /var/tmp/voyager-verification-XXXXXX)
@@ -123,10 +123,10 @@ registry section says what it refuses.
 
 ## Negative control
 
-Each journey has a control patch in tests/native/controls/. A candidate built
-with the patch must fail the journey's control case. Follow Negative controls
-in tests/native/README.md, in a checkout that you can discard. If the control
-run passes, the journey cannot detect that defect. Report a fixture defect.
+`voyager-verification journeys` names each control's patch, the case it must
+fail and the expected text. Run it by the steps in Negative controls in
+tests/native/README.md. If the control run passes, the journey cannot detect
+that defect. Report a fixture defect.
 
 ## Cleanup
 

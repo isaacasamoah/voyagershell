@@ -145,11 +145,8 @@ served, refused or lost.
 
 ## Negative control
 
-tests/native/controls/terminal-input.patch makes Ctrl+Shift+C an ordinary key.
-A candidate built with it must fail
-`copy-puts-the-selection-on-the-clipboard` on the expectation
-`another X client reads exactly COPYβ界 from the clipboard`, with
-`VERIFIER-SENTINEL` observed. The five cases before it must pass.
+A run with `terminal-input.patch` fails with `VERIFIER-SENTINEL` observed on the
+clipboard.
 
 ## Gotchas
 
