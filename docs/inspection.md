@@ -165,6 +165,8 @@ union all come from that list.
 | `settings-restart-cancel` | Empty | The Cancel restart button, drawn only while a restart waits for Voyager's turn to end | `Settings.restart` |
 | `settings-path` | Empty | The path of `settings.json`. Its `label` is the path | `Settings.render` |
 | `settings-error` | Empty | The file's error or the last refusal, drawn only while there is one. Its `label` is the text | `Settings.render` |
+| `settings-orchestration-path` | Empty | The path of the orchestration file. Its `label` is the path | `Settings.render` |
+| `settings-orchestration-error` | Empty | The orchestration file's problems, drawn only while it has one. Its `label` is the text | `Settings.render` |
 | `toggle-portals` | Voyage id | The button that shows or hides the Portals | `portalControls` in `navigation-view.ts` |
 | `close-panel` | Placement id | The close button of a Vessel or Portal, which keeps its process running | `renderPanel` in `panel-view.ts` |
 | `hidden-panels` | Empty | The Hidden Vessels or Hidden Portals entry of the creation menu | `CreationPicker.render` in `creation.ts` |
