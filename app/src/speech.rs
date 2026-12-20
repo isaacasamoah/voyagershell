@@ -472,7 +472,15 @@ fn is_item(line: &str) -> bool {
         || (digits.len() < line.len() && digits.starts_with(['.', ')']))
 }
 
+fn is_marker(word: &str) -> bool {
+    let core = word.trim_end_matches(['.', ',', ';', ':', '!', '?']);
+    core.len() > 2 && core.starts_with('[') && core.ends_with(']')
+}
+
 fn plain_word(word: &str) -> Option<String> {
+    if is_marker(word) {
+        return None;
+    }
     let mut word = word.trim_start_matches(['#', '>', '-', '*']).to_owned();
     if let Some(open) = word.find("](") {
         word = word[..open].trim_start_matches('[').to_owned();
@@ -810,6 +818,16 @@ mod tests {
         assert_eq!(long.as_str(), "Built first.");
         let short = SpokenText::from_reply("Built 1a2b3c first.").unwrap();
         assert_eq!(short.as_str(), "Built 1a2b3c first.");
+    }
+
+    #[test]
+    fn a_bracketed_marker_is_never_spoken() {
+        assert!(SpokenText::from_reply("[unfinished]").is_none());
+        let text =
+            SpokenText::from_reply("Opened the roadmap [whole]. Anything else? [vy]").unwrap();
+        assert_eq!(text.as_str(), "Opened the roadmap. Anything else?");
+        let text = SpokenText::from_reply("See [the guide](http://x.y/z) for (2) steps.").unwrap();
+        assert_eq!(text.as_str(), "See the guide for (two) steps.");
     }
 
     #[test]
