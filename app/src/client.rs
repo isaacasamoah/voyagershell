@@ -157,6 +157,7 @@ enum Message {
     Relisted {
         request: Request,
         scope: Option<Context>,
+        program: Option<VesselId>,
         reply: SyncSender<Response>,
         terminals: Result<Vec<crate::core_shapes::Terminal>, Error>,
     },

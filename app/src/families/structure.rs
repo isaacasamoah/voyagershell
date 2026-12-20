@@ -155,11 +155,12 @@ impl Writer<'_> {
         }
     }
 
-    fn actor(&self) -> Actor {
+    fn actor(&self) -> Result<Actor, String> {
         match (self.caller, self.program) {
-            (Caller::Voyager, _) => Actor::Voyager,
-            (Caller::Agent, Some(id)) => Actor::Vessel { id: id.clone() },
-            _ => Actor::Person,
+            (Caller::Person, None) => Ok(Actor::Person),
+            (Caller::Voyager, Some(_)) => Ok(Actor::Voyager),
+            (Caller::Agent, Some(id)) => Ok(Actor::Vessel { id: id.clone() }),
+            _ => Err("The app could not tell who sent this state. Nothing was changed".into()),
         }
     }
 }
@@ -194,18 +195,19 @@ pub(crate) fn edit(
             },
             None,
         ) => candidate.start_new_shell(vessel_id, expected_backend, &request.request_id),
-        (Action::SetFleetState { fleet, word, line }, None) => {
-            writer.placed_in(layout, fleet).and_then(|()| {
+        (Action::SetFleetState { fleet, word, line }, None) => writer
+            .placed_in(layout, fleet)
+            .and_then(|()| writer.actor())
+            .and_then(|actor| {
                 candidate.set_fleet_state(
                     fleet,
                     word.clone(),
                     line.clone(),
-                    writer.actor(),
+                    actor,
                     writer.now,
                     writer.config,
                 )
-            })
-        }
+            }),
         _ => candidate.apply_from(program, caller, request.action.clone()),
     }
     .map_err(refused)?;
@@ -574,6 +576,30 @@ mod tests {
             let state = done.candidate.voyages[0].fleets[0].state.clone().unwrap();
             assert_eq!(state.set_by, actor, "{caller:?}");
             assert_eq!((state.since, state.updated), (9, 9));
+        }
+    }
+
+    #[test]
+    fn a_state_write_whose_caller_and_program_do_not_match_is_refused_not_attributed() {
+        let (layout, fleet, vessel) = crew();
+        for (caller, program) in [
+            (Caller::Person, Some(&vessel)),
+            (Caller::Voyager, None),
+            (Caller::Agent, None),
+        ] {
+            let writer = Writer {
+                program,
+                caller,
+                config: &NONE,
+                now: 9,
+            };
+            assert!(
+                matches!(
+                    set_state(&layout, &fleet, "build", &writer),
+                    Err(Error::Rejected { .. })
+                ),
+                "{caller:?} {program:?}"
+            );
         }
     }
 

@@ -882,7 +882,10 @@ copies one into the other.
 `set-fleet-state` goes through the structure family like any layout edit. The
 owner, not the request, names the setter. `edit` in `app/src/families/structure.rs`
 takes a `Writer`, which holds the calling program, its `Caller`, the config snapshot
-and the time, and derives the `Actor` from the first two. A request body that names a
+and the time, and derives the `Actor` from the first two. Only the person with no
+program, Voyager with its program and an agent with its program name a setter, and any
+other pair is refused, not recorded as the person. A request that waits for a Core
+terminal list keeps its program when it is decided again. A request body that names a
 setter does not parse, because the action refuses unknown fields. An agent other than
 Voyager may set only a Fleet that holds one of its placements, which
 `scope::placed_in` checks. Voyager and the person may set any Fleet, and a scoped

@@ -215,6 +215,7 @@ impl Owner {
         &mut self,
         request: Request,
         scope: Option<Context>,
+        program: Option<VesselId>,
         reply: SyncSender<Response>,
         terminals: Result<Vec<Terminal>, Error>,
     ) {
@@ -223,6 +224,7 @@ impl Owner {
         self.door.forget(&request.request_id);
         let resume = Resume {
             listed: Some(terminals),
+            program,
             ..Resume::default()
         };
         self.decide(request, scope, reply, resume, before);
@@ -446,6 +448,7 @@ impl Owner {
                     &self.sender,
                     &request,
                     scope.as_ref(),
+                    resume.program.as_ref(),
                     &reply,
                 ) {
                     Ok(()) => {

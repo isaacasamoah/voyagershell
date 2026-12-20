@@ -509,9 +509,10 @@ impl Owner {
             Message::Relisted {
                 request,
                 scope,
+                program,
                 reply,
                 terminals,
-            } => self.relisted(request, scope, reply, terminals),
+            } => self.relisted(request, scope, program, reply, terminals),
             Message::Workspace {
                 request,
                 scope,

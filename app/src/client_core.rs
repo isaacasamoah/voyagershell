@@ -16,7 +16,7 @@ use std::{
     thread,
 };
 use voyager_contract::{
-    Context, CoreTerminalId, Layout, PlacementId, Request, Response,
+    Context, CoreTerminalId, Layout, PlacementId, Request, Response, VesselId,
     observation::WorkspaceObservation,
 };
 
@@ -166,14 +166,21 @@ pub(super) fn relist(
     sender: &async_channel::Sender<Message>,
     request: &Request,
     scope: Option<&Context>,
+    program: Option<&VesselId>,
     reply: &SyncSender<Response>,
 ) -> Result<(), Error> {
     let core = core.as_mut().map_err(|error| error.clone())?;
-    let (request, scope, reply) = (request.clone(), scope.cloned(), reply.clone());
+    let (request, scope, program, reply) = (
+        request.clone(),
+        scope.cloned(),
+        program.cloned(),
+        reply.clone(),
+    );
     post(sender, core.begin_terminal_list()?, move |listed| {
         Message::Relisted {
             request,
             scope,
+            program,
             reply,
             terminals: listed.map(|listed| listed.terminals),
         }
