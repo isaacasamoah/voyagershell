@@ -30,8 +30,8 @@ function planted() {
 test("a new edge between owners fails and names the edge", () => {
   expectFailure(
     run(planted()),
-    `NEW intended-edges: ${EDGE}`,
-    "app/src/diagnostics.rs",
+    `NEW intended-edges: ${EDGE} (app/src/diagnostics.rs:`,
+    "if the edge is intended, run npm run architecture:intended and commit intended.yaml",
   );
 });
 

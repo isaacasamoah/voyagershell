@@ -13,8 +13,7 @@ control. Passing tests without real application evidence do not complete a slice
 
 Use the one native environment in `tests/native/`, with reusable actions and
 small feature journeys. Extend it when a capability is missing. Do not copy a
-runner per feature, or add feature-private runners, inline proving programs or
-new Python acceptance scripts.
+runner per feature, or add feature-private runners or inline proving programs.
 
 Drive the interactions a user performs. Service observations and simulated
 providers can corroborate a result or a deterministic failure, and cannot

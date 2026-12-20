@@ -25,7 +25,7 @@ const current = () => (checkout ??= cli(ROOT));
 test("the current checkout passes with its known violations", () => {
   const result = current();
   assert.strictEqual(result.status, 0, result.out + result.err);
-  assert.match(result.out, /13 violations, 13 known\n.*PASS\n$/s);
+  assert.match(result.out, /40 violations, 40 known\n.*PASS\n$/s);
 });
 
 test("the report is identical across runs and checkout locations", () => {
@@ -657,5 +657,26 @@ test("the literal in a nested module of a root fails", () => {
   expectFailure(
     run(directory, ["--rules", withPlantedRule(directory)]),
     `${FAILING} app/src/content/requests.rs has 1 literals, over the limit of 0`,
+  );
+});
+
+test("a new Python proving script fails and names the native environment", () => {
+  const directory = scratch();
+  write(directory, "tests/native/proof_planted.py", "print('planted')\n");
+  write(directory, "experiments/planted/run.py", "print('planted')\n");
+  const result = run(directory);
+  expectFailure(
+    result,
+    "NEW no-new-python-proving: tests/native/proof_planted.py (tests/native/proof_planted.py), extend the native environment in tests/native instead of adding a Python script",
+  );
+  assert.ok(!result.out.includes("experiments/planted/run.py"), result.out);
+});
+
+test("a deleted retained Python script must leave the known list", () => {
+  const directory = scratch();
+  write(directory, "tests/native/proof_clipboard.py", null);
+  expectFailure(
+    run(directory),
+    "STALE no-new-python-proving: tests/native/proof_clipboard.py (no longer found, remove it from known-violations.yaml)",
   );
 });

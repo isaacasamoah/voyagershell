@@ -3,6 +3,11 @@ rules:
     check: forbid_code
     from: ['*']
     to: ['source:experiments/*', 'files:experiments/*', 'rs:*experiments*']
+  - id: no-new-python-proving
+    check: forbid_files
+    roots: ['*.py']
+    exclude: ['experiments/*', '.claude/hooks/*', 'desktop/prepare-sdk.py']
+    fix: 'extend the native environment in tests/native instead of adding a Python script'
   - id: no-unresolved-includes
     check: forbid_unresolved
     kinds: ['include_str!/include_bytes!(', 'include!(']

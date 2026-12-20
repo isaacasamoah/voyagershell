@@ -459,8 +459,8 @@ lifecycle and platform acceptance remain open.
 
 Every Core call goes through `app/src/core.rs`. Its types come from the
 released schema of the oldest supported Core, 0.1.18. `app/core-schema.cjs`
-reads that release's `schema/hc.openrpc.json` (or `hc schema --json` from an
-installed 0.1.18), refuses any other release or a changed canonical SHA-256, and
+reads that release's schema, committed as `app/core-schema-0.1.18.json`, refuses
+any other release or a changed canonical SHA-256, and
 extracts the used hello, document, terminal, event and server message types.
 Cargo generates the Rust types from that checked schema. Named Core adapter
 methods own the wire conversions; document values remain arbitrary JSON.

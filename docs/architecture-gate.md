@@ -30,6 +30,7 @@ Every rule has an `id` and a `check`. The `id` starts each report line, so a rec
 | `forbid_terms`                | A retired word from `vocabulary.yaml` appears.                     |
 | `forbid_text`                 | A `pattern` matches the code of a file under `roots`.              |
 | `forbid_literal`              | A listed string literal appears outside its owner file.            |
+| `forbid_files`                | A file matches `roots` and not `exclude`.                          |
 | `one_owner`, `intended_edges` | A file has no single owner, or a cross-owner edge is not intended. |
 
 ## Module cycles
@@ -57,15 +58,19 @@ Test scope is explicit. With `tests: skip`, the rule ignores a file named `tests
 
 A violation is `<rule id>: "<literal>" in <file>` with the number of occurrences. A recorded entry carries a numeric `limit`. The count may fall, and a lower count asks for a lower limit. A higher count fails.
 
+## Retained Python scripts
+
+`no-new-python-proving` is a `forbid_files` rule. Its `roots` and `exclude` patterns match across folders, and each tracked Python file outside the excluded folders is a violation `<rule id>: <file>`. The retained journeys and their unit tests are recorded in `known-violations.yaml`. A new script fails, and its line ends with the rule's `fix` text, which points to the native environment. A deleted script is `STALE` until its entry goes.
+
 ## Families
 
 A family is one module under `app/src/families/`. It keeps its internals private and offers a few `pub(crate)` entry points in its own file. A submodule is private, and the family file re-exports what callers need, so a caller writes `families::terminal::exited` and not `families::terminal::lifecycle::exited`. Rust stops a sibling from naming a private function, field or submodule. It cannot stop a sibling from calling an entry point, because visibility can only name an ancestor module and every sibling is inside `families`. Of the 22 plants in `families-test.cjs`, the compiler stops one, the call through the private `lifecycle` module. The gate stops the others.
 
-| Rule | Fails when |
-| ---- | ---------- |
-| `families-stay-apart` | A family uses another family, or uses or is used by the `families` root. |
-| `families-not-aliased` | The crate root uses any `families` module, such as `pub(crate) use families::terminal as process;` in `lib.rs`. |
-| `families-reach-shared-only` | A family uses a module outside `families` and the shared modules in the rule's `except` list, such as an alias in `client.rs`. |
+| Rule                             | Fails when                                                                                                                                                  |
+| -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `families-stay-apart`            | A family uses another family, or uses or is used by the `families` root.                                                                                    |
+| `families-not-aliased`           | The crate root uses any `families` module, such as `pub(crate) use families::terminal as process;` in `lib.rs`.                                             |
+| `families-reach-shared-only`     | A family uses a module outside `families` and the shared modules in the rule's `except` list, such as an alias in `client.rs`.                              |
 | `families-no-widened-visibility` | A file under `app/src/families/` writes `pub(super)` or `pub(in`. `pub(super)` in a family file is visible to every sibling and the compiler does not warn. |
 
 `except` on `forbid_code` lists nodes that do not count as a `to`. Each shared module needs two entries, `X` and `X::*`, because a wildcard such as `core*` would also match `core_reader` and `core_endpoint`. Add a module to the list only when two families must own a type, and then put the type in that shared module, never in `families.rs`.
