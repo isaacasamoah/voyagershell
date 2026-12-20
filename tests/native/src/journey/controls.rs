@@ -520,13 +520,13 @@ pub(super) fn voice() -> Controls<super::voice::Case> {
                 .on(&["previous reply still playing after "]),
             Control::of("voice-speak", K::TypedReplyIsSilent)
                 .picking(&[K::ReplyIsSpoken, K::TypedReplyIsSilent]),
-            Control::of("voice-first-paragraph", K::AutoKeepsTheMicrophonePaused).predicted(),
             Control::of("voice-first-paragraph", K::ReplyIsSpoken)
                 .picking(&[K::ReplyIsSpoken])
                 .predicted(),
             Control::of("voice-hearing", K::RequestsAreWrittenDown),
-            Control::of("voice-reply-marker", K::AutoKeepsTheMicrophonePaused),
-            Control::of("voice-reply-marker", K::ReplyIsSpoken).picking(&[K::ReplyIsSpoken]),
+            Control::of("voice-reply-marker", K::RefusalIsInTheChat)
+                .predicted()
+                .on(&["no chat line carries the reply marker"]),
             Control::of("voice-room", K::RoomSoundIsNeverATurn),
             Control::of("voice-quiet", K::QuietVoiceIsATurn),
             Control::of("voice-floor-wait", K::SmallTalkIsSent)
