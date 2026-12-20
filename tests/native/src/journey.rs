@@ -306,6 +306,13 @@ impl Journey {
                     format!("tests/native/controls/{patch}.patch"),
                 )]
             }
+            Self::QuitRestore => {
+                let (patch, case) = quit_restore::LISTED_CONTROL;
+                vec![(
+                    Case::name(case),
+                    format!("tests/native/controls/{patch}.patch"),
+                )]
+            }
             Self::ClaudeVoyager => {
                 let (patch, case) = claude_voyager::ALLOW_CONTROL;
                 vec![(
@@ -1236,6 +1243,17 @@ mod tests {
                 &[
                     "voyager-starts-at-launch",
                     "quit-and-keep",
+                    "voyager-rebinds-after-relaunch",
+                    "voyager-resumes-when-ended",
+                ],
+            ),
+            (
+                Journey::QuitRestore,
+                "a-terminal-vessel-sets-its-fleets-state-and-it-survives-quit",
+                &[
+                    "voyager-starts-at-launch",
+                    "quit-and-keep",
+                    "relaunch-reattaches",
                     "voyager-rebinds-after-relaunch",
                     "voyager-resumes-when-ended",
                 ],

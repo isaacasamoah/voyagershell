@@ -594,14 +594,14 @@ impl Model {
     fn change(&mut self, action: Action) -> Result<(), String> {
         match action {
             Action::Inspect => (),
+            Action::SetFleetState { .. } => {
+                return Err("A Fleet state is stamped by the application owner".into());
+            }
             Action::StartNewShell { .. } => {
                 return Err("New shell intent requires terminal owner validation".into());
             }
             Action::RemoveVesselPackage { .. } | Action::RestoreVesselPackage { .. } => {
                 return Err("Vessel package operations require the application owner".into());
-            }
-            Action::SetFleetState { .. } => {
-                return Err("A Fleet state is stamped by the application owner".into());
             }
             Action::Home => self.layout.view = WorkspaceView::Home,
             Action::UpdateCanvas { canvas } => {

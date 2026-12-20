@@ -1,20 +1,23 @@
-use super::adopt_by_label::{address, bound_to};
+use super::adopt_by_label::{address, bound_to, typed};
 use super::layout::{avatar_on_dock, without_adopted_records, without_runtime};
 use super::{Cases, Verdict, cases};
 use crate::inspection::Target;
-use crate::native::{Decorations, Native, Seen, Stopwatch, Terminal, bound_terminal, voyages};
+use crate::native::{
+    Decorations, Native, Seen, Stopwatch, Terminal, bound_terminal, fleets, voyages,
+};
 use crate::system::{Identity, until};
 use crate::x11::{Observed, Request};
 use anyhow::{Context as _, Result};
 use serde::Serialize;
 use serde_json::{Value, json};
 use voyager_contract::inspection::{Frame, Role};
-use voyager_contract::{Context, Layout, Placement};
+use voyager_contract::{Actor, Context, FleetId, FleetState, Layout, Placement};
 
 cases! {
     VoyagerStartsAtLaunch => "voyager-starts-at-launch" setup,
     QuitAndKeep => "quit-and-keep",
     RelaunchReattaches => "relaunch-reattaches",
+    FleetStateSurvivesQuit => "a-terminal-vessel-sets-its-fleets-state-and-it-survives-quit",
     RelaunchAdoptsAndAttaches => "relaunch-adopts-and-attaches",
     VoyagerRebindsAfterRelaunch => "voyager-rebinds-after-relaunch" setup,
     VoyagerKeptThroughThePortalRemoval => "a-live-voyager-is-kept-through-the-home-portal-removal",
@@ -28,11 +31,31 @@ cases! {
     ColdRestart => "cold-restart-restores",
     StopSession => "stop-session";
     "relaunch-reattaches" needs "quit-and-keep",
+    "a-terminal-vessel-sets-its-fleets-state-and-it-survives-quit" needs "relaunch-reattaches",
     "relaunch-adopts-and-attaches" needs "relaunch-reattaches",
     "a-live-voyager-is-kept-through-the-home-portal-removal" needs "relaunch-adopts-and-attaches",
 }
 
 pub const CONTROL: Case = Case::RelaunchReattaches;
+
+pub const LISTED_CONTROL: (&str, Case) = ("fleet-state-listed", Case::FleetStateSurvivesQuit);
+
+const LISTED_STATES: &str = "[[states]]\nword = \"build\"\nmeans = \"code is being written\"\nwhen = \"when the plan is approved\"\n\n[[states]]\nword = \"verify\"\nmeans = \"an independent check runs\"\nwhen = \"when the change is up for review\"\n";
+const SET_LINE: &str = "writing the parser";
+const VERSION: &str = "v=$(voyager status | sed -n 's/.*\"version\": \"\\([0-9]*\\)\".*/\\1/p')";
+
+fn state_request(id: &str, fleet: &FleetId, word: &str) -> String {
+    format!(
+        "'{{\"requestId\":\"{id}\",\"expectedVersion\":\"'$v'\",\"action\":{{\"operation\":\"set-fleet-state\",\"fleet\":\"{}\",\"word\":\"{word}\",\"line\":\"{SET_LINE}\"}}}}'",
+        fleet.0
+    )
+}
+
+fn held(layout: &Layout, fleet: &FleetId) -> Option<FleetState> {
+    fleets(layout)
+        .find(|item| &item.id == fleet)
+        .and_then(|item| item.state.clone())
+}
 
 #[derive(Clone, PartialEq, Serialize)]
 struct Saved {
@@ -231,6 +254,97 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             )?
             .observed("drawn", &picture)?
             .observed("shell", &shell)
+    })?;
+    cases.check(native, Case::FleetStateSurvivesQuit, |native| {
+        native.edit_profile_file("orchestration.toml", LISTED_STATES.as_bytes())?;
+        let (_, layout) = native.document()?.context("Missing saved layout")?;
+        let fleet = layout
+            .selected_fleet
+            .clone()
+            .context("No Fleet is selected")?;
+        let vessel = selected(&layout)
+            .into_iter()
+            .find(|placement| &placement.id == terminal.placement())
+            .map(|placement| placement.vessel.clone())
+            .context("The first terminal is not in the selected Fleet")?;
+        typed(&terminal, native, "clear")?;
+        typed(
+            &terminal,
+            native,
+            &format!(
+                "until voyager status | grep -q '\"word\": \"verify\"'; do sleep 0.3; done; {VERSION}; voyager do workspace {} >/dev/null; echo set-exit=$?",
+                state_request("fleet-state-build", &fleet, "build")
+            ),
+        )?;
+        let set = terminal.printed(native, "set-exit=0")?;
+        let drawn_set = native.settle(
+            "the Fleet's tab drawing the word build",
+            |seen| Some(seen.label(&Target::fleet_state(&fleet)).map(str::to_owned)),
+            |label| label.as_deref() == Some("build"),
+        )?;
+        let saved = held(&native.document()?.context("Missing saved layout")?.1, &fleet);
+        typed(
+            &terminal,
+            native,
+            "echo status-lists=$(voyager status | grep -c 'state build: writing the parser')",
+        )?;
+        let listed = terminal.printed(native, "status-lists=1")?;
+        native.close()?;
+        native.launch()?;
+        let drawn_restored = native.settle(
+            "the restored Fleet's tab drawing the word build",
+            |seen| Some(seen.label(&Target::fleet_state(&fleet)).map(str::to_owned)),
+            |label| label.as_deref() == Some("build"),
+        )?;
+        let restored = held(&native.document()?.context("Missing saved layout")?.1, &fleet);
+        typed(&terminal, native, "clear")?;
+        typed(
+            &terminal,
+            native,
+            &format!(
+                "{VERSION}; out=$(voyager do workspace {} 2>/dev/null); echo refused-exit=$? named=$(printf %s \"$out\" | grep -q shipping && echo yes)",
+                state_request("fleet-state-shipping", &fleet, "shipping")
+            ),
+        )?;
+        let refused = terminal.printed(native, "refused-exit=1 named=yes")?;
+        let kept = native.settle(
+            "the Fleet's tab still drawing build after the refusal",
+            |seen| Some(seen.label(&Target::fleet_state(&fleet)).map(str::to_owned)),
+            |label| label.as_deref() == Some("build"),
+        )?;
+        let after = held(&native.document()?.context("Missing saved layout")?.1, &fleet);
+        native.keep_window("fleet-state-survives-quit")?;
+        Verdict::new()
+            .expect("voyager do workspace set the state and exited 0", set)
+            .expect(
+                "the Fleet's tab draws the word the terminal Vessel set",
+                drawn_set.as_deref() == Some("build"),
+            )
+            .expect(
+                "the saved state holds the word, the line and the calling Vessel as its setter",
+                saved.as_ref().is_some_and(|state| {
+                    state.word.as_str() == "build"
+                        && state.line == SET_LINE
+                        && state.set_by == Actor::Vessel { id: vessel.clone() }
+                }),
+            )
+            .expect("voyager status lists the state of the Fleet", listed)
+            .expect(
+                "after Quit and a relaunch the tab still draws the word and the saved state is the same",
+                drawn_restored.as_deref() == Some("build") && restored == saved,
+            )
+            .expect(
+                "setting a word the file does not list exits 1 and names the word",
+                refused,
+            )
+            .expect(
+                "after the refusal the tab still draws build and the saved state is unchanged",
+                kept.as_deref() == Some("build") && after == saved,
+            )
+            .observed("fleet", &fleet)?
+            .observed("state", &saved)?
+            .observed("restored", &restored)?
+            .observed("after refusal", &after)
     })?;
     cases.check(native, Case::RelaunchAdoptsAndAttaches, |native| {
         let (_, layout) = native.document()?.context("Missing saved layout")?;

@@ -9,7 +9,7 @@ tier. `python-only` means only the retained Python fixture does. `none` means no
 | Feature | Behavior | Performance | Visual | Debug | Native journeys | Python journeys | Platforms |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Voyages | covered | none | none | covered | workspace | demo-feedback | linux |
-| Fleets | covered | none | none | covered | workspace | - | linux |
+| Fleets | covered | none | none | covered | workspace, quit-restore | - | linux |
 | Fleet arrangement | covered | none | python-only | covered | arrangement | layouts, arrangement | linux |
 | Vessels | covered | none | none | covered | workspace | - | linux |
 | Agent Vessels | covered | none | python-only | python-only | terminal-agent | arrangement | linux |

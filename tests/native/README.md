@@ -2145,7 +2145,11 @@ name is the typed text`, and the observed name is `NATIVE FLEET`. The
 still live, so the app starts a second shell while the first keeps running.
 `relaunch-reattaches` then fails on the expectation `Core lists the same live
 terminals after the relaunch`, with two live addresses observed. The
-`voyage-close` patch makes a confirmed close stop only the first program of
+`fleet-state-listed` patch removes the check of the listed words from `Model::set_fleet_state`.
+The `quit-restore` journey's `a-terminal-vessel-sets-its-fleets-state-and-it-survives-quit` then
+fails on the expectation `setting a word the file does not list exits 1 and names the word`,
+and the unit test `with_a_list_an_unlisted_word_is_refused_naming_it_and_the_listed_words_with_meanings`
+fails with it. The `voyage-close` patch makes a confirmed close stop only the first program of
 the Voyage. `close-voyage-confirm` then fails on the expectation `every
 program of the closed Voyage stopped`, with one of its shells observed live. The
 `arrangement` patch stops the split tracker from applying a saved share, so a
@@ -3012,6 +3016,19 @@ The `portals` journey declares that `closed-portal-keeps-the-voyager-command` ne
 `close-portal`. Before the Portal closes, its shell waits for a flag file. After the
 close the case writes the flag, and `voyager status` run from the closed Portal's
 shell must exit 0.
+
+The `quit-restore` journey declares that
+`a-terminal-vessel-sets-its-fleets-state-and-it-survives-quit` needs
+`relaunch-reattaches`. The case writes an `orchestration.toml` that lists `build` and
+`verify`, then types into the first terminal. The terminal waits until `voyager status`
+lists `verify`, then runs `voyager do workspace` with a `set-fleet-state` request for
+`build` and the line `writing the parser`. The case passes when the command exits 0, the
+Fleet's tab draws `build` (read from the frame's `fleet-state` element), the saved state
+holds the word, the line and the calling Vessel as its setter, and `voyager status`
+prints the state in the picture. It then quits and relaunches, and the tab must draw
+`build` again with the same saved state. Last, a `set-fleet-state` for `shipping`, which
+the file does not list, must exit 1 and name the word, and the tab must still draw
+`build` with the saved state unchanged.
 
 The `quit-restore` journey declares that
 `a-live-voyager-is-kept-through-the-home-portal-removal` needs

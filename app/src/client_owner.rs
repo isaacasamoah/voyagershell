@@ -211,12 +211,12 @@ impl Owner {
         let caller = client.clone();
         let call: Call =
             Arc::new(move |vessel, scope, request| caller.program_call(vessel, scope, request));
-        let observer = client.clone();
-        let activities: crate::vessel_socket::Activities =
-            Arc::new(move || observer.reported_activity().terminals);
         let listed = client.clone();
         let states: crate::vessel_socket::States =
             Arc::new(move || listed.orchestration.current().states);
+        let observer = client.clone();
+        let activities: crate::vessel_socket::Activities =
+            Arc::new(move || observer.reported_activity().terminals);
         let binding = client.binding.clone();
         if profile.is_some() && crate::launch::command_path().is_none() {
             client

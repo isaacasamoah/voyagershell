@@ -857,7 +857,7 @@ confidence = "stated"
 [[invariant]]
 id = "only-the-bound-voyager-is-offered-voyager-only-operations"
 principle = "authority-is-the-persons"
-says = "The bound Voyager is offered every workspace operation through its Vessel socket except focus-vessel and the user's own confirmations, confirm-voyage-close and cancel-voyage-close, and it is offered peek, vessel and worktree as well. Any other Vessel is offered only inspect, create-fleet, rename, move-voyage, move-fleet, move-placement, remove-placement, select-voyage, select-fleet and create-vessel beside a placement of a Fleet. A call outside what the caller is offered is refused with nothing queued, and the workspace stays as it was."
+says = "The bound Voyager is offered every workspace operation through its Vessel socket except focus-vessel and the user's own confirmations, confirm-voyage-close and cancel-voyage-close, and it is offered peek, vessel and worktree as well. Any other Vessel is offered only inspect, create-fleet, rename, set-fleet-state, move-voyage, move-fleet, move-placement, remove-placement, select-voyage, select-fleet and create-vessel beside a placement of a Fleet. A call outside what the caller is offered is refused with nothing queued, and the workspace stays as it was."
 kind = "user"
 owner = "application-queue"
 source = "Isaac, card 52, 21 Nov 2026: 'Let Voyager add a Vessel to the current Fleet and maximize it, as you can, for Sunday's test.' It fits his rule that the avatar always carries his authority; other programs stay refused. Isaac, 22 Nov 2026: 'we need all agents to be able to split terminals vertically or horizontally, not just add one', so create-vessel beside a placement of a Fleet is offered to any Vessel. Isaac, 22 Nov 2026: 'voyager should be able to resize vessels/splits', so resize-placement-split is offered to the bound Voyager. Isaac via the admiral, 1 Dec 2026: before the private chat retires, the bound Voyager gets every operation the chat's tools had except focus-vessel and the user's own confirmations, and peek, vessel and worktree; this entry approved word for word"
@@ -1643,6 +1643,18 @@ expires = "When the voyager command, the Vessel socket or the app's request hand
 confidence = "stated"
 
 # Out of scope. Each was checked on origin/main at 87ffcd4.
+
+[[invariant]]
+id = "a-fleet-state-names-the-bound-caller-and-enforces-the-listed-words"
+principle = "authority-is-the-persons"
+says = "A Fleet's state word names the caller the socket bound, never one the request claims, and a listed set of words is enforced."
+kind = "user"
+owner = "application-queue"
+source = "the user, 19 Dec 2026, chose architecture A for Fleet state: an agent sets the state of its own Fleet only, a listed set of words is enforced and the state is a claim kept apart from Core's activity. The wording of this entry is a proposal and waits for the user before merge."
+features = ["fleets", "close-quit-restore"]
+guard = ["type:contract/src/lib.rs#Actor"]
+check = ["journey:quit-restore/a-terminal-vessel-sets-its-fleets-state-and-it-survives-quit", "test:app/src/workspace/fleet_state.rs#with_a_list_an_unlisted_word_is_refused_naming_it_and_the_listed_words_with_meanings", "test:app/src/families/structure.rs#a_state_write_names_the_bound_caller_as_its_setter", "test:app/src/families/structure.rs#an_agent_sets_only_a_fleet_that_holds_one_of_its_placements", "test:app/src/families/structure.rs#a_listed_set_of_words_is_enforced_before_anything_is_saved", "test:app/src/vessel_socket_authority_tests.rs#a_request_that_claims_a_setter_or_a_word_over_the_limit_is_refused_before_it_is_queued", "test:app/src/vessel_socket_authority_tests.rs#any_vessel_may_set_a_fleet_state_and_the_call_names_the_socket_it_arrived_on"]
+confidence = "stated"
 
 [[out_of_scope]]
 id = "non-whole-min-reader"

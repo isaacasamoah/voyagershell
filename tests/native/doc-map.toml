@@ -627,6 +627,10 @@ doc = "docs/voyager-command.md#change-the-workspace"
 sources = ["app/src/vessel_socket.rs", "contract/src/lib.rs", "app/src/families/structure.rs", "app/src/change_sentence.rs", "app/src/bin/voyager.rs", "app/src/panels.rs"]
 
 [[section]]
+doc = "docs/voyager-command.md#set-your-fleets-state"
+sources = ["app/src/bin/voyager.rs", "app/src/vessel_socket.rs", "app/src/vessel_overview.rs", "app/src/workspace/fleet_state.rs", "app/src/scope.rs", "contract/src/lib.rs", "contract/src/socket.rs"]
+
+[[section]]
 doc = "docs/voyager-command.md#create-and-navigate-vessels"
 sources = ["app/src/vessel_socket.rs", "contract/src/lib.rs", "app/src/adoption.rs"]
 
@@ -717,6 +721,10 @@ sources = ["app/src/families/structure.rs", "app/src/client_owner.rs", "app/src/
 [[section]]
 doc = "docs/workspace.md#a-save-in-flight"
 sources = ["app/src/client_structure.rs", "app/src/client_owner.rs"]
+
+[[section]]
+doc = "docs/workspace.md#a-fleets-state"
+sources = ["app/src/workspace/fleet_state.rs", "app/src/families/structure.rs", "app/src/client_structure.rs", "app/src/scope.rs", "app/src/layout_parts.rs", "contract/src/lib.rs", "desktop/canvas/navigation-view.ts", "desktop/src/settings_bridge.rs", "contract/src/operations.rs"]
 
 [[section]]
 doc = "docs/workspace.md#shared-panel-arrangements"
