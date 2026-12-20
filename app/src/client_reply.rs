@@ -132,6 +132,7 @@ mod tests {
             package_revision: Arc::new(AtomicU64::new(0)),
             readiness: Arc::new(super::super::ready::Readiness::open()),
             settings: crate::settings::Store::unbound(),
+            orchestration: crate::orchestration::Store::unbound(),
             binding: crate::voyager_binding::Binding::unbound(),
             restart: crate::client::Restart::default(),
         };

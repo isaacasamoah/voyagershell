@@ -476,6 +476,17 @@ From any other Vessel, `peek`, `vessel` and `worktree` are refused with
 "<name> is offered only to Voyager", exit code 1, and nothing is read or
 queued. A request travels on one line of at most 1 MiB.
 
+## Check an orchestration file
+
+```sh
+voyager config check orchestration.toml
+```
+
+This reads a file in the format of the app's orchestration file and needs no
+running app or Vessel. It lists the state words when the file is valid. Otherwise it
+prints each problem with its line and column and exits 1. [Settings](workspace.md#settings)
+describes the format.
+
 ## Authority
 
 Your Vessel's socket tells VoyagerShell which Vessel is calling. That identity

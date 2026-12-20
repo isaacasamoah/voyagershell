@@ -17,11 +17,12 @@ const USAGE: &str = "Usage: voyager status
        voyager do vessel '<request json>'
        voyager do worktree '<request json>'
        voyager --skill
+       voyager config check <file>
        voyager start
        voyager update [--from <build folder>]
        voyager rollback
 Run status, focus, reply, skills and do inside a VoyagerShell Vessel. `voyager --skill` prints the agent guide.
-start, update and rollback run from an installed build and need no Vessel.";
+start, update, rollback and config check run from an installed build and need no Vessel.";
 
 fn parse(arguments: &[String]) -> Result<SocketRequest, String> {
     match arguments {
@@ -239,6 +240,36 @@ fn manage(_: &[String]) -> Option<Result<String, (ExitCode, String)>> {
     None
 }
 
+fn config_check(file: &std::path::Path) -> ExitCode {
+    match voyager_app::orchestration::check_file(file) {
+        Ok(orchestration) => {
+            match orchestration.states {
+                Some(states) => println!(
+                    "{} is valid. It lists {} state words: {}.",
+                    file.display(),
+                    states.len(),
+                    states
+                        .iter()
+                        .map(|state| state.word.as_str())
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                ),
+                None => println!(
+                    "{} is valid. It lists no state words, so any word of 1 to 32 characters works.",
+                    file.display()
+                ),
+            }
+            ExitCode::SUCCESS
+        }
+        Err(problems) => {
+            for problem in problems {
+                eprintln!("{}: {problem}", file.display());
+            }
+            ExitCode::from(1)
+        }
+    }
+}
+
 fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     match manage(&arguments) {
@@ -262,6 +293,12 @@ fn main() -> ExitCode {
         }
         print!("{GUIDE}");
         return ExitCode::SUCCESS;
+    }
+    if let [command, verb, file] = arguments.as_slice()
+        && command == "config"
+        && verb == "check"
+    {
+        return config_check(std::path::Path::new(file));
     }
     if matches!(arguments.as_slice(), [flag] if flag == "--help" || flag == "-h") {
         println!("{USAGE}");

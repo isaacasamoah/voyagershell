@@ -18,6 +18,24 @@
       ],
       "type": "object"
     },
+    "FileView": {
+      "additionalProperties": false,
+      "properties": {
+        "error": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "path": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "type": "object"
+    },
     "Restart": {
       "additionalProperties": false,
       "properties": {
@@ -93,6 +111,13 @@
             "null"
           ]
         },
+        "orchestrationFile": {
+          "description": "The orchestration file VoyagerShell reads, such as a copy kept with your own setup. A relative path starts from the profile folder. Without it, orchestration.toml in the profile folder.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "voyager": {
           "allOf": [
             {
@@ -134,6 +159,9 @@
         "null"
       ]
     },
+    "orchestration": {
+      "$ref": "#/definitions/FileView"
+    },
     "path": {
       "type": "string"
     },
@@ -161,7 +189,8 @@
     "path",
     "runningOn",
     "status",
-    "restart"
+    "restart",
+    "orchestration"
   ],
   "title": "View",
   "type": "object"

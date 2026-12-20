@@ -131,6 +131,19 @@ impl Client {
         let (sender, receiver) = async_channel::bounded::<Message>(8);
         let package_revision = Arc::new(AtomicU64::new(0));
         let replies = crate::replies::Replies::default();
+        let settings = profile.as_deref().map_or_else(
+            crate::settings::Store::unbound,
+            crate::settings::Store::load,
+        );
+        let orchestration =
+            profile
+                .as_deref()
+                .map_or_else(crate::orchestration::Store::unbound, |profile| {
+                    crate::orchestration::Store::load(
+                        profile,
+                        settings.orchestration_file().as_deref(),
+                    )
+                });
         let client = Self {
             sender: sender.clone(),
             sequence: Arc::new(AtomicU64::new(0)),
@@ -141,10 +154,8 @@ impl Client {
             replies: replies.clone(),
             served: Arc::default(),
             readiness: Arc::new(readiness),
-            settings: profile.as_deref().map_or_else(
-                crate::settings::Store::unbound,
-                crate::settings::Store::load,
-            ),
+            settings,
+            orchestration,
             binding: profile
                 .as_deref()
                 .map_or_else(Binding::unbound, Binding::load),

@@ -1,12 +1,12 @@
+use crate::kept_file::{self, Kept, Missing};
 use serde_json::{Map, Value};
-use sha2::{Digest, Sha256};
 use std::{
-    fs,
-    io::{self, Read as _},
+    io,
     path::{Path, PathBuf},
-    sync::{Arc, Mutex, PoisonError},
 };
-use voyager_contract::settings::{BROKEN, CHANGED, Choice, Restart, RunningOn, Settings, View};
+use voyager_contract::settings::{
+    BROKEN, CHANGED, Choice, FileView, Restart, RunningOn, Settings, View,
+};
 
 pub const FILE: &str = "settings.json";
 pub const SCHEMA_FILE: &str = "settings.schema.json";
@@ -14,64 +14,26 @@ pub const LAST_GOOD_FILE: &str = "settings.last-good.json";
 pub const AGENT_KEY: &str = "voyager.agent";
 
 const LIMIT: u64 = 8192;
-const ABSENT: &str = "absent";
 
 fn write_schema(profile: &Path) -> io::Result<()> {
     let path = profile.join(SCHEMA_FILE);
     let schema = serde_json::to_vec_pretty(&voyager_contract::settings::schema())?;
-    if fs::read(&path).is_ok_and(|current| current == schema) {
+    if std::fs::read(&path).is_ok_and(|current| current == schema) {
         return Ok(());
     }
-    let staged = path.with_extension("json.tmp");
-    fs::write(&staged, schema)?;
-    fs::rename(&staged, path)
-}
-
-struct Read {
-    revision: String,
-    parsed: Result<Settings, String>,
-    bytes: Option<Vec<u8>>,
-}
-
-#[derive(Debug)]
-struct State {
-    revision: String,
-    good: Settings,
-    error: Option<String>,
+    kept_file::write(&path, &schema)
 }
 
 #[derive(Clone, Debug)]
 pub struct Store {
     path: Option<PathBuf>,
-    state: Arc<Mutex<State>>,
+    kept: Kept<Settings>,
 }
 
 impl Default for Store {
     fn default() -> Self {
         Self::unbound()
     }
-}
-
-fn revision_of(bytes: &[u8]) -> String {
-    let digest = Sha256::digest(bytes);
-    digest
-        .iter()
-        .take(8)
-        .map(|byte| format!("{byte:02x}"))
-        .collect()
-}
-
-fn read(path: &Path) -> Result<Option<Vec<u8>>, String> {
-    let mut source = Vec::new();
-    match fs::File::open(path).and_then(|file| file.take(LIMIT + 1).read_to_end(&mut source)) {
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
-        Err(error) => return Err(error.to_string()),
-        Ok(_) => {}
-    }
-    if source.len() as u64 > LIMIT {
-        return Err(format!("larger than {LIMIT} bytes"));
-    }
-    Ok(Some(source))
 }
 
 fn parse(bytes: &[u8]) -> Result<Settings, String> {
@@ -99,86 +61,27 @@ fn unknown_agent(id: &str) -> String {
     format!("{id} is not an agent: choose {}", ids.join(" or "))
 }
 
-fn load_file(path: &Path) -> Read {
-    match read(path) {
-        Ok(None) => Read {
-            revision: ABSENT.into(),
-            parsed: Ok(Settings::default()),
-            bytes: None,
-        },
-        Ok(Some(bytes)) => Read {
-            revision: revision_of(&bytes),
-            parsed: parse(&bytes),
-            bytes: Some(bytes),
-        },
-        Err(error) => Read {
-            revision: format!("unreadable-{}", revision_of(error.as_bytes())),
-            parsed: Err(error),
-            bytes: None,
-        },
-    }
-}
-
-fn keep(path: &Path, bytes: Option<&[u8]>) {
-    let copy = path.with_file_name(LAST_GOOD_FILE);
-    let kept = match bytes {
-        None => match fs::remove_file(&copy) {
-            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
-            removed => removed,
-        },
-        Some(bytes) if fs::read(&copy).is_ok_and(|current| current == bytes) => Ok(()),
-        Some(bytes) => {
-            let staged = copy.with_extension("json.tmp");
-            fs::write(&staged, bytes).and_then(|()| fs::rename(&staged, &copy))
-        }
-    };
-    if let Err(error) = kept {
-        eprintln!("{LAST_GOOD_FILE} was not written: {error}");
-    }
-}
-
-fn last_good(path: &Path) -> Settings {
-    read(&path.with_file_name(LAST_GOOD_FILE))
-        .ok()
-        .flatten()
-        .and_then(|bytes| parse(&bytes).ok())
-        .unwrap_or_default()
-}
-
 impl Store {
     pub fn unbound() -> Self {
         Self {
             path: None,
-            state: Arc::new(Mutex::new(State {
-                revision: ABSENT.into(),
-                good: Settings::default(),
-                error: None,
-            })),
+            kept: Kept::unbound(LIMIT, parse),
         }
     }
 
     pub fn load(profile: &Path) -> Self {
         let path = profile.join(FILE);
-        let read = load_file(&path);
-        let (good, error) = match read.parsed {
-            Ok(settings) => {
-                keep(&path, read.bytes.as_deref());
-                (settings, None)
-            }
-            Err(error) => (last_good(&path), Some(error)),
-        };
+        let kept = Kept::load(
+            &path,
+            Missing::Default,
+            profile.join(LAST_GOOD_FILE),
+            LIMIT,
+            parse,
+        );
         Self {
             path: Some(path),
-            state: Arc::new(Mutex::new(State {
-                revision: read.revision,
-                good,
-                error,
-            })),
+            kept,
         }
-    }
-
-    fn state(&self) -> std::sync::MutexGuard<'_, State> {
-        self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     pub fn write_schema(&self) -> io::Result<()> {
@@ -193,32 +96,22 @@ impl Store {
     }
 
     pub fn agent(&self) -> Option<String> {
-        self.state().good.voyager.agent.clone()
+        self.kept.held().good.voyager.agent.clone()
+    }
+
+    pub fn orchestration_file(&self) -> Option<String> {
+        self.kept.held().good.orchestration_file.clone()
     }
 
     pub fn revision(&self) -> String {
-        self.state().revision.clone()
+        self.kept.revision()
     }
 
     pub fn reload(&self) -> bool {
-        let Some(path) = &self.path else {
-            return false;
-        };
-        let read = load_file(path);
-        let mut state = self.state();
-        if state.revision == read.revision {
-            return false;
+        match &self.path {
+            Some(path) => self.kept.reload(path, Missing::Default),
+            None => false,
         }
-        state.revision = read.revision;
-        match read.parsed {
-            Ok(settings) => {
-                keep(path, read.bytes.as_deref());
-                state.good = settings;
-                state.error = None;
-            }
-            Err(error) => state.error = Some(error),
-        }
-        true
     }
 
     pub fn view(
@@ -227,16 +120,17 @@ impl Store {
         resolve: impl FnOnce(Option<&str>) -> Choice,
         running_on: RunningOn,
         restart: Restart,
+        orchestration: FileView,
     ) -> View {
-        let state = self.state();
-        let chosen = resolve(state.good.voyager.agent.as_deref());
+        let held = self.kept.held();
+        let chosen = resolve(held.good.voyager.agent.as_deref());
         View {
-            revision: state.revision.clone(),
-            settings: state.good.clone(),
+            revision: held.revision.clone(),
+            settings: held.good.clone(),
             status: running_on.line(&chosen),
             agent: chosen.id,
             choices,
-            error: state.error.clone(),
+            error: held.error.clone(),
             path: self
                 .path
                 .as_ref()
@@ -244,6 +138,7 @@ impl Store {
                 .unwrap_or_default(),
             running_on,
             restart,
+            orchestration,
         }
     }
 
@@ -256,10 +151,10 @@ impl Store {
         if self.revision() != revision {
             return Err(CHANGED.into());
         }
-        if self.state().error.is_some() {
+        if self.kept.error().is_some() {
             return Err(BROKEN.into());
         }
-        let mut document = match read(path) {
+        let mut document = match kept_file::read(path, LIMIT) {
             Ok(None) => Map::new(),
             Ok(Some(bytes)) => match serde_json::from_slice::<Value>(&bytes) {
                 Ok(Value::Object(map)) => map,
@@ -271,9 +166,7 @@ impl Store {
         let written = serde_json::to_vec_pretty(&Value::Object(document))
             .map_err(|error| error.to_string())?;
         parse(&written).map_err(|error| format!("{key} was not written: {error}"))?;
-        let staged = path.with_extension("json.tmp");
-        fs::write(&staged, &written)
-            .and_then(|()| fs::rename(&staged, path))
+        kept_file::write(path, &written)
             .map_err(|error| format!("settings.json was not written: {error}"))?;
         self.reload();
         Ok(())
@@ -303,6 +196,7 @@ fn set(document: &mut Map<String, Value>, key: &str, value: &str) -> Result<(), 
 mod tests {
     use super::*;
     use crate::voyager_agent::choices;
+    use std::fs;
 
     fn profile(name: &str) -> PathBuf {
         let path = std::env::temp_dir().join(format!(
@@ -343,7 +237,13 @@ mod tests {
     }
 
     fn view(store: &Store, running_on: RunningOn) -> View {
-        store.view(choices(), chose(pair().0), running_on, Restart::default())
+        store.view(
+            choices(),
+            chose(pair().0),
+            running_on,
+            Restart::default(),
+            FileView::default(),
+        )
     }
 
     #[test]

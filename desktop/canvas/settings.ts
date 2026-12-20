@@ -150,6 +150,32 @@ class Settings {
           .text_size(11)
           .child(view.path)
           .child(Marker.new("settings-path", "", view.path)),
+      )
+      .child(
+        div()
+          .text_size(11)
+          .child(view.orchestration.path)
+          .child(
+            Marker.new(
+              "settings-orchestration-path",
+              "",
+              view.orchestration.path,
+            ),
+          ),
+      );
+    if (view.orchestration.error)
+      content.child(
+        div()
+          .text_size(12)
+          .text_color("#e8a0a0")
+          .child(view.orchestration.error)
+          .child(
+            Marker.new(
+              "settings-orchestration-error",
+              "",
+              view.orchestration.error,
+            ),
+          ),
       );
     const message = view.error ?? this.refusal;
     if (message)

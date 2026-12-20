@@ -7,6 +7,10 @@ export interface Settings {
    */
   $schema?: string | null;
   /**
+   * The orchestration file VoyagerShell reads, such as a copy kept with your own setup. A relative path starts from the profile folder. Without it, orchestration.toml in the profile folder.
+   */
+  orchestrationFile?: string | null;
+  /**
    * Settings for Voyager, the app's own agent.
    */
   voyager?: VoyagerSettings;

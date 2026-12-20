@@ -24,10 +24,12 @@ pub mod folders;
 mod front_door;
 #[cfg(unix)]
 pub mod install;
+pub mod kept_file;
 pub mod launch;
 mod layout_parts;
 mod layout_store;
 pub mod observation;
+pub mod orchestration;
 mod panels;
 pub mod profile_lock;
 #[cfg(unix)]

@@ -16,6 +16,11 @@ pub struct Settings {
     #[serde(default, skip_serializing_if = "VoyagerSettings::is_empty")]
     #[schemars(description = "Settings for Voyager, the app's own agent.")]
     pub voyager: VoyagerSettings,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(
+        description = "The orchestration file VoyagerShell reads, such as a copy kept with your own setup. A relative path starts from the profile folder. Without it, orchestration.toml in the profile folder."
+    )]
+    pub orchestration_file: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize, JsonSchema)]
@@ -148,6 +153,14 @@ pub struct View {
     pub running_on: RunningOn,
     pub status: String,
     pub restart: Restart,
+    pub orchestration: FileView,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct FileView {
+    pub path: String,
+    pub error: Option<String>,
 }
 
 pub fn schema() -> Schema {

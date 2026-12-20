@@ -326,6 +326,7 @@ pub struct Client {
     served: Arc<Mutex<Option<crate::voyager_agent::Served>>>,
     readiness: Arc<ready::Readiness>,
     settings: crate::settings::Store,
+    orchestration: crate::orchestration::Store,
     binding: crate::voyager_binding::Binding,
     restart: Restart,
 }
@@ -359,6 +360,8 @@ impl Client {
             },
             self.voyager_running_on(),
             self.restart.view(),
+            self.orchestration
+                .view(self.settings.orchestration_file().as_deref()),
         )
     }
 
@@ -367,11 +370,17 @@ impl Client {
     }
 
     pub fn write_settings_schema(&self) -> std::io::Result<()> {
-        self.settings.write_schema()
+        self.settings
+            .write_schema()
+            .and_then(|()| self.orchestration.write_schema())
     }
 
     pub fn reload_settings(&self) -> bool {
-        self.settings.reload() | self.restart.take_moved()
+        let settings = self.settings.reload();
+        let orchestration = self
+            .orchestration
+            .reload(self.settings.orchestration_file().as_deref());
+        settings | orchestration | self.restart.take_moved()
     }
 
     fn settings_entry_agent(&self) -> Option<String> {

@@ -9,6 +9,7 @@ export function conversationReply(data: unknown): data is import("./conversation
 export function conversationRequest(data: unknown): data is import("./conversationRequest").Request;
 export function conversationSnapshot(data: unknown): data is import("./conversationSnapshot").Snapshot;
 export function launchCatalog(data: unknown): data is import("./launchCatalog").Catalog;
+export function orchestration(data: unknown): data is import("./orchestration").Orchestration;
 export function place(data: unknown): data is import("./place").Place;
 export function processResponse(data: unknown): data is import("./processResponse").ProcessResponse;
 export function processTool(data: unknown): data is import("./processTool").ProcessInput;

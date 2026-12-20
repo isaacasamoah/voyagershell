@@ -96,6 +96,8 @@ roles! {
     SettingsRestartCancel => "settings-restart-cancel",
     SettingsError => "settings-error",
     SettingsPath => "settings-path",
+    SettingsOrchestrationPath => "settings-orchestration-path",
+    SettingsOrchestrationError => "settings-orchestration-error",
     TogglePortals => "toggle-portals",
     ClosePanel => "close-panel",
     HiddenPanels => "hidden-panels",

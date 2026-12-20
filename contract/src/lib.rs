@@ -17,6 +17,7 @@ pub mod launch;
 pub mod layout_document;
 pub mod observation;
 pub mod operations;
+pub mod orchestration;
 pub mod place;
 pub mod reply;
 pub mod settings;

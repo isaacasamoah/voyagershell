@@ -55,6 +55,7 @@ fn main() {
             "agentPrograms":schema::<voyager_contract::launch::AgentTable>(),
             "settings":voyager_contract::settings::schema(),
             "settingsView":schema::<voyager_contract::settings::View>(),
+            "orchestration":voyager_contract::orchestration::schema(),
             "place":schema::<voyager_contract::place::Place>(),
             "socketRequest":schema::<voyager_contract::socket::SocketRequest>(),
             "socketReply":schema::<voyager_contract::socket::SocketReply>()}),

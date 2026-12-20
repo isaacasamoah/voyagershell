@@ -1,0 +1,62 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "additionalProperties": false,
+  "definitions": {
+    "Line": {
+      "type": "string"
+    },
+    "State": {
+      "additionalProperties": false,
+      "properties": {
+        "means": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Line"
+            }
+          ],
+          "description": "What the word means, in one line."
+        },
+        "when": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Line"
+            }
+          ],
+          "description": "When to set the word, in one line."
+        },
+        "word": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/StateWord"
+            }
+          ],
+          "description": "The word the Fleet's tab shows."
+        }
+      },
+      "required": [
+        "word",
+        "means",
+        "when"
+      ],
+      "type": "object"
+    },
+    "StateWord": {
+      "type": "string"
+    }
+  },
+  "description": "How this person's Fleets coordinate. A missing file or section means the plain default, and the app never writes one out.",
+  "properties": {
+    "states": {
+      "description": "The state words a Fleet may show, in the order the person works through them. Without this list any word of 1 to 32 characters works.",
+      "items": {
+        "$ref": "#/definitions/State"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    }
+  },
+  "title": "Orchestration",
+  "type": "object"
+}

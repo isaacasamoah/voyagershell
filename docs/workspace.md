@@ -793,7 +793,36 @@ copy is the last good settings, so a file broken while the app was closed still
 starts the agent it last chose. The 250 ms loop of the desktop host reloads the file, so
 a hand edit shows in a running app without a relaunch, and a fixed edit clears
 the error. `contract/src/settings.rs` holds the types and the wording of the
-refusals.
+refusals. `app/src/kept_file.rs` holds the read, the revision, the last good copy
+and the reload, and the settings file and the orchestration file both use it.
+
+The orchestration file says how this person's Fleets coordinate. It is
+`orchestration.toml` in the profile, or the file that the `orchestrationFile`
+setting names, where a relative path starts from the profile folder. A missing
+`orchestration.toml` means the plain default, and the app never writes one out.
+A missing file that the setting names is an error, so a mistyped path shows
+instead of quietly falling back. In this version the file holds one section,
+`states`. It is an ordered list, and each entry has a `word` the Fleet's tab can
+show, what the word `means` and `when` to set it, each on one line. A word is 1
+to 32 characters. Without the list, any such word works. The app attaches no
+meaning to a word and checks no order between words.
+
+```toml
+[[states]]
+word = "build"
+means = "code is being written on the branch"
+when = "when the plan is approved and writing starts"
+```
+
+`app/src/orchestration.rs` owns the file through the same last good mechanism,
+with its copy at `orchestration.last-good.toml` in the profile, and writes
+`orchestration.schema.json` beside `settings.json`. The same 250 ms loop reloads
+it, reading the setting first, so pointing the setting at another file takes
+effect without a relaunch. `voyager config check <file>` runs the same parser
+without the app and names every problem with its line and column: a syntax
+error, a section or key the format does not have, a missing `means` or `when`,
+a word that is empty, too long, more than one line or listed twice, and a list
+with no words. `contract/src/orchestration.rs` holds the types and the schema.
 
 The dialog reads the view through `settings()` and writes through
 `settings_change(revision, key, value)`. The change is refused when the revision
@@ -818,11 +847,13 @@ redraws the dialog when the restart changes.
 
 The dialog has its sections down the left, which hold one section, Voyager. The
 right side shows the agent as two choices, then the running-on line, then the
-restart button and its line, then the path of the file, then any error. It opens
+restart button and its line, then the path of the file, then the path of the
+orchestration file and its error, if any, then any settings error. It opens
 from the Home button's menu and with Ctrl+comma, and Escape closes it.
 `desktop/canvas/settings.ts` draws it, and the roles `settings`,
 `settings-section`, `settings-agent`, `settings-status`, `settings-restart`,
-`settings-restart-line`, `settings-restart-cancel`, `settings-path` and
+`settings-restart-line`, `settings-restart-cancel`, `settings-path`,
+`settings-orchestration-path`, `settings-orchestration-error` and
 `settings-error` mark its parts for inspection.
 
 ## Shared panel arrangements
