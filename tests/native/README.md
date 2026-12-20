@@ -1859,9 +1859,9 @@ The control runs with `reply-is-spoken` and `typed-reply-is-silent` picked, and 
 `typed-reply-is-silent`, which checks that no typed turn is ever spoken.
 `tests/native/controls/voice-first-paragraph.patch` speaks only the first line of the reply, as the filter did before it spoke the whole answer, and `reply-is-spoken` fails on it.
 `tests/native/controls/voice-hearing.patch` puts back the hearing instruction from before this rule, which asked in its own words for a transcript. A candidate built with it must fail `requests-are-written-down`.
-`tests/native/controls/voice-reply-marker.patch` stops the reply store from removing the reply marker `[vy]` that the stand-in starts every reply with. The marker is then spoken and noted in the chat. A candidate built with it fails first at `auto-on-speakers-keeps-the-microphone-paused`, the first case that checks a reply's pieces, because the pieces that play there start with the marker. Picked to `reply-is-spoken`, it fails that case too.
 
-The stand-in wraps every prompt it hands its `UserPromptSubmit` hook the way Claude Code wraps a long paste, inside `<pasted_content id="5db2">` and `</pasted_content id="5db2">` lines. It does this for every prompt, whatever its length, so every voice and chat case runs against a prompt the agent CLI has rewrapped, and the app must find where the prompt came from by its own send record. `tests/native/controls/voice-source-by-marker.patch` makes the turn ledger read the marker at the start of the arriving text again, as the app did before the send record. Every wrapped prompt is then typed, no reply is spoken, and a candidate built with it fails at the first case that checks a spoken reply. Picked to `reply-is-spoken`, it fails that case.
+The stand-in wraps every prompt it hands its `UserPromptSubmit` hook the way Claude Code wraps a long paste, inside `<pasted_content id="5db2">` and `</pasted_content id="5db2">` lines. It does this for every prompt, whatever its length, so every voice and chat case runs against a prompt the agent CLI has rewrapped, and the app must find where the prompt came from by its own send record. `tests/native/controls/voice-source-by-marker.patch` makes the turn ledger read the marker at the start of the arriving text again, as the app did before the send record. Every wrapped prompt is then typed, so no reply line comes for the first turn that was sent. A candidate built with it fails the wait for that turn's owed reply, in `small-talk-is-sent-to-voyager-and-says-sent`, with the reason "previous reply still playing after 60 s".
+
 `tests/native/controls/voice-room.patch` turns the speech detector off, so a turn starts after 0.2 s and ends on the plain level against the room's floor, as before the room rule but with no ceiling. A candidate built with it must fail `room-sound-is-never-a-turn`.
 `tests/native/controls/voice-quiet.patch` puts back the speech-band onset that came before the detector, a pre-emphasis level against its own floor for 0.2 s, in front of the detector, so a turn starts only when both hear speech. A candidate built with it must fail `quiet-voice-is-a-turn`.
 `tests/native/controls/voice-floor-wait.patch` holds the reply to "Dock on this fleet." for 100 s before it is rendered, so the next voice case that turns voice on reaches its floor wait with that reply still owed. A candidate built with it must fail that case with the reason "previous reply still playing after 60 s", with nothing fed after it, and the voice trace kept beside the failure. The failure is blamed on the product, because the trace shows a reply owed or playing, and on the fixture only when the trace shows neither.
@@ -2167,7 +2167,11 @@ shows Thinking and Send`. The chat journey's second patch,
 `tests/native/controls/chat-follow.patch`, gives the chat's message list a fixed
 follow key, so the list no longer scrolls to the end when a new answer is drawn. A
 candidate built with it must fail `scroll-and-follow`, because the long answer is
-drawn with the first message still in view. The `terminal-input` patch makes Ctrl+Shift+C an ordinary key, so copy does
+drawn with the first message still in view. The chat journey's third patch,
+`tests/native/controls/chat-reply-marker.patch`, stops the reply store from removing the
+reply marker `[vy]` that the stand-in starts every reply with. A candidate built with it
+must fail `send-message`, because the answer it draws starts with `[vy]`. The voice journey can't catch this defect. Speech drops any bracketed marker,
+and the chat line for a spoken reply is the spoken text, so the marker never shows there. The `terminal-input` patch makes Ctrl+Shift+C an ordinary key, so copy does
 nothing. `copy-puts-the-selection-on-the-clipboard` then fails on the
 expectation `another X client reads exactly COPYβ界 from the clipboard`, and
 the observed text is the verifier's own `VERIFIER-SENTINEL`.
