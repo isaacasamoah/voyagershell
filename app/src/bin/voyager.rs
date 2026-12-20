@@ -142,7 +142,7 @@ fn fleet_state_section() -> String {
         Err((_, message)) => message,
     };
     format!(
-        "\nThis setup's words could not be read, so this guide cannot list them: {reason}. Run `voyager --skill` again to see them.\n"
+        "\nThis guide cannot list this setup's words, because they could not be read.\n{reason}\n"
     )
 }
 

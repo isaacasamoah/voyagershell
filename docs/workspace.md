@@ -894,9 +894,9 @@ The owner reads the app's last good orchestration list, held in memory, for each
 `states` list, a word outside it is refused, and the refusal names the word and each
 listed word with its meaning. Without a list, any word of 1 to 32 characters on one
 line, with no space at either end, works. A line must be one line with no control
-characters, and it may be empty. Settings shows the path and the error of the load
-that produced the list in force, so after a hand edit of `orchestrationFile` it keeps
-naming the earlier file until the next reload.
+characters, and it may be empty. Settings shows the path and the error of the latest load.
+After a failed load the last good list stays in force, and after a hand edit of
+`orchestrationFile` Settings keeps naming the earlier file until the next reload.
 
 The canvas draws the word on the Fleet's tab. Hovering shows the line, who set it,
 how long the Fleet has held the word and the word's meaning when the file lists one.
