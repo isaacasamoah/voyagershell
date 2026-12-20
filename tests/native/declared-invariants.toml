@@ -1455,6 +1455,20 @@ gap = "The gate is its own check, run by npm run architecture:check in CI, and n
 confidence = "stated"
 
 [[invariant]]
+id = "proving-stays-native"
+principle = "checks-tell-the-truth"
+says = "Proving code joins the one native verification environment. No new Python proving script is added, and the retained ones only leave."
+kind = "structure"
+owner = "verification"
+source = "The CONSTRAINTS.md rule against new Python acceptance scripts, moved into a gate rule on 20 Dec 2026"
+features = []
+guard = ["gate:no-new-python-proving"]
+type_gap = "Not state-shaped: it is which files the repository tracks."
+check = []
+gap = "The gate is its own check, run by npm run architecture:check in CI, and no check link names a gate."
+confidence = "stated"
+
+[[invariant]]
 id = "source-is-comment-free"
 principle = "none"
 says = "Changed product and verifier source carries no comments."
