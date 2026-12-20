@@ -639,15 +639,6 @@ mod tests {
     use std::fs;
     use std::path::{Path, PathBuf};
 
-    const ORPHANS: &[&str] = &[
-        "voice.before-adapter",
-        "voice-click-cuts.before-adapter",
-        "voice-mic-reopens.before-adapter",
-        "voice-streams.before-adapter",
-        "voice-join-blocked.before-voyager-adapter",
-        "voice-join-escape.before-voyager-adapter",
-    ];
-
     fn root() -> PathBuf {
         Path::new(env!("CARGO_MANIFEST_DIR")).to_path_buf()
     }
@@ -771,12 +762,8 @@ mod tests {
     }
 
     #[test]
-    fn every_control_patch_file_is_registered_or_an_orphan() {
+    fn every_control_patch_file_is_registered() {
         let registered: BTreeSet<String> = rows().into_iter().map(|(_, row)| row.patch).collect();
-        let orphans: BTreeSet<String> = ORPHANS
-            .iter()
-            .map(|name| format!("tests/native/controls/{name}.patch"))
-            .collect();
         let files: BTreeSet<String> = fs::read_dir(root().join("controls"))
             .expect("the controls folder reads")
             .map(|entry| entry.expect("the entry reads").file_name())
@@ -784,14 +771,7 @@ mod tests {
             .filter(|path| path.ends_with(".patch"))
             .collect();
         for file in &files {
-            assert!(
-                registered.contains(file) || orphans.contains(file),
-                "{file} is neither registered nor an orphan"
-            );
-        }
-        for orphan in &orphans {
-            assert!(files.contains(orphan), "{orphan} is listed but gone");
-            assert!(!registered.contains(orphan), "{orphan} is also registered");
+            assert!(registered.contains(file), "{file} is not registered");
         }
     }
 
