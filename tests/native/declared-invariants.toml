@@ -192,7 +192,7 @@ check = [
 [[principle]]
 id = "one-source-for-each-fact"
 says = "Each fact has one source. Views, agents and the voyager command share one contract and one list of operations. Generated files match their source, each id is written once, code uses one vocabulary, and contexts link only along intended edges."
-source = "AGENTS.md contract and vocabulary rules; declared invariants design, agreed by the user 19 Nov 2026"
+source = "AGENTS.md contract and vocabulary rules; declared invariants design, agreed by the user 19 Nov 2026; from the retired entries: AGENTS.md, one coherent SDK graph and generated client definitions; CONTRIBUTING.md and npm run architecture:check; plan unit S11a, one operation catalogue"
 check = [
   "gate:contract-stays-low",
   "gate:families-stay-apart",
@@ -209,7 +209,30 @@ check = [
   "gate:no-experiment-includes",
   "gate:no-unresolved-includes",
   "gate:agents-type-has-one-home",
+  "test:desktop/src/bridge.rs#every_registration_names_exactly_the_catalogue_entries",
+  "test:desktop/src/bridge.rs#a_host_function_missing_from_the_catalogue_fails_by_name",
+  "test:desktop/src/bridge.rs#a_catalogue_entry_without_a_registration_fails_by_name",
 ]
+types = [
+  "contract/src/operations.rs#Module",
+  "contract/src/lib.rs#Action",
+]
+
+[[principle.clause]]
+says = "Every native build uses the SDK prepared from the current patch list."
+why = "desktop/build.rs runs `prepare-sdk.py --check` and fails the build on a mismatch, but that check is part of the build itself, and the registry has no link kind for a build script."
+
+[[principle.clause]]
+says = "Generated client types, schemas, scripts, docs and tables match their source."
+why = "CI runs `contract:check`, `vocabulary:check` and `features:check`, which fail on a stale generated file, but the registry has no link kind for an npm script, and `core-schema:check` runs in no CI step."
+
+[[principle.clause]]
+says = "Agents and the voyager command send the same contract `Request` and `Action` that the views send, and no second list of operations exists beside them."
+why = "The bridge tests hold only that the host bridge registers exactly its catalogue entries, and no test or gate compares one caller's operations with another's."
+
+[[principle.clause]]
+says = "Every Vessel type id is written in one place and read from there."
+why = "The gate covers only the agents type id, and `type_id` is a bare String on a Vessel and in the close plan, so any literal can name a type until a Vessel type id type exists."
 
 [[principle]]
 id = "checks-tell-the-truth"
@@ -1106,34 +1129,6 @@ gap = "The check is the hc stand-in's test in the Workshop's bin/test-hc-shim.sh
 confidence = "stated"
 
 [[invariant]]
-id = "sdk-graph-coherent"
-principle = "one-source-for-each-fact"
-says = "Every native build uses the SDK prepared from the current patch list."
-kind = "developer"
-owner = "desktop-presentation"
-source = "AGENTS.md: 'Preserve one coherent SDK graph'; CONTRIBUTING.md, prepare-sdk.py; declared invariants design, section 3, agreed by Isaac 19 Nov 2026"
-features = []
-guard = []
-type_gap = "Not state-shaped: it is a build-time match between the prepared SDK and its patch list."
-check = []
-gap = "desktop/build.rs fails a build against an SDK prepared from an older patch list, but no link type names that check yet."
-confidence = "stated"
-
-[[invariant]]
-id = "generated-matches-source"
-principle = "one-source-for-each-fact"
-says = "Generated client types, schemas, scripts, docs and tables always match their source."
-kind = "developer"
-owner = "application-queue"
-source = "AGENTS.md: 'Generate client definitions and runtime validators from the owning types; do not hand-maintain competing schemas'; declared invariants design, section 3, agreed by Isaac 19 Nov 2026"
-features = []
-guard = []
-type_gap = "Not state-shaped: it compares generated files with their source. DI9 generates the docs blocks."
-check = []
-gap = "contract:check, vocabulary:check and features --check run in CI, but no link type names a script check yet. core-schema:check is not in CI."
-confidence = "stated"
-
-[[invariant]]
 id = "agent-setup-untouched"
 principle = "agnostic-of-agent-and-workflow"
 says = "Voyager never writes to an agent's own home or configuration. It passes its settings through launch flags and the environment."
@@ -1145,19 +1140,6 @@ type_gap = "Not state-shaped: it is about files outside Voyager's own profile th
 check = []
 gap = "Guarded only by review today. Section 3c named no owner, so a later unit sets it."
 confidence = "inferred"
-
-[[invariant]]
-id = "one-operation-list"
-principle = "one-source-for-each-fact"
-says = "Views, agents, the voyager command and the authority check all use one catalogue of Operations."
-kind = "developer"
-source = "AGENTS.md: 'Use one typed application contract for UI, content and agent callers'; plan unit S11a; declared invariants design, section 3c, agreed by Isaac 19 Nov 2026"
-features = ["front-door"]
-guard = []
-type_gap = "A second hand-written list of operations can exist beside the contract's Action enum, and the host bridge declarations are hand-written. S11a generates them from one catalogue."
-check = []
-gap = "Future. Unit S11a builds it. Section 3c named no owner, so a later unit sets it."
-confidence = "stated"
 
 [[invariant]]
 id = "loosening-escalates"
@@ -1214,90 +1196,6 @@ type_gap = "Agent names are plain strings in launch code, so agent-specific code
 check = []
 gap = "The gate is its own check, run by npm run architecture:check in CI, and no check link names a gate. The terms claude and codex, case-insensitive, in identifiers, enum variants and strings of Rust and canvas TypeScript source may appear only in the adapter files the rule lists. Code already on main that names them is in known-violations with its migration unit."
 confidence = "stated"
-
-[[invariant]]
-id = "contract-stays-low"
-principle = "one-source-for-each-fact"
-says = "The contract crate never depends on GPUI, the app or the desktop."
-kind = "structure"
-owner = "placement"
-source = "tests/architecture/rules.yaml; declared invariants design, sections 3 and 3e, agreed by Isaac 19 Nov 2026"
-features = []
-guard = ["gate:contract-stays-low"]
-type_gap = "Not state-shaped: it is a crate dependency graph, which the gate reads."
-check = []
-gap = "The gate is its own check, run by npm run architecture:check in CI, and no check link names a gate."
-confidence = "inferred"
-
-[[invariant]]
-id = "families-stay-apart"
-principle = "one-source-for-each-fact"
-says = "Vessel type families never use each other."
-kind = "structure"
-owner = "application-queue"
-source = "tests/architecture/rules.yaml; declared invariants design, section 3, agreed by Isaac 19 Nov 2026"
-features = []
-guard = ["gate:families-stay-apart", "gate:families-not-aliased", "gate:families-reach-shared-only", "gate:families-no-widened-visibility"]
-type_gap = "Not state-shaped: it is which modules use which, which the gate reads."
-check = []
-gap = "The gate is its own check, run by npm run architecture:check in CI, and no check link names a gate."
-confidence = "inferred"
-
-[[invariant]]
-id = "contexts-link-only-as-intended"
-principle = "one-source-for-each-fact"
-says = "Every source file belongs to one context. A context uses another only along a link listed in intended.yaml, and imports form no loop."
-kind = "structure"
-owner = "verification"
-source = "CONTRIBUTING.md, npm run architecture:check; merges one-owner-per-file, only-intended-links and no-cycles per the declared invariants design, section 3e, agreed by Isaac 19 Nov 2026"
-features = []
-guard = ["gate:one-owner-per-module", "gate:intended-edges", "gate:no-module-cycles", "gate:no-child-cycles", "gate:no-script-cycles", "gate:voyage-close-not-on-client"]
-type_gap = "Not state-shaped: it is which modules use which, which the gates read."
-check = []
-gap = "The gates are their own check, run by npm run architecture:check in CI, and no check link names a gate."
-confidence = "inferred"
-
-[[invariant]]
-id = "one-vocabulary"
-principle = "one-source-for-each-fact"
-says = "Code, docs and UI use only glossary words, and retired words fail."
-kind = "structure"
-owner = "verification"
-source = "AGENTS.md: 'Use the vocabulary in docs/glossary.md ... npm run vocabulary:check fails on a retired word'; declared invariants design, section 3, agreed by Isaac 19 Nov 2026"
-features = []
-guard = ["gate:one-vocabulary"]
-type_gap = "Not state-shaped: it is the words in source, docs and the interface."
-check = []
-gap = "The gate is its own check, run by npm run vocabulary:check in CI, and no check link names a gate."
-confidence = "stated"
-
-[[invariant]]
-id = "product-excludes-experiments"
-principle = "one-source-for-each-fact"
-says = "Product code never includes experiment code or an unresolved file."
-kind = "structure"
-owner = "verification"
-source = "AGENTS.md: 'Keep exploratory source under experiments/'; declared invariants design, section 3, agreed by Isaac 19 Nov 2026"
-features = []
-guard = ["gate:no-experiment-includes", "gate:no-unresolved-includes"]
-type_gap = "Not state-shaped: it is which files a build includes."
-check = []
-gap = "The gates are their own check, run by npm run architecture:check in CI, and no check link names a gate."
-confidence = "stated"
-
-[[invariant]]
-id = "vessel-type-id-has-one-home"
-principle = "one-source-for-each-fact"
-says = "A Vessel type id is written in one place and read from there."
-kind = "structure"
-owner = "content"
-source = "The type id rule in tests/architecture/rules.yaml, generalised per the declared invariants design, section 3, agreed by Isaac 19 Nov 2026, and retargeted from the Notes type id to the agents type id when Notes was removed"
-features = []
-guard = ["gate:agents-type-has-one-home"]
-type_gap = "type_id is a bare String on Vessel and in the close plan, so any literal can name a type. DI14 adds VesselTypeId and the gate retires."
-check = []
-gap = "The gate is its own check, run by npm run architecture:check in CI, and no check link names a gate. It covers the agents type id only."
-confidence = "inferred"
 
 [[invariant]]
 id = "core-owns-programs"
