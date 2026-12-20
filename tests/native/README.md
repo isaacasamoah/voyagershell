@@ -208,8 +208,11 @@ summary prints the counts. The `policy:` ids mirror the rules `bin/review-policy
 Workshop reports, so a renamed rule there needs the same rename in `Policy`.
 
 The `features` summary also reports which principles link a journey's control case,
-the case that the journey's negative control must fail. A principle with none is held
-only by tests, gates or formal properties. The report never fails.
+the case that the journey's negative control must fail. It counts only the control cases
+a journey registers in code, `control` and `more_controls`, and leaves out a control patch
+that this guide names but the journey does not register. A principle with none may still
+link journey cases, but no registered control is known to fail any of them. The report
+never fails.
 
 ### Journeys
 
@@ -898,7 +901,7 @@ tests/native/target/debug/voyager-verification run --journey manifest-vessel --b
 Vessel and reads its `manifest-state` label, which must show revision 0 and the
 declared initial state. `a-declared-action-changes-the-shown-state` presses the
 `manifest-action` button and reads revision 1 and the flipped state. These three are
-setup cases for the last one, because no declared invariant names them yet.
+setup cases for the last one.
 `a-broken-manifest-keeps-the-last-good-type-listed` overwrites the manifest with an
 invalid file and opens the menu again. The type must still be listed. Its control
 patch, `tests/native/controls/manifest-vessel.patch`, makes the registry drop the last
