@@ -20,8 +20,9 @@ that prove it.
 2. **Types.** The strongest guard is a type that cannot hold the bad state.
    When you change state, prefer such a type, then link it as a `type:` guard.
 3. **Unit tests.** A unit test checks one owner without the app on screen.
-   Run the Rust tests with `cargo test --workspace --locked` and the script
-   tests with `npm test`.
+   Run the app's Rust tests with `cargo test --workspace --locked`, the
+   verifier's with `cargo test --locked --manifest-path tests/native/Cargo.toml`,
+   and the script tests with `npm test`.
 4. **Native journeys.** A native journey drives the real app on an owned X11
    display with real input and records what it observed. The journeys live in
    `tests/native/src/journey/`. [Build and inspect](#build-and-inspect) shows
@@ -62,7 +63,8 @@ These capabilities are not established:
 
 Instructions and the legacy refusal gate do not prevent arbitrary shell
 execution. ETC, ORTH and DRY are required independent review criteria, not an
-automatic architecture score. Reuse resource coordination and the desktop
+automatic architecture score. The verifier must use the app's existing Core,
+API and authority boundaries. Reuse resource coordination and the desktop
 queue. Do not import pstack agent-launch or autonomous-merge authority.
 
 ### Feature registry
@@ -123,8 +125,9 @@ Voyage is never drawn.
 A failed or interrupted case ends the journey, because later cases would start
 from a state it left unknown.
 
-The verifier starts a Core only to seed a Core document, as `--core-document`
-below describes. Two presses at one point in quick succession make a double or triple
+The verifier starts a Core itself only to seed a Core document, as
+`--core-document` below describes, or for the install layout of `daily-start`
+and `release-update`. Two presses at one point in quick succession make a double or triple
 click. Six drags in a row that started at the same point each selected the whole
 word, and drags that started at different points did not.
 
@@ -160,8 +163,8 @@ click the `agents-group` button open first. Hovering the working row draws its
 hover text, which is the positive control for the silent row's pixel check.
 
 The `picture` that `voyager status` prints is covered by unit tests and replays.
-No case of `adopt-by-label` or `agent-split` judges it. `focus-hook-time` records
-each hook run in milliseconds, as a measurement of one machine, not a bar.
+No case of `adopt-by-label` or `agent-split` judges it. `focus-hook-time` passes
+when every hook run exits 0 and the slowest takes under 200 ms.
 
 In `agent-split`, `person-keeps-table-default` creates Codex twice, first from
 the shipped entry and then from an entry that names nothing. The shipped entry
@@ -197,8 +200,9 @@ current, so that log shows which request held back an adoption that never came.
   10 s glide, a staircase that finished 0.3 s before the end left the app still
   taking its last bytes when the hold released. That late intake redrew the
   pane, so the control could pass `caught-up`.
-- `caught-up` records the time to the drawing and does not judge it, because
-  under Xvfb and llvmpipe a present alone takes 40 to 117 ms.
+- `caught-up` requires the drawing to come no sooner than 120 ms after the last
+  move. It records the time after that and does not judge it, because under
+  Xvfb and llvmpipe a present alone takes 40 to 117 ms.
 - In `kept` and `throughput`, a pause past the rest would end the hold mid-drag
   and let a terminal that stopped reading catch up, so such a run is
   inconclusive. A late look after the glide is not, because neither case judges
@@ -213,7 +217,7 @@ current, so that log shows which request held back an adoption that never came.
 - `drop-after-switch` holds `DOCK_FOLLOW_MARGIN`, 400 ms, after every layout
   save has Core's reply. That margin is a timing margin, not a state wait. The
   canvas drops a Fleet click made while it finishes a dock's follow-up inspect
-  (issue 38), and no observable state marks the end of that follow-up. Clicks
+  (issue 405), and no observable state marks the end of that follow-up. Clicks
   made 300 ms or more after a dock were kept in 70 of 70 measured trials. A
   state wait replaces the margin once one exists.
 - `docks` aims at the centre of the widest other terminal's pane, not the
@@ -238,7 +242,7 @@ After launch, `Native::seeded_intact(relative)` tells a journey whether a seeded
 file is still what the fixture wrote. State that as an expectation, so a product
 that overwrites or deletes a seeded file is product blame.
 
-A relaunch ends the run with verifier blame when the profile folder changed after
+A relaunch ends the run with fixture blame when the profile folder changed after
 the first build exited, because only the verifier ran then. What the product did
 to the profile before it exited is the product's, and a case blames it by
 checking the files.
@@ -360,8 +364,9 @@ activations. Nothing in the verifier answers the requests, so no window moves. A
 journey asserts on the returned requests.
 
 The first `window-request` event in the ledger is the verifier's own test move.
-It names the observer's window and never the app's. A run that never switches to
-client decorations starts no observer and writes no `window-request` events.
+It names the observer's window and never the app's. A run starts the observer
+when it switches to client decorations or lays out an install for `daily-start`
+or `release-update`. Any other run writes no `window-request` events.
 
 ### Stand-in Voyager
 
@@ -444,11 +449,15 @@ compound case until the words in `src/journey/claude_voyager.rs` change.
 methods, so a journey can prove what the app does while Core is slow. In the
 same list, `watch:METHOD` records a method's requests and replies without
 holding them, and `arm` puts the relay in the path with nothing held, for the
-armed faults below. The relay forwards every request at once, so Core does the
-work on time and only the app's knowledge of it is late.
+armed faults below. Only an armed fault drops or stalls a request. The relay
+forwards every other request at once, so Core does the work on time and only
+the app's knowledge of it is late.
 
 A zero delay still puts the relay in the path, so zero measures the relay and
-not its absence. A run without `--core-delay` has no relay. The driver's own
+not its absence. `Journey::core_delay` in `src/journey.rs` declares the delay
+that `slow-save`, `outcomes`, `slow-list`, `home-create`, `socket-dock` and
+`avatar-drag` run under, and `--core-delay` replaces it. Any other journey run
+without `--core-delay` has no relay. The driver's own
 Core requests go to the socket directly and are never held, so an observation
 sees the true state while the app sees the delayed one.
 
@@ -504,8 +513,8 @@ run it.
 
 **Host tools.** On Fedora the packages are `pipewire`, `wireplumber`,
 `pipewire-pulseaudio`, `pipewire-alsa`, `pipewire-utils`, `pulseaudio-utils` and
-`alsa-utils`. `espeak-ng` and `ffmpeg` are needed only to regenerate the speech
-files.
+`alsa-utils`. `espeak-ng`, `edge-tts` and `ffmpeg` are needed only to regenerate
+the speech files.
 
 **The stack.** The sandbox has no `/dev/snd`, so the private audio server has no
 hardware. A `Source/Virtual` node was tried first and recorded silence, so the
@@ -552,12 +561,12 @@ Every voice case starts from a quiet app. `voice::turn_on` and `voice::turn_off`
 
 | Case | What it shows |
 | --- | --- |
-| `engine-ready` (setup) | The control reads Start voice once the engine has loaded and warmed up, and the fixed clips are kept. |
+| `engine-ready` (setup) | The control reads Start voice once the engine has loaded and warmed up, and the engine holds memory while idle. |
 | `no-capture-without-click` | No recorder is on the microphone while nobody clicks. This is the control case. |
 | `voyager-is-bound` (setup) | The app's binding file, `voyager.json` in the profile, names the live terminal of the Voyager the app started at launch. |
 | `auto-on-speakers-keeps-the-microphone-paused` | With Auto and the fixture's `speaker` sink, which reports no headphones, "What about the tests?" fed during a reply neither cuts it nor becomes a turn. The reply plays both its pieces once. The control reads Busy, never Listening while speaking. |
-| `turn-waits-for-the-sentence` | A request with a 1.35 s pause, under the 2.5 s end-of-turn silence, is one turn. |
-| `start-thump-is-not-speech` | A 0.1 s, 120 Hz thump as the microphone opens, then a sentence, is one turn that holds the whole sentence. |
+| `turn-waits-for-the-sentence` | A request whose longest pause, counted in 20 ms frames, is 1.3 to 1.45 s, under the 2.5 s end-of-turn silence, is one turn. |
+| `start-thump-is-not-speech` | A 0.2 s, 120 Hz thump as the microphone opens, then a sentence, is one turn that holds the whole sentence. |
 | `connecting-then-listening` | A click shows Connecting, then Listening, at least 0.28 s after the microphone opens. |
 | `silence-keeps-voice-on` | Through 12 s of silence the control reads Listening and no turn is marked. |
 | `click-turns-voice-off` | A click while listening shows Start voice and closes the microphone. Speech fed afterwards is never heard. |
@@ -673,7 +682,7 @@ or a room.
 
 ### Daily start
 
-The run's `.bashrc` makes the profile's first shell print a rising count. The count comes from the shell, because the fixture's Core client has no input operation and an app started by `voyager start` writes no inspection. Every later case requires the count to rise by at least two, so the program kept running, not only its pid.
+The run's `.bashrc` makes the profile's first shell print a rising count. The count comes from the shell, because the fixture's Core client has no input operation and an app started by `voyager start` writes no inspection. Each case from `second-start-focuses` to `failed-build-returns` requires the count to rise by at least two, so the program kept running, not only its pid.
 
 The candidate is build A and carries every app-behaviour verdict. The second binary is build B, a distinct binary for the switch mechanics only.
 
@@ -688,6 +697,8 @@ The candidate is build A and carries every app-behaviour verdict. The second bin
 
 `failed-build-returns` runs while A is current, after the update cases, and only `starts-with-core-only-where-the-installer-put-it` runs after it. Each plant in `tests/native/controls/` fails one case:
 
+- `daily-start.patch` treats every exit before ready as a failure, so `failed-build-returns` fails.
+- `daily-start-core.patch` starts the app with the caller's environment and no Core lookup, so `starts-with-core-only-where-the-installer-put-it` fails on the app's Core connection.
 - `daily-start-installed.patch` launches the build `previous` names, which a first start lacks.
 - `daily-start-update.patch` clears `next` without moving `current`.
 - `daily-start-focus.patch` answers a raise without activating the window. It fails `second-start-focuses` with any distinct B.
@@ -746,6 +757,11 @@ To run a control, use a checkout that you can discard:
    `checks.json` is the control case. A failed case skips every case after it.
 5. Revert the patch with `git apply -R` and build again before any other run.
 
+The `agent-split` control ends `inconclusive` by design and exits 2. The cases
+after `create-vessel-splits-beside` need the second Fleet that case sets up.
+The control holds when `checks.json` shows `create-vessel-splits-beside` failed
+and blamed on the product.
+
 The extra controls below name their case and expectation only here. Each patch
 is `tests/native/controls/<patch>.patch`.
 
@@ -796,6 +812,10 @@ is `tests/native/controls/<patch>.patch`.
 | `agent-switch-repeats` | `agent-switch` | `the-handoff-is-sent-once` | `the saved record held no handoff once the first start was confirmed` |
 | `agent-switch-notice-fades` | `agent-switch` | `a-missing-transcript-is-said-not-hidden` | `the status line on screen says Voyager is on Claude but Codex's transcript was not found, and where it looked` |
 
+The rows for `avatar-click-wait`, `dock-home-view`, `avatar-click-away`,
+`avatar-click-parked`, `avatar-click-portal` and `home-notice-dropped` are
+predictions until each control runs.
+
 `dock-home-keeps-keyboard` does not fail with `avatar-home-prepare`. No journey
 control reaches the expectation that the not-found line is still there when the
 canvas draws the rename. The canvas test `a start-up notice stays through replies
@@ -824,9 +844,9 @@ traces `sent`. From `sent` to the Escape's outcome measured about 6.2 s, and the
 rest's line reaches the stand-in about 0.2 s later, about 11.6 s in all. 16 s
 leaves 4.4 s of margin. With 8 s the case failed once, when one send took
 2.25 s, and `--core-delay terminal.send=2300` reproduces that failure.
-`SLOW_TURN_ENDED` in `src/native/settle.rs` keeps the 4 s after the turn that
-the old 12 s watch left around the old 8 s turn, which passed in every settings
-run. The case reads the stand-in's `heard` line from the ended terminal, so a
+`SLOW_TURN_ENDED` in `src/native/settle.rs` is the turn plus 4 s plus a 4 s
+margin. The old 12 s watch left the same 4 s around the old 8 s turn, which
+passed in every settings run. The case reads the stand-in's `heard` line from the ended terminal, so a
 terminal that ends before the turn is over still fails it.
 
 `typing-right-after-a-dock-reaches-the-vessel` sends its probe key 50 ms after
@@ -922,7 +942,7 @@ programs that a journey starts by name are these:
 | `/voyager/bin/codex` | The verifier, as a stand-in agent that prints its arguments. |
 | `/voyager/bin/claude` | Without `--claude`, the verifier, as the stand-in agent that [Stand-in Voyager](#stand-in-voyager) describes. With `--claude`, the package's `bin/claude.exe`. |
 | `/voyager/bin/voyager` | The candidate's sibling `voyager` command, when its folder holds one, in every journey except `voyager-command`. Its hash is not pinned. |
-| `/voyager/bin/hc-delay` | The verifier, as the Core reply relay. It does nothing unless `--core-delay` names it. |
+| `/voyager/bin/hc-delay` | The verifier, as the Core reply relay. It does nothing unless `--core-delay` or the journey's declared delay names it. |
 | `/voyager/codex` | The `--codex` package. Its entrypoint must match `--codex-sha256` when it opens. A `run` puts its `bin` folder on the app's `PATH` ahead of `/voyager/bin` and does not check the hash again. |
 | `/voyager/claude` | The `--claude` package. Its entrypoint must match `--claude-sha256` when it opens and again after the run, and a changed package makes the run unavailable. |
 
@@ -963,13 +983,14 @@ physical input latency.
 
 #### Locating controls
 
-`Native::click_at`, `Native::drag_between` and `Terminal::click_cell` take a
-point inside a named control. Each refuses a point outside that control or
+`Native::click_at` and `Native::drag_between` take a point inside a named
+control. `Terminal::click_cell` takes a column and a row and clicks the centre
+of that cell through `click_at`. Each refuses a point outside that control or
 under the avatar.
 
 An `Owed` in `src/native/settle.rs` is a wait that the product or a run option
 owes a case. Declare each one once, and name its source in the pull request that
-adds it. The table records the source of 17 of the 37 constants. The others have
+adds it. The table records the source of 17 of the 36 constants. The others have
 no source recorded here.
 
 | Owed | Source |
@@ -1042,8 +1063,9 @@ the app prove nothing about X.
 `doctor` and `run` need `--assets` unless the candidate's `--version` reports
 `assets: embedded`.
 
-The current candidate writes nothing to `native.log`, so an empty `native.log`
-is expected.
+The candidate's stderr goes to `native.log`. A clean start writes nothing
+there, so an empty file is expected then. The trace variables and the voice
+journey's cut-at-limit line do write to it.
 
 A run that ends early leaves no `checks.json`. Treat it as inconclusive and
 start a new run in a new directory. A timeout is not permission to replay.
@@ -1083,8 +1105,16 @@ need in the journey or pick the earlier case too.
 
 ### ETC, orthogonality and DRY
 
-`AGENTS.md` and `CONTRIBUTING.md` hold the review criteria for this crate.
-`tests/architecture/` holds its architecture rules.
+A review of this crate checks these criteria. No tool scores them.
+
+- Easy to change. A new journey reuses the shared setup, identity, recording
+  and cleanup. A platform change does not rewrite expected feature behavior.
+- Orthogonality. Product code does not depend on the fixture. The reporting
+  gate in `src/lifecycle.rs` does no I/O. Core owns programs.
+- DRY. One owner defines each run rule and action. Repeated text alone is not
+  evidence of duplicated knowledge.
+
+`tests/architecture/` holds the crate's architecture rules.
 
 ### Inspected sources
 
@@ -1127,11 +1157,17 @@ a status within about 100 ms.
 
 ## Retained Python journey reference
 
-The route checks in `tests/native/test_routes.py` launch nothing. The native input script opens a desktop session
-when it runs, so inspect input scripts without importing them. A native journey
+The route checks in `tests/native/test_routes.py` launch no app, model, Core or
+desktop-input session. The native input script opens a desktop session when it
+runs, so inspect input scripts without importing them. A native journey
 needs the actual candidate binary, a unique session, profile and evidence path,
 and serialized input.
 
 Pass an explicit `--binary` path, because binary resolution is relative to the
 caller. Moving source does not reaccept an old journey or prove the migrated
 native path.
+
+Each `prove.py` route needs `--legacy-reproduction`. A route started with
+`--review` leaves the app and its processes running. In `terminal-scrolling`,
+set `VOYAGER_SCROLL_ISOLATED_X11=1` only with `--isolated-x11`.
+`VOYAGER_SCROLL_AGENT=1` makes one real call to the installed Codex.
