@@ -1255,7 +1255,7 @@ features:
         owner: conversation-provider
         guards: ['type:app/src/audio_io.rs#Gate', 'type:app/src/voice_parts.rs#Waiting', 'type:app/src/voice_settings.rs#TalkOver', 'type:app/src/voice_talk_over.rs#Sounding']
         checks:
-          - 'journey:voice-talk-over/speech-during-the-acknowledgement-cuts-it-and-gets-both-replies'
+          - 'journey:voice-talk-over/speech-during-the-acknowledgement-cuts-it-and-joins-the-request'
           - 'journey:voice/turn-waits-for-the-sentence'
           - 'journey:voice/start-thump-is-not-speech'
           - 'journey:voice/connecting-then-listening'
@@ -1283,7 +1283,7 @@ features:
         checks:
           - 'journey:voice/a-paused-request-reaches-voyager-as-two-messages-in-order'
           - 'journey:voice/a-long-rest-to-a-long-request-reaches-voyager-whole'
-          - 'journey:voice/a-rest-queued-behind-a-turn-escape-did-not-stop-gets-both-replies'
+          - 'journey:voice/a-rest-queued-behind-a-turn-escape-did-not-stop-joins-it'
           - 'test:app/src/voice_layer_busy_tests.rs#speech_after_a_send_is_a_new_turn_and_each_part_is_sent_once_in_order'
           - 'test:app/src/voice_layer_talk_over_tests.rs#speech_that_resumes_while_the_turn_is_heard_is_the_next_turn_and_no_audio_is_heard_twice'
           - 'journey:voice/a-request-with-pauses-only-between-sentences-reaches-voyager-whole'
@@ -1326,9 +1326,9 @@ features:
         journeys: [codex-voyager, voice]
       - id: voice-speaks-each-message
         kind: user
-        says: 'While voice is on, each message Voyager writes in a turn that one of the person''s spoken messages started or reached is spoken once, as soon as Voyager finishes writing it. A turn that answers only messages typed in the chat window or sent by other agents is never spoken.'
+        says: 'While voice is on, each message Voyager writes in a turn that one of the person''s spoken messages started or reached is spoken once, as soon as Voyager finishes writing it. If the person speaks again before any answer to their last spoken message starts playing, their new words join that request. The answers not yet played go to the chat unspoken, and Voyager answers the whole request in one reply. A turn that answers only messages typed in the chat window or sent by other agents is never spoken.'
         owner: conversation-provider
-        guards: ['type:app/src/voice_reply.rs#Watcher', 'type:app/src/replies.rs#Message']
+        guards: ['type:app/src/voice_reply.rs#Watcher', 'type:app/src/replies.rs#Message', 'type:app/src/voice_parts.rs#Waiting']
         checks:
           - 'journey:voice/reply-is-spoken'
           - 'journey:voice/typed-reply-is-silent'
@@ -1341,6 +1341,8 @@ features:
           - 'test:app/src/voice_reply.rs#a_prompt_queued_behind_a_running_turn_gets_both_replies_in_order_and_none_dropped'
           - 'test:app/src/voice_reply.rs#a_turn_with_messages_is_spoken_from_its_messages_only'
           - 'test:app/src/voyager_agent/codex_run_tests.rs#a_message_completed_with_no_deltas_keeps_its_words'
+          - 'test:app/src/voice_layer_talk_over_tests.rs#words_said_before_the_answer_plays_join_the_request_and_the_answer_goes_to_the_chat'
+          - 'test:app/src/voice_layer_talk_over_tests.rs#a_cough_before_the_answer_plays_joins_nothing_and_the_answer_plays'
         formal: []
         journeys: [voice]
       - id: voice-says-the-request-was-sent

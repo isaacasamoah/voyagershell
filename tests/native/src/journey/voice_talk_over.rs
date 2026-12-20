@@ -16,7 +16,7 @@ cases! {
     CutReplyStaysStopped => "a-cut-reply-stays-stopped-with-the-rest-in-the-chat",
     BackchannelIsSent => "a-backchannel-cuts-the-reply-and-is-sent-as-a-new-turn",
     WordsAreANewTurn => "words-over-a-reply-reach-voyager-as-a-new-turn",
-    SpeechDuringTheAcknowledgement => "speech-during-the-acknowledgement-cuts-it-and-gets-both-replies",
+    SpeechDuringTheAcknowledgement => "speech-during-the-acknowledgement-cuts-it-and-joins-the-request",
 }
 
 pub const CONTROL: Case = Case::WaveIsGreen;
@@ -24,6 +24,7 @@ pub const CONTROL: Case = Case::WaveIsGreen;
 const HEARD: &str = "Stand-in claude heard: ";
 const CUT_OFF: &str = "[cut off]";
 const SPOKEN: &str = "[spoken]";
+const JOINED: &str = "[spoken] [joins]";
 const LONG_START: &str = "Here's where things stand.";
 const LONG_LAST: &str = "Want me to walk through any of it?";
 const SPOKEN_AS: &str = "Docked on this fleet. The Fleet was already open.";
@@ -259,19 +260,18 @@ fn drive_cases(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
                 first(marks, "acknowledgement-cut").is_some(),
             )
             .expect(
-                "Voyager receives the question and then the speech as a second plain spoken message",
+                "Voyager receives the question and then the speech as a spoken message that joins it",
                 heard_lines(&screen, SPOKEN) == heard_lines(&before, SPOKEN) + 2
+                    && heard_lines(&screen, JOINED) == heard_lines(&before, JOINED) + 1
                     && occurrences(&screen, "[whole]") == occurrences(&before, "[whole]")
                     && count(marks, "sent") == 2,
             )
             .expect(
-                "both replies are spoken, the question's and then the second message's",
-                spoken.len() == 2
-                    && spoken[0].starts_with(LONG_START)
-                    && spoken[1] == SPOKEN_AS,
+                "only the reply to the joined request is spoken, and the question's reply is not",
+                spoken.len() == 1 && spoken[0] == SPOKEN_AS,
             )
             .expect(
-                "the chat gains both replies in that order",
+                "the chat gains the question's reply and then the joined reply, in that order",
                 added.anchored
                     && added.lines.len() == 2
                     && added.lines[0].contains(LONG_START)

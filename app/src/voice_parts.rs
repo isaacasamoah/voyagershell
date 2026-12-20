@@ -4,7 +4,7 @@ use crate::{
     speech::{Clip, Phrase, Refusal, SpokenText},
 };
 use std::{
-    collections::VecDeque,
+    collections::{HashSet, VecDeque},
     fs::OpenOptions,
     io::{self, Write},
     path::PathBuf,
@@ -54,6 +54,7 @@ pub(crate) type Rendered = Result<(Clip, String), String>;
 pub(crate) const RATE_CHANGED: &str = "The voice engine changed its sample rate within a reply";
 
 pub(crate) struct Reply {
+    pub turn: Option<String>,
     pub text: Option<SpokenText>,
     pub label: String,
     pub first: (Clip, String),
@@ -61,27 +62,67 @@ pub(crate) struct Reply {
 }
 
 #[derive(Default)]
-pub(crate) struct Waiting(Mutex<VecDeque<Reply>>);
+struct Queue {
+    replies: VecDeque<Reply>,
+    started: bool,
+    closed: HashSet<String>,
+}
+
+#[derive(Default)]
+pub(crate) struct Waiting(Mutex<Queue>);
 
 impl Waiting {
-    fn queue(&self) -> MutexGuard<'_, VecDeque<Reply>> {
+    fn queue(&self) -> MutexGuard<'_, Queue> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    pub fn push(&self, reply: Reply) {
-        self.queue().push_back(reply);
+    pub fn push(&self, reply: Reply) -> Option<SpokenText> {
+        let mut queue = self.queue();
+        if reply
+            .turn
+            .as_ref()
+            .is_some_and(|turn| queue.closed.contains(turn))
+        {
+            return reply.text;
+        }
+        queue.replies.push_back(reply);
+        None
     }
 
     pub fn next(&self) -> Option<Reply> {
-        self.queue().pop_front()
+        let mut queue = self.queue();
+        let reply = queue.replies.pop_front()?;
+        queue.started |= reply.text.is_some();
+        Some(reply)
+    }
+
+    pub fn joins(&self, running: bool) -> bool {
+        let queue = self.queue();
+        !queue.started && (running || !queue.replies.is_empty())
+    }
+
+    pub fn sent(&self, closing: Option<HashSet<String>>) -> Vec<Reply> {
+        let mut queue = self.queue();
+        queue.started = false;
+        match closing {
+            Some(turns) => {
+                queue.closed = turns;
+                queue.replies.drain(..).collect()
+            }
+            None => Vec::new(),
+        }
+    }
+
+    pub fn is_closed(&self, turn: &str) -> bool {
+        self.queue().closed.contains(turn)
     }
 
     pub fn any(&self) -> bool {
-        !self.queue().is_empty()
+        !self.queue().replies.is_empty()
     }
 
     pub fn all(&self) -> Vec<Reply> {
-        self.queue().drain(..).collect()
+        self.queue().replies.drain(..).collect()
     }
 }
 
@@ -279,5 +320,61 @@ mod tests {
             let parsed: serde_json::Value = serde_json::from_str(line).unwrap();
             assert!(parsed["event"].is_string(), "{line}");
         }
+    }
+
+    fn waiting(turn: Option<&str>, text: Option<&str>) -> Reply {
+        let (_, rest) = mpsc::channel();
+        Reply {
+            turn: turn.map(str::to_owned),
+            text: text.and_then(SpokenText::from_reply),
+            label: String::new(),
+            first: (
+                Clip {
+                    rate: 24_000,
+                    pcm: Vec::new(),
+                },
+                String::new(),
+            ),
+            rest,
+        }
+    }
+
+    fn closing(turns: &[&str]) -> Option<HashSet<String>> {
+        Some(turns.iter().map(|turn| (*turn).to_owned()).collect())
+    }
+
+    #[test]
+    fn words_before_any_answer_plays_join_and_take_the_waiting_answers() {
+        let queue = Waiting::default();
+        assert!(!queue.joins(false));
+        assert!(queue.joins(true));
+        assert!(queue.push(waiting(Some("a"), Some("Done."))).is_none());
+        assert!(queue.joins(false));
+        let joined = queue.sent(closing(&["a"]));
+        assert_eq!(joined.len(), 1);
+        assert!(!queue.any());
+        assert!(queue.is_closed("a"));
+        assert!(queue.push(waiting(Some("a"), Some("Late."))).is_some());
+        assert!(queue.push(waiting(Some("b"), Some("Next."))).is_none());
+    }
+
+    #[test]
+    fn once_an_answer_starts_playing_the_next_words_join_nothing_until_the_next_send() {
+        let queue = Waiting::default();
+        assert!(queue.push(waiting(Some("a"), Some("Done."))).is_none());
+        assert!(queue.push(waiting(Some("a"), Some("More."))).is_none());
+        assert!(queue.next().is_some());
+        assert!(!queue.joins(true));
+        assert!(queue.sent(None).is_empty());
+        assert!(queue.any());
+        assert!(queue.joins(false));
+    }
+
+    #[test]
+    fn a_said_line_is_not_an_answer_starting() {
+        let queue = Waiting::default();
+        assert!(queue.push(waiting(None, None)).is_none());
+        assert!(queue.next().is_some());
+        assert!(queue.joins(true));
     }
 }

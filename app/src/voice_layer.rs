@@ -244,7 +244,7 @@ impl Exchange<'_> {
             return otherwise;
         }
         let decided = match record.unheard() {
-            Some(_) if quitting => Decided::Voyager(spoken::prompt(&record.text(""))),
+            Some(_) if quitting => Decided::Voyager(record.text("")),
             _ => self.decide(record),
         };
         self.seam.report(Event::Status(Phase::Hearing, None));
@@ -379,6 +379,24 @@ impl Exchange<'_> {
         }
     }
 
+    fn joined(&self, joins: bool) {
+        let closing = joins.then(|| {
+            self.replies
+                .snapshot()
+                .turns
+                .into_iter()
+                .filter(|turn| turn.kind == spoken::Kind::Spoken)
+                .map(|turn| turn.id)
+                .collect()
+        });
+        for reply in self.waiting.sent(closing) {
+            self.trace.mark("reply-joined");
+            if let Some(text) = reply.text {
+                self.seam.report(Event::Chat(text.as_str().to_owned()));
+            }
+        }
+    }
+
     fn unspoken_waiting(&self) {
         for reply in self.waiting.all() {
             if let Some(text) = reply.text {
@@ -463,9 +481,14 @@ impl Exchange<'_> {
                     .mark_words("acknowledgement-started", Phrase::Missed.key());
                 finish
             }
-            Decided::Voyager(prompt) => {
-                let interrupting =
-                    standing == Standing::Working && self.replies.spoken_turn_running();
+            Decided::Voyager(words) => {
+                let running = self.replies.spoken_turn_running();
+                let interrupting = standing == Standing::Working && running;
+                let joins = self.waiting.joins(running);
+                let prompt = match joins {
+                    true => spoken::joined_prompt(&words),
+                    false => spoken::prompt(&words),
+                };
                 let standing = match interrupting {
                     true => Standing::Idle,
                     false => standing,
@@ -477,7 +500,10 @@ impl Exchange<'_> {
                             Some(microphone) => self.keep_hearing(microphone, send),
                             None => send(),
                         }
-                        .map(|()| Phrase::Sent)
+                        .map(|()| {
+                            self.joined(joins);
+                            Phrase::Sent
+                        })
                     }
                     Acknowledgement::Refuse(refusal) => Ok(refusal.phrase()),
                 };

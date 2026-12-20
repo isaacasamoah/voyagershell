@@ -28,7 +28,7 @@ fn speaking_while_voyager_works_on_a_spoken_turn_stops_it_then_sends_the_words_a
     rig.serve("rename the fleet");
     assert_eq!(
         writes(&rig),
-        vec![talk_over::ESCAPE, "[spoken] rename the fleet"]
+        vec![talk_over::ESCAPE, "[spoken] [joins] rename the fleet"]
     );
 }
 
@@ -114,7 +114,7 @@ fn an_accepted_rest_sent_as_a_new_turn_is_a_prompt_the_restart_waits_to_arrive()
     let rig = talked_over_through(&restart, false);
     assert_eq!(
         writes(&rig),
-        vec![talk_over::ESCAPE, "[spoken] rename the fleet"]
+        vec![talk_over::ESCAPE, "[spoken] [joins] rename the fleet"]
     );
     assert!(!restart.prompts_settled());
     replies.prompt_arrived("p1");

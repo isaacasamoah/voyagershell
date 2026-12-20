@@ -1,14 +1,13 @@
 diff --git a/app/src/voice_speaker.rs b/app/src/voice_speaker.rs
-index 1bb8ea1e..412d653c 100644
 --- a/app/src/voice_speaker.rs
 +++ b/app/src/voice_speaker.rs
-@@ -140,6 +140,9 @@ fn say(parts: &Parts, line: &Line) {
+@@ -140,6 +140,9 @@
          Some(text) => text.as_str().to_owned(),
          None => first.1.clone(),
      };
 +    if matches!(line, Line::Reply { text, .. } if text.as_str().starts_with("Docked on this fleet")) {
 +        std::thread::sleep(std::time::Duration::from_secs(100));
 +    }
-     parts.waiting.push(Reply {
+     let refused = parts.waiting.push(Reply {
+         turn: turn.cloned(),
          text: text.cloned(),
-         label,

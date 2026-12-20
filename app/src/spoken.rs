@@ -6,12 +6,17 @@ use voyager_contract::VesselId;
 pub use voyager_contract::socket::TurnKind as Kind;
 
 pub const MARKER: &str = "[spoken]";
+pub const JOINS: &str = "[joins]";
 pub const CHAT: &str = "[chat]";
 pub const APP_MARKER: &str = "[app]";
 pub const REPLY_MARKER: &str = "[vy]";
 
 pub fn prompt(words: &str) -> String {
     format!("{MARKER} {words}")
+}
+
+pub fn joined_prompt(words: &str) -> String {
+    format!("{MARKER} {JOINS} {words}")
 }
 
 pub fn chat_prompt(words: &str) -> String {
@@ -21,6 +26,12 @@ pub fn chat_prompt(words: &str) -> String {
 pub fn chat_rule() -> String {
     format!(
         "A {CHAT} prompt was typed in the chat window. Answer it in writing, in your usual written style, and never speak it."
+    )
+}
+
+pub fn joins_rule() -> String {
+    format!(
+        "A {MARKER} {JOINS} message continues your last spoken request, and the person has not heard your answer to it. Answer the whole request in one reply."
     )
 }
 

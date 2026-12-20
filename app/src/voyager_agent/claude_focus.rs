@@ -18,9 +18,10 @@ const SESSION_LINE: &str =
     "This is the app's background Voyager session, which runs with VOYAGER_BACKGROUND=1.";
 pub(crate) fn rules() -> String {
     format!(
-        "{SESSION_LINE} {} {} {}\n{}",
+        "{SESSION_LINE} {} {} {} {}\n{}",
         crate::spoken::reply_rule(),
         crate::spoken::app_rule(),
+        crate::spoken::joins_rule(),
         crate::spoken::chat_rule(),
         crate::spoken::guide()
     )
@@ -36,9 +37,10 @@ fn prompt_rules(kind: Kind) -> String {
             crate::spoken::written_guide()
         ),
         Kind::Spoken | Kind::Typed | Kind::App => format!(
-            "{SESSION_LINE} {} {}\n{}",
+            "{SESSION_LINE} {} {} {}\n{}",
             crate::spoken::reply_rule(),
             crate::spoken::app_rule(),
+            crate::spoken::joins_rule(),
             crate::spoken::guide()
         ),
     }
@@ -197,7 +199,7 @@ mod tests {
     use super::*;
 
     const REMINDER_BOUND: usize = 4532;
-    const SPOKEN_RULES_BYTES: usize = 4081;
+    const SPOKEN_RULES_BYTES: usize = 4231;
     const CHAT_RULES_BYTES: usize = 4020;
     use voyager_contract::Context;
 

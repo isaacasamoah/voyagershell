@@ -51,6 +51,7 @@ fn reply_from(text: &str, rendered: &[usize]) -> (Reply, Sender<Rendered>) {
         rendering.send(Ok((piece(*length), String::new()))).unwrap();
     }
     let reply = Reply {
+        turn: None,
         text: SpokenText::from_reply(text),
         label: text.into(),
         first: (piece(rendered[0]), String::new()),
@@ -531,7 +532,8 @@ fn a_reply_with_the_microphone_paused_plays_every_piece_in_order_and_listening_r
     }
     drop(rendering);
     let rig = Rig::new(vec![Mic::Opens(sentence())], Standing::Idle, false);
-    rig.waiting.push(Reply {
+    let _ = rig.waiting.push(Reply {
+        turn: None,
         text: SpokenText::from_reply(REPLY),
         label: REPLY.into(),
         first: (piece(7), String::new()),
@@ -550,4 +552,52 @@ fn with_the_microphone_open_a_reply_cut_by_a_backchannel_stays_stopped() {
     let long = played.iter().filter(|length| **length == LONG).count();
     assert_eq!(long, 1, "the cut piece played again: {played:?}");
     assert_eq!(rig.audio.cut.lock().unwrap().first(), Some(&true));
+}
+
+fn answer_arrives_during_part_two(second: Vec<Step>) -> Vec<Step> {
+    let mut steps = sentence();
+    steps.push(listening_again());
+    steps.extend(spoken(5));
+    steps.push(Step::WaitingReply);
+    steps.extend(second);
+    steps.extend(frames(quiet, TURN_END));
+    steps.extend(frames(quiet, PAUSE_FRAMES + 20));
+    steps
+}
+
+#[test]
+fn words_said_before_the_answer_plays_join_the_request_and_the_answer_goes_to_the_chat() {
+    let rig = Rig::new(
+        vec![Mic::Opens(answer_arrives_during_part_two(spoken(10)))],
+        Standing::Idle,
+        false,
+    );
+    rig.serve_with(&Arc::new(Hears::new(
+        &["open the roadmap", "and the fleet beside it"],
+        Duration::ZERO,
+    )));
+    assert_eq!(
+        rig.said(),
+        vec![
+            "[spoken] open the roadmap",
+            "[spoken] [joins] and the fleet beside it"
+        ]
+    );
+    assert!(!rig.played().contains(&WAITING_CLIP));
+    assert!(rig.notes().iter().any(|note| note == "Done."));
+}
+
+#[test]
+fn a_cough_before_the_answer_plays_joins_nothing_and_the_answer_plays() {
+    let rig = Rig::new(
+        vec![Mic::Opens(answer_arrives_during_part_two(Vec::new()))],
+        Standing::Idle,
+        false,
+    );
+    rig.serve_with(&Arc::new(Hears::new(
+        &["open the roadmap", ""],
+        Duration::ZERO,
+    )));
+    assert_eq!(rig.said(), vec!["[spoken] open the roadmap"]);
+    assert!(rig.played().contains(&WAITING_CLIP));
 }

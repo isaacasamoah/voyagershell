@@ -52,6 +52,7 @@ const WAITING_CLIP: usize = 7;
 fn waiting_reply() -> Reply {
     let (_, rest) = std::sync::mpsc::channel();
     Reply {
+        turn: None,
         text: SpokenText::from_reply("Done."),
         label: "Done.".into(),
         first: (
@@ -72,9 +73,13 @@ impl Frames for Script {
                 Some(Step::Frame(frame)) => return Ok(frame),
                 Some(Step::Click) => click(&self.shared),
                 Some(Step::Quit) => self.shared.update(|state| state.shutdown = true),
-                Some(Step::WaitingReply) => self.waiting.push(waiting_reply()),
+                Some(Step::WaitingReply) => {
+                    let _ = self.waiting.push(waiting_reply());
+                }
                 Some(Step::Fail) => return Err(io::Error::other("ended")),
-                Some(Step::Reply(reply)) => self.waiting.push(reply),
+                Some(Step::Reply(reply)) => {
+                    let _ = self.waiting.push(reply);
+                }
                 Some(Step::Wait(time)) => thread::sleep(time),
                 Some(Step::See(seen)) => {
                     let phase = self.shared.state.lock().unwrap().snapshot.phase.clone();
@@ -520,7 +525,7 @@ fn a_shutdown_while_the_acknowledgement_plays_cuts_it() {
 #[test]
 fn a_click_off_while_a_reply_plays_with_the_microphone_paused_never_opens_the_microphone_again() {
     let rig = Rig::new(vec![Mic::Opens(sentence())], Standing::Idle, false);
-    rig.waiting.push(waiting_reply());
+    let _ = rig.waiting.push(waiting_reply());
     *rig.audio.while_playing.lock().unwrap() = Some(click);
     rig.shared.update(|state| state.snapshot.on = true);
     thread::scope(|scope| {
@@ -614,7 +619,7 @@ fn a_reply_waits_through_a_short_gap_after_the_first_word() {
     rig.shared.update(|state| state.snapshot.on = true);
     let vocabulary: Vocabulary = Arc::new(Vec::new);
     rig.exchange(Arc::new(Heard("x")), &vocabulary).listen();
-    assert_eq!(rig.said(), vec!["[spoken] x"]);
+    assert_eq!(rig.said(), vec!["[spoken] [joins] x"]);
 }
 
 #[test]
@@ -643,7 +648,7 @@ fn a_reply_waits_while_the_person_is_mid_sentence() {
     rig.shared.update(|state| state.snapshot.on = true);
     let vocabulary: Vocabulary = Arc::new(Vec::new);
     rig.exchange(Arc::new(Heard("x")), &vocabulary).listen();
-    assert_eq!(rig.said(), vec!["[spoken] x"]);
+    assert_eq!(rig.said(), vec!["[spoken] [joins] x"]);
 }
 
 #[test]
@@ -890,12 +895,12 @@ fn a_rest_after_the_send_and_before_the_reply_is_sent_as_the_next_turn() {
     rig.serve_with(&hearing);
     assert_eq!(
         rig.said(),
-        vec!["[spoken] open the roadmap", "[spoken] in the build fleet"]
+        vec![
+            "[spoken] open the roadmap",
+            "[spoken] [joins] in the build fleet"
+        ]
     );
-    assert_eq!(
-        rig.played(),
-        vec![mark(Phrase::Sent), mark(Phrase::Sent), WAITING_CLIP]
-    );
+    assert_eq!(rig.played(), vec![mark(Phrase::Sent), mark(Phrase::Sent)]);
 }
 
 #[test]

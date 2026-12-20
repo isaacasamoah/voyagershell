@@ -7,10 +7,10 @@ index dec1cab0..f15c23e9 100644
                  continue;
              }
 -            let Some(sounding) = self.start_reply(reply, Phase::Speaking) else {
-+            let Reply { text, label, first, rest } = reply;
++            let Reply { turn, text, label, first, rest } = reply;
 +            let (none, nothing) = std::sync::mpsc::channel();
 +            drop(none);
-+            let only_first = Reply { text, label, first, rest: nothing };
++            let only_first = Reply { turn, text, label, first, rest: nothing };
 +            let Some(sounding) = self.start_reply(only_first, Phase::Speaking) else {
                  continue;
              };

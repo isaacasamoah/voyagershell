@@ -113,11 +113,11 @@ pub(crate) fn unspoken(seam: &Seam, trace: &Trace, text: &str) {
 }
 
 fn say(parts: &Parts, line: &Line) {
-    let text = match line {
-        Line::Reply { text, .. } => Some(text),
-        Line::Said(_) => None,
+    let (turn, text) = match line {
+        Line::Reply { turn, text } => (Some(turn), Some(text)),
+        Line::Said(_) => (None, None),
     };
-    if !parts.seam.is_on() {
+    if !parts.seam.is_on() || turn.is_some_and(|turn| parts.waiting.is_closed(turn)) {
         if let Some(text) = text {
             unspoken(&parts.seam, &parts.trace, text.as_str());
         }
@@ -140,12 +140,16 @@ fn say(parts: &Parts, line: &Line) {
         Some(text) => text.as_str().to_owned(),
         None => first.1.clone(),
     };
-    parts.waiting.push(Reply {
+    let refused = parts.waiting.push(Reply {
+        turn: turn.cloned(),
         text: text.cloned(),
         label,
         first,
         rest: rest_of(parts, line),
     });
+    if let Some(text) = refused {
+        unspoken(&parts.seam, &parts.trace, text.as_str());
+    }
 }
 
 #[cfg(test)]

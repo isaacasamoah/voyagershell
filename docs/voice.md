@@ -476,8 +476,20 @@ folder from growing without end.
 
 A pause of 2.5 s ends a turn, even when the person has not finished. Each turn's words
 go to Voyager as one new `[spoken]` message, like a message typed and sent in a chat.
-Nothing is held, joined to an earlier message, sent again or dropped. Everything said
-before stays in Voyager's conversation, and Voyager answers all of it.
+Nothing is held, sent again or dropped. Everything said before stays in Voyager's
+conversation, and Voyager answers all of it.
+
+Until an answer to the person's last spoken message starts playing, their next words
+continue that request. The app sends them as `[spoken] [joins] <words>`, built by
+`spoken::joined_prompt`. The join rule, `spoken::joins_rule`, tells Voyager that such a message continues
+the request whose answer the person has not heard, and asks for one answer to the whole
+request. At that send, the answers still waiting to play go to the chat unspoken, and the
+spoken turns in the reply store close (`Waiting::sent` in `app/src/voice_parts.rs`). A
+later message of a closed turn goes to the chat and is never spoken (`say` in
+`app/src/voice_speaker.rs`). The trace marks `reply-joined` for each answer moved to the
+chat. Once an answer has started playing, the next words are a new request with no join
+mark. Speech over a playing answer cuts it, as [Talking over Voyager](#talking-over-voyager)
+describes. A sound that holds no words joins nothing, and the waiting answer plays.
 
 Speech that starts while the turn is still being heard or sent is kept as audio, in
 order, and becomes the next turn once the first is sent. No audio is heard twice. Kept
@@ -516,7 +528,7 @@ part done. Voyager sees the stopped call in its history. Nothing asks it to chec
 first, and how often that matters has not been measured.
 
 A Claude Voyager gets the reply rule, the app-message rule and the spoken guide at every
-spoken, typed or app prompt. They are 4,081 bytes and must stay under 4,532 (`REMINDER_BOUND` in
+spoken, typed or app prompt. They are 4,231 bytes and must stay under 4,532 (`REMINDER_BOUND` in
 `app/src/voyager_agent/claude_focus.rs`). A Codex Voyager gets the same rules once, with
 the chat rule, in its developer instructions.
 
@@ -575,14 +587,17 @@ paths or code, and it never points to the chat.
 
 The background Voyager reads the guide in two places. Its launch prompt is the
 background-session line, the reply-marker rule `spoken::reply_rule`, the app-message rule
-`spoken::app_rule`, the chat rule `spoken::chat_rule` and the guide.
+`spoken::app_rule`, the join rule `spoken::joins_rule`, the chat rule `spoken::chat_rule`
+and the guide. The join rule tells Voyager that a `[spoken] [joins]` message continues its
+last spoken request, whose answer the person has not heard, and to answer the whole request
+in one reply.
 Claude Code ignores the launch prompt on a resumed conversation, so the focus hook
 sends its rules after the dock line at every prompt, picked by the prompt's marker. A
 Codex Voyager gets every rule once, the chat rule included, as its developer
 instructions, which a resume keeps. The background-session line
 stays beside the marker rule because it is part of the marker mechanism. It lets
 Voyager drop a personal reply prefix that the person's own instructions name. The
-hook text for a spoken, typed or app prompt is 4,081 bytes, and a test holds it under
+hook text for a spoken, typed or app prompt is 4,231 bytes, and a test holds it under
 4,532, because it is sent on every prompt. A `[chat]` prompt gets `spoken::chat_rule` in
 place of the guide's "By voice" section, which only a spoken request needs, so its hook
 text is 4,020 bytes. It adds no tool call or round trip. The bound was the spoken text's
@@ -598,7 +613,7 @@ shorter one, and a heard-to-routed median of 885.5 ms against 886 ms.
 Three checks hold this in place. A unit test in `spoken.rs` holds the joined guide
 to the approved text byte for byte, by length and sha256, so any drift in wording
 fails. Unit tests in `app/src/voyager_agent/claude_focus.rs` hold each prompt kind's hook text
-at its size, 4,081 bytes for spoken, typed and app and 4,020 for chat, all under 4,532. They
+at its size, 4,231 bytes for spoken, typed and app and 4,020 for chat, all under 4,532. They
 check that a spoken, typed or app prompt's text carries the background-session line, the
 marker rule, the app-message rule and the guide, and no whole-request, unfinished or cut-off
 rule, and that a chat prompt's text carries the app-message rule, the chat rule and every

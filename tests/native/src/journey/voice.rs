@@ -55,7 +55,7 @@ cases! {
     RequestsAreWrittenDown => "requests-are-written-down",
     PausedRequestIsTwoMessages => "a-paused-request-reaches-voyager-as-two-messages-in-order",
     RestStopsTheRunningTurn => "a-rest-while-voyager-works-stops-it-and-gets-one-reply",
-    QueuedRestGetsBothReplies => "a-rest-queued-behind-a-turn-escape-did-not-stop-gets-both-replies",
+    QueuedRestJoinsTheTurn => "a-rest-queued-behind-a-turn-escape-did-not-stop-joins-it",
     RestWhileBlockedSendsNothing => "a-rest-to-a-voyager-waiting-for-a-permission-sends-nothing-and-says-it-needs-you",
     EscapeReadCatchesABlockedVoyager => "the-escape-read-catches-a-voyager-that-turned-blocked",
     LongRestReachesVoyagerWhole => "a-long-rest-to-a-long-request-reaches-voyager-whole",
@@ -338,15 +338,6 @@ fn drive_cases(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             .expect(
                 "the speaker plays the kept Sent. clip",
                 said.spoken.as_ref().is_some_and(|score| score.matches()),
-            )
-            .expect(
-                "the voice makes no chat reply and chooses no line",
-                !said.marks.iter().any(|mark| {
-                    matches!(
-                        mark.event.as_str(),
-                        "chat-started" | "acknowledgement-chosen"
-                    )
-                }),
             )
             .observed("conversation", json!(said))
     })?;
@@ -1133,6 +1124,7 @@ fn drive_cases(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             .filter_map(|mark| mark.words.clone())
             .collect();
         let parts = [OPEN_THE_ROADMAP.words, DOCK_ON_THIS_FLEET.words];
+        let joined = joined(DOCK_ON_THIS_FLEET.words);
         let added = voice::new_chat_lines(&chat_before, &chat);
         Verdict::new()
             .expect(
@@ -1148,15 +1140,15 @@ fn drive_cases(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
                         .all(|(heard, said)| words_match(heard, said)),
             )
             .expect(
-                "Voyager receives two spoken messages, the first part and then the second, each once",
-                requests_are(&before, &screen, &parts),
+                "Voyager receives two spoken messages, the first part and then the second, each once, and the second joins the first because no answer had started playing",
+                requests_are(&before, &screen, &[parts[0], &joined]),
             )
             .expect(
-                "both replies are spoken, the first part's and then the second's",
-                resumed.spoken_texts == [LONG_SPOKEN, SPOKEN_AS],
+                "only the joined request's reply is spoken, and the first part's is not",
+                resumed.spoken_texts == [SPOKEN_AS],
             )
             .expect(
-                "the chat gains both replies in that order",
+                "the chat gains the first part's reply and then the joined reply, in that order",
                 added.anchored
                     && added.lines.len() == 2
                     && added.lines[0].starts_with(LONG_START)
@@ -1177,7 +1169,7 @@ fn drive_cases(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
                 count("interrupted") == 1
                     && count("sent") == 2
                     && rest.saw("Stand-in claude was interrupted")
-                    && rest.saw_request(DOCK_ON_THIS_FLEET.words)
+                    && rest.saw_request(&joined(DOCK_ON_THIS_FLEET.words))
                     && !rest.saw("[whole]"),
             )
             .expect(
@@ -1190,7 +1182,7 @@ fn drive_cases(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             )
             .observed("rest", &rest)
     })?;
-    cases.check(native, Case::QueuedRestGetsBothReplies, |native| {
+    cases.check(native, Case::QueuedRestJoinsTheTurn, |native| {
         let first = request(&[CREW_QUESTION, CREW_COMMAND])?;
         let rest = rest_during(native, &voyager, &first, "queued-rest")?;
         let count = rest.count();
@@ -1204,11 +1196,12 @@ fn drive_cases(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
                     && !rest.saw("[whole]"),
             )
             .expect(
-                "both replies are spoken, the first turn's and then the queued one's",
-                rest.resumed.spoken_texts == [SLOW_REPLY, QUEUED_REPLY],
+                "the queued rest joins the first turn, so only the queued one's reply is spoken and the first turn's is not",
+                rest.resumed.spoken_texts == [QUEUED_REPLY]
+                    && rest.saw("Stand-in claude queued: [spoken] [joins]"),
             )
             .expect(
-                "the chat gains both replies in that order",
+                "the chat gains the first turn's reply and then the queued one's, in that order",
                 rest.added.anchored && rest.added.lines == [SLOW_REPLY, QUEUED_REPLY],
             )
             .observed("rest", &rest)
@@ -2037,6 +2030,10 @@ fn says_sent(said: &voice::Conversation) -> bool {
 
 fn squashed(text: &str) -> String {
     text.chars().filter(|c| !c.is_whitespace()).collect()
+}
+
+fn joined(words: &str) -> String {
+    format!("[joins] {words}")
 }
 
 fn letters(text: &str) -> String {
