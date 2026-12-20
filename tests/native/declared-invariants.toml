@@ -76,7 +76,7 @@ check = [
 [[principle]]
 id = "every-effect-is-known"
 says = "Every request ends in one known way. It takes effect once, or it is refused with the owner's reason and nothing changes, or it is uncertain and settled by asking the provider of that hop. A retry happens only when that read proves the effect did not happen and the retry cannot double it."
-source = "the user, 16 Nov 2026, settle by reading; the user, 25 Nov 2026, one request one effect; AGENTS.md"
+source = "the user, 16 Nov 2026, settle by reading; the user, 25 Nov 2026, one request one effect; AGENTS.md; from the retired entries: the user, 3 Nov 2026, a renamed Vessel is addressed by its new name and unknown facts are never invented; the user, 19 Nov 2026, the declared invariants design; the user, 24 Nov 2026, a stale change names both versions; the user, 29 Nov 2026, one rule at an approval prompt; the user, 11 Dec 2026, a start failure reads plainly"
 check = [
   "journey:quit-restore/relaunch-adopts-and-attaches",
   "test:app/src/voice_layer_busy_tests.rs#speaking_to_a_voyager_waiting_for_a_permission_stops_nothing_and_sends_nothing",
@@ -119,6 +119,7 @@ check = [
   "test:app/src/client_voyager_tests.rs#a_conversation_that_could_not_be_saved_says_quit_and_reopen_only_on_a_lost_connection",
   "journey:settings/a-voyager-entry-that-cannot-start-says-why-in-plain-words",
   "test:app/src/front_door.rs#a_repeat_returns_the_first_outcome_and_admits_no_second_effect",
+  "test:app/src/families/structure.rs#a_stale_change_is_refused_with_the_version_it_sent_and_the_current_one",
 ]
 types = [
   "app/src/voice_parts.rs#SendFailure",
@@ -130,10 +131,6 @@ types = [
 [[principle.clause]]
 says = "A refusal can still be built with no reason."
 why = "The refused reply's message is optional, and the journeys can only show the refusals the app makes today, so only one outcome type whose refusal requires a reason can hold this, and that type is not built yet."
-
-[[principle.clause]]
-says = "A plain spoken request to a Voyager that is already waiting for approval is refused, and nothing is sent."
-why = "The journeys block the stand-in Voyager only during a rest or before the Escape, so no case makes a plain spoken request meet an approval that is already open."
 
 [[principle.clause]]
 says = "When the agent's server fails to start a conversation, the status line still reads as a plain sentence."
@@ -338,6 +335,8 @@ type_gap = "A Vessel can hold a backend terminal and a pending start at once, an
 check = ["journey:quit-restore/cold-restart-restores", "journey:voyage-close/reopen-voyage", "journey:voyage-close/reopen-after-restart", "journey:adopt-by-label/reopen-restarts-own-terminal", "journey:adopt-by-label/reopen-closes-ended-adopted", "journey:adopt-by-label/ended-away-adopted-removed-when-shown", "journey:adopt-by-label/agent-exit-in-own-shell-keeps-shell", "journey:adopt-by-label/user-started-agent-vessel-keeps-shell", "journey:adopt-by-label/typed-exit-closes-vessel"]
 gap = "No linked case is proved to fail when this breaks. The control cases of its three journeys are quit-restore/relaunch-reattaches, voyage-close/close-voyage-confirm and adopt-by-label/agent-in-fleet, and none is linked here."
 confidence = "stated"
+
+# Placement and arrangement
 
 [[invariant]]
 id = "placement-survives-relaunch"
@@ -1313,6 +1312,8 @@ type_gap = "Nothing in the types stops app code from starting a process itself, 
 check = []
 gap = "No guard or check. A gate is added only on a reachable defect."
 confidence = "stated"
+
+# Usage envelope. Leave measured empty until a real measurement exists.
 
 [[envelope]]
 id = "core-latency-idle"
