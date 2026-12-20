@@ -2433,6 +2433,7 @@ features:
       - tests/native/src/journey/chat.rs
       - tests/native/src/journey/claude_voyager.rs
       - tests/native/src/journey/codex_voyager.rs
+      - tests/native/src/journey/controls.rs
       - tests/native/src/journey/core_events.rs
       - tests/native/src/journey/daily_start.rs
       - tests/native/src/journey/home_create.rs
