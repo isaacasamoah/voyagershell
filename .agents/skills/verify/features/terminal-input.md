@@ -199,10 +199,6 @@ journey claims it.
 - A shell with ble.sh. The click-to-move cases cover plain Bash only.
 - A middle click on a platform without PRIMARY. The journey covers Linux X11
   only.
-- Selecting one cell by pointer. The app selects the cell to the left of the
-  pointer, which
-  [Select the terminal cell under the pointer, not the one to its left](https://github.com/isaacasamoah/voyagershell/issues/196)
-  tracks. No case judges the cell that a drag selects.
 - Mouse reports to programs, other than the wheel that `terminal-scrolling`
   covers.
 - Input methods. Preedit and commit need an input method in the sandbox.

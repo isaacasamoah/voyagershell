@@ -34,8 +34,8 @@ between the app and Core and each case arms one fault for the next request of
 one method. `core-relay-arms.jsonl` lists the arms and `core-relay.jsonl` lists
 the faults the relay applied. A drop never forwards the request. A hold
 forwards it and holds Core's reply. A stall holds that request and every later
-one, so they reach Core in order and late. Five cases wait for Core's 20-second
-deadline, so a run takes about four minutes.
+one, so they reach Core in order and late. Seven cases wait for Core's 20-second
+deadline, so a run takes about six minutes.
 
 - `refused-shows-reason` types a 129-byte Fleet name and presses Enter. The
   status line must start with `Refused.` and hold the owner's reason, `A name
