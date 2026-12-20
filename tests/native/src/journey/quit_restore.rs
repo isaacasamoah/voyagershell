@@ -267,7 +267,6 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             .find(|placement| &placement.id == terminal.placement())
             .map(|placement| placement.vessel.clone())
             .context("The first terminal is not in the selected Fleet")?;
-        typed(&terminal, native, "clear")?;
         typed(
             &terminal,
             native,
@@ -297,7 +296,6 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             |label| label.as_deref() == Some("build"),
         )?;
         let restored = held(&native.document()?.context("Missing saved layout")?.1, &fleet);
-        typed(&terminal, native, "clear")?;
         typed(
             &terminal,
             native,
@@ -313,6 +311,8 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             |label| label.as_deref() == Some("build"),
         )?;
         let after = held(&native.document()?.context("Missing saved layout")?.1, &fleet);
+        terminal.line(native, "echo QUIT-$((6*7))")?;
+        terminal.shows(native, "QUIT-42")?;
         native.keep_window("fleet-state-survives-quit")?;
         Verdict::new()
             .expect("voyager do workspace set the state and exited 0", set)
