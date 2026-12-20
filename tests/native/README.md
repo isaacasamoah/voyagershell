@@ -2136,6 +2136,9 @@ instead of steering it into the running turn, so the `codex-voyager` journey's
 code names this one too, as `CHAT_HOLD_CONTROL` in
 `src/journey/codex_voyager.rs`, and `voyager-verification journeys` lists it
 under the journey's `moreControls`.
+The case types its second message only once the chat box is empty, which is when the
+app's first send has returned. Until then the box still holds the first message, and
+typed text is added to its end (issue #601).
 
 The `terminal-scrolling` patch makes the terminal ignore an upward wheel in
 ordinary shell history. `normal-history` then fails on the expectation
