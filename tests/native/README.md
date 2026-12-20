@@ -757,9 +757,8 @@ To run a control, use a checkout that you can discard:
    `checks.json` is the control case. A failed case skips every case after it.
 5. Revert the patch with `git apply -R` and build again before any other run.
 
-The `agent-split` control ends `inconclusive` by design and exits 2. The cases
-after `create-vessel-splits-beside` need the second Fleet that case sets up.
-The control holds when `checks.json` shows `create-vessel-splits-beside` failed
+The `agent-split` control ends `inconclusive` by design and exits 2. The
+control holds when `checks.json` shows `create-vessel-splits-beside` failed
 and blamed on the product.
 
 The extra controls below name their case and expectation only here. Each patch
@@ -1064,8 +1063,9 @@ the app prove nothing about X.
 `assets: embedded`.
 
 The candidate's stderr goes to `native.log`. A clean start writes nothing
-there, so an empty file is expected then. The trace variables and the voice
-journey's cut-at-limit line do write to it.
+there, so an empty file is expected then. `VOYAGER_TRACE_TOOLS` and the voice
+journey's cut-at-limit line do write to it. `VOYAGER_VOICE_TRACE` and
+`VOYAGER_FRAME_PROFILE` write their own trace files instead.
 
 A run that ends early leaves no `checks.json`. Treat it as inconclusive and
 start a new run in a new directory. A timeout is not permission to replay.
