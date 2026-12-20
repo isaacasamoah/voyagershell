@@ -17,7 +17,7 @@ use crate::{
     voyager_adapter::Voyager,
 };
 use std::{
-    collections::VecDeque,
+    collections::{HashSet, VecDeque},
     sync::{
         Arc, Mutex, MutexGuard, PoisonError,
         mpsc::{self, RecvTimeoutError},
@@ -379,16 +379,17 @@ impl Exchange<'_> {
         }
     }
 
-    fn joined(&self, joins: bool) {
-        let closing = joins.then(|| {
-            self.replies
-                .snapshot()
-                .turns
-                .into_iter()
-                .filter(|turn| turn.kind == spoken::Kind::Spoken)
-                .map(|turn| turn.id)
-                .collect()
-        });
+    fn spoken_turns(&self) -> HashSet<String> {
+        self.replies
+            .snapshot()
+            .turns
+            .into_iter()
+            .filter(|turn| turn.kind == spoken::Kind::Spoken)
+            .map(|turn| turn.id)
+            .collect()
+    }
+
+    fn joined(&self, closing: Option<HashSet<String>>) {
         for reply in self.waiting.sent(closing) {
             self.trace.mark("reply-joined");
             if let Some(text) = reply.text {
@@ -489,6 +490,7 @@ impl Exchange<'_> {
                     true => spoken::joined_prompt(&words),
                     false => spoken::prompt(&words),
                 };
+                let closing = joins.then(|| self.spoken_turns());
                 let standing = match interrupting {
                     true => Standing::Idle,
                     false => standing,
@@ -501,7 +503,7 @@ impl Exchange<'_> {
                             None => send(),
                         }
                         .map(|()| {
-                            self.joined(joins);
+                            self.joined(closing);
                             Phrase::Sent
                         })
                     }

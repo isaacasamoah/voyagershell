@@ -483,10 +483,12 @@ Until an answer to the person's last spoken message starts playing, their next w
 continue that request. The app sends them as `[spoken] [joins] <words>`, built by
 `spoken::joined_prompt`. The join rule, `spoken::joins_rule`, tells Voyager that such a message continues
 the request whose answer the person has not heard, and asks for one answer to the whole
-request. At that send, the answers still waiting to play go to the chat unspoken, and the
-spoken turns in the reply store close (`Waiting::sent` in `app/src/voice_parts.rs`). A
-later message of a closed turn goes to the chat and is never spoken (`say` in
-`app/src/voice_speaker.rs`). The trace marks `reply-joined` for each answer moved to the
+request. Just before that send, the app notes the spoken turns in the reply store. Once the
+send succeeds, those turns close, and their answers still waiting to play go to the chat
+unspoken (`Waiting::sent` in `app/src/voice_parts.rs`). A later message of a closed turn goes
+to the chat and is never spoken (`say` in `app/src/voice_speaker.rs`). A turn that begins
+during the send answers the joined request, so its answer is spoken even when it arrives
+before the send returns. The trace marks `reply-joined` for each answer moved to the
 chat. Once an answer has started playing, the next words are a new request with no join
 mark. Speech over a playing answer cuts it, as [Talking over Voyager](#talking-over-voyager)
 describes. A sound that holds no words joins nothing, and the waiting answer plays.

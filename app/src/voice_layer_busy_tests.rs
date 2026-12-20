@@ -124,3 +124,104 @@ fn an_accepted_rest_sent_as_a_new_turn_is_a_prompt_the_restart_waits_to_arrive()
     });
     assert!(restart.prompts_settled());
 }
+
+struct Reads;
+
+impl Speaking for Reads {
+    fn render(&self, _: Phrase) -> Result<Clip, Fault> {
+        Err(Fault::Unavailable("unused".into()))
+    }
+
+    fn speak(&self, piece: Piece<'_>) -> Result<Clip, Fault> {
+        Ok(Clip {
+            rate: 24_000,
+            pcm: vec![0; piece.as_str().len()],
+        })
+    }
+}
+
+struct AnswersDuringTheSend<'a> {
+    rig: &'a Rig,
+}
+
+const FIRST_ANSWER: &str = "The first answer.";
+const JOINED_ANSWER: &str = "The joined answer, at last.";
+
+fn answer(rig: &Rig, turn: &str, words: &str) {
+    rig.replies.accept_with(
+        voyager_contract::reply::ReplyEvent::Text {
+            turn: turn.into(),
+            message: format!("answer-{turn}"),
+            index: 0,
+            last: true,
+            text: format!("[vy] {words}"),
+        },
+        |_| crate::spoken::Kind::Spoken,
+    );
+    rig.replies
+        .accept(voyager_contract::reply::ReplyEvent::TurnEnd {
+            turn: turn.into(),
+            text: format!("[vy] {words}"),
+        });
+}
+
+impl Voyager for AnswersDuringTheSend<'_> {
+    fn standing(&self) -> Standing {
+        self.rig.voyager.standing()
+    }
+
+    fn say(&self, prompt: &str) -> Result<(), SendFailure> {
+        self.rig.voyager.say(prompt)?;
+        if crate::spoken::is_spoken(prompt) {
+            answer(self.rig, "p0", FIRST_ANSWER);
+            answer(self.rig, "p1", JOINED_ANSWER);
+            let until = Instant::now() + Duration::from_secs(3);
+            while self.rig.waiting.queued() < 2 && Instant::now() < until {
+                thread::sleep(Duration::from_millis(10));
+            }
+            thread::sleep(Duration::from_millis(300));
+        }
+        Ok(())
+    }
+
+    fn interrupt(&self) -> Option<String> {
+        self.rig.voyager.interrupt()
+    }
+}
+
+#[test]
+fn answers_queued_while_the_joined_words_are_sent_go_by_turn_the_running_one_to_the_chat_the_new_one_spoken()
+ {
+    let mut steps = sentence();
+    steps.push(listening_again());
+    steps.push(Step::QuietUntil(Phase::Speaking, PHASE_LOOKS));
+    let rig = Rig::new(vec![Mic::Opens(steps)], Standing::Working, false);
+    voice_speaker::spawn(voice_speaker::Parts {
+        speaking: Arc::new(Reads),
+        clips: rig.clips.clone(),
+        voyager: Arc::new(Claude(Standin::new(Standing::Working, None))),
+        replies: rig.replies.clone(),
+        trace: Trace::off(),
+        waiting: rig.waiting.clone(),
+        seam: rig.seam.clone(),
+    });
+    thread::sleep(Duration::from_millis(250));
+    running(&rig, "p0", true);
+    let voyager = AnswersDuringTheSend { rig: &rig };
+    rig.serve_through(&voyager, &Arc::new(Heard("rename the fleet")));
+    rig.shared
+        .update(|state| state.snapshot.phase = Phase::Stopped);
+    assert_eq!(
+        writes(&rig),
+        vec![talk_over::ESCAPE, "[spoken] [joins] rename the fleet"]
+    );
+    let notes = rig.notes();
+    assert!(notes.iter().any(|note| note == FIRST_ANSWER), "{notes:?}");
+    assert!(
+        rig.played().contains(&JOINED_ANSWER.len()),
+        "{:?}",
+        rig.played()
+    );
+    assert!(!rig.played().contains(&FIRST_ANSWER.len()));
+    assert!(!rig.played().contains(&"Working on it.".len()));
+}

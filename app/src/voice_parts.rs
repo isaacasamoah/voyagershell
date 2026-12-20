@@ -105,9 +105,17 @@ impl Waiting {
         let mut queue = self.queue();
         queue.started = false;
         match closing {
-            Some(turns) => {
-                queue.closed = turns;
-                queue.replies.drain(..).collect()
+            Some(closing) => {
+                let (joined, kept): (Vec<Reply>, Vec<Reply>) =
+                    queue.replies.drain(..).partition(|reply| {
+                        reply
+                            .turn
+                            .as_ref()
+                            .is_none_or(|turn| closing.contains(turn))
+                    });
+                queue.replies = kept.into();
+                queue.closed = closing;
+                joined
             }
             None => Vec::new(),
         }
@@ -115,6 +123,11 @@ impl Waiting {
 
     pub fn is_closed(&self, turn: &str) -> bool {
         self.queue().closed.contains(turn)
+    }
+
+    #[cfg(test)]
+    pub fn queued(&self) -> usize {
+        self.queue().replies.len()
     }
 
     pub fn any(&self) -> bool {
@@ -356,6 +369,23 @@ mod tests {
         assert!(queue.is_closed("a"));
         assert!(queue.push(waiting(Some("a"), Some("Late."))).is_some());
         assert!(queue.push(waiting(Some("b"), Some("Next."))).is_none());
+    }
+
+    #[test]
+    fn an_answer_whose_turn_began_during_the_send_is_kept_to_be_spoken() {
+        let queue = Waiting::default();
+        assert!(queue.push(waiting(Some("a"), Some("Done."))).is_none());
+        assert!(queue.push(waiting(Some("b"), Some("Joined."))).is_none());
+        let joined = queue.sent(closing(&["a"]));
+        assert_eq!(joined.len(), 1);
+        assert!(!queue.is_closed("b"));
+        assert_eq!(
+            queue
+                .next()
+                .and_then(|reply| reply.text)
+                .map(|text| text.as_str().to_owned()),
+            Some("Joined.".to_owned())
+        );
     }
 
     #[test]
