@@ -1,5 +1,5 @@
 diff --git a/app/src/voice_layer.rs b/app/src/voice_layer.rs
-index dec1cab0..21ce2a76 100644
+index 3e2d5b2b..b9e92232 100644
 --- a/app/src/voice_layer.rs
 +++ b/app/src/voice_layer.rs
 @@ -446,10 +446,11 @@ impl Exchange<'_> {
@@ -26,7 +26,7 @@ index dec1cab0..21ce2a76 100644
                          match microphone {
                              Some(microphone) => self.keep_hearing(microphone, send),
 @@ -487,7 +491,7 @@ impl Exchange<'_> {
-                         self.refused(&failure)
+                         self.not_sent(failure)
                      }
                      Ok(phrase) if listening => {
 -                        let sounding = self.sound(phrase, speaker);

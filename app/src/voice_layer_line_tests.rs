@@ -118,20 +118,12 @@ fn a_busy_voyager_gets_the_words_and_says_sent() {
 
 const UNCONFIRMED: &str = "I can't tell whether that reached Voyager, so I didn't send it again.";
 
-fn unconfirmed() -> SendFailure {
-    SendFailure {
-        reason: UNCONFIRMED.into(),
-        refused: false,
-        phrase: Phrase::Unconfirmed,
-    }
-}
-
 #[test]
 fn an_unconfirmed_send_is_spoken_and_shown_once_never_repeated_and_its_reply_still_plays() {
     let rig = Rig::failing(
         vec![Mic::Opens(sentence())],
         Standing::Idle,
-        Some(unconfirmed()),
+        Some(SendFailure::Uncertain),
     );
     rig.serve("open the roadmap");
     assert_eq!(rig.snapshot().notice.unwrap(), UNCONFIRMED);

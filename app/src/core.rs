@@ -1,5 +1,5 @@
 use crate::{
-    activity::Activity,
+    activity::{Activity, Lapse},
     core_shapes::{
         AttachParams, AttachResult, DocGetParams, DocGetResult, DocSetParams, DocSetResult,
         GetParams, InterruptParams, InterruptResult, KillParams, ListParams, ReadParams,
@@ -273,7 +273,7 @@ impl Core {
                 replies.clear();
             }
             if let Ok(mut activity) = writer_activity.lock() {
-                activity.fail("Core is disconnected");
+                activity.fail(Lapse::Disconnected);
             }
             if let Ok(streams) = writer_streams.lock() {
                 for stream in streams.buffers.values() {
@@ -345,7 +345,7 @@ impl Core {
                 .is_err()
             && let Ok(mut activity) = activity.lock()
         {
-            activity.fail("Activity credit is unavailable");
+            activity.fail(Lapse::CreditUnavailable);
         }
     }
 
@@ -364,11 +364,11 @@ impl Core {
             match frame.kind {
                 0 => activity.data(frame.channel, &frame.payload),
                 2 => {
-                    activity.fail("Activity channel closed");
+                    activity.fail(Lapse::ChannelClosed);
                     0
                 }
                 _ => {
-                    activity.fail("Invalid activity frame");
+                    activity.fail(Lapse::InvalidFrame);
                     0
                 }
             }
@@ -393,7 +393,7 @@ impl Core {
             .flatten();
         let Some(pending) = begun else {
             if let Ok(mut activity) = self.activity.lock() {
-                activity.fail("Activity subscription is unavailable");
+                activity.fail(Lapse::SubscriptionUnavailable);
             }
             return false;
         };
@@ -432,7 +432,7 @@ impl Core {
             }) {
                 Ok(credit) => credit,
                 Err(_) => {
-                    activity.fail("Activity subscription is unavailable");
+                    activity.fail(Lapse::SubscriptionUnavailable);
                     0
                 }
             }
@@ -535,7 +535,7 @@ impl Core {
                 )
                 .is_err()
         {
-            activity.fail("Invalid terminal activity metadata");
+            activity.fail(Lapse::InvalidMetadata);
         }
     }
 
@@ -711,7 +711,7 @@ impl Core {
             .lock()
             .map_err(|error| Error::Uncertain(error.to_string()))? = false;
         if let Ok(mut activity) = self.activity.lock() {
-            activity.fail("Voyager is quitting");
+            activity.fail(Lapse::Quitting);
         }
         Self::activity_flow(&self.activity, &self.control, 0);
         if stop && self.server_status()?.core.id != self.identity {

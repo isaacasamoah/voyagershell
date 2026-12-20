@@ -1,7 +1,7 @@
 use crate::{
     client::{Client, ProgramError, ProgramReply, ProgramRequest, Restart, Turn, TurnRead},
     core::MAX_INPUT_BYTES,
-    speech::{Phrase, Standing},
+    speech::{Refusal, Standing},
     spoken,
     voice_parts::SendFailure,
     voyager_agent::Served,
@@ -25,7 +25,7 @@ mod contract;
 
 #[cfg(test)]
 pub(crate) use claude::Claude;
-pub use contract::{Note, Terminal, Voyager, refusal_note};
+pub use contract::{Note, Terminal, Voyager};
 
 const SPOKEN_FOLDER: &str = "voyager/spoken";
 const SPOKEN_KEPT: usize = 5;
@@ -81,17 +81,13 @@ struct Restarting<V> {
 impl<V> Restarting<V> {
     fn open(&self) -> Result<(), SendFailure> {
         if !self.restart.admit() {
-            return Err(SendFailure {
-                reason: refusal_note(Phrase::Gone),
-                refused: true,
-                phrase: Phrase::Gone,
-            });
+            return Err(SendFailure::Refused(Refusal::Gone));
         }
         Ok(())
     }
 
     fn sent(&self, said: Result<(), SendFailure>) -> Result<(), SendFailure> {
-        if said.as_ref().is_err_and(|failure| failure.refused) {
+        if matches!(said, Err(SendFailure::Refused(_))) {
             self.restart.release();
         }
         said
@@ -130,11 +126,7 @@ impl<V: Voyager> Handed<V> {
             return Ok(Cow::Borrowed(prompt));
         }
         let Ok(file) = write_spoken(&self.spoken, prompt) else {
-            return Err(SendFailure {
-                reason: refusal_note(Phrase::NotRunning),
-                refused: true,
-                phrase: Phrase::NotRunning,
-            });
+            return Err(SendFailure::Refused(Refusal::NotRunning));
         };
         if self.voyager.standing() == Standing::Idle {
             keep_latest_spoken(&self.spoken);
@@ -263,25 +255,12 @@ fn standing_from(read: Result<ProgramReply, ProgramError>) -> Standing {
     }
 }
 
-fn nothing_written(error: &ProgramError) -> Option<&str> {
-    match error {
-        ProgramError::Rejected { kind, .. } if kind != "unavailable" => Some(kind.as_str()),
-        _ => None,
-    }
-}
-
-fn refusal(error: &ProgramError) -> String {
-    match nothing_written(error) {
-        Some(kind) => refusal_note(Phrase::refused(kind)),
-        None => Phrase::Unconfirmed.words().to_owned(),
-    }
-}
-
 fn failure_of(error: &ProgramError) -> SendFailure {
-    SendFailure {
-        reason: refusal(error),
-        refused: nothing_written(error).is_some(),
-        phrase: nothing_written(error).map_or(Phrase::Unconfirmed, Phrase::refused),
+    match error {
+        ProgramError::Rejected { kind, .. } if kind != "unavailable" => {
+            SendFailure::Refused(Refusal::of(kind))
+        }
+        _ => SendFailure::Uncertain,
     }
 }
 
@@ -294,11 +273,7 @@ impl Terminal for Bound {
     }
 
     fn say(&self, text: &str) -> Result<(), SendFailure> {
-        let terminal = self.terminal().ok_or_else(|| SendFailure {
-            reason: refusal_note(Phrase::Gone),
-            refused: true,
-            phrase: Phrase::Gone,
-        })?;
+        let terminal = self.terminal().ok_or(SendFailure::Refused(Refusal::Gone))?;
         self.client
             .service(ProgramRequest::Send {
                 terminal,

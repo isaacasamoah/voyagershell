@@ -2242,8 +2242,8 @@ features:
         formal: []
         journeys: [chat, slow-list, slow-save]
     docs: [docs/terminal.md, docs/workspace.md]
-    sources: [app/src/activity.rs, app/src/client.rs, app/src/client_core.rs, app/src/families/terminal.rs, 'desktop/canvas/agents.*', app/src/client_owner.rs]
-    code: [app/src/activity.rs, app/src/client.rs, app/src/client_core.rs, app/src/client_owner.rs, app/src/families/terminal.rs, desktop/canvas/agents.js, desktop/canvas/agents.ts]
+    sources: [app/src/activity.rs, app/src/activity_fact.rs, app/src/client.rs, app/src/client_core.rs, app/src/families/terminal.rs, 'desktop/canvas/agents.*', app/src/client_owner.rs]
+    code: [app/src/activity.rs, app/src/activity_fact.rs, app/src/client.rs, app/src/client_core.rs, app/src/client_owner.rs, app/src/families/terminal.rs, desktop/canvas/agents.js, desktop/canvas/agents.ts]
   - id: adopted-vessels
     name: 'Labelled programs as Vessels'
     summary: 'From a Vessel, start an agent with a voyager.place label and see it appear as a Vessel in that Fleet or as a Portal, split a named placement on any side with the label or with create-vessel, dock onto it, create a Fleet with the voyager command, remove a placement with it, see a Vessel it creates while the canvas prepares the Home view drawn and read the dock with voyager focus or its Claude hook.'

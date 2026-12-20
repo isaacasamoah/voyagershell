@@ -16,10 +16,10 @@ fn an_idle_working_or_unknown_voyager_is_sent_the_words() {
 fn a_blocked_or_absent_voyager_receives_nothing_and_hears_why() {
     assert_eq!(
         acknowledge(Standing::Blocked),
-        Acknowledgement::Refuse(Phrase::NeedsYou)
+        Acknowledgement::Refuse(Refusal::NeedsYou)
     );
     assert_eq!(
         acknowledge(Standing::NotRunning),
-        Acknowledgement::Refuse(Phrase::Gone)
+        Acknowledgement::Refuse(Refusal::Gone)
     );
 }
