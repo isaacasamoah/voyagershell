@@ -1,6 +1,6 @@
 # Entry classes
 
-The validator already proves that every link resolves, that a `type_gap`, `gap` or `owner` is present when required, and that the ratchets hold. Judge what it cannot, which is whether the words are true, whether the guard bites and whether the check can fail. Each class below names the reading to do and the evidence that closes it.
+The validator already proves that every link resolves, that a `type_gap`, `gap` or `owner` is present when required, and that each entry names a principle or `none`. Judge what it cannot, which is whether the words are true, whether the guard bites and whether the check can fail. Each class below names the reading to do and the evidence that closes it.
 
 ## A. User entry with journey checks
 
@@ -28,7 +28,7 @@ Entries with `check = []` and a `gap`.
 
 - Confirm that the unit the `gap` names is still planned, or that it has landed. Search `git log origin/main` and the journey list for the unit and for the case it says it will add. A landed unit with a stale `gap` is a mismatch, and the proposal links the new case.
 - Confirm that `says` still states the intended experience. These entries are the easiest to leave stale, because no check pins them.
-- Search the orphan list in `declared-invariants-ratchets.toml` for a case or guard that serves the entry. Cite the lines of the case that make it fit.
+- Search the journey cases and gates that no entry or principle links for one that serves the entry. Cite the lines of the case that make it fit.
 - Do not propose a check. Propose only that a landed case be linked, or that an obsolete `gap` be rewritten.
 - **Closes with.** The `git log` or `git grep` command and its output.
 
@@ -52,7 +52,7 @@ A `manual:` link.
 `gate:` and `lint:` guards, `kind = "structure"`.
 
 - **Gate.** Read the rule in `tests/architecture/rules.yaml` and the gate code that evaluates it. Confirm that it enforces what `says` states, at the scope `says` implies. Check the `known-violations.yaml` entries that excuse it. Every exception needs its unit, and the limit only falls.
-- **Lint.** Read the scope of the lint script. A scope narrower than `says` is a partial guard, as the existing `source-is-comment-free` gap already records for `content/`.
+- **Lint.** Read the scope of the lint script. A scope narrower than `says` is a partial guard. The comments lint, for one, leaves out `content/` and `tests/architecture/`.
 - **Check field.** These entries have an empty `check` because the gate is its own check. Confirm that `npm run architecture:check` passes and that its fixture tests in `tests/architecture/*-test.cjs` still fail a planted violation. Name the test.
 - **Closes with.** The rule id and the test that fails when it is broken.
 
