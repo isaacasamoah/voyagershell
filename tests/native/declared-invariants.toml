@@ -1313,7 +1313,7 @@ features = []
 guard = []
 type_gap = "Not state-shaped: it compares generated files with their source. DI9 generates the docs blocks."
 check = []
-gap = "contract:check, vocabulary:check and features --check run in CI, but no link type names a script check yet. core-schema:check is not in CI."
+gap = "contract:check, vocabulary:check, core-schema:check and features --check run in CI, but no link type names a script check yet."
 confidence = "stated"
 
 [[invariant]]

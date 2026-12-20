@@ -62,6 +62,8 @@ Its bounded Linux run checks the reported words, clear/child-only/nonreporting
 unknown and hidden-Fleet arrival. Constructed shell reports do not establish
 that every agent integration emits them or that a reported done means success.
 
+The retained Python routes need `--legacy-reproduction`. Their non-launch checks are `python3 -m unittest discover -s tests/native -p test_routes.py` and `test_rust_route.py`.
+
 
 ## Integration and release sequence
 

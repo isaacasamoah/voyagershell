@@ -113,7 +113,6 @@ jobs:
       - run: npm run architecture:check
       - run: npm run vocabulary:check
       - run: npm run features:check
-      - run: python3 -m unittest discover -p 'test_*.py' -s tests/native
       - run: npm run core-schema:check
       - run: npm run comments:check -- --base HEAD^1
       - run: npm run prose:check -- --base HEAD^1

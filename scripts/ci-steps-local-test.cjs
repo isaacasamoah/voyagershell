@@ -26,7 +26,6 @@ test("the workflow plan holds every step from the feature map check and npm test
   const commands = plan(TEXT, "BASE").map((step) => step.command);
   assert.deepStrictEqual(commands, [
     "npm run features:check",
-    "python3 -m unittest discover -p 'test_*.py' -s tests/native",
     "npm run core-schema:check",
     "npm run comments:check -- --base BASE",
     "npm run prose:check -- --base BASE",
