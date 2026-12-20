@@ -31,46 +31,6 @@ features:
           - 'journey:canvas-stack/selection-after-relaunch'
         formal: []
         journeys: [arrangement, canvas-stack, portals, quit-restore, voyage-close, workspace]
-      - id: fresh-profile-home-has-one-terminal
-        kind: user
-        says: 'A fresh profile''s Home Fleet starts with the Agents page and one plain terminal Vessel beside it, with its shell running. It is an ordinary Vessel. The person can move, close or remove it, and it is never made again on a later start. A profile that already has a stored layout, from any version, gets no terminal added and none removed.'
-        owner: placement
-        guards: ['type:app/src/families/structure.rs#first_voyage']
-        checks:
-          - 'test:app/src/workspace/tests.rs#a_fresh_profile_starts_home_with_one_placed_plain_terminal_that_is_not_voyager'
-          - 'test:app/src/workspace/tests.rs#an_existing_layout_gets_no_home_terminal_on_any_load'
-          - 'test:app/src/workspace/tests.rs#a_home_terminal_the_person_removed_is_not_made_again_on_a_later_load'
-          - 'journey:home-create/a-fresh-profile-starts-home-with-one-plain-terminal'
-        formal: []
-        journeys: [home-create]
-      - id: rename-and-drag-everything
-        kind: user
-        says: 'Every Voyage, Fleet, Vessel and Portal can be renamed in place, and Vessels can be dragged into a new arrangement that is kept.'
-        owner: placement
-        guards: []
-        checks:
-          - 'journey:workspace/rename-fleet-enter'
-          - 'journey:workspace/rename-voyage-blur'
-          - 'journey:workspace/rename-vessel-f2'
-          - 'journey:workspace/rename-escape-cancels'
-          - 'journey:portals/rename-portal'
-          - 'journey:arrangement/move-vessel'
-          - 'journey:arrangement/relaunch-keeps-arrangement'
-        formal: []
-        journeys: [arrangement, portals, workspace]
-      - id: drag-never-moves-window
-        kind: user
-        says: 'A drag that starts on a Fleet tab, a Vessel, a Voyage row or a terminal selection never moves the window, wherever it is released. Only a drag that starts on the empty top bar or the sidebar moves it.'
-        owner: desktop-presentation
-        guards: []
-        checks:
-          - 'journey:workspace/tab-drag-does-not-move-window'
-          - 'journey:workspace/voyage-drag-does-not-move-window'
-          - 'journey:workspace/terminal-selection-does-not-move-window'
-          - 'journey:workspace/drag-bar-moves-window'
-          - 'journey:workspace/sidebar-drag-moves-window'
-        formal: []
-        journeys: [workspace]
       - id: switch-gives-the-keyboard
         kind: user
         says: 'Clicking a Fleet tab or a Voyage gives the keyboard to the Vessel last focused in the Fleet it shows, or, when none is remembered, to that Fleet''s first Vessel that takes keyboard input in split order, top left first, unless a chat, a rename or a dialog is open. A Fleet with no Vessel that takes input leaves the keyboard in no Vessel and shows no error. Moving the keyboard this way never changes the dock.'
@@ -142,34 +102,6 @@ features:
           - 'journey:canvas-stack/selection-after-relaunch'
         formal: []
         journeys: [arrangement, canvas-stack, portals, quit-restore, voyage-close, workspace]
-      - id: rename-and-drag-everything
-        kind: user
-        says: 'Every Voyage, Fleet, Vessel and Portal can be renamed in place, and Vessels can be dragged into a new arrangement that is kept.'
-        owner: placement
-        guards: []
-        checks:
-          - 'journey:workspace/rename-fleet-enter'
-          - 'journey:workspace/rename-voyage-blur'
-          - 'journey:workspace/rename-vessel-f2'
-          - 'journey:workspace/rename-escape-cancels'
-          - 'journey:portals/rename-portal'
-          - 'journey:arrangement/move-vessel'
-          - 'journey:arrangement/relaunch-keeps-arrangement'
-        formal: []
-        journeys: [arrangement, portals, workspace]
-      - id: drag-never-moves-window
-        kind: user
-        says: 'A drag that starts on a Fleet tab, a Vessel, a Voyage row or a terminal selection never moves the window, wherever it is released. Only a drag that starts on the empty top bar or the sidebar moves it.'
-        owner: desktop-presentation
-        guards: []
-        checks:
-          - 'journey:workspace/tab-drag-does-not-move-window'
-          - 'journey:workspace/voyage-drag-does-not-move-window'
-          - 'journey:workspace/terminal-selection-does-not-move-window'
-          - 'journey:workspace/drag-bar-moves-window'
-          - 'journey:workspace/sidebar-drag-moves-window'
-        formal: []
-        journeys: [workspace]
       - id: user-placement-is-kept
         kind: user
         says: 'Agents other than Voyager never rearrange what the user placed and never move the user''s view, and their Vessels go in the grid. Voyager acts with the user''s authority, so when the user asks, it may rearrange the workspace and move the view. Voyager never moves the user''s remembered Vessel except through a dock the user asked for. It is never offered focus-vessel, and its peek looks without moving the view, the dock or any remembered Vessel.'
@@ -246,21 +178,6 @@ features:
           - 'journey:canvas-stack/selection-after-relaunch'
         formal: []
         journeys: [arrangement, canvas-stack, portals, quit-restore, voyage-close, workspace]
-      - id: rename-and-drag-everything
-        kind: user
-        says: 'Every Voyage, Fleet, Vessel and Portal can be renamed in place, and Vessels can be dragged into a new arrangement that is kept.'
-        owner: placement
-        guards: []
-        checks:
-          - 'journey:workspace/rename-fleet-enter'
-          - 'journey:workspace/rename-voyage-blur'
-          - 'journey:workspace/rename-vessel-f2'
-          - 'journey:workspace/rename-escape-cancels'
-          - 'journey:portals/rename-portal'
-          - 'journey:arrangement/move-vessel'
-          - 'journey:arrangement/relaunch-keeps-arrangement'
-        formal: []
-        journeys: [arrangement, portals, workspace]
       - id: loading-a-layout-keeps-programs
         kind: user
         says: 'Save layout in a Fleet''s layout menu keeps that Fleet''s current split tree under the name given. Loading it puts that tree back over the same Vessels and keeps every program running, with no backend replaced, started or stopped. Loading a saved tree that names a missing or repeated placement, or missing content, is refused and changes nothing. Going Home afterwards starts no program and leaves the loaded tree as it is.'
@@ -269,19 +186,6 @@ features:
         checks: ['journey:arrangement/layout-save-load-then-home']
         formal: []
         journeys: [arrangement]
-      - id: drag-never-moves-window
-        kind: user
-        says: 'A drag that starts on a Fleet tab, a Vessel, a Voyage row or a terminal selection never moves the window, wherever it is released. Only a drag that starts on the empty top bar or the sidebar moves it.'
-        owner: desktop-presentation
-        guards: []
-        checks:
-          - 'journey:workspace/tab-drag-does-not-move-window'
-          - 'journey:workspace/voyage-drag-does-not-move-window'
-          - 'journey:workspace/terminal-selection-does-not-move-window'
-          - 'journey:workspace/drag-bar-moves-window'
-          - 'journey:workspace/sidebar-drag-moves-window'
-        formal: []
-        journeys: [workspace]
       - id: user-placement-is-kept
         kind: user
         says: 'Agents other than Voyager never rearrange what the user placed and never move the user''s view, and their Vessels go in the grid. Voyager acts with the user''s authority, so when the user asks, it may rearrange the workspace and move the view. Voyager never moves the user''s remembered Vessel except through a dock the user asked for. It is never offered focus-vessel, and its peek looks without moving the view, the dock or any remembered Vessel.'
@@ -333,21 +237,6 @@ features:
         checks: ['journey:quit-restore/relaunch-adopts-and-attaches']
         formal: []
         journeys: [quit-restore]
-      - id: rename-and-drag-everything
-        kind: user
-        says: 'Every Voyage, Fleet, Vessel and Portal can be renamed in place, and Vessels can be dragged into a new arrangement that is kept.'
-        owner: placement
-        guards: []
-        checks:
-          - 'journey:workspace/rename-fleet-enter'
-          - 'journey:workspace/rename-voyage-blur'
-          - 'journey:workspace/rename-vessel-f2'
-          - 'journey:workspace/rename-escape-cancels'
-          - 'journey:portals/rename-portal'
-          - 'journey:arrangement/move-vessel'
-          - 'journey:arrangement/relaunch-keeps-arrangement'
-        formal: []
-        journeys: [arrangement, portals, workspace]
       - id: voyager-is-a-hidden-vessel
         kind: user
         says: 'Voyager is a hidden Vessel. It runs on Core, is not shown in the app''s interface by default, and the avatar and the chat window are how the person reaches it. Hiding, closing or never showing a view does not cut Voyager off from the app.'
@@ -390,14 +279,6 @@ features:
         checks: ['test:app/tests/viewer_streams.rs#ended_terminals_do_not_exhaust_viewers']
         formal: ['core-viewers:BridgeStaysUp', 'core-viewers:SlotsWithinLimit', 'core-viewers:EveryOccupiedSlotHasAViewer', 'core-viewers:BufferAccounting']
         journeys: []
-      - id: new-vessel-shows-its-folder
-        kind: user
-        says: 'A new Vessel''s header shows its folder and the footer its branch within a second of it opening. While a value is still being read the app shows a neutral loading label, and it says unavailable only for a folder or branch that can''t be read.'
-        owner: desktop-presentation
-        guards: ['type:app/src/observation.rs#directory']
-        checks: ['journey:workspace/new-vessel-shows-folder-at-once', 'test:app/src/observation.rs#live_terminal_before_its_first_foreground_sample_shows_its_start_folder']
-        formal: []
-        journeys: [workspace]
     docs: [docs/terminal.md, docs/workspace.md]
     sources:
       - 'desktop/canvas/main.*'
@@ -540,14 +421,6 @@ features:
         checks: ['journey:terminal-input/typing-echo', 'perf:typing-latency']
         formal: []
         journeys: [terminal-input]
-      - id: wheel-scrolls-full-screen-programs
-        kind: user
-        says: 'The mouse wheel scrolls full-screen programs such as Codex, as it does in Herdr, and scrolls shell history otherwise, including after reattach.'
-        owner: desktop-presentation
-        guards: []
-        checks: ['journey:terminal-scrolling/mouse', 'journey:terminal-scrolling/normal-history', 'journey:terminal-scrolling/arrows', 'journey:terminal-scrolling/reattached-history']
-        formal: []
-        journeys: [terminal-scrolling]
       - id: status-is-reported-or-unknown
         kind: user
         says: 'A Program''s status is Core''s latest report or unknown. Silence, or a turn that ended while the agent''s work continues, is never shown as idle or finished.'
@@ -634,21 +507,6 @@ features:
         checks: ['journey:portals/portal-across-fleets', 'journey:portals/portal-stays-in-its-voyage']
         formal: []
         journeys: [portals]
-      - id: rename-and-drag-everything
-        kind: user
-        says: 'Every Voyage, Fleet, Vessel and Portal can be renamed in place, and Vessels can be dragged into a new arrangement that is kept.'
-        owner: placement
-        guards: []
-        checks:
-          - 'journey:workspace/rename-fleet-enter'
-          - 'journey:workspace/rename-voyage-blur'
-          - 'journey:workspace/rename-vessel-f2'
-          - 'journey:workspace/rename-escape-cancels'
-          - 'journey:portals/rename-portal'
-          - 'journey:arrangement/move-vessel'
-          - 'journey:arrangement/relaunch-keeps-arrangement'
-        formal: []
-        journeys: [arrangement, portals, workspace]
       - id: context-follows-dock
         kind: user
         says: 'The context the assistant, voice and tools act in comes from where the avatar is docked, never from keyboard focus or visual selection, and hiding or switching does not change it.'
@@ -742,22 +600,6 @@ features:
           - 'journey:canvas-stack/selection-after-relaunch'
         formal: []
         journeys: [arrangement, canvas-stack, portals, quit-restore, voyage-close, workspace]
-      - id: split-resize-maximize
-        kind: user
-        says: 'Any panel can be split, resized and maximized, by pointer and by shortcut, and a window resize keeps the grid.'
-        owner: placement
-        guards: ['type:contract/src/lib.rs#SplitShare']
-        checks:
-          - 'journey:arrangement/split-below'
-          - 'journey:arrangement/split-right-shortcut'
-          - 'journey:arrangement/split-below-shortcut'
-          - 'journey:arrangement/resize-dividers'
-          - 'journey:arrangement/maximize-button'
-          - 'journey:arrangement/restore-shortcut'
-          - 'journey:arrangement/maximize-shortcut-restore-button'
-          - 'journey:arrangement/window-resize-fits-grid'
-        formal: []
-        journeys: [arrangement]
       - id: fleets-stay-readable
         kind: user
         says: 'No Vessel is shown narrower than a measured readable width. Past that point the Fleet becomes a grid.'
@@ -877,15 +719,7 @@ features:
     checks: []
     native_journeys: [terminal-scrolling]
     python_journeys: [terminal-scrolling]
-    invariants:
-      - id: wheel-scrolls-full-screen-programs
-        kind: user
-        says: 'The mouse wheel scrolls full-screen programs such as Codex, as it does in Herdr, and scrolls shell history otherwise, including after reattach.'
-        owner: desktop-presentation
-        guards: []
-        checks: ['journey:terminal-scrolling/mouse', 'journey:terminal-scrolling/normal-history', 'journey:terminal-scrolling/arrows', 'journey:terminal-scrolling/reattached-history']
-        formal: []
-        journeys: [terminal-scrolling]
+    invariants: []
     docs: ['.agents/skills/verify/features/terminal-scrolling.md', docs/terminal.md]
     sources: [desktop/src/terminal_scroll.rs, desktop/src/terminal.rs, desktop/src/terminal_screen.rs, desktop/src/terminal_view.rs]
     code: [desktop/src/terminal.rs, desktop/src/terminal_screen.rs, desktop/src/terminal_scroll.rs, desktop/src/terminal_view.rs]
@@ -901,19 +735,6 @@ features:
     native_journeys: [terminal-input]
     python_journeys: []
     invariants:
-      - id: drag-never-moves-window
-        kind: user
-        says: 'A drag that starts on a Fleet tab, a Vessel, a Voyage row or a terminal selection never moves the window, wherever it is released. Only a drag that starts on the empty top bar or the sidebar moves it.'
-        owner: desktop-presentation
-        guards: []
-        checks:
-          - 'journey:workspace/tab-drag-does-not-move-window'
-          - 'journey:workspace/voyage-drag-does-not-move-window'
-          - 'journey:workspace/terminal-selection-does-not-move-window'
-          - 'journey:workspace/drag-bar-moves-window'
-          - 'journey:workspace/sidebar-drag-moves-window'
-        formal: []
-        journeys: [workspace]
       - id: terminal-input-arrives-intact
         kind: user
         says: 'Every key, paste and click in a focused terminal, Tab included, reaches the Program once and in order, and selecting or copying sends no bytes.'
@@ -1551,15 +1372,7 @@ features:
     checks: []
     native_journeys: [worktrees]
     python_journeys: []
-    invariants:
-      - id: new-shell-starts-in-its-folder
-        kind: user
-        says: 'A new terminal starts its shell in its Vessel''s folder, and a new Voyage''s first terminal takes the folder the Voyage was made for. Core reports that folder as the shell''s working directory.'
-        owner: core-adapter
-        guards: ['type:app/src/client_terminal.rs#start_terminal']
-        checks: ['journey:canvas-stack/new-shell-starts-in-its-folder', 'journey:worktrees/new-worktree-creates-checkout-and-voyage']
-        formal: []
-        journeys: [canvas-stack, worktrees]
+    invariants: []
     docs: ['.agents/skills/verify/features/worktrees.md', docs/terminal.md, docs/workspace.md]
     sources: [contract/src/worktree.rs, desktop/canvas/worktrees.ts, app/src/families/worktree.rs, app/src/families/worktree/git.rs, app/src/client_worktree.rs]
     code: [app/src/client_worktree.rs, app/src/families/worktree.rs, app/src/families/worktree/git.rs, contract/src/worktree.rs, desktop/canvas/worktrees.ts]
@@ -1645,19 +1458,6 @@ features:
           - 'journey:release-update/source-build-stages-nothing'
         formal: []
         journeys: [release-update]
-      - id: restart-card-clears-the-avatar
-        kind: user
-        says: 'The Restart card keeps clear of where the avatar is drawn, beside or above it when there is room. When there is no room, it sits in the top-right corner of the Fleet area and is drawn over the avatar, so its words can be read. It holds still while the avatar is dragged and moves when the drag ends. When the avatar floats in its own small window, the card ignores where it used to be.'
-        owner: desktop-presentation
-        guards: ['type:desktop/src/banner.rs#Place']
-        checks:
-          - 'test:desktop/src/banner.rs#the_card_keeps_the_bottom_right_corner_when_it_clears_the_avatar'
-          - 'test:desktop/src/banner.rs#the_card_moves_beside_the_avatar_and_then_above_it'
-          - 'test:desktop/src/banner.rs#with_no_room_beside_or_above_the_card_takes_the_top_right_corner'
-          - 'test:desktop/src/avatar/view.rs#a_floated_avatar_is_not_drawn_in_the_window_and_its_old_place_is_ignored'
-          - 'journey:release-update/card-clears-the-avatar'
-        formal: []
-        journeys: [release-update]
       - id: stop-is-explicit
         kind: user
         says: 'Programs end only through Stop session after its confirmation dialog, a confirmed Close Voyage, or Restart Voyager in Settings, and only the programs that action names. Close Voyage lists exactly the programs it will stop, stops nothing before Confirm, and Cancel changes nothing. Restart Voyager stops only Voyager''s own verified programs, and only after Voyager''s turn ends. Choosing Voyager''s agent stops nothing. No key chord stops the session.'
@@ -1690,26 +1490,6 @@ features:
           - 'journey:adopt-by-label/typed-exit-closes-vessel'
         formal: []
         journeys: [adopt-by-label, quit-restore, voyage-close]
-      - id: window-controls-work
-        kind: user
-        says: 'Under client decorations the window buttons, the corner grip and a double-click on the bar send the right window-manager requests, and under server decorations the app draws none of them.'
-        owner: desktop-presentation
-        guards: []
-        checks:
-          - 'journey:quit-restore/window-buttons-send-minimise-and-maximise-requests'
-          - 'journey:quit-restore/bottom-right-grip-sends-resize-request'
-          - 'journey:quit-restore/controls-absent-under-server-decorations'
-          - 'journey:workspace/double-click-bar-maximises-window'
-        formal: []
-        journeys: [quit-restore, workspace]
-      - id: one-window-by-default
-        kind: user
-        says: 'Launching the app again reveals the existing window and avatar. A second instance opens only when the person asks for one explicitly, such as New Window from the right-click menu.'
-        owner: desktop-presentation
-        guards: []
-        checks: []
-        formal: []
-        journeys: []
       - id: irreversible-needs-the-user
         kind: user
         says: 'Stopping Core, updating Core and removing a machine each wait for the user''s click.'
@@ -1717,23 +1497,6 @@ features:
         checks: []
         formal: []
         journeys: []
-      - id: installed-app-finds-its-core
-        kind: user
-        says: 'An app installed with VoyagerShell''s installer and opened from its launcher finds Herdr Core where the installer put it, even when the launcher''s PATH doesn''t include that folder.'
-        owner: application-queue
-        guards: ['type:app/src/app_start.rs#with_core']
-        checks:
-          - 'test:app/src/app_start.rs#a_core_only_in_the_installers_folder_is_named_and_its_folder_goes_first'
-          - 'test:app/src/app_start.rs#a_working_hc_on_the_path_leaves_the_environment_as_it_was'
-          - 'test:app/src/app_start.rs#another_programs_hc_on_the_path_does_not_hide_the_installed_core'
-          - 'test:app/src/app_start.rs#a_set_voyager_hc_is_kept_and_nothing_is_run'
-          - 'test:app/src/app_start.rs#with_no_core_anywhere_the_environment_is_unchanged'
-          - 'test:app/src/app_start.rs#each_candidate_is_asked_at_most_once'
-          - 'test:app/src/app_start.rs#a_path_that_cannot_be_joined_is_left_as_it_was'
-          - 'test:app/src/app_start.rs#only_a_program_that_answers_hc_in_time_counts_as_core'
-          - 'journey:daily-start/starts-with-core-only-where-the-installer-put-it'
-        formal: []
-        journeys: [daily-start]
     docs: [docs/terminal.md, docs/workspace.md]
     sources:
       - desktop/src/quit.rs
@@ -1782,32 +1545,7 @@ features:
     checks: []
     native_journeys: [workspace]
     python_journeys: []
-    invariants:
-      - id: drag-never-moves-window
-        kind: user
-        says: 'A drag that starts on a Fleet tab, a Vessel, a Voyage row or a terminal selection never moves the window, wherever it is released. Only a drag that starts on the empty top bar or the sidebar moves it.'
-        owner: desktop-presentation
-        guards: []
-        checks:
-          - 'journey:workspace/tab-drag-does-not-move-window'
-          - 'journey:workspace/voyage-drag-does-not-move-window'
-          - 'journey:workspace/terminal-selection-does-not-move-window'
-          - 'journey:workspace/drag-bar-moves-window'
-          - 'journey:workspace/sidebar-drag-moves-window'
-        formal: []
-        journeys: [workspace]
-      - id: window-controls-work
-        kind: user
-        says: 'Under client decorations the window buttons, the corner grip and a double-click on the bar send the right window-manager requests, and under server decorations the app draws none of them.'
-        owner: desktop-presentation
-        guards: []
-        checks:
-          - 'journey:quit-restore/window-buttons-send-minimise-and-maximise-requests'
-          - 'journey:quit-restore/bottom-right-grip-sends-resize-request'
-          - 'journey:quit-restore/controls-absent-under-server-decorations'
-          - 'journey:workspace/double-click-bar-maximises-window'
-        formal: []
-        journeys: [quit-restore, workspace]
+    invariants: []
     docs: [docs/terminal.md]
     sources: ['desktop/canvas/navigation-view.*', desktop/src/window_frame.rs, desktop/patches/gpui-shell-window-drag.patch]
     code: [desktop/canvas/navigation-view.js, desktop/canvas/navigation-view.ts, desktop/patches/gpui-shell-window-drag.patch, desktop/src/window_frame.rs]
@@ -2048,14 +1786,6 @@ features:
         checks: ['journey:canvas-stack/update-carries-inspected-version', 'journey:workspace/stale-agent-edit-refused']
         formal: []
         journeys: [canvas-stack, workspace]
-      - id: new-shell-starts-in-its-folder
-        kind: user
-        says: 'A new terminal starts its shell in its Vessel''s folder, and a new Voyage''s first terminal takes the folder the Voyage was made for. Core reports that folder as the shell''s working directory.'
-        owner: core-adapter
-        guards: ['type:app/src/client_terminal.rs#start_terminal']
-        checks: ['journey:canvas-stack/new-shell-starts-in-its-folder', 'journey:worktrees/new-worktree-creates-checkout-and-voyage']
-        formal: []
-        journeys: [canvas-stack, worktrees]
       - id: kept-edit-never-blanks-workspace
         kind: user
         says: 'After an update, a first-party file the person edited never stops the workspace drawing. If the kept file cannot load beside the new ones, the app still shows a workspace and names the file to fix.'
@@ -2274,18 +2004,6 @@ features:
           - 'journey:adopt-by-label/typed-exit-closes-vessel'
         formal: []
         journeys: [adopt-by-label, quit-restore, voyage-close]
-      - id: fresh-profile-home-has-one-terminal
-        kind: user
-        says: 'A fresh profile''s Home Fleet starts with the Agents page and one plain terminal Vessel beside it, with its shell running. It is an ordinary Vessel. The person can move, close or remove it, and it is never made again on a later start. A profile that already has a stored layout, from any version, gets no terminal added and none removed.'
-        owner: placement
-        guards: ['type:app/src/families/structure.rs#first_voyage']
-        checks:
-          - 'test:app/src/workspace/tests.rs#a_fresh_profile_starts_home_with_one_placed_plain_terminal_that_is_not_voyager'
-          - 'test:app/src/workspace/tests.rs#an_existing_layout_gets_no_home_terminal_on_any_load'
-          - 'test:app/src/workspace/tests.rs#a_home_terminal_the_person_removed_is_not_made_again_on_a_later_load'
-          - 'journey:home-create/a-fresh-profile-starts-home-with-one-plain-terminal'
-        formal: []
-        journeys: [home-create]
       - id: dock-gives-the-keyboard
         kind: user
         says: 'A dock on a Vessel, from the avatar or from Voyager''s voyager command, shows that Vessel and gives it the keyboard, unless a chat, a rename or a dialog is open. This holds for a second dock on the Vessel already shown after the user clicked another. Typed keys then reach only the docked Vessel. A dock home leaves the view and the keyboard where they were. A later layout re-read that is not a dock leaves the keyboard where the user put it.'

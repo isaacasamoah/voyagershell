@@ -241,20 +241,6 @@ check = ["test:app/src/release_tests.rs#only_a_release_build_running_from_its_ow
 confidence = "stated"
 
 [[invariant]]
-id = "restart-card-clears-the-avatar"
-principle = "none"
-says = "The Restart card keeps clear of where the avatar is drawn, beside or above it when there is room. When there is no room, it sits in the top-right corner of the Fleet area and is drawn over the avatar, so its words can be read. It holds still while the avatar is dragged and moves when the drag ends. When the avatar floats in its own small window, the card ignores where it used to be."
-kind = "user"
-owner = "desktop-presentation"
-source = "Isaac, 28 Nov 2026: option C, and in the no-room case the card is drawn over the avatar so its words can be read"
-features = ["close-quit-restore"]
-guard = ["type:desktop/src/banner.rs#Place"]
-type_gap = "The card reads the rectangle where the avatar was last painted in the window. The avatar sets it each time it paints and never clears it. A floated avatar is ignored. When the place the avatar is docked on is not shown, the avatar is drawn parked in the status row, at the canvas's fallback target, and the card keeps clear of it there. In the shipped canvas at rest, the avatar is always drawn in the window unless it is floated. Two states leave it undrawn. One is a canvas edited to drop the fallback target. The other is a frame in which neither target is laid out yet. In both, the card keeps clear of where the avatar was last drawn. During a drag, the card keeps clear of where the avatar was before the drag, which is the hold this entry asks for."
-check = ["test:desktop/src/banner.rs#the_card_keeps_the_bottom_right_corner_when_it_clears_the_avatar", "test:desktop/src/banner.rs#the_card_moves_beside_the_avatar_and_then_above_it", "test:desktop/src/banner.rs#with_no_room_beside_or_above_the_card_takes_the_top_right_corner", "test:desktop/src/avatar/view.rs#a_floated_avatar_is_not_drawn_in_the_window_and_its_old_place_is_ignored", "journey:release-update/card-clears-the-avatar"]
-gap = "The hold during a drag is checked only by the real-surface case release-update/card-clears-the-avatar, which holds the avatar over the card and reads the card twice. No unit test covers it. The no-room fallback is checked by that case at 600x600 with the avatar at home, and by a unit test. There the still card-no-room shows the card drawn over the avatar, and the case checks the draw order: it reads the window's pixels where the middle of the avatar lies under the card, and at least 90% of them must be the card's colours. The 900x700 size is checked by that case with the avatar at home, docked on a bottom-right Vessel, and parked in the status row while a new Fleet is shown. The unit tests use the same size in logical pixels, 450 by 350. The floated case is checked only in part. A unit test checks that drawn_in gives no rectangle when it is told the avatar is floated, and that with no rectangle the card takes its usual bottom-right place. No test reaches the wiring in avatar::Binding::drawn that reads whether the avatar is floated and passes it to drawn_in, so a change that always passes not floated there fails no test. A test of that wiring needs a real avatar, and making one makes an application client, which starts Core, so no unit test builds one. The avatar floats only while the workspace window is minimized, so the card is not on screen then; the clause matters for the frames around a restore. No journey case floats the avatar. The case reads settled frames, so it does not prove that the card is clear in the single frame after the avatar lands. The three controls fail this case when applied: release-update-card.patch makes the card ignore the avatar, release-update-card-drag.patch makes the avatar record its rectangle during a drag, and release-update-card-order.patch draws the no-room card under the avatar. The journey's one negative control case stays restart-runs-the-newer-build."
-confidence = "stated"
-
-[[invariant]]
 id = "views-never-start-or-stop-programs"
 principle = "programs-outlive-views"
 says = "Showing, hiding, closing, moving or switching to a Vessel or Portal never starts or stops its Program, and reopening it shows the same Program."
@@ -325,19 +311,6 @@ gap = "The linked control case, quit-restore/relaunch-reattaches, has a patch th
 confidence = "stated"
 
 [[invariant]]
-id = "fresh-profile-home-has-one-terminal"
-principle = "none"
-says = "A fresh profile's Home Fleet starts with the Agents page and one plain terminal Vessel beside it, with its shell running. It is an ordinary Vessel. The person can move, close or remove it, and it is never made again on a later start. A profile that already has a stored layout, from any version, gets no terminal added and none removed."
-kind = "user"
-owner = "placement"
-source = "Isaac, 30 Nov 2026, option A: a fresh profile's Home Fleet starts with the Agents page and one plain terminal Vessel beside it, with its shell running; this entry approved word for word"
-features = ["voyages", "adopted-vessels"]
-guard = ["type:app/src/families/structure.rs#first_voyage"]
-check = ["test:app/src/workspace/tests.rs#a_fresh_profile_starts_home_with_one_placed_plain_terminal_that_is_not_voyager", "test:app/src/workspace/tests.rs#an_existing_layout_gets_no_home_terminal_on_any_load", "test:app/src/workspace/tests.rs#a_home_terminal_the_person_removed_is_not_made_again_on_a_later_load", "journey:home-create/a-fresh-profile-starts-home-with-one-plain-terminal"]
-gap = "The journey proves the first start, the Agents page with the terminal beside it, the shell running at launch, and one relaunch with the same terminal kept and its shell still running. The removal and the existing-layout clauses are proved by unit tests only, not on the real surface. Linux X11 only, like the other native journeys."
-confidence = "stated"
-
-[[invariant]]
 id = "portal-belongs-to-voyage"
 principle = "arrangement-is-the-persons"
 says = "A Portal belongs to its Voyage. It stays shown with the same program on every Fleet of that Voyage, is not drawn in other Voyages, and opens as an overlay by default with make-room as the other mode."
@@ -352,32 +325,6 @@ gap = "The linked control case, portals/portal-across-fleets, proves the Fleet h
 confidence = "stated"
 
 [[invariant]]
-id = "rename-and-drag-everything"
-principle = "none"
-says = "Every Voyage, Fleet, Vessel and Portal can be renamed in place, and Vessels can be dragged into a new arrangement that is kept."
-kind = "user"
-owner = "placement"
-source = "Isaac's handwritten notes, 1 Nov 2026: 'Drag and drop everything. Rename everything.'"
-features = ["voyages", "fleets", "vessels", "portals", "fleet-arrangement"]
-guard = []
-type_gap = "A Fleet's root Split can name a PlacementId that is not in that Fleet's placements, so an arrangement can lose a Vessel. No planned unit removes it."
-check = ["journey:workspace/rename-fleet-enter", "journey:workspace/rename-voyage-blur", "journey:workspace/rename-vessel-f2", "journey:workspace/rename-escape-cancels", "journey:portals/rename-portal", "journey:arrangement/move-vessel", "journey:arrangement/relaunch-keeps-arrangement"]
-gap = "The linked control case, workspace/rename-fleet-enter, proves rename trimming only, so the drag clause is not proved to fail."
-confidence = "stated"
-
-[[invariant]]
-id = "split-resize-maximize"
-principle = "none"
-says = "Any panel can be split, resized and maximized, by pointer and by shortcut, and a window resize keeps the grid."
-kind = "user"
-owner = "placement"
-source = "tests/native/README.md capability rows; declared invariants design, section 3, agreed by Isaac 19 Nov 2026"
-features = ["split-resize-maximize"]
-guard = ["type:contract/src/lib.rs#SplitShare"]
-check = ["journey:arrangement/split-below", "journey:arrangement/split-right-shortcut", "journey:arrangement/split-below-shortcut", "journey:arrangement/resize-dividers", "journey:arrangement/maximize-button", "journey:arrangement/restore-shortcut", "journey:arrangement/maximize-shortcut-restore-button", "journey:arrangement/window-resize-fits-grid"]
-confidence = "inferred"
-
-[[invariant]]
 id = "loading-a-layout-keeps-programs"
 principle = "programs-outlive-views"
 says = "Save layout in a Fleet's layout menu keeps that Fleet's current split tree under the name given. Loading it puts that tree back over the same Vessels and keeps every program running, with no backend replaced, started or stopped. Loading a saved tree that names a missing or repeated placement, or missing content, is refused and changes nothing. Going Home afterwards starts no program and leaves the loaded tree as it is."
@@ -389,34 +336,6 @@ guard = []
 type_gap = "A saved arrangement names placements by id inside its split tree, so a tree that names a missing or repeated placement can be stored; the owner refuses it when loading. No planned unit removes it."
 check = ["journey:arrangement/layout-save-load-then-home"]
 gap = "The case proves save, load and Home on a Fleet whose Vessels are all present. No case loads a tree with a missing or repeated placement or missing content, so the refusal clause is not proved."
-confidence = "inferred"
-
-[[invariant]]
-id = "drag-never-moves-window"
-principle = "none"
-says = "A drag that starts on a Fleet tab, a Vessel, a Voyage row or a terminal selection never moves the window, wherever it is released. Only a drag that starts on the empty top bar or the sidebar moves it."
-kind = "user"
-owner = "desktop-presentation"
-source = "#189 verdict: a Fleet tab dragged 7 px past the row end onto the empty bar moved the window in 3 of 3 runs; declared invariants design, section 3, agreed by Isaac 19 Nov 2026"
-features = ["fleets", "fleet-arrangement", "voyages", "selection", "window-drag-bar"]
-guard = []
-type_gap = "Not state-shaped: it is a rule about which pointer events reach the window manager, with no stored state to restrict."
-check = ["journey:workspace/tab-drag-does-not-move-window", "journey:workspace/voyage-drag-does-not-move-window", "journey:workspace/terminal-selection-does-not-move-window", "journey:workspace/drag-bar-moves-window", "journey:workspace/sidebar-drag-moves-window"]
-gap = "None of the linked cases releases past the row end as #189 did. No linked case is the workspace journey's control (rename-fleet-enter), so none is proved to fail when the rule breaks."
-confidence = "inferred"
-
-[[invariant]]
-id = "window-controls-work"
-principle = "none"
-says = "Under client decorations the window buttons, the corner grip and a double-click on the bar send the right window-manager requests, and under server decorations the app draws none of them."
-kind = "user"
-owner = "desktop-presentation"
-source = "Client decorations under GNOME; declared invariants design, section 3, agreed by Isaac 19 Nov 2026"
-features = ["window-drag-bar", "close-quit-restore"]
-guard = []
-type_gap = "Not state-shaped: it is a window-manager request sent on a click, with no stored state to restrict."
-check = ["journey:quit-restore/window-buttons-send-minimise-and-maximise-requests", "journey:quit-restore/bottom-right-grip-sends-resize-request", "journey:quit-restore/controls-absent-under-server-decorations", "journey:workspace/double-click-bar-maximises-window"]
-gap = "No linked case is the control of its journeys (quit-restore/relaunch-reattaches, workspace/rename-fleet-enter), so none is proved to fail when the rule breaks."
 confidence = "inferred"
 
 [[invariant]]
@@ -524,20 +443,6 @@ features = ["avatar"]
 guard = ["type:desktop/src/avatar/click.rs#Click"]
 check = ["journey:socket-dock/avatar-click-at-home-opens-home", "journey:socket-dock/avatar-click-away-changes-nothing", "journey:socket-dock/avatar-click-while-docking-home-is-held", "journey:socket-dock/avatar-click-parked-returns-to-dock", "journey:portals/avatar-click-beside-hidden-portals-changes-nothing", "journey:portals/portal-stays-in-its-voyage"]
 gap = "Known edge: a click on the floating avatar, which exists only after the platform minimised the workspace, still restores the workspace. A click made while a request waits is kept and acts when the request ends, which is shown for a dock home only, because no other request leaves the avatar at home with another view shown."
-confidence = "stated"
-
-[[invariant]]
-id = "one-window-by-default"
-principle = "none"
-says = "Launching the app again reveals the existing window and avatar. A second instance opens only when the person asks for one explicitly, such as New Window from the right-click menu."
-kind = "user"
-owner = "desktop-presentation"
-source = "Isaac, 16 Nov 2026, following Ghostty's model"
-features = ["close-quit-restore"]
-guard = []
-type_gap = "Not state-shaped: it is a launch behaviour of the desktop process. DI13 adds its journey."
-check = []
-gap = "No case yet. The unit that gives every user invariant in scope a journey (DI13) adds it."
 confidence = "stated"
 
 [[invariant]]
@@ -1045,19 +950,6 @@ gap = "No case reads the Program's bytes during a drag selection or a copy. No l
 confidence = "inferred"
 
 [[invariant]]
-id = "wheel-scrolls-full-screen-programs"
-principle = "none"
-says = "The mouse wheel scrolls full-screen programs such as Codex, as it does in Herdr, and scrolls shell history otherwise, including after reattach."
-kind = "user"
-owner = "desktop-presentation"
-source = "Isaac's agent-scrolling report and his acceptance of the fix, 10 Nov 2026; the reattach clause from the declared invariants design, section 3, agreed by Isaac 19 Nov 2026"
-features = ["terminal-scrolling", "agent-vessels"]
-guard = []
-type_gap = "Not state-shaped: it is how the wheel is routed by the Program's mode, with no stored state to restrict."
-check = ["journey:terminal-scrolling/mouse", "journey:terminal-scrolling/normal-history", "journey:terminal-scrolling/arrows", "journey:terminal-scrolling/reattached-history"]
-confidence = "stated"
-
-[[invariant]]
 id = "terminals-never-run-out"
 principle = "programs-outlive-views"
 says = "Opening and ending terminals any number of times in one session never stops input to the live ones."
@@ -1137,29 +1029,6 @@ guard = ["type:app/src/families/structure.rs#route"]
 check = ["journey:canvas-stack/update-carries-inspected-version", "journey:workspace/stale-agent-edit-refused"]
 confidence = "stated"
 
-[[invariant]]
-id = "new-shell-starts-in-its-folder"
-principle = "none"
-says = "A new terminal starts its shell in its Vessel's folder, and a new Voyage's first terminal takes the folder the Voyage was made for. Core reports that folder as the shell's working directory."
-kind = "user"
-owner = "core-adapter"
-source = "Isaac via Voyager, 24 Nov about 11:05, through the Build commodore: the scripts live-edit feature's canvas-stack checks become a native journey"
-features = ["scripts-live-edit", "worktrees"]
-guard = ["type:app/src/client_terminal.rs#start_terminal"]
-check = ["journey:canvas-stack/new-shell-starts-in-its-folder", "journey:worktrees/new-worktree-creates-checkout-and-voyage"]
-confidence = "stated"
-
-[[invariant]]
-id = "new-vessel-shows-its-folder"
-principle = "none"
-says = "A new Vessel's header shows its folder and the footer its branch within a second of it opening. While a value is still being read the app shows a neutral loading label, and it says unavailable only for a folder or branch that can't be read."
-kind = "user"
-owner = "desktop-presentation"
-source = "Isaac via Voyager, 1 Dec 2026: a new Vessel shows its folder and branch at once, and a neutral loading label while they are still read; this entry approved word for word"
-features = ["vessels"]
-guard = ["type:app/src/observation.rs#directory"]
-check = ["journey:workspace/new-vessel-shows-folder-at-once", "test:app/src/observation.rs#live_terminal_before_its_first_foreground_sample_shows_its_start_folder"]
-confidence = "stated"
 [[invariant]]
 id = "status-is-reported-or-unknown"
 principle = "every-effect-is-known"
@@ -1441,34 +1310,6 @@ gap = "The gates are their own check, run by npm run architecture:check in CI, a
 confidence = "inferred"
 
 [[invariant]]
-id = "files-stay-small"
-principle = "none"
-says = "Product source files stay under 1000 lines."
-kind = "structure"
-owner = "verification"
-source = "Isaac, 19 Nov 2026. Modules, crates and features that do one thing well stay small, and 1000 lines marks a file that does too much. The number is that proxy, not a measured threshold."
-features = []
-guard = ["gate:file-size"]
-type_gap = "Not state-shaped: it is the length of a source file."
-check = []
-gap = "The gate is its own check, run by npm run architecture:check in CI, and no check link names a gate."
-confidence = "stated"
-
-[[invariant]]
-id = "source-is-comment-free"
-principle = "none"
-says = "Changed product and verifier source carries no comments."
-kind = "structure"
-owner = "verification"
-source = "AGENTS.md: 'Keep changed source comment-free'; declared invariants design, section 3, agreed by Isaac 19 Nov 2026"
-features = []
-guard = ["lint:comments"]
-type_gap = "Not state-shaped: it is the text of source files."
-check = []
-gap = "The lint is its own check, run by npm run comments:check in CI, and no check link names a lint. Its scope omits content/ and tests/architecture/."
-confidence = "stated"
-
-[[invariant]]
 id = "one-vocabulary"
 principle = "one-source-for-each-fact"
 says = "Code, docs and UI use only glossary words, and retired words fail."
@@ -1522,20 +1363,6 @@ guard = []
 type_gap = "Nothing in the types stops app code from starting a process itself, since std::process::Command is available everywhere in the app. No planned unit removes it, and a gate is added only on a reachable defect."
 check = []
 gap = "No guard or check. A gate is added only on a reachable defect."
-confidence = "stated"
-
-[[invariant]]
-id = "installed-app-finds-its-core"
-principle = "none"
-says = "An app installed with VoyagerShell's installer and opened from its launcher finds Herdr Core where the installer put it, even when the launcher's PATH doesn't include that folder."
-kind = "user"
-owner = "application-queue"
-source = "The user, 11 Dec 2026: the app finds Herdr Core where the installer put it when the desktop PATH lacks that folder; its says, type_gap and gap approved word for word"
-features = ["close-quit-restore"]
-guard = ["type:app/src/app_start.rs#with_core"]
-type_gap = "with_core takes the caller's environment and returns the one app_command starts the app with, less the four Vessel variables. Nothing in the types makes a start path go through it. Only voyager start calls it. Only the daily-start case, with its control daily-start-core.patch, holds that voyager start calls it before the first launch. The unit tests hold what it returns. A unit that makes app_command take an environment type that only with_core can build would remove this gap. No such unit is planned yet."
-gap = "Only the installer's folder, ~/.local/bin, is searched when hc on PATH is missing or isn't Herdr Core. A Core installed somewhere else and also off the launcher's PATH, such as by Homebrew or cargo, is not found, while Herdr App also looks in those folders and in the login shell's PATH. A build started as voyager-shell directly, not through voyager start, still needs hc on its PATH or VOYAGER_HC set. The lookup needs HOME set. A set VOYAGER_HC is trusted without a check, even when it names nothing. Each candidate gets 2 s to answer, a target not yet measured against a real hc --version. A Core slower than that is not counted. When another program's hc is on PATH, Core's installer adds no hc link. The app still finds herdr-core, but hc typed in a terminal, by a person, Voyager or an agent, reaches the other program. No check holds that the fall-back launch, after a build that exits before it is ready, gets the found environment. The real runs are Linux X11 only, in the sandbox, at e3a2e752: a copy of the pinned hc as ~/.local/bin/herdr-core, and voyager start run with PATH=/usr/bin:/bin. The head build passed and the control daily-start-core failed at the case. They used no OS account and no real desktop launcher. The runs' Core server was already up, started from the fixture's own hc. They show the app's connection came from the copy, not a Core server started cold from it."
-check = ["test:app/src/app_start.rs#a_core_only_in_the_installers_folder_is_named_and_its_folder_goes_first", "test:app/src/app_start.rs#a_working_hc_on_the_path_leaves_the_environment_as_it_was", "test:app/src/app_start.rs#another_programs_hc_on_the_path_does_not_hide_the_installed_core", "test:app/src/app_start.rs#a_set_voyager_hc_is_kept_and_nothing_is_run", "test:app/src/app_start.rs#with_no_core_anywhere_the_environment_is_unchanged", "test:app/src/app_start.rs#each_candidate_is_asked_at_most_once", "test:app/src/app_start.rs#a_path_that_cannot_be_joined_is_left_as_it_was", "test:app/src/app_start.rs#only_a_program_that_answers_hc_in_time_counts_as_core", "journey:daily-start/starts-with-core-only-where-the-installer-put-it"]
 confidence = "stated"
 
 [[invariant]]
