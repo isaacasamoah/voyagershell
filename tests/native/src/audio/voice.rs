@@ -738,7 +738,7 @@ pub fn click_off_during_reply(
     let stack = stack(native)?;
     let system = &native.system;
     let mut capture = stack.capture(system, &format!("{SPEAKER}.monitor"), name)?;
-    capture.began()?;
+    let began = capture.began()?;
     let trace = native.voice_trace();
     let before = marks(&trace)?.len();
     turn_on(native)?;
@@ -789,7 +789,7 @@ pub fn click_off_during_reply(
         recorders_after,
         opened_after_click,
         opened_after_next_click,
-        heard: transcribe(native, name)?,
+        heard: transcribe_from(native, name, reply_started_ms.saturating_sub(began))?,
         marks: quiet_marks,
     })
 }
@@ -1890,6 +1890,10 @@ pub fn transcribe_long(native: &Native, name: &str, said: &Conversation) -> Resu
 }
 
 pub fn transcribe(native: &Native, name: &str) -> Result<String> {
+    transcribe_from(native, name, 0)
+}
+
+fn transcribe_from(native: &Native, name: &str, from_ms: u64) -> Result<String> {
     let stack = stack(native)?;
     let heard = Samples::decode(&fs::read(stack.folder().join(format!("{name}.wav")))?)?;
     let narrow: Vec<i16> = heard
@@ -1899,12 +1903,16 @@ pub fn transcribe(native: &Native, name: &str) -> Result<String> {
         .iter()
         .map(|trio| ((i32::from(trio[0]) + i32::from(trio[1]) + i32::from(trio[2])) / 3) as i16)
         .collect();
+    let from = usize::try_from(from_ms)?
+        .saturating_mul(16)
+        .min(narrow.len());
+    let narrow = &narrow[from..];
     let body = json!({
         "temperature": 0,
         "max_tokens": 200,
         "messages": [
             {"role": "system", "content": "Transcribe the audio exactly as spoken. Output only the words, nothing else."},
-            {"role": "user", "content": [{"type": "input_audio", "input_audio": {"data": base64(&wav(16_000, &narrow)), "format": "wav"}}]}
+            {"role": "user", "content": [{"type": "input_audio", "input_audio": {"data": base64(&wav(16_000, narrow)), "format": "wav"}}]}
         ]
     })
     .to_string();
