@@ -2,6 +2,7 @@ use std::process::ExitCode;
 use voyager_app::voyager_agent::Hooked;
 use voyager_contract::{
     Context, Outcome, Reply, Request, Unapplied, content,
+    orchestration::State,
     socket::{SocketReply, SocketRequest, TurnKind, VesselRequest},
     worktree,
 };
@@ -101,6 +102,37 @@ fn send(_: &SocketRequest) -> Result<SocketReply, (ExitCode, String)> {
         ExitCode::from(1),
         "The voyager command needs a Unix socket; this platform is not supported yet".into(),
     ))
+}
+
+fn fleet_state_words(states: Option<&[State]>) -> String {
+    match states {
+        Some(states) => {
+            let mut text = String::from(
+                "\nThis setup lists the words a Fleet may show. Any other word is refused. They are in the order the person works through them.\n",
+            );
+            for state in states {
+                text.push_str(&format!(
+                    "\n- `{}` means {}. Set it {}.",
+                    state.word.as_str(),
+                    state.means.as_str(),
+                    state.when.as_str()
+                ));
+            }
+            text.push('\n');
+            text
+        }
+        None => "\nThis setup lists no words, so any short word of 1 to 32 characters works.\n"
+            .to_owned(),
+    }
+}
+
+fn fleet_state_section() -> String {
+    match send(&SocketRequest::Overview) {
+        Ok(SocketReply::Overview { overview }) => {
+            fleet_state_words(overview.status.states.as_deref())
+        }
+        _ => "\nThis guide was printed outside a VoyagerShell Vessel, so it cannot say which words this setup lists. Run `voyager --skill` inside a Vessel to see them.\n".to_owned(),
+    }
 }
 
 fn read_stdin() -> String {
@@ -293,7 +325,7 @@ fn main() -> ExitCode {
             ),
             None => print!(""),
         }
-        print!("{GUIDE}");
+        print!("{GUIDE}{}", fleet_state_section());
         return ExitCode::SUCCESS;
     }
     if let [command, verb, file] = arguments.as_slice()
@@ -344,6 +376,48 @@ fn main() -> ExitCode {
             eprintln!("{message}");
             code
         }
+    }
+}
+
+#[cfg(test)]
+mod state_tests {
+    use super::fleet_state_words;
+    use voyager_contract::orchestration::{Line, State, StateWord};
+
+    fn state(word: &str, means: &str, when: &str) -> State {
+        State {
+            word: StateWord::try_from(word.to_owned()).unwrap(),
+            means: Line::try_from(means.to_owned()).unwrap(),
+            when: Line::try_from(when.to_owned()).unwrap(),
+        }
+    }
+
+    #[test]
+    fn the_listed_words_print_in_config_order_with_their_meaning_and_when() {
+        let text = fleet_state_words(Some(&[
+            state(
+                "verify",
+                "an independent check runs",
+                "when the change is up",
+            ),
+            state(
+                "build",
+                "code is being written",
+                "when the plan is approved",
+            ),
+        ]));
+        let verify = text
+            .find("`verify` means an independent check runs")
+            .unwrap();
+        let build = text.find("`build` means code is being written").unwrap();
+        assert!(verify < build);
+        assert!(text.contains("Set it when the plan is approved."));
+        assert!(text.contains("Any other word is refused"));
+    }
+
+    #[test]
+    fn with_no_list_it_says_any_short_word_works() {
+        assert!(fleet_state_words(None).contains("any short word of 1 to 32 characters works"));
     }
 }
 

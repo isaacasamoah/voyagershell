@@ -2,8 +2,8 @@
 
 `voyager` is the agent command for VoyagerShell. Run it inside a terminal or
 agent Vessel, which is a terminal that VoyagerShell shows on its canvas. Any
-Vessel can inspect, create a Fleet, rename, move, remove a placement, select and
-add a Vessel beside a placement. Voyager, the app's own assistant, can use every
+Vessel can inspect, create a Fleet, rename, set the state of a Fleet it is placed
+in, move, remove a placement, select and add a Vessel beside a placement. Voyager, the app's own assistant, can use every
 workspace operation except `focus-vessel` and the person's own confirmations,
 `confirm-voyage-close` and `cancel-voyage-close`. It can also look at one part of the
 workspace without moving the person, read and act on a Vessel's content, and
@@ -160,7 +160,7 @@ how the app decides which replies to read aloud.
 voyager do workspace '{"requestId":"crew-1","expectedVersion":"<version>","action":{"operation":"create-fleet","voyage":"<voyage id>","name":"Review"}}'
 ```
 
-Every Vessel is offered `inspect`, `create-fleet`, `rename`, `move-voyage`,
+Every Vessel is offered `inspect`, `create-fleet`, `rename`, `set-fleet-state`, `move-voyage`,
 `move-fleet`, `move-placement`, `remove-placement`, `select-voyage` and
 `select-fleet`, and `create-vessel` beside a placement of a Fleet. Voyager, the
 Vessel whose terminal `voyager.json` names in the profile, is offered every
@@ -258,6 +258,36 @@ socket.
   before you repeat anything.
 - A refusal that says the layout changed means another change landed first.
   Run `voyager status` and use the new `version`.
+
+## Set your Fleet's state
+
+A Fleet shows one state word on its tab. The word names the phase of the
+Fleet's main line of work, and the Fleet's owner sets it when that line hands
+off to the next phase. The owner is the lead of the Fleet, or the one agent doing
+the work when the Fleet has no lead. A part of the work that moves at its own
+pace gets its own Fleet. Side tasks go in the line that sits beside the word,
+and the line may change as often as the work does.
+
+```sh
+voyager do workspace '{"requestId":"state-1","expectedVersion":"<version>","action":{"operation":"set-fleet-state","fleet":"<fleet id>","word":"build","line":"writing the parser"}}'
+```
+
+`word` is 1 to 32 characters on one line. `line` is one line and may be empty.
+Take the Fleet id from `voyager status`. An agent may set the state of a Fleet
+that holds one of its placements. Voyager and the person may set any Fleet.
+The app records who set the state from the socket the request arrived on, so a
+request that names a setter is refused.
+
+A word and its line are a claim, not a measurement. The `activity` in
+`voyager status` comes from the program and is never copied into the word.
+`voyager status` shows each Fleet's word, line and setter in its `picture`.
+
+The person may list the words that a Fleet can show in an orchestration file,
+in the order they work through them, each with its meaning and when to set it.
+With a list, any other word is refused, and the refusal names the word and the
+listed words with their meanings. Without one, any word works. `voyager --skill`
+ends with the list as the running app holds it, or says that no list is set.
+Printed outside a Vessel, it says that the list could not be read.
 
 ## Create and navigate Vessels
 
