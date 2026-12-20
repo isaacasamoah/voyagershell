@@ -589,7 +589,8 @@ The background Voyager reads the guide in two places. Its launch prompt is the
 background-session line, the reply-marker rule `spoken::reply_rule`, the app-message rule
 `spoken::app_rule`, the chat rule `spoken::chat_rule` and the guide.
 Claude Code ignores the launch prompt on a resumed conversation, so the focus hook
-sends its rules after the dock line at every prompt, picked by the prompt's marker. A
+sends its rules after the dock line at every prompt, picked by the prompt's source as the
+app answers it, from its own send record. A
 Codex Voyager gets every rule once, the chat rule included, as its developer
 instructions, which a resume keeps. The background-session line
 stays beside the marker rule because it is part of the marker mechanism. It lets
@@ -641,8 +642,9 @@ profile's canvas still loads.
    input limit is written to a file in the profile's `voyager/spoken` folder, as
    a long spoken request is, and the short prompt that names the file keeps the
    `[chat]` marker.
-3. Voyager's prompt hook, or the Codex server's echo of the message, reads the
-   marker, and the turn ledger records a chat turn. The reply store keeps that
+3. Voyager's prompt hook, or the Codex server's echo of the message, reaches the
+   app, and the turn ledger matches it to the chat send the app recorded and
+   records a chat turn. The reply store keeps that
    kind with the turn. The speaker speaks only spoken turns, so an answer to a
    typed message is never spoken, and Voyager answers it in its written style.
    When the hook or the echo names a turn that is already running, the message
