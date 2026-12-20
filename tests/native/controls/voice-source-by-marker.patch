@@ -1,0 +1,22 @@
+diff --git a/app/src/spoken.rs b/app/src/spoken.rs
+--- a/app/src/spoken.rs
++++ b/app/src/spoken.rs
+@@ -196,16 +196,8 @@
+         kind
+     }
+ 
+-    fn source(&mut self, vessel: &VesselId, text: &str) -> Kind {
+-        let Some(open) = self.sent.get_mut(&vessel.0) else {
+-            return Kind::Typed;
+-        };
+-        let Some(at) = open.iter().position(|(sent, _)| holds(text, sent)) else {
+-            return Kind::Typed;
+-        };
+-        open.drain(..=at)
+-            .next_back()
+-            .map_or(Kind::Typed, |(_, kind)| kind)
++    fn source(&mut self, _vessel: &VesselId, text: &str) -> Kind {
++        kind_of(text)
+     }
+ 
+     pub fn typed_prompt(&mut self, vessel: &VesselId) {

@@ -27,7 +27,7 @@ fn stop_line(turn: &str, text: &str) -> String {
 
 fn focus_line(prompt: &str, spoken: bool) -> String {
     if spoken {
-        format!(r#"{{"command":"focus","kind":"spoken","prompt":"{prompt}"}}"#)
+        format!(r#"{{"command":"focus","prompt":"{prompt}","text":"[spoken] {prompt}"}}"#)
     } else {
         r#"{"command":"focus"}"#.into()
     }
@@ -53,6 +53,13 @@ impl Wiring {
     }
 
     fn from(&self, id: &str, vessel: &str, line: &str) -> SocketReply {
+        let request: serde_json::Value = serde_json::from_str(line).unwrap();
+        if let Some(text) = request["text"].as_str() {
+            self.turns
+                .lock()
+                .unwrap()
+                .sent(&VesselId(vessel.into()), text);
+        }
         answer(
             &services(&self.call),
             &self.binding,
@@ -138,7 +145,11 @@ fn a_spoken_turn_with_no_stop_or_no_reply_does_not_pass_its_mark_to_a_typed_turn
 #[test]
 fn a_spoken_focus_request_with_no_prompt_id_marks_nothing() {
     let wiring = Wiring::new();
-    wiring.from("t8", "voyager", r#"{"command":"focus","kind":"spoken"}"#);
+    wiring.from(
+        "t8",
+        "voyager",
+        r#"{"command":"focus","text":"[spoken] p1"}"#,
+    );
     wiring.from("t8", "voyager", &reply_line("p1", "answer"));
     assert_eq!(wiring.spoken(), vec![("p1".into(), false)]);
 }
@@ -342,7 +353,7 @@ fn a_chat_prompt_from_voyagers_hook_makes_a_chat_turn_that_is_never_spoken() {
     wiring.from(
         "t8",
         "voyager",
-        r#"{"command":"focus","kind":"chat","prompt":"p1"}"#,
+        r#"{"command":"focus","prompt":"p1","text":"[chat] p1"}"#,
     );
     wiring.from("t8", "voyager", &focus_line("p2", false));
     for turn in ["p1", "p2"] {
@@ -373,7 +384,7 @@ fn a_chat_prompt_that_joins_a_running_spoken_turn_draws_that_turn_in_the_chat_an
     wiring.from(
         "t8",
         "voyager",
-        r#"{"command":"focus","kind":"chat","prompt":"p1"}"#,
+        r#"{"command":"focus","prompt":"p1","text":"[chat] p1"}"#,
     );
     wiring.from("t8", "voyager", &stop_line("p1", "Tidied and renamed."));
     let turns = wiring.replies.snapshot().turns;

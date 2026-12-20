@@ -531,8 +531,12 @@ that appends the rule is [Voyager's start](#voyagers-start).
 A message typed in the chat window starts with the marker `[chat]` in the same
 way, which `spoken::chat_prompt` adds. `spoken::chat_rule` tells the agent that
 such a prompt came from the chat window and is answered in writing.
-`spoken::kind_of` reads either marker, or the app's own `[app]` marker, and gives
-`Kind::Spoken`, `Kind::Chat`, `Kind::App` or `Kind::Typed`.
+The markers tell the agent how to answer. They do not tell the app where a
+prompt came from: the app records each message it sends and matches arriving
+prompts against those records, as [Speaking the reply](voice.md#speaking-the-reply)
+describes. A recorded message takes `Kind::Spoken`, `Kind::Chat` or `Kind::App` from
+the marker the app itself put at its start, and a prompt with no record is
+`Kind::Typed`.
 
 The same launch tells Voyager that this is the app's background Voyager session,
 that its reply marker is `[vy]` and that `[vy]` replaces any other reply marker
@@ -558,24 +562,22 @@ nor the chat note ever sees them.
 The hook reads the prompt from the `UserPromptSubmit` input it receives on
 stdin and waits at most 50 ms for it, inside the 200 ms deadline of the whole
 hook. A prompt that has not arrived by then is treated as typed and the dock is
-still printed. A prompt that starts
-with a marker sends `{"command":"focus","kind":"spoken","prompt":"<prompt id>"}`,
-`"kind":"chat"` for the chat marker or `"kind":"app"` for `[app]`. The prompt id is the `prompt_id` that Claude puts on the same `UserPromptSubmit`
-input and on every `MessageDisplay` and `Stop` input of that prompt. A marked
-prompt whose input has no `prompt_id` is sent as typed, and the
-hook says so on standard error, because a mark that names no prompt could be
-given to the wrong reply. A typed prompt sends the focus request with its
-`prompt` and no `kind`, and an input the hook cannot read sends the plain focus
-request, so a typed Home prompt, a Core note and `voyager focus` itself are never
-spoken. `kind` is omitted for a typed prompt and `prompt` when empty. An app older
-than the `kind` field refuses a marked request, and the hook then prints nothing for
-that prompt.
+still printed. Every prompt with a `prompt_id` sends
+`{"command":"focus","prompt":"<prompt id>","text":"<prompt as it arrived>"}`. The prompt
+id is the `prompt_id` that Claude puts on the same `UserPromptSubmit` input and on every
+`MessageDisplay` and `Stop` input of that prompt. An input with no `prompt_id`, or one the
+hook cannot read, sends the plain focus request, so a Core note and `voyager focus`
+itself are never spoken. The app answers with the dock and with `source`, the kind it
+found for the prompt, and the hook picks the spoken or the written rules from `source`.
+`source` is omitted for a typed prompt. An app older than the `text` field refuses the
+request, and the hook then prints nothing for that prompt.
 
-The app keeps one `spoken::TurnLedger` for its Vessel sockets. A focus request
-with a `kind` of spoken or chat and a `prompt`, answered with the dock and sent
-from the terminal that `voyager.json` names, adds that prompt id as a pending
-mark of that kind for that Vessel. One with a `kind` of app records that prompt id as
-an app turn at once and leaves the queued credits alone. The ledger keeps at most 16 pending marks per
+The app keeps one `spoken::TurnLedger`, held by `Replies` and shared by the Vessel
+sockets, the Codex connection and the Voyager adapter. A focus request with a
+`prompt` and its `text`, answered with the dock and sent from the terminal that
+`voyager.json` names, matches the text against the app's send records. A spoken or chat
+match adds that prompt id as a pending mark of that kind for that Vessel. An app match
+records that prompt id as an app turn at once and leaves the queued credits alone. The ledger keeps at most 16 pending marks per
 Vessel and drops the oldest first. `observe` gives a turn id it has not seen for
 that Vessel the kind of the pending mark that names the same id, and
 `Kind::Typed` otherwise. A turn is a prompt, so each reply is spoken only if its
@@ -584,8 +586,7 @@ prompt between two spoken ones takes no mark, and a spoken prompt that never
 produced a reply leaves a mark that no other turn can take. The verdict stays
 with the turn id, so a late event never changes it. Marks are in memory, belong
 to one Vessel and are dropped when its socket closes. Nothing is stored. A
-marked focus request from any other terminal sets no mark, and a marked request
-with no `prompt` sets none and is logged.
+focus request from any other terminal sets no mark.
 
 The same spoken focus request also tells `Replies` that the prompt arrived. When
 its id is not yet a turn, a spoken message started that turn, so voice counts it as

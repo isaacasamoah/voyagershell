@@ -64,7 +64,6 @@ pub(crate) struct Sockets {
     synced: Option<Arc<Layout>>,
     synced_server: Option<CoreTerminalId>,
     open: HashMap<String, Listener>,
-    turns: Arc<Mutex<TurnLedger>>,
     replies: Replies,
 }
 
@@ -74,7 +73,7 @@ impl Sockets {
     }
 
     pub(crate) fn turns(&self) -> Arc<Mutex<TurnLedger>> {
-        self.turns.clone()
+        self.replies.turns()
     }
 
     pub(crate) fn replies(&self) -> Replies {
@@ -94,7 +93,6 @@ impl Sockets {
             synced: None,
             synced_server: None,
             open: HashMap::new(),
-            turns: Arc::default(),
             replies,
         }
     }
@@ -119,7 +117,8 @@ impl Sockets {
         }
         self.open
             .retain(|terminal, listener| wanted.get(terminal) == Some(&listener.vessel));
-        self.turns
+        let turns = self.replies.turns();
+        turns
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .keep_only(|vessel| wanted.values().any(|placed| placed.0 == vessel));
@@ -129,7 +128,7 @@ impl Sockets {
                     &self.session,
                     &self.services,
                     &self.binding,
-                    &self.turns,
+                    &turns,
                     &self.replies,
                     &CoreTerminalId(terminal.clone()),
                     vessel,
@@ -411,7 +410,10 @@ fn focus(call: &Call, vessel: &VesselId) -> SocketReply {
             reply: Reply::Unanswered(unanswered),
         },
         Ok(response) => match crate::context::focus(&response.layout, response.version) {
-            Ok(focus) => SocketReply::Focus { focus },
+            Ok(focus) => SocketReply::Focus {
+                focus,
+                source: Kind::Typed,
+            },
             Err(message) => SocketReply::Refused { message },
         },
     }
@@ -432,7 +434,7 @@ fn answer(
         },
         Ok(SocketRequest::Status) => status(&services.call, vessel, terminal),
         Ok(SocketRequest::Overview) => overview(services, vessel, terminal),
-        Ok(SocketRequest::Focus { kind, prompt }) => {
+        Ok(SocketRequest::Focus { prompt, text }) => {
             let reply = focus(&services.call, vessel);
             let bound = binding.names(terminal) && matches!(reply, SocketReply::Focus { .. });
             if binding.names(terminal)
@@ -440,30 +442,30 @@ fn answer(
             {
                 replies.prompt_arrived(id);
             }
-            match (bound, kind, prompt) {
-                (false, _, _) => {}
-                (true, Kind::Typed | Kind::App, None) => turns
-                    .lock()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner)
-                    .typed_prompt(vessel),
-                (true, kind, Some(prompt)) => {
-                    turns
-                        .lock()
-                        .unwrap_or_else(std::sync::PoisonError::into_inner)
-                        .marked_prompt(vessel, &prompt, kind);
-                    match kind {
+            let mut ledger = turns
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let source = match (bound, prompt) {
+                (false, _) => Kind::Typed,
+                (true, None) => {
+                    ledger.typed_prompt(vessel);
+                    Kind::Typed
+                }
+                (true, Some(prompt)) => {
+                    let source =
+                        ledger.arrived(vessel, &prompt, text.as_deref().unwrap_or_default());
+                    match source {
                         Kind::Spoken => replies.spoken_arrived(&prompt),
                         Kind::Chat => replies.chat_joined(&prompt),
                         Kind::Typed | Kind::App => {}
                     }
+                    source
                 }
-                (true, _, None) => {
-                    eprintln!(
-                        "A marked focus request carried no prompt id and was treated as typed"
-                    )
-                }
+            };
+            match reply {
+                SocketReply::Focus { focus, .. } => SocketReply::Focus { focus, source },
+                other => other,
             }
-            reply
         }
         Ok(SocketRequest::Reply { event }) if binding.names(terminal) => {
             if let ReplyEvent::Unreadable { event, error } = &event {
