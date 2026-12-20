@@ -182,13 +182,13 @@ holds yet, with a `why` saying why none can. A principle's or a clause's `says` 
 no path, `::` or snake_case name, so a refactor cannot make it false. A principle's
 optional `types` list takes `<path>#<name>` pointers, and each must name a type,
 function or constant that the file defines. A pointer shows where the code holds the
-principle and is never proof. No principle may take the id `none`.
+principle and is never proof.
 
 Each `[[invariant]]` has these fields.
 
 | Field | Takes |
 | --- | --- |
-| `principle` | The id of the principle the entry serves, or `none` |
+| `principle` | The id of the principle the entry serves |
 | `kind` | `user`, `developer` or `structure` |
 | `owner` | A context id from `tests/architecture/vocabulary.yaml` |
 | `guard` | `type:<path>#<item>`, `gate:<rules.yaml id>`, `lint:<comments, prose, clippy or fmt>`, `hook:<path>` or `policy:<review-policy rule>` |

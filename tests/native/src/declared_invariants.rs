@@ -448,7 +448,6 @@ impl Targets {
 }
 
 const KINDS: [&str; 4] = ["principle", "invariant", "envelope", "out_of_scope"];
-const NO_PRINCIPLE: &str = "none";
 
 fn entries<T: DeserializeOwned>(
     table: &toml::Table,
@@ -622,7 +621,7 @@ impl Model {
         filled(problems, "invariant", id, &texts);
         let mut push = |problem: String| problems.push(format!("invariant {id}: {problem}"));
         let principles = self.principle.iter().map(|p| p.id.as_str());
-        if entry.principle != NO_PRINCIPLE && !principles.clone().any(|p| p == entry.principle) {
+        if !principles.clone().any(|p| p == entry.principle) {
             push(unknown("principle", &entry.principle, principles));
         }
         for feature in entry
@@ -686,11 +685,6 @@ impl Model {
     }
 
     pub fn counts(&self) -> String {
-        let unprincipled = self
-            .invariant
-            .iter()
-            .filter(|entry| entry.principle == NO_PRINCIPLE)
-            .count();
         let unmeasured: Vec<&str> = self
             .envelope
             .iter()
@@ -723,7 +717,7 @@ impl Model {
             ids => format!("; none for {}", ids.join(", ")),
         };
         format!(
-            "{} principles; {unprincipled} invariants name none\n\
+            "{} principles\n\
              {} invariants ({} user, {} developer, {} structure), {} envelope entries, {} out of scope, {stated} stated\n\
              status: {} guarded and checked, {} checked only, {} guarded only, {} gap; {ownerless} with no owner\n\
              envelope entries with no measurement ({}): {}\n\
@@ -746,7 +740,7 @@ impl Model {
         )
     }
 
-    pub fn control_cases(&self) -> Vec<(&str, Vec<String>)> {
+    fn control_cases(&self) -> Vec<(&str, Vec<String>)> {
         self.principle
             .iter()
             .map(|entry| {
@@ -755,11 +749,12 @@ impl Model {
                     .iter()
                     .filter_map(|check| match check {
                         PrincipleCheck::Check(Check::Journey { journey, case }) => {
-                            let mut controls = std::iter::once(journey.control())
-                                .chain(journey.more_controls().into_iter().map(|(case, _)| case));
-                            controls
-                                .any(|control| control == case)
-                                .then(|| format!("{}/{case}", journey.name()))
+                            let registered = *case == journey.control()
+                                || journey
+                                    .more_controls()
+                                    .into_iter()
+                                    .any(|(control, _)| *case == control);
+                            registered.then(|| format!("{}/{case}", journey.name()))
                         }
                         _ => None,
                     })
@@ -790,11 +785,6 @@ fn principle_problems(
     }
     filled(problems, "principle", id, &texts);
     let mut push = |problem: String| problems.push(format!("principle {id}: {problem}"));
-    if id == NO_PRINCIPLE {
-        push(format!(
-            "{NO_PRINCIPLE} marks an entry that serves no principle; give the principle another id"
-        ));
-    }
     if entry.check.is_empty() {
         push("check is empty; link a journey, test, gate or formal property that holds it".into());
     }
@@ -917,7 +907,7 @@ confidence = "stated"
 
 [[invariant]]
 id = "tidy"
-principle = "none"
+principle = "keep-programs"
 says = "Tests leave nothing."
 kind = "developer"
 source = "a verdict"
@@ -1038,15 +1028,6 @@ confidence = "stated"
                 .ends_with("principles that link a journey's control case: 1 of 1"),
             "{}",
             model.counts()
-        );
-    }
-
-    #[test]
-    fn a_principle_may_not_take_the_reserved_id() {
-        let reserved = SEED.replace("\"keep-programs\"", "\"none\"");
-        assert_eq!(
-            failure(&reserved),
-            "principle none: none marks an entry that serves no principle; give the principle another id"
         );
     }
 
@@ -1200,7 +1181,7 @@ confidence = "stated"
     }
 
     #[test]
-    fn an_entry_names_a_principle_or_none() {
+    fn an_entry_names_a_known_principle() {
         assert_eq!(
             broken(
                 "principle = \"keep-programs\"",
@@ -1208,7 +1189,13 @@ confidence = "stated"
             ),
             "invariant keep: unknown principle keep-programz; the nearest is keep-programs"
         );
-        assert!(broken("principle = \"none\"\n", "").contains("missing field `principle`"));
+        assert_eq!(
+            broken("principle = \"keep-programs\"", "principle = \"none\""),
+            "invariant keep: unknown principle none; the nearest is keep-programs"
+        );
+        assert!(
+            broken("principle = \"keep-programs\"\n", "").contains("missing field `principle`")
+        );
     }
 
     #[test]

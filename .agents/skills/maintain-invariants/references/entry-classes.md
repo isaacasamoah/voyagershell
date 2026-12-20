@@ -1,6 +1,6 @@
 # Entry classes
 
-The validator already proves that every link resolves, that a `type_gap`, `gap` or `owner` is present when required, and that each entry names a principle or `none`. Judge what it cannot, which is whether the words are true, whether the guard bites and whether the check can fail. Each class below names the reading to do and the evidence that closes it.
+The validator already proves that every link resolves, that a `type_gap`, `gap` or `owner` is present when required, and that each entry names a principle that exists. Judge what it cannot, which is whether the words are true, whether the guard bites and whether the check can fail. Each class below names the reading to do and the evidence that closes it.
 
 ## A. User entry with journey checks
 
