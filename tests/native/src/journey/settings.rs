@@ -360,7 +360,9 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
         native.keep_window("settings-orchestration-broken")?;
         native.edit_profile_file(ORCHESTRATION_FILE, ORCHESTRATION_FIXED)?;
         let cleared = native.observe("the dialog after the orchestration fix", |seen| {
-            (!seen.shows(&Target::SETTINGS_ORCHESTRATION_ERROR)).then_some(())
+            (seen.shows(&Target::SETTINGS_ORCHESTRATION_PATH)
+                && !seen.shows(&Target::SETTINGS_ORCHESTRATION_ERROR))
+            .then_some(())
         });
         Verdict::new()
             .expect(

@@ -2256,6 +2256,14 @@ makes Claude the last good by a hand edit. With `--codex`, Voyager's launch
 entry is Codex, which is the agent the defaults resolve to, so a forgotten last
 good shows Codex. The case refuses to run without `--codex`.
 
+`a-broken-orchestration-file-shows-its-error-and-a-fix-clears-it` opens the
+dialog and writes an `orchestration.toml` whose one word is longer than 32
+characters. It expects the dialog to show the orchestration error, naming line 2
+and the length. It then writes a valid file and expects the error to go while
+the dialog still shows the orchestration file's path. It needs no Codex. Nothing
+on screen uses the kept state words yet, so unit tests in
+`app/src/orchestration.rs` check that a broken file keeps the last good words.
+
 Its three restart cases press Restart Voyager after this turn in the dialog.
 `restart-waits-for-the-turn` types an `hc send` into the first shell Vessel. Its
 request has the words "crew" and "working", which the Claude stand-in needs

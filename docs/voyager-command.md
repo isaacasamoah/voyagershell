@@ -484,7 +484,8 @@ voyager config check orchestration.toml
 
 This reads a file in the format of the app's orchestration file and needs no
 running app or Vessel. It lists the state words when the file is valid. Otherwise it
-prints each problem with its line and column and exits 1. [Settings](workspace.md#settings)
+prints each problem, with its line and column when it has one, and exits 1. A
+missing file, text that is not UTF-8 or a file over 64 KiB has no position. [Settings](workspace.md#settings)
 describes the format.
 
 ## Authority
