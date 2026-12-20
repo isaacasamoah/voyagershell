@@ -618,12 +618,12 @@ The patches below are in `tests/native/controls/`. A control stops at its first 
 - `voice-turn.patch` ends a turn after 0.6 s of quiet and fails `turn-waits-for-the-sentence`.
 - `voice-handoff.patch` sends the words without the spoken marker and fails `small-talk-is-sent-to-voyager-and-says-sent` with "previous reply still playing after 60 s".
 - `voice-speak.patch` speaks typed turns too. Run it with `reply-is-spoken` and `typed-reply-is-silent` picked. It fails `typed-reply-is-silent`.
-- `voice-first-paragraph.patch` speaks only the reply's first line and fails `reply-is-spoken`.
+- `voice-first-paragraph.patch` speaks only the reply's first line. It fails first at `auto-on-speakers-keeps-the-microphone-paused`, the first case that checks a reply's pieces. This is a prediction until the control runs.
 - `voice-hearing.patch` puts back the old hearing instruction and fails `requests-are-written-down`.
 - `voice-reply-marker.patch` leaves the `[vy]` marker in replies. It fails first at `auto-on-speakers-keeps-the-microphone-paused`, the first case that checks a reply's pieces. Picked to `reply-is-spoken`, it fails that case too.
 - `voice-room.patch` turns the speech detector off and fails `room-sound-is-never-a-turn`.
 - `voice-quiet.patch` puts the old speech-band onset in front of the detector and fails `quiet-voice-is-a-turn`.
-- `voice-floor-wait.patch` holds a reply for 100 s, so the next case that turns voice on fails with "previous reply still playing after 60 s" and feeds nothing.
+- `voice-floor-wait.patch` holds every reply that starts "Docked on this fleet" for 100 s. The stand-in gives that reply to the first spoken request, so `small-talk-is-sent-to-voyager-and-says-sent` fails with "previous reply still playing after 60 s" and feeds nothing after it. This is a prediction until the control runs.
 - `voice-click-cuts.patch` cuts the reply's audio at a click and fails `click-off-lets-the-reply-finish`.
 - `voice-mic-reopens.patch` opens the microphone after a reply without checking the switch and fails `click-off-keeps-the-microphone-closed`.
 - `voice-sentences.patch` speaks the whole reply as one piece. It fails first at `auto-on-speakers-keeps-the-microphone-paused`. Picked to `long-reply-is-clear`, it fails that case too.
@@ -767,7 +767,7 @@ is `tests/native/controls/<patch>.patch`.
 | Patch | Journey | Case that must fail | Expectation that fails |
 | --- | --- | --- | --- |
 | `voice-queued-credit` | `voice` | `a-rest-queued-behind-a-turn-escape-did-not-stop-gets-both-replies` | |
-| `codex-voyager-voice` | `codex-voyager` | `chat-message-steers-the-running-turn`, or picked alone, `spoken-words-reach-the-codex-voyager-and-its-reply-is-spoken` | The chat refuses the message with `Not sent. Voyager isn't running.` |
+| `codex-voyager-voice` | `codex-voyager` | `chat-message-steers-the-running-turn`, or picked alone, `spoken-words-reach-the-codex-voyager-and-its-reply-is-spoken` | |
 | `codex-voyager-dock` | `codex-voyager` | `dock-note-reaches-the-next-turn` | |
 | `layouts-load` | `arrangement` | `layout-save-load-then-home` | `after Load Focus the Fleet's tree is the saved tree` |
 | `chat-follow` | `chat` | `scroll-and-follow` | |
