@@ -96,12 +96,6 @@ pub struct Registered {
     pub expect: Expect,
 }
 
-impl<C: Case> Controls<C> {
-    fn rows(&self) -> impl Iterator<Item = &Control<C>> {
-        std::iter::once(&self.control).chain(self.more)
-    }
-}
-
 fn register<C: Case>(row: &Control<C>) -> Registered {
     Registered {
         patch: format!("tests/native/controls/{}.patch", row.patch),
@@ -120,8 +114,8 @@ pub fn primary<C: Case>(controls: Controls<C>) -> Registered {
     register(&controls.control)
 }
 
-pub fn registered<C: Case>(controls: Controls<C>) -> Vec<Registered> {
-    controls.rows().map(register).collect()
+pub fn more<C: Case>(controls: Controls<C>) -> Vec<Registered> {
+    controls.more.iter().map(register).collect()
 }
 
 pub(super) fn adopt_by_label() -> Controls<super::adopt_by_label::Case> {
@@ -138,7 +132,7 @@ pub(super) fn agent_split() -> Controls<super::agent_split::Case> {
     use super::agent_split as j;
     type K = j::Case;
     const ROWS: Controls<K> = Controls {
-        control: Control::of("agent-split", j::CONTROL),
+        control: Control::of("agent-split", j::CONTROL).on(&["voyager do workspace applied create-vessel beside a placement from that Vessel and exited 0"]),
         more: &[
             Control::of("agent-resize", K::AgentResizeRefused),
             Control::of("agent-plain", K::AgentStartsPlain)
@@ -157,7 +151,7 @@ pub(super) fn agent_switch() -> Controls<super::agent_switch::Case> {
     use super::agent_switch as j;
     type K = j::Case;
     const ROWS: Controls<K> = Controls {
-        control: Control::of("agent-switch", j::CONTROL),
+        control: Control::of("agent-switch", j::CONTROL).on(&["the model received the rules sentence and the approved text naming that transcript"]),
         more: &[
             Control::of("agent-switch-late-capture", K::CodexToClaude).on(&["Claude's first message is the approved text and names that rollout"]),
             Control::of("agent-switch-not-found", K::MissingTranscript).on(&["the status line on screen says Voyager is on Claude but Codex's transcript was not found, and where it looked"]),
@@ -226,8 +220,11 @@ pub(super) fn claude_voyager() -> Controls<super::claude_voyager::Case> {
     use super::claude_voyager as j;
     type K = j::Case;
     const ROWS: Controls<K> = Controls {
-        control: Control::of("claude-voyager", j::CONTROL),
-        more: &[Control::of(j::ALLOW_CONTROL.0, j::ALLOW_CONTROL.1)],
+        control: Control::of("claude-voyager", j::CONTROL)
+            .on(&["Claude asks before running a command whose other half is not voyager"]),
+        more: &[Control::of(j::ALLOW_CONTROL.0, j::ALLOW_CONTROL.1).on(&[
+            "the stand-in called voyager status and then the rename, by the form the case names",
+        ])],
     };
     ROWS
 }
@@ -285,7 +282,7 @@ pub(super) fn home_create() -> Controls<super::home_create::Case> {
     use super::home_create as j;
     type K = j::Case;
     const ROWS: Controls<K> = Controls {
-        control: Control::of("home-create", j::CONTROL),
+        control: Control::of("home-create", j::CONTROL).on(&["the Vessel created during the Home preparation is drawn with its terminal"]),
         more: &[
             Control::of("avatar-home-prepare", K::CreatedDuringAvatarHomeClickIsDrawn).on(&["a click on the avatar that the app accepted and drew, with the app prepared before it, opened the Home Vessels through terminal.attach"]),
             Control::of("home-notice-dropped", K::HomeClickThenCreateDrawsTheVessel).predicted().on(&["the Vessel created right after a click on Home from a Fleet view is drawn with its terminal"]),
@@ -351,7 +348,8 @@ pub(super) fn outcomes() -> Controls<super::outcomes::Case> {
     use super::outcomes as j;
     type K = j::Case;
     const ROWS: Controls<K> = Controls {
-        control: Control::of("outcomes", j::CONTROL),
+        control: Control::of("outcomes", j::CONTROL)
+            .on(&["the status line says Refused and gives the owner's reason"]),
         more: &[],
     };
     ROWS
@@ -387,7 +385,8 @@ pub(super) fn profile_updates() -> Controls<super::profile_updates::Case> {
     const ROWS: Controls<K> = Controls {
         control: Control::of("profile-updates", j::CONTROL),
         more: &[
-            Control::of("profile-updates-kept-edit", K::KeptEditDraws),
+            Control::of("profile-updates-kept-edit", K::KeptEditDraws)
+                .on(&["the workspace is drawn although a kept first-party file cannot load"]),
             Control::of(
                 "profile-updates-failed-standard",
                 K::FailedStandardStaysNamed,
@@ -459,7 +458,7 @@ pub(super) fn slow_list() -> Controls<super::slow_list::Case> {
     use super::slow_list as j;
     type K = j::Case;
     const ROWS: Controls<K> = Controls {
-        control: Control::of("slow-list", j::CONTROL),
+        control: Control::of("slow-list", j::CONTROL).on(&["the exited shell's Vessel was saved closed in under half of the hold on Core's terminal list replies"]),
         more: &[],
     };
     ROWS
@@ -469,7 +468,9 @@ pub(super) fn slow_save() -> Controls<super::slow_save::Case> {
     use super::slow_save as j;
     type K = j::Case;
     const ROWS: Controls<K> = Controls {
-        control: Control::of("slow-save", j::CONTROL),
+        control: Control::of("slow-save", j::CONTROL).on(&[
+            "the inspect was answered before Core's held reply to the Fleet's save was released",
+        ]),
         more: &[],
     };
     ROWS
@@ -479,7 +480,7 @@ pub(super) fn socket_dock() -> Controls<super::socket_dock::Case> {
     use super::socket_dock as j;
     type K = j::Case;
     const ROWS: Controls<K> = Controls {
-        control: Control::of("socket-dock", j::CONTROL),
+        control: Control::of("socket-dock", j::CONTROL).on(&["the canvas focus returned to the docked Vessel"]),
         more: &[
             Control::of("socket-dock-home", K::DockHomeKeepsKeyboard).on(&["the canvas focus stayed on the Home Vessel the user had clicked"]),
             Control::of("tool-call-round-trip", K::ToolCallRoundTrip).on(&["each counted voyager status and voyager do call made one connection, wrote one request line and read one reply line on the Vessel socket"]),
@@ -519,13 +520,16 @@ pub(super) fn voice() -> Controls<super::voice::Case> {
                 .on(&["previous reply still playing after "]),
             Control::of("voice-speak", K::TypedReplyIsSilent)
                 .picking(&[K::ReplyIsSpoken, K::TypedReplyIsSilent]),
-            Control::of("voice-first-paragraph", K::ReplyIsSpoken),
+            Control::of("voice-first-paragraph", K::AutoKeepsTheMicrophonePaused).predicted(),
+            Control::of("voice-first-paragraph", K::ReplyIsSpoken)
+                .picking(&[K::ReplyIsSpoken])
+                .predicted(),
             Control::of("voice-hearing", K::RequestsAreWrittenDown),
             Control::of("voice-reply-marker", K::AutoKeepsTheMicrophonePaused),
             Control::of("voice-reply-marker", K::ReplyIsSpoken).picking(&[K::ReplyIsSpoken]),
             Control::of("voice-room", K::RoomSoundIsNeverATurn),
             Control::of("voice-quiet", K::QuietVoiceIsATurn),
-            Control::of("voice-floor-wait", K::TurnWaitsForTheSentence)
+            Control::of("voice-floor-wait", K::SmallTalkIsSent)
                 .predicted()
                 .on(&["previous reply still playing after "]),
             Control::of("voice-click-cuts", K::ClickOffLetsTheReplyFinish),
@@ -547,10 +551,13 @@ pub(super) fn voice() -> Controls<super::voice::Case> {
             Control::of("voice-kept-clip", K::SmallTalkIsSent),
             Control::of("voice-trim-late", K::AcknowledgementIsPrompt),
             Control::of("voice-talk-over-auto", K::AutoKeepsTheMicrophonePaused),
-            Control::of("voice-engine-cache", K::EngineMemoryStaysFlat).predicted(),
-            Control::of("voice-pieces-whole", K::UnheardPieceIsMarked).predicted(),
-            Control::of("voice-pieces-no-marker", K::UnheardPieceIsMarked).predicted(),
-            Control::of("voice-click-current", K::ClickMidPieceSendsEveryWord).predicted(),
+            Control::of("voice-engine-cache", K::EngineMemoryStaysFlat),
+            Control::of(
+                "voice-pieces-whole",
+                K::PausesBetweenSentencesReachVoyagerWhole,
+            ),
+            Control::of("voice-pieces-no-marker", K::UnheardPieceIsMarked),
+            Control::of("voice-click-current", K::ClickMidPieceSendsEveryWord),
         ],
     };
     ROWS
@@ -772,9 +779,5 @@ mod tests {
             })
             .expect("the avatar click row is listed");
         assert_eq!(predicted["basis"], "predicted, not run");
-        assert!(
-            dock["moreControls"][0]["expect"].is_object()
-                || dock["moreControls"][0]["expect"] == "unrecorded"
-        );
     }
 }

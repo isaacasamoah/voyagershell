@@ -121,9 +121,9 @@ macro_rules! journeys {
                 }
             }
 
-            pub fn controls(self) -> Vec<controls::Registered> {
+            pub fn more_controls(self) -> Vec<controls::Registered> {
                 match self {
-                    $(Journey::$variant => controls::registered(controls::$module())),+
+                    $(Journey::$variant => controls::more(controls::$module())),+
                 }
             }
 
@@ -293,12 +293,18 @@ impl Journey {
         }
     }
 
+    #[cfg(test)]
+    pub fn controls(self) -> Vec<controls::Registered> {
+        let mut rows = vec![self.control()];
+        rows.extend(self.more_controls());
+        rows
+    }
+
     pub fn listing() -> Value {
         Self::ALL
             .iter()
             .map(|journey| {
-                let mut rows = journey.controls();
-                let more = rows.split_off(1);
+                let more = journey.more_controls();
                 let primary = journey.control();
                 json!({"journey":journey,"cases":journey.cases(),"setup":journey.setup(),"needs":journey.needs(),"sidebar":journey.sidebar(),"smallestWindow":journey.window(),"coreDelay":journey.core_delay(),"talkOver":journey.talk_over(),"control":primary,"moreControls":more})
             })
