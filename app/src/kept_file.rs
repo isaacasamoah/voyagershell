@@ -80,12 +80,14 @@ pub fn write_if_changed(path: &Path, bytes: &[u8]) -> io::Result<()> {
     if fs::read(path).is_ok_and(|current| current == bytes) {
         return Ok(());
     }
-    write(path, bytes).map_err(|error| {
-        io::Error::new(
-            error.kind(),
-            format!("{} was not written: {error}", path.display()),
-        )
-    })
+    write(path, bytes).map_err(|error| not_written(path, &error))
+}
+
+fn not_written(path: &Path, error: &io::Error) -> io::Error {
+    io::Error::new(
+        error.kind(),
+        format!("{} was not written: {error}", path.display()),
+    )
 }
 
 impl<T: Clone + Default> Kept<T> {
@@ -202,11 +204,11 @@ fn keep(copy: &Path, bytes: Option<&[u8]>) {
     let kept = match bytes {
         None => match fs::remove_file(copy) {
             Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
-            removed => removed,
+            removed => removed.map_err(|error| not_written(copy, &error)),
         },
         Some(bytes) => write_if_changed(copy, bytes),
     };
     if let Err(error) = kept {
-        eprintln!("{} was not written: {error}", copy.display());
+        eprintln!("{error}");
     }
 }
