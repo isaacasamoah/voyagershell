@@ -1297,10 +1297,10 @@ fn drive_cases(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
                     && ends,
             )
             .expect(
-                "Voyager receives the rest whole, as one plain spoken message",
+                "Voyager receives the rest whole, as one spoken message that joins the first request",
                 long.saw("Stand-in claude was interrupted")
                     && !long.saw("[whole]")
-                    && letters(reached) == letters(&second),
+                    && letters(reached) == letters(&joined(&second)),
             )
             .observed(
                 "spokenWords",
