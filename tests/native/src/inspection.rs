@@ -151,6 +151,10 @@ impl Target {
         Self::keyed(Role::ReopenPlacement, &placement.0)
     }
 
+    pub fn fleet_state(fleet: &FleetId) -> Self {
+        Self::keyed(Role::FleetState, &fleet.0)
+    }
+
     pub fn create_fleet(voyage: &VoyageId) -> Self {
         Self::keyed(Role::CreateFleet, &voyage.0)
     }

@@ -4,7 +4,7 @@ import { Name, MeasureHeight, Marker, EditorMarker } from "voyager_native";
 import { Brand, dock_target_visible, speech_in_primary } from "voyager_avatar";
 import { Speech } from "voyager_conversation";
 import { projection } from "voyager_theme";
-import { client_decorated, quit } from "voyager_workspace";
+import { client_decorated, fleet_states, quit } from "voyager_workspace";
 import type Canvas from "./main.js";
 import type { NativeElement } from "gpui-kit";
 import type { NameState } from "voyager_native";
@@ -12,6 +12,7 @@ import type { RenameTarget } from "../../contract/generated/request";
 import type {
   Layout,
   Fleet,
+  FleetState,
   Voyage,
   Context as DockContext,
 } from "../../contract/generated/response";
@@ -518,6 +519,58 @@ function windowControls(): NativeElement[] {
   ];
 }
 
+function stateMeanings(): Map<string, string> {
+  const meanings = new Map<string, string>();
+  const listed: unknown = JSON.parse(fleet_states());
+  if (!Array.isArray(listed)) return meanings;
+  for (const item of listed)
+    if (
+      item &&
+      typeof item === "object" &&
+      typeof item.word === "string" &&
+      typeof item.means === "string"
+    )
+      meanings.set(item.word, item.means);
+  return meanings;
+}
+
+function heldFor(since: number): string {
+  const minutes = Math.floor(Math.max(0, Date.now() - since) / 60000);
+  if (minutes < 1) return "under a minute";
+  if (minutes < 60) return `${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  return hours < 48
+    ? `${hours} h ${minutes % 60} min`
+    : `${Math.floor(hours / 24)} days`;
+}
+
+function setterName(layout: Layout, state: FleetState): string {
+  const by = state.setBy;
+  if (by.kind === "person") return "you";
+  if (by.kind === "voyager") return "Voyager";
+  const placed = layout.voyages
+    .concat(layout.home ? [layout.home] : [])
+    .flatMap((voyage) => voyage.fleets.flatMap((item) => item.placements))
+    .find((placement) => placement.vessel === by.id);
+  return placed ? placed.name : "a Vessel that is no longer placed";
+}
+
+function stateHint(
+  layout: Layout,
+  state: FleetState,
+  meanings: Map<string, string>,
+): string {
+  const means = meanings.get(state.word);
+  return [
+    state.line,
+    `Set by ${setterName(layout, state)}`,
+    `In ${state.word} for ${heldFor(Number(state.since))}`,
+    ...(means ? [means] : []),
+  ]
+    .filter((part) => part !== "")
+    .join("\n");
+}
+
 export function renderFleets(
   workspace: Canvas,
   layout: Layout,
@@ -558,6 +611,9 @@ export function renderFleets(
     .h_full()
     .gap(7)
     .overflow_x_scroll();
+  const meanings = voyage.fleets.some((item) => !item.closed && item.state)
+    ? stateMeanings()
+    : new Map<string, string>();
   for (const item of voyage.fleets.filter((item) => !item.closed)) {
     const selected = item.id === fleet?.id;
     const docked =
@@ -607,6 +663,21 @@ export function renderFleets(
               .min_w(0)
               .h(docked ? 40 : 29)
               .justify_center(),
+      );
+    if (item.state)
+      row.child(
+        div()
+          .flex_shrink_0()
+          .px(5)
+          .mr(4)
+          .rounded(4)
+          .bg("#c4b5fd1f")
+          .text_size(10)
+          .text_color(projection().muted)
+          .accessibility_label(`Fleet state ${item.state.word}`)
+          .tooltip(stateHint(layout, item.state, meanings))
+          .child(item.state.word)
+          .child(Marker.new("fleet-state", item.id, item.state.word)),
       );
     row.child(
       Button.new(`close-fleet-${item.id}`)
