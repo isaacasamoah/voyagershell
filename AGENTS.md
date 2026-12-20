@@ -24,6 +24,7 @@ Before adding a rule, ask these in order. The first answer that ends the walk de
 - Put mechanisms, invariants and unsafe reasoning in the owning technical document, not in source.
 - Prefer explicit types and few modules. Add a dependency only for a primitive required now, and do not import upstream lint presets or dependencies because a skill lists them.
 - Bind the caller outside the request payload and check state at the effect owner.
+- Keep the user's agreed interactions and supported options. If a fix would change one, explain the scenario to the user before choosing.
 - Keep user-visible answers apart from private reasoning, credentials and account data.
 - Keep runtime profiles, screenshots, transcripts, credentials, private task documents and evidence out of Git.
 - Use the words in [docs/glossary.md](docs/glossary.md) in code, docs and UI. [docs/context-map.md](docs/context-map.md) says which context owns each word and file. Keep a Vessel's identity, its placement and its terminal address separate.

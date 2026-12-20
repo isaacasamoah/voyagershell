@@ -4,11 +4,12 @@ Use the Node, Rust, Zig and Herdr Core versions that `.github/workflows/checks.y
 
 ## Checks
 
-Prepare the pinned SDK in each worktree, then run the CI steps locally. `ci:local` runs `npm test` and every step from `features:check` on, so the four checks before it are listed separately.
+Prepare the pinned SDK in each worktree, then run the CI steps locally. `ci:local` runs `npm test` and every step from `features:check` on, so the five checks before it are listed separately.
 
 ```sh
 python3 desktop/prepare-sdk.py
 npm ci --ignore-scripts
+python3 -m unittest discover -s .claude/hooks -p 'test_*.py'
 npm run format:check
 npm run contract:check
 npm run architecture:check
