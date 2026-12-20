@@ -277,6 +277,7 @@ pub const OUTSIDE_APP: &[&str] = &[
     "experiments/",
     "tests/architecture/",
     "tests/formal/",
+    "tests/native/declared-invariants.toml",
     "LICENSE",
 ];
 pub const READ_BY_APP: &[&str] = &["docs/voyager-command.md"];
@@ -706,6 +707,7 @@ debug = "none"
             "README.md",
             ".github/workflows/checks.yml",
             "tests/architecture/gate.cjs",
+            "tests/native/declared-invariants.toml",
         ] {
             assert!(!app_input(file), "{file}");
         }
@@ -714,6 +716,8 @@ debug = "none"
             "Cargo.lock",
             "desktop/patches/gpui-linux-mailbox.patch",
             "tests/native/src/native.rs",
+            "tests/native/src/declared_invariants.rs",
+            "tests/native/declared-invariants-ratchets.toml",
             "docs/voyager-command.md",
             "app/README.md",
         ] {
