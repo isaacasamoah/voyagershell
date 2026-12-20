@@ -618,9 +618,9 @@ The patches below are in `tests/native/controls/`. A control stops at its first 
 - `voice-turn.patch` ends a turn after 0.6 s of quiet and fails `turn-waits-for-the-sentence`.
 - `voice-handoff.patch` sends the words without the spoken marker and fails `small-talk-is-sent-to-voyager-and-says-sent` with "previous reply still playing after 60 s".
 - `voice-speak.patch` speaks typed turns too. Run it with `reply-is-spoken` and `typed-reply-is-silent` picked. It fails `typed-reply-is-silent`.
-- `voice-first-paragraph.patch` speaks only the reply's first line. Run it with `reply-is-spoken` picked, and it should fail that case. In a whole run, the shorter reply can end before `auto-on-speakers-keeps-the-microphone-paused` finishes its feed, which ends that case inconclusive. Both outcomes are predictions until the control runs.
+- `voice-first-paragraph.patch` speaks only the reply's first line. Which case it fails first isn't settled, and the voice crew runs it when voice resumes.
 - `voice-hearing.patch` puts back the old hearing instruction and fails `requests-are-written-down`.
-- `voice-reply-marker.patch` leaves the `[vy]` marker in replies. Speech never reads a bracketed word aloud, so the spoken pieces don't change. It should fail first at `refusal-is-in-the-chat`, on `no chat line carries the reply marker`. This is a prediction until the control runs.
+- `voice-reply-marker.patch` leaves the `[vy]` marker in replies. Speech never reads a bracketed word aloud, so the spoken pieces don't change. Which case it fails first isn't settled, and the voice crew runs it when voice resumes.
 - `voice-room.patch` turns the speech detector off and fails `room-sound-is-never-a-turn`.
 - `voice-quiet.patch` puts the old speech-band onset in front of the detector and fails `quiet-voice-is-a-turn`.
 - `voice-floor-wait.patch` holds every reply that starts "Docked on this fleet" for 100 s. The stand-in gives that reply to the first spoken request, so `small-talk-is-sent-to-voyager-and-says-sent` fails with "previous reply still playing after 60 s" and feeds nothing after it. This is a prediction until the control runs.
