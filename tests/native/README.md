@@ -704,7 +704,7 @@ mkdir -p "$pair/release" && cp target/release/voyager-shell target/release/voyag
 sed -i '0,/^version = ".*"/s//version = "0.1.1"/' app/Cargo.toml contract/Cargo.toml desktop/Cargo.toml
 cargo build --release -p voyager-desktop -p voyager-app --bin voyager-shell --bin voyager
 mkdir -p "$pair/source" && cp target/release/voyager-shell target/release/voyager "$pair/source/"
-git checkout app/Cargo.toml contract/Cargo.toml desktop/Cargo.toml
+git checkout app/Cargo.toml contract/Cargo.toml desktop/Cargo.toml Cargo.lock
 ```
 
 The sandbox has no network but loopback, so no build in the run can reach the real releases address. The run launches the candidate itself, because the run clicks the card and an app started by `voyager start` writes no inspection.
