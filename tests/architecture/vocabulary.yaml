@@ -728,6 +728,8 @@ retired:
     swap: vessel id
     stage: 6
     term: Vessel
+    allow:
+      - '\bpasted_content id='
 
 contexts:
   - id: core-adapter

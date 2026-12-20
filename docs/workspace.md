@@ -532,7 +532,7 @@ A message typed in the chat window starts with the marker `[chat]` in the same
 way, which `spoken::chat_prompt` adds. `spoken::chat_rule` tells the agent that
 such a prompt came from the chat window and is answered in writing.
 The markers tell the agent how to answer. They do not tell the app where a
-prompt came from: the app records each message it sends and matches arriving
+prompt came from. The app records each message it sends and matches arriving
 prompts against those records, as [Speaking the reply](voice.md#speaking-the-reply)
 describes. A recorded message takes `Kind::Spoken`, `Kind::Chat` or `Kind::App` from
 the marker the app itself put at its start, and a prompt with no record is
