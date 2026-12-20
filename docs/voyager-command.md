@@ -272,7 +272,8 @@ and the line may change as often as the work does.
 voyager do workspace '{"requestId":"state-1","expectedVersion":"<version>","action":{"operation":"set-fleet-state","fleet":"<fleet id>","word":"build","line":"writing the parser"}}'
 ```
 
-`word` is 1 to 32 characters on one line. `line` is one line and may be empty.
+`word` is 1 to 32 characters on one line, with no space at either end. `line` is
+one line and may be empty.
 Take the Fleet id from `voyager status`. An agent may set the state of a Fleet
 that holds one of its placements. Voyager and the person may set any Fleet.
 The app records who set the state from the socket the request arrived on, so a
@@ -523,7 +524,8 @@ describes the format.
 ## Authority
 
 Your Vessel's socket tells VoyagerShell which Vessel is calling. That identity
-is advisory. Nothing is enforced. The command acts with the person's
+is advisory. The app uses it to choose the operations the socket offers and to
+record who set a Fleet's state, but it is not a security boundary. The command acts with the person's
 authority, and any program of the same user can reach the socket. The socket
 exists while the Vessel has a placement, shown or closed, and Voyager's socket
 exists whether or not it is shown anywhere. Removing the Vessel closes it. It

@@ -333,6 +333,10 @@ The workspace is not affected.
 | A frame omits `dockFocus` until a dock holds focus, reports it while it does, and drops it on blur | `the_frame_reports_the_dock_that_holds_keyboard_focus_and_drops_it_on_blur` in `desktop/src/inspect/tests.rs` |
 | The example frame above is the shape that the app writes | `the_documented_frame_is_the_shape_the_app_writes` in `contract/src/inspection.rs` |
 
+No canvas test draws the `fleet-state` marker. The `quit-restore` journey's
+`a-terminal-vessel-sets-its-fleets-state-and-it-survives-quit` case reads it from
+the frame.
+
 The in-process tests draw a small script through the real `Marker` component
 on the headless platform. They do not run the workspace script against Core.
 A journey in the [native verification environment](../tests/native/README.md)

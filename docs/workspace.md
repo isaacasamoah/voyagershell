@@ -171,9 +171,11 @@ a `SocketReply` (`contract/src/socket.rs`, generated as
 - `status` inspects the workspace through the front door and answers with the
   calling Vessel, its terminal, the layout version and each of its placements.
   It also carries the state words of the orchestration file, as the running app
-  holds them, when the file lists any. `voyager --skill` prints those words from
-  the same reply, and the Fleet picture of `voyager status` carries each Fleet's
-  state.
+  holds them, when the file lists any.
+- `overview` answers with the same status and a picture of each Voyage, its
+  Fleets and its Portals. Each Fleet in the picture carries its state.
+  `voyager status` sends it, and `voyager --skill` sends it to print the state
+  words.
 - `workspace` carries a workspace `Request`. A socket other than Voyager's offers `inspect`, `create-fleet`, `rename`,
 `set-fleet-state`, `move-voyage`, `move-fleet`, `move-placement`, `remove-placement`,
 `select-voyage`, `select-fleet` and `create-vessel` beside a placement of a
@@ -234,9 +236,9 @@ cancelling a Voyage close is the person's, so every socket refuses both and
 queues nothing. Voyager's requests go to the owner at whole-workspace scope, so
 the owner's scope check applies as it does to any agent. `native` in
 `app/src/families/structure.rs` refuses both to any scoped caller too. Any other socket is offered
-`inspect`, `create-fleet`, `rename`, `move-voyage`, `move-fleet`,
-`move-placement`, `remove-placement`, `select-voyage`, `select-fleet` and
-`create-vessel` with a `beside` insertion in a Fleet. It refuses everything
+`inspect`, `create-fleet`, `rename`, `set-fleet-state`, `move-voyage`,
+`move-fleet`, `move-placement`, `remove-placement`, `select-voyage`,
+`select-fleet` and `create-vessel` with a `beside` insertion in a Fleet. It refuses everything
 else with its reason, such as "dock is offered only to Voyager; nothing was
 queued", and queues nothing. Its requests carry no scope. The field stands in
 for the rank record that Release 0.2 adds.
@@ -891,15 +893,17 @@ and stamps the times.
 The owner reads the orchestration file's last good copy for each write. With a
 `states` list, a word outside it is refused, and the refusal names the word and each
 listed word with its meaning. Without a list, any word of 1 to 32 characters on one
-line works. A line must be one line and has no other limit.
+line, with no space at either end, works. A line must be one line with no control
+characters, and it may be empty.
 
 The canvas draws the word on the Fleet's tab. Hovering shows the line, who set it,
 how long the Fleet has held the word and the word's meaning when the file lists one.
 `renderFleets` in `desktop/canvas/navigation-view.ts` marks the drawn word with the
-`fleet-state` role, and reads the words and meanings through `fleet_states()`. The
+`fleet-state` role. It reads the listed meanings through `fleet_states()`, and only
+when an open Fleet of the Voyage has a state. The
 state stays with the Fleet through selecting, moving, closing and reopening it and
 through a restart, because it is part of the stored layout. Each write saves the
-whole layout, and the trial of this feature counts the writes.
+whole layout, as every layout edit does.
 
 ## Shared panel arrangements
 

@@ -2149,7 +2149,9 @@ terminals after the relaunch`, with two live addresses observed. The
 The `quit-restore` journey's `a-terminal-vessel-sets-its-fleets-state-and-it-survives-quit` then
 fails on the expectation `setting a word the file does not list exits 1 and names the word`,
 and the unit test `with_a_list_an_unlisted_word_is_refused_naming_it_and_the_listed_words_with_meanings`
-fails with it. The `voyage-close` patch makes a confirmed close stop only the first program of
+fails with it. The code names this control as `LISTED_CONTROL` in
+`src/journey/quit_restore.rs`, and `voyager-verification journeys` lists it under
+the journey's `moreControls`. The `voyage-close` patch makes a confirmed close stop only the first program of
 the Voyage. `close-voyage-confirm` then fails on the expectation `every
 program of the closed Voyage stopped`, with one of its shells observed live. The
 `arrangement` patch stops the split tracker from applying a saved share, so a
