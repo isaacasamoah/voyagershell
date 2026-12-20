@@ -8,7 +8,7 @@ Write the report in plain words, with the outcome first.
    - the evidence, as a file and line or a command and its output;
    - the proposed correction, as the replacement text or link, and whether it is an addition, a rewording, a removal or a product fix;
    - who decides. Name Isaac for any removal, any change of meaning and any dropped check.
-3. **Ratchet candidates.** The entries and orphans that stage 4 found, each with the check or guard that could now serve it.
+3. **Link candidates.** The entries and unlinked checks that stage 4 found, each with the check or guard that could now serve it.
 4. **Upkeep notes.** Gaps, envelope entries and out-of-scope entries whose named unit or fact no longer holds.
 5. **Coverage.** One line for each class in `entry-classes.md`. Give how many entries, what was read and the evidence that supports "no mismatch" for the entries that had none. An empty result still needs this section.
 6. **Unproved.** What the pass could not settle, such as a case read but not run, and why.
