@@ -442,18 +442,20 @@ fn answer(
             {
                 replies.prompt_arrived(id);
             }
-            let mut ledger = turns
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let ledger = || {
+                turns
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+            };
             let source = match (bound, prompt) {
                 (false, _) => Kind::Typed,
                 (true, None) => {
-                    ledger.typed_prompt(vessel);
+                    ledger().typed_prompt(vessel);
                     Kind::Typed
                 }
                 (true, Some(prompt)) => {
                     let source =
-                        ledger.arrived(vessel, &prompt, text.as_deref().unwrap_or_default());
+                        ledger().arrived(vessel, &prompt, text.as_deref().unwrap_or_default());
                     match source {
                         Kind::Spoken => replies.spoken_arrived(&prompt),
                         Kind::Chat => replies.chat_joined(&prompt),
