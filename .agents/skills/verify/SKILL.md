@@ -118,8 +118,8 @@ verdict manifest" for the input. The writer refuses a run without a role and any
 cited file that does not exist; fix the input, never the check.
 
 Then run `voyager-verification status --folder VERDICT_FOLDER` on the same commit to post
-the `journeys/merge` status, or add `--full` before a release. The README's Feature
-registry section says what it refuses.
+the `journeys/merge` status, or add `--full` before a release. `voyager-verification
+--help` says what it refuses.
 
 ## Negative control
 

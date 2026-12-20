@@ -7,7 +7,7 @@ description: This skill should be used when the user asks to "maintain the invar
 
 `tests/native/declared-invariants.toml` is the one list of rules the app keeps. Code moves, and an entry whose wording, `guard` or `check` drifts from the code misleads every reader and every verifier who cites it. This pass finds the drift. The aim is that the list describes the experience Isaac intends for users and developers, that good code is easy to write, and that each entry points at a guard that holds it and a check that would fail if it broke.
 
-Read `tests/native/README.md` ("Declared invariants" and "Feature registry"), `AGENTS.md` and `docs/glossary.md` first. Read the Workshop crew playbook's "Updating invariants" section when it is reachable. Use "declared invariants" in all output.
+Read `tests/native/src/declared_invariants.rs`, which defines the entry fields and link kinds, `tests/native/README.md` ("Declared invariants" and "Feature registry"), `AGENTS.md` and `docs/glossary.md` first. Read the Workshop crew playbook's "Updating invariants" section when it is reachable. Use "declared invariants" in all output.
 
 ## Outcomes
 
