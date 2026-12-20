@@ -46,7 +46,9 @@ silent room, the end of a turn, a reply and a fault all leave it on.
    catch that." follows and nothing is sent. No filter over the heard words drops
    a request, because such a filter drops real requests it did not foresee.
 6. Every turn goes to Voyager as `[spoken] <words>`, built by `spoken::prompt`, small
-   talk included. Once the send is accepted, the voice says "Sent.", its one fixed line
+   talk included. Words said before any answer to the last spoken request starts
+   playing go as `[spoken] [joins] <words>`, built by `spoken::joined_prompt`, as
+   [Speaking again](#speaking-again) describes. Once the send is accepted, the voice says "Sent.", its one fixed line
    for words that reached Voyager. A refusal or an unconfirmed send plays its own line
    instead, and a Voyager that is blocked or gone gets nothing and its line plays.
    A message typed in the chat window takes the same send with the `[chat]`
@@ -242,7 +244,8 @@ records a turn as an app turn only when that kind is set. For a Codex Voyager, `
 `app/src/client_voyager.rs` records the turn whose echoed text starts with the marker.
 
 Each message Voyager writes in a spoken turn is read aloud once, as soon as Voyager
-finishes writing it. The rule is `voice_reply::Watcher`. A message is finished when the
+finishes writing it. The messages of a turn that a join has closed go to
+the chat unspoken instead, as [Speaking again](#speaking-again) describes. The rule is `voice_reply::Watcher`. A message is finished when the
 store marks it complete. For a Claude Voyager, that is the final chunk of its
 `MessageDisplay` hook. For a Codex Voyager, it is the server's `item/completed`, which
 carries the message's words when the server streamed no deltas for it. A message still
@@ -437,7 +440,7 @@ marker in its place, with its length, its position and the words on each side:
 ```
 
 The marker carries the request to ask for the missing part, so it reaches both agents
-in the prompt itself and survives a resume. Claude's per-prompt rules have 451 bytes left
+in the prompt itself and survives a resume. Claude's per-prompt rules have 301 bytes left
 under their 4,532-byte bound, and a resumed Claude doesn't read its start instructions
 again. Whether Voyager then asks is up to the model, and no check proves it. The person
 hears "I didn't catch that." only when no piece of the turn was heard.
@@ -532,7 +535,7 @@ Work Voyager did before an interrupt stays done, and a tool call it stopped may 
 part done. Voyager sees the stopped call in its history. Nothing asks it to check
 first, and how often that matters has not been measured.
 
-A Claude Voyager gets the reply rule, the app-message rule and the spoken guide at every
+A Claude Voyager gets the reply rule, the app-message rule, the join rule and the spoken guide at every
 spoken, typed or app prompt. They are 4,231 bytes and must stay under 4,532 (`REMINDER_BOUND` in
 `app/src/voyager_agent/claude_focus.rs`). A Codex Voyager gets the same rules once, with
 the chat rule, in its developer instructions.
@@ -608,8 +611,8 @@ place of the guide's "By voice" section, which only a spoken request needs, so i
 text is 4,020 bytes. It adds no tool call or round trip. The bound was the spoken text's
 length plus about 70 bytes before the whole-request, unfinished and cut-off rules were
 removed. That gave 500 bytes of room over the 4,032 bytes of the session line, the marker
-rule and the guide. The app-message rule is 48 bytes and adds 49 with the space before it,
-so 451 bytes are left. Wording past the bound fails the test and is timed
+rule and the guide. The app-message rule is 48 bytes and adds 49 with the space before it.
+The join rule is 149 bytes and adds 150, so 301 bytes are left. Wording past the bound fails the test and is timed
 again before the bound moves. The guide grew from a 3,130-byte hook text, and the voice
 model and the small-talk router, since removed, read it too. On the voice journey's `acknowledgement-is-prompt`
 case, the longer guide measured a first-sound median of 236 ms against 254 ms for the
@@ -701,7 +704,7 @@ The adapter tells the core everything else through `Seam::report` and one `Event
 | --- | --- |
 | `Phase` | Shows the phase and keeps the notice. |
 | `Status` | Shows the phase and the notice, or clears the notice. |
-| `Chat` | Adds the line to the chat window as a Voyager line, through the chat's `note`, which never sends anything to Voyager. The local voice sends a spoken reply when its first piece starts, a refusal, and a reply that arrives while voice is off. |
+| `Chat` | Adds the line to the chat window as a Voyager line, through the chat's `note`, which never sends anything to Voyager. The local voice sends a spoken reply when its first piece starts, a refusal, a reply that arrives while voice is off, each waiting reply that a cut drops, and each answer of a turn that a join closed. |
 
 `voice_adapter::start` runs the adapter on its own thread. When the adapter returns,
 the core shows `Stopped`.

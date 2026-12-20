@@ -521,8 +521,10 @@ agent as an instruction.
 
 ### How a turn is marked spoken
 
-A prompt that voice sends starts with the marker `[spoken]`, which
-`spoken::prompt` adds and nothing else does. The marker stays in the prompt, so
+A prompt that voice sends starts with the marker `[spoken]`.
+`spoken::prompt` adds it, `spoken::joined_prompt` adds it followed by `[joins]` for
+words that continue a request whose answer has not started playing, and
+`spoken::handoff_prompt` keeps it on the short prompt that names a long request's file. The marker stays in the prompt, so
 the agent reads it. The agent's launch prompt carries the spoken guide, which tells
 the agent that a prompt starting with the marker came by voice and how to answer it
 aloud. [How Voyager talks](voice.md#how-voyager-talks) describes the guide. The launch
@@ -547,7 +549,8 @@ Claude cannot read its own environment, so the background-session line states th
 words. Claude Code ignores `--append-system-prompt` when it resumes a
 conversation, and the earlier replies in that conversation carry the personal
 prefix. So at every prompt the focus hook output repeats the background-session
-line, `spoken::reply_rule` and the guide, which points to `voyager --skill`. A
+line, `spoken::reply_rule`, `spoken::app_rule`, `spoken::joins_rule` for a spoken,
+typed or app prompt, and the guide, which points to `voyager --skill`. A
 `[chat]` prompt gets `spoken::chat_rule` in place of the guide's "By voice"
 section. A
 launch with no hook command path has no such
