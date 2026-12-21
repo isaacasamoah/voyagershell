@@ -21,7 +21,9 @@ function writeFiles(mode, directory, files) {
     const file = path.join(directory, name);
     if (mode === "--write") fs.writeFileSync(file, data);
     else if (fs.readFileSync(file, "utf8") !== data)
-      throw Error(`Contract drift: ${name}`);
+      throw Error(
+        `Contract drift: ${name}; run npm run contract:generate and commit the result`,
+      );
   }
 }
 

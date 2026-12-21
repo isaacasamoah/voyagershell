@@ -263,6 +263,10 @@ doc = "docs/architecture-gate.md#one-home-for-a-literal"
 sources = ["tests/architecture/literals.cjs", "tests/architecture/gate.cjs"]
 
 [[section]]
+doc = "docs/architecture-gate.md#retained-python-scripts"
+sources = ["tests/architecture/rules.yaml", "tests/architecture/known-violations.yaml", "tests/architecture/gate.cjs"]
+
+[[section]]
 doc = "docs/architecture-gate.md#families"
 sources = ["app/src/families.rs", "app/src/families/**", "tests/architecture/rules.yaml", "tests/architecture/observe-rust.cjs", "tests/architecture/texts.cjs", "tests/architecture/families-test.cjs", "app/src/client.rs"]
 
@@ -456,7 +460,7 @@ sources = ["desktop/src/quit.rs", "app/src/core_session.rs", "app/src/core_viewe
 
 [[section]]
 doc = "docs/terminal.md#core-adapter"
-sources = ["app/core-schema.cjs", "app/core-schema.json", "app/src/core.rs", "app/src/core_hello.rs", "app/src/core_pending.rs", "app/src/core_endpoint.rs", "app/src/core_reader.rs", "app/src/client_owner.rs", "app/src/families/terminal.rs", "app/src/activity.rs", "desktop/src/terminal_font.rs", "desktop/src/terminal_view.rs", "desktop/src/terminal_screen.rs", "app/src/wire.rs"]
+sources = ["app/core-schema.cjs", "app/core-schema.json", "app/core-schema-0.1.18.json", "app/src/core.rs", "app/src/core_hello.rs", "app/src/core_pending.rs", "app/src/core_endpoint.rs", "app/src/core_reader.rs", "app/src/client_owner.rs", "app/src/families/terminal.rs", "app/src/activity.rs", "desktop/src/terminal_font.rs", "desktop/src/terminal_view.rs", "desktop/src/terminal_screen.rs", "app/src/wire.rs"]
 
 [[section]]
 doc = "docs/terminal.md#earlier-explicit-new-shell-mechanism"

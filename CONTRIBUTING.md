@@ -20,8 +20,6 @@ cargo build --release --locked -p voyager-desktop -p voyager-app --bin voyager-s
 
 Run `npm run ci:local` before you call a change code-ready, inside your own load control such as `heavy`, because it starts the cargo builds. It and the comment and prose checks read the diff from the merge base with `origin/main`, so commit first, or pass `--base <rev>`.
 
-The commands that fix a failing check are `npm run contract:generate` after a contract change, `npm run scripts:generate` after a composition or registration change, `npm run vocabulary:generate` after editing `tests/architecture/vocabulary.yaml`, `npm run architecture:intended` for a new cross-context edge, which you commit so reviewers see it, and `npm run notices:generate` after a dependency change.
-
 Keep the prepared SDK checkout and installed dependency checkouts intact. Keep X11 presentation and the monitor clock in the platform patches in `desktop/patches/`, and application contracts, terminals and avatar timing in their owners. Record the selected patches with any measured release artifact.
 
 Performance measurements use `target/release/voyager-shell` from a release build, and record the exact artifact, workload and helper processes. Debug timings and dependency preparation do not establish release performance.
@@ -65,6 +63,7 @@ unknown and hidden-Fleet arrival. Constructed shell reports do not establish
 that every agent integration emits them or that a reported done means success.
 
 The retained Python routes need `--legacy-reproduction`. Their non-launch checks are `python3 -m unittest discover -s tests/native -p test_routes.py` and `test_rust_route.py`.
+
 
 ## Integration and release sequence
 

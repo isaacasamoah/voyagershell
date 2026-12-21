@@ -109,8 +109,9 @@ function intendedViolations(current, listed) {
     ...current
       .filter((edge) => !recorded.has(edge.key))
       .map((edge) => ({
-        id: `${edge.key}, add it to intended.yaml in this PR if the edge is intended`,
+        id: edge.key,
         at: edge.at,
+        fix: "if the edge is intended, run npm run architecture:intended and commit intended.yaml",
       })),
     ...[...recorded]
       .filter((key) => !present.has(key))

@@ -1313,7 +1313,7 @@ features = []
 guard = []
 type_gap = "Not state-shaped: it compares generated files with their source. DI9 generates the docs blocks."
 check = []
-gap = "contract:check, vocabulary:check and features --check run in CI, but no link type names a script check yet. core-schema:check is not in CI."
+gap = "contract:check, vocabulary:check, core-schema:check and features --check run in CI, but no link type names a script check yet."
 confidence = "stated"
 
 [[invariant]]
@@ -1450,6 +1450,20 @@ source = "Isaac, 19 Nov 2026. Modules, crates and features that do one thing wel
 features = []
 guard = ["gate:file-size"]
 type_gap = "Not state-shaped: it is the length of a source file."
+check = []
+gap = "The gate is its own check, run by npm run architecture:check in CI, and no check link names a gate."
+confidence = "stated"
+
+[[invariant]]
+id = "proving-stays-native"
+principle = "checks-tell-the-truth"
+says = "Proving code joins the one native verification environment. No new Python proving script is added, and the retained ones only leave."
+kind = "structure"
+owner = "verification"
+source = "The CONSTRAINTS.md rule against new Python acceptance scripts, moved into a gate rule on 20 Dec 2026"
+features = []
+guard = ["gate:no-new-python-proving"]
+type_gap = "Not state-shaped: it is which files the repository tracks."
 check = []
 gap = "The gate is its own check, run by npm run architecture:check in CI, and no check link names a gate."
 confidence = "stated"

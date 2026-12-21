@@ -249,7 +249,9 @@ async function check(mode) {
     const filename = path.join(root, name);
     if (mode === "--write") fs.writeFileSync(filename, source);
     else if (fs.readFileSync(filename, "utf8") !== source)
-      throw Error(`Script/type drift: ${name}`);
+      throw Error(
+        `Script/type drift: ${name}; run npm run scripts:generate and commit the result`,
+      );
   }
 }
 

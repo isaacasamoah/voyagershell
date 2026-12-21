@@ -33,7 +33,7 @@ Before adding a rule, ask these in order. The first answer that ends the walk de
 
 ## Branches and integration
 
-Use `feature/<name>` or `experiment/<name>` branches in `.worktrees/feature-<name>` or `.worktrees/experiment-<name>`. Never use an admin bypass or merge without the owner's approval. Keep exploratory source under `experiments/<name>/`.
+Make each change on a branch in its own worktree under `.worktrees/`. Never use an admin bypass or merge without the owner's approval. Keep exploratory source under `experiments/<name>/`.
 
 Keep selected source committed, pushed and on a PR path to main. Report uncommitted, unpushed or PR-uncovered work at handoff, and never call a build from that state canonical. CONTRIBUTING.md gives the integration sequence.
 

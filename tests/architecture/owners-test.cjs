@@ -30,8 +30,8 @@ function planted() {
 test("a new edge between owners fails and names the edge", () => {
   expectFailure(
     run(planted()),
-    `NEW intended-edges: ${EDGE}`,
-    "app/src/diagnostics.rs",
+    `NEW intended-edges: ${EDGE} (app/src/diagnostics.rs:`,
+    "if the edge is intended, run npm run architecture:intended and commit intended.yaml",
   );
 });
 
@@ -44,7 +44,7 @@ test("a new edge passes once intended.yaml lists it", () => {
   assert.ok(fs.readFileSync(listed, "utf8").includes("rs:voyager_app::wire"));
   const result = run(directory, ["--intended", listed]);
   assert.strictEqual(result.status, 0, result.out + result.err);
-  assert.match(result.out, /13 violations, 13 known\n.*PASS\n$/s);
+  assert.match(result.out, /40 violations, 40 known\n.*PASS\n$/s);
 });
 
 test("the listed edges are exactly today's cross-owner edges", () => {

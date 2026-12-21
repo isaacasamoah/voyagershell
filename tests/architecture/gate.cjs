@@ -177,6 +177,13 @@ function violations(rule, facts) {
       at: null,
     }));
   }
+  if (rule.check === "forbid_files") {
+    const inside = matcher(rule.roots);
+    const outside = matcher(rule.exclude);
+    return facts.files
+      .filter((file) => inside(file) && !outside(file))
+      .map((file) => ({ id: `${rule.id}: ${file}`, at: file, fix: rule.fix }));
+  }
   if (rule.check === "max_lines") {
     const inside = matcher(rule.roots);
     const outside = matcher(rule.exclude);
@@ -288,6 +295,7 @@ function gate({
     edges: observation.observed.edges,
     unresolved: observation.observed.unresolved,
     sizes: observation.sizes,
+    files: [...snapshot.blobs.keys()],
     lock: observation.lock,
   };
   const entries = parse(fs.readFileSync(known, "utf8")).known ?? [];
@@ -308,7 +316,7 @@ function gate({
     if (!entry) {
       (item.label === "STALE" ? stale : fresh).push(
         item.count === undefined
-          ? `${item.label ?? "NEW"} ${id}${where}`
+          ? `${item.label ?? "NEW"} ${id}${where}${item.fix ? `, ${item.fix}` : ""}`
           : `NEW ${id} has ${item.count} ${item.unit}, over the limit of ${item.limit}`,
       );
     } else if (item.count !== undefined) {
