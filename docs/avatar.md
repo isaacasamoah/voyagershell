@@ -34,8 +34,8 @@ target records. A drag in progress continues through them, and its drop is
 judged at release against the targets presented then, so it never docks on a
 retired target. The same native avatar view
 mounts in the outer ShellRoot's native-overlay slot, outside cached workspace
-content and beneath sheets, dialogs and tooltips. The pinned SDK preparation in
-CONTRIBUTING.md supplies that slot without avatar policy or another controller.
+content and beneath sheets, dialogs and tooltips. The native-overlay patch in
+`desktop/patches/` supplies that slot without avatar policy or another controller.
 Targets retain
 their last measured clipped bounds across cached frames. A changed measurement
 schedules a weak, deferred avatar and script refresh; unchanged bounds do not
