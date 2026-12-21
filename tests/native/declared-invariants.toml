@@ -161,8 +161,8 @@ check = [
 
 [[principle]]
 id = "voice-is-the-persons"
-says = "Voice listens only between the person's clicks and costs nothing per use. Their words reach Voyager verbatim and once, like a typed chat message. Voyager answers in plain spoken words. Reports never interrupt the person."
-source = "the user, 17 and 21 Nov 2026; the user, 4 Dec 2026, voice works like typing in a chat"
+says = "Voice listens only between the person's clicks and costs nothing per use. Their words reach Voyager verbatim and once, like a typed chat message, and words the voice answers itself reach Voyager with the next message sent. Voyager answers in plain spoken words. Reports never interrupt the person."
+source = "the user, 17 and 21 Nov 2026; the user, 4 Dec 2026, voice works like typing in a chat; the user, 19 Dec 2026, words the voice answers itself"
 check = [
   "manual:an agent proof where one exists, otherwise Isaac by ear",
   "journey:voice/long-reply-is-clear",
