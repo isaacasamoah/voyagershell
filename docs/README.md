@@ -16,12 +16,7 @@ Plan for about 30 minutes. The release build took three minutes from a clean
 ## Before you start
 
 You need the tools listed in the README's
-[Build from source](../README.md#build-from-source) section. They are Git, Python 3,
-Node.js 24, Rust, Zig 0.17, a working Vulkan driver, the GPUI native libraries
-and Herdr Core's `hc` command on `PATH`. Voyager's Core API is generated from
-Core 0.1.18, the oldest release it supports; it refuses an older Core at
-connection. Linux with
-X11 is the verified platform.
+[Build from source](../README.md#build-from-source) section.
 
 We use two terminals. The first runs the app. The second runs commands while
 the app is open. If either terminal is inside VoyagerShell, run this in it
@@ -78,10 +73,10 @@ The window shows one Voyage named **Voyager** in the sidebar, a Fleet tab named
 **Fleet 1**, and one terminal Vessel running `bash` in `project`. The bottom
 right corner reads **Overwatch**.
 
-The session name must use only lowercase letters, digits and hyphens. Otherwise
-the command exits with `--session must contain lowercase letters, digits or
-hyphens`. The name must also start with `voyager-`. Otherwise the window shows
-`invalid_session`.
+A session name with any character other than lowercase letters, digits and
+hyphens exits with `--session must contain lowercase letters, digits or
+hyphens`. A name that doesn't start with `voyager-` shows `invalid_session` in
+the window.
 
 ## Step 3. Reach the program from outside the app
 
@@ -101,8 +96,8 @@ hc send t1 'echo hello from Core'
 ```
 
 The command and its output appear in the app's terminal Vessel. The app shows
-the screen. Core owns the process. [Terminal input and
-lifecycle](terminal.md) describes that split.
+the screen, and Core owns the process, as [Terminal input and
+lifecycle](terminal.md) describes.
 
 ## Step 4. Split a Fleet and open Agents
 
@@ -117,8 +112,6 @@ An Agents Vessel named **Agents 1** opens beside the terminal. Its heading
 reads **Activity**, and it lists the Vessels of the Voyage named **Voyager**,
 including the shell from step 2.
 
-Both Vessels belong to Fleet 1. A Vessel sits inside one Fleet.
-
 ## Step 5. Add a Fleet and a Portal
 
 1. Click **+** beside the Fleet tabs, then click **Terminal**. **Fleet 2** opens
@@ -127,9 +120,7 @@ Both Vessels belong to Fleet 1. A Vessel sits inside one Fleet.
    Portal column opens on the right with a new shell named **Terminal 1**.
 3. Click the **Fleet 1** tab.
 
-The Portal stays on screen when you change Fleets. A Portal is a Vessel placed
-across a whole Voyage. A Vessel in a Fleet and a Portal use the same Vessel
-type. Only the placement differs.
+The Portal stays on screen when you change Fleets.
 
 ## Step 6. Dock the avatar
 
@@ -139,13 +130,9 @@ The avatar moves into the Portal, and the bottom right corner changes from
 **Overwatch** to **Voyager / Terminal 1**. Drop it on a Vessel instead and the
 label shows the full path, such as **Voyager / Fleet 1 / Agents 1**.
 
-Docking tells Voyager where you mean, and it sets where Voyager acts unless
-your request names another place. **Overwatch** means the whole workspace.
-A dock on a Vessel shows that Vessel. It also gives it keyboard focus, unless
-the chat, a rename or a dialog is open. A dock on **Overwatch** leaves the view and keyboard
-focus where they were. Docking never limits your own clicks. The
+Docking sets where Voyager acts unless your request names another place. The
 [avatar guide](avatar.md) and the [voyager command guide](voyager-command.md)
-explain both.
+explain the dock.
 
 ## Step 7. Quit and restore
 
@@ -163,9 +150,8 @@ back. The workspace is a document in Core, so it survives the app.
 
 ## Step 8. Edit the interface while it runs
 
-The interface is TypeScript compiled to JavaScript. On first launch the app
-copies that JavaScript into the profile, and the running app reloads it when it
-changes.
+On first launch the app copies the interface's JavaScript into the profile, and
+the running app reloads it when it changes.
 
 1. In your second terminal, rename the sidebar heading:
 
@@ -194,44 +180,45 @@ changes.
 
    The bar closes and the heading reads **Voyages** again.
 
-A rebuilt binary replaces a shipped profile file you have not edited and keeps an
-edited one, as [First-party profile files](content.md#first-party-profile-files)
-describes.
-[Script authoring](workspace.md#script-authoring-and-checking) describes the
-full workflow.
+A rebuilt binary replaces a shipped profile file you have not edited and keeps
+one you have, as [First-party profile files](content.md#first-party-profile-files)
+describes. [Script authoring](workspace.md#script-authoring-and-checking)
+describes the full workflow.
 
 ## Step 9. Follow one click through the code
 
 This step follows what happens when you pick **Terminal** in the split chooser
 from step 4. Open each file as you read and find the named function.
 
-1. [`desktop/canvas/creation.ts`](../desktop/canvas/creation.ts)
-   builds the action
-   `{operation: "create-vessel", destination, typeId: "terminal", launch}`.
-   The `launch` entry comes from `launches.json` in the profile.
+1. `chosen` in [`desktop/canvas/creation.ts`](../desktop/canvas/creation.ts)
+   builds a `create-vessel` action. Its `launch` comes from `launches.json` in
+   the profile.
 2. The generated `invoke` in
    [`contract/generated/workspace.ts`](../contract/generated/workspace.ts) adds a
-   request ID and validates the request against the contract schema.
+   request ID and validates the request.
 3. The `call` host function in [`desktop/src/host.rs`](../desktop/src/host.rs)
-   parses it into a Rust `Request` from
+   parses it into a `Request` from
    [`contract/src/lib.rs`](../contract/src/lib.rs).
 4. `Client::queue_workspace` in [`app/src/client.rs`](../app/src/client.rs)
-   puts the request on an eight-slot queue. One owner thread holds the
-   workspace and applies requests in order. It refuses a request when the
-   workspace changed since the caller read it. For a request from the
-   assistant, `scope::check` in [`app/src/scope.rs`](../app/src/scope.rs) also
-   refuses an action outside the docked context. Your own clicks carry no scope.
+   puts the request on an eight-slot queue. One owner thread applies requests
+   in order. It refuses a request when something the request touches changed
+   since the caller read the workspace, or when its read revision is older than
+   the 32 layouts the owner remembers. Your own clicks carry no scope, and
+   Voyager's workspace requests carry whole-workspace scope, so `scope::check`
+   in [`app/src/scope.rs`](../app/src/scope.rs) passes both. The one narrower
+   scope comes from `voyager do peek`, which inspects one target.
+   `scope::check` refuses a request whose scope no longer exists, and an action
+   outside its scope.
 5. `Model::apply` in [`app/src/workspace.rs`](../app/src/workspace.rs) and
    `panels::insert` in [`app/src/panels.rs`](../app/src/panels.rs) change a
-   copy of the `Layout`. They record the content and its placement separately.
+   copy of the `Layout`, with the content and its placement recorded
+   separately.
 6. `Core::document_set` in [`app/src/core.rs`](../app/src/core.rs) saves the
    whole `Layout` as the Core document `voyager-layout-v2` (see [the stored layout across builds](workspace.md#the-stored-layout-across-builds)). Only after Core
    accepts the save does the owner adopt the new layout.
-7. The response carries an `Outcome` of `Applied`, `Refused` or `Uncertain`.
-   Refused means nothing changed. Uncertain means the effect may have happened
-   and a read of Core could not settle it. Before it answers uncertain, the
-   owner reads Core and retries only what the read proves did not happen (see
-   [settling an uncertain result](workspace.md#settling-an-uncertain-result)).
+7. The response carries an `Outcome` of `Applied`, `Refused` or `Uncertain`,
+   as [settling an uncertain result](workspace.md#settling-an-uncertain-result)
+   explains.
 8. The script adopts the new layout and calls `openTerminal`. `open_terminal` in
    `app/src/client_terminal.rs` saves a start marker to Core before it starts the
    program, so a crash mid-start cannot start the program twice. Then it runs
@@ -254,7 +241,7 @@ the owners in depth.
 ## Step 10. Run the checks
 
 In the second terminal, go back to the repository root. The app can keep
-running. Run the checks that every change must pass:
+running. Run these checks from the list in [CONTRIBUTING.md](../CONTRIBUTING.md):
 
 ```sh
 npm run format:check
@@ -265,14 +252,15 @@ cargo test --workspace --locked
 cargo clippy --workspace --all-targets --locked -- -D warnings
 ```
 
-`npm test` compiles the interface TypeScript, fails if the committed
-JavaScript differs from it, and runs the script tests. `npm run contract:check`
-fails if the generated schemas and types differ from the Rust contract. `cargo
-test` includes tests that start their own Core sessions, so it needs `hc`.
+CONTRIBUTING.md lists more, and `.github/workflows/checks.yml` runs the hosted
+checks. A change to the app's files also needs a `journeys/merge` status, which
+a local journey run posts. `npm run ci:local` runs the CI steps from
+`npm run features:check` on, plus `npm test`, and reports every failure in one
+run.
 
 These checks do not prove that the app works on screen. Native journeys drive
-the real app. The [native proving fixture](../tests/native/README.md) describes
-them, and they take over the desktop's pointer and keyboard while they run.
+the real app, as the [native proving fixture](../tests/native/README.md)
+describes.
 
 ## Step 11. Clean up
 
@@ -323,50 +311,31 @@ flowchart LR
 	UI --> View
 ```
 
-Each top-level folder holds one part.
-
-| Directory | Contents |
-| --- | --- |
-| [contract/](../contract/) | Shared operations, identities and results, with generated types. |
-| [app/](../app/) | Workspace, content and dock owners, plus the Core connector and the Voyager adapters. |
-| [desktop/](../desktop/) | Native views, the terminal, the Voyager avatar and the interface scripts. |
-| [content/](../content/) | Built-in Vessel type manifests, agent programs and shared controls. |
-| [tests/](../tests/) | The native verification environment and the architecture checks. |
-
 Four identities stay separate. A placement points to a Vessel. A Vessel has a
 Vessel type, its own data and a revision, and may point to a Core terminal.
-Moving, hiding or removing a placement never changes the Vessel or stops its
-program. Keyboard focus, the avatar's dock and selection are also separate from
-each other.
 
 Requests pass through three layers:
 
 1. A caller is a canvas script or the `voyager` command in a Vessel.
 2. The contract in `contract/src/` defines every request, identity and result
    once, in Rust. `npm run contract:generate` writes the TypeScript types and
-   validators that the scripts use, and `npm run contract:check` fails when
-   they drift.
+   validators that the scripts use.
 3. One owner in `app/` applies each request in order, checks the caller's
    context and the expected version, and answers `Applied`, `Refused` or
    `Uncertain`. Only that owner calls Core.
 
 An agent uses content through the same owners as a person:
 
-- **Discover.** The content catalogue, the `contentCatalog` contract, lists
-  each Vessel type with its state schema and actions.
+- **Discover.** `contentCatalog` lists each Vessel type with its state schema
+  and actions.
 - **Create.** `create-vessel` adds a Vessel of a named type to a Fleet.
 - **Inspect and act.** Voyager's `voyager do vessel` describes a Vessel, reads
   its state and revision, and invokes a declared action with that revision.
-- **Edit live.** A Vessel type's manifest is checked while the app runs. A
-  broken edit keeps the last version that passed.
-- **Remove and restore.** Removing a Vessel package keeps its data, and
-  restoring it brings the type back.
 
 These parts are planned and not yet built:
 
 - A Vessel type that draws its own view. The app checks `view.source` and
   does not draw it yet.
-- Running a Vessel's actions from the `voyager` command.
 - Ranks that limit what a delegated agent may do. The socket identity is
   advisory today, as [the voyager command](voyager-command.md#authority) says.
 
@@ -379,23 +348,22 @@ boundaries.
 Each kind of change starts in one place. The linked guides give the full
 procedure.
 
-- **A workspace operation.** Start at `Action` in `contract/src/lib.rs`, then
+- **A workspace operation.** `Action` in `contract/src/lib.rs`, then
   `Model::apply` in `app/src/workspace.rs` and `scope::check`. See
   [Workspace](workspace.md).
-- **An interface change.** Start at the `.ts` files in `desktop/canvas/`
-  or `content/`. See
-  [Script authoring](workspace.md#script-authoring-and-checking).
-- **A native view.** Start at `native_registry` in `desktop/src/lib.rs`. See
+- **An interface change.** The `.ts` files in `desktop/canvas/` or `content/`.
+  See [Script authoring](workspace.md#script-authoring-and-checking).
+- **A native view.** `native_registry` in `desktop/src/lib.rs`. See
   [Workspace](workspace.md).
-- **A Vessel type.** Write a manifest in `vessels/<folder>/manifest.json` in
-  the profile, checked by `app/src/content/manifest/check.rs`. A built-in type
-  starts at `IMPLEMENTATIONS` in `app/src/content/description.rs`. See [Vessel
-  types and content](content.md).
-- **A Voyager command.** Start at `answer` in `app/src/vessel_socket.rs`. See
-  [The voyager command](voyager-command.md).
-- **A spoken turn.** Start at `app/src/spoken.rs`. See [How a turn is marked
+- **A Vessel type.** A profile manifest in `vessels/<folder>/manifest.json`,
+  checked by `app/src/content/manifest/check.rs`. A built-in type starts at
+  `IMPLEMENTATIONS` in `app/src/content/description.rs`. See [Vessel types and
+  content](content.md).
+- **A Voyager command.** `answer` in `app/src/vessel_socket.rs`. See [The
+  voyager command](voyager-command.md).
+- **A spoken turn.** `app/src/spoken.rs`. See [How a turn is marked
   spoken](workspace.md#how-a-turn-is-marked-spoken).
-- **A Core call.** Start at `app/src/core.rs` and `app/core-schema.cjs`. See
+- **A Core call.** `app/src/core.rs` and `app/core-schema.cjs`. See
   [Workspace](workspace.md).
 
 Read [CONTRIBUTING.md](../CONTRIBUTING.md) before you open a pull request, and
