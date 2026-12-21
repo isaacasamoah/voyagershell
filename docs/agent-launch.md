@@ -37,7 +37,8 @@ change a running program or Voyager's own launch.
 ## Voyager's entry
 
 An entry with the id `voyager` and a program launch sets the command Voyager
-starts with. [Voyager's start](workspace.md#voyagers-start) says which agent
+starts with. A program launch of `codex` is refused there, and the app asks for
+`{"kind":"codex"}` instead. [Voyager's start](workspace.md#voyagers-start) says which agent
 Voyager runs and describes the rest. This entry still gives the launch details
 for the agent it names.
 

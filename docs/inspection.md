@@ -154,7 +154,7 @@ Read a frame by these rules:
 | `workspace-status` | Empty | The workspace status line. Its `label` is the text |
 | `status-row` | Empty | The row at the foot of the workspace that shows the branch and the context path. Its `label` is the branch text it draws |
 | `workspace-refresh` | Empty | The Refresh button beside the workspace status line |
-| `split-divider` | The split's id, a JSON array `[session, owner, path]` | The resize handle of one branch of a Fleet's split tree |
+| `split-divider` | The split's id, a JSON array `[session, owner, path]` | The resize handle of one branch of a Fleet's or a Portal column's split tree |
 | `maximize-panel` | Placement id | The maximize or restore button of a Vessel or Portal |
 | `focused-vessel` | Placement id | The content area of the Vessel or Portal that the canvas draws as focused |
 | `move-preview` | Placement id of the destination | The highlighted half of the destination while a Vessel is dragged. Its bounds give the side |

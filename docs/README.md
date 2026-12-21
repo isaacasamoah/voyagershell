@@ -202,7 +202,8 @@ from step 4. Open each file as you read and find the named function.
 4. `Client::queue_workspace` in [`app/src/client.rs`](../app/src/client.rs)
    puts the request on an eight-slot queue. One owner thread applies requests
    in order. It refuses a request when something the request touches changed
-   since the caller read the workspace. Your own clicks carry no scope, and
+   since the caller read the workspace, or when its read revision is older than
+   the 32 layouts the owner remembers. Your own clicks carry no scope, and
    Voyager's workspace requests carry whole-workspace scope, so `scope::check`
    in [`app/src/scope.rs`](../app/src/scope.rs) passes both. The one narrower
    scope comes from `voyager do peek`, which inspects one target.
@@ -251,8 +252,9 @@ cargo test --workspace --locked
 cargo clippy --workspace --all-targets --locked -- -D warnings
 ```
 
-CONTRIBUTING.md lists more, and `.github/workflows/checks.yml` runs every
-check CI requires. `npm run ci:local` runs the CI steps from
+CONTRIBUTING.md lists more, and `.github/workflows/checks.yml` runs the hosted
+checks. A change to the app's files also needs a `journeys/merge` status, which
+a local journey run posts. `npm run ci:local` runs the CI steps from
 `npm run features:check` on, plus `npm test`, and reports every failure in one
 run.
 

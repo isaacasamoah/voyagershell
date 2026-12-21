@@ -19,6 +19,10 @@ response would hide Terminal too, so this keeps the built-in types listed.
 
 ## Package removal and restore
 
+The `remove-vessel-package` action moves `vessels/<folder>` to
+`vessels/.<folder>.removed`, and `restore-vessel-package` moves it back. A
+removed package's type reads as removed, not available.
+
 Before it moves a package folder, the owner reads the actual Core document and
 checks the expected revision and caller again. Neither removal nor restore edits
 instance data, placement or any Core backend. A reused remove receipt cannot
@@ -181,13 +185,17 @@ checker's rules.
 
 ### Last good manifest
 
-A catalogue read costs one directory listing and one file stat for each package.
+A broken edit keeps the last good manifest, as
+[See problems and keep the last good version](voyager-command.md#see-problems-and-keep-the-last-good-version)
+shows. A catalogue read costs one directory listing and a few file stats for
+each package.
 The registry parses a manifest again only when its modification time, its length
 or its removed state changes.
 
 ### Admission and removal
 
 `Owner::require_available` is the one place that admits a type for a new Vessel.
+It refuses a removed type.
 
 ### Running a declared action
 
