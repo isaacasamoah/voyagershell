@@ -19,7 +19,9 @@ layout and starts no process.
 
 Hover over a Vessel to show four controls at the top right of its title bar.
 They split it side by side, split it above and below, maximize or restore it,
-and close its view. The Vessel's menu offers the same choices, and Rename. A
+and close its view. The Vessel's menu offers the same choices, and Rename.
+When the Vessel is the only one shown, the maximize control is disabled and
+the menu leaves it out. A
 split opens the creation menu, where the person chooses what fills the new
 space.
 

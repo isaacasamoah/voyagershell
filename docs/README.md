@@ -203,9 +203,11 @@ from step 4. Open each file as you read and find the named function.
    puts the request on an eight-slot queue. One owner thread applies requests
    in order. It refuses a request when something the request touches changed
    since the caller read the workspace. Your own clicks carry no scope, and
-   Voyager's requests carry whole-workspace scope, so `scope::check` in
-   [`app/src/scope.rs`](../app/src/scope.rs) passes both. It refuses an action
-   outside a narrower scope, which no caller sends today.
+   Voyager's workspace requests carry whole-workspace scope, so `scope::check`
+   in [`app/src/scope.rs`](../app/src/scope.rs) passes both. The one narrower
+   scope comes from `voyager do peek`, which inspects one target.
+   `scope::check` refuses a request whose scope no longer exists, and an action
+   outside its scope.
 5. `Model::apply` in [`app/src/workspace.rs`](../app/src/workspace.rs) and
    `panels::insert` in [`app/src/panels.rs`](../app/src/panels.rs) change a
    copy of the `Layout`, with the content and its placement recorded

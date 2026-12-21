@@ -44,7 +44,8 @@ statement, not a process-memory or responsiveness measurement.
 
 ## First-party profile files
 
-On every start the app compares each first-party profile file with the
+The first-party profile files are the canvas package and the themes, listed in
+`desktop/src/shipped.rs`. On every start the app compares each file with the
 fingerprint that `installed.json` recorded for it. It replaces an untouched file
 with the new version and keeps an edited one. When a new version ships for an
 edited file, it shows a notice and writes the diff to `updates/`. The
@@ -142,7 +143,25 @@ Known gaps, outside these limits:
 
 A Vessel type is data. A package folder `vessels/<folder>/manifest.json` in the
 profile declares one type with no new application code. The folder name is not
-the type ID. The manifest's `id` is.
+the type ID. The manifest's `id` is. `contract/src/content.rs` owns the `Manifest`
+types, and `contract/generated/contentManifest.schema.json` is their generated
+schema.
+
+| Section | Meaning |
+| --- | --- |
+| `contract`, `id`, `name`, `version` | Manifest format version (1), the type ID, its display name and the type's own version. |
+| `state` | `schema` (JSON Schema for the instance data), `initial` data and `migrations`. |
+| `local` | Optional view-local state with its own `schema` and `initial`. It is never revisioned. |
+| `concurrency` | `default` is `turns` or `merge`, and `merge` lists the top-level state fields that merge. |
+| `actions` | Named actions. Each has typed `params`, a `rebase` policy (`by-key`, `always` or `refuse`), an optional `risk` and a list of `effect` steps. |
+| `view` | `source` file in the package and optional script `islands` with declared props, actions and budget. |
+| `lifecycle`, `presence` | Open, close and retire behaviour and attribution display. |
+| `orbit`, `dock` | Orbit entries that run a declared action or hand an agent a `read`, and dock behaviours with a trigger, a default and a `read`. |
+| `backend` | Optional `core-document` or `core-terminal` backend that `backend` effects target. |
+
+An effect step is one of `set`, `push`, `remove`, `move` or `backend`. Paths start
+at a state field and may use `.field`, `[0]`, `[*]` and a selector such as
+`[id=$id]`.
 
 ### Expressions
 

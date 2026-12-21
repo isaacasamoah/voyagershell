@@ -21,8 +21,8 @@ Voyager acts at whole Workspace scope and names its own targets, with the dock
 as its default target. A Claude Voyager reads the dock through its prompt hook
 when it starts on a request, and a Codex Voyager is told of a dock change before
 its next turn. A request with a narrower scope can save or load a Fleet
-arrangement only when that whole Fleet is in its scope. No caller sends a
-narrower scope today.
+arrangement only when that whole Fleet is in its scope. Only `voyager do peek`
+sends a narrower scope today, and it only inspects.
 
 When Voyager creates content, or any caller sends `create-vessel`,
 `create-voyage-from-source` or `create-fleet-with-vessel`, the workspace owner

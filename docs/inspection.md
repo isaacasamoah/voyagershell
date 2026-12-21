@@ -159,7 +159,7 @@ Read a frame by these rules:
 | `focused-vessel` | Placement id | The content area of the Vessel or Portal that the canvas draws as focused |
 | `move-preview` | Placement id of the destination | The highlighted half of the destination while a Vessel is dragged. Its bounds give the side |
 | `profile-update` | Profile path of the file | One line of the notice that a newer first-party version of an edited or unrecorded profile file is available |
-| `restart-offer` | Empty | The card that says a newer release is staged |
+| `restart-offer` | Empty | The card that says a newer release is staged, with its text |
 | `restart-now` | Empty | The card's Restart button |
 | `restart-later` | Empty | The card's Later button |
 | `host-status` | Empty | The host's error line over the canvas. Its `label` is the text |
@@ -169,7 +169,7 @@ Read a frame by these rules:
 | `agents-group` | Voyage id | The button that opens or closes the Agents group in an Agents Vessel. Its `label` names the Voyage and the number of agents |
 | `agents-row` | Placement id | One row of an Agents Vessel. Its `label` is the row's name, program and detail |
 | `new-worktree`, `remove-worktree` | Voyage id | The New worktree and Remove worktree entries of the Voyage row's context menu |
-| `worktree-confirm` | Voyage id | The Create or Remove worktree button of the worktree dialog |
+| `worktree-confirm` | Voyage id | The Create or Remove worktree button of the worktree dialog, drawn only while it can be pressed |
 | `worktree-cancel` | Voyage id | The Cancel button of the worktree dialog |
 | `worktree-status` | Voyage id | The message line of the worktree dialog. Its `label` is the text |
 
