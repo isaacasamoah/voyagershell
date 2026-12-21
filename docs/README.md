@@ -241,22 +241,22 @@ the owners in depth.
 ## Step 10. Run the checks
 
 In the second terminal, go back to the repository root. The app can keep
-running. Run these checks from the list in [CONTRIBUTING.md](../CONTRIBUTING.md):
+running. Run the checks from [CONTRIBUTING.md](../CONTRIBUTING.md#checks):
 
 ```sh
 npm run format:check
-npm test
 npm run contract:check
-cargo fmt --all --check
-cargo test --workspace --locked
-cargo clippy --workspace --all-targets --locked -- -D warnings
+npm run architecture:check
+npm run vocabulary:check
+npm run ci:local
 ```
 
-CONTRIBUTING.md lists more, and `.github/workflows/checks.yml` runs the hosted
-checks. A change to the app's files also needs a `journeys/merge` status, which
-a local journey run posts. `npm run ci:local` runs the CI steps from
-`npm run features:check` on, plus `npm test`, and reports every failure in one
-run.
+`npm run ci:local` runs `npm test` and the steps of
+`.github/workflows/checks.yml` from `npm run features:check` on, which include
+`cargo fmt`, `cargo test` and `cargo clippy`. It skips the two steps that only
+set up the CI runner or post a status, and reports every failure in one run. It reads the diff from the merge base with `origin/main`, so commit
+first. A change to the app's files also needs a `journeys/merge` status, which
+a local journey run posts.
 
 These checks do not prove that the app works on screen. Native journeys drive
 the real app, as the [native proving fixture](../tests/native/README.md)
