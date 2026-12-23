@@ -1,4 +1,3 @@
-const fs = require("node:fs");
 const { parse, stringify } = require("./yaml.cjs");
 
 const ROOTS = ["app/", "contract/", "desktop/", "content/"];
@@ -93,8 +92,8 @@ function entryKey(entry) {
   return `${entry.from} -> ${entry.to} (${entry.from_owner} -> ${entry.to_owner})`;
 }
 
-function loadIntended(file) {
-  const entries = parse(fs.readFileSync(file, "utf8")).edges ?? [];
+function loadIntended(text) {
+  const entries = parse(text).edges ?? [];
   for (const entry of entries)
     for (const key of ["from", "to", "from_owner", "to_owner"])
       if (!entry[key])

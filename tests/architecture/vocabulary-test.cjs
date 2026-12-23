@@ -285,7 +285,7 @@ const FORMS = [
 ];
 
 const vocabulary = require("./vocabulary.cjs");
-const TABLE = vocabulary.load();
+const TABLE = vocabulary.load(fs.readFileSync(vocabulary.TABLE, "utf8"));
 const groups = (file, text) =>
   new Set(vocabulary.scan(TABLE, [file], () => text).keys());
 

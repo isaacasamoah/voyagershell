@@ -231,21 +231,28 @@ function violations(rule, facts) {
   throw new Error(`Rule ${rule.id} has unknown check ${rule.check}`);
 }
 
-function gate({
-  snapshot,
+function fromDisk({
   rules = path.join(HERE, "rules.yaml"),
   known = path.join(HERE, "known-violations.yaml"),
   intended = path.join(HERE, "intended.yaml"),
-  write = false,
 }) {
-  const ruleList = parse(fs.readFileSync(rules, "utf8")).rules;
+  const text = (file) => fs.readFileSync(file, "utf8");
+  return {
+    rules: () => text(rules),
+    known: () => text(known),
+    intended: () => text(intended),
+    table: (name) => text(path.join(path.dirname(rules), name)),
+    writeIntended: (body) => fs.writeFileSync(intended, body),
+    intendedName: path.basename(intended),
+  };
+}
+
+function gate({ snapshot, sources, write = false }) {
+  const ruleList = parse(sources.rules()).rules;
   const tables = new Map(
     ruleList
       .filter((rule) => rule.check === "forbid_terms")
-      .map((rule) => [
-        rule.id,
-        vocabulary.load(path.join(path.dirname(rules), rule.table)),
-      ]),
+      .map((rule) => [rule.id, vocabulary.load(sources.table(rule.table))]),
   );
   const exact = ruleList
     .filter((rule) => rule.check === "forbid_literal")
@@ -272,25 +279,23 @@ function gate({
         ]),
       ]),
   );
-  const contexts = parse(
-    fs.readFileSync(path.join(path.dirname(rules), "vocabulary.yaml"), "utf8"),
-  ).contexts;
+  const contexts = parse(sources.table("vocabulary.yaml")).contexts;
   const crossEdges = ownersOf.crossEdges(
     contexts,
     observation.observed.nodes,
     observation.observed.edges,
   );
   if (write) {
-    fs.writeFileSync(intended, ownersOf.intendedText(crossEdges));
+    sources.writeIntended(ownersOf.intendedText(crossEdges));
     return {
-      report: `wrote ${crossEdges.length} cross-owner edges to ${path.basename(intended)}\n`,
+      report: `wrote ${crossEdges.length} cross-owner edges to ${sources.intendedName}\n`,
       ok: true,
     };
   }
   const facts = {
     contexts,
     crossEdges,
-    intended: ownersOf.loadIntended(intended),
+    intended: ownersOf.loadIntended(sources.intended()),
     terms: observation.scanned,
     edges: observation.observed.edges,
     unresolved: observation.observed.unresolved,
@@ -298,7 +303,7 @@ function gate({
     files: [...snapshot.blobs.keys()],
     lock: observation.lock,
   };
-  const entries = parse(fs.readFileSync(known, "utf8")).known ?? [];
+  const entries = parse(sources.known()).known ?? [];
   for (const entry of entries)
     if (!entry.id || !entry.owner || !entry.reason)
       throw new Error(
@@ -349,6 +354,15 @@ function gate({
   };
 }
 
+function attempt(work) {
+  try {
+    const result = work();
+    return { status: result.ok ? 0 : 1, out: result.report, err: "" };
+  } catch (error) {
+    return { status: 2, out: "", err: `architecture gate: ${error.message}\n` };
+  }
+}
+
 function main(
   args,
   read = (repository, revision) =>
@@ -358,21 +372,20 @@ function main(
 ) {
   const option = (name) =>
     args.includes(name) ? args[args.indexOf(name) + 1] : undefined;
-  try {
-    const result = gate({
+  return attempt(() =>
+    gate({
       snapshot: read(
         path.resolve(option("--repository") ?? path.join(HERE, "../..")),
         option("--rev"),
       ),
-      rules: option("--rules") && path.resolve(option("--rules")),
-      known: option("--known") && path.resolve(option("--known")),
-      intended: option("--intended") && path.resolve(option("--intended")),
+      sources: fromDisk({
+        rules: option("--rules") && path.resolve(option("--rules")),
+        known: option("--known") && path.resolve(option("--known")),
+        intended: option("--intended") && path.resolve(option("--intended")),
+      }),
       write: args.includes("--write-intended"),
-    });
-    return { status: result.ok ? 0 : 1, out: result.report, err: "" };
-  } catch (error) {
-    return { status: 2, out: "", err: `architecture gate: ${error.message}\n` };
-  }
+    }),
+  );
 }
 
 if (require.main === module) {
@@ -382,4 +395,4 @@ if (require.main === module) {
   process.exitCode = result.status;
 }
 
-module.exports = { gate, main };
+module.exports = { gate, attempt, fromDisk, main };

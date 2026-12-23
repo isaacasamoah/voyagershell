@@ -11,8 +11,7 @@ const PREFIX = "one-vocabulary: ";
 
 const LOADED = new Map();
 
-function load(file = TABLE) {
-  const text = fs.readFileSync(file, "utf8");
+function load(text) {
   if (!LOADED.has(text)) LOADED.set(text, table(text));
   return LOADED.get(text);
 }
@@ -396,7 +395,8 @@ function main(args) {
   const repository = path.resolve(
     option("--repository", path.join(HERE, "../..")),
   );
-  const table = load(option("--table") && path.resolve(option("--table")));
+  const tablePath = option("--table") ? path.resolve(option("--table")) : TABLE;
+  const table = load(fs.readFileSync(tablePath, "utf8"));
   if (args.includes("--apply")) {
     const stage = Number(option("--apply"));
     const result = apply(table, stage, repository);
@@ -411,9 +411,7 @@ function main(args) {
     return;
   }
   const glossary = require("./glossary.cjs");
-  const raw = glossary.load(
-    option("--table") ? path.resolve(option("--table")) : TABLE,
-  );
+  const raw = glossary.load(tablePath);
   if (args.includes("--generate")) {
     glossary.generate(raw, repository);
     process.stdout.write("glossary and context map written\n");
