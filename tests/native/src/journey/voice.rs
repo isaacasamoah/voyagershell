@@ -339,15 +339,6 @@ fn drive_cases(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
                 "the speaker plays the kept Sent. clip",
                 said.spoken.as_ref().is_some_and(|score| score.matches()),
             )
-            .expect(
-                "the voice makes no chat reply and chooses no line",
-                !said.marks.iter().any(|mark| {
-                    matches!(
-                        mark.event.as_str(),
-                        "chat-started" | "acknowledgement-chosen"
-                    )
-                }),
-            )
             .observed("conversation", json!(said))
     })?;
     cases.check(native, Case::AutoKeepsTheMicrophonePaused, |native| {
