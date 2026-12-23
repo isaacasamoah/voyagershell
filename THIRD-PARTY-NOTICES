@@ -8,7 +8,7 @@ Input-SHA256: f1d84dc5484c52a82a502a00face157ea17d67603dac23aac966d95614c5c0e0 c
 Input-SHA256: d5d89ab0bc89641d8bc720a55e7bd5f3535c552231c3e382d9c19d6e94951d09 app/Cargo.toml
 Input-SHA256: f288601b927b225b57ccd3e6ed41b8522995ea9c82c1b3997da079e41da39e65 desktop/Cargo.toml
 Input-SHA256: 8ee87a96edba66961db92a7212871d7d98378ad18538ffd341e9f2be2067926e about.toml
-Input-SHA256: 88a688359e8103904d4990abf2071f692678647dab9cd789d78cb6e67d3fee0a scripts/notices.hbs
+Input-SHA256: 35f10b3bbcfec26d3722dc01b46e02901657affed4e8550f8f7a835ba7e7ca50 scripts/notices.hbs
 Input-SHA256: 688bc91aac8ed8888bdf9205a10215aae698bc137466337f758f498bad2069aa scripts/notices-inventory.json
 
 Rust libraries
@@ -12601,7 +12601,7 @@ limitations under the License.
 
 
 ----------------------------------------------------------------------
-BSD 2-Clause &quot;Simplified&quot; License (BSD-2-Clause)
+BSD 2-Clause "Simplified" License (BSD-2-Clause)
   arrayref 0.3.9 https://github.com/droundy/arrayref
 
 Copyright (c) 2015 David Roundy <roundyd@physics.oregonstate.edu>
@@ -12633,7 +12633,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 
 ----------------------------------------------------------------------
-BSD 3-Clause &quot;New&quot; or &quot;Revised&quot; License (BSD-3-Clause)
+BSD 3-Clause "New" or "Revised" License (BSD-3-Clause)
   encoding_rs 0.8.44 https://github.com/hsivonen/encoding_rs
 
 // Copyright © WHATWG (Apple, Google, Mozilla, Microsoft).
@@ -12693,7 +12693,7 @@ pub(crate) static GB18030_2022_OVERRIDE_BYTES: [[u8; 2]; 18] = [
 
 
 ----------------------------------------------------------------------
-BSD 3-Clause &quot;New&quot; or &quot;Revised&quot; License (BSD-3-Clause)
+BSD 3-Clause "New" or "Revised" License (BSD-3-Clause)
   tiny-skia-path 0.11.4 https://github.com/RazrFalcon/tiny-skia/tree/master/path
   tiny-skia 0.11.4 https://github.com/RazrFalcon/tiny-skia
 
@@ -12730,7 +12730,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 
 ----------------------------------------------------------------------
-BSD 3-Clause &quot;New&quot; or &quot;Revised&quot; License (BSD-3-Clause)
+BSD 3-Clause "New" or "Revised" License (BSD-3-Clause)
   alloc-no-stdlib 3.0.0 https://github.com/dropbox/rust-alloc-no-stdlib
   brotli 9.1.1 https://github.com/dropbox/rust-brotli
 
@@ -12749,7 +12749,7 @@ THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND 
 
 
 ----------------------------------------------------------------------
-BSD 3-Clause &quot;New&quot; or &quot;Revised&quot; License (BSD-3-Clause)
+BSD 3-Clause "New" or "Revised" License (BSD-3-Clause)
   subtle 2.6.1 https://github.com/dalek-cryptography/subtle
 
 Copyright (c) 2016-2017 Isis Agora Lovecruft, Henry de Valence. All rights reserved.
@@ -12784,7 +12784,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 
 ----------------------------------------------------------------------
-BSD 3-Clause &quot;New&quot; or &quot;Revised&quot; License (BSD-3-Clause)
+BSD 3-Clause "New" or "Revised" License (BSD-3-Clause)
   curve25519-dalek 5.0.0 https://github.com/dalek-cryptography/curve25519-dalek/tree/main/curve25519-dalek
 
 Copyright (c) 2016-2021 isis agora lovecruft. All rights reserved.
@@ -12819,7 +12819,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 
 ----------------------------------------------------------------------
-BSD 3-Clause &quot;New&quot; or &quot;Revised&quot; License (BSD-3-Clause)
+BSD 3-Clause "New" or "Revised" License (BSD-3-Clause)
   ed25519-dalek 3.0.0 https://github.com/dalek-cryptography/curve25519-dalek/tree/main/ed25519-dalek
 
 Copyright (c) 2017-2019 isis agora lovecruft. All rights reserved.
@@ -12853,7 +12853,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 
 ----------------------------------------------------------------------
-BSD 3-Clause &quot;New&quot; or &quot;Revised&quot; License (BSD-3-Clause)
+BSD 3-Clause "New" or "Revised" License (BSD-3-Clause)
   x25519-dalek 3.0.0 https://github.com/dalek-cryptography/curve25519-dalek/tree/main/x25519-dalek
 
 Copyright (c) 2017-2021 isis agora lovecruft. All rights reserved.
@@ -12888,7 +12888,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 
 ----------------------------------------------------------------------
-BSD 3-Clause &quot;New&quot; or &quot;Revised&quot; License (BSD-3-Clause)
+BSD 3-Clause "New" or "Revised" License (BSD-3-Clause)
   instant 0.1.13 https://github.com/sebcrozet/instant
 
 Copyright (c) 2019, Sébastien Crozet
@@ -12921,7 +12921,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 
 ----------------------------------------------------------------------
-BSD 3-Clause &quot;New&quot; or &quot;Revised&quot; License (BSD-3-Clause)
+BSD 3-Clause "New" or "Revised" License (BSD-3-Clause)
   lebe 0.5.3 https://github.com/johannesvollmer/lebe
 
 Copyright (c) 2022 Contributors to the lebe Project. All rights reserved.
@@ -12953,7 +12953,7 @@ USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 
 ----------------------------------------------------------------------
-BSD 3-Clause &quot;New&quot; or &quot;Revised&quot; License (BSD-3-Clause)
+BSD 3-Clause "New" or "Revised" License (BSD-3-Clause)
   alloc-stdlib 0.3.0 https://github.com/dropbox/rust-alloc-no-stdlib
   exr 1.74.2 https://github.com/johannesvollmer/exrs
   sha1_smol 1.0.1 https://github.com/mitsuhiko/sha1-smol
@@ -12972,7 +12972,7 @@ THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND 
 
 
 ----------------------------------------------------------------------
-BSD 3-Clause &quot;New&quot; or &quot;Revised&quot; License (BSD-3-Clause)
+BSD 3-Clause "New" or "Revised" License (BSD-3-Clause)
   encoding_rs 0.8.44 https://github.com/hsivonen/encoding_rs
 
 Copyright © WHATWG (Apple, Google, Mozilla, Microsoft).
