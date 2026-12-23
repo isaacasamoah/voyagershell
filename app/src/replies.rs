@@ -3,12 +3,11 @@ use std::{
     collections::{BTreeMap, VecDeque},
     io::Write,
     sync::{Arc, Mutex, PoisonError},
-    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
+    time::{SystemTime, UNIX_EPOCH},
 };
 use voyager_contract::reply::ReplyEvent;
 
 pub const TURN_BYTES: usize = 256 * 1024;
-pub const STOP_GRACE: Duration = Duration::from_secs(2);
 const TURNS_KEPT: usize = 8;
 const STARTED_KEPT: usize = 8;
 
@@ -152,12 +151,6 @@ impl Replies {
             turns: state.turns.iter().map(Slot::view).collect(),
             unreadable: state.unreadable.clone(),
         }
-    }
-
-    pub fn stop_missing(&self, done_since: Option<Instant>, now: Instant) -> bool {
-        let state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
-        state.turns.back().is_some_and(|slot| slot.stop.is_none())
-            && done_since.is_some_and(|since| now.saturating_duration_since(since) >= STOP_GRACE)
     }
 
     pub fn chat_joined(&self, turn: &str) {
@@ -409,6 +402,7 @@ impl Slot {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::time::Duration;
 
     fn chunk(turn: &str, message: &str, index: u32, last: bool, text: &str) -> ReplyEvent {
         ReplyEvent::Text {
@@ -699,19 +693,6 @@ mod tests {
                 error: "missing field".into()
             })
         );
-    }
-
-    #[test]
-    fn a_missing_stop_is_reported_only_after_the_grace_once_core_says_done() {
-        let replies = Replies::default();
-        let done = Instant::now();
-        assert!(!replies.stop_missing(Some(done), done + STOP_GRACE));
-        replies.accept(chunk("t1", "m1", 0, false, "a"));
-        assert!(!replies.stop_missing(None, done + STOP_GRACE));
-        assert!(!replies.stop_missing(Some(done), done + STOP_GRACE / 2));
-        assert!(replies.stop_missing(Some(done), done + STOP_GRACE));
-        replies.accept(end("t1", "a"));
-        assert!(!replies.stop_missing(Some(done), done + STOP_GRACE));
     }
 
     #[test]

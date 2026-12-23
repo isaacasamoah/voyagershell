@@ -35,13 +35,6 @@ earlier lines, and wheel down must return the same capture. After reattachment
 the live screen must draw the same printed lines at the same places. Core and
 shell identity must survive viewer reattachment. Inspect all direction captures.
 
-## Negative control
-
-tests/native/controls/terminal-scrolling.patch makes the terminal ignore an
-upward wheel in ordinary shell history. A candidate built with it must fail
-`normal-history` on the expectation
-`wheel up draws the live screen's lines lower, below earlier history`.
-
 ## Gotchas
 
 The adapter requires the recorded viewport and DPI. Other geometry is unsupported

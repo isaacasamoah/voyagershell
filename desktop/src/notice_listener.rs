@@ -194,5 +194,4 @@ pub fn register(registry: &mut ComponentRegistry) -> Result<(), RegistryError> {
 }
 
 #[cfg(all(test, target_os = "linux"))]
-#[path = "notice_listener/tests.rs"]
 mod tests;

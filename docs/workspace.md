@@ -502,8 +502,6 @@ after a `Stop` and then a second `Stop`. The new message withdraws the first
 and when `StopFailure` carries no `prompt_id` it settles the latest turn. A
 `Stop` for a turn that streamed no text records a turn with no messages. A turn
 whose `Stop` has not come when the next turn starts reads as lost until it does.
-`Replies::stop_missing` says the latest turn has no `Stop` two seconds after Core
-reported the terminal done, a grace period that is a target to measure.
 
 `Replies` keeps only what follows the first reply marker, `[vy]`, in every
 message text and in the `Stop` text when it hands a turn out. Text before the
@@ -531,12 +529,6 @@ that appends the rule is [Voyager's start](#voyagers-start).
 A message typed in the chat window starts with the marker `[chat]` in the same
 way, which `spoken::chat_prompt` adds. `spoken::chat_rule` tells the agent that
 such a prompt came from the chat window and is answered in writing.
-The markers tell the agent how to answer. They do not tell the app where a
-prompt came from. The app records each message it sends and matches arriving
-prompts against those records, as [Speaking the reply](voice.md#speaking-the-reply)
-describes. A recorded message takes `Kind::Spoken`, `Kind::Chat` or `Kind::App` from
-the marker the app itself put at its start, and a prompt with no record is
-`Kind::Typed`.
 
 The same launch tells Voyager that this is the app's background Voyager session,
 that its reply marker is `[vy]` and that `[vy]` replaces any other reply marker
@@ -562,31 +554,7 @@ nor the chat note ever sees them.
 The hook reads the prompt from the `UserPromptSubmit` input it receives on
 stdin and waits at most 50 ms for it, inside the 200 ms deadline of the whole
 hook. A prompt that has not arrived by then is treated as typed and the dock is
-still printed. Every prompt with a `prompt_id` sends
-`{"command":"focus","prompt":"<prompt id>","text":"<prompt as it arrived>"}`. The prompt
-id is the `prompt_id` that Claude puts on the same `UserPromptSubmit` input and on every
-`MessageDisplay` and `Stop` input of that prompt. An input with no `prompt_id`, or one the
-hook cannot read, sends the plain focus request, so a Core note and `voyager focus`
-itself are never spoken. The app answers with the dock and with `source`, the kind it
-found for the prompt, and the hook picks the spoken or the written rules from `source`.
-`source` is omitted for a typed prompt. An app older than the `text` field refuses the
-request, and the hook then prints nothing for that prompt.
-
-The app keeps one `spoken::TurnLedger`, held by `Replies` and shared by the Vessel
-sockets, the Codex connection and the Voyager adapter. A focus request with a
-`prompt` and its `text`, answered with the dock and sent from the terminal that
-`voyager.json` names, matches the text against the app's send records. A spoken or chat
-match adds that prompt id as a pending mark of that kind for that Vessel. An app match
-records that prompt id as an app turn at once and leaves the queued credits alone. The ledger keeps at most 16 pending marks per
-Vessel and drops the oldest first. `observe` gives a turn id it has not seen for
-that Vessel the kind of the pending mark that names the same id, and
-`Kind::Typed` otherwise. A turn is a prompt, so each reply is spoken only if its
-own prompt was spoken, however many prompts were sent before the first reply. A typed
-prompt between two spoken ones takes no mark, and a spoken prompt that never
-produced a reply leaves a mark that no other turn can take. The verdict stays
-with the turn id, so a late event never changes it. Marks are in memory, belong
-to one Vessel and are dropped when its socket closes. Nothing is stored. A
-focus request from any other terminal sets no mark.
+still printed.
 
 The same spoken focus request also tells `Replies` that the prompt arrived. When
 its id is not yet a turn, a spoken message started that turn, so voice counts it as
@@ -1571,42 +1539,46 @@ and one older than 0.1.18 is refused.
 
 ## Release a version
 
-Releasing takes two approvals from the owner. Running
-`scripts/release publish` is the first. Approving the `release` environment in
-GitHub is the second.
+Releasing takes one approval from the owner, the merge of the release pull
+request.
 
 1. Add the version's entry to `CHANGELOG.md` as `## [x.y.z] - YYYY-MM-DD`, in
-   plain words. If the release changes the shape of stored data, say so,
-   because `voyager rollback` does not convert it.
-2. Run `scripts/release prepare x.y.z`. It checks that the version has a
-   changelog entry, that the tree is clean and equal to `origin/main`, and
-   that no such tag exists. It sets the crate versions, refreshes the
-   generated files, commits `Release x.y.z` on `release/x.y.z`, runs
-   `npm run ci:local`, prints the commits since the last tag and opens a pull
-   request. It never tags. If the crates already read `x.y.z`, it says so and
-   stops. Run it under your load control, for example `heavy`, because
-   `ci:local` builds.
-3. Merge that pull request through the normal path.
-4. Run `scripts/release publish x.y.z` from a clean checkout of `origin/main`.
-   It waits for the `checks` run on that exact commit. If the run fails, it
-   prints `nothing published` and tags nothing. If the run passes, it tags
-   `vx.y.z` and pushes the tag.
-5. The `release` workflow builds on Ubuntu 22.04, checks that the build
-   reports the tag's version, packs `voyagershell-linux-x86_64.tar.gz` and
-   waits for the environment's required reviewer. After approval, it creates
-   the release from the changelog entry, uploads the archive and `install.sh`,
-   and uploads `latest.json` last.
+   plain words, and merge it to main. The date is today or earlier. If the
+   release changes the shape of stored data, say so, because `voyager
+   rollback` does not convert it.
+2. Run `scripts/release x.y.z` from a clean checkout of `origin/main`. It
+   checks the entry, the clean tree and that no such tag exists. It sets the
+   workspace version, refreshes the generated files, commits `Release x.y.z`
+   on `release/x.y.z`, prints the commits since the last tag and opens one pull
+   request. It never tags and does not run `ci:local`, because the `checks`
+   run on the pull request does. If the workspace already reads `x.y.z`, it
+   stops.
+3. Run the full journeys on that head and post them with `voyager-verification
+   status --folder VERDICT_FOLDER --full`.
+4. Merge the pull request. The `tag-release` workflow runs on the push that
+   changes the workspace version. If the tag does not exist, it checks the
+   changelog entry, that `journeys/full` succeeded on the commit or on the
+   head of the pull request that merged the same files, and that the `checks`
+   run on that commit passed. Then it creates the tag `vx.y.z` and calls the
+   `release` workflow with it. A tag made with the workflow's own token starts
+   no workflow, which is why it calls. If main moved after you posted the
+   status, the files differ and the job fails with no tag. Post
+   `journeys/full` on the merge commit, then re-run the failed job.
+5. The `release` workflow runs the same two gates, builds on Ubuntu 22.04,
+   checks that the build reports the tag's version, packs
+   `voyagershell-linux-x86_64.tar.gz`, then creates the release from the
+   changelog entry, uploads the archive and `install.sh`, and uploads
+   `latest.json` last. A tag pushed by hand starts the same workflow.
 
-Set up GitHub once, in the repository's settings, before the first release.
-Create the environment `release` and add yourself as its required reviewer.
-The repository names no account. Anyone who may push tags can start the
-workflow, but nothing publishes until the required reviewer approves that run.
+The `release` environment holds the publish job. If the environment names a
+required reviewer, the job waits for that approval before it publishes.
 
 A pull request that changes the release files rehearses a release, and so does
 a hand-run of the `release` workflow from the Actions tab. A rehearsal builds
 the archive and writes `latest.json` as a workflow artifact named
-`voyagershell-dist`. It publishes nothing and never reaches the `release`
-environment. Check that the archive's sha256 matches the one in `latest.json`.
+`voyagershell-dist`. It needs no `journeys/full` status, publishes nothing and
+never reaches the `release` environment. Check that the archive's sha256
+matches the one in `latest.json`.
 
 ## Install and daily start
 

@@ -59,11 +59,8 @@ The journey needs the sidebar open and a window of at least 1180 by 1000.
 
 ## Negative control
 
-tests/native/controls/worktrees.patch makes the canvas drop the reason from a
-refused worktree action. A candidate built with it must fail
-`remove-refused-while-shell-runs` on the expectation `the dialog stays open and
-says a live process uses the checkout`, with the observed reason `The worktree
-action was refused.`
+A run with `worktrees.patch` fails with the observed reason `The worktree action
+was refused.`
 
 ## Gotchas
 

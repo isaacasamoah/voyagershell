@@ -44,7 +44,7 @@ sources = ["tests/native/src/features.rs", "tests/native/features.toml", "tests/
 
 [[section]]
 doc = "tests/native/README.md#declared-invariants"
-sources = ["tests/native/src/declared_invariants.rs", "tests/native/declared-invariants.toml", "tests/architecture/vocabulary.yaml", "tests/architecture/rules.yaml", "tests/native/declared-invariants-ratchets.toml"]
+sources = ["tests/native/src/declared_invariants.rs", "tests/native/declared-invariants.toml", "tests/architecture/vocabulary.yaml", "tests/architecture/rules.yaml"]
 
 [[section]]
 doc = "tests/native/README.md#journeys"
@@ -149,10 +149,6 @@ sources = ["tests/native/src/journey.rs", "tests/native/src/journey/scrolling.rs
 [[section]]
 doc = "tests/native/README.md#inspected-sources"
 sources = ["tests/native/src/journey/scrolling.rs", "tests/native/src/journey/input.rs", "tests/native/src/probe.rs", "tests/native/src/native/terminal.rs", "app/src/client.rs"]
-
-[[section]]
-doc = "tests/native/README.md#retained-python-journey-reference"
-sources = ["prove.py"]
 
 [[section]]
 doc = "docs/README.md"
@@ -276,7 +272,7 @@ sources = ["tests/architecture/delta.cjs"]
 
 [[section]]
 doc = "docs/architecture-gate.md#test-the-gate"
-sources = ["tests/architecture/gate-test.cjs", "tests/architecture/delta-test.cjs"]
+sources = ["tests/architecture/gate-test.cjs", "tests/architecture/memory.cjs", "tests/architecture/delta-test.cjs"]
 
 [[section]]
 doc = "docs/arrangement.md"
@@ -456,7 +452,7 @@ sources = ["desktop/src/quit.rs", "app/src/core_session.rs", "app/src/core_viewe
 
 [[section]]
 doc = "docs/terminal.md#core-adapter"
-sources = ["app/core-schema.cjs", "app/core-schema.json", "app/src/core.rs", "app/src/core_hello.rs", "app/src/core_pending.rs", "app/src/core_endpoint.rs", "app/src/core_reader.rs", "app/src/client_owner.rs", "app/src/families/terminal.rs", "app/src/activity.rs", "desktop/src/terminal_font.rs", "desktop/src/terminal_view.rs", "desktop/src/terminal_screen.rs", "app/src/wire.rs"]
+sources = ["app/core-schema.cjs", "app/core-schema.json", "app/core-schema-0.1.18.json", "app/src/core.rs", "app/src/core_hello.rs", "app/src/core_pending.rs", "app/src/core_endpoint.rs", "app/src/core_reader.rs", "app/src/client_owner.rs", "app/src/families/terminal.rs", "app/src/activity.rs", "desktop/src/terminal_font.rs", "desktop/src/terminal_view.rs", "desktop/src/terminal_screen.rs", "app/src/wire.rs"]
 
 [[section]]
 doc = "docs/terminal.md#earlier-explicit-new-shell-mechanism"
@@ -772,7 +768,7 @@ sources = ["app/src/core_hello.rs", "app/src/client_ready.rs", "distribution/cor
 
 [[section]]
 doc = "docs/workspace.md#release-a-version"
-sources = ["scripts/release", "scripts/release-data.cjs", "scripts/package", "scripts/ci-steps-local.cjs", ".github/workflows/release.yml", "distribution/install.sh"]
+sources = ["scripts/release", "scripts/release-ci", "scripts/release-data.cjs", "scripts/package", ".github/workflows/release.yml", ".github/workflows/tag-release.yml", "distribution/install.sh"]
 
 [[section]]
 doc = "docs/workspace.md#install-and-daily-start"

@@ -4,6 +4,7 @@ const { Snapshot } = require("./snapshot.cjs");
 const { observe, lockReach } = require("./observe.cjs");
 const { parse } = require("./yaml.cjs");
 const vocabulary = require("./vocabulary.cjs");
+const glossary = require("./glossary.cjs");
 const literals = require("./literals.cjs");
 const texts = require("./texts.cjs");
 const ownersOf = require("./owners.cjs");
@@ -177,6 +178,13 @@ function violations(rule, facts) {
       at: null,
     }));
   }
+  if (rule.check === "forbid_files") {
+    const inside = matcher(rule.roots);
+    const outside = matcher(rule.exclude);
+    return facts.files
+      .filter((file) => inside(file) && !outside(file))
+      .map((file) => ({ id: `${rule.id}: ${file}`, at: file, fix: rule.fix }));
+  }
   if (rule.check === "max_lines") {
     const inside = matcher(rule.roots);
     const outside = matcher(rule.exclude);
@@ -203,13 +211,18 @@ function violations(rule, facts) {
     rule.check === "forbid_literal" ||
     rule.check === "forbid_text"
   ) {
-    return [...facts.terms.get(rule.id)].map(([id, hits]) => ({
+    const hits = [...facts.terms.get(rule.id)].map(([id, found]) => ({
       id: `${rule.id}: ${id}`,
-      at: `${hits[0].file}:${hits[0].line}`,
-      count: hits.length,
+      at: `${found[0].file}:${found[0].line}`,
+      count: found.length,
       unit: rule.check === "forbid_literal" ? "literals" : "hits",
       limit: 0,
     }));
+    const problems = (facts.problems.get(rule.id) ?? []).map((problem) => ({
+      id: `${rule.id}: ${problem}`,
+      at: null,
+    }));
+    return [...hits, ...problems];
   }
   if (rule.check === "one_owner") {
     return ownersOf
@@ -224,21 +237,31 @@ function violations(rule, facts) {
   throw new Error(`Rule ${rule.id} has unknown check ${rule.check}`);
 }
 
-function gate({
-  snapshot,
+function fromDisk({
   rules = path.join(HERE, "rules.yaml"),
   known = path.join(HERE, "known-violations.yaml"),
   intended = path.join(HERE, "intended.yaml"),
-  write = false,
 }) {
-  const ruleList = parse(fs.readFileSync(rules, "utf8")).rules;
-  const tables = new Map(
+  const text = (file) => fs.readFileSync(file, "utf8");
+  return {
+    rules: () => text(rules),
+    known: () => text(known),
+    intended: () => text(intended),
+    table: (name) => text(path.join(path.dirname(rules), name)),
+    writeIntended: (body) => fs.writeFileSync(intended, body),
+    intendedName: path.basename(intended),
+  };
+}
+
+function gate({ snapshot, sources, write = false }) {
+  const ruleList = parse(sources.rules()).rules;
+  const vocabularies = new Map(
     ruleList
       .filter((rule) => rule.check === "forbid_terms")
-      .map((rule) => [
-        rule.id,
-        vocabulary.load(path.join(path.dirname(rules), rule.table)),
-      ]),
+      .map((rule) => {
+        const text = sources.table(rule.table);
+        return [rule.id, { raw: parse(text), table: vocabulary.load(text) }];
+      }),
   );
   const exact = ruleList
     .filter((rule) => rule.check === "forbid_literal")
@@ -251,7 +274,7 @@ function gate({
     undefined,
     (snapshot) =>
       new Map([
-        ...[...tables].map(([id, table]) => [
+        ...[...vocabularies].map(([id, { table }]) => [
           id,
           vocabulary.scanSnapshot(table, snapshot),
         ]),
@@ -265,37 +288,48 @@ function gate({
         ]),
       ]),
   );
-  const contexts = parse(
-    fs.readFileSync(path.join(path.dirname(rules), "vocabulary.yaml"), "utf8"),
-  ).contexts;
+  const contexts = parse(sources.table("vocabulary.yaml")).contexts;
   const crossEdges = ownersOf.crossEdges(
     contexts,
     observation.observed.nodes,
     observation.observed.edges,
   );
   if (write) {
-    fs.writeFileSync(intended, ownersOf.intendedText(crossEdges));
+    sources.writeIntended(ownersOf.intendedText(crossEdges));
     return {
-      report: `wrote ${crossEdges.length} cross-owner edges to ${path.basename(intended)}\n`,
+      report: `wrote ${crossEdges.length} cross-owner edges to ${sources.intendedName}\n`,
       ok: true,
     };
   }
   const facts = {
     contexts,
     crossEdges,
-    intended: ownersOf.loadIntended(intended),
+    intended: ownersOf.loadIntended(sources.intended()),
     terms: observation.scanned,
+    problems: new Map(
+      [...vocabularies].map(([id, { raw, table }]) => [
+        id,
+        glossary.check(raw, snapshot, table.retired),
+      ]),
+    ),
     edges: observation.observed.edges,
     unresolved: observation.observed.unresolved,
     sizes: observation.sizes,
+    files: [...snapshot.blobs.keys()],
     lock: observation.lock,
   };
-  const entries = parse(fs.readFileSync(known, "utf8")).known ?? [];
+  const entries = parse(sources.known()).known ?? [];
   for (const entry of entries)
     if (!entry.id || !entry.owner || !entry.reason)
       throw new Error(
         `Known violation needs id, owner and reason: ${JSON.stringify(entry)}`,
       );
+  for (const entry of entries)
+    for (const id of vocabularies.keys())
+      if (entry.id.startsWith(`${id}:`))
+        throw new Error(
+          `${id} takes no known violations, fix the word instead: ${entry.id}`,
+        );
   const found = new Map();
   for (const rule of ruleList)
     for (const item of violations(rule, facts)) found.set(item.id, item);
@@ -308,7 +342,7 @@ function gate({
     if (!entry) {
       (item.label === "STALE" ? stale : fresh).push(
         item.count === undefined
-          ? `${item.label ?? "NEW"} ${id}${where}`
+          ? `${item.label ?? "NEW"} ${id}${where}${item.fix ? `, ${item.fix}` : ""}`
           : `NEW ${id} has ${item.count} ${item.unit}, over the limit of ${item.limit}`,
       );
     } else if (item.count !== undefined) {
@@ -341,6 +375,15 @@ function gate({
   };
 }
 
+function attempt(work) {
+  try {
+    const result = work();
+    return { status: result.ok ? 0 : 1, out: result.report, err: "" };
+  } catch (error) {
+    return { status: 2, out: "", err: `architecture gate: ${error.message}\n` };
+  }
+}
+
 function main(
   args,
   read = (repository, revision) =>
@@ -350,21 +393,20 @@ function main(
 ) {
   const option = (name) =>
     args.includes(name) ? args[args.indexOf(name) + 1] : undefined;
-  try {
-    const result = gate({
+  return attempt(() =>
+    gate({
       snapshot: read(
         path.resolve(option("--repository") ?? path.join(HERE, "../..")),
         option("--rev"),
       ),
-      rules: option("--rules") && path.resolve(option("--rules")),
-      known: option("--known") && path.resolve(option("--known")),
-      intended: option("--intended") && path.resolve(option("--intended")),
+      sources: fromDisk({
+        rules: option("--rules") && path.resolve(option("--rules")),
+        known: option("--known") && path.resolve(option("--known")),
+        intended: option("--intended") && path.resolve(option("--intended")),
+      }),
       write: args.includes("--write-intended"),
-    });
-    return { status: result.ok ? 0 : 1, out: result.report, err: "" };
-  } catch (error) {
-    return { status: 2, out: "", err: `architecture gate: ${error.message}\n` };
-  }
+    }),
+  );
 }
 
 if (require.main === module) {
@@ -374,4 +416,4 @@ if (require.main === module) {
   process.exitCode = result.status;
 }
 
-module.exports = { gate, main };
+module.exports = { gate, attempt, fromDisk, main };

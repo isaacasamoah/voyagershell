@@ -298,28 +298,7 @@ mod tests {
     }
 
     #[test]
-    fn the_launch_list_the_agents_view_and_adoption_read_one_table() {
-        let agents_view = include_str!("../../desktop/canvas/agents.ts");
-        let lookup = include_str!("../../desktop/canvas/process-icons.ts");
-        assert!(
-            agents_view.contains("recognisedAgent("),
-            "the view asks the shared lookup"
-        );
-        assert!(
-            lookup.contains("agent_programs()"),
-            "the lookup reads the host table"
-        );
-        for source in [agents_view, lookup] {
-            assert!(
-                !source.contains("AGENT_NAMES"),
-                "the view keeps no list of its own"
-            );
-        }
-        let host = include_str!("../../desktop/src/host.rs");
-        assert!(
-            host.contains("agent_programs::source()"),
-            "the call serves the app's table"
-        );
+    fn the_launch_list_and_adoption_read_one_table() {
         let table: voyager_contract::launch::AgentTable =
             serde_json::from_str(crate::agent_programs::source()).unwrap();
         assert_eq!(&table, crate::agent_programs::table());

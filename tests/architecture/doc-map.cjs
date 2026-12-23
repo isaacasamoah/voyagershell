@@ -1,4 +1,3 @@
-const fs = require("node:fs");
 const path = require("node:path");
 const { parseTables } = require("./toml.cjs");
 
@@ -48,10 +47,10 @@ function ref(file, anchor) {
   return anchor ? `${file}#${anchor}` : file;
 }
 
-function guides(repository, files) {
+function guides(tree) {
   const out = [];
-  for (const file of files.filter((file) => GUIDES.test(file))) {
-    const text = fs.readFileSync(path.join(repository, file), "utf8");
+  for (const file of tree.files.filter((file) => GUIDES.test(file))) {
+    const text = tree.read(file);
     if (text.split("\n").slice(0, 4).join("\n").includes("Generated from"))
       continue;
     for (const section of sections(text))
@@ -84,7 +83,8 @@ function stub(section, files) {
   return `[[section]] doc = "${section.doc}" sources = [${sources}]`;
 }
 
-function loadDocMap(repository, text, files, matcher) {
+function loadDocMap(tree, text, matcher) {
+  const files = tree.files;
   const entries = parseTables(text, "section", ["undocumented"]);
   const undocumented = parseTables(text, "undocumented", ["section"]);
   const problems = [];
@@ -92,7 +92,7 @@ function loadDocMap(repository, text, files, matcher) {
     const test = matcher(pattern);
     return files.filter((file) => test.test(file));
   };
-  const wanted = guides(repository, files);
+  const wanted = guides(tree);
   const known = new Set(wanted.map((section) => section.doc));
   const mapped = new Map();
   for (const entry of entries) {

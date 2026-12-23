@@ -1,15 +1,14 @@
 const assert = require("node:assert");
-const path = require("node:path");
 const { test } = require("node:test");
 const {
-  scratch,
-  read,
-  write,
+  append,
   edit,
-  config,
-  run,
   expectFailure,
-} = require("./fixture.cjs");
+  rulesOf,
+  run,
+  scratch,
+  write,
+} = require("./memory.cjs");
 
 const STUB =
   "pub(crate) mod inner { pub(crate) fn probe() {} }\npub(crate) fn probe() {}\n";
@@ -22,41 +21,6 @@ const FAMILY_FILES = {
 };
 const PROBE = (call) => `\npub(crate) fn planted_probe() {\n    ${call};\n}\n`;
 
-const VOCABULARY = "tests/architecture/vocabulary.yaml";
-
-function prepared() {
-  const directory = scratch();
-  const root = "app/src/families.rs";
-  for (const name of ["sample", "content", "layering"])
-    write(directory, FAMILY_FILES[name], STUB);
-  edit(
-    directory,
-    root,
-    (text) =>
-      `${text}pub(crate) mod sample;\npub(crate) mod content;\npub(crate) mod layering;\n`,
-  );
-  edit(directory, VOCABULARY, (text) =>
-    text.replace(
-      "owns: [app/src/workspace.rs,",
-      "owns: [app/src/families/sample.rs, app/src/families/content.rs, app/src/families/layering.rs, app/src/workspace.rs,",
-    ),
-  );
-  return { directory, root };
-}
-
-function inScratch(directory) {
-  const folder = config(directory);
-  const own = (name) => path.join(folder, name);
-  return run(directory, [
-    "--rules",
-    own("rules.yaml"),
-    "--known",
-    own("known-violations.yaml"),
-    "--intended",
-    own("intended.yaml"),
-  ]);
-}
-
 const RULES = [
   "families-stay-apart",
   "families-not-aliased",
@@ -64,6 +28,31 @@ const RULES = [
   "families-no-widened-visibility",
 ];
 const FAMILY_LINE = new RegExp(`^(NEW|STALE) (${RULES.join("|")})[: ]`);
+
+function prepared() {
+  const tree = scratch({
+    "app/src/families.rs": [
+      "pub(crate) mod content;",
+      "pub(crate) mod layering;",
+      "pub(crate) mod sample;",
+      "pub(crate) mod terminal;",
+      "pub(crate) mod voyage_close;",
+      "",
+    ].join("\n"),
+    [FAMILY_FILES.sample]: STUB,
+    [FAMILY_FILES.content]: STUB,
+    [FAMILY_FILES.layering]: STUB,
+    [FAMILY_FILES.terminal]:
+      "mod lifecycle;\npub(crate) use lifecycle::exited;\npub(crate) fn stop_summary(state: &str) -> String {\n    state.to_string()\n}\npub(crate) fn probe() {}\n",
+    [FAMILY_FILES.lifecycle]:
+      "pub(crate) fn exited(_states: &[u8]) -> bool {\n    true\n}\n",
+  });
+  return { tree, root: "app/src/families.rs" };
+}
+
+function inScratch(tree, rules = RULES) {
+  return run(tree, { rules: rulesOf(...rules, "no-child-cycles") });
+}
 
 function assertClean(result) {
   assert.strictEqual(result.status, 0, result.out + result.err);
@@ -74,28 +63,24 @@ function assertClean(result) {
   );
 }
 
-let baseline;
 function assertBaselineClean() {
-  baseline ??= (() => {
-    const { directory } = prepared();
-    return inScratch(directory);
-  })();
-  assertClean(baseline);
+  assertClean(inScratch(prepared().tree));
 }
 
-function families(plant) {
+function plantIn(plant, rules) {
   assertBaselineClean();
-  const { directory, root } = prepared();
-  const at = (file, change) => edit(directory, file, change);
+  const { tree, root } = prepared();
   plant({
-    directory,
+    tree,
     root,
-    appendTo: (file, text) => at(file, (old) => old + text),
-    prependTo: (file, text) => at(file, (old) => text + old),
-    write: (file, text) => write(directory, file, text),
+    appendTo: (file, text) => append(tree, file, text),
+    prependTo: (file, text) => edit(tree, file, (old) => text + old),
+    write: (file, text) => write(tree, file, text),
   });
-  return inScratch(directory);
+  return inScratch(tree, rules);
 }
+
+const families = (plant) => plantIn(plant, RULES);
 
 function newLines(result, rule) {
   return result.out
@@ -386,6 +371,12 @@ const ALIASES = [
         "\npub(in crate::families) fn widened() {}\n",
       ),
   ],
+  [
+    "pub(super) in a nested family file",
+    "families-no-widened-visibility",
+    "NEW families-no-widened-visibility: pub(super in app/src/families/terminal/lifecycle.rs has 1 hits, over the limit of 0",
+    (p) => p.appendTo(FAMILY_FILES.lifecycle, "\npub(super) fn widened() {}\n"),
+  ],
 ];
 
 for (const [name, rule, exact, plant] of ALIASES) {
@@ -404,28 +395,12 @@ for (const [name, rule, exact, plant] of ALIASES) {
   });
 }
 
-function withoutRule(directory, id) {
-  const file = "tests/architecture/rules.yaml";
-  const kept = read(directory, file)
-    .split("\n  - id: ")
-    .filter((entry, index) => index === 0 || !entry.startsWith(id));
-  write(directory, file, kept.join("\n  - id: "));
-}
-
 for (const [name, rule, exact, plant] of [SHARED_ALIAS, ALIASES[2]]) {
   test(`${name} is silent once ${rule} is removed`, () => {
-    assertBaselineClean();
-    const { directory, root } = prepared();
-    const at = (file, change) => edit(directory, file, change);
-    plant({
-      directory,
-      root,
-      appendTo: (file, text) => at(file, (old) => old + text),
-      prependTo: (file, text) => at(file, (old) => text + old),
-      write: (file, text) => write(directory, file, text),
-    });
-    withoutRule(directory, rule);
-    const result = inScratch(directory);
+    const result = plantIn(
+      plant,
+      RULES.filter((id) => id !== rule),
+    );
     assert.ok(!result.out.includes(exact), result.out);
     assert.deepStrictEqual(newLines(result, rule), [], result.out);
   });

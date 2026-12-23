@@ -27,9 +27,10 @@ Every rule has an `id` and a `check`. The `id` starts each report line, so a rec
 | `forbid_reach`                | A crate reaches a forbidden crate through `Cargo.lock`.            |
 | `acyclic`                     | Modules or scripts use each other in a loop.                       |
 | `max_lines`                   | A file is longer than `limit`.                                     |
-| `forbid_terms`                | A retired word from `vocabulary.yaml` appears.                     |
+| `forbid_terms`                | A retired word appears, or the vocabulary table is inconsistent.   |
 | `forbid_text`                 | A `pattern` matches the code of a file under `roots`.              |
 | `forbid_literal`              | A listed string literal appears outside its owner file.            |
+| `forbid_files`                | A file matches `roots` and not `exclude`.                          |
 | `one_owner`, `intended_edges` | A file has no single owner, or a cross-owner edge is not intended. |
 
 ## Module cycles
@@ -61,11 +62,11 @@ A violation is `<rule id>: "<literal>" in <file>` with the number of occurrences
 
 A family is one module under `app/src/families/`. It keeps its internals private and offers a few `pub(crate)` entry points in its own file. A submodule is private, and the family file re-exports what callers need, so a caller writes `families::terminal::exited` and not `families::terminal::lifecycle::exited`. Rust stops a sibling from naming a private function, field or submodule. It cannot stop a sibling from calling an entry point, because visibility can only name an ancestor module and every sibling is inside `families`. Of the 22 plants in `families-test.cjs`, the compiler stops one, the call through the private `lifecycle` module. The gate stops the others.
 
-| Rule | Fails when |
-| ---- | ---------- |
-| `families-stay-apart` | A family uses another family, or uses or is used by the `families` root. |
-| `families-not-aliased` | The crate root uses any `families` module, such as `pub(crate) use families::terminal as process;` in `lib.rs`. |
-| `families-reach-shared-only` | A family uses a module outside `families` and the shared modules in the rule's `except` list, such as an alias in `client.rs`. |
+| Rule                             | Fails when                                                                                                                                                  |
+| -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `families-stay-apart`            | A family uses another family, or uses or is used by the `families` root.                                                                                    |
+| `families-not-aliased`           | The crate root uses any `families` module, such as `pub(crate) use families::terminal as process;` in `lib.rs`.                                             |
+| `families-reach-shared-only`     | A family uses a module outside `families` and the shared modules in the rule's `except` list, such as an alias in `client.rs`.                              |
 | `families-no-widened-visibility` | A file under `app/src/families/` writes `pub(super)` or `pub(in`. `pub(super)` in a family file is visible to every sibling and the compiler does not warn. |
 
 `except` on `forbid_code` lists nodes that do not count as a `to`. Each shared module needs two entries, `X` and `X::*`, because a wildcard such as `core*` would also match `core_reader` and `core_endpoint`. Add a module to the list only when two families must own a type, and then put the type in that shared module, never in `families.rs`.
@@ -110,8 +111,8 @@ A missing or unknown input prints one `architecture delta:` line that names it, 
 
 ## Test the gate
 
-`tests/architecture/gate-test.cjs` reads the checkout into memory once. Each test plants a failure in its own in-memory change set over that read, and runs the gate in the same process. Each rule has a test that plants its mistake and expects the `NEW` line, and a test that removes the mistake and expects `PASS`. One test runs `node tests/architecture/gate.cjs` on the real checkout, so the command line and the working tree reader stay covered. Run it with `node --test tests/architecture/gate-test.cjs`.
+`tests/architecture/memory.cjs` builds a small workspace in memory. It has an app crate, a contract crate, a desktop crate, a few modules and a lock file. `tests/architecture/gate-test.cjs` plants one mistake in its own copy of that workspace and runs the gate on it in the same process, with one rule from `rules.yaml` or one rule the test writes. Each rule has a test that expects the `NEW` line of that rule, and a test or a second run without the mistake that expects `PASS`. The families rules, the ownership rules and the vocabulary rule have their own test files and use the same workspace. No test reads the real checkout, because `npm run architecture:check` in CI does. One test builds a small repository on disk, so the working tree reader stays covered. Run the tests with `node --test tests/architecture/gate-test.cjs`.
 
-The gate reads the tree in one pass. `--rev` reads the files from git objects with `git ls-tree` and `git cat-file --batch`. Without it, the gate reads the working tree files that `git add -A` would stage into an empty index. That is every file git does not ignore, without symbolic links and without files under a folder that a link replaced. It reads file contents as they are on disk and applies no git filters or line-ending conversion, which this repository does not configure. A test in `tests/architecture/gate-test.cjs` checks that links, files under a linked folder, ignored files and deleted files are left out. Each Rust file is tokenized once and every rule reads that result. `cargo metadata` runs once per set of Cargo manifests, `Cargo.lock` files and Rust file paths, on a folder that holds only those.
+The gate reads the tree in one pass. `--rev` reads the files from git objects with `git ls-tree` and `git cat-file --batch`. Without it, the gate reads the working tree files that `git add -A` would stage into an empty index. That is every file git does not ignore, without symbolic links and without files under a folder that a link replaced. It reads file contents as they are on disk and applies no git filters or line-ending conversion, which this repository does not configure. A test in `tests/architecture/gate-test.cjs` checks that links, files under a linked folder, ignored files and deleted files are left out. Each Rust file is tokenized once and every rule reads that result. `cargo metadata` runs once per set of Cargo manifests, `Cargo.lock` files and Rust file paths, on a folder that holds only those. The `one-vocabulary` rule reads the same snapshot. It reports the retired words and the glossary problems that `npm run vocabulary:check` reports, so CI reads the checkout for them once, in `npm run architecture:check`.
 
 `tests/architecture/delta-test.cjs` covers the report. Its unit tests give `compare` hand-built facts and check an added edge, a removed edge, an added host function, an agent tool and an offered operation. Its command tests commit two revisions of a small crate and run the command on them, so they do not need the repository history. Run it with `node --test tests/architecture/delta-test.cjs`.

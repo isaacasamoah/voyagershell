@@ -56,12 +56,6 @@ panel-view.ts.
 - `relaunch-restores-portal` quits and launches. The document, its version,
   the column, the dock, Core and both shells are the same.
 
-## Negative control
-
-tests/native/controls/portals.patch hides the Portal column whenever a Fleet
-is selected. A candidate built with it must fail `portal-across-fleets` on the
-expectation `the Portal column stays shown on every Fleet`.
-
 ## Gotchas
 
 Aims dodge the Portal column, because it overlays the right of the Fleet. The

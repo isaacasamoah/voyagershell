@@ -7,6 +7,7 @@ mod canvas_stack;
 mod chat;
 mod claude_voyager;
 mod codex_voyager;
+mod controls;
 mod core_events;
 mod daily_start;
 mod home_create;
@@ -76,6 +77,17 @@ macro_rules! cases {
 }
 pub(crate) use cases;
 
+impl Journey {
+    pub fn profile_fixture(self) -> Option<&'static str> {
+        match self {
+            Journey::Profile => Some("profile-theme"),
+            Journey::ProfileUpdates => Some("profile-updates"),
+            Journey::ManifestVessel | Journey::CanvasStack => Some("manifest-vessel"),
+            _ => None,
+        }
+    }
+}
+
 macro_rules! journeys {
     ($(
         $variant:ident => $name:literal in $module:ident,
@@ -114,9 +126,15 @@ macro_rules! journeys {
                 }
             }
 
-            pub fn control(self) -> &'static str {
+            pub fn control(self) -> controls::Registered {
                 match self {
-                    $(Journey::$variant => $module::CONTROL.name()),+
+                    $(Journey::$variant => controls::primary(controls::$module())),+
+                }
+            }
+
+            pub fn more_controls(self) -> Vec<controls::Registered> {
+                match self {
+                    $(Journey::$variant => controls::more(controls::$module())),+
                 }
             }
 
@@ -286,42 +304,20 @@ impl Journey {
         }
     }
 
-    pub fn control_patch(self) -> String {
-        format!("tests/native/controls/{}.patch", self.name())
-    }
-
-    pub fn more_controls(self) -> Vec<(&'static str, String)> {
-        match self {
-            Self::DailyStart => {
-                let (patch, case) = daily_start::CORE_CONTROL;
-                vec![(
-                    Case::name(case),
-                    format!("tests/native/controls/{patch}.patch"),
-                )]
-            }
-            Self::CodexVoyager => {
-                let (patch, case) = codex_voyager::CHAT_HOLD_CONTROL;
-                vec![(
-                    Case::name(case),
-                    format!("tests/native/controls/{patch}.patch"),
-                )]
-            }
-            Self::ClaudeVoyager => {
-                let (patch, case) = claude_voyager::ALLOW_CONTROL;
-                vec![(
-                    Case::name(case),
-                    format!("tests/native/controls/{patch}.patch"),
-                )]
-            }
-            _ => Vec::new(),
-        }
+    #[cfg(test)]
+    pub fn controls(self) -> Vec<controls::Registered> {
+        let mut rows = vec![self.control()];
+        rows.extend(self.more_controls());
+        rows
     }
 
     pub fn listing() -> Value {
         Self::ALL
             .iter()
             .map(|journey| {
-                json!({"journey":journey,"cases":journey.cases(),"sidebar":journey.sidebar(),"smallestWindow":journey.window(),"coreDelay":journey.core_delay(),"talkOver":journey.talk_over(),"control":{"case":journey.control(),"patch":journey.control_patch()},"moreControls":journey.more_controls().into_iter().map(|(case, patch)| json!({"case":case,"patch":patch})).collect::<Vec<_>>()})
+                let more = journey.more_controls();
+                let primary = journey.control();
+                json!({"journey":journey,"cases":journey.cases(),"setup":journey.setup(),"needs":journey.needs(),"sidebar":journey.sidebar(),"smallestWindow":journey.window(),"coreDelay":journey.core_delay(),"talkOver":journey.talk_over(),"control":primary,"moreControls":more})
             })
             .collect()
     }
@@ -632,6 +628,19 @@ mod tests {
 
     const JOURNEY: Journey = Journey::TerminalScrolling;
 
+    #[test]
+    fn every_named_profile_fixture_is_committed() {
+        let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures");
+        let named: Vec<_> = Journey::ALL
+            .iter()
+            .filter_map(|journey| journey.profile_fixture().map(|name| (journey.name(), name)))
+            .collect();
+        assert_eq!(named.len(), 4);
+        for (journey, name) in named {
+            assert!(fixtures.join(name).is_dir(), "{journey} names {name}");
+        }
+    }
+
     mod declared {
         cases! {
             Open => "open" setup,
@@ -710,119 +719,8 @@ mod tests {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         let patches = Journey::ALL
             .iter()
-            .map(|journey| journey.control_patch())
-            .chain(
-                Journey::ALL
-                    .iter()
-                    .flat_map(|journey| journey.more_controls())
-                    .map(|(_, patch)| patch),
-            )
-            .chain([
-                "tests/native/controls/frame-stall.patch".to_owned(),
-                "tests/native/controls/socket-dock-home.patch".to_owned(),
-                "tests/native/controls/avatar-click-home.patch".to_owned(),
-                "tests/native/controls/avatar-click-away.patch".to_owned(),
-                "tests/native/controls/avatar-click-parked.patch".to_owned(),
-                "tests/native/controls/avatar-click-portal.patch".to_owned(),
-                "tests/native/controls/avatar-click-wait.patch".to_owned(),
-                "tests/native/controls/dock-home-view.patch".to_owned(),
-                "tests/native/controls/avatar-home-prepare.patch".to_owned(),
-                "tests/native/controls/home-notice-dropped.patch".to_owned(),
-                "tests/native/controls/voice-handoff.patch".to_owned(),
-                "tests/native/controls/voice-hearing.patch".to_owned(),
-                "tests/native/controls/voice-quiet.patch".to_owned(),
-                "tests/native/controls/voice-floor-wait.patch".to_owned(),
-                "tests/native/controls/voice-room.patch".to_owned(),
-                "tests/native/controls/voice-speak.patch".to_owned(),
-                "tests/native/controls/voice-turn.patch".to_owned(),
-                "tests/native/controls/voice-first-paragraph.patch".to_owned(),
-                "tests/native/controls/voice-source-by-marker.patch".to_owned(),
-                "tests/native/controls/voyager-home-portal.patch".to_owned(),
-                "tests/native/controls/home-terminal-every-load.patch".to_owned(),
-                "tests/native/controls/vessel-socket-arranged-only.patch".to_owned(),
-                "tests/native/controls/voyager-portal-drop-rebinds.patch".to_owned(),
-                "tests/native/controls/agent-resize.patch".to_owned(),
-                "tests/native/controls/agent-plain.patch".to_owned(),
-                "tests/native/controls/terminal-agent-created.patch".to_owned(),
-                "tests/native/controls/agent-person-plain.patch".to_owned(),
-                "tests/native/controls/voice-click-cuts.patch".to_owned(),
-                "tests/native/controls/voice-mic-reopens.patch".to_owned(),
-                "tests/native/controls/voice-sentences.patch".to_owned(),
-                "tests/native/controls/voice-comma.patch".to_owned(),
-                "tests/native/controls/voice-limit.patch".to_owned(),
-                "tests/native/controls/voice-numbers.patch".to_owned(),
-                "tests/native/controls/voice-streams.patch".to_owned(),
-                "tests/native/controls/voice-ack-drop.patch".to_owned(),
-                "tests/native/controls/voice-sent-first.patch".to_owned(),
-                "tests/native/controls/voice-sent-on-refusal.patch".to_owned(),
-                "tests/native/controls/voice-kept-clip.patch".to_owned(),
-                "tests/native/controls/voice-trim-late.patch".to_owned(),
-                "tests/native/controls/agent-keeps-maximize-clears.patch".to_owned(),
-                "tests/native/controls/agent-voyager-keeps.patch".to_owned(),
-                "tests/native/controls/agent-keep-hides-piece.patch".to_owned(),
-                "tests/native/controls/voice-talk-over-auto.patch".to_owned(),
-                "tests/native/controls/voice-no-cut.patch".to_owned(),
-                "tests/native/controls/voice-cut-unsent.patch".to_owned(),
-                "tests/native/controls/voice-cut-off.patch".to_owned(),
-                "tests/native/controls/voice-hearing-backlog.patch".to_owned(),
-                "tests/native/controls/voice-ack-listens.patch".to_owned(),
-                "tests/native/controls/voice-queued-credit.patch".to_owned(),
-                "tests/native/controls/voice-escape.patch".to_owned(),
-                "tests/native/controls/voice-escape-read.patch".to_owned(),
-                "tests/native/controls/voice-hearing-cap.patch".to_owned(),
-                "tests/native/controls/voice-engine-cache.patch".to_owned(),
-                "tests/native/controls/voice-pieces-whole.patch".to_owned(),
-                "tests/native/controls/voice-pieces-no-marker.patch".to_owned(),
-                "tests/native/controls/voice-click-current.patch".to_owned(),
-                "tests/native/controls/canvas-stack-created.patch".to_owned(),
-                "tests/native/controls/canvas-stack-folder.patch".to_owned(),
-                "tests/native/controls/canvas-stack-applied.patch".to_owned(),
-                "tests/native/controls/canvas-stack-inspected.patch".to_owned(),
-                "tests/native/controls/canvas-stack-kept.patch".to_owned(),
-                "tests/native/controls/canvas-stack-reopened.patch".to_owned(),
-                "tests/native/controls/canvas-stack-untouched.patch".to_owned(),
-                "tests/native/controls/canvas-stack-once.patch".to_owned(),
-                "tests/native/controls/daily-start-installed.patch".to_owned(),
-                "tests/native/controls/daily-start-update.patch".to_owned(),
-                "tests/native/controls/daily-start-focus.patch".to_owned(),
-                "tests/native/controls/daily-start-rollback.patch".to_owned(),
-                "tests/native/controls/daily-start-counter.patch".to_owned(),
-                "tests/native/controls/release-update-checksum.patch".to_owned(),
-                "tests/native/controls/release-update-source.patch".to_owned(),
-                "tests/native/controls/release-update-refusal.patch".to_owned(),
-                "tests/native/controls/release-update-card.patch".to_owned(),
-                "tests/native/controls/release-update-card-drag.patch".to_owned(),
-                "tests/native/controls/release-update-card-order.patch".to_owned(),
-                "tests/native/controls/profile-updates-kept-edit.patch".to_owned(),
-                "tests/native/controls/profile-updates-failed-standard.patch".to_owned(),
-                "tests/native/controls/rests-where-put.patch".to_owned(),
-                "tests/native/controls/views-leave-avatar-put.patch".to_owned(),
-                "tests/native/controls/views-leave-avatar-put-parked.patch".to_owned(),
-                "tests/native/controls/core-events-unreported-idle.patch".to_owned(),
-                "tests/native/controls/core-events-reported-decays.patch".to_owned(),
-                "tests/native/controls/tool-call-round-trip.patch".to_owned(),
-                "tests/native/controls/tool-call-round-trip-slow.patch".to_owned(),
-                "tests/native/controls/dock-with-no-chosen-behaviour-adds-no-model-work.patch"
-                    .to_owned(),
-                "tests/native/controls/layouts-load.patch".to_owned(),
-                "tests/native/controls/codex-voyager-dock.patch".to_owned(),
-                "tests/native/controls/codex-voyager-voice.patch".to_owned(),
-                "tests/native/controls/codex-voyager-interrupt.patch".to_owned(),
-                "tests/native/controls/agent-switch-late-capture.patch".to_owned(),
-                "tests/native/controls/agent-switch-not-found.patch".to_owned(),
-                "tests/native/controls/agent-switch-repeats.patch".to_owned(),
-                "tests/native/controls/agent-switch-notice-fades.patch".to_owned(),
-                "tests/native/controls/rename-keeps-keyboard.patch".to_owned(),
-                "tests/native/controls/chat-follow.patch".to_owned(),
-                "tests/native/controls/chat-reply-marker.patch".to_owned(),
-                "tests/native/controls/folder-at-once.patch".to_owned(),
-                "tests/native/controls/settings-last-good.patch".to_owned(),
-                "tests/native/controls/restart-waits.patch".to_owned(),
-                "tests/native/controls/restart-only-voyager.patch".to_owned(),
-                "tests/native/controls/restart-resumes.patch".to_owned(),
-                "tests/native/controls/settings-broken-start.patch".to_owned(),
-                "tests/native/controls/settings-bad-entry-start.patch".to_owned(),
-            ]);
+            .flat_map(|journey| journey.controls())
+            .map(|row| row.patch);
         for patch in patches {
             let check = Command::new("git")
                 .arg("-C")

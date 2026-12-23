@@ -56,9 +56,9 @@ a completed skill.
 
 ## Maintenance and sync record
 
-The source sync and exercised fingerprint are recorded in
-tests/native/verification-sync.json. Advance them only after reviewing covered
-source, checking the unchanged properties and repeating a relevant mutation. Use
+`check-lifecycle` prints the verifier's source fingerprint with its result, so
+the result names the source it checked. After a change to covered source, review
+it, check the unchanged properties and repeat a relevant mutation. Use
 pstack maintain-formal-verification-skill for this upkeep, adapting its ownership
 to the existing Rust fixture. Kani and TLA+ are not used by this check; a different
 tool needs a concrete property and explicit supported scope. ETC, orthogonality

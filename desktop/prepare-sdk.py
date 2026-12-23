@@ -44,6 +44,50 @@ LINUX_SOURCE = CHECKOUT.parent / (
     f"{hashlib.sha256(b''.join(p.read_bytes() for p in LINUX_PATCHES)).hexdigest()[:12]}"
 )
 
+WORKFLOW = ROOT / ".github" / "workflows" / "checks.yml"
+LINK_LIBRARIES = ("xkbcommon", "xkbcommon-x11")
+LIBRARY_FOLDERS = (
+    "/usr/lib64",
+    "/usr/lib",
+    "/usr/lib/x86_64-linux-gnu",
+    "/usr/lib/aarch64-linux-gnu",
+    "/lib64",
+    "/lib",
+)
+
+
+def toolchain_problems(environment):
+    pinned = re.search(r"^\s*ZIG_VERSION:\s*(\S+)\s*$", WORKFLOW.read_text(), re.M)
+    wanted = pinned.group(1)
+    problems = []
+    zig = shutil.which("zig", path=environment.get("PATH"))
+    if zig is None:
+        problems.append(
+            f"zig is not on PATH. libghostty-vt-sys builds with Zig {wanted}, "
+            "the version .github/workflows/checks.yml pins"
+        )
+    else:
+        found = subprocess.run([zig, "version"], capture_output=True, text=True)
+        if found.stdout.strip() != wanted:
+            problems.append(
+                f"{zig} is Zig {found.stdout.strip() or 'of an unknown version'}, "
+                f"not {wanted}, the version .github/workflows/checks.yml pins"
+            )
+    if sys.platform.startswith("linux"):
+        folders = [
+            folder
+            for folder in environment.get("LIBRARY_PATH", "").split(":")
+            if folder
+        ] + list(LIBRARY_FOLDERS)
+        for name in LINK_LIBRARIES:
+            if not any((Path(folder) / f"lib{name}.so").exists() for folder in folders):
+                problems.append(
+                    f"the linker cannot find lib{name}.so. Install the development "
+                    "package that .github/native-apt-packages.txt names, or add a "
+                    "folder holding it to LIBRARY_PATH"
+                )
+    return problems
+
 
 def prepare_linux(check):
     name = f"gpui-pre-linux-{LINUX_VERSION}"
@@ -101,6 +145,9 @@ def generated_by_older_patches(existing, config):
 
 
 def prepare(check):
+    problems = toolchain_problems(os.environ)
+    if problems:
+        raise RuntimeError("Build toolchain: " + "; ".join(problems))
     previous = f'[patch."{URL}"]\n' + "".join(
         f"{package} = {{ path = {json.dumps(str(CHECKOUT / 'crates' / folder))} }}\n"
         for package, folder in PACKAGES.items()

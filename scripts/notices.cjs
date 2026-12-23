@@ -12,8 +12,6 @@ const RULE =
   "----------------------------------------------------------------------";
 const NOTICES = "THIRD-PARTY-NOTICES";
 const RAN = "notices: regenerated and compared, identical";
-const SKIPPED =
-  "notices: SKIPPED the regeneration, the pinned cargo-about is not installed";
 
 function read(root, file) {
   return fs
@@ -75,7 +73,7 @@ function manifestInputs(content) {
     .split("\n")
     .map((line) => {
       if (line.startsWith("[")) {
-        inPackage = line === "[package]";
+        inPackage = line === "[package]" || line === "[workspace.package]";
       }
       return inPackage && line.startsWith("version = ")
         ? 'version = "<workspace version>"'
@@ -221,10 +219,6 @@ function toolProblem(executable) {
   return null;
 }
 
-function mustFail(problem, env = process.env) {
-  return problem !== null && Boolean(env.CI);
-}
-
 function generate(executable) {
   const result = spawnSync(
     executable,
@@ -248,20 +242,42 @@ function firstDifference(expected, actual) {
   return null;
 }
 
+function changedInputs(rootDir, base) {
+  const watched = [...inputs(rootDir), "scripts/notices.cjs", NOTICES];
+  const result = spawnSync(
+    "git",
+    ["diff", "--name-only", base, "--", ...watched],
+    { cwd: rootDir, encoding: "utf8" },
+  );
+  if (result.error || result.status !== 0) {
+    throw new Error(`git diff against ${base} failed\n${result.stderr}`);
+  }
+  return result.stdout.split("\n").filter(Boolean);
+}
+
 function main(argv) {
   let rootDir = ROOT;
   let mode = "write";
+  let base = null;
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === "--check" || argv[i] === "--inputs-only") {
       mode = argv[i].slice(2);
     } else if (argv[i] === "--root") {
       rootDir = path.resolve(argv[++i]);
+    } else if (argv[i] === "--base") {
+      base = argv[++i];
     } else {
       process.stderr.write(
-        `notices: unknown argument ${argv[i]}. Use --check, --inputs-only or --root DIR.\n`,
+        `notices: unknown argument ${argv[i]}. Use --check, --inputs-only, --base REV or --root DIR.\n`,
       );
       return 2;
     }
+  }
+  if (base !== null && changedInputs(rootDir, base).length === 0) {
+    process.stdout.write(
+      `notices: no input changed since ${base}, regeneration not needed\n`,
+    );
+    return 0;
   }
   if (mode === "inputs-only") {
     const stale = staleInputs(rootDir, read(rootDir, NOTICES));
@@ -281,25 +297,36 @@ function main(argv) {
     return 1;
   }
   const generated = generate(executable);
-  const text = render(
-    rootDir,
-    generated,
-    inventorySection(rootDir, packageDirs()),
-  );
+  const dirs = packageDirs();
+  const text = render(rootDir, generated, inventorySection(rootDir, dirs));
   if (mode === "write") {
     fs.writeFileSync(path.join(rootDir, NOTICES), text);
     process.stdout.write(`notices: wrote ${NOTICES}\n`);
     return 0;
   }
-  const line = firstDifference(text, read(rootDir, NOTICES));
-  if (line !== null) {
+  const missing = uncarried(cratesIn(generated), dirs, text);
+  if (missing.length > 0) {
     process.stderr.write(
-      `notices: ${NOTICES} differs from the regenerated text at line ${line}. Run npm run notices:generate.\n`,
+      `notices: these notice files are not carried, add them to ${INVENTORY}: ${missing.join(", ")}\n`,
     );
     return 1;
   }
-  process.stdout.write(`${RAN}\n`);
-  return 0;
+  const result = compare(rootDir, text);
+  (result.status === 0 ? process.stdout : process.stderr).write(
+    `${result.message}\n`,
+  );
+  return result.status;
+}
+
+function compare(rootDir, text) {
+  const line = firstDifference(text, read(rootDir, NOTICES));
+  if (line !== null) {
+    return {
+      status: 1,
+      message: `notices: ${NOTICES} differs from the regenerated text at line ${line}. Run npm run notices:generate.`,
+    };
+  }
+  return { status: 0, message: RAN };
 }
 
 if (require.main === module) {
@@ -307,6 +334,7 @@ if (require.main === module) {
 }
 
 module.exports = {
+  compare,
   cratesIn,
   inventorySection,
   packageDirs,
@@ -315,12 +343,10 @@ module.exports = {
   PINNED,
   RAN,
   ROOT,
-  SKIPPED,
   firstDifference,
   generate,
   inputs,
   main,
-  mustFail,
   read,
   render,
   staleInputs,

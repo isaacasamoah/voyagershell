@@ -23,676 +23,118 @@ exceptions:
     reason: 'A key of the voyager-layout-v1 document, renamed by the importer.'
   - text: 'primaryVessel'
     reason: 'A key of the voyager-layout-v1 document, renamed by the importer.'
-  - text: '--native-mod-host'
-    reason: 'Legacy reproduction route flag. The retained Python route keeps its name until its journeys are retired.'
   - text: 'proof_native_mod_host'
     reason: 'Legacy reproduction driver and its module name. It keeps its name until it is retired.'
   - text: 'Herdr worktree mod'
     reason: 'Herdr App calls its own scripts mods. This names that upstream feature.'
 
-moves:
-  - {stage: 2, from: desktop/mods/header, to: desktop/canvas}
-  - {stage: 2, from: desktop/canvas/canvas.ts, to: desktop/canvas/regions.ts}
-  - {stage: 2, from: desktop/canvas/canvas.js, to: desktop/canvas/regions.js}
-  - {stage: 2, from: desktop/canvas/mod.json, to: desktop/canvas/canvas.json}
-  - {stage: 6, from: app/src/content_type.rs, to: app/src/vessel_type.rs}
-
-rules:
-  - id: canvas-package-path
-    stage: 2
-    group: canvas-package
-    old: 'desktop/mods/header'
-    new: 'desktop/canvas'
-  - id: canvas-package-root
-    stage: 2
-    group: canvas-package
-    old: 'desktop/mods\b'
-    new: 'desktop/canvas'
-  - id: canvas-profile-path
-    stage: 2
-    group: canvas-package
-    old: '\bmods/header\b'
-    new: 'canvas'
-  - id: canvas-manifest-path
-    stage: 2
-    group: canvas-package
-    old: 'canvas/mod\.json'
-    new: 'canvas/canvas.json'
+bans:
+  - {id: canvas-package-path, group: canvas-package, pattern: desktop/mods/header, example: desktop/mods/header}
+  - {id: canvas-package-root, group: canvas-package, pattern: 'desktop/mods\b', example: desktop/mods}
+  - {id: canvas-profile-path, group: canvas-package, pattern: '\bmods/header\b', example: mods/header}
+  - {id: canvas-manifest-path, group: canvas-package, pattern: 'canvas/mod\.json', example: canvas/mod.json}
   - id: canvas-seed-manifest
-    stage: 2
     group: canvas-package
-    old: 'package\.join\("mod\.json"\)'
-    new: 'package.join("canvas.json")'
-    files: ['desktop/src/lib.rs']
-  - id: canvas-import-depth
-    stage: 2
-    old: '\.\./\.\./\.\./'
-    new: '../../'
-    files: ['desktop/canvas/*.ts']
-    ban: false
-  - id: vessel-package-path
-    stage: 2
-    group: vessel-package
-    old: '\bmods/'
-    new: 'vessels/'
-  - id: vessel-package-directory
-    stage: 2
-    group: vessel-package
-    old: '"mods"'
-    new: '"vessels"'
-  - id: vessel-manifest
-    stage: 2
-    group: vessel-package
-    old: '\bmod\.json\b'
-    new: 'vessel.json'
-  - id: theme-module
-    stage: 2
-    group: theme-module
-    old: '\bvoyager_header\b'
-    new: 'voyager_theme'
-  - id: theme-module-constant
-    stage: 2
-    group: theme-module
-    old: '\bHEADER_MODULE\b'
-    new: 'THEME_MODULE'
-  - id: canvas-manifest-name
-    stage: 2
-    old: '"Voyager header"'
-    new: '"Voyager canvas"'
-    ban: false
-  - id: canvas-host-messages
-    stage: 2
-    old: '\bHeader (load|reload|manifest)'
-    new: 'Canvas $1'
-    files: ['desktop/src/*.rs']
-    ban: false
-  - id: canvas-host-manifest-message
-    stage: 2
-    old: 'Reading header manifest'
-    new: 'Reading canvas manifest'
-    files: ['desktop/src/lib.rs']
-    ban: false
+    pattern: 'package\.join\("mod\.json"\)'
+    files: [desktop/src/lib.rs]
+    example: 'package.join("mod.json")'
+  - {id: vessel-package-path, group: vessel-package, pattern: '\bmods/', example: mods/}
+  - {id: vessel-package-directory, group: vessel-package, pattern: '"mods"', example: '"mods"'}
+  - {id: vessel-manifest, group: vessel-package, pattern: '\bmod\.json\b', example: mod.json}
+  - {id: theme-module, group: theme-module, pattern: '\bvoyager_header\b', example: voyager_header}
+  - {id: theme-module-constant, group: theme-module, pattern: '\bHEADER_MODULE\b', example: HEADER_MODULE}
   - id: canvas-host-type
-    stage: 2
     group: canvas-package
-    old: '\bHeader\b'
-    new: 'CanvasHost'
+    pattern: '\bHeader\b'
     files: ['desktop/src/*.rs']
-    code: true
-  - id: canvas-host-binding
-    stage: 2
-    group: canvas-package
-    old: '\bheader\b'
-    new: 'canvas'
-    files: ['desktop/src/host.rs', 'desktop/src/quit.rs', 'desktop/src/lib.rs']
-    code: true
-    ban: false
-  - id: canvas-host-render-counter
-    stage: 2
-    old: '"header_renders"'
-    new: '"canvas_renders"'
-    ban: false
-  - id: canvas-script-scope
-    stage: 2
-    old: '"header"'
-    new: '"canvas"'
-    files: ['desktop/typecheck.cjs', 'tests/architecture/config.json']
-    ban: false
-  - id: canvas-root-class
-    stage: 2
-    old: '\bWorkspace\b'
-    new: 'Canvas'
-    files: ['desktop/canvas/main.ts', 'desktop/canvas/navigation-view.ts', 'desktop/canvas/panel-view.ts', 'desktop/rename-test.cjs', 'desktop/terminal-test.cjs', 'desktop/canvas-test.cjs']
-    code: true
-    ban: false
-  - id: canvas-root-class-evaluated
-    stage: 2
-    old: '\}\\nWorkspace`'
-    new: '}\nCanvas`'
-    files: ['desktop/rename-test.cjs']
-    ban: false
-  - id: canvas-regions-function
-    stage: 2
-    group: canvas-package
-    old: '\bcomposeCanvas\b'
-    new: 'composeRegions'
-  - id: panel-frame-function
-    stage: 2
-    group: canvas-package
-    old: '\bvesselFrame\b'
-    new: 'panelFrame'
-  - id: regions-module
-    stage: 2
-    old: '(canvas/|\./|")canvas\.(ts|js)\b'
-    new: '$1regions.$2'
-    ban: false
-  - id: native-app-id
-    stage: 2
-    group: canvas-package
-    old: '\bvoyager-native-mod-host\b'
-    new: 'voyager-shell'
-  - id: placement-type
-    stage: 3
-    old: '(?<!Context::)(?<!RenameTarget::)(?<!Scope::)\bVessel\b(?!\s*\{\s*id:\s*PlacementId)'
-    new: 'Placement'
-    files: ['**/*.rs', 'desktop/canvas/*.ts']
-    code: true
-    ban: false
-  - id: vessel-id-type
-    stage: 3
-    group: vessel-ids
-    old: '\bContentId\b'
-    new: 'VesselId'
-  - id: placement-owner-type
-    stage: 3
-    group: placement-names
-    old: '\bPanelOwner\b'
-    new: 'PlacementOwner'
-  - id: placement-insertion-type
-    stage: 3
-    group: placement-names
-    old: '\bPanelInsertion\b'
-    new: 'PlacementInsertion'
-  - id: placement-observation-type
-    stage: 3
-    group: placement-names
-    old: '\bPanelObservation\b'
-    new: 'PlacementObservation'
-  - id: arrangement-type
-    stage: 3
-    group: arrangement-names
-    old: '\bSavedLayout\b'
-    new: 'Arrangement'
-  - id: arrangement-field
-    stage: 3
-    group: arrangement-names
-    old: '\b(saved_layouts|savedLayouts)\b'
-    new: 'arrangements'
-  - id: vessel-id-field-snake
-    stage: 3
-    group: vessel-ids
-    old: '\bcontent_id\b'
-    new: 'vessel_id'
-  - id: vessel-id-field-camel
-    stage: 3
-    group: vessel-ids
-    old: '\bcontentId\b'
-    new: 'vesselId'
-  - id: created-vessels-field
-    stage: 3
-    group: vessel-ids
-    old: '\bcreated_contents\b'
-    new: 'created_vessels'
-  - id: created-vessels-key
-    stage: 3
-    group: vessel-ids
-    old: '\bcreatedContents\b'
-    new: 'createdVessels'
-  - id: primary-placement-field
-    stage: 3
-    group: placement-names
-    old: '\bprimary_vessel\b'
-    new: 'primary_placement'
-  - id: primary-placement-key
-    stage: 3
-    group: placement-names
-    old: '\bprimaryVessel\b'
-    new: 'primaryPlacement'
-  - id: layout-document-name
-    stage: 3
-    group: layout-document
-    old: '\bvoyager-layout-v1\b'
-    new: 'voyager-layout-v2'
-  - id: fleet-placements-access
-    stage: 3
-    old: '\.vessels\b'
-    new: '.placements'
-    files: ['**/*.rs', 'desktop/canvas/*.ts', 'desktop/*.cjs', 'tests/**/*.py', 'tests/**/*.patch']
-    ban: false
-  - id: fleet-placements-field
-    stage: 3
-    old: '\bvessels:(?!\s*&)'
-    new: 'placements:'
-    files: ['**/*.rs', 'desktop/canvas/*.ts', 'desktop/*.cjs']
-    code: true
-    ban: false
-  - id: stored-key-vessels
-    stage: 3
-    old: '(["''])vessels\1(?=\s*[:\]])'
-    new: '$1placements$1'
-    ban: false
-  - id: layout-vessels-access
-    stage: 3
-    old: '\.contents\b'
-    new: '.vessels'
-    files: ['**/*.rs', 'desktop/canvas/*.ts', 'desktop/*.cjs']
-    ban: false
-  - id: layout-vessels-field
-    stage: 3
-    old: '\bpub contents:'
-    new: 'pub vessels:'
-    files: ['**/*.rs']
-    ban: false
-  - id: stored-key-contents
-    stage: 3
-    old: '(["''])contents\1(?=\s*[:\]])'
-    new: '$1vessels$1'
-    ban: false
-  - id: stored-key-content-python
-    stage: 3
-    old: '\[(["''])content\1\]'
-    new: '[$1vessel$1]'
-    files: ['tests/**/*.py']
-    ban: false
-  - id: stored-key-contents-get
-    stage: 3
-    old: '\.get\((["''])contents\1'
-    new: '.get($1vessels$1'
-    files: ['tests/**/*.py']
-    ban: false
-  - id: stored-key-content-get
-    stage: 3
-    old: '\.get\((["''])content\1'
-    new: '.get($1vessel$1'
-    files: ['tests/**/*.py']
-    ban: false
-  - id: vessel-struct-qualified
-    stage: 3
-    old: '\bvoyager_contract::Content\b'
-    new: 'voyager_contract::Vessel'
-    files: ['**/*.rs']
-    ban: false
-  - id: vessel-struct
-    stage: 3
-    old: '(?<![\w:])(?!(?<=^ {4})Content \{$)(?<!as )Content\b(?!\s*\(|::)'
-    new: 'Vessel'
-    flags: 'gm'
-    files: ['**/*.rs']
-    skip: ['contract/src/canvas.rs', 'tests/native/src/x11/**']
-    code: true
-    ban: false
-  - id: instance-list-name
-    stage: 3
-    old: '\bcontents\b'
-    new: 'vessels'
-    files: ['app/src/families/voyage_close.rs', 'app/tests/voyage_close.rs', 'tests/native/src/journey/voyage_close.rs']
-    code: true
-    ban: false
-  - id: instance-list-field
-    stage: 3
-    old: '\bcontents:'
-    new: 'vessels:'
-    files: ['app/src/client.rs']
-    code: true
-    ban: false
-  - id: placement-vessel-access
-    stage: 3
-    old: '\.content\b(?!\s*\()'
-    new: '.vessel'
-    files: ['**/*.rs', 'desktop/canvas/*.ts', 'desktop/*.cjs']
-    ban: false
-  - id: placement-vessel-field
-    stage: 3
-    old: '\b(pub )?content: (VesselId|&VesselId)'
-    new: '$1vessel: $2'
-    files: ['contract/src/lib.rs', 'contract/src/voyage_close.rs', 'contract/src/panels.rs']
-    ban: false
-  - id: placement-vessel-literal
-    stage: 3
-    old: '\bcontent: '
-    new: 'vessel: '
-    files: ['contract/src/panels.rs', 'app/src/families/voyage_close.rs']
-    code: true
-    ban: false
-  - id: placement-vessel-shorthand
-    stage: 3
-    old: '(\n {12})content,(\n {12}name,)'
-    new: '$1vessel: content,$2'
-    files: ['app/src/workspace.rs']
-    ban: false
-  - id: vessel-type-script
-    stage: 3
-    old: '\bContent\b'
-    new: 'Vessel'
-    files: ['desktop/canvas/main.ts']
-    code: true
-    ban: false
-  - id: fixture-placement-vessel-key
-    stage: 3
-    old: '\bcontent:'
-    new: 'vessel:'
-    files: ['desktop/canvas-test.cjs', 'desktop/terminal-test.cjs']
-    code: true
-    ban: false
-  - id: fixture-layout-vessels-key
-    stage: 3
-    old: '\bcontents:'
-    new: 'vessels:'
-    files: ['desktop/*-test.cjs', 'desktop/*-fixture.cjs']
-    code: true
-    ban: false
-  - id: fixture-placement-vessel-shorthand
-    stage: 3
-    old: '\(\{ id, content, name: id'
-    new: '({ id, vessel: content, name: id'
-    files: ['desktop/canvas-test.cjs']
-    ban: false
-  - id: fixture-layout-vessels-shorthand
-    stage: 3
-    old: '(const layout = \{\n\s+)contents,'
-    new: '$1vessels: contents,'
-    files: ['desktop/canvas-test.cjs']
-    ban: false
-  - id: stored-placement-vessel-key
-    stage: 3
-    old: '"content":'
-    new: '"vessel":'
-    files: ['app/src/observation.rs', 'contract/tests/panels.rs', 'tests/native/src/journey/workspace.rs', 'tests/native/src/native/terminal.rs']
-    ban: false
-  - id: savearrangement-variant
-    stage: 4
-    group: wire-operations
-    old: '\bSavePanelLayout\b'
-    new: 'SaveArrangement'
-  - id: loadarrangement-variant
-    stage: 4
-    group: wire-operations
-    old: '\bLoadPanelLayout\b'
-    new: 'LoadArrangement'
-  - id: removearrangement-variant
-    stage: 4
-    group: wire-operations
-    old: '\bRemovePanelLayout\b'
-    new: 'RemoveArrangement'
-  - id: save-arrangement-operation
-    stage: 4
-    group: wire-operations
-    old: '\bsave-panel-layout\b'
-    new: 'save-arrangement'
-  - id: load-arrangement-operation
-    stage: 4
-    group: wire-operations
-    old: '\bload-panel-layout\b'
-    new: 'load-arrangement'
-  - id: remove-arrangement-operation
-    stage: 4
-    group: wire-operations
-    old: '\bremove-panel-layout\b'
-    new: 'remove-arrangement'
-  - id: removeplacement-variant
-    stage: 4
-    group: wire-operations
-    old: '\bRemovePanel\b'
-    new: 'RemovePlacement'
-  - id: remove-placement-operation
-    stage: 4
-    group: wire-operations
-    old: '\bremove-panel\b(?!-layout)'
-    new: 'remove-placement'
-  - id: reopenplacement-variant
-    stage: 4
-    group: wire-operations
-    old: '\bReopenPanel\b'
-    new: 'ReopenPlacement'
-  - id: reopen-placement-operation
-    stage: 4
-    group: wire-operations
-    old: '\breopen-panel\b(?!-layout)'
-    new: 'reopen-placement'
-  - id: moveplacement-variant
-    stage: 4
-    group: wire-operations
-    old: '\bMovePanel\b'
-    new: 'MovePlacement'
-  - id: move-placement-operation
-    stage: 4
-    group: wire-operations
-    old: '\bmove-panel\b(?!-layout)'
-    new: 'move-placement'
-  - id: revealplacement-variant
-    stage: 4
-    group: wire-operations
-    old: '\bRevealPanel\b'
-    new: 'RevealPlacement'
-  - id: reveal-placement-operation
-    stage: 4
-    group: wire-operations
-    old: '\breveal-panel\b(?!-layout)'
-    new: 'reveal-placement'
-  - id: setplacementhidden-variant
-    stage: 4
-    group: wire-operations
-    old: '\bSetPanelHidden\b'
-    new: 'SetPlacementHidden'
-  - id: set-placement-hidden-operation
-    stage: 4
-    group: wire-operations
-    old: '\bset-panel-hidden\b(?!-layout)'
-    new: 'set-placement-hidden'
-  - id: setplacementmaximized-variant
-    stage: 4
-    group: wire-operations
-    old: '\bSetPanelMaximized\b'
-    new: 'SetPlacementMaximized'
-  - id: set-placement-maximized-operation
-    stage: 4
-    group: wire-operations
-    old: '\bset-panel-maximized\b(?!-layout)'
-    new: 'set-placement-maximized'
-  - id: resizeplacementsplit-variant
-    stage: 4
-    group: wire-operations
-    old: '\bResizePanelSplit\b'
-    new: 'ResizePlacementSplit'
-  - id: resize-placement-split-operation
-    stage: 4
-    group: wire-operations
-    old: '\bresize-panel-split\b(?!-layout)'
-    new: 'resize-placement-split'
-  - id: createvessel-variant
-    stage: 4
-    group: wire-operations
-    old: '\bCreateContent\b'
-    new: 'CreateVessel'
-  - id: create-vessel-operation
-    stage: 4
-    group: wire-operations
-    old: '\bcreate-content\b'
-    new: 'create-vessel'
-  - id: createfleetwithvessel-variant
-    stage: 4
-    group: wire-operations
-    old: '\bCreateFleetWithContent\b'
-    new: 'CreateFleetWithVessel'
-  - id: create-fleet-with-vessel-operation
-    stage: 4
-    group: wire-operations
-    old: '\bcreate-fleet-with-content\b'
-    new: 'create-fleet-with-vessel'
-  - id: removevesselpackage-variant
-    stage: 4
-    group: wire-operations
-    old: '\bRemoveContentPackage\b'
-    new: 'RemoveVesselPackage'
-  - id: remove-vessel-package-operation
-    stage: 4
-    group: wire-operations
-    old: '\bremove-content-package\b'
-    new: 'remove-vessel-package'
-  - id: restorevesselpackage-variant
-    stage: 4
-    group: wire-operations
-    old: '\bRestoreContentPackage\b'
-    new: 'RestoreVesselPackage'
-  - id: restore-vessel-package-operation
-    stage: 4
-    group: wire-operations
-    old: '\brestore-content-package\b'
-    new: 'restore-vessel-package'
-  - id: placement-destination-variant
-    stage: 4
-    group: wire-operations
-    old: 'ContentDestination::Panel\b'
-    new: 'ContentDestination::Placement'
-  - id: placement-destination-definition
-    stage: 4
-    group: wire-operations
-    old: '(pub enum ContentDestination \{\n    )Panel\b'
-    new: '$1Placement'
-    files: ['contract/src/lib.rs']
-    ban: false
-  - id: vessel-tool-name
-    stage: 4
-    group: wire-operations
-    old: '\bvoyager_content\b'
-    new: 'voyager_vessel'
-  - id: placement-destination-kind
-    stage: 4
-    group: wire-operations
-    old: '(\bkind"?\s*(?::|===|!==)\s*)"panel"'
-    new: '$1"placement"'
-  - id: portal-title-bars
-    stage: 5
-    old: '\bPortal headers\b'
-    new: 'Portal title bars'
-    ban: false
-  - id: portal-title-bar
-    stage: 5
-    old: '\bPortal header\b'
-    new: 'Portal title bar'
-    ban: false
-  - id: uncovered-title-bars
-    stage: 5
-    old: '\bUncovered headers\b'
-    new: 'Uncovered Portal title bars'
-    ban: false
-  - id: panel-title-bar
-    stage: 5
-    old: '\bpanel header\b'
-    new: 'panel title bar'
-    ban: false
-  - id: vessel-package-prose
-    stage: 5
-    old: '\b([Cc])ontent package(s?)\b'
-    new: 'Vessel package$2'
-    group: content-words
-  - id: vessel-type-prose
-    stage: 5
-    old: '\b([Cc])ontent type(s?)\b'
-    new: 'Vessel type$2'
-    group: content-words
-  - id: vessel-instance-prose
-    stage: 5
-    old: '\b[Cc]ontent instance(s?)\b'
-    new: 'Vessel$1'
-    group: content-words
-  - id: vessel-id-prose
-    stage: 6
-    old: '\b[Cc]ontent ID\b'
-    new: 'Vessel ID'
-    ban: false
-  - id: canvas-constants
-    stage: 6
-    group: canvas-package
-    old: '\b(LEGACY_DIV_)HEADER\b|\bHEADER(_REFRESH)\b'
-    new: '$1CANVAS$2'
-  - id: canvas-snake-identifiers
-    stage: 6
-    group: canvas-package
-    old: '\b(original_)header\b|\bheader(_sha256|_renders)\b'
-    new: '$1canvas$2'
-  - id: canvas-camel-identifiers
-    stage: 6
-    group: canvas-package
-    old: '\bheader(Sha256|Restored|Height)\b'
-    new: 'canvas$1'
-  - id: canvas-pascal-identifiers
-    stage: 6
-    group: canvas-package
-    old: '\bHeader(Bar|Host)\b'
-    new: 'Canvas$1'
-  - id: canvas-the-header-prose
-    stage: 6
-    group: canvas-package
-    old: '\b([Tt]he) header((?:\x27s)? (?:draws?|drawn|renders?|regions?|colou?rs?|height|buttons?|layout)\b)'
-    new: '$1 canvas$2'
+    example: Header
+  - {id: canvas-regions-function, group: canvas-package, pattern: '\bcomposeCanvas\b', example: composeCanvas}
+  - {id: panel-frame-function, group: canvas-package, pattern: '\bvesselFrame\b', example: vesselFrame}
+  - {id: native-app-id, group: canvas-package, pattern: '\bvoyager-native-mod-host\b', example: voyager-native-mod-host}
+  - {id: placement-owner-type, group: placement-names, pattern: '\bPanelOwner\b', example: PanelOwner}
+  - {id: placement-insertion-type, group: placement-names, pattern: '\bPanelInsertion\b', example: PanelInsertion}
+  - {id: placement-observation-type, group: placement-names, pattern: '\bPanelObservation\b', example: PanelObservation}
+  - {id: arrangement-type, group: arrangement-names, pattern: '\bSavedLayout\b', example: SavedLayout}
+  - {id: arrangement-field, group: arrangement-names, pattern: '\b(saved_layouts|savedLayouts)\b', example: saved_layouts}
+  - {id: created-vessels-field, group: vessel-ids, pattern: '\bcreated_contents\b', example: created_contents}
+  - {id: created-vessels-key, group: vessel-ids, pattern: '\bcreatedContents\b', example: createdContents}
+  - {id: primary-placement-field, group: placement-names, pattern: '\bprimary_vessel\b', example: primary_vessel}
+  - {id: primary-placement-key, group: placement-names, pattern: '\bprimaryVessel\b', example: primaryVessel}
+  - {id: layout-document-name, group: layout-document, pattern: '\bvoyager-layout-v1\b', example: voyager-layout-v1}
+  - {id: savearrangement-variant, group: wire-operations, pattern: '\bSavePanelLayout\b', example: SavePanelLayout}
+  - {id: loadarrangement-variant, group: wire-operations, pattern: '\bLoadPanelLayout\b', example: LoadPanelLayout}
+  - {id: removearrangement-variant, group: wire-operations, pattern: '\bRemovePanelLayout\b', example: RemovePanelLayout}
+  - {id: save-arrangement-operation, group: wire-operations, pattern: '\bsave-panel-layout\b', example: save-panel-layout}
+  - {id: load-arrangement-operation, group: wire-operations, pattern: '\bload-panel-layout\b', example: load-panel-layout}
+  - {id: remove-arrangement-operation, group: wire-operations, pattern: '\bremove-panel-layout\b', example: remove-panel-layout}
+  - {id: removeplacement-variant, group: wire-operations, pattern: '\bRemovePanel\b', example: RemovePanel}
+  - {id: remove-placement-operation, group: wire-operations, pattern: '\bremove-panel\b(?!-layout)', example: remove-panel}
+  - {id: reopenplacement-variant, group: wire-operations, pattern: '\bReopenPanel\b', example: ReopenPanel}
+  - {id: reopen-placement-operation, group: wire-operations, pattern: '\breopen-panel\b(?!-layout)', example: reopen-panel}
+  - {id: moveplacement-variant, group: wire-operations, pattern: '\bMovePanel\b', example: MovePanel}
+  - {id: move-placement-operation, group: wire-operations, pattern: '\bmove-panel\b(?!-layout)', example: move-panel}
+  - {id: revealplacement-variant, group: wire-operations, pattern: '\bRevealPanel\b', example: RevealPanel}
+  - {id: reveal-placement-operation, group: wire-operations, pattern: '\breveal-panel\b(?!-layout)', example: reveal-panel}
+  - {id: setplacementhidden-variant, group: wire-operations, pattern: '\bSetPanelHidden\b', example: SetPanelHidden}
+  - {id: set-placement-hidden-operation, group: wire-operations, pattern: '\bset-panel-hidden\b(?!-layout)', example: set-panel-hidden}
+  - {id: setplacementmaximized-variant, group: wire-operations, pattern: '\bSetPanelMaximized\b', example: SetPanelMaximized}
+  - {id: set-placement-maximized-operation, group: wire-operations, pattern: '\bset-panel-maximized\b(?!-layout)', example: set-panel-maximized}
+  - {id: resizeplacementsplit-variant, group: wire-operations, pattern: '\bResizePanelSplit\b', example: ResizePanelSplit}
+  - {id: resize-placement-split-operation, group: wire-operations, pattern: '\bresize-panel-split\b(?!-layout)', example: resize-panel-split}
+  - {id: createvessel-variant, group: wire-operations, pattern: '\bCreateContent\b', example: CreateContent}
+  - {id: create-vessel-operation, group: wire-operations, pattern: '\bcreate-content\b', example: create-content}
+  - {id: createfleetwithvessel-variant, group: wire-operations, pattern: '\bCreateFleetWithContent\b', example: CreateFleetWithContent}
+  - {id: create-fleet-with-vessel-operation, group: wire-operations, pattern: '\bcreate-fleet-with-content\b', example: create-fleet-with-content}
+  - {id: removevesselpackage-variant, group: wire-operations, pattern: '\bRemoveContentPackage\b', example: RemoveContentPackage}
+  - {id: remove-vessel-package-operation, group: wire-operations, pattern: '\bremove-content-package\b', example: remove-content-package}
+  - {id: restorevesselpackage-variant, group: wire-operations, pattern: '\bRestoreContentPackage\b', example: RestoreContentPackage}
+  - {id: restore-vessel-package-operation, group: wire-operations, pattern: '\brestore-content-package\b', example: restore-content-package}
+  - {id: placement-destination-variant, group: wire-operations, pattern: 'ContentDestination::Panel\b', example: 'ContentDestination::Panel'}
+  - {id: vessel-tool-name, group: wire-operations, pattern: '\bvoyager_content\b', example: voyager_content}
+  - {id: placement-destination-kind, group: wire-operations, pattern: '(\bkind"?\s*(?::|===|!==)\s*)"panel"', example: 'kind: "panel"'}
+  - {id: canvas-constants, group: canvas-package, pattern: '\b(LEGACY_DIV_)HEADER\b|\bHEADER(_REFRESH)\b', example: HEADER_REFRESH}
+  - {id: canvas-snake-identifiers, group: canvas-package, pattern: '\b(original_)header\b|\bheader(_sha256|_renders)\b', example: header_renders}
+  - {id: canvas-camel-identifiers, group: canvas-package, pattern: '\bheader(Sha256|Restored|Height)\b', example: headerHeight}
+  - {id: canvas-pascal-identifiers, group: canvas-package, pattern: '\bHeader(Bar|Host)\b', example: HeaderBar}
+  - {id: canvas-the-header-prose, group: canvas-package, pattern: '\b([Tt]he) header((?:\x27s)? (?:draws?|drawn|renders?|regions?|colou?rs?|height|buttons?|layout)\b)', example: 'The header draws'}
   - id: theme-declarations
-    stage: 2
     group: theme-module
-    old: '\bHEADER\b'
-    new: 'THEME'
-    files: ['contract/src/operations.rs', 'desktop/src/bridge.rs', 'desktop/src/host.rs', 'desktop/src/lib.rs']
-    code: true
+    pattern: '\bHEADER\b'
+    files: [contract/src/operations.rs, desktop/src/bridge.rs, desktop/src/host.rs, desktop/src/lib.rs]
+    example: HEADER
   - id: vessel-struct-definition
-    stage: 3
     group: vessel-ids
-    old: '\b(struct|enum) Content\b'
-    new: '$&'
+    pattern: '\b(struct|enum) Content\b'
     files: ['**/*.rs']
     skip: ['tests/native/src/x11/**']
+    example: 'struct Content'
   - id: dock-context-alias
-    stage: 3
     group: scope-aliases
-    old: '\bContext as Scope\b'
-    new: 'Context as DockContext'
+    pattern: '\bContext as Scope\b'
     files: ['desktop/canvas/*.ts']
-  - id: dock-context-type
-    stage: 3
-    old: '\bScope\b'
-    new: 'DockContext'
-    files: ['desktop/canvas/chat.ts', 'desktop/canvas/main.ts', 'desktop/canvas/navigation-view.ts']
-    ban: false
+    example: 'Context as Scope'
   - id: vessel-context-type
-    stage: 3
     group: scope-aliases
-    old: '\bContentScope\b'
-    new: 'VesselContext'
+    pattern: '\bContentScope\b'
     files: ['desktop/canvas/*.ts']
-  - id: placement-destination-prose
-    stage: 5
-    old: '\bpanel destination\b'
-    new: 'placement destination'
-    files: ['**/*.md']
-    ban: false
-  - id: placement-owner-alias
-    stage: 3
-    old: '\bPlacementOwner\b'
-    new: 'Owner'
-    files: ['desktop/canvas/main.ts']
-    code: true
-    ban: false
-  - id: placement-owner-alias-import
-    stage: 3
-    old: '^(\s+)Owner,$'
-    new: '$1PlacementOwner as Owner,'
-    flags: 'gm'
-    files: ['desktop/canvas/main.ts']
-    ban: false
+    example: ContentScope
 
 retired:
   - id: retired-header-package
     group: canvas-package
     words: header package
-    swap: canvas package
-    stage: 6
     term: Canvas
   - id: retired-header-script
     group: canvas-package
     words: header script
-    swap: canvas script
-    stage: 6
     term: Canvas
   - id: retired-header-mod
     group: canvas-package
     words: header mod
-    swap: canvas package
-    stage: 6
     term: Canvas
   - id: retired-content-type
     group: content-words
     words: content type
-    swap: vessel type
-    stage: 6
     term: Vessel type
     allow:
       - '\b[Cc]ontent-[Tt]ype\b'
@@ -700,8 +142,6 @@ retired:
   - id: retired-content-package
     group: content-words
     words: content package
-    swap: vessel package
-    stage: 6
     term: Vessel package
   - id: retired-content-instance
     group: content-words
@@ -725,8 +165,6 @@ retired:
   - id: retired-content-id
     group: vessel-ids
     words: content id
-    swap: vessel id
-    stage: 6
     term: Vessel
     allow:
       - '\bpasted_content id='

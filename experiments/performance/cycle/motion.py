@@ -8,7 +8,7 @@ import time
 from PIL import Image, ImageChops
 
 root = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(root / 'tests/native'))
+sys.path.insert(0, str(root / 'experiments/performance/native'))
 from proof_native_control import Native
 from proof_workspace import core_rpc
 

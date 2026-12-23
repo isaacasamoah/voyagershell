@@ -1,6 +1,8 @@
 import json
 import io
 import os
+import subprocess
+import sys
 import tempfile
 import threading
 import unittest
@@ -109,7 +111,19 @@ class ResourceTests(unittest.TestCase):
                 self.assertEqual(connection.sendall.call_count, 3)
 
     def test_own_process_units_default_identity_and_pid_deduplication(self):
-        self.assertEqual(process_identity(self.pid)["session"], "voyager-load-unit")
+        environment = {**os.environ, "VOYAGER_WORKSPACE_SESSION": "voyager-load-unit"}
+        with subprocess.Popen(
+            [sys.executable, "-c", "import time; print(flush=True); time.sleep(30)"],
+            env=environment,
+            stdout=subprocess.PIPE,
+        ) as child:
+            try:
+                child.stdout.readline()
+                self.assertEqual(
+                    process_identity(child.pid)["session"], "voyager-load-unit"
+                )
+            finally:
+                child.kill()
         self.assertNotIn("command", self.identity)
         sampler = Resources(self.manifest)
         with patch.object(sampler, "discover", return_value=self.roster()):

@@ -1,39 +1,65 @@
 const assert = require("node:assert");
 const { execFileSync } = require("node:child_process");
 const fs = require("node:fs");
+const os = require("node:os");
 const path = require("node:path");
-const { test } = require("node:test");
+const { after, test } = require("node:test");
+const { main } = require("./gate.cjs");
 const {
-  ROOT,
-  KNOWN,
-  scratch,
-  folder,
-  read,
-  write,
+  append,
   edit,
-  config,
-  run,
-  cli,
-  without,
   expectFailure,
-} = require("./fixture.cjs");
+  expectPass,
+  known,
+  read,
+  rulesOf,
+  run,
+  runOn,
+  scratch,
+  snapshotOf,
+  write,
+} = require("./memory.cjs");
 const { Snapshot } = require("./snapshot.cjs");
 
-let checkout;
-const current = () => (checkout ??= cli(ROOT));
-
-test("the current checkout passes with its known violations", () => {
-  const result = current();
-  assert.strictEqual(result.status, 0, result.out + result.err);
-  assert.match(result.out, /13 violations, 13 known\n.*PASS\n$/s);
+const temporary = [];
+after(() => {
+  for (const directory of temporary)
+    fs.rmSync(directory, { recursive: true, force: true });
 });
 
+function folder(prefix) {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+  temporary.push(directory);
+  return directory;
+}
+
+const EXPERIMENTS = rulesOf("no-experiment-includes");
+const PROBE =
+  "includes(rs:voyager_app,source:experiments/performance/frame-work/probe.rs)";
+const PLANTED_PATH = `\n#[path = "../../experiments/performance/frame-work/probe.rs"]\nmod planted;\n`;
+
 test("the report is identical across runs and checkout locations", () => {
-  const first = scratch();
-  const second = scratch();
-  assert.strictEqual(run(first).out, run(second).out);
-  assert.strictEqual(run(first).out, run(first).out);
-  assert.strictEqual(run(first).out, current().out);
+  const rules = rulesOf("no-experiment-includes", "file-size");
+  const tree = scratch();
+  append(tree, "app/src/lib.rs", PLANTED_PATH);
+  const first = run(tree, { rules });
+  assert.ok(first.out.includes(`NEW no-experiment-includes: ${PROBE}`));
+  assert.strictEqual(run(tree, { rules }).out, first.out);
+  assert.strictEqual(run({ ...tree }, { rules }).out, first.out);
+  for (const place of ["architecture-place-a-", "architecture-place-b-"]) {
+    const directory = folder(place);
+    for (const [file, text] of Object.entries(tree)) {
+      fs.mkdirSync(path.dirname(path.join(directory, file)), {
+        recursive: true,
+      });
+      fs.writeFileSync(path.join(directory, file), text);
+    }
+    execFileSync("git", ["init", "-q"], { cwd: directory });
+    assert.strictEqual(
+      runOn(Snapshot.workingTree(directory), { rules }).out,
+      first.out,
+    );
+  }
 });
 
 test("the working tree snapshot keeps untracked files and leaves out links, files under a linked folder, ignored, deleted and replaced files", () => {
@@ -91,16 +117,11 @@ test("the working tree snapshot keeps untracked files and leaves out links, file
 });
 
 test("a new #[path] include of experiments source fails", () => {
-  const directory = scratch();
-  edit(
-    directory,
-    "app/src/lib.rs",
-    (text) =>
-      `${text}\n#[path = "../../experiments/performance/frame-work/probe.rs"]\nmod planted;\n`,
-  );
+  const tree = scratch();
+  append(tree, "app/src/lib.rs", PLANTED_PATH);
   expectFailure(
-    run(directory),
-    "NEW no-experiment-includes: includes(rs:voyager_app,source:experiments/performance/frame-work/probe.rs)",
+    run(tree, { rules: EXPERIMENTS }),
+    `NEW no-experiment-includes: ${PROBE}`,
   );
 });
 
@@ -128,9 +149,9 @@ function reaching(file, planted) {
   );
 }
 
-function plant(directory, file, planted, text, line) {
-  if (planted) write(directory, `experiments/planted/${planted}`, text);
-  edit(directory, file, (source) => `${source}\n${line}\n`);
+function plant(tree, file, planted, text, line) {
+  if (planted) write(tree, `experiments/planted/${planted}`, text);
+  edit(tree, file, (source) => `${source}\n${line}\n`);
 }
 
 for (const [file, owner] of [LIBRARY, ...BINARY_ROOTS]) {
@@ -139,30 +160,30 @@ for (const [file, owner] of [LIBRARY, ...BINARY_ROOTS]) {
     : BRACKETS.slice(0, 1)) {
     for (const [macro, planted, text] of EMBEDS)
       test(`${macro}${open}${close} of experiments source in ${file} fails`, () => {
-        const directory = scratch();
+        const tree = scratch();
         plant(
-          directory,
+          tree,
           file,
           planted,
           text,
           `const PLANTED: &[u8] = ${macro}${open}"${reaching(file, planted)}"${close};`,
         );
         expectFailure(
-          run(directory),
+          run(tree, { rules: EXPERIMENTS }),
           `NEW no-experiment-includes: embeds(${owner},files:experiments/planted)`,
         );
       });
     test(`include!${open}${close} of experiments source in ${file} fails`, () => {
-      const directory = scratch();
+      const tree = scratch();
       plant(
-        directory,
+        tree,
         file,
         "part.rs",
         "pub fn planted() {}\n",
         `include!${open}"${reaching(file, "part.rs")}"${close};`,
       );
       expectFailure(
-        run(directory),
+        run(tree, { rules: EXPERIMENTS }),
         `NEW no-experiment-includes: includes(${owner},source:experiments/planted/part.rs)`,
       );
     });
@@ -171,39 +192,42 @@ for (const [file, owner] of [LIBRARY, ...BINARY_ROOTS]) {
 
 for (const [file, owner] of BINARY_ROOTS)
   test(`a #[path] module of experiments source in ${file} fails`, () => {
-    const directory = scratch();
+    const tree = scratch();
     plant(
-      directory,
+      tree,
       file,
       "part.rs",
       "pub fn planted() {}\n",
       `#[path = "${reaching(file, "part.rs")}"]\nmod planted;`,
     );
     expectFailure(
-      run(directory),
+      run(tree, { rules: EXPERIMENTS }),
       `NEW no-experiment-includes: includes(${owner},source:experiments/planted/part.rs)`,
     );
   });
 
 test("include_str! and include! of a product file still pass", () => {
-  const directory = scratch();
-  write(directory, "app/planted.md", "# planted\n");
-  write(directory, "app/src/content/planted.rs", "fn planted() {}\n");
+  const tree = scratch();
+  write(tree, "app/planted.md", "# planted\n");
+  write(tree, "app/src/content/planted.rs", "fn planted() {}\n");
   edit(
-    directory,
+    tree,
     "app/src/lib.rs",
     (source) =>
       `${source}\nconst PLANTED: &str = include_str!("../planted.md");\ninclude!("content/planted.rs");\n`,
   );
-  const result = run(directory);
-  assert.strictEqual(result.status, 0, result.out + result.err);
+  expectPass(
+    run(tree, {
+      rules: rulesOf("no-experiment-includes", "no-unresolved-includes"),
+    }),
+  );
 });
 
 const UNRESOLVED = [
   [
     "a computed path",
-    (directory) => {
-      write(directory, "experiments/planted/AGENTS.md", "# planted\n");
+    (tree) => {
+      write(tree, "experiments/planted/AGENTS.md", "# planted\n");
       return 'include_str!(concat!("../../experiments/", "planted/AGENTS.md"))';
     },
   ],
@@ -212,261 +236,291 @@ const UNRESOLVED = [
 for (const [name, prepare] of UNRESOLVED)
   for (const macro of ["include_str!", "include_bytes!", "include!"]) {
     test(`${macro} of ${name} fails the gate`, () => {
-      const directory = scratch();
-      const expression = prepare(directory).replace("include_str!", macro);
-      edit(
-        directory,
-        "app/src/lib.rs",
-        (source) => `${source}\n${expression};\n`,
-      );
+      const tree = scratch();
+      const expression = prepare(tree).replace("include_str!", macro);
+      edit(tree, "app/src/lib.rs", (source) => `${source}\n${expression};\n`);
       const token =
         macro === "include!" ? "include!(" : "include_str!/include_bytes!(";
       expectFailure(
-        run(directory),
+        run(tree, { rules: rulesOf("no-unresolved-includes") }),
         `NEW no-unresolved-includes: ${token}@rs:voyager_app(`,
       );
     });
   }
 
-test("the contract crate reaching gpui fails", () => {
-  const directory = scratch();
-  edit(directory, "Cargo.lock", (text) =>
-    text.replace(
-      /(name = "voyager-contract"\nversion = "0.1.0"\ndependencies = \[\n)/,
-      '$1 "gpui-base",\n',
-    ),
-  );
-  expectFailure(
-    run(directory),
-    "NEW contract-stays-low: voyager-contract reaches gpui-base",
-  );
-});
+const LOW = rulesOf("contract-stays-low");
 
-test("the contract crate reaching the app crate fails", () => {
-  const directory = scratch();
-  edit(directory, "Cargo.lock", (text) =>
-    text.replace(
-      /(name = "voyager-contract"\nversion = "0.1.0"\ndependencies = \[\n)/,
-      '$1 "voyager-app",\n',
-    ),
-  );
-  expectFailure(
-    run(directory),
-    "NEW contract-stays-low: voyager-contract reaches voyager-app",
-  );
+for (const reached of ["gpui-base", "voyager-app"])
+  test(`the contract crate reaching ${reached} fails`, () => {
+    const tree = scratch();
+    edit(tree, "Cargo.lock", (text) =>
+      text.replace(
+        /(name = "voyager-contract"\nversion = "0.1.0"\ndependencies = \[\n)/,
+        `$1 "${reached}",\n`,
+      ),
+    );
+    expectFailure(
+      run(tree, { rules: LOW }),
+      `NEW contract-stays-low: voyager-contract reaches ${reached}`,
+    );
+  });
+
+test("a contract crate that reaches only serde passes", () => {
+  expectPass(run(scratch(), { rules: LOW }));
 });
 
 test("the Voyage close family using client fails", () => {
-  const directory = scratch();
+  const tree = scratch();
   edit(
-    directory,
+    tree,
     "app/src/families/voyage_close.rs",
     (text) => `use crate::client as _planted;\n${text}`,
   );
   expectFailure(
-    run(directory),
+    run(tree, { rules: rulesOf("voyage-close-not-on-client") }),
     "NEW voyage-close-not-on-client: uses(rs:voyager_app::families::voyage_close,rs:voyager_app::client)",
   );
 });
 
+const CYCLES = rulesOf("no-module-cycles");
+
 test("a new module cycle fails", () => {
-  const directory = scratch();
+  const tree = scratch();
+  expectPass(run(tree, { rules: CYCLES }));
   edit(
-    directory,
-    "app/src/panels.rs",
+    tree,
+    "app/src/scope.rs",
     (text) => `use crate::workspace as _planted;\n${text}`,
   );
   expectFailure(
-    run(directory),
-    "NEW no-module-cycles: rs:voyager_app::content <-> rs:voyager_app::panels <-> rs:voyager_app::scope <-> rs:voyager_app::workspace",
+    run(tree, { rules: CYCLES }),
+    "NEW no-module-cycles: rs:voyager_app::panels <-> rs:voyager_app::scope <-> rs:voyager_app::workspace",
   );
 });
 
-test("an existing cycle that is not recorded fails", () => {
+const SCRIPTS = rulesOf("no-script-cycles");
+const CYCLE = [
+  "desktop/canvas/main.ts",
+  "desktop/canvas/navigation-view.ts",
+  "desktop/canvas/panel-view.ts",
+];
+
+function scriptCycle(tree, files) {
+  files.forEach((file, index) => {
+    const next = path.posix.basename(files[(index + 1) % files.length]);
+    write(
+      tree,
+      file,
+      `import { next } from "./${next.replace(/\.ts$/, ".js")}";\nexport const value = next;\n`,
+    );
+  });
+}
+
+test("a new TypeScript import cycle fails", () => {
+  const tree = scratch();
+  scriptCycle(tree, [
+    "desktop/canvas/planted-a.ts",
+    "desktop/canvas/planted-b.ts",
+  ]);
   expectFailure(
-    run(scratch(), ["--known", without(/navigation-view/)]),
-    "NEW no-script-cycles: ts:desktop/canvas/main.ts <-> ts:desktop/canvas/navigation-view.ts <-> ts:desktop/canvas/panel-view.ts",
+    run(tree, { rules: SCRIPTS }),
+    "NEW no-script-cycles: ts:desktop/canvas/planted-a.ts <-> ts:desktop/canvas/planted-b.ts",
   );
+});
+
+const RECORDED = `no-script-cycles: ${CYCLE.map((file) => `ts:${file}`).join(" <-> ")}`;
+
+test("an existing cycle that is not recorded fails", () => {
+  const tree = scratch();
+  scriptCycle(tree, CYCLE);
+  expectFailure(run(tree, { rules: SCRIPTS }), `NEW ${RECORDED}`);
+});
+
+test("a recorded script cycle passes while recorded and fails once its entry is gone", () => {
+  const tree = scratch();
+  scriptCycle(tree, CYCLE);
+  expectPass(run(tree, { rules: SCRIPTS, known: known({ id: RECORDED }) }));
+  expectFailure(run(tree, { rules: SCRIPTS }), `NEW ${RECORDED}`);
 });
 
 test("fixing a known violation without removing its entry fails as stale", () => {
-  const include =
-    "includes(rs:voyager_app,source:experiments/performance/frame-work/probe.rs)";
-  const known = path.join(folder("architecture-known-"), "known.yaml");
-  fs.writeFileSync(
-    known,
-    `${fs.readFileSync(KNOWN, "utf8")}  - id: 'no-experiment-includes: ${include}'\n    owner: isaac\n    reason: planted\n`,
-  );
-  const directory = scratch();
-  edit(
-    directory,
-    "app/src/lib.rs",
-    (text) =>
-      `${text}\n#[path = "../../experiments/performance/frame-work/probe.rs"]\nmod planted;\n`,
-  );
-  assert.strictEqual(
-    run(directory, ["--known", known]).status,
-    0,
-    "a recorded include passes while it exists",
-  );
-  edit(directory, "app/src/lib.rs", (text) =>
-    text.replace(/\n#\[path = [^\n]*\]\nmod planted;\n/, ""),
-  );
+  const recorded = known({ id: `no-experiment-includes: ${PROBE}` });
+  const tree = scratch();
+  append(tree, "app/src/lib.rs", PLANTED_PATH);
+  expectPass(run(tree, { rules: EXPERIMENTS, known: recorded }));
+  const fixed = scratch();
   expectFailure(
-    run(directory, ["--known", known]),
-    `STALE no-experiment-includes: ${include}`,
+    run(fixed, { rules: EXPERIMENTS, known: recorded }),
+    `STALE no-experiment-includes: ${PROBE}`,
   );
 });
 
+for (const [check, extra] of [
+  ["forbid_text", "    pattern: 'planted'\n"],
+  [
+    "forbid_literal",
+    "    literals: [planted]\n    owner: app/src/client.rs\n    tests: skip\n",
+  ],
+]) {
+  test(`a ${check} root that skips subfolders is refused`, () => {
+    const result = run(scratch(), {
+      rules: `rules:\n  - id: shallow\n    check: ${check}\n${extra}    roots: ['app/src/*']\n`,
+    });
+    assert.strictEqual(result.status, 2, result.out + result.err);
+    assert.match(result.err, /root app\/src\/\* skips subfolders/);
+  });
+}
+
 test("a known entry without an owner is refused", () => {
-  const file = path.join(folder("architecture-known-"), "known.yaml");
-  fs.writeFileSync(file, "known:\n  - id: x\n    reason: y\n");
-  const result = run(scratch(), ["--known", file]);
+  const result = run(scratch(), {
+    rules: EXPERIMENTS,
+    known: "known:\n  - id: x\n    reason: y\n",
+  });
   assert.notStrictEqual(result.status, 0);
   assert.match(result.err, /needs id, owner and reason/);
 });
 
-function lines(directory, file) {
-  return read(directory, file).split("\n").length - 1;
+const SIZE = rulesOf("file-size");
+const LARGE = "fn planted() {}\n".repeat(1100);
+
+function lines(tree, file) {
+  return read(tree, file).split("\n").length - 1;
 }
 
+function large() {
+  const tree = scratch({ "app/src/tests.rs": LARGE });
+  return { tree, before: lines(tree, "app/src/tests.rs") };
+}
+
+test("a known large file at its limit passes", () => {
+  const { tree, before } = large();
+  expectPass(
+    run(tree, {
+      rules: SIZE,
+      known: known({ id: "file-size: app/src/tests.rs", limit: before }),
+    }),
+  );
+});
+
 test("growing a known large file by one line fails", () => {
-  const directory = scratch();
-  const before = lines(directory, "app/src/tests.rs");
-  edit(directory, "app/src/tests.rs", (text) => `${text}\n`);
+  const { tree, before } = large();
+  edit(tree, "app/src/tests.rs", (text) => `${text}\n`);
   expectFailure(
-    run(directory),
+    run(tree, {
+      rules: SIZE,
+      known: known({ id: "file-size: app/src/tests.rs", limit: before }),
+    }),
     `NEW file-size: app/src/tests.rs has ${before + 1} lines, over its recorded limit of ${before}`,
   );
 });
 
 test("a new file over the limit fails", () => {
-  const directory = scratch();
-  write(directory, "app/src/planted.rs", "fn planted() {}\n".repeat(1001));
+  const tree = scratch();
+  write(tree, "app/src/planted.rs", "fn planted() {}\n".repeat(1001));
   expectFailure(
-    run(directory),
+    run(tree, { rules: SIZE }),
     "NEW file-size: app/src/planted.rs has 1001 lines, over the limit of 1000",
   );
 });
 
 test("a new architecture tool file over the limit fails", () => {
-  const directory = scratch();
+  const tree = scratch();
   write(
-    directory,
+    tree,
     "tests/architecture/planted.cjs",
     "const planted = 1;\n".repeat(1001),
   );
   expectFailure(
-    run(directory),
+    run(tree, { rules: SIZE }),
     "NEW file-size: tests/architecture/planted.cjs has 1001 lines, over the limit of 1000",
   );
 });
 
 test("a file at the limit passes", () => {
-  const directory = scratch();
-  write(
-    directory,
-    "app/src/content/planted.rs",
-    "fn planted() {}\n".repeat(1000),
-  );
-  const result = run(directory);
-  assert.strictEqual(result.status, 0, result.out + result.err);
+  const tree = scratch();
+  write(tree, "app/src/content/planted.rs", "fn planted() {}\n".repeat(1000));
+  expectPass(run(tree, { rules: SIZE }));
 });
 
 test("shrinking a known large file tells you to lower its recorded limit", () => {
-  const directory = scratch();
-  const before = lines(directory, "app/src/tests.rs");
-  edit(directory, "app/src/tests.rs", (text) =>
-    text.replace(/\n[^\n]*\n$/, "\n"),
-  );
+  const { tree, before } = large();
+  edit(tree, "app/src/tests.rs", (text) => text.replace(/\n[^\n]*\n$/, "\n"));
   expectFailure(
-    run(directory),
+    run(tree, {
+      rules: SIZE,
+      known: known({ id: "file-size: app/src/tests.rs", limit: before }),
+    }),
     `STALE file-size: app/src/tests.rs has ${before - 1} lines, lower its recorded limit from ${before} to ${before - 1} in known-violations.yaml`,
   );
 });
 
 test("a large file that is not recorded fails", () => {
+  const { tree } = large();
   expectFailure(
-    run(scratch(), ["--known", without(/file-size: app\/src\/tests\.rs/)]),
+    run(tree, { rules: SIZE }),
     "NEW file-size: app/src/tests.rs has",
   );
 });
 
-test("a new TypeScript import cycle fails", () => {
-  const directory = scratch();
-  write(
-    directory,
-    "desktop/canvas/planted-a.ts",
-    'import { b } from "./planted-b.js";\nexport const a = b;\n',
-  );
-  write(
-    directory,
-    "desktop/canvas/planted-b.ts",
-    'import { a } from "./planted-a.js";\nexport const b = a;\n',
-  );
-  expectFailure(
-    run(directory),
-    "NEW no-script-cycles: ts:desktop/canvas/planted-a.ts <-> ts:desktop/canvas/planted-b.ts",
-  );
-});
-
-test("the recorded canvas cycle that is not recorded fails", () => {
-  expectFailure(
-    run(scratch(), ["--known", without(/no-script-cycles/)]),
-    "NEW no-script-cycles: ts:desktop/canvas/main.ts",
-  );
-});
-
+const CHILDREN = rulesOf("no-child-cycles");
 const CHILD_CYCLE =
   "rs:voyager_app::content <-> rs:voyager_app::content::package";
+const CORE_CALLS =
+  "rs:voyager_app::client <-> rs:voyager_app::client::core_calls";
 
-function ruled(directory, change) {
-  const file = path.join(config(directory), "rules-planted.yaml");
-  fs.writeFileSync(
-    file,
-    change(read(directory, "tests/architecture/rules.yaml")),
-  );
-  return file;
+function mutual() {
+  return scratch({
+    "app/src/client.rs":
+      "pub mod core_calls;\nuse crate::client::core_calls::dial;\npub fn go() {\n    dial();\n}\n",
+    "app/src/client/core_calls.rs":
+      "use crate::client::go;\npub fn dial() {\n    go();\n}\n",
+  });
 }
 
 test("a parent and child that use each other fail when not recorded, as #151 did", () => {
+  const tree = mutual();
   expectFailure(
-    run(scratch(), ["--known", without(/client::core_calls/)]),
-    "NEW no-child-cycles: rs:voyager_app::client <-> rs:voyager_app::client::core_calls",
+    run(tree, { rules: CHILDREN }),
+    `NEW no-child-cycles: ${CORE_CALLS}`,
+  );
+  expectPass(
+    run(tree, {
+      rules: CHILDREN,
+      known: known({ id: `no-child-cycles: ${CORE_CALLS}` }),
+    }),
   );
 });
 
 test("a child that starts using its parent fails", () => {
-  const directory = scratch();
+  const tree = scratch();
+  expectPass(run(tree, { rules: CHILDREN }));
   edit(
-    directory,
+    tree,
     "app/src/content/package.rs",
-    (text) => `${text}\nuse super::schema as _planted;\n`,
+    (text) => `${text}\nuse super::Shape as _planted;\n`,
   );
-  expectFailure(run(directory), `NEW no-child-cycles: ${CHILD_CYCLE}`);
+  expectFailure(
+    run(tree, { rules: CHILDREN }),
+    `NEW no-child-cycles: ${CHILD_CYCLE}`,
+  );
 });
 
 test("a recorded child cycle that is gone fails as stale", () => {
-  const known = path.join(folder("architecture-known-"), "known.yaml");
-  fs.writeFileSync(
-    known,
-    `${fs.readFileSync(KNOWN, "utf8")}  - id: 'no-child-cycles: ${CHILD_CYCLE}'\n    owner: isaac\n    reason: planted\n`,
-  );
   expectFailure(
-    run(scratch(), ["--known", known]),
+    run(scratch(), {
+      rules: CHILDREN,
+      known: known({ id: `no-child-cycles: ${CHILD_CYCLE}` }),
+    }),
     `STALE no-child-cycles: ${CHILD_CYCLE}`,
   );
 });
 
 test("child mode on an edge kind without parents is refused", () => {
-  const directory = scratch();
-  const rules = ruled(directory, (text) =>
-    text.replace(
-      "check: acyclic\n    kind: uses\n    children: true",
-      "check: acyclic\n    kind: imports\n    children: true",
-    ),
+  const rules = rulesOf("no-child-cycles").replace(
+    "check: acyclic\n    kind: uses\n    children: true",
+    "check: acyclic\n    kind: imports\n    children: true",
   );
-  const result = run(directory, ["--rules", rules]);
+  const result = run(scratch(), { rules });
   assert.notStrictEqual(result.status, 0);
   assert.match(result.err, /No parent and child modules for edge kind imports/);
 });
@@ -477,7 +531,8 @@ const FAILING = `NEW ${PLANTED}: "${MARKER}" in`;
 const PLANTED_FUNCTION = `\nfn planted_type() -> &'static str {\n    "${MARKER}"\n}\n`;
 
 function plantedRule(tests) {
-  return `  - id: ${PLANTED}
+  return `rules:
+  - id: ${PLANTED}
     check: forbid_literal
     literals: [${MARKER}]
     owner: app/src/lib.rs
@@ -485,101 +540,76 @@ function plantedRule(tests) {
 ${tests}`;
 }
 
-function withPlantedRule(directory, tests = "    tests: skip\n") {
-  return ruled(directory, (text) => `${text.trimEnd()}\n${plantedRule(tests)}`);
-}
+const SKIPPING = plantedRule("    tests: skip\n");
+const SCANNING = plantedRule("    tests: scan\n");
 
 test("a literal scattered across files fails", () => {
-  const directory = scratch();
+  const tree = scratch();
   for (const file of ["app/src/panels.rs", "app/src/context.rs"])
-    edit(directory, file, (text) => `${text}${PLANTED_FUNCTION}`);
+    append(tree, file, PLANTED_FUNCTION);
   expectFailure(
-    run(directory, ["--rules", withPlantedRule(directory)]),
+    run(tree, { rules: SKIPPING }),
     `${FAILING} app/src/panels.rs has 1 literals, over the limit of 0`,
     `${FAILING} app/src/context.rs has 1 literals, over the limit of 0`,
   );
 });
 
 test("a recorded file that gains another literal fails", () => {
-  const directory = scratch();
-  const rules = withPlantedRule(directory);
-  const known = path.join(folder("architecture-known-"), "known.yaml");
-  fs.writeFileSync(
-    known,
-    `${fs.readFileSync(KNOWN, "utf8")}  - id: '${PLANTED}: "${MARKER}" in app/src/panels.rs'\n    limit: 2\n    owner: isaac\n    reason: planted\n`,
-  );
-  edit(
-    directory,
+  const recorded = known({
+    id: `${PLANTED}: "${MARKER}" in app/src/panels.rs`,
+    limit: 2,
+  });
+  const tree = scratch();
+  append(
+    tree,
     "app/src/panels.rs",
-    (text) =>
-      `${text}${PLANTED_FUNCTION}${PLANTED_FUNCTION.replace("planted_type", "planted_again")}`,
+    `${PLANTED_FUNCTION}${PLANTED_FUNCTION.replace("planted_type", "planted_again")}`,
   );
-  assert.strictEqual(
-    run(directory, ["--rules", rules, "--known", known]).status,
-    0,
-    "two literals pass while two are recorded",
-  );
-  edit(
-    directory,
+  expectPass(run(tree, { rules: SKIPPING, known: recorded }));
+  append(
+    tree,
     "app/src/panels.rs",
-    (text) =>
-      `${text}${PLANTED_FUNCTION.replace("planted_type", "planted_third")}`,
+    PLANTED_FUNCTION.replace("planted_type", "planted_third"),
   );
   expectFailure(
-    run(directory, ["--rules", rules, "--known", known]),
+    run(tree, { rules: SKIPPING, known: recorded }),
     `${FAILING} app/src/panels.rs has 3 literals, over its recorded limit of 2`,
   );
 });
 
 test("the literal in its owner, in comments and inside longer strings passes", () => {
-  const directory = scratch();
-  edit(
-    directory,
-    "app/src/lib.rs",
-    (text) => `${text}\npub const PLANTED: &str = "${MARKER}";\n`,
-  );
-  edit(
-    directory,
+  const tree = scratch();
+  append(tree, "app/src/lib.rs", `\npub const PLANTED: &str = "${MARKER}";\n`);
+  append(
+    tree,
     "app/src/panels.rs",
-    (text) =>
-      `${text}\n// "${MARKER}"\nfn planted_text() -> &'static str {\n    "${MARKER}.md"\n}\n`,
+    `\n// "${MARKER}"\nfn planted_text() -> &'static str {\n    "${MARKER}.md"\n}\n`,
   );
-  const result = run(directory, ["--rules", withPlantedRule(directory)]);
-  assert.strictEqual(result.status, 0, result.out + result.err);
+  expectPass(run(tree, { rules: SKIPPING }));
 });
 
 test("rule scope skips the literal in test files and test modules", () => {
-  const directory = scratch();
-  edit(
-    directory,
-    "app/src/core_slot_tests.rs",
-    (text) => `${text}${PLANTED_FUNCTION}`,
-  );
-  edit(
-    directory,
+  const tree = scratch();
+  append(tree, "app/src/core_slot_tests.rs", PLANTED_FUNCTION);
+  append(
+    tree,
     "app/src/panels.rs",
-    (text) =>
-      `${text}\n#[cfg(test)]\nmod planted {\n    fn planted_type() -> &'static str {\n        "${MARKER}"\n    }\n}\n`,
+    `\n#[cfg(test)]\nmod planted {\n    fn planted_type() -> &'static str {\n        "${MARKER}"\n    }\n}\n`,
   );
-  const result = run(directory, ["--rules", withPlantedRule(directory)]);
-  assert.strictEqual(result.status, 0, result.out + result.err);
+  expectPass(run(tree, { rules: SKIPPING }));
 });
 
 test("rule scope that scans tests fails on the literal in a test file", () => {
-  const directory = scratch();
-  edit(directory, "app/src/tests.rs", (text) => `${text}${PLANTED_FUNCTION}`);
+  const tree = scratch();
+  append(tree, "app/src/tests.rs", PLANTED_FUNCTION);
   expectFailure(
-    run(directory, [
-      "--rules",
-      withPlantedRule(directory, "    tests: scan\n"),
-    ]),
+    run(tree, { rules: SCANNING }),
     `${FAILING} app/src/tests.rs has`,
   );
 });
 
 test("a literal rule without a stated test scope is refused", () => {
-  const directory = scratch();
-  const result = run(directory, ["--rules", withPlantedRule(directory, "")]);
+  const result = run(scratch(), { rules: plantedRule("") });
   assert.notStrictEqual(result.status, 0);
   assert.match(
     result.err,
@@ -587,14 +617,26 @@ test("a literal rule without a stated test scope is refused", () => {
   );
 });
 
+test("the literal in a nested module of a root fails", () => {
+  const tree = scratch();
+  append(tree, "app/src/content/requests.rs", PLANTED_FUNCTION);
+  expectFailure(
+    run(tree, { rules: SKIPPING }),
+    `${FAILING} app/src/content/requests.rs has 1 literals, over the limit of 0`,
+  );
+});
+
 test("a missing rules file names the file and exits without a stack trace", () => {
-  const result = run(scratch(), ["--rules", "/nonexistent/rules.yaml"]);
+  const result = main(["--rules", "/nonexistent/rules.yaml"], () =>
+    snapshotOf(scratch()),
+  );
   assert.strictEqual(result.status, 2);
   assert.match(result.err, /^architecture gate: .*\/nonexistent\/rules\.yaml/);
   assert.doesNotMatch(result.err, /\n\s+at /);
 });
 
 const LEAK = "agent-names-stay-in-adapters";
+const NAMES = rulesOf(LEAK);
 const PLANTS = [
   [
     "a quoted name",
@@ -630,32 +672,30 @@ const PLANTS = [
 
 for (const [form, file, text, message] of PLANTS) {
   test(`${form} outside an adapter fails the agent-name rule`, () => {
-    const directory = scratch();
-    edit(directory, file, (current) => `${current}${text}`);
-    expectFailure(run(directory), message);
+    const tree = scratch();
+    append(tree, file, text);
+    expectFailure(run(tree, { rules: NAMES }), message);
   });
 }
 
 test("an agent name inside its adapter passes", () => {
-  const directory = scratch();
-  edit(
-    directory,
+  const tree = scratch();
+  append(
+    tree,
     "app/src/voyager_agent/codex.rs",
-    (text) =>
-      `${text}\nfn planted(name: &str) -> bool {\n    name == "claude"\n}\n`,
+    `\nfn planted(name: &str) -> bool {\n    name == "claude"\n}\n`,
   );
-  assert.strictEqual(run(directory).status, 0);
+  expectPass(run(tree, { rules: NAMES }));
 });
 
-test("the literal in a nested module of a root fails", () => {
-  const directory = scratch();
-  edit(
-    directory,
-    "app/src/content/requests.rs",
-    (text) => `${text}${PLANTED_FUNCTION}`,
-  );
+test("a new Python proving script fails and names the native environment", () => {
+  const tree = scratch();
+  write(tree, "tests/native/proof_planted.py", "print('planted')\n");
+  write(tree, "experiments/planted/run.py", "print('planted')\n");
+  const result = run(tree, { rules: rulesOf("no-new-python-proving") });
   expectFailure(
-    run(directory, ["--rules", withPlantedRule(directory)]),
-    `${FAILING} app/src/content/requests.rs has 1 literals, over the limit of 0`,
+    result,
+    "NEW no-new-python-proving: tests/native/proof_planted.py (tests/native/proof_planted.py), extend the native environment in tests/native instead of adding a Python script",
   );
+  assert.ok(!result.out.includes("experiments/planted/run.py"), result.out);
 });

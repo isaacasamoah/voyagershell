@@ -2,7 +2,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { parse } = require("./yaml.cjs");
 const { nested } = require("./owners.cjs");
-const { phrases, tracked, isText } = require("./vocabulary.cjs");
+const { phrases, isText } = require("./vocabulary.cjs");
 
 const DOCS = {
   glossary: "docs/glossary.md",
@@ -25,7 +25,8 @@ function owns(entry, names) {
   );
 }
 
-function validate(table, repository, names = tracked(repository)) {
+function validate(table, snapshot) {
+  const names = [...snapshot.blobs.keys()];
   const { contexts, terms, retired } = model(table);
   const problems = [];
   const contextIds = new Set();
@@ -81,7 +82,7 @@ function validate(table, repository, names = tracked(repository)) {
       !name.startsWith(TABLE_PREFIX),
   );
   const text = sources
-    .map((name) => fs.readFileSync(path.join(repository, name), "utf8"))
+    .map((name) => snapshot.read(name))
     .filter(isText)
     .join("\n");
   for (const term of terms)
@@ -177,12 +178,11 @@ function documents(table) {
   ]);
 }
 
-function stale(table, repository) {
+function stale(table, snapshot) {
   return [...documents(table)]
-    .filter(([name, text]) => {
-      const file = path.join(repository, name);
-      return !fs.existsSync(file) || fs.readFileSync(file, "utf8") !== text;
-    })
+    .filter(
+      ([name, text]) => !snapshot.has(name) || snapshot.read(name) !== text,
+    )
     .map(([name]) => `${name} is stale, run ${GENERATE}`);
 }
 
@@ -191,12 +191,11 @@ function generate(table, repository) {
     fs.writeFileSync(path.join(repository, name), text);
 }
 
-function check(table, repository, retired) {
-  const names = tracked(repository);
+function check(table, snapshot, retired) {
   return [
-    ...validate(table, repository, names),
+    ...validate(table, snapshot),
     ...retiredUse(retired, table),
-    ...stale(table, repository),
+    ...stale(table, snapshot),
   ];
 }
 
@@ -204,4 +203,12 @@ function load(file) {
   return parse(fs.readFileSync(file, "utf8"));
 }
 
-module.exports = { check, generate, validate, stale, retiredUse, load };
+module.exports = {
+  check,
+  documents,
+  generate,
+  validate,
+  stale,
+  retiredUse,
+  load,
+};

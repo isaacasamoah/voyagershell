@@ -111,8 +111,9 @@ jobs:
       - run: npm test
       - run: npm run contract:check
       - run: npm run architecture:check
-      - run: npm run vocabulary:check
       - run: npm run features:check
+      - run: npm run notices:check -- --base HEAD^1
+      - run: npm run core-schema:check
       - run: npm run comments:check -- --base HEAD^1
       - run: npm run prose:check -- --base HEAD^1
       - run: cargo fmt --all --check

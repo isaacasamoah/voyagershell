@@ -450,8 +450,8 @@ The native `terminal-input` journey in `tests/native` covers:
 - input to one split while another floods.
 
 Its recipe, `.agents/skills/verify/features/terminal-input.md`, lists what it
-does not cover. The retained Python terminal-grid journey still covers shell grid resize, split
-sizing, IBus/XIM composition and input during a hidden Fleet's output.
+does not cover. No journey covers shell grid resize, split sizing, IBus/XIM
+composition or input during a hidden Fleet's output.
 Performance, native agent behavior, additional terminal styles, complete
 lifecycle and platform acceptance remain open.
 
@@ -459,8 +459,8 @@ lifecycle and platform acceptance remain open.
 
 Every Core call goes through `app/src/core.rs`. Its types come from the
 released schema of the oldest supported Core, 0.1.18. `app/core-schema.cjs`
-reads that release's `schema/hc.openrpc.json` (or `hc schema --json` from an
-installed 0.1.18), refuses any other release or a changed canonical SHA-256, and
+reads that release's schema, committed as `app/core-schema-0.1.18.json`, refuses
+any other release or a changed canonical SHA-256, and
 extracts the used hello, document, terminal, event and server message types.
 Cargo generates the Rust types from that checked schema. Named Core adapter
 methods own the wire conversions; document values remain arbitrary JSON.

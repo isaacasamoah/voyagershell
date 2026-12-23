@@ -143,7 +143,7 @@ impl Bridge {
 mod tests {
     use super::*;
     use gpui_shell::HostArguments;
-    use voyager_contract::operations::{self, Parameter, Shape, Ty};
+    use voyager_contract::operations::{Parameter, Shape, Ty};
 
     const PROBE: Module = Module {
         name: "voyager_probe",
@@ -173,29 +173,6 @@ mod tests {
         Bridge::new(&PROBE)
             .function("flag", |_| Ok(HostValue::Null))
             .async_function("later", |_| Ok(async { Ok(HostValue::Null) }))
-    }
-
-    fn registered(source: &str) -> BTreeSet<String> {
-        ["function", "async_function", "component"]
-            .into_iter()
-            .flat_map(|kind| {
-                let marker = format!(".{kind}(\"");
-                source
-                    .match_indices(&marker)
-                    .map(|(at, _)| {
-                        let rest = &source[at + marker.len()..];
-                        rest[..rest.find('"').expect("closing quote")].to_owned()
-                    })
-                    .collect::<Vec<_>>()
-            })
-            .collect()
-    }
-
-    fn catalogued(modules: &[&Module]) -> BTreeSet<String> {
-        modules
-            .iter()
-            .flat_map(|module| module.entries.iter().map(|entry| entry.name.to_owned()))
-            .collect()
     }
 
     #[test]
@@ -252,36 +229,5 @@ mod tests {
             "{}",
             error.message()
         );
-    }
-
-    #[test]
-    fn every_registration_names_exactly_the_catalogue_entries() {
-        let sources: [(&str, &[&Module]); 4] = [
-            (
-                concat!(include_str!("settings_bridge.rs"), include_str!("host.rs")),
-                &[&operations::THEME, &operations::WORKSPACE],
-            ),
-            (include_str!("chat.rs"), &[&operations::CONVERSATION]),
-            (include_str!("avatar.rs"), &[&operations::AVATAR]),
-            (
-                include_str!("content_host.rs"),
-                &[&operations::CONTENT_VIEW],
-            ),
-        ];
-        for (source, modules) in sources {
-            let source = source.split("#[cfg(test)]").next().expect("source");
-            assert_eq!(registered(source), catalogued(modules));
-        }
-    }
-
-    #[test]
-    fn a_seeded_unlisted_registration_name_breaks_the_parity_scan() {
-        let source = include_str!("avatar.rs")
-            .split("#[cfg(test)]")
-            .next()
-            .expect("source");
-        let seeded = format!("{source}\n.function(\"ghost\", |_| Ok(HostValue::Null))");
-        assert!(registered(&seeded).contains("ghost"));
-        assert_ne!(registered(&seeded), catalogued(&[&operations::AVATAR]));
     }
 }

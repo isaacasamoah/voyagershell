@@ -6,7 +6,7 @@ import sys
 import time
 
 root = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(root / 'tests/native'))
+sys.path.insert(0, str(root / 'experiments/performance/native'))
 from proof_process import process_identity
 
 run, output = map(Path, sys.argv[1:3])

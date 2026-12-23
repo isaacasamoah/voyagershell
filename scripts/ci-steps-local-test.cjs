@@ -26,6 +26,8 @@ test("the workflow plan holds every step from the feature map check and npm test
   const commands = plan(TEXT, "BASE").map((step) => step.command);
   assert.deepStrictEqual(commands, [
     "npm run features:check",
+    "npm run notices:check -- --base BASE",
+    "npm run core-schema:check",
     "npm run comments:check -- --base BASE",
     "npm run prose:check -- --base BASE",
     "cargo fmt --all --check",

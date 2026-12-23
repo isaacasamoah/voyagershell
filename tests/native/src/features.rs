@@ -25,7 +25,6 @@ const END: &str = "<!-- features:end -->";
 #[serde(rename_all = "kebab-case")]
 pub enum Status {
     Covered,
-    PythonOnly,
     None,
 }
 
@@ -38,7 +37,6 @@ pub struct Feature {
     pub sources: Vec<String>,
     pub journeys: Vec<String>,
     pub platforms: Vec<String>,
-    pub python: Vec<String>,
     pub behavior: Status,
     pub performance: Status,
     pub visual: Status,
@@ -71,7 +69,6 @@ impl Status {
     fn label(self) -> &'static str {
         match self {
             Status::Covered => "covered",
-            Status::PythonOnly => "python-only",
             Status::None => "none",
         }
     }
@@ -88,12 +85,7 @@ impl Registry {
         toml::from_str(text).context("Feature registry")
     }
 
-    pub fn validate(
-        &self,
-        files: &[String],
-        native: &[&str],
-        python: &BTreeSet<String>,
-    ) -> Result<()> {
+    pub fn validate(&self, files: &[String], native: &[&str]) -> Result<()> {
         let mut problems = Vec::new();
         let mut seen = BTreeSet::new();
         for feature in &self.feature {
@@ -125,14 +117,8 @@ impl Registry {
             {
                 problems.push(format!("{id}: unknown journey {journey}"));
             }
-            for journey in feature.python.iter().filter(|j| !python.contains(*j)) {
-                problems.push(format!("{id}: unknown Python journey {journey}"));
-            }
             if feature.tiers().contains(&Status::Covered) && feature.journeys.is_empty() {
                 problems.push(format!("{id}: a covered tier needs a native journey"));
-            }
-            if feature.tiers().contains(&Status::PythonOnly) && feature.python.is_empty() {
-                problems.push(format!("{id}: a python-only tier needs a Python journey"));
             }
         }
         for journey in native {
@@ -147,7 +133,7 @@ impl Registry {
 
     pub fn table(&self) -> String {
         let mut table = String::from(
-            "| Feature | Behavior | Performance | Visual | Debug | Native journeys | Python journeys | Platforms |\n| --- | --- | --- | --- | --- | --- | --- | --- |\n",
+            "| Feature | Behavior | Performance | Visual | Debug | Native journeys | Platforms |\n| --- | --- | --- | --- | --- | --- | --- |\n",
         );
         let list = |items: &[String]| {
             if items.is_empty() {
@@ -159,10 +145,9 @@ impl Registry {
         for feature in &self.feature {
             let [behavior, performance, visual, debug] = feature.tiers().map(Status::label);
             table.push_str(&format!(
-                "| {} | {behavior} | {performance} | {visual} | {debug} | {} | {} | {} |\n",
+                "| {} | {behavior} | {performance} | {visual} | {debug} | {} | {} |\n",
                 feature.name,
                 list(&feature.journeys),
-                list(&feature.python),
                 list(&feature.platforms),
             ));
         }
@@ -185,9 +170,8 @@ impl Registry {
                     .count()
             };
             lines.push(format!(
-                "{name}: covered {}, python-only {}, none {}",
+                "{name}: covered {}, none {}",
                 count(Status::Covered),
-                count(Status::PythonOnly),
                 count(Status::None)
             ));
         }
@@ -283,8 +267,13 @@ pub const OUTSIDE_APP: &[&str] = &[
 pub const READ_BY_APP: &[&str] = &["docs/voyager-command.md"];
 
 pub fn app_input(file: &str) -> bool {
-    let outside = OUTSIDE_APP.iter().any(|prefix| file.starts_with(prefix))
-        || (!file.contains('/') && file.ends_with(".md"));
+    let outside = OUTSIDE_APP.iter().any(|entry| {
+        if entry.ends_with('/') {
+            file.starts_with(entry)
+        } else {
+            file == *entry
+        }
+    }) || (!file.contains('/') && file.ends_with(".md"));
     !outside || READ_BY_APP.contains(&file)
 }
 
@@ -364,28 +353,13 @@ pub fn git(root: &Path, args: &[&str]) -> Result<String> {
     Ok(String::from_utf8(output.stdout)?)
 }
 
-fn python_journeys(root: &Path) -> Result<BTreeSet<String>> {
-    let text = std::fs::read_to_string(root.join("tests/native/proof_native_mod_host.py"))?;
-    let choices = text
-        .split_once("choices=[")
-        .and_then(|(_, rest)| rest.split_once(']'))
-        .context("Python journey choices not found")?
-        .0;
-    Ok(choices
-        .split('"')
-        .skip(1)
-        .step_by(2)
-        .map(String::from)
-        .collect())
-}
-
 pub fn load(root: &Path) -> Result<Registry> {
     let registry = Registry::parse(&std::fs::read_to_string(root.join(REGISTRY))?)?;
     let files: Vec<String> = git(root, &["ls-files"])?
         .lines()
         .map(String::from)
         .collect();
-    registry.validate(&files, &Journey::names(), &python_journeys(root)?)?;
+    registry.validate(&files, &Journey::names())?;
     Ok(registry)
 }
 
@@ -394,13 +368,13 @@ pub fn run(args: &[String]) -> Result<i32> {
     let root = Path::new(root.trim());
     let registry = load(root)?;
     let ids = registry.feature.iter().map(|f| f.id.as_str()).collect();
-    let (model, ratchets) = declared_invariants::load(root, &ids)?;
+    let model = declared_invariants::load(root, &ids)?;
     let readme_path = root.join(TABLE_FILE);
     match args {
         [] => {
             print!("{}", registry.table());
             eprintln!("{}", registry.counts());
-            eprintln!("{}", model.counts(&ratchets));
+            eprintln!("{}", model.counts());
         }
         [flag] if flag == "--check" => {
             let readme = std::fs::read_to_string(&readme_path)?;
@@ -424,12 +398,7 @@ pub fn run(args: &[String]) -> Result<i32> {
                 println!("No feature selected by {} changed files", changed.len());
             }
             for Selection { feature } in picked {
-                println!(
-                    "{}\tnative: {}\tpython: {}",
-                    feature.id,
-                    feature.journeys.join(","),
-                    feature.python.join(",")
-                );
+                println!("{}\tnative: {}", feature.id, feature.journeys.join(","));
             }
         }
         [flag, range, output] if flag == "--changed" && output == "--journeys" => {
@@ -454,7 +423,6 @@ path = "Wheel through history."
 sources = ["desktop/src/terminal_scroll.rs"]
 journeys = ["terminal-scrolling"]
 platforms = ["linux"]
-python = ["terminal-scrolling"]
 behavior = "covered"
 performance = "none"
 visual = "none"
@@ -467,8 +435,7 @@ path = "Copy text out of a terminal."
 sources = ["desktop/src/text.rs"]
 journeys = []
 platforms = ["linux"]
-python = ["conversation-ux"]
-behavior = "python-only"
+behavior = "none"
 performance = "none"
 visual = "none"
 debug = "none"
@@ -484,14 +451,8 @@ debug = "none"
         .to_vec()
     }
 
-    fn python() -> BTreeSet<String> {
-        ["terminal-scrolling", "conversation-ux"]
-            .map(String::from)
-            .into()
-    }
-
     fn check(text: &str) -> Result<()> {
-        Registry::parse(text)?.validate(&files(), &["terminal-scrolling"], &python())
+        Registry::parse(text)?.validate(&files(), &["terminal-scrolling"])
     }
 
     fn failure(text: &str) -> String {
@@ -516,18 +477,12 @@ debug = "none"
     #[test]
     fn a_journey_that_covers_no_feature_fails() {
         let bad = SEED.replacen("journeys = [\"terminal-scrolling\"]", "journeys = []", 1);
-        let bad = bad.replacen("behavior = \"covered\"", "behavior = \"python-only\"", 1);
+        let bad = bad.replacen("behavior = \"covered\"", "behavior = \"none\"", 1);
         let bad = bad.replacen("debug = \"covered\"", "debug = \"none\"", 1);
         assert_eq!(
             failure(&bad),
             "journey terminal-scrolling covers no feature"
         );
-    }
-
-    #[test]
-    fn unknown_python_journey_fails() {
-        let bad = SEED.replacen("python = [\"conversation-ux\"]", "python = [\"ghost\"]", 1);
-        assert!(failure(&bad).contains("ghost"));
     }
 
     #[test]
@@ -544,7 +499,7 @@ debug = "none"
 
     #[test]
     fn covered_tier_without_journey_fails() {
-        let bad = SEED.replacen("behavior = \"python-only\"", "behavior = \"covered\"", 1);
+        let bad = SEED.replacen("behavior = \"none\"", "behavior = \"covered\"", 1);
         assert!(failure(&bad).contains("clipboard"));
     }
 
@@ -558,7 +513,7 @@ debug = "none"
     fn table_lists_every_feature_with_status() {
         let table = Registry::parse(SEED).unwrap().table();
         assert!(table.contains("| Terminal scroll | covered | none | none | covered |"));
-        assert!(table.contains("| Clipboard | python-only | none | none | none |"));
+        assert!(table.contains("| Clipboard | none | none | none | none |"));
     }
 
     fn readme(table: &str) -> String {
@@ -570,7 +525,7 @@ debug = "none"
         let registry = Registry::parse(SEED).unwrap();
         let fresh = splice(&readme("old\n"), &registry.table()).unwrap();
         assert_eq!(splice(&fresh, &registry.table()).unwrap(), fresh);
-        let stale = fresh.replace("| Clipboard | python-only", "| Clipboard | covered");
+        let stale = fresh.replace("| Clipboard | none", "| Clipboard | covered");
         assert_ne!(splice(&stale, &registry.table()).unwrap(), stale);
         assert!(splice("no markers", &registry.table()).is_err());
     }
@@ -717,7 +672,7 @@ debug = "none"
             "desktop/patches/gpui-linux-mailbox.patch",
             "tests/native/src/native.rs",
             "tests/native/src/declared_invariants.rs",
-            "tests/native/declared-invariants-ratchets.toml",
+            "tests/native/declared-invariants.toml.orig",
             "docs/voyager-command.md",
             "app/README.md",
         ] {

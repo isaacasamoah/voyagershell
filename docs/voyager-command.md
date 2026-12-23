@@ -147,10 +147,9 @@ start](workspace.md#voyagers-start) describes the launch.
   instructions name.
 - When the app knows the `voyager` command's path, the focus hook repeats
   the rules at every prompt, because Claude Code ignores
-  `--append-system-prompt` when it resumes a conversation. A prompt the app
-  sent from the chat window gets the chat rule and the guide without its voice
-  part. Any other prompt gets the spoken rules and the whole guide, including
-  a `[chat]` prompt that a crew or a person sent straight to the terminal.
+  `--append-system-prompt` when it resumes a conversation. A `[chat]` prompt
+  gets the chat rule and the guide without its voice part. Any other prompt
+  gets the spoken rules and the whole guide.
 
 [How a turn is marked spoken](workspace.md#how-a-turn-is-marked-spoken) describes
 how the app decides which replies to read aloud.

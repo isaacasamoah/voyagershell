@@ -57,10 +57,7 @@ The journey needs the sidebar open and a window of at least 1180 by 1000.
 
 ## Negative control
 
-tests/native/controls/voyage-close.patch makes a confirmed close stop only the
-first program of the Voyage. A candidate built with it must fail
-`close-voyage-confirm` on the expectation `every program of the closed Voyage
-stopped`, with one of B's shells observed live.
+A run with `voyage-close.patch` fails with one of B's shells observed live.
 
 ## Gotchas
 

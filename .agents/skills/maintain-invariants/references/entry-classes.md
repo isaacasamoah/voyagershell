@@ -1,12 +1,12 @@
 # Entry classes
 
-The validator already proves that every link resolves, that a `type_gap`, `gap` or `owner` is present when required, and that the ratchets hold. Judge what it cannot, which is whether the words are true, whether the guard bites and whether the check can fail. Each class below names the reading to do and the evidence that closes it.
+The validator already proves that every link resolves, that a `type_gap`, `gap` or `owner` is present when required, and that each entry names a principle that exists. Judge what it cannot, which is whether the words are true, whether the guard bites and whether the check can fail. Each class below names the reading to do and the evidence that closes it.
 
 ## A. User entry with journey checks
 
 Most `kind = "user"` entries with `journey:` links.
 
-- **Wording.** Read `says` and `source`. Read the owning guide in `docs/` the `features` ids point at, and the code the feature's source globs in `tests/native/features.toml` name. A clause the journeys never exercise is a gap in the check, and a clause the code contradicts is a wording mismatch.
+- **Wording.** Read `says` and `source`. Read the owning guide in `docs/` the `features` ids point at, and the code the feature's source globs in `tests/native/features.toml` name. A clause the journeys never exercise is a gap in the check, and a clause the code does not keep is planned work or a gap, reported as `SKILL.md` stage 3 says, never a wording mismatch.
 - **Check.** Open each linked case in `tests/native/src/journey/<journey>.rs`. Confirm that its assertions read the observable effect the rule names, and not a proxy such as a label or a count. Read the journey's `CONTROL` case and its patch in `tests/native/controls/<journey>.patch`. Say which linked cases the control proves can fail. List the others as unproved to fail.
 - **Control join.** Run `voyager-verification journeys`. It prints JSON with each journey's `control.case` and `control.patch`. Join `control.case` with the entry's `journey:` links. When no linked case is the control's case, no linked case is proved to fail, and the entry says so in its report line. When one is, read the patch hunk and say which clause of `says` it breaks. A patch that breaks reattach logic does not prove that placement survives a relaunch.
 - **Gap text.** When the entry carries a `gap` that names a missing case, confirm that no linked case now covers it, and that the unit it names has not landed.
@@ -28,7 +28,7 @@ Entries with `check = []` and a `gap`.
 
 - Confirm that the unit the `gap` names is still planned, or that it has landed. Search `git log origin/main` and the journey list for the unit and for the case it says it will add. A landed unit with a stale `gap` is a mismatch, and the proposal links the new case.
 - Confirm that `says` still states the intended experience. These entries are the easiest to leave stale, because no check pins them.
-- Search the orphan list in `declared-invariants-ratchets.toml` for a case or guard that serves the entry. Cite the lines of the case that make it fit.
+- Search the journey cases and gates that no entry or principle links for one that serves the entry. Cite the lines of the case that make it fit.
 - Do not propose a check. Propose only that a landed case be linked, or that an obsolete `gap` be rewritten.
 - **Closes with.** The `git log` or `git grep` command and its output.
 
@@ -52,7 +52,7 @@ A `manual:` link.
 `gate:` and `lint:` guards, `kind = "structure"`.
 
 - **Gate.** Read the rule in `tests/architecture/rules.yaml` and the gate code that evaluates it. Confirm that it enforces what `says` states, at the scope `says` implies. Check the `known-violations.yaml` entries that excuse it. Every exception needs its unit, and the limit only falls.
-- **Lint.** Read the scope of the lint script. A scope narrower than `says` is a partial guard, as the existing `source-is-comment-free` gap already records for `content/`.
+- **Lint.** Read the scope of the lint script. A scope narrower than `says` is a partial guard. The comments lint, for one, leaves out `content/` and `tests/architecture/`.
 - **Check field.** These entries have an empty `check` because the gate is its own check. Confirm that `npm run architecture:check` passes and that its fixture tests in `tests/architecture/*-test.cjs` still fail a planted violation. Name the test.
 - **Closes with.** The rule id and the test that fails when it is broken.
 

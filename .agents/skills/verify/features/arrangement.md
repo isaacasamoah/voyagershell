@@ -70,18 +70,6 @@ V1 is the first Vessel, and the journey makes V2, V3 and V4.
   restores it with its button.
 - `split-below-shortcut` splits V2 below with Ctrl+Shift+E.
 
-## Negative control
-
-tests/native/controls/arrangement.patch stops the split tracker from applying
-a saved share. A candidate built with it must fail `restore-shortcut` on the
-expectation `all three terminals are drawn where they were before maximize`,
-because every divider returns to the middle.
-
-tests/native/controls/layouts-load.patch makes the Load entry remove the
-saved layout instead. A candidate built with it must fail
-`layout-save-load-then-home` on the expectation `after Load Focus the Fleet's
-tree is the saved tree`, because V2 stays out of the tree.
-
 ## Gotchas
 
 Drags use `Held::until`, which nudges the held pointer until the app draws the
