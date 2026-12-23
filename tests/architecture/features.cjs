@@ -29,17 +29,17 @@ const WORKFLOW = ".github/workflows/checks.yml";
 
 class Missing extends Error {}
 
-function read(repository, file) {
-  const target = path.join(repository, file);
-  if (!fs.existsSync(target))
+function read(tree, file) {
+  const text = tree.read(file);
+  if (text === undefined)
     throw new Missing(
       `Missing input ${file}, restore it or run from a full checkout`,
     );
-  return fs.readFileSync(target, "utf8");
+  return text;
 }
 
-function tracked(repository) {
-  return execFileSync(
+function diskTree(repository) {
+  const files = execFileSync(
     "git",
     ["-C", repository, "ls-files", "-co", "--exclude-standard"],
     {
@@ -49,6 +49,15 @@ function tracked(repository) {
     .split("\n")
     .filter(Boolean)
     .sort();
+  return {
+    files,
+    read: (file) => {
+      const target = path.join(repository, file);
+      return fs.existsSync(target)
+        ? fs.readFileSync(target, "utf8")
+        : undefined;
+    },
+  };
 }
 
 function matcher(pattern) {
@@ -70,8 +79,8 @@ function matcher(pattern) {
   return new RegExp(`^${source}$`);
 }
 
-function loadRegistry(repository) {
-  const rows = parseTables(read(repository, REGISTRY), "feature");
+function loadRegistry(tree) {
+  const rows = parseTables(read(tree, REGISTRY), "feature");
   const problems = [];
   const seen = new Set();
   for (const row of rows) {
@@ -91,8 +100,8 @@ function loadRegistry(repository) {
   return rows;
 }
 
-function loadGroups(repository) {
-  const document = parse(read(repository, GROUPS)) ?? {};
+function loadGroups(tree) {
+  const document = parse(read(tree, GROUPS)) ?? {};
   const groups = document.groups ?? [];
   const problems = [];
   const ids = new Set();
@@ -114,17 +123,17 @@ function loadGroups(repository) {
   return { groups, checks: document.checks ?? [] };
 }
 
-function nativeJourneys(repository) {
+function nativeJourneys(tree) {
   return new Set(
-    [...read(repository, JOURNEYS).matchAll(/=> "([a-z0-9-]+)" in /g)].map(
+    [...read(tree, JOURNEYS).matchAll(/=> "([a-z0-9-]+)" in /g)].map(
       (m) => m[1],
     ),
   );
 }
 
-function linkInvariants(repository, rows, problems) {
+function linkInvariants(tree, rows, problems) {
   const linked = new Map(rows.map((row) => [row.id, []]));
-  const entries = parseTables(read(repository, INVARIANTS), "invariant", [
+  const entries = parseTables(read(tree, INVARIANTS), "invariant", [
     "principle",
     "principle.clause",
     "envelope",
@@ -157,20 +166,20 @@ function linkInvariants(repository, rows, problems) {
   return linked;
 }
 
-function build(repository) {
-  const rows = loadRegistry(repository);
-  const { groups, checks } = loadGroups(repository);
-  const workflow = read(repository, WORKFLOW);
+function build(tree) {
+  const rows = loadRegistry(tree);
+  const { groups, checks } = loadGroups(tree);
+  const workflow = read(tree, WORKFLOW);
   const runs = new Set(
     [...workflow.matchAll(/^\s*- run: (.+)$/gm)].map((m) => m[1].trim()),
   );
-  const vocabulary = parse(read(repository, VOCABULARY));
+  const vocabulary = parse(read(tree, VOCABULARY));
   const contexts = vocabulary.contexts;
   const generated = (vocabulary.settings?.generated ?? []).map(matcher);
-  const files = tracked(repository);
-  const native = nativeJourneys(repository);
+  const files = tree.files;
+  const native = nativeJourneys(tree);
   const problems = [];
-  const invariants = linkInvariants(repository, rows, problems);
+  const invariants = linkInvariants(tree, rows, problems);
   for (const check of checks)
     if (!rows.some((row) => row.id === check.feature) || !check.run)
       problems.push(
@@ -270,12 +279,7 @@ function build(repository) {
       code,
     };
   });
-  const docMap = loadDocMap(
-    repository,
-    read(repository, DOC_MAP),
-    files,
-    matcher,
-  );
+  const docMap = loadDocMap(tree, read(tree, DOC_MAP), matcher);
   problems.push(...docMap.problems);
   if (problems.length) throw new Error([...new Set(problems)].join("\n"));
   return { features, groups, docMap };
@@ -331,42 +335,29 @@ function options(argv) {
   return chosen;
 }
 
-function main(argv) {
-  const out = (text) => process.stdout.write(`${text}\n`);
-  let chosen;
-  try {
-    chosen = options(argv);
-  } catch (error) {
-    out(`FAIL ${error.message}`);
-    return 1;
-  }
-  const repository = path.resolve(chosen.repository);
-  const write = chosen.write;
-  let model;
-  try {
-    model = build(repository);
-  } catch (error) {
-    out(`FAIL ${error.message}`);
-    return 1;
-  }
-  const wanted = [
+function outputs(model) {
+  return [
     [MAP, mapText(model)],
     [PAGE, pageText(model)],
   ];
-  if (write) {
-    for (const [file, text] of wanted)
-      fs.writeFileSync(path.join(repository, file), text);
-    out(`wrote ${MAP} and ${PAGE} for ${model.features.length} features`);
-    return 0;
+}
+
+function verify(tree, out) {
+  let model;
+  try {
+    model = build(tree);
+  } catch (error) {
+    out(`FAIL ${error.message}`);
+    return 1;
   }
   const problems = [];
-  for (const [file, text] of wanted) {
-    const target = path.join(repository, file);
-    if (!fs.existsSync(target))
+  for (const [file, text] of outputs(model)) {
+    const have = tree.read(file);
+    if (have === undefined)
       problems.push(`${file} is missing, run npm run features:generate`);
-    else if (fs.readFileSync(target, "utf8") !== text)
+    else if (have !== text)
       problems.push(
-        `${file} differs from its inputs${file === MAP ? drift(fs.readFileSync(target, "utf8"), model) : ""}, run npm run features:generate`,
+        `${file} differs from its inputs${file === MAP ? drift(have, model) : ""}, run npm run features:generate`,
       );
   }
   for (const problem of problems) out(`FAIL ${problem}`);
@@ -376,6 +367,30 @@ function main(argv) {
       : `PASS ${model.features.length} features, ${model.features.filter((f) => f.proof === "tests").length} proven by its tests`,
   );
   return problems.length ? 1 : 0;
+}
+
+function main(argv, out = (text) => process.stdout.write(`${text}\n`)) {
+  let chosen;
+  try {
+    chosen = options(argv);
+  } catch (error) {
+    out(`FAIL ${error.message}`);
+    return 1;
+  }
+  const repository = path.resolve(chosen.repository);
+  const tree = diskTree(repository);
+  if (!chosen.write) return verify(tree, out);
+  let model;
+  try {
+    model = build(tree);
+  } catch (error) {
+    out(`FAIL ${error.message}`);
+    return 1;
+  }
+  for (const [file, text] of outputs(model))
+    fs.writeFileSync(path.join(repository, file), text);
+  out(`wrote ${MAP} and ${PAGE} for ${model.features.length} features`);
+  return 0;
 }
 
 function drift(have, model) {
@@ -399,6 +414,7 @@ function drift(have, model) {
 
 module.exports = {
   build,
+  verify,
   mapText,
   pageText,
   matcher,
