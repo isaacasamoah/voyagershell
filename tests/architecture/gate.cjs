@@ -324,6 +324,12 @@ function gate({ snapshot, sources, write = false }) {
       throw new Error(
         `Known violation needs id, owner and reason: ${JSON.stringify(entry)}`,
       );
+  for (const entry of entries)
+    for (const id of vocabularies.keys())
+      if (entry.id.startsWith(`${id}:`))
+        throw new Error(
+          `${id} takes no known violations, fix the word instead: ${entry.id}`,
+        );
   const found = new Map();
   for (const rule of ruleList)
     for (const item of violations(rule, facts)) found.set(item.id, item);

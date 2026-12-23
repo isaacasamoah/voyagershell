@@ -10,6 +10,7 @@ const {
   append,
   expectFailure,
   expectPass,
+  known,
   real,
   rulesOf,
   run,
@@ -69,6 +70,18 @@ test("an old word in new source fails the vocabulary rule", () => {
   const tree = wordsTree();
   append(tree, "app/src/lib.rs", `\npub struct ${OLD_WORD}(pub String);\n`);
   expectFailure(vocabularyRule(tree), "NEW one-vocabulary: vessel-ids has");
+});
+
+test("a known violation cannot excuse an old word", () => {
+  const tree = wordsTree();
+  append(tree, "app/src/lib.rs", `\npub struct ${OLD_WORD}(pub String);\n`);
+  const result = run(tree, {
+    rules: rulesOf("one-vocabulary"),
+    table: WORDS,
+    known: known({ id: "one-vocabulary: vessel-ids" }),
+  });
+  assert.strictEqual(result.status, 2);
+  assert.match(result.err, /one-vocabulary takes no known violations/);
 });
 
 const PLANTS = [
