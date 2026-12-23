@@ -95,18 +95,30 @@ test("a source file claimed by two contexts fails and names both", () => {
 test("a file listed inside another context's folder fails the vocabulary check", () => {
   const { validate } = require("./glossary.cjs");
   const { parse } = require("./yaml.cjs");
-  const table = parse(
-    fs.readFileSync(
-      path.join(ROOT, "tests/architecture/vocabulary.yaml"),
-      "utf8",
-    ),
+  const { snapshotOf } = require("./memory.cjs");
+  const table = parse(`contexts:
+  - id: placement
+    name: Placement
+    summary: 'Decides where each Vessel sits.'
+    guide: docs/workspace.md
+    owns: [app/src/workspace.rs, app/src/content/package.rs]
+  - id: content
+    name: Content
+    summary: 'Owns Vessel types.'
+    guide: docs/content.md
+    owns: [app/src/content/]
+terms: []
+`);
+  const problems = validate(
+    table,
+    snapshotOf({
+      "docs/workspace.md": "",
+      "docs/content.md": "",
+      "app/src/workspace.rs": "",
+      "app/src/content/package.rs": "",
+    }),
   );
-  table.contexts
-    .find((context) => context.id === "placement")
-    .owns.push("app/src/content/package.rs");
-  assert.ok(
-    validate(table, ROOT).includes(
-      "app/src/content/package.rs of placement is inside app/src/content/ of content",
-    ),
-  );
+  assert.deepStrictEqual(problems, [
+    "app/src/content/package.rs of placement is inside app/src/content/ of content",
+  ]);
 });

@@ -2,7 +2,7 @@ const { execFileSync } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
 const { parse } = require("./yaml.cjs");
-const { glob } = require("./snapshot.cjs");
+const { Snapshot, glob } = require("./snapshot.cjs");
 
 const HERE = __dirname;
 const TABLE = path.join(HERE, "vocabulary.yaml");
@@ -417,17 +417,15 @@ function main(args) {
     process.stdout.write("glossary and context map written\n");
     return;
   }
-  const names = tracked(repository);
-  const found = scan(table, names, (name) =>
-    fs.readFileSync(path.join(repository, name), "utf8"),
-  );
+  const snapshot = Snapshot.workingTree(repository);
+  const found = scanSnapshot(table, snapshot);
   process.stdout.write(report(found, table));
   const show = option("--show");
   for (const hit of found.get(show) ?? [])
     process.stdout.write(
       `${hit.file}:${hit.line}: ${hit.text.trim().slice(0, 160)}\n`,
     );
-  const problems = glossary.check(raw, repository, table.retired);
+  const problems = glossary.check(raw, snapshot, table.retired);
   for (const problem of problems) process.stdout.write(`${problem}\n`);
   process.stdout.write(found.size || problems.length ? "FAIL\n" : "PASS\n");
   process.exitCode = found.size || problems.length ? 1 : 0;

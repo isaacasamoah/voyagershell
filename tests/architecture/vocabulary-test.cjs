@@ -1,29 +1,72 @@
 const assert = require("node:assert");
 const { execFileSync, spawnSync } = require("node:child_process");
 const fs = require("node:fs");
+const os = require("node:os");
 const path = require("node:path");
-const { test } = require("node:test");
+const { after, test } = require("node:test");
+const { ENV, copy, editCopy } = require("./fixture.cjs");
+const glossary = require("./glossary.cjs");
+const vocabulary = require("./vocabulary.cjs");
 const {
-  ENV,
-  copy,
-  editCopy,
-  scratch,
-  folder,
-  run,
+  append,
   edit,
   expectFailure,
-} = require("./fixture.cjs");
+  expectPass,
+  real,
+  rulesOf,
+  run,
+  scratch,
+  snapshotOf,
+  write,
+} = require("./memory.cjs");
+const { parse, stringify } = require("./yaml.cjs");
+
+const temporary = [];
+after(() => {
+  for (const directory of temporary)
+    fs.rmSync(directory, { recursive: true, force: true });
+});
 
 const OLD_WORD = ["Content", "Id"].join("");
 
+const REAL = parse(real("vocabulary.yaml"));
+const WORDS = stringify({
+  ...REAL,
+  contexts: [
+    {
+      id: "words",
+      name: "Words",
+      summary: "The retired words.",
+      guide: "docs/words.md",
+      owns: ["app/src/lib.rs"],
+      uses: [],
+    },
+  ],
+  terms: [...new Set(REAL.retired.map((entry) => entry.term))].map((term) => ({
+    term,
+    context: "words",
+    meaning: "A word.",
+  })),
+});
+
+function wordsTree(files = {}) {
+  const tree = scratch({ "docs/words.md": "# Words\n", ...files });
+  for (const [name, text] of glossary.documents(parse(WORDS)))
+    write(tree, name, text);
+  return tree;
+}
+
+const vocabularyRule = (tree) =>
+  run(tree, { rules: rulesOf("one-vocabulary"), table: WORDS });
+
+test("a consistent tree passes the vocabulary rule", () => {
+  expectPass(vocabularyRule(wordsTree()));
+});
+
 test("an old word in new source fails the vocabulary rule", () => {
-  const directory = scratch();
-  edit(
-    directory,
-    "app/src/lib.rs",
-    (text) => `${text}\npub struct ${OLD_WORD}(pub String);\n`,
-  );
-  expectFailure(run(directory), "NEW one-vocabulary: vessel-ids has");
+  const tree = wordsTree();
+  append(tree, "app/src/lib.rs", `\npub struct ${OLD_WORD}(pub String);\n`);
+  expectFailure(vocabularyRule(tree), "NEW one-vocabulary: vessel-ids has");
 });
 
 const PLANTS = [
@@ -66,9 +109,9 @@ const PLANTS = [
 
 for (const [file, line, group] of PLANTS) {
   test(`a planted line in ${file} fails ${group}`, () => {
-    const directory = scratch();
-    edit(directory, file, (text) => `${text}\n${line}\n`);
-    expectFailure(run(directory), `NEW one-vocabulary: ${group} has`);
+    const tree = wordsTree();
+    append(tree, file, `\n${line}\n`);
+    expectFailure(vocabularyRule(tree), `NEW one-vocabulary: ${group} has`);
   });
 }
 
@@ -87,35 +130,23 @@ function codemod(directory, stage) {
   return { status: result.status, out: result.stdout, err: result.stderr };
 }
 
-function vocabularyCheck(directory, extra = []) {
-  execFileSync("git", ["add", "-A"], { cwd: directory });
-  const result = spawnSync(
-    "node",
-    [
-      path.join(__dirname, "vocabulary.cjs"),
-      "--repository",
-      directory,
-      ...extra,
-    ],
-    { encoding: "utf8", env: ENV },
-  );
-  return { status: result.status, out: result.stdout, err: result.stderr };
-}
+const LINK = `[Herdr](https://github.com/herdrdev/herdr-app/blob/x/defaults/${["mo", "ds"].join("")}/worktree/main.js)`;
 
-test("a link into another repository passes the vocabulary rule and the codemod leaves it", () => {
-  const link = `[Herdr](https://github.com/herdrdev/herdr-app/blob/x/defaults/${["mo", "ds"].join("")}/worktree/main.js)`;
-  const tree = scratch();
-  edit(tree, "docs/workspace.md", (text) => `${text}\n${link}\n`);
-  const result = run(tree);
-  assert.strictEqual(result.status, 0, result.out + result.err);
+test("a link into another repository passes the vocabulary rule", () => {
+  const tree = wordsTree({ "docs/workspace.md": "# Workspace\n" });
+  append(tree, "docs/workspace.md", `\n${LINK}\n`);
+  expectPass(vocabularyRule(tree));
+});
+
+test("the codemod leaves a link into another repository", () => {
   const directory = copy();
-  editCopy(directory, "docs/workspace.md", (text) => `${text}\n${link}\n`);
+  editCopy(directory, "docs/workspace.md", (text) => `${text}\n${LINK}\n`);
   execFileSync("git", ["add", "-A"], { cwd: directory });
   for (const stage of ["2", "5"]) codemod(directory, stage);
   assert.ok(
     fs
       .readFileSync(path.join(directory, "docs/workspace.md"), "utf8")
-      .includes(link),
+      .includes(LINK),
   );
 });
 
@@ -284,7 +315,6 @@ const FORMS = [
   ],
 ];
 
-const vocabulary = require("./vocabulary.cjs");
 const TABLE = vocabulary.load(fs.readFileSync(vocabulary.TABLE, "utf8"));
 const groups = (file, text) =>
   new Set(vocabulary.scan(TABLE, [file], () => text).keys());
@@ -423,13 +453,13 @@ for (const [form, file, line] of ALLOWED)
   });
 
 test("the gate names a planted retired form end to end", () => {
-  const directory = scratch();
-  edit(
-    directory,
+  const tree = wordsTree();
+  append(
+    tree,
     "docs/content.md",
-    (text) => `${text}\nA ${join("Content", " Type")} is a thing.\n`,
+    `\nA ${join("Content", " Type")} is a thing.\n`,
   );
-  const result = run(directory);
+  const result = vocabularyRule(tree);
   expectFailure(result, "NEW one-vocabulary: content-words has");
   assert.doesNotMatch(result.out, /NaN/);
 });
@@ -465,111 +495,179 @@ test("the codemod rewrites a Python get of an old stored key", () => {
   );
 });
 
-test("the vocabulary check passes on the current checkout", () => {
-  const result = vocabularyCheck(copy());
-  assert.strictEqual(result.status, 0, result.out + result.err);
-  assert.match(result.out, /PASS\n$/);
+const TABLE_TEXT = `settings:
+  skip: ['docs/glossary.md']
+contexts:
+  - id: placement
+    name: Placement
+    summary: 'Decides where each Vessel sits.'
+    guide: docs/workspace.md
+    owns: [app/src/workspace.rs]
+    uses: []
+  - id: content
+    name: Content
+    summary: 'Owns Vessel types.'
+    guide: docs/content.md
+    owns: [app/src/content/]
+    uses: [Voyage]
+terms:
+  - term: Voyage
+    context: placement
+    meaning: 'A space containing Fleets.'
+    code: [VoyageId]
+  - term: Fleet
+    context: placement
+    meaning: 'A tab in a Voyage.'
+    code: [FleetId]
+retired:
+  - id: retired-${OLD_UI}-package
+    group: canvas-package
+    words: ${OLD_UI} package
+    term: Fleet
+`;
+
+const STALE = (name) => `${name} is stale, run npm run vocabulary:generate`;
+
+function consistent(table = TABLE_TEXT) {
+  const tree = {
+    "docs/workspace.md": "# Workspace\n",
+    "docs/content.md": "# Content\n",
+    "app/src/workspace.rs": "pub struct VoyageId;\npub struct FleetId;\n",
+    "app/src/content/package.rs": "",
+  };
+  for (const [name, text] of glossary.documents(parse(table)))
+    tree[name] = text;
+  return tree;
+}
+
+function problems(table = TABLE_TEXT, tree = consistent(table)) {
+  return glossary.check(
+    parse(table),
+    snapshotOf(tree),
+    vocabulary.load(table).retired,
+  );
+}
+
+test("the vocabulary check passes a consistent table and tree", () => {
+  assert.deepStrictEqual(problems(), []);
 });
 
 test("the vocabulary check names a stale glossary", () => {
-  const directory = copy();
-  editCopy(directory, "docs/glossary.md", (text) => `${text}\nextra\n`);
-  const result = vocabularyCheck(directory);
-  assert.strictEqual(result.status, 1);
-  assert.match(
-    result.out,
-    /docs\/glossary.md is stale, run npm run vocabulary:generate/,
-  );
+  const tree = consistent();
+  tree["docs/glossary.md"] += "\nextra\n";
+  assert.deepStrictEqual(problems(TABLE_TEXT, tree), [
+    STALE("docs/glossary.md"),
+  ]);
 });
 
 test("the vocabulary check names a word with two owners or no meaning", () => {
-  const directory = copy();
-  editCopy(
-    directory,
-    "tests/architecture/vocabulary.yaml",
-    (text) =>
-      `${text.replace("  - term: Fleet\n", "  - term: Voyage\n    context: placement\n    meaning: 'Again.'\n  - term: Fleet\n")}`,
+  const table = TABLE_TEXT.replace(
+    "  - term: Fleet\n",
+    "  - term: Voyage\n    context: placement\n    meaning: 'Again.'\n  - term: Fleet\n",
   );
-  const result = vocabularyCheck(directory, [
-    "--table",
-    path.join(directory, "tests/architecture/vocabulary.yaml"),
-  ]);
-  assert.strictEqual(result.status, 1);
-  assert.match(result.out, /term Voyage is defined twice/);
+  assert.deepStrictEqual(problems(table), ["term Voyage is defined twice"]);
 });
 
 test("the vocabulary check names a retired word in a definition", () => {
-  const directory = copy();
-  editCopy(directory, "tests/architecture/vocabulary.yaml", (text) =>
-    text.replace("A tab in a Voyage.", `A ${OLD_UI} package in a Voyage.`),
+  const table = TABLE_TEXT.replace(
+    "A tab in a Voyage.",
+    `A ${OLD_UI} package in a Voyage.`,
   );
-  const result = vocabularyCheck(directory, [
-    "--table",
-    path.join(directory, "tests/architecture/vocabulary.yaml"),
+  assert.deepStrictEqual(problems(table), [
+    `term Fleet uses the retired word "${OLD_UI} package" in its meaning`,
   ]);
-  assert.strictEqual(result.status, 1);
-  assert.ok(
-    result.out.includes(`term Fleet uses the retired word "${OLD_UI} package"`),
-  );
 });
 
 test("the vocabulary check names a context that owns a missing file", () => {
-  const directory = copy();
-  editCopy(directory, "tests/architecture/vocabulary.yaml", (text) =>
-    text.replace("app/src/core.rs,", "app/src/gone.rs,"),
+  const table = TABLE_TEXT.replace(
+    "owns: [app/src/workspace.rs]",
+    "owns: [app/src/gone.rs]",
   );
-  const result = vocabularyCheck(directory, [
-    "--table",
-    path.join(directory, "tests/architecture/vocabulary.yaml"),
+  assert.deepStrictEqual(problems(table), [
+    "context placement owns app/src/gone.rs, which has no file",
   ]);
-  assert.strictEqual(result.status, 1);
-  assert.match(
-    result.out,
-    /context core-adapter owns app\/src\/gone.rs, which has no file/,
-  );
 });
 
 const GONE = join("FleetId", "ThatIsGone");
 
 test("the vocabulary check names a code name that is gone", () => {
-  const directory = copy();
-  editCopy(directory, "tests/architecture/vocabulary.yaml", (text) =>
-    text.replace("code: [FleetId]", `code: [${GONE}]`),
-  );
-  const result = vocabularyCheck(directory, [
-    "--table",
-    path.join(directory, "tests/architecture/vocabulary.yaml"),
+  const table = TABLE_TEXT.replace("code: [FleetId]", `code: [${GONE}]`);
+  assert.deepStrictEqual(problems(table), [
+    `term Fleet names code ${GONE}, which is gone`,
   ]);
-  assert.strictEqual(result.status, 1);
-  assert.match(
-    result.out,
-    new RegExp(`term Fleet names code ${GONE}, which is gone`),
-  );
 });
 
 test("renaming a glossary code name out of the product makes the check fail", () => {
-  const directory = copy();
-  const rename = (folder) => {
-    for (const entry of fs.readdirSync(path.join(directory, folder), {
-      withFileTypes: true,
-    })) {
-      const relative = path.join(folder, entry.name);
-      if (entry.isDirectory()) rename(relative);
-      else if (entry.isFile()) {
-        const file = path.join(directory, relative);
-        const text = fs.readFileSync(file);
-        if (text.includes(0)) continue;
-        const source = text.toString("utf8");
-        const next = source.replace(/\bFleetId\b/g, "FleetKey");
-        if (next !== source) fs.writeFileSync(file, next);
-      }
-    }
+  const tree = consistent();
+  for (const name of Object.keys(tree))
+    if (!name.startsWith("docs/"))
+      tree[name] = tree[name].replace(/\bFleetId\b/g, "FleetKey");
+  assert.deepStrictEqual(problems(TABLE_TEXT, tree), [
+    "term Fleet names code FleetId, which is gone",
+  ]);
+});
+
+test("the vocabulary check names a deleted document as stale", () => {
+  const tree = consistent();
+  delete tree["docs/context-map.md"];
+  assert.deepStrictEqual(problems(TABLE_TEXT, tree), [
+    STALE("docs/context-map.md"),
+  ]);
+});
+
+test("the gate names a stale glossary and a gone code name", () => {
+  const tree = consistent();
+  tree["docs/glossary.md"] += "\nextra\n";
+  tree["app/src/workspace.rs"] = "pub struct VoyageId;\n";
+  const result = run(tree, {
+    rules: rulesOf("one-vocabulary"),
+    table: TABLE_TEXT,
+  });
+  expectFailure(
+    result,
+    `NEW one-vocabulary: ${STALE("docs/glossary.md")}`,
+    "NEW one-vocabulary: term Fleet names code FleetId, which is gone",
+  );
+});
+
+test("the command passes a clean repository and fails a planted retired word", () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "vocabulary-run-"));
+  temporary.push(directory);
+  const table = path.join(directory, "table.yaml");
+  fs.writeFileSync(table, TABLE_TEXT);
+  const repository = path.join(directory, "repository");
+  for (const [name, text] of Object.entries(consistent())) {
+    fs.mkdirSync(path.dirname(path.join(repository, name)), {
+      recursive: true,
+    });
+    fs.writeFileSync(path.join(repository, name), text);
+  }
+  execFileSync("git", ["init", "-q"], { cwd: repository });
+  const command = () => {
+    const result = spawnSync(
+      "node",
+      [
+        path.join(__dirname, "vocabulary.cjs"),
+        "--repository",
+        repository,
+        "--table",
+        table,
+      ],
+      { encoding: "utf8", env: ENV },
+    );
+    return { status: result.status, out: result.stdout, err: result.stderr };
   };
-  for (const folder of ["app", "contract", "desktop", "tests/native"])
-    rename(folder);
-  const result = vocabularyCheck(directory);
-  assert.strictEqual(result.status, 1, result.out);
-  assert.match(result.out, /term Fleet names code FleetId, which is gone/);
+  const clean = command();
+  assert.strictEqual(clean.status, 0, clean.out + clean.err);
+  assert.match(clean.out, /^\nPASS\n$/);
+  fs.appendFileSync(
+    path.join(repository, "app/src/workspace.rs"),
+    `// the ${OLD_UI} package\n`,
+  );
+  const planted = command();
+  assert.strictEqual(planted.status, 1, planted.out + planted.err);
+  assert.match(planted.out, /canvas-package\n/);
+  assert.match(planted.out, /FAIL\n$/);
 });
 
 test("the codemod writes Vessel ID with the glossary case", () => {
@@ -583,21 +681,4 @@ test("the codemod writes Vessel ID with the glossary case", () => {
     fs.readFileSync(planted, "utf8"),
     "The Vessel ID is stable.\n",
   );
-});
-
-test("the vocabulary check names a deleted tracked document as stale", () => {
-  const directory = copy();
-  execFileSync("git", ["add", "-A"], { cwd: directory });
-  fs.rmSync(path.join(directory, "docs/context-map.md"));
-  const result = spawnSync(
-    "node",
-    [path.join(__dirname, "vocabulary.cjs"), "--repository", directory],
-    { encoding: "utf8", env: ENV },
-  );
-  assert.strictEqual(result.status, 1, result.stdout + result.stderr);
-  assert.match(
-    result.stdout,
-    /docs\/context-map.md is stale, run npm run vocabulary:generate/,
-  );
-  assert.doesNotMatch(result.stderr, /ENOENT/);
 });

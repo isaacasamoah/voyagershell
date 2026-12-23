@@ -4,6 +4,7 @@ const { Snapshot } = require("./snapshot.cjs");
 const { observe, lockReach } = require("./observe.cjs");
 const { parse } = require("./yaml.cjs");
 const vocabulary = require("./vocabulary.cjs");
+const glossary = require("./glossary.cjs");
 const literals = require("./literals.cjs");
 const texts = require("./texts.cjs");
 const ownersOf = require("./owners.cjs");
@@ -210,13 +211,18 @@ function violations(rule, facts) {
     rule.check === "forbid_literal" ||
     rule.check === "forbid_text"
   ) {
-    return [...facts.terms.get(rule.id)].map(([id, hits]) => ({
+    const hits = [...facts.terms.get(rule.id)].map(([id, found]) => ({
       id: `${rule.id}: ${id}`,
-      at: `${hits[0].file}:${hits[0].line}`,
-      count: hits.length,
+      at: `${found[0].file}:${found[0].line}`,
+      count: found.length,
       unit: rule.check === "forbid_literal" ? "literals" : "hits",
       limit: 0,
     }));
+    const problems = (facts.problems.get(rule.id) ?? []).map((problem) => ({
+      id: `${rule.id}: ${problem}`,
+      at: null,
+    }));
+    return [...hits, ...problems];
   }
   if (rule.check === "one_owner") {
     return ownersOf
@@ -249,10 +255,13 @@ function fromDisk({
 
 function gate({ snapshot, sources, write = false }) {
   const ruleList = parse(sources.rules()).rules;
-  const tables = new Map(
+  const vocabularies = new Map(
     ruleList
       .filter((rule) => rule.check === "forbid_terms")
-      .map((rule) => [rule.id, vocabulary.load(sources.table(rule.table))]),
+      .map((rule) => {
+        const text = sources.table(rule.table);
+        return [rule.id, { raw: parse(text), table: vocabulary.load(text) }];
+      }),
   );
   const exact = ruleList
     .filter((rule) => rule.check === "forbid_literal")
@@ -265,7 +274,7 @@ function gate({ snapshot, sources, write = false }) {
     undefined,
     (snapshot) =>
       new Map([
-        ...[...tables].map(([id, table]) => [
+        ...[...vocabularies].map(([id, { table }]) => [
           id,
           vocabulary.scanSnapshot(table, snapshot),
         ]),
@@ -297,6 +306,12 @@ function gate({ snapshot, sources, write = false }) {
     crossEdges,
     intended: ownersOf.loadIntended(sources.intended()),
     terms: observation.scanned,
+    problems: new Map(
+      [...vocabularies].map(([id, { raw, table }]) => [
+        id,
+        glossary.check(raw, snapshot, table.retired),
+      ]),
+    ),
     edges: observation.observed.edges,
     unresolved: observation.observed.unresolved,
     sizes: observation.sizes,
