@@ -75,22 +75,6 @@ contexts:
 Journey::Workspace => "workspace" in "workspace.rs",
 `,
   "tests/native/declared-invariants.toml": "",
-  "tests/native/doc-map.toml": `[[section]]
-doc = "README.md"
-sources = []
-
-[[section]]
-doc = "README.md#first-steps"
-sources = ["app/src/panels.rs"]
-
-[[section]]
-doc = "docs/voice.md"
-sources = []
-
-[[section]]
-doc = "docs/voice.md#where-the-files-are-found"
-sources = ["app/src/chat.rs", "app/src/omni.rs", "app/src/scope.rs"]
-`,
   "README.md": "# Voyager\n\n## First steps\n\nInstall it.\n",
   "docs/voice.md":
     "# Voice\n\n## Where the files are found\n\nSee `app/src/chat.rs`.\n",
@@ -429,84 +413,6 @@ test("a declared invariant naming an unknown feature fails and names it", () => 
     check(files),
     "FAIL tests/native/declared-invariants.toml: invariant planted-invariant names feature portalz, which is not in tests/native/features.toml; use a feature id from it",
   );
-});
-
-test("a new guide section with no doc map entry fails and offers a stub from the code it names", () => {
-  const files = scratch();
-  edit(
-    files,
-    "docs/voice.md",
-    (text) =>
-      `${text}\n## Cold start\n\nThe engine starts in \`app/src/omni.rs\`.\n`,
-  );
-  fails(
-    check(files),
-    'tests/native/doc-map.toml has no entry for docs/voice.md#cold-start. Add one that lists the code the section describes, starting from [[section]] doc = "docs/voice.md#cold-start" sources = ["app/src/omni.rs"]',
-  );
-});
-
-test("a doc map entry for a renamed section fails and says to rename it", () => {
-  const files = scratch();
-  edit(files, "README.md", (text) =>
-    text.replace("## First steps", "## Get started"),
-  );
-  fails(
-    check(files),
-    "README.md#first-steps is not a section of README.md",
-    "has no entry for README.md#get-started",
-  );
-});
-
-test("a doc map source that matches nothing fails", () => {
-  const files = scratch();
-  edit(files, "tests/native/doc-map.toml", (text) =>
-    text.replace(
-      'doc = "docs/voice.md#where-the-files-are-found"\nsources = [',
-      'doc = "docs/voice.md#where-the-files-are-found"\nsources = ["app/src/gone.rs", ',
-    ),
-  );
-  fails(check(files), "lists app/src/gone.rs, which matches no file");
-});
-
-test("a new source file in no doc section fails until a section or the undocumented list names it", () => {
-  const files = scratch();
-  files["app/src/planted_home.rs"] = "";
-  fails(
-    check(files),
-    "FAIL app/src/planted_home.rs is in no doc section. Add it to the sources of the section in tests/native/doc-map.toml that describes it, or list it under [[undocumented]] with the reason no doc needs to",
-  );
-  edit(
-    files,
-    "tests/native/doc-map.toml",
-    (text) =>
-      `${text}\n[[undocumented]]\npath = "app/src/planted_home.rs"\nreason = ""\n`,
-  );
-  fails(check(files), "undocumented app/src/planted_home.rs needs a reason");
-  edit(files, "tests/native/doc-map.toml", (text) =>
-    text.replace('reason = ""', 'reason = "A planted file for this test."'),
-  );
-  assert.strictEqual(check(generated(files)).status, 0);
-});
-
-test("a new test file needs no doc section", () => {
-  const files = scratch();
-  files["app/src/planted_tests.rs"] = "";
-  const result = check(files);
-  assert.strictEqual(result.status, 0, result.out);
-});
-
-test("repeated headings get numbered anchors and fenced lines are not headings", () => {
-  const { sections, slug } = require("./doc-map.cjs");
-  const found = sections(
-    "Intro\n## Step 1. Build the `app`\n```sh\n## not a heading\n```\n### Checks\n## Checks\n",
-  ).map((section) => section.anchor);
-  assert.deepStrictEqual(found, [
-    "",
-    "step-1-build-the-app",
-    "checks",
-    "checks-1",
-  ]);
-  assert.strictEqual(slug("Choose Voyager's agent"), "choose-voyagers-agent");
 });
 
 test("the command checks, writes and rechecks a repository on disk", () => {

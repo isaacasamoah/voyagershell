@@ -122,11 +122,6 @@ validates it and prints the coverage table. `features --write` regenerates the t
 `.agents/skills/verify/features/README.md`, `features --check` fails when it is stale and
 `features --changed GIT_RANGE` lists the features and journeys a diff touches.
 
-`tests/native/doc-map.toml` sits beside it. It names the code that each section of the
-README, this guide and the guides in `docs/` describes. `npm run features:check` checks it,
-and [the doc map](../../docs/features.md#the-doc-map) says what a pull request owes the docs
-when it changes that code.
-
 `desktop/build.rs` stamps `voyager-shell` with the commit it was built from. The stamp is
 the `HEAD` commit, with `-dirty` added when a file under `app/`, `contract/`,
 `content/`, `desktop/` or `distribution/`, or `Cargo.toml` or `Cargo.lock`, differs from

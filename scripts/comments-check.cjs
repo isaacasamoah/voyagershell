@@ -272,7 +272,7 @@ const check = {
     [...commentLines(file.text, languageOf(file.path))].map((line) => ({
       line,
       message:
-        "added comment. Fix: delete it, and put the reason in the owning document under docs/.",
+        "added comment. Fix: delete it. If the reason matters, make it a type, a test, a journey case or an architecture rule.",
     })),
 };
 
