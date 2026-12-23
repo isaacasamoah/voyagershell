@@ -32,15 +32,11 @@ version.workspace = true
 `;
 const GH = `#!/bin/sh
 echo "gh $*" >> "$FAKE_LOG"
-case "$1 $2" in
-  "run list") echo "$FAKE_GH_RUN" ;;
-  "run watch") exit "\${FAKE_GH_WATCH:-0}" ;;
-esac
 exit 0
 `;
 const NPM = `#!/bin/sh
 echo "npm $*" >> "$FAKE_LOG"
-[ "$1 $2" = "run ci:local" ] && exit "\${FAKE_CI:-0}"
+[ "$2" = "$FAKE_NPM_FAIL" ] && exit 1
 exit 0
 `;
 const CARGO = `#!/bin/sh
@@ -141,7 +137,7 @@ function fixture() {
         env: gitEnv({
           PATH: `${bin}:${process.env.PATH}`,
           FAKE_LOG: log,
-          RELEASE_POLL_SECONDS: "0",
+          RELEASE_TODAY: "2026-12-01",
           ...env,
         }),
       });
@@ -177,43 +173,83 @@ function refuses(f, args, pattern, env) {
   return result;
 }
 
-test("prepare refuses what it must before it touches the tree", () => {
+test("release refuses what it must before it touches the tree", () => {
   withFixture((f) => {
-    refuses(f, ["prepare", "v0.2.0"], /not a plain version/);
-    refuses(f, ["prepare", "0.3.0"], /no "## \[0.3.0\] - YYYY-MM-DD" entry/);
+    refuses(f, ["v0.2.0"], /not a plain version/);
+    refuses(f, ["0.3.0"], /no "## \[0.3.0\] - YYYY-MM-DD" entry/);
     write(path.join(f.work, "dirty.txt"), "x");
-    refuses(f, ["prepare", "0.2.0"], /working tree must be clean/);
+    refuses(f, ["0.2.0"], /working tree must be clean/);
     fs.rmSync(path.join(f.work, "dirty.txt"));
     git(f.work, "commit", "-q", "--allow-empty", "-m", "Ahead");
-    refuses(f, ["prepare", "0.2.0"], /not at origin\/main/);
+    refuses(f, ["0.2.0"], /not at origin\/main/);
     git(f.work, "reset", "-q", "--hard", "origin/main");
     assert.strictEqual(git(f.work, "branch", "--list", "release/*"), "");
   });
 });
 
-test("prepare refuses a tag that already exists", () => {
+test("release refuses an entry dated after today and accepts one dated today", () => {
+  withFixture((f) => {
+    refuses(
+      f,
+      ["0.2.0"],
+      /dated 2026-12-01, which is after today \(2026-11-30\)/,
+      {
+        RELEASE_TODAY: "2026-11-30",
+      },
+    );
+    assert.strictEqual(git(f.work, "branch", "--list", "release/*"), "");
+    const result = f.release(["0.2.0"], { RELEASE_TODAY: "2026-12-01" });
+    assert.strictEqual(result.status, 0, result.stdout + result.stderr);
+  });
+});
+
+test("release reads today from the clock when it is not told", () => {
+  withFixture((f) => {
+    write(
+      path.join(f.work, "CHANGELOG.md"),
+      `## [0.3.0] - 2999-01-01\n\n- Far away\n\n${CHANGELOG}`,
+    );
+    git(f.work, "commit", "-q", "-am", "Dated far ahead");
+    git(f.work, "push", "-q", "origin", "main");
+    refuses(f, ["0.3.0"], /which is after today/, { RELEASE_TODAY: "" });
+    const result = f.release(["0.2.0"], { RELEASE_TODAY: "" });
+    assert.strictEqual(result.status, 0, result.stdout + result.stderr);
+  });
+});
+
+test("release refuses a tag that already exists", () => {
   withFixture((f) => {
     git(f.work, "tag", "v0.2.0");
-    const result = f.release(["prepare", "0.2.0"]);
+    const result = f.release(["0.2.0"]);
     assert.strictEqual(result.status, 1);
     assert.match(result.stderr, /v0.2.0 already exists/);
     assert.strictEqual(git(f.work, "branch", "--list", "release/*"), "");
   });
 });
 
-test("prepare of the version the workspace already reads has nothing to do", () => {
+test("release refuses the version the workspace already reads", () => {
   withFixture((f) => {
-    const result = f.release(["prepare", "0.1.0"]);
-    assert.strictEqual(result.status, 0, result.stderr);
-    assert.match(result.stdout, /nothing to prepare/);
+    const result = f.release(["0.1.0"]);
+    assert.strictEqual(result.status, 1);
+    assert.match(
+      result.stderr,
+      /already read 0.1.0, so there is nothing to bump/,
+    );
     assert.strictEqual(git(f.work, "branch", "--list", "release/*"), "");
     assert.strictEqual(f.calls(), "");
   });
 });
 
-test("prepare sets the versions, checks, commits on a release branch and opens a PR, never a tag", () => {
+test("release takes exactly one version", () => {
   withFixture((f) => {
-    const result = f.release(["prepare", "0.2.0"]);
+    refuses(f, [], /usage: scripts\/release VERSION/);
+    refuses(f, ["prepare", "0.2.0"], /usage: scripts\/release VERSION/);
+  });
+});
+
+test("release sets the version, refreshes the generated files, commits on a release branch and opens a PR, never a tag", () => {
+  withFixture((f) => {
+    const result = f.release(["0.2.0"]);
     assert.strictEqual(result.status, 0, result.stdout + result.stderr);
     assert.strictEqual(
       git(f.work, "branch", "--show-current"),
@@ -234,12 +270,15 @@ test("prepare sets the versions, checks, commits on a release branch and opens a
         CRATE,
       );
     const calls = f.calls();
-    assert.match(calls, /npm run ci:local/);
+    assert.match(calls, /cargo update --workspace --offline/);
     assert.match(calls, /npm run contract:generate/);
+    assert.match(calls, /npm run scripts:generate/);
+    assert.doesNotMatch(calls, /ci:local/);
     assert.match(
       calls,
       /gh pr create --base main --head release\/0.2.0 --title Release 0.2.0/,
     );
+    assert.match(calls, /journeys\/full is posted on this head/);
     assert.match(f.originBranches(), /release\/0.2.0/);
     assert.strictEqual(f.originTags(), "");
     assert.strictEqual(git(f.work, "tag", "--list"), "");
@@ -247,62 +286,23 @@ test("prepare sets the versions, checks, commits on a release branch and opens a
   });
 });
 
-test("a failing ci:local opens no PR", () => {
+test("release lists what is new since the last tag", () => {
   withFixture((f) => {
-    const result = f.release(["prepare", "0.2.0"], { FAKE_CI: "1" });
+    git(f.work, "tag", "v0.1.0");
+    git(f.work, "commit", "-q", "--allow-empty", "-m", "Later change");
+    git(f.work, "push", "-q", "origin", "main");
+    const result = f.release(["0.2.0"]);
+    assert.strictEqual(result.status, 0, result.stdout + result.stderr);
+    assert.match(result.stdout, /Since v0.1.0:\n.* Later change/);
+  });
+});
+
+test("a failing generate step opens no PR and pushes nothing", () => {
+  withFixture((f) => {
+    const result = f.release(["0.2.0"], { FAKE_NPM_FAIL: "contract:generate" });
     assert.notStrictEqual(result.status, 0);
     assert.doesNotMatch(f.calls(), /pr create/);
     assert.strictEqual(f.originBranches().includes("release/0.2.0"), false);
     assert.strictEqual(f.originTags(), "");
-  });
-});
-
-test("publish refuses a checkout that is not the version on origin/main", () => {
-  withFixture((f) => {
-    refuses(f, ["publish", "0.2.0"], /says 0.1.0, not 0.2.0/, {
-      FAKE_GH_RUN: "7",
-    });
-    git(f.work, "commit", "-q", "--allow-empty", "-m", "Ahead");
-    refuses(f, ["publish", "0.1.0"], /not at origin\/main/, {
-      FAKE_GH_RUN: "7",
-    });
-    git(f.work, "reset", "-q", "--hard", "origin/main");
-    write(path.join(f.work, "dirty.txt"), "x");
-    refuses(f, ["publish", "0.1.0"], /working tree must be clean/, {
-      FAKE_GH_RUN: "7",
-    });
-    assert.doesNotMatch(f.calls(), /run watch/);
-  });
-});
-
-test("publish with red checks says nothing published and tags nothing", () => {
-  withFixture((f) => {
-    refuses(f, ["publish", "0.1.0"], /checks failed on .*nothing published/, {
-      FAKE_GH_RUN: "7",
-      FAKE_GH_WATCH: "1",
-    });
-    assert.match(f.calls(), /gh run watch 7 --exit-status/);
-  });
-});
-
-test("publish with no checks run for the commit tags nothing", () => {
-  withFixture((f) => {
-    refuses(f, ["publish", "0.1.0"], /no checks run for .*nothing published/, {
-      FAKE_GH_RUN: "",
-    });
-  });
-});
-
-test("publish finds the checks run for the exact commit and tags it on green", () => {
-  withFixture((f) => {
-    const sha = git(f.work, "rev-parse", "HEAD");
-    const result = f.release(["publish", "0.1.0"], { FAKE_GH_RUN: "7" });
-    assert.strictEqual(result.status, 0, result.stderr);
-    assert.match(
-      f.calls(),
-      new RegExp(`run list --workflow checks --event push --commit ${sha}`),
-    );
-    assert.strictEqual(f.originTags(), "v0.1.0");
-    assert.strictEqual(git(f.origin, "rev-parse", "v0.1.0^{commit}"), sha);
   });
 });
