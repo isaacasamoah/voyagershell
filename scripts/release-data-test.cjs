@@ -72,6 +72,33 @@ test("a missing, undated or empty entry is refused with its reason", () => {
   assert.throws(() => changelogEntry(CHANGELOG, "v0.1.0"), ReleaseError);
 });
 
+test("an entry dated after today is refused and one dated today or earlier is not", () => {
+  assert.throws(
+    () => changelogEntry(CHANGELOG, "0.2.0", "2026-11-30"),
+    /is dated 2026-12-01, which is after today \(2026-11-30\)/,
+  );
+  assert.strictEqual(
+    changelogEntry(CHANGELOG, "0.2.0", "2026-12-01").date,
+    "2026-12-01",
+  );
+  assert.strictEqual(
+    changelogEntry(CHANGELOG, "0.2.0", "2027-01-01").date,
+    "2026-12-01",
+  );
+  assert.strictEqual(changelogEntry(CHANGELOG, "0.2.0").date, "2026-12-01");
+});
+
+test("the entry command refuses a date after the --today it is given", () => {
+  const run = (today) =>
+    spawnSync(process.execPath, [SCRIPT, "entry", "0.1.0", "--today", today], {
+      encoding: "utf8",
+    });
+  const early = run("2026-12-10");
+  assert.strictEqual(early.status, 1);
+  assert.match(early.stderr, /dated 2026-12-11, which is after today/);
+  assert.strictEqual(run("2026-12-11").status, 0);
+});
+
 test("a version heading that only starts with the version is not its entry", () => {
   assert.throws(
     () => changelogEntry("## [0.1.01] - 2026-11-30\nx\n", "0.1.0"),

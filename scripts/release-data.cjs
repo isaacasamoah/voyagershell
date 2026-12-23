@@ -14,7 +14,7 @@ function isSemver(version) {
   return SEMVER.test(version);
 }
 
-function changelogEntry(text, version) {
+function changelogEntry(text, version, today) {
   if (!isSemver(version)) {
     throw new ReleaseError(`${version} is not a plain version like 0.1.5`);
   }
@@ -30,6 +30,11 @@ function changelogEntry(text, version) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
     throw new ReleaseError(
       `the CHANGELOG.md entry for ${version} needs a YYYY-MM-DD date, not "${date}"`,
+    );
+  }
+  if (today !== undefined && date > today) {
+    throw new ReleaseError(
+      `the CHANGELOG.md entry for ${version} is dated ${date}, which is after today (${today})`,
     );
   }
   let end = lines.findIndex((line, i) => i > start && line.startsWith("## "));
@@ -101,8 +106,11 @@ function read(file) {
 function main(args) {
   const [command, ...rest] = args;
   if (command === "entry") {
+    const today = rest.includes("--today")
+      ? option(rest, "--today")
+      : undefined;
     process.stdout.write(
-      `${changelogEntry(read("CHANGELOG.md"), rest[0]).body}\n`,
+      `${changelogEntry(read("CHANGELOG.md"), rest[0], today).body}\n`,
     );
     return;
   }
@@ -121,7 +129,7 @@ function main(args) {
     return;
   }
   throw new ReleaseError(
-    "usage: release-data.cjs entry VERSION | manifest --version V --commit C --url U --archive FILE",
+    "usage: release-data.cjs entry VERSION [--today YYYY-MM-DD] | manifest --version V --commit C --url U --archive FILE",
   );
 }
 
