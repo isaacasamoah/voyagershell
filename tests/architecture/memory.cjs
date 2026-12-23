@@ -170,10 +170,6 @@ function expectPass(result) {
 }
 
 module.exports = {
-  ROOT,
-  NO_KNOWN,
-  NO_INTENDED,
-  NO_TABLE,
   real,
   rulesOf,
   known,
