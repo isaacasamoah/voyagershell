@@ -19,6 +19,11 @@ function load(rule) {
   const owners = [rule.owner, ...(rule.owners ?? [])].filter(Boolean);
   if (!owners.length) problem("forbid_literal needs an owner file");
   if (!rule.roots?.length) problem("forbid_literal needs roots");
+  const shallow = rule.roots.find((root) => root.endsWith("/*"));
+  if (shallow)
+    problem(
+      `root ${shallow} skips subfolders, write ${shallow}* to include them`,
+    );
   if (!TEST_SCOPES.has(rule.tests))
     problem(
       `forbid_literal needs tests set to ${[...TEST_SCOPES].join(" or ")}`,

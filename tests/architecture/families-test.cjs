@@ -371,6 +371,12 @@ const ALIASES = [
         "\npub(in crate::families) fn widened() {}\n",
       ),
   ],
+  [
+    "pub(super) in a nested family file",
+    "families-no-widened-visibility",
+    "NEW families-no-widened-visibility: pub(super in app/src/families/terminal/lifecycle.rs has 1 hits, over the limit of 0",
+    (p) => p.appendTo(FAMILY_FILES.lifecycle, "\npub(super) fn widened() {}\n"),
+  ],
 ];
 
 for (const [name, rule, exact, plant] of ALIASES) {

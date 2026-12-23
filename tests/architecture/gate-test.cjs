@@ -355,6 +355,22 @@ test("fixing a known violation without removing its entry fails as stale", () =>
   );
 });
 
+for (const [check, extra] of [
+  ["forbid_text", "    pattern: 'planted'\n"],
+  [
+    "forbid_literal",
+    "    literals: [planted]\n    owner: app/src/client.rs\n    tests: skip\n",
+  ],
+]) {
+  test(`a ${check} root that skips subfolders is refused`, () => {
+    const result = run(scratch(), {
+      rules: `rules:\n  - id: shallow\n    check: ${check}\n${extra}    roots: ['app/src/*']\n`,
+    });
+    assert.strictEqual(result.status, 2, result.out + result.err);
+    assert.match(result.err, /root app\/src\/\* skips subfolders/);
+  });
+}
+
 test("a known entry without an owner is refused", () => {
   const result = run(scratch(), {
     rules: EXPERIMENTS,
