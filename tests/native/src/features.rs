@@ -283,8 +283,13 @@ pub const OUTSIDE_APP: &[&str] = &[
 pub const READ_BY_APP: &[&str] = &["docs/voyager-command.md"];
 
 pub fn app_input(file: &str) -> bool {
-    let outside = OUTSIDE_APP.iter().any(|prefix| file.starts_with(prefix))
-        || (!file.contains('/') && file.ends_with(".md"));
+    let outside = OUTSIDE_APP.iter().any(|entry| {
+        if entry.ends_with('/') {
+            file.starts_with(entry)
+        } else {
+            file == *entry
+        }
+    }) || (!file.contains('/') && file.ends_with(".md"));
     !outside || READ_BY_APP.contains(&file)
 }
 
@@ -394,13 +399,13 @@ pub fn run(args: &[String]) -> Result<i32> {
     let root = Path::new(root.trim());
     let registry = load(root)?;
     let ids = registry.feature.iter().map(|f| f.id.as_str()).collect();
-    let (model, ratchets) = declared_invariants::load(root, &ids)?;
+    let model = declared_invariants::load(root, &ids)?;
     let readme_path = root.join(TABLE_FILE);
     match args {
         [] => {
             print!("{}", registry.table());
             eprintln!("{}", registry.counts());
-            eprintln!("{}", model.counts(&ratchets));
+            eprintln!("{}", model.counts());
         }
         [flag] if flag == "--check" => {
             let readme = std::fs::read_to_string(&readme_path)?;
@@ -717,7 +722,7 @@ debug = "none"
             "desktop/patches/gpui-linux-mailbox.patch",
             "tests/native/src/native.rs",
             "tests/native/src/declared_invariants.rs",
-            "tests/native/declared-invariants-ratchets.toml",
+            "tests/native/declared-invariants.toml.orig",
             "docs/voyager-command.md",
             "app/README.md",
         ] {

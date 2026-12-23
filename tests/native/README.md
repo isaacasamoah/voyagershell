@@ -179,13 +179,16 @@ sentence, a `source` and a `check` list that must not be empty. A principle's `c
 takes every invariant check link, and also `gate:<rules.yaml id>` and
 `formal:<model>:<property>`. A `[[principle.clause]]` holds one sentence that no check
 holds yet, with a `why` saying why none can. A principle's or a clause's `says` names
-no path, `::` or snake_case name, so a refactor cannot make it false.
+no path, `::` or snake_case name, so a refactor cannot make it false. A principle's
+optional `types` list takes `<path>#<name>` pointers, and each must name a type,
+function or constant that the file defines. A pointer shows where the code holds the
+principle and is never proof.
 
 Each `[[invariant]]` has these fields.
 
 | Field | Takes |
 | --- | --- |
-| `principle` | The id of the principle the entry serves, or `none` |
+| `principle` | The id of the principle the entry serves |
 | `kind` | `user`, `developer` or `structure` |
 | `owner` | A context id from `tests/architecture/vocabulary.yaml` |
 | `guard` | `type:<path>#<item>`, `gate:<rules.yaml id>`, `lint:<comments, prose, clippy or fmt>`, `hook:<path>` or `policy:<review-policy rule>` |
@@ -204,20 +207,12 @@ It is guarded and checked, checked only, guarded only or a gap, and the `feature
 summary prints the counts. The `policy:` ids mirror the rules `bin/review-policy` in the
 Workshop reports, so a renamed rule there needs the same rename in `Policy`.
 
-Two counts may only fall. An unguarded invariant has an empty `guard`. An orphan is a
-guard or check that serves no invariant. Every rule in `tests/architecture/rules.yaml`,
-every lint, every formal property and every journey case must be named by some entry's
-`guard`, `formal` or `check`, and a principle's links do not count. The prose lint is exempt as a style rule, and `TypeOK` is
-exempt as a model's type sanity property. A case that only prepares a later case is
-declared setup in its `cases!` list, as in `CreateFleet => "create-fleet" setup`, and is
-not counted. Type, hook, policy, test, perf and manual links are not counted, because
-their targets have no closed list here or are owned by the Workshop.
-
-`tests/native/declared-invariants-ratchets.toml` records both lists, `unguarded` by
-invariant id and `orphans` by link. A new entry in either fails and names the fix. An
-entry that has left either list also fails until it is removed from the record in the
-same change, so a count that fell cannot rise again unnoticed. The ratchets are compared
-once every link resolves, and the summary prints both counts.
+The `features` summary also reports which principles link a journey's control case,
+the case that the journey's negative control must fail. It counts only the control cases
+a journey registers in code, `control` and `more_controls`, and leaves out a control patch
+that this guide names but the journey does not register. A principle with none may still
+link journey cases, but no registered control is known to fail any of them. The report
+never fails.
 
 ### Journeys
 
@@ -906,7 +901,7 @@ tests/native/target/debug/voyager-verification run --journey manifest-vessel --b
 Vessel and reads its `manifest-state` label, which must show revision 0 and the
 declared initial state. `a-declared-action-changes-the-shown-state` presses the
 `manifest-action` button and reads revision 1 and the flipped state. These three are
-setup cases for the last one, because no declared invariant names them yet.
+setup cases for the last one.
 `a-broken-manifest-keeps-the-last-good-type-listed` overwrites the manifest with an
 invalid file and opens the menu again. The type must still be listed. Its control
 patch, `tests/native/controls/manifest-vessel.patch`, makes the registry drop the last

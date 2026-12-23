@@ -44,7 +44,7 @@ sources = ["tests/native/src/features.rs", "tests/native/features.toml", "tests/
 
 [[section]]
 doc = "tests/native/README.md#declared-invariants"
-sources = ["tests/native/src/declared_invariants.rs", "tests/native/declared-invariants.toml", "tests/architecture/vocabulary.yaml", "tests/architecture/rules.yaml", "tests/native/declared-invariants-ratchets.toml"]
+sources = ["tests/native/src/declared_invariants.rs", "tests/native/declared-invariants.toml", "tests/architecture/vocabulary.yaml", "tests/architecture/rules.yaml"]
 
 [[section]]
 doc = "tests/native/README.md#journeys"

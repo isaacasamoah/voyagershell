@@ -19,14 +19,14 @@ State one:
 
 ## Edit scope
 
-Edit nothing in `declared-invariants.toml`, `declared-invariants-ratchets.toml`, the validator, any guard or check, or the Workshop. Every change to the list goes to Isaac. A removal, a reworded meaning or a dropped check escalates, and a pure addition that cites a passing check merges on an independent verdict. Write the proposals as text in the report or the PR body, and let the owner of the next change draft the edit PR. Report a defect in product code as a product finding with its entry id, and do not fix it here.
+Edit nothing in `declared-invariants.toml`, the validator, any guard or check, or the Workshop. Every change to the list goes to Isaac. A removal, a reworded meaning or a dropped check escalates, and a pure addition that cites a passing check merges on an independent verdict. Write the proposals as text in the report or the PR body, and let the owner of the next change draft the edit PR. Report a defect in product code as a product finding with its entry id, and do not fix it here.
 
 ## Pass
 
 Run the stages in order. Hold the stage 1 output as the baseline, and do not re-prove what it already proves.
 
 1. **Mechanical baseline.** Run these through the project's heavy wrapper, one at a time, when the machine is shared.
-   - `cargo test --manifest-path tests/native/Cargo.toml --locked committed_model_passes` for link resolution, type gaps, gaps, ratchets and ownership.
+   - `cargo test --manifest-path tests/native/Cargo.toml --locked committed_model_passes` for link resolution, type gaps, gaps, ownership and the principles' rules.
    - `voyager-verification features` for the coverage and status counts, and `features --check` for the generated tables.
    - `npm run architecture:check`, `npm run vocabulary:check` and `npm run prose:check`.
    - `cargo test --manifest-path tests/native/Cargo.toml --locked every_control_patch_still_applies`.
@@ -40,7 +40,7 @@ Run the stages in order. Hold the stage 1 output as the baseline, and do not re-
    - **Guard.** Does each `guard` link exist, and does it stop the break in the `says` text? A guard that exists but constrains only part of the rule is a partial guard. Say which part.
    - **Check.** Does each `check` link exist, and would it fail if the rule broke? Read the case's assertions. Read the journey's `CONTROL` case and control patch. One control proves only the case it names, and the other cases of that journey are unproved to fail until read.
 
-4. **Ratchet candidates.** List the entries with an empty `check` and the guards or checks that no entry names. The ratchets already count both, and the counts only fall. Report a candidate when a check now exists that the entry could link, or when an orphan guard serves no entry and the code it guards is gone. Do not propose a number of days or any other limit without evidence that it helps a user or developer.
+4. **Link candidates.** List the entries with an empty `check`, and the journey cases, gates and formal properties that no entry or principle links. Report a candidate when a check now exists that the entry could link, or when an unlinked guard serves no entry and the code it guards is gone. Do not propose a number of days or any other limit without evidence that it helps a user or developer.
 
 5. **Gap and out-of-scope upkeep.** For each `gap`, `type_gap`, `[[envelope]]` and `[[out_of_scope]]` entry, confirm that the unit or fact it names still holds. Re-run the `git grep` an `out_of_scope` entry cites and compare the result. Re-read an `[[envelope]]` `expires` clause against the change it names.
 
