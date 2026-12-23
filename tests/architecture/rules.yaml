@@ -36,7 +36,7 @@ rules:
   - id: families-no-widened-visibility
     check: forbid_text
     pattern: 'pub\s*\(\s*(super|in)\b'
-    roots: ['app/src/families/*']
+    roots: ['app/src/families/**']
   - id: no-module-cycles
     check: acyclic
     kind: uses

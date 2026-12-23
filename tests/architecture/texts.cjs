@@ -11,6 +11,11 @@ function load(rule) {
     throw new Error(`Rule ${rule.id}: forbid_text needs a pattern`);
   if (!rule.roots?.length)
     throw new Error(`Rule ${rule.id}: forbid_text needs roots`);
+  const shallow = rule.roots.find((root) => root.endsWith("/*"));
+  if (shallow)
+    throw new Error(
+      `Rule ${rule.id}: root ${shallow} skips subfolders, write ${shallow}* to include them`,
+    );
   return {
     id: rule.id,
     pattern: new RegExp(rule.pattern, "g"),
