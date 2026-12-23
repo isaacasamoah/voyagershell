@@ -599,6 +599,79 @@ test("the vocabulary check names a context that owns a missing file", () => {
   ]);
 });
 
+const TABLE_PROBLEMS = [
+  [
+    "a context without a name",
+    (text) => text.replace("    name: Placement\n", ""),
+    "context placement needs name",
+  ],
+  [
+    "a context defined twice",
+    (text) =>
+      text.replace(
+        "terms:\n",
+        "  - id: content\n    name: Again\n    summary: 'Twice.'\n    guide: docs/content.md\n    owns: [app/src/workspace.rs]\nterms:\n",
+      ),
+    "context content is defined twice",
+  ],
+  [
+    "a context that owns no files",
+    (text) => text.replace("owns: [app/src/content/]", "owns: []"),
+    "context content owns no files",
+  ],
+  [
+    "a context whose guide is missing",
+    (text) => text.replace("guide: docs/content.md", "guide: docs/gone.md"),
+    "context content guide docs/gone.md is missing",
+  ],
+  [
+    "a term without a meaning",
+    (text) => text.replace("    meaning: 'A space containing Fleets.'\n", ""),
+    "term Voyage needs meaning",
+  ],
+  [
+    "a term in an unknown context",
+    (text) =>
+      text.replace(
+        "  - term: Fleet\n    context: placement",
+        "  - term: Fleet\n    context: nowhere",
+      ),
+    "term Fleet names unknown context nowhere",
+  ],
+  [
+    "a meaning that does not end with a period",
+    (text) => text.replace("A tab in a Voyage.", "A tab in a Voyage"),
+    "term Fleet meaning must end with a period",
+  ],
+  [
+    "a context that uses an unknown term",
+    (text) => text.replace("uses: [Voyage]", "uses: [Nothing]"),
+    "context content uses unknown term Nothing",
+  ],
+  [
+    "a context that lists its own term",
+    (text) => text.replace("    uses: []\n", "    uses: [Voyage]\n"),
+    "context placement lists its own term Voyage",
+  ],
+  [
+    "a retired word whose term is unknown",
+    (text) =>
+      text.replace(
+        `words: ${OLD_UI} package\n    term: Fleet`,
+        `words: ${OLD_UI} package\n    term: Gone`,
+      ),
+    `retired retired-${OLD_UI}-package names unknown term Gone`,
+  ],
+];
+
+for (const [name, change, message] of TABLE_PROBLEMS)
+  test(`the vocabulary check names ${name}`, () => {
+    assert.ok(
+      problems(change(TABLE_TEXT)).includes(message),
+      `${message} missing from ${JSON.stringify(problems(change(TABLE_TEXT)))}`,
+    );
+  });
+
 const GONE = join("FleetId", "ThatIsGone");
 
 test("the vocabulary check names a code name that is gone", () => {
