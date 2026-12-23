@@ -18,11 +18,15 @@ cases! {
     Created => "voyager-creates-a-voyage-and-vessel",
     Folder => "new-shell-starts-in-its-folder",
     Applied => "applied-equals-proposal",
+    Drawn => "applied-update-is-drawn",
     Refused => "invalid-stack-refused-unchanged",
     Inspected => "update-carries-inspected-version",
     Kept => "terminal-and-content-kept",
     Quit => "quit" setup,
-    Reopened => "selection-after-relaunch",
+    Reopened => "selection-after-relaunch";
+    "applied-equals-proposal" needs "voyager-creates-a-voyage-and-vessel",
+    "applied-update-is-drawn" needs "applied-equals-proposal",
+    "selection-after-relaunch" needs "applied-equals-proposal",
 }
 
 pub const CONTROL: Case = Case::Refused;
@@ -113,6 +117,28 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
     let Some(applied) = applied else {
         return Ok(());
     };
+    cases.check(native, Case::Drawn, |native| {
+        let expected = toggle_edge(&applied, first_pixels, first_edge);
+        let edge = native
+            .settle(
+                "the sidebar toggle drawn where the applied view puts it",
+                |seen| seen.left_edge(&Target::SIDEBAR_TOGGLE),
+                |edge| is_near(Some(*edge), expected),
+            )
+            .or_else(|_| {
+                native.observe("the sidebar toggle drawn after the update", |seen| {
+                    seen.left_edge(&Target::SIDEBAR_TOGGLE)
+                })
+            })
+            .ok();
+        native.keep_window("stack-drawn")?;
+        Verdict::new()
+            .expect(
+                "right after the update, with no relaunch, the window drew the second view, with the sidebar toggle where that view's sidebar width puts it",
+                is_near(edge, expected),
+            )
+            .observed("toggleLeftEdge", json!({"firstView":first_edge,"expected":expected,"afterUpdate":edge}))
+    })?;
     cases.check(native, Case::Refused, |native| {
         let (version, prior) = document(native)?;
         let update = update(native, &voyager, &selecting(&stack, 2))?;
@@ -224,9 +250,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
                 seen.left_edge(&Target::SIDEBAR_TOGGLE)
             })
             .ok();
-        let expected = sidebar_pixels(&before.canvas)
-            .zip(first_pixels)
-            .map(|(shown, first)| first_edge + f32::from(shown) - f32::from(first));
+        let expected = toggle_edge(&before.canvas, first_pixels, first_edge);
         native.keep_window("stack-reopened")?;
         Verdict::new()
             .expect(
@@ -236,8 +260,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             .expect("the relaunch drew that canvas", reopened.is_ok())
             .expect(
                 "the relaunch drew the second view, with the sidebar toggle where that view's sidebar width puts it",
-                edge.zip(expected)
-                    .is_some_and(|(edge, expected)| (edge - expected).abs() < 1.0),
+                is_near(edge, expected),
             )
             .expect("the layout's version is the same", after == version)
             .observed("before", &before.canvas)?
@@ -457,6 +480,17 @@ fn sidebar_pixels(canvas: &Canvas) -> Option<u16> {
         } => Some(*pixels),
         _ => None,
     }
+}
+
+fn toggle_edge(canvas: &Canvas, first_pixels: Option<u16>, first_edge: f32) -> Option<f32> {
+    sidebar_pixels(canvas)
+        .zip(first_pixels)
+        .map(|(shown, first)| first_edge + f32::from(shown) - f32::from(first))
+}
+
+fn is_near(edge: Option<f32>, expected: Option<f32>) -> bool {
+    edge.zip(expected)
+        .is_some_and(|(edge, expected)| (edge - expected).abs() < 1.0)
 }
 
 fn selecting(canvas: &Canvas, view: u16) -> Canvas {

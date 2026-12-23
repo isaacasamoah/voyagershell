@@ -1674,7 +1674,7 @@ features:
     owner: desktop-presentation
     shared_with: [application-queue]
     proof: native
-    state: {behavior: covered, performance: none, visual: none, debug: none}
+    state: {behavior: covered, performance: none, visual: covered, debug: none}
     platforms: [linux]
     checks: []
     native_journeys: [canvas-stack]
