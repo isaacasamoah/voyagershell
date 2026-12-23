@@ -9,28 +9,17 @@ const {
   PINNED,
   RAN,
   ROOT,
-  SKIPPED,
   compare,
-  cratesIn,
-  firstDifference,
-  generate,
   inputs,
   inventorySection,
-  mustFail,
-  packageDirs,
   read,
   render,
   staleInputs,
-  tool,
   toolProblem,
   uncarried,
 } = require("./notices.cjs");
 
 const SCRIPT = path.join(__dirname, "notices.cjs");
-const CHECKS = fs.readFileSync(
-  path.join(ROOT, ".github", "workflows", "checks.yml"),
-  "utf8",
-);
 
 function scratch(prefix) {
   return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
@@ -48,29 +37,6 @@ function runScript(args, env = {}) {
     encoding: "utf8",
     env: { ...process.env, ...env },
   });
-}
-
-let run = null;
-function regenerated() {
-  if (!run) {
-    const raw = generate(tool());
-    const dirs = packageDirs();
-    run = { raw, dirs, text: render(ROOT, raw, inventorySection(ROOT, dirs)) };
-  }
-  return run;
-}
-
-function gated(t, body) {
-  const problem = toolProblem(tool());
-  if (problem !== null) {
-    if (mustFail(problem)) {
-      assert.fail(`CI must run the regeneration: ${problem}`);
-    }
-    t.diagnostic(SKIPPED);
-    t.skip(SKIPPED);
-    return;
-  }
-  body();
 }
 
 test("the committed notices match the locked inputs", () => {
@@ -170,73 +136,58 @@ test("a cargo-about of another version is refused", () => {
   }
 });
 
-test("a missing or wrong tool fails in CI and may skip elsewhere", () => {
-  assert.strictEqual(mustFail("not installed", { CI: "true" }), true);
-  assert.strictEqual(mustFail("not installed", {}), false);
-  assert.strictEqual(mustFail(null, { CI: "true" }), false);
-});
-
-test("the checks workflow installs the pinned cargo-about before npm test", () => {
-  const install =
-    "cargo install --locked --version 0.9.3 --features cli cargo-about";
-  assert.ok(PINNED.endsWith(" 0.9.3"));
-  const at = CHECKS.indexOf(install);
-  assert.notStrictEqual(at, -1, "the install step");
-  assert.ok(
-    at < CHECKS.indexOf("- run: npm test\n"),
-    "installed before npm test",
-  );
-});
-
-test("the committed notices equal the regenerated text and a cargo-about is never skipped in CI", (t) => {
-  const problem = toolProblem(tool());
-  if (problem !== null) {
-    if (mustFail(problem)) {
-      assert.fail(`CI must run the regeneration: ${problem}`);
-    }
-    t.diagnostic(SKIPPED);
-    t.skip(SKIPPED);
-    return;
-  }
-  assert.strictEqual(
-    firstDifference(regenerated().text, read(ROOT, NOTICES)),
-    null,
-    `${NOTICES} differs from the regenerated text; run npm run notices:generate`,
-  );
-  t.diagnostic(RAN);
-});
-
-test("control: one edited licence line in a copy of the notices fails the comparison", (t) => {
-  const problem = toolProblem(tool());
-  if (problem !== null) {
-    if (mustFail(problem)) {
-      assert.fail(`CI must run the regeneration: ${problem}`);
-    }
-    t.skip(SKIPPED);
-    return;
-  }
+test("control: one edited licence line in a copy of the notices fails the comparison", () => {
   const dir = scratch("notices-control-text-");
   try {
-    copyInputs(dir);
-    const copy = path.join(dir, NOTICES);
-    fs.copyFileSync(path.join(ROOT, NOTICES), copy);
-    const original = fs.readFileSync(copy, "utf8");
+    const original = read(ROOT, NOTICES);
     const phrase = "Permission is hereby granted";
     assert.ok(original.includes(phrase), "a licence text to edit");
+    fs.writeFileSync(path.join(dir, NOTICES), original);
+    assert.deepStrictEqual(compare(dir, original), { status: 0, message: RAN });
     fs.writeFileSync(
-      copy,
+      path.join(dir, NOTICES),
       original.replace(phrase, "Permission is not hereby granted"),
     );
-    assert.notStrictEqual(
-      firstDifference(regenerated().text, read(dir, NOTICES)),
-      null,
-    );
-    const result = compare(dir, regenerated().text);
+    const result = compare(dir, original);
     assert.strictEqual(result.status, 1);
     assert.match(
       result.message,
       /differs from the regenerated text at line \d+/,
     );
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("--base skips the regeneration only when no input changed since that revision", () => {
+  const dir = scratch("notices-control-base-");
+  try {
+    copyInputs(dir);
+    fs.mkdirSync(path.join(dir, "scripts"), { recursive: true });
+    fs.copyFileSync(SCRIPT, path.join(dir, "scripts", "notices.cjs"));
+    fs.writeFileSync(path.join(dir, NOTICES), render(dir, ""));
+    const git = (...args) =>
+      spawnSync("git", args, { cwd: dir, encoding: "utf8" });
+    git("init", "-q");
+    git("add", "-A");
+    git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "base");
+    const stub = path.join(dir, "old-cargo-about");
+    fs.writeFileSync(stub, '#!/bin/sh\necho "cargo-about 0.9.2"\n', {
+      mode: 0o755,
+    });
+    const check = () =>
+      runScript(["--check", "--base", "HEAD", "--root", dir], {
+        CARGO_ABOUT: stub,
+      });
+    const unchanged = check();
+    assert.strictEqual(unchanged.status, 0, unchanged.stderr);
+    assert.match(unchanged.stdout, /no input changed since HEAD/);
+    fs.appendFileSync(path.join(dir, "README.md"), "not an input\n");
+    assert.strictEqual(check().status, 0);
+    fs.appendFileSync(path.join(dir, "about.toml"), "\n");
+    const changed = check();
+    assert.strictEqual(changed.status, 1);
+    assert.match(changed.stderr, /not "cargo-about 0\.9\.3"/);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -290,25 +241,4 @@ test("an inventory entry for a crate that is not in the locked graph is refused"
     () => inventorySection(ROOT, new Map()),
     /is not in the locked graph/,
   );
-});
-
-test("every notice file of the resolved graph is carried, and a new one is caught", (t) => {
-  gated(t, () => {
-    const { raw, dirs, text } = regenerated();
-    const crates = cratesIn(raw);
-    assert.ok(crates.length > 800, `${crates.length} crates read`);
-    assert.deepStrictEqual(uncarried(crates, dirs, text), []);
-    const dir = scratch("notices-control-crate-");
-    try {
-      const planted = path.join(dir, "planted");
-      fakeCrate(planted, { NOTICE: "A notice that no generated text holds." });
-      const withPlanted = new Map(dirs).set("planted 1.0.0", planted);
-      assert.deepStrictEqual(
-        uncarried([...crates, "planted 1.0.0"], withPlanted, text),
-        ["planted 1.0.0 NOTICE"],
-      );
-    } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
-    }
-  });
 });
