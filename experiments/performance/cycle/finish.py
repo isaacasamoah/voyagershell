@@ -11,7 +11,7 @@ import time
 from PIL import Image
 
 root = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(root / 'tests/native'))
+sys.path.insert(0, str(root / 'experiments/performance/native'))
 from proof_avatar_window import warm_restore
 from proof_native_control import Native
 from proof_notes_lifetime import source_variant

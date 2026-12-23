@@ -23,8 +23,6 @@ exceptions:
     reason: 'A key of the voyager-layout-v1 document, renamed by the importer.'
   - text: 'primaryVessel'
     reason: 'A key of the voyager-layout-v1 document, renamed by the importer.'
-  - text: '--native-mod-host'
-    reason: 'Legacy reproduction route flag. The retained Python route keeps its name until its journeys are retired.'
   - text: 'proof_native_mod_host'
     reason: 'Legacy reproduction driver and its module name. It keeps its name until it is retired.'
   - text: 'Herdr worktree mod'

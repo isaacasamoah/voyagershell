@@ -9,7 +9,7 @@ import sys
 import time
 
 root = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(root / 'tests/native'))
+sys.path.insert(0, str(root / 'experiments/performance/native'))
 from proof_native_control import Native
 from proof_process import process_identity, observe_core_exit
 from proof_resources import Resources, collect

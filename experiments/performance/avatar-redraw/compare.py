@@ -13,7 +13,7 @@ import time
 from PIL import Image, ImageChops
 
 root = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(root / "tests/native"))
+sys.path.insert(0, str(root / "experiments/performance/native"))
 from proof_process import process_record
 from proof_workspace import core_rpc
 from proof_native_control import stable_geometry
@@ -45,7 +45,7 @@ for key in (
     env.pop(key, None)
 clock = os.sysconf("SC_CLK_TCK")
 helper = subprocess.Popen(
-    [sys.executable, str(root / "tests/native/proof_native_input.py"), "--pointer"],
+    [sys.executable, str(root / "experiments/performance/native/proof_native_input.py"), "--pointer"],
     stdin=subprocess.PIPE,
     stdout=subprocess.PIPE,
     stderr=(out / "input.log").open("w"),

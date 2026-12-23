@@ -5,7 +5,7 @@ from pathlib import Path
 import sys
 import time
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tests/native"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "experiments/performance/native"))
 from proof_process import process_identity
 from proof_resources import read_metrics
 

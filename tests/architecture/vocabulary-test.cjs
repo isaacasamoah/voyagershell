@@ -333,7 +333,7 @@ const ALLOWED = [
   [
     "a named exception",
     "README.md",
-    `Run it with --native-${OLD_PKG}-host for the legacy route.`,
+    `The Herdr worktree ${OLD_PKG} runs its own scripts.`,
   ],
   [
     "an HTTP header in prose",

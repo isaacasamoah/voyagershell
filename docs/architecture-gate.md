@@ -58,10 +58,6 @@ Test scope is explicit. With `tests: skip`, the rule ignores a file named `tests
 
 A violation is `<rule id>: "<literal>" in <file>` with the number of occurrences. A recorded entry carries a numeric `limit`. The count may fall, and a lower count asks for a lower limit. A higher count fails.
 
-## Retained Python scripts
-
-`no-new-python-proving` is a `forbid_files` rule. Its `roots` and `exclude` patterns match across folders, and each tracked Python file outside the excluded folders is a violation `<rule id>: <file>`. The retained journeys and their unit tests are recorded in `known-violations.yaml`. A new script fails, and its line ends with the rule's `fix` text, which points to the native environment. A deleted script is `STALE` until its entry goes.
-
 ## Families
 
 A family is one module under `app/src/families/`. It keeps its internals private and offers a few `pub(crate)` entry points in its own file. A submodule is private, and the family file re-exports what callers need, so a caller writes `families::terminal::exited` and not `families::terminal::lifecycle::exited`. Rust stops a sibling from naming a private function, field or submodule. It cannot stop a sibling from calling an entry point, because visibility can only name an ancestor module and every sibling is inside `families`. Of the 22 plants in `families-test.cjs`, the compiler stops one, the call through the private `lifecycle` module. The gate stops the others.

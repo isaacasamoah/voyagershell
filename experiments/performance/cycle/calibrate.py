@@ -9,7 +9,7 @@ import zlib
 from playwright.sync_api import sync_playwright
 
 root = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(root / 'tests/native'))
+sys.path.insert(0, str(root / 'experiments/performance/native'))
 sys.path.insert(0, str(root / 'experiments/electron-reference'))
 from proof_native_control import Native
 from proof_common import verify_candidate

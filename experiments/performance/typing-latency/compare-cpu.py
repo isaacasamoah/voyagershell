@@ -10,7 +10,7 @@ import sys
 import time
 
 root = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(root / "tests/native"))
+sys.path.insert(0, str(root / "experiments/performance/native"))
 from proof_process import process_identity
 from proof_resources import child_processes
 from proof_workspace import core_rpc, stop_existing_core

@@ -450,8 +450,8 @@ The native `terminal-input` journey in `tests/native` covers:
 - input to one split while another floods.
 
 Its recipe, `.agents/skills/verify/features/terminal-input.md`, lists what it
-does not cover. The retained Python terminal-grid journey still covers shell grid resize, split
-sizing, IBus/XIM composition and input during a hidden Fleet's output.
+does not cover. No journey covers shell grid resize, split sizing, IBus/XIM
+composition or input during a hidden Fleet's output.
 Performance, native agent behavior, additional terminal styles, complete
 lifecycle and platform acceptance remain open.
 
