@@ -6,6 +6,10 @@ const { test } = require("node:test");
 const WORKFLOWS = path.join(__dirname, "..", ".github", "workflows");
 const release = fs.readFileSync(path.join(WORKFLOWS, "release.yml"), "utf8");
 const checks = fs.readFileSync(path.join(WORKFLOWS, "checks.yml"), "utf8");
+const tagRelease = fs.readFileSync(
+  path.join(WORKFLOWS, "tag-release.yml"),
+  "utf8",
+);
 
 function setting(text, name) {
   return new RegExp(`^  ${name}: (.+)$`, "m").exec(text)?.[1];
@@ -64,7 +68,7 @@ function runs(expression, context) {
   });
 }
 
-test("a tag push, a pull request that touches the release files or a manual run starts it, and nothing else", () => {
+test("a tag push, a pull request that touches the release files, a manual run or a call with a tag starts it, and nothing else", () => {
   const on = /^on:\n([\s\S]*?)\n\n/m.exec(release)[1];
   assert.strictEqual(
     on,
@@ -75,6 +79,11 @@ test("a tag push, a pull request that touches the release files or a manual run 
       "    paths:",
       ...REHEARSAL_PATHS.map((file) => `      - ${file}`),
       "  workflow_dispatch:",
+      "  workflow_call:",
+      "    inputs:",
+      "      tag:",
+      "        type: string",
+      "        required: true",
     ].join("\n"),
   );
   for (const file of REHEARSAL_PATHS) {
@@ -82,24 +91,24 @@ test("a tag push, a pull request that touches the release files or a manual run 
   }
 });
 
-test("a pull request or a manual run builds, and only a tag push reaches ci-passed or publish", () => {
+test("a pull request or a manual run builds and stops there, and a push, by tag or by a call, goes through the gates to publish", () => {
   const contexts = {
     pullRequest: { event_name: "pull_request", ref_type: "branch" },
     manual: { event_name: "workflow_dispatch", ref_type: "branch" },
-    branchPush: { event_name: "push", ref_type: "branch" },
     tagPush: { event_name: "push", ref_type: "tag" },
+    calledByTagRelease: { event_name: "push", ref_type: "branch" },
   };
   for (const [name, context] of Object.entries(contexts)) {
-    const tag = name === "tagPush";
+    const push = context.event_name === "push";
     assert.ok(runs(condition(release, "build"), context), `build on ${name}`);
     assert.strictEqual(
-      runs(condition(release, "ci-passed"), context),
-      tag,
-      `ci-passed on ${name}`,
+      runs(condition(release, "gates"), context),
+      push,
+      `gates on ${name}`,
     );
     assert.strictEqual(
       runs(condition(release, "publish"), context),
-      tag,
+      push,
       `publish on ${name}`,
     );
   }
@@ -122,7 +131,7 @@ test("the release environment and write access belong to publish alone and no co
 test("a run is never cancelled", () => {
   assert.match(
     release,
-    /concurrency:\n {2}group: release-\$\{\{ github.ref \}\}\n {2}cancel-in-progress: false/,
+    /concurrency:\n {2}group: release-\$\{\{ inputs.tag \|\| github.ref \}\}\n {2}cancel-in-progress: false/,
   );
 });
 
@@ -136,14 +145,27 @@ test("the build runs on Ubuntu 22.04 and builds the release the way the marker n
   assert.match(build, /Version matches the tag/);
 });
 
-test("publish needs the build and the checks, runs in the release environment and only for a tag push", () => {
-  const publish = job(release, "publish");
-  assert.match(publish, /needs: \[build, ci-passed\]/);
-  assert.match(publish, /environment: release\n/);
+test("the tag a release names comes from the call or the pushed tag, and the build, the version check and the publish read only that", () => {
   assert.match(
-    publish,
-    /if: github.event_name == 'push' && github.ref_type == 'tag'/,
+    release,
+    /RELEASE_TAG: \$\{\{ inputs.tag \|\| \(github.ref_type == 'tag' && github.ref_name \|\| ''\) \}\}/,
   );
+  assert.doesNotMatch(release, /GITHUB_REF_NAME/);
+  assert.match(
+    job(release, "build"),
+    /if: env.RELEASE_TAG != ''\n {8}run: \|[\s\S]*\[ "v\$have" = "\$RELEASE_TAG" \]/,
+  );
+  const publish = job(release, "publish");
+  assert.match(publish, /gh release create "\$RELEASE_TAG" .*--verify-tag/);
+  assert.match(publish, /gh release upload "\$RELEASE_TAG" /);
+  assert.match(publish, /gh release edit "\$RELEASE_TAG" /);
+});
+
+test("publish needs the build and the gates, runs in the release environment and only for a push", () => {
+  const publish = job(release, "publish");
+  assert.match(publish, /needs: \[build, gates\]/);
+  assert.match(publish, /environment: release\n/);
+  assert.match(publish, /if: github.event_name == 'push'\n/);
   assert.match(publish, /contents: write/);
   const others = release.replace(publish, "");
   assert.doesNotMatch(others, /contents: write/);
@@ -164,25 +186,34 @@ test("the release is not visible until latest.json is uploaded last", () => {
   assert.match(publish.slice(upload, open), /dist\/latest.json/);
 });
 
-test("the checks wait polls checks.yml for the tagged commit and keeps waiting through a cancel", () => {
-  const wait = job(release, "ci-passed");
-  assert.match(
-    wait,
-    /workflows\/checks.yml\/runs\?head_sha=\$GITHUB_SHA&event=push/,
-  );
-  assert.match(wait, /"completed success "\*\) exit 0/);
-  assert.match(wait, /"completed cancelled "\*\) echo/);
-  assert.match(wait, /completed\*\) exit 1/);
+test("the gates job runs release-ci verify on the commit with the reads it needs", () => {
+  const gates = job(release, "gates");
+  assert.match(gates, /uses: actions\/checkout@/);
+  assert.match(gates, /GH_TOKEN: \$\{\{ github.token \}\}/);
+  assert.match(gates, /run: scripts\/release-ci verify\n/);
+  for (const read of ["contents", "actions", "statuses", "pull-requests"]) {
+    assert.match(gates, new RegExp(`${read}: read\n`), read);
+  }
+  assert.doesNotMatch(gates, /write/);
+});
+
+test("a rehearsal needs no journeys/full, because the build never waits on the gates and nothing outside them reads it", () => {
+  const build = job(release, "build");
+  assert.doesNotMatch(build, /^ {4}(needs|if):/m);
+  const others = release.replace(job(release, "gates"), "");
+  assert.doesNotMatch(others, /release-ci|journeys/);
 });
 
 test("every action is pinned to a commit and no secret is read", () => {
-  for (const line of release
-    .split("\n")
-    .filter((entry) => entry.includes("uses:"))) {
-    assert.match(line, /uses: [\w./-]+@[0-9a-f]{40} # /, line);
+  for (const text of [release, tagRelease]) {
+    for (const line of text
+      .split("\n")
+      .filter((entry) => /^\s*(- )?uses: [^.]/.test(entry))) {
+      assert.match(line, /uses: [\w./-]+@[0-9a-f]{40} # /, line);
+    }
+    assert.doesNotMatch(text, /secrets\./);
+    assert.doesNotMatch(text, /triggering_actor/);
   }
-  assert.doesNotMatch(release, /secrets\./);
-  assert.doesNotMatch(release, /triggering_actor/);
 });
 
 test("a manual run on a branch builds and uploads an artifact but cannot publish", () => {
@@ -191,4 +222,62 @@ test("a manual run on a branch builds and uploads an artifact but cannot publish
   assert.match(build, /upload-artifact/);
   assert.match(build, /name: voyagershell-dist/);
   assert.doesNotMatch(build, /gh release/);
+});
+
+test("a push to main that changes Cargo.toml starts the tag job and nothing else does", () => {
+  const on = /^on:\n([\s\S]*?)\n\n/m.exec(tagRelease)[1];
+  assert.strictEqual(
+    on,
+    [
+      "  push:",
+      "    branches: [main]",
+      "    paths:",
+      "      - Cargo.toml",
+    ].join("\n"),
+  );
+});
+
+test("the tag job hands the commit's old and new version to release-ci tag and passes on the tag it made", () => {
+  const tag = job(tagRelease, "tag");
+  assert.match(tag, /BEFORE: \$\{\{ github.event.before \}\}/);
+  assert.match(tag, /GH_TOKEN: \$\{\{ github.token \}\}/);
+  assert.match(tag, /id: tag\n/);
+  assert.match(tag, /run: scripts\/release-ci tag "\$BEFORE"\n/);
+  assert.match(tag, /tag: \$\{\{ steps.tag.outputs.tag \}\}/);
+  assert.match(tag, /fetch-depth: 2/);
+  assert.match(tag, /persist-credentials: false/);
+});
+
+test("a tag made with the workflow token cannot start release.yml, so the tag job calls it with the tag", () => {
+  const call = job(tagRelease, "release");
+  assert.match(call, /needs: tag\n/);
+  assert.match(call, /if: needs.tag.outputs.tag != ''\n/);
+  assert.match(call, /uses: .\/.github\/workflows\/release.yml\n/);
+  assert.match(call, /with:\n {6}tag: \$\{\{ needs.tag.outputs.tag \}\}/);
+  assert.doesNotMatch(tagRelease, /workflow_dispatch|repository_dispatch/);
+  assert.doesNotMatch(tagRelease, /gh release|environment:/);
+});
+
+test("write access in the tag workflow belongs to the tag job and the call that publishes, and covers what release.yml reads", () => {
+  assert.match(tagRelease, /^permissions:\n {2}contents: read\n/m);
+  const tag = job(tagRelease, "tag");
+  const call = job(tagRelease, "release");
+  for (const text of [tag, call]) {
+    for (const permission of [
+      "contents: write",
+      "actions: read",
+      "statuses: read",
+      "pull-requests: read",
+    ]) {
+      assert.ok(text.includes(permission), permission);
+    }
+  }
+  assert.doesNotMatch(tagRelease.replace(tag, "").replace(call, ""), /write/);
+});
+
+test("a tag job is never cancelled and two commits never share one", () => {
+  assert.match(
+    tagRelease,
+    /concurrency:\n {2}group: tag-release-\$\{\{ github.sha \}\}\n {2}cancel-in-progress: false/,
+  );
 });
