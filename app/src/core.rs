@@ -647,10 +647,6 @@ impl Core {
         )
     }
 
-    pub fn terminal_send(&mut self, terminal: &str, text: &str) -> Result<SendResult, Error> {
-        self.begin_terminal_send(terminal, text)?.wait()
-    }
-
     pub(crate) fn begin_terminal_send(
         &mut self,
         terminal: &str,

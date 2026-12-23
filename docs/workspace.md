@@ -502,8 +502,6 @@ after a `Stop` and then a second `Stop`. The new message withdraws the first
 and when `StopFailure` carries no `prompt_id` it settles the latest turn. A
 `Stop` for a turn that streamed no text records a turn with no messages. A turn
 whose `Stop` has not come when the next turn starts reads as lost until it does.
-`Replies::stop_missing` says the latest turn has no `Stop` two seconds after Core
-reported the terminal done, a grace period that is a target to measure.
 
 `Replies` keeps only what follows the first reply marker, `[vy]`, in every
 message text and in the `Stop` text when it hands a turn out. Text before the

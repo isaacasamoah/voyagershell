@@ -3,7 +3,7 @@ VoyagerShell third-party notices
 Regenerate with npm run notices:generate.
 
 Input-SHA256: 336ae80d1c56980216bcdac41064915252a2726894d6bef953d67ba9652ce11d Cargo.lock
-Input-SHA256: 1d9ff8cbb0af8b3393c8af1963635bc3e2158781b6c7467272c720979f0a2054 Cargo.toml
+Input-SHA256: c56744ab0ecf93bc94a3d46a865cf405e2818ad3c69fa20bd4667859a9556126 Cargo.toml
 Input-SHA256: f1d84dc5484c52a82a502a00face157ea17d67603dac23aac966d95614c5c0e0 contract/Cargo.toml
 Input-SHA256: d5d89ab0bc89641d8bc720a55e7bd5f3535c552231c3e382d9c19d6e94951d09 app/Cargo.toml
 Input-SHA256: f288601b927b225b57ccd3e6ed41b8522995ea9c82c1b3997da079e41da39e65 desktop/Cargo.toml

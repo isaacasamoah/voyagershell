@@ -1,14 +1,8 @@
 # Experiments and references
 
-The product foundation uses contract/, app/, desktop/ and content/. Keep exploratory source in this folder and promote only selected implementation after review.
+| Folder | Purpose |
+| --- | --- |
+| electron-reference/ | The Electron prototype, kept for UX comparison. It runs its own proof.py. |
+| performance/ | Performance experiments. They import their Python helpers from performance/native/. |
 
-| Folder | Purpose | State |
-| --- | --- | --- |
-| electron-reference/ | Working Electron prototype retained for UX comparison and demos. | Preserved source; original running demos are untouched. |
-| gpui-avatar/ | Original native avatar and corrected pose animation. | Partial proof, not accepted full parity. |
-| native-content/ | Native header and persistent Notes work. | Header accepted; Notes correction approved, acceptance remains pending. |
-| typed-content/ | Earlier typed contract/client work, including protocol and binding history. | Historical unaccepted draft. |
-
-sources.json pins snapshot revisions and hashes, including local source that was not committed in its original worktree. These are source snapshots, not copied private profiles or a claim of accepted behavior. Existing original branches/worktrees remain for unfinished tasks and exact historical evidence. Do not use their presence as a reason to re-run solved feasibility questions.
-
-All examples share original artwork at ../desktop/assets. The performance experiments import their Python helpers from performance/native/. The Electron reference runs its own proof.py from its folder.
+All examples share the artwork in ../desktop/assets.
