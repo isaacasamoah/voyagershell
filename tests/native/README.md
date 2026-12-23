@@ -2019,10 +2019,10 @@ stops with verifier blame when it does not. Build the pair from one commit:
 ```sh
 VOYAGER_RELEASE=1 cargo build --release --locked -p voyager-desktop -p voyager-app --bin voyager-shell --bin voyager
 mkdir -p "$pair/release" && cp target/release/voyager-shell target/release/voyager "$pair/release/"
-sed -i '0,/^version = ".*"/s//version = "0.1.1"/' app/Cargo.toml contract/Cargo.toml desktop/Cargo.toml
+sed -i '/^\[workspace\.package\]/,/^\[/s/^version = ".*"/version = "0.1.1"/' Cargo.toml
 cargo build --release -p voyager-desktop -p voyager-app --bin voyager-shell --bin voyager
 mkdir -p "$pair/source" && cp target/release/voyager-shell target/release/voyager "$pair/source/"
-git checkout app/Cargo.toml contract/Cargo.toml desktop/Cargo.toml
+git checkout Cargo.toml Cargo.lock
 ```
 
 The run lays out an install in its evidence folder as `daily-start` does, but the
