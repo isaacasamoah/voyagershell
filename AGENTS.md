@@ -12,7 +12,7 @@ Before adding a rule, ask these in order. The first answer that ends the walk de
 
 1. Is it a choice of how, inside an existing principle? Then it is a decision. Write the code and a test or journey case, and link it from that principle's check list. It needs no new rule and no separate approval. Most work ends here.
 2. Would the user notice if it broke, or would breaking it force a rewrite of a boundary they chose? If not, it is just code.
-3. Did the user say it, or has it broken at a real cost? If not, it is just code or a design note.
+3. Did the user say it, or has it broken at a real cost? If not, it is just code.
 4. Can it be said without naming a file, type or function, so it stays true after a refactor? If not, it is a decision, not a principle.
 5. Can it widen an existing principle? Propose that wording, or else a new principle. The user approves the words.
 
@@ -21,7 +21,7 @@ Before adding a rule, ask these in order. The first answer that ends the walk de
 - Inspect the branch and dirty state before editing. Preserve unrelated work and running sessions.
 - Work in small, complete, user-visible increments. Verify the intended interaction and one relevant failure.
 - Keep observed, inferred, proposed and unproved claims separate. A source or unit check does not establish native behavior, Linux evidence does not establish another platform, and a merge is not release acceptance.
-- Put mechanisms, invariants and unsafe reasoning in the owning technical document, not in source.
+- Express a mechanism, invariant or decision as code, a type, a test, a journey case, an architecture rule or a feature map entry. Do not write it down in prose, in source or in docs.
 - Prefer explicit types and few modules. Add a dependency only for a primitive required now, and do not import upstream lint presets or dependencies because a skill lists them.
 - Bind the caller outside the request payload and check state at the effect owner.
 - Keep the user's agreed interactions and supported options. If a fix would change one, explain the scenario to the user before choosing.
