@@ -4,12 +4,10 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { after, test } = require("node:test");
-const { ENV, copy, editCopy } = require("./fixture.cjs");
 const glossary = require("./glossary.cjs");
 const vocabulary = require("./vocabulary.cjs");
 const {
   append,
-  edit,
   expectFailure,
   expectPass,
   real,
@@ -20,6 +18,10 @@ const {
   write,
 } = require("./memory.cjs");
 const { parse, stringify } = require("./yaml.cjs");
+
+const ENV = Object.fromEntries(
+  Object.entries(process.env).filter(([key]) => !key.startsWith("HC_")),
+);
 
 const temporary = [];
 after(() => {
@@ -115,52 +117,12 @@ for (const [file, line, group] of PLANTS) {
   });
 }
 
-function codemod(directory, stage) {
-  const result = spawnSync(
-    "node",
-    [
-      path.join(__dirname, "vocabulary.cjs"),
-      "--repository",
-      directory,
-      "--apply",
-      stage,
-    ],
-    { encoding: "utf8", env: ENV },
-  );
-  return { status: result.status, out: result.stdout, err: result.stderr };
-}
-
 const LINK = `[Herdr](https://github.com/herdrdev/herdr-app/blob/x/defaults/${["mo", "ds"].join("")}/worktree/main.js)`;
 
 test("a link into another repository passes the vocabulary rule", () => {
   const tree = wordsTree({ "docs/workspace.md": "# Workspace\n" });
   append(tree, "docs/workspace.md", `\n${LINK}\n`);
   expectPass(vocabularyRule(tree));
-});
-
-test("the codemod leaves a link into another repository", () => {
-  const directory = copy();
-  editCopy(directory, "docs/workspace.md", (text) => `${text}\n${LINK}\n`);
-  execFileSync("git", ["add", "-A"], { cwd: directory });
-  for (const stage of ["2", "5"]) codemod(directory, stage);
-  assert.ok(
-    fs
-      .readFileSync(path.join(directory, "docs/workspace.md"), "utf8")
-      .includes(LINK),
-  );
-});
-
-test("the codemod rewrites a planted old word with the table", () => {
-  const directory = copy();
-  const planted = path.join(directory, "app/src/planted.rs");
-  fs.writeFileSync(planted, `pub struct ${OLD_WORD}(pub String);\n`);
-  execFileSync("git", ["add", "-A"], { cwd: directory });
-  const result = codemod(directory, "3");
-  assert.strictEqual(result.status, 0, result.out + result.err);
-  assert.strictEqual(
-    fs.readFileSync(planted, "utf8"),
-    "pub struct VesselId(pub String);\n",
-  );
 });
 
 const join = (...parts) => parts.join("");
@@ -313,6 +275,42 @@ const FORMS = [
     `const ${join("real", "m")}Id = 1;`,
     "legacy-names",
   ],
+  [
+    "a pascal-case Vessel id type",
+    "app/src/lib.rs",
+    `pub struct ${OLD_WORD}(pub String);`,
+    "vessel-ids",
+  ],
+  [
+    "a snake-case Vessel id field",
+    "app/src/lib.rs",
+    `pub ${join("content", "_id")}: String,`,
+    "vessel-ids",
+  ],
+  [
+    "a camel-case Vessel id key",
+    "desktop/canvas/main.ts",
+    `const ${join("content", "Id")} = 1;`,
+    "vessel-ids",
+  ],
+  [
+    "a package phrase in prose",
+    "docs/content.md",
+    `A ${join("content", " package")} is a thing.`,
+    "content-words",
+  ],
+  [
+    "a plural type phrase in prose",
+    "docs/content.md",
+    `Both ${join("content", " types")} are things.`,
+    "content-words",
+  ],
+  [
+    "an instance phrase in prose",
+    "docs/content.md",
+    `A ${join("content", " instance")} is a thing.`,
+    "content-words",
+  ],
 ];
 
 const TABLE = vocabulary.load(fs.readFileSync(vocabulary.TABLE, "utf8"));
@@ -452,6 +450,50 @@ for (const [form, file, line] of ALLOWED)
     assert.deepStrictEqual([...groups(file, `${line}\n`)], []);
   });
 
+const BARE = vocabulary.load(stringify({ ...REAL, exceptions: [] }));
+const bareGroups = (file, text) =>
+  new Set(vocabulary.scan(BARE, [file], () => text).keys());
+const concrete = (glob) => glob.replace("**/", "").replace(/\*+/g, "x");
+
+for (const ban of REAL.bans)
+  test(`the ban ${ban.id} names its example under ${ban.group}`, () => {
+    const file = ban.files ? concrete(ban.files[0]) : "app/src/probe.rs";
+    assert.ok(
+      bareGroups(file, `${ban.example}\n`).has(ban.group),
+      `${ban.group} missing for ${ban.example} in ${file}`,
+    );
+  });
+
+test("a ban skips the files its skip list names", () => {
+  const ban = REAL.bans.find((entry) => entry.skip);
+  assert.ok(ban, "no ban has a skip list");
+  const skipped = concrete(ban.skip[0]);
+  assert.ok(!bareGroups(skipped, `${ban.example}\n`).has(ban.group));
+  assert.ok(bareGroups("app/src/probe.rs", `${ban.example}\n`).has(ban.group));
+});
+
+test("a ban applies only to the files its files list names", () => {
+  const ban = REAL.bans.find((entry) => entry.files);
+  assert.ok(ban, "no ban has a files list");
+  assert.ok(!bareGroups("docs/probe.md", `${ban.example}\n`).has(ban.group));
+});
+
+test("a ban without its example is refused", () => {
+  const { example, ...incomplete } = REAL.bans[0];
+  assert.ok(example);
+  assert.throws(
+    () => vocabulary.load(stringify({ bans: [incomplete] })),
+    /Vocabulary ban needs example/,
+  );
+});
+
+test("two rules with one id are refused", () => {
+  assert.throws(
+    () => vocabulary.load(stringify({ bans: [REAL.bans[0], REAL.bans[0]] })),
+    /Duplicate vocabulary rule/,
+  );
+});
+
 test("the gate names a planted retired form end to end", () => {
   const tree = wordsTree();
   append(
@@ -462,37 +504,6 @@ test("the gate names a planted retired form end to end", () => {
   const result = vocabularyRule(tree);
   expectFailure(result, "NEW one-vocabulary: content-words has");
   assert.doesNotMatch(result.out, /NaN/);
-});
-
-test("the codemod swaps an identifier form and keeps its case", () => {
-  const directory = copy();
-  const planted = path.join(directory, "desktop/src/planted.rs");
-  fs.writeFileSync(
-    planted,
-    `const ${OLD_UI.toUpperCase()}_REFRESH: u32 = 1;\nfn ${OLD_UI}_renders() {}\nstruct ${join("Hea", "der")}Bar;\n`,
-  );
-  execFileSync("git", ["add", "-A"], { cwd: directory });
-  const result = codemod(directory, "6");
-  assert.strictEqual(result.status, 0, result.out + result.err);
-  assert.strictEqual(
-    fs.readFileSync(planted, "utf8"),
-    "const CANVAS_REFRESH: u32 = 1;\nfn canvas_renders() {}\nstruct CanvasBar;\n",
-  );
-});
-
-test("the codemod rewrites a Python get of an old stored key", () => {
-  const directory = copy();
-  const planted = path.join(directory, "tests/native/planted.py");
-  fs.writeFileSync(
-    planted,
-    'a = layout.get("contents")\nb = p.get("content")\n',
-  );
-  execFileSync("git", ["add", "-A"], { cwd: directory });
-  assert.strictEqual(codemod(directory, "3").status, 0);
-  assert.strictEqual(
-    fs.readFileSync(planted, "utf8"),
-    'a = layout.get("vessels")\nb = p.get("vessel")\n',
-  );
 });
 
 const TABLE_TEXT = `settings:
@@ -668,17 +679,4 @@ test("the command passes a clean repository and fails a planted retired word", (
   assert.strictEqual(planted.status, 1, planted.out + planted.err);
   assert.match(planted.out, /canvas-package\n/);
   assert.match(planted.out, /FAIL\n$/);
-});
-
-test("the codemod writes Vessel ID with the glossary case", () => {
-  const directory = copy();
-  const planted = path.join(directory, "docs/planted.md");
-  fs.writeFileSync(planted, `The ${join("content", " ID")} is stable.\n`);
-  execFileSync("git", ["add", "-A"], { cwd: directory });
-  const result = codemod(directory, "6");
-  assert.strictEqual(result.status, 0, result.out + result.err);
-  assert.strictEqual(
-    fs.readFileSync(planted, "utf8"),
-    "The Vessel ID is stable.\n",
-  );
 });
