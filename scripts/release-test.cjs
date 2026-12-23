@@ -30,10 +30,7 @@ const CRATE = `[package]
 name = "crate"
 version.workspace = true
 `;
-const GH = `#!/bin/sh
-echo "gh $*" >> "$FAKE_LOG"
-exit 0
-`;
+const REPO = "o/r";
 const NPM = `#!/bin/sh
 echo "npm $*" >> "$FAKE_LOG"
 [ "$2" = "$FAKE_NPM_FAIL" ] && exit 1
@@ -43,6 +40,77 @@ const CARGO = `#!/bin/sh
 echo "cargo $*" >> "$FAKE_LOG"
 exit 0
 `;
+
+function fakeGh() {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const { spawnSync } = require("node:child_process");
+  const args = process.argv.slice(2);
+  fs.appendFileSync(process.env.FAKE_LOG, `gh ${args.join(" ")}\n`);
+  if (args[0] !== "api") process.exit(0);
+  const fail = (message) => {
+    process.stderr.write(`gh: ${message}\n`);
+    process.exit(1);
+  };
+  const target = args[1];
+  const fields = {};
+  let filter = null;
+  for (let i = 2; i < args.length; i += 1) {
+    if (args[i] === "--jq") {
+      i += 1;
+      filter = args[i];
+    } else if (args[i] === "-f") {
+      i += 1;
+      const [name, ...value] = args[i].split("=");
+      fields[name] = value.join("=");
+    }
+  }
+  const origin = ["-C", process.env.FAKE_ORIGIN];
+  const ref = (name) =>
+    spawnSync("git", [...origin, "rev-parse", "-q", "--verify", name]);
+  const existing = /\/git\/ref\/(tags\/.+)$/.exec(target);
+  let body;
+  if (existing) {
+    if (ref(`refs/${existing[1]}`).status !== 0) fail("Not Found (HTTP 404)");
+    body = { ref: `refs/${existing[1]}` };
+  } else if (target.endsWith("/git/refs")) {
+    if (ref(fields.ref).status === 0)
+      fail("Reference already exists (HTTP 422)");
+    const made = spawnSync(
+      "git",
+      [...origin, "update-ref", fields.ref, fields.sha],
+      { encoding: "utf8" },
+    );
+    if (made.status !== 0) fail(made.stderr);
+    body = { ref: fields.ref };
+  } else {
+    const file = path.join(
+      process.env.FAKE_API,
+      `${target.replace(/[^A-Za-z0-9.-]/g, "_")}.json`,
+    );
+    if (!fs.existsSync(file)) fail("Not Found (HTTP 404)");
+    body = JSON.parse(fs.readFileSync(file, "utf8"));
+    if (body.sequence) {
+      const [first, ...rest] = body.sequence;
+      if (rest.length) {
+        fs.writeFileSync(file, JSON.stringify({ sequence: rest }));
+      }
+      body = first;
+    }
+  }
+  if (filter === null) {
+    process.stdout.write(JSON.stringify(body));
+    process.exit(0);
+  }
+  const out = spawnSync("jq", ["-r", filter], {
+    input: JSON.stringify(body),
+    encoding: "utf8",
+  });
+  process.stdout.write(out.stdout);
+  process.stderr.write(out.stderr);
+  process.exit(out.status);
+}
+const GH = `#!/usr/bin/env node\n(${fakeGh})();\n`;
 
 function run(command, args, options) {
   const result = spawnSync(command, args, { encoding: "utf8", ...options });
@@ -89,7 +157,10 @@ function fixture() {
   const work = path.join(root, "work");
   const bin = path.join(root, "bin");
   const log = path.join(root, "calls.log");
+  const api = path.join(root, "api");
+  const output = path.join(root, "output");
   fs.mkdirSync(bin);
+  fs.mkdirSync(api);
   for (const [name, text] of [
     ["gh", GH],
     ["npm", NPM],
@@ -99,22 +170,16 @@ function fixture() {
     fs.chmodSync(path.join(bin, name), 0o755);
   }
   fs.writeFileSync(log, "");
+  fs.writeFileSync(output, "");
   run("git", ["init", "--bare", "--initial-branch=main", origin]);
   run("git", ["init", "--initial-branch=main", work]);
-  fs.copyFileSync(
-    path.join(SCRIPTS, "release"),
-    path.join(work, "scripts-release"),
-  );
-  fs.mkdirSync(path.join(work, "scripts"));
-  fs.renameSync(
-    path.join(work, "scripts-release"),
-    path.join(work, "scripts", "release"),
-  );
-  fs.chmodSync(path.join(work, "scripts", "release"), 0o755);
-  fs.copyFileSync(
-    path.join(SCRIPTS, "release-data.cjs"),
-    path.join(work, "scripts", "release-data.cjs"),
-  );
+  for (const name of ["release", "release-ci", "release-data.cjs"]) {
+    write(
+      path.join(work, "scripts", name),
+      fs.readFileSync(path.join(SCRIPTS, name)),
+    );
+    fs.chmodSync(path.join(work, "scripts", name), 0o755);
+  }
   write(path.join(work, "CHANGELOG.md"), CHANGELOG);
   write(path.join(work, "distribution", "core-version"), "0.1.18\n");
   write(path.join(work, "Cargo.toml"), WORKSPACE);
@@ -130,7 +195,9 @@ function fixture() {
     origin,
     work,
     log,
+    api,
     calls: () => fs.readFileSync(log, "utf8"),
+    output: () => fs.readFileSync(output, "utf8"),
     release(args, env = {}) {
       return run(path.join(work, "scripts", "release"), args, {
         cwd: work,
@@ -138,6 +205,22 @@ function fixture() {
           PATH: `${bin}:${process.env.PATH}`,
           FAKE_LOG: log,
           RELEASE_TODAY: "2026-12-01",
+          ...env,
+        }),
+      });
+    },
+    ci(args, env = {}) {
+      return run(path.join(work, "scripts", "release-ci"), args, {
+        cwd: work,
+        timeout: 20000,
+        env: gitEnv({
+          PATH: `${bin}:${process.env.PATH}`,
+          FAKE_LOG: log,
+          FAKE_API: api,
+          FAKE_ORIGIN: origin,
+          GITHUB_REPOSITORY: REPO,
+          GITHUB_OUTPUT: output,
+          RELEASE_POLL_SECONDS: "0",
           ...env,
         }),
       });
@@ -304,5 +387,294 @@ test("a failing generate step opens no PR and pushes nothing", () => {
     assert.doesNotMatch(f.calls(), /pr create/);
     assert.strictEqual(f.originBranches().includes("release/0.2.0"), false);
     assert.strictEqual(f.originTags(), "");
+  });
+});
+
+function serve(f, target, body) {
+  write(
+    path.join(f.api, `${target.replace(/[^A-Za-z0-9.-]/g, "_")}.json`),
+    JSON.stringify(body),
+  );
+}
+
+function bump(f, next) {
+  const before = git(f.work, "rev-parse", "HEAD");
+  const file = path.join(f.work, "Cargo.toml");
+  write(
+    file,
+    fs
+      .readFileSync(file, "utf8")
+      .replace(/^version = ".*"$/m, `version = "${next}"`),
+  );
+  git(f.work, "commit", "-q", "-am", `Release ${next}`);
+  git(f.work, "push", "-q", "origin", "main");
+  return { before, sha: git(f.work, "rev-parse", "HEAD") };
+}
+
+function status(f, sha, state) {
+  const merge = { context: "journeys/merge", state: "success" };
+  serve(f, `repos/${REPO}/commits/${sha}/status`, {
+    statuses: state ? [merge, { context: "journeys/full", state }] : [merge],
+  });
+}
+
+function checks(f, sha, ...runs) {
+  const body = (entry) => ({
+    workflow_runs: entry ? [{ id: 7, ...entry }] : [],
+  });
+  serve(
+    f,
+    `repos/${REPO}/actions/workflows/checks.yml/runs?head_sha=${sha}&event=push&per_page=1`,
+    runs.length === 1 ? body(runs[0]) : { sequence: runs.map(body) },
+  );
+}
+
+function merged(f, sha, head, trees = {}) {
+  serve(
+    f,
+    `repos/${REPO}/commits/${sha}/pulls`,
+    head ? [{ head: { sha: head } }] : [],
+  );
+  serve(f, `repos/${REPO}/git/commits/${sha}`, {
+    tree: { sha: trees.merge ?? "t1" },
+  });
+  if (head) {
+    serve(f, `repos/${REPO}/git/commits/${head}`, {
+      tree: { sha: trees.head ?? "t1" },
+    });
+  }
+}
+
+const GREEN = { status: "completed", conclusion: "success" };
+
+function ready(f, sha) {
+  status(f, sha, "success");
+  merged(f, sha);
+  checks(f, sha, GREEN);
+}
+
+function ciRefuses(f, args, pattern, env) {
+  const result = f.ci(args, env);
+  assert.strictEqual(result.status, 1, result.stdout + result.stderr);
+  assert.match(result.stderr, pattern);
+  assert.strictEqual(f.originTags(), "", "no tag reached origin");
+  assert.strictEqual(f.output(), "", "nothing was handed to the release");
+  assert.doesNotMatch(f.calls(), /git\/refs/);
+  return result;
+}
+
+test("release-ci takes verify or tag with its argument and nothing else", () => {
+  withFixture((f) => {
+    ciRefuses(f, [], /usage: scripts\/release-ci/);
+    ciRefuses(f, ["publish"], /usage: scripts\/release-ci/);
+    ciRefuses(f, ["verify", "extra"], /usage: scripts\/release-ci/);
+    ciRefuses(f, ["tag"], /usage: scripts\/release-ci/);
+  });
+});
+
+test("verify passes when journeys/full and the checks both passed on the commit", () => {
+  withFixture((f) => {
+    const sha = git(f.work, "rev-parse", "HEAD");
+    ready(f, sha);
+    const result = f.ci(["verify"]);
+    assert.strictEqual(result.status, 0, result.stdout + result.stderr);
+    assert.match(
+      result.stdout,
+      new RegExp(`checks for ${sha}: completed success 7`),
+    );
+  });
+});
+
+test("verify refuses a commit with no journeys/full status, whatever else is posted", () => {
+  withFixture((f) => {
+    const sha = git(f.work, "rev-parse", "HEAD");
+    status(f, sha);
+    merged(f, sha);
+    checks(f, sha, GREEN);
+    ciRefuses(f, ["verify"], /journeys\/full is not successful on/);
+    serve(f, `repos/${REPO}/commits/${sha}/status`, { statuses: [] });
+    ciRefuses(f, ["verify"], /journeys\/full is not successful on/);
+  });
+});
+
+test("verify refuses a journeys/full status that is not a success", () => {
+  withFixture((f) => {
+    const sha = git(f.work, "rev-parse", "HEAD");
+    merged(f, sha);
+    checks(f, sha, GREEN);
+    for (const state of ["failure", "pending", "error"]) {
+      status(f, sha, state);
+      ciRefuses(f, ["verify"], /journeys\/full is not successful on/);
+    }
+  });
+});
+
+test("verify looks for journeys/full before it waits for the checks", () => {
+  withFixture((f) => {
+    const sha = git(f.work, "rev-parse", "HEAD");
+    status(f, sha);
+    merged(f, sha);
+    checks(f, sha, { status: "in_progress", conclusion: null });
+    ciRefuses(f, ["verify"], /journeys\/full is not successful on/);
+    assert.doesNotMatch(f.calls(), /actions\/workflows/);
+  });
+});
+
+test("verify accepts journeys/full on the head of the pull request that merged the same files", () => {
+  withFixture((f) => {
+    const sha = git(f.work, "rev-parse", "HEAD");
+    const head = "b".repeat(40);
+    status(f, sha);
+    status(f, head, "success");
+    merged(f, sha, head, { merge: "same", head: "same" });
+    checks(f, sha, GREEN);
+    const result = f.ci(["verify"]);
+    assert.strictEqual(result.status, 0, result.stdout + result.stderr);
+  });
+});
+
+test("verify refuses a pull request head whose files differ from the commit", () => {
+  withFixture((f) => {
+    const sha = git(f.work, "rev-parse", "HEAD");
+    const head = "b".repeat(40);
+    status(f, sha);
+    status(f, head, "success");
+    merged(f, sha, head, { merge: "main moved on", head: "tested" });
+    checks(f, sha, GREEN);
+    ciRefuses(
+      f,
+      ["verify"],
+      /nor on the head of a pull request that merged it with the same files/,
+    );
+  });
+});
+
+test("verify refuses a pull request head whose journeys/full did not pass", () => {
+  withFixture((f) => {
+    const sha = git(f.work, "rev-parse", "HEAD");
+    const head = "b".repeat(40);
+    status(f, sha);
+    status(f, head, "failure");
+    merged(f, sha, head, { merge: "same", head: "same" });
+    checks(f, sha, GREEN);
+    ciRefuses(f, ["verify"], /journeys\/full is not successful on/);
+  });
+});
+
+test("verify refuses a commit whose checks did not pass", () => {
+  withFixture((f) => {
+    const sha = git(f.work, "rev-parse", "HEAD");
+    for (const conclusion of ["failure", "timed_out", "skipped"]) {
+      ready(f, sha);
+      checks(f, sha, { status: "completed", conclusion });
+      ciRefuses(f, ["verify"], /checks did not pass on/);
+    }
+  });
+});
+
+test("verify keeps waiting while the checks have not run, are running or were cancelled", () => {
+  withFixture((f) => {
+    const sha = git(f.work, "rev-parse", "HEAD");
+    ready(f, sha);
+    checks(
+      f,
+      sha,
+      null,
+      { status: "queued", conclusion: null },
+      { status: "in_progress", conclusion: null },
+      { status: "completed", conclusion: "cancelled" },
+      GREEN,
+    );
+    const result = f.ci(["verify"]);
+    assert.strictEqual(result.status, 0, result.stdout + result.stderr);
+    assert.match(result.stdout, /completed cancelled/);
+    assert.match(result.stdout, /this keeps waiting for a rerun/);
+    assert.strictEqual(result.stdout.match(/^checks for /gm).length, 5);
+  });
+});
+
+test("tag does nothing when the push left the workspace version alone", () => {
+  withFixture((f) => {
+    const before = git(f.work, "rev-parse", "HEAD");
+    fs.appendFileSync(path.join(f.work, "Cargo.toml"), 'anyhow = "1"\n');
+    git(f.work, "commit", "-q", "-am", "Add a dependency");
+    git(f.work, "push", "-q", "origin", "main");
+    const result = f.ci(["tag", before]);
+    assert.strictEqual(result.status, 0, result.stdout + result.stderr);
+    assert.match(result.stdout, /still 0.1.0, so there is nothing to tag/);
+    assert.strictEqual(f.originTags(), "");
+    assert.strictEqual(f.output(), "");
+    assert.strictEqual(f.calls(), "");
+  });
+});
+
+test("tag does nothing when the tag for the new version exists", () => {
+  withFixture((f) => {
+    const { before, sha } = bump(f, "0.2.0");
+    git(f.origin, "tag", "v0.2.0", sha);
+    ready(f, sha);
+    const result = f.ci(["tag", before]);
+    assert.strictEqual(result.status, 0, result.stdout + result.stderr);
+    assert.match(
+      result.stdout,
+      /v0.2.0 already exists, so there is nothing to tag/,
+    );
+    assert.doesNotMatch(f.calls(), /git\/refs|status|actions/);
+    assert.strictEqual(f.output(), "");
+  });
+});
+
+test("tag refuses a new version that has no CHANGELOG entry", () => {
+  withFixture((f) => {
+    const { before, sha } = bump(f, "0.3.0");
+    ready(f, sha);
+    ciRefuses(f, ["tag", before], /no "## \[0.3.0\] - YYYY-MM-DD" entry/);
+  });
+});
+
+test("tag refuses without journeys/full and tags nothing", () => {
+  withFixture((f) => {
+    const { before, sha } = bump(f, "0.2.0");
+    status(f, sha);
+    merged(f, sha);
+    checks(f, sha, GREEN);
+    ciRefuses(f, ["tag", before], /journeys\/full is not successful on/);
+  });
+});
+
+test("tag refuses a commit whose checks failed and tags nothing", () => {
+  withFixture((f) => {
+    const { before, sha } = bump(f, "0.2.0");
+    ready(f, sha);
+    checks(f, sha, { status: "completed", conclusion: "failure" });
+    ciRefuses(f, ["tag", before], /checks did not pass on/);
+  });
+});
+
+test("tag creates the tag at the pushed commit once the checks passed, and a second run does nothing", () => {
+  withFixture((f) => {
+    const { before, sha } = bump(f, "0.2.0");
+    status(f, sha, "success");
+    merged(f, sha);
+    checks(f, sha, { status: "in_progress", conclusion: null }, GREEN);
+    const result = f.ci(["tag", before]);
+    assert.strictEqual(result.status, 0, result.stdout + result.stderr);
+    assert.strictEqual(f.originTags(), "v0.2.0");
+    assert.strictEqual(git(f.origin, "rev-parse", "v0.2.0^{commit}"), sha);
+    assert.strictEqual(f.output(), "tag=v0.2.0\n");
+    const calls = f.calls();
+    assert.ok(
+      calls.indexOf("actions/workflows") < calls.indexOf("git/refs"),
+      "the tag follows the checks",
+    );
+    assert.ok(
+      calls.indexOf("/status") < calls.indexOf("actions/workflows"),
+      "journeys/full is read before the checks are awaited",
+    );
+    assert.strictEqual(git(f.work, "tag", "--list"), "");
+    const again = f.ci(["tag", before]);
+    assert.strictEqual(again.status, 0, again.stdout + again.stderr);
+    assert.strictEqual(f.output(), "tag=v0.2.0\n");
+    assert.strictEqual(f.calls().match(/git\/refs/g).length, 1);
   });
 });

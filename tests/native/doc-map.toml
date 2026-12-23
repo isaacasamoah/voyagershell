@@ -768,7 +768,7 @@ sources = ["app/src/core_hello.rs", "app/src/client_ready.rs", "distribution/cor
 
 [[section]]
 doc = "docs/workspace.md#release-a-version"
-sources = ["scripts/release", "scripts/release-data.cjs", "scripts/package", "scripts/ci-steps-local.cjs", ".github/workflows/release.yml", "distribution/install.sh"]
+sources = ["scripts/release", "scripts/release-ci", "scripts/release-data.cjs", "scripts/package", ".github/workflows/release.yml", "distribution/install.sh"]
 
 [[section]]
 doc = "docs/workspace.md#install-and-daily-start"
