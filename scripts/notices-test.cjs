@@ -60,6 +60,15 @@ test("control: a package added to the lock makes the inputs stale, a workspace v
       ),
     );
     assert.deepStrictEqual(staleInputs(dir, read(dir, NOTICES)), []);
+    const manifest = path.join(dir, "Cargo.toml");
+    fs.writeFileSync(
+      manifest,
+      fs
+        .readFileSync(manifest, "utf8")
+        .replace(/(\[workspace\.package\]\nversion = )"[^"]+"/, '$1"9.9.9"'),
+    );
+    assert.match(fs.readFileSync(manifest, "utf8"), /version = "9\.9\.9"/);
+    assert.deepStrictEqual(staleInputs(dir, read(dir, NOTICES)), []);
 
     fs.writeFileSync(
       lock,

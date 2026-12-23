@@ -89,10 +89,8 @@ jobs:
         if: env.IS_TAG == 'true'
         run: |
           set -euo pipefail
-          for crate in app contract desktop; do
-            have=$(sed -n 's/^version = "\(.*\)"/\1/p' "$crate/Cargo.toml" | head -1)
-            [ "v$have" = "$GITHUB_REF_NAME" ] || { echo "tag $GITHUB_REF_NAME but $crate/Cargo.toml says v$have"; exit 1; }
-          done
+          have=$(sed -n '/^\[workspace\.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          [ "v$have" = "$GITHUB_REF_NAME" ] || { echo "tag $GITHUB_REF_NAME but Cargo.toml says v$have"; exit 1; }
       - run: python3 desktop/prepare-sdk.py
       - name: Build
         env:
@@ -101,7 +99,7 @@ jobs:
       - name: The build runs and reports its version
         run: |
           set -euo pipefail
-          version=$(sed -n 's/^version = "\(.*\)"/\1/p' desktop/Cargo.toml | head -1)
+          version=$(sed -n '/^\[workspace\.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
           core=$(tr -d '[:space:]' < distribution/core-version)
           report=$(target/release/voyager-shell --version)
           echo "$report"
@@ -112,7 +110,7 @@ jobs:
       - name: Manifest
         run: |
           set -euo pipefail
-          version=$(sed -n 's/^version = "\(.*\)"/\1/p' desktop/Cargo.toml | head -1)
+          version=$(sed -n '/^\[workspace\.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
           node scripts/release-data.cjs manifest \
             --version "$version" \
             --commit "$GITHUB_SHA" \

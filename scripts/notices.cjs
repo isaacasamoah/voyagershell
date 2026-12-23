@@ -73,7 +73,7 @@ function manifestInputs(content) {
     .split("\n")
     .map((line) => {
       if (line.startsWith("[")) {
-        inPackage = line === "[package]";
+        inPackage = line === "[package]" || line === "[workspace.package]";
       }
       return inPackage && line.startsWith("version = ")
         ? 'version = "<workspace version>"'

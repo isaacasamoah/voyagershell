@@ -17,12 +17,18 @@ const CHANGELOG = `# Changelog
 
 - First
 `;
-const CRATE = `[package]
-name = "crate"
+const WORKSPACE = `[workspace]
+members = ["app", "contract", "desktop"]
+
+[workspace.package]
 version = "0.1.0"
 
-[dependencies]
+[workspace.dependencies]
 serde = { version = "1" }
+`;
+const CRATE = `[package]
+name = "crate"
+version.workspace = true
 `;
 const GH = `#!/bin/sh
 echo "gh $*" >> "$FAKE_LOG"
@@ -115,6 +121,7 @@ function fixture() {
   );
   write(path.join(work, "CHANGELOG.md"), CHANGELOG);
   write(path.join(work, "distribution", "core-version"), "0.1.18\n");
+  write(path.join(work, "Cargo.toml"), WORKSPACE);
   for (const crate of CRATES) {
     write(path.join(work, crate, "Cargo.toml"), CRATE);
   }
@@ -154,10 +161,10 @@ function withFixture(body) {
   }
 }
 
-function version(f, crate) {
+function version(f) {
   return fs
-    .readFileSync(path.join(f.work, crate, "Cargo.toml"), "utf8")
-    .match(/^version = "(.*)"/m)[1];
+    .readFileSync(path.join(f.work, "Cargo.toml"), "utf8")
+    .match(/^\[workspace\.package\]\nversion = "(.*)"/m)[1];
 }
 
 function refuses(f, args, pattern, env) {
@@ -194,7 +201,7 @@ test("prepare refuses a tag that already exists", () => {
   });
 });
 
-test("prepare of the version the crates already read has nothing to do", () => {
+test("prepare of the version the workspace already reads has nothing to do", () => {
   withFixture((f) => {
     const result = f.release(["prepare", "0.1.0"]);
     assert.strictEqual(result.status, 0, result.stderr);
@@ -216,13 +223,16 @@ test("prepare sets the versions, checks, commits on a release branch and opens a
       git(f.work, "log", "-1", "--format=%s"),
       "Release 0.2.0",
     );
-    for (const crate of CRATES) {
-      assert.strictEqual(version(f, crate), "0.2.0");
-      assert.match(
+    assert.strictEqual(version(f), "0.2.0");
+    assert.match(
+      fs.readFileSync(path.join(f.work, "Cargo.toml"), "utf8"),
+      /serde = \{ version = "1" \}/,
+    );
+    for (const crate of CRATES)
+      assert.strictEqual(
         fs.readFileSync(path.join(f.work, crate, "Cargo.toml"), "utf8"),
-        /serde = \{ version = "1" \}/,
+        CRATE,
       );
-    }
     const calls = f.calls();
     assert.match(calls, /npm run ci:local/);
     assert.match(calls, /npm run contract:generate/);
