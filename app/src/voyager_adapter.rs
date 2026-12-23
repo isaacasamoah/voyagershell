@@ -16,11 +16,8 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-#[path = "voyager_adapter/claude.rs"]
 mod claude;
-#[path = "voyager_adapter/codex.rs"]
 mod codex;
-#[path = "voyager_adapter/contract.rs"]
 mod contract;
 
 #[cfg(test)]
@@ -293,9 +290,7 @@ impl Terminal for Bound {
 }
 
 #[cfg(test)]
-#[path = "voyager_adapter/tests.rs"]
 mod tests;
 
 #[cfg(test)]
-#[path = "voyager_adapter/codex_tests.rs"]
 mod codex_tests;

@@ -1,23 +1,14 @@
 use voyager_contract::socket::{SocketReply, SocketRequest};
 
-#[path = "voyager_agent/claude.rs"]
 mod claude;
-#[path = "voyager_agent/claude_focus.rs"]
 mod claude_focus;
-#[path = "voyager_agent/claude_reply.rs"]
 mod claude_reply;
-#[path = "voyager_agent/codex.rs"]
 mod codex;
-#[path = "voyager_agent/codex_link.rs"]
 pub(crate) mod codex_link;
-#[path = "voyager_agent/codex_run.rs"]
 mod codex_run;
 #[cfg(test)]
-#[path = "voyager_agent/codex_standin.rs"]
 pub(crate) mod codex_standin;
-#[path = "voyager_agent/contract.rs"]
 mod contract;
-#[path = "voyager_agent/transcript.rs"]
 mod transcript;
 
 pub(crate) use claude_focus::{rules, skills_text};
@@ -117,9 +108,7 @@ pub fn hook(
 }
 
 #[cfg(test)]
-#[path = "voyager_agent/tests.rs"]
 mod tests;
 
 #[cfg(test)]
-#[path = "voyager_agent/transcript_tests.rs"]
 mod transcript_tests;
