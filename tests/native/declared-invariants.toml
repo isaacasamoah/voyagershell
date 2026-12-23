@@ -189,7 +189,7 @@ owner = "application-queue"
 source = "Isaac via Voyager, 26 Nov 05:00"
 features = ["close-quit-restore"]
 guard = ["type:app/src/client_ready.rs#Readiness"]
-check = ["test:app/tests/ready_gate.rs#a_held_client_changes_nothing_until_ready_then_reconciles_as_today", "journey:daily-start/failed-build-returns"]
+check = ["test:app/tests/ready_gate.rs#a_held_client_changes_nothing_until_ready_then_reconciles_as_today", "journey:daily-start/failed-build-returns", "test:app/src/release_tests.rs#after_a_failed_start_falls_back_the_check_stages_nothing_up_to_the_failed_build"]
 confidence = "stated"
 
 [[invariant]]
@@ -213,7 +213,7 @@ owner = "application-queue"
 source = "Isaac via Voyager, 26 Nov"
 features = ["close-quit-restore"]
 guard = ["type:app/src/install.rs#Install"]
-check = ["journey:daily-start/rollback-runs-the-previous-build"]
+check = ["journey:daily-start/rollback-runs-the-previous-build", "test:app/src/release_tests.rs#after_a_rollback_the_check_stages_nothing_until_a_release_newer_than_the_one_rolled_back_from", "test:app/src/release_tests.rs#voyager_update_after_a_rollback_stages_the_build_rolled_back_from_again", "journey:release-update/rollback-keeps-the-older-build"]
 confidence = "stated"
 
 [[invariant]]
@@ -237,7 +237,7 @@ owner = "application-queue"
 source = "Isaac via Voyager, 27 Nov 2026, the PR 2 shapes of the release design"
 features = ["close-quit-restore"]
 guard = ["type:app/src/release.rs#Manifest"]
-check = ["test:app/src/release_tests.rs#only_a_release_build_running_from_its_own_release_folder_checks", "test:app/src/release_tests.rs#a_source_build_refuses_update_and_asks_a_serving_stand_in_nothing", "test:app/src/release_tests.rs#a_checksum_mismatch_removes_the_download_and_leaves_next_alone", "test:app/src/release_tests.rs#a_failed_download_removes_the_partial_folder_and_leaves_next_alone", "test:app/src/release_tests.rs#a_build_that_reports_another_version_is_refused", "journey:release-update/bad-checksum-changes-nothing", "journey:release-update/failed-download-changes-nothing", "journey:release-update/source-build-stages-nothing"]
+check = ["test:app/src/release_tests.rs#only_a_release_build_running_from_its_own_release_folder_checks", "test:app/src/release_tests.rs#a_source_build_refuses_update_and_asks_a_serving_stand_in_nothing", "test:app/src/release_tests.rs#a_checksum_mismatch_removes_the_download_and_leaves_next_alone", "test:app/src/release_tests.rs#a_failed_download_removes_the_partial_folder_and_leaves_next_alone", "test:app/src/release_tests.rs#a_build_that_reports_another_version_is_refused", "journey:release-update/bad-checksum-changes-nothing", "journey:release-update/failed-download-changes-nothing", "journey:release-update/source-build-stages-nothing", "test:app/src/release_tests.rs#a_release_that_needs_a_newer_core_is_refused_by_update_and_the_check_and_downloads_nothing", "journey:release-update/newer-core-changes-nothing"]
 confidence = "stated"
 
 [[invariant]]

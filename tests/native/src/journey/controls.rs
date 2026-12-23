@@ -432,6 +432,7 @@ pub(super) fn release_update() -> Controls<super::release_update::Case> {
             Control::of("release-update-card", K::CardClear),
             Control::of("release-update-card-drag", K::CardClear),
             Control::of("release-update-card-order", K::CardClear),
+            Control::of("release-update-rollback", K::RollbackHolds).picking(&[K::RollbackHolds]).on(&["past its first check the first build staged nothing and downloaded nothing"]),
         ],
     };
     ROWS

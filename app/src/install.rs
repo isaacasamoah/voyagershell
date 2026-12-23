@@ -1,3 +1,4 @@
+use crate::release::Version;
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use std::{
@@ -13,6 +14,7 @@ const BUILDS: &str = "builds";
 const PART: &str = ".part";
 const START: &str = "start.json";
 const START_LIMIT: u64 = 8192;
+const SKIPPED: &str = "skipped";
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Link {
@@ -57,6 +59,13 @@ pub enum Staged {
     AlreadyCurrent(String),
     AlreadyNext(String),
     Older { latest: String, current: String },
+    Skipped(String),
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Choice {
+    Newest,
+    Skipped(Version),
 }
 
 #[derive(Deserialize)]
@@ -192,10 +201,45 @@ impl Install {
         Ok(Staged::Next(name.to_owned()))
     }
 
+    pub fn choice(&self) -> io::Result<Choice> {
+        let path = self.root.join(SKIPPED);
+        match fs::read_to_string(&path) {
+            Ok(text) => text
+                .trim()
+                .parse()
+                .map(Choice::Skipped)
+                .map_err(|error| io::Error::other(format!("{}: {error}", path.display()))),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(Choice::Newest),
+            Err(error) => Err(error),
+        }
+    }
+
+    pub fn choose(&self, choice: Choice) -> io::Result<()> {
+        let path = self.root.join(SKIPPED);
+        let Choice::Skipped(version) = choice else {
+            return absent(fs::remove_file(path));
+        };
+        let temporary = self
+            .root
+            .join(format!(".{SKIPPED}.{}.tmp", std::process::id()));
+        fs::write(&temporary, version.to_string())?;
+        fs::rename(&temporary, path)
+    }
+
+    fn skip(&self, name: &str) -> io::Result<()> {
+        match name.parse() {
+            Ok(version) => self.choose(Choice::Skipped(version)),
+            Err(_) => Ok(()),
+        }
+    }
+
     pub fn rollback(&self) -> io::Result<Staged> {
         let previous = self
             .linked(Link::Previous)?
             .ok_or_else(|| io::Error::other("There is no previous build to go back to"))?;
+        if let Some(current) = self.linked(Link::Current)? {
+            self.skip(&current)?;
+        }
         self.stage(&previous)
     }
 
@@ -231,6 +275,7 @@ impl Install {
             .from
             .clone()
             .ok_or_else(|| io::Error::other("There is no previous build to return to"))?;
+        self.skip(&switch.to)?;
         self.point(Link::Current, &from)?;
         match &switch.before {
             Some(before) => self.point(Link::Previous, before)?,

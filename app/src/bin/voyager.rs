@@ -171,6 +171,9 @@ fn staged(staged: voyager_app::install::Staged) -> String {
         voyager_app::install::Staged::Older { latest, current } => format!(
             "The latest release, {latest}, is older than the current build {current}; nothing is staged."
         ),
+        voyager_app::install::Staged::Skipped(name) => format!(
+            "Build {name} was rolled back, so it is not staged again. Run voyager update to stage it."
+        ),
     }
 }
 
@@ -333,6 +336,10 @@ mod tests {
                 current: "0.1.1".into()
             }),
             "The latest release, 0.1.0, is older than the current build 0.1.1; nothing is staged."
+        );
+        assert_eq!(
+            staged(Staged::Skipped("0.1.1".into())),
+            "Build 0.1.1 was rolled back, so it is not staged again. Run voyager update to stage it."
         );
     }
 }

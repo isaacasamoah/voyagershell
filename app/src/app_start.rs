@@ -191,6 +191,15 @@ fn with_core(
     environment
 }
 
+pub fn core_program() -> OsString {
+    variable(
+        &with_core(std::env::vars_os().collect(), answers_as_core),
+        CORE,
+    )
+    .cloned()
+    .unwrap_or_else(|| "hc".into())
+}
+
 fn launch(
     install: &Install,
     start: &Start,

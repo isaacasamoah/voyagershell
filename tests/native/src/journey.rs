@@ -1000,6 +1000,11 @@ mod tests {
                 &["offers-restart", "restart-runs-the-newer-build"],
             ),
             (
+                Journey::ReleaseUpdate,
+                "rollback-keeps-the-older-build",
+                &["offers-restart", "restart-runs-the-newer-build"],
+            ),
+            (
                 Journey::SocketDock,
                 "reread-keeps-clicked-pane",
                 &["socket-dock-takes-keyboard"],

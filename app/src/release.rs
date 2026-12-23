@@ -1,4 +1,4 @@
-use crate::install::{Install, Link, Staged, digest, running_executables};
+use crate::install::{Choice, Install, Link, Staged, digest, running_executables};
 use serde::Deserialize;
 use std::{
     collections::BTreeMap,
@@ -19,6 +19,7 @@ const ARCHIVE: &str = "voyagershell-linux-x86_64.tar.gz";
 const FIRST_CHECK: Duration = Duration::from_secs(10);
 const EVERY: Duration = Duration::from_secs(60 * 60);
 const RETRY: Duration = Duration::from_secs(30 * 60);
+const CORE_INSTALL: &str = "curl -fsSL https://releases.herdr.dev/core/install.sh | sh";
 const RELAUNCH: &str = "while kill -0 \"$0\" 2>/dev/null; do sleep 0.1; done; exec \"$1\" start";
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
@@ -61,6 +62,7 @@ pub struct Archive {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Manifest {
     pub version: Version,
+    pub core_min: Option<Version>,
     pub notes: String,
     pub archive: Archive,
 }
@@ -68,6 +70,7 @@ pub struct Manifest {
 #[derive(Deserialize)]
 struct ManifestFile {
     version: String,
+    core_min: Option<String>,
     #[serde(default)]
     notes: String,
     targets: BTreeMap<String, TargetFile>,
@@ -87,6 +90,11 @@ impl Manifest {
             .version
             .parse()
             .map_err(|error| format!("{MANIFEST}: {error}"))?;
+        let core_min = file
+            .core_min
+            .map(|text| text.parse())
+            .transpose()
+            .map_err(|error| format!("{MANIFEST}: core_min {error}"))?;
         let target = file
             .targets
             .get(TARGET)
@@ -102,6 +110,7 @@ impl Manifest {
         }
         Ok(Self {
             version,
+            core_min,
             notes: file.notes,
             archive: Archive {
                 url: target.url.clone(),
@@ -187,10 +196,31 @@ fn download(archive: &Archive, part: &Path) -> Result<(), String> {
     fs::remove_file(&file).map_err(|error| format!("{}: {error}", file.display()))
 }
 
+fn core() -> Result<Version, String> {
+    let printed = ran(
+        Command::new(crate::app_start::core_program())
+            .arg("--version")
+            .stdin(Stdio::null()),
+        "Cannot read the Herdr Core version",
+    )?;
+    core_version(&String::from_utf8_lossy(&printed))
+}
+
+fn core_version(printed: &str) -> Result<Version, String> {
+    printed
+        .lines()
+        .next()
+        .and_then(|line| line.split_whitespace().nth(1))
+        .and_then(|word| word.split(|c: char| !c.is_ascii_digit() && c != '.').next())
+        .and_then(|number| number.parse().ok())
+        .ok_or_else(|| format!("Herdr Core printed {printed:?} for its version"))
+}
+
 pub fn stage(
     install: &Install,
     manifest: &Manifest,
     running: Option<Version>,
+    core: impl FnOnce() -> Result<Version, String>,
 ) -> Result<Staged, String> {
     let name = manifest.version.to_string();
     if let Some(running) = running
@@ -205,6 +235,11 @@ pub fn stage(
             }
         });
     }
+    if let Choice::Skipped(skipped) = install.choice().map_err(|error| error.to_string())?
+        && manifest.version <= skipped
+    {
+        return Ok(Staged::Skipped(name));
+    }
     if install
         .linked(Link::Next)
         .map_err(|error| error.to_string())?
@@ -213,6 +248,14 @@ pub fn stage(
     {
         return Ok(Staged::AlreadyNext(name));
     }
+    if let Some(core_min) = manifest.core_min {
+        let core = core()?;
+        if core < core_min {
+            return Err(format!(
+                "VoyagerShell {name} needs Herdr Core {core_min} or newer, and this Core is {core}; nothing is staged. To update Core: {CORE_INSTALL}"
+            ));
+        }
+    }
     install.add(&name, |part| download(&manifest.archive, part), Some(&name))?;
     let staged = install.stage(&name).map_err(|error| error.to_string())?;
     let _ = install.prune(&running_executables());
@@ -220,23 +263,27 @@ pub fn stage(
 }
 
 pub fn update(install: &Install) -> Result<Staged, String> {
-    update_for(release_build(), install, releases)
+    update_for(release_build(), install, releases, core)
 }
 
 fn update_for(
     release: bool,
     install: &Install,
     releases: impl FnOnce() -> String,
+    core: impl FnOnce() -> Result<Version, String>,
 ) -> Result<Staged, String> {
     if !release {
         return Err("This is a source build, so voyager update won't replace it with a release. Update it with git, or run voyager update --from a folder.".into());
     }
     let manifest = latest(&releases())?;
+    install
+        .choose(Choice::Newest)
+        .map_err(|error| error.to_string())?;
     let current = install
         .linked(Link::Current)
         .map_err(|error| error.to_string())?
         .and_then(|name| name.parse().ok());
-    stage(install, &manifest, current)
+    stage(install, &manifest, current, core)
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -262,14 +309,19 @@ fn checker_for(release: bool, executable: &Path, running: Version) -> Option<Ins
     (folder == running.to_string()).then_some(install)
 }
 
-pub fn offer(install: &Install, releases: &str, running: Version) -> Result<Option<Offer>, String> {
+pub fn offer(
+    install: &Install,
+    releases: &str,
+    running: Version,
+    core: impl FnOnce() -> Result<Version, String>,
+) -> Result<Option<Offer>, String> {
     let manifest = latest(releases)?;
-    Ok(match stage(install, &manifest, Some(running))? {
+    Ok(match stage(install, &manifest, Some(running), core)? {
         Staged::Next(version) | Staged::AlreadyNext(version) => Some(Offer {
             version,
             notes: manifest.notes,
         }),
-        Staged::AlreadyCurrent(_) | Staged::Older { .. } => None,
+        Staged::AlreadyCurrent(_) | Staged::Older { .. } | Staged::Skipped(_) => None,
     })
 }
 
@@ -281,7 +333,7 @@ pub fn watch(install: Install, offers: async_channel::Sender<Offer>) {
         thread::sleep(FIRST_CHECK);
         let mut offered = None;
         while !offers.is_closed() {
-            let wait = match offer(&install, &releases(), running) {
+            let wait = match offer(&install, &releases(), running, core) {
                 Ok(found) => {
                     if let Some(found) = found
                         && offered.as_ref() != Some(&found)
