@@ -1,4 +1,3 @@
-use super::package::removed_path;
 use diff::unified;
 use serde::{Deserialize, Serialize};
 use std::{
@@ -58,14 +57,6 @@ enum Stance {
     Untouched,
     Edited { installed: u64 },
     Unrecorded,
-}
-
-pub fn package_absent(package: &Path) -> Absent {
-    if package.exists() || removed_path(package).exists() {
-        Absent::Keep
-    } else {
-        Absent::Write
-    }
 }
 
 pub fn fingerprint(bytes: &[u8]) -> u64 {
