@@ -10,6 +10,7 @@ const {
   RAN,
   ROOT,
   SKIPPED,
+  compare,
   cratesIn,
   firstDifference,
   generate,
@@ -230,10 +231,10 @@ test("control: one edited licence line in a copy of the notices fails the compar
       firstDifference(regenerated().text, read(dir, NOTICES)),
       null,
     );
-    const result = runScript(["--check", "--root", dir]);
+    const result = compare(dir, regenerated().text);
     assert.strictEqual(result.status, 1);
     assert.match(
-      result.stderr,
+      result.message,
       /differs from the regenerated text at line \d+/,
     );
   } finally {

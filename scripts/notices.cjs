@@ -291,15 +291,22 @@ function main(argv) {
     process.stdout.write(`notices: wrote ${NOTICES}\n`);
     return 0;
   }
+  const result = compare(rootDir, text);
+  (result.status === 0 ? process.stdout : process.stderr).write(
+    `${result.message}\n`,
+  );
+  return result.status;
+}
+
+function compare(rootDir, text) {
   const line = firstDifference(text, read(rootDir, NOTICES));
   if (line !== null) {
-    process.stderr.write(
-      `notices: ${NOTICES} differs from the regenerated text at line ${line}. Run npm run notices:generate.\n`,
-    );
-    return 1;
+    return {
+      status: 1,
+      message: `notices: ${NOTICES} differs from the regenerated text at line ${line}. Run npm run notices:generate.`,
+    };
   }
-  process.stdout.write(`${RAN}\n`);
-  return 0;
+  return { status: 0, message: RAN };
 }
 
 if (require.main === module) {
@@ -307,6 +314,7 @@ if (require.main === module) {
 }
 
 module.exports = {
+  compare,
   cratesIn,
   inventorySection,
   packageDirs,
