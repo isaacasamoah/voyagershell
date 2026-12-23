@@ -44,27 +44,6 @@ posts after its journeys pass. The architecture checks in
 [How a change is verified](tests/native/README.md#how-a-change-is-verified)
 says what each link is, where it lives, what checks it and how you use it.
 
-## Retained journey reproduction
-
-The following describes retained Python coverage pending migration. Use it only for an explicitly selected reproduction or parity comparison. Preserve its candidate, unique session, debugging port and new evidence directory. A later --quit requires that same explicit route, evidence and candidate. The focused terminal journey is:
-
-```sh
-python3 prove.py --legacy-reproduction --foundation --journey portal-terminal --launch --binary target/release/voyager-shell --session voyager-unique-name --evidence /absolute/new/evidence --desktop-env /absolute/desktop-environment.json
-```
-
-This journey verifies shell input/output, known refusal and explicit Refresh, retained Portal process identity across Fleet changes, rename-to-terminal focus and a refused sibling that must not block the Portal. Its final cleanup explicitly stops only its dedicated Core session after the application quits. It does not establish the application's full Quit lifecycle.
-
-The `terminal-reported-status` journey uses two ordinary Fleets and
-literal OSC 7501 shell reports, with Chat closed and no Refresh. It requires
-`--compositor` for word-by-word native review when static AX text is unavailable.
-Its cleanup observes product Quit and recorded exits without a later Core call.
-Its bounded Linux run checks the reported words, clear/child-only/nonreporting
-unknown and hidden-Fleet arrival. Constructed shell reports do not establish
-that every agent integration emits them or that a reported done means success.
-
-The retained Python routes need `--legacy-reproduction`. Their non-launch checks are `python3 -m unittest discover -s tests/native -p test_routes.py` and `test_rust_route.py`.
-
-
 ## Integration and release sequence
 
 1. Commit and push each complete increment, then open its PR against main or its published prerequisite. Keep one dependency path, and record experiment-only and unfinished work separately.

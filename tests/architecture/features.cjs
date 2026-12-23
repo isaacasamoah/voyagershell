@@ -13,10 +13,9 @@ const GROUPS = "architecture/atlas-features.yaml";
 const MAP = "architecture/features.yaml";
 const PAGE = "docs/features.md";
 const JOURNEYS = "tests/native/src/journey.rs";
-const PYTHON = "tests/native/proof_native_mod_host.py";
 const VERIFY = ".agents/skills/verify/features";
 const TIERS = ["behavior", "performance", "visual", "debug"];
-const STATUS = new Set(["covered", "python-only", "none"]);
+const STATUS = new Set(["covered", "none"]);
 const FIELDS = [
   "id",
   "name",
@@ -24,7 +23,6 @@ const FIELDS = [
   "sources",
   "journeys",
   "platforms",
-  "python",
   ...TIERS,
 ];
 const WORKFLOW = ".github/workflows/checks.yml";
@@ -87,9 +85,7 @@ function loadRegistry(repository) {
     seen.add(row.id);
     for (const tier of TIERS)
       if (tier in row && !STATUS.has(row[tier]))
-        problems.push(
-          `${id}: ${tier} is ${row[tier]}, use covered, python-only or none`,
-        );
+        problems.push(`${id}: ${tier} is ${row[tier]}, use covered or none`);
   }
   if (problems.length) throw new Error(problems.join("\n"));
   return rows;
@@ -124,14 +120,6 @@ function nativeJourneys(repository) {
       (m) => m[1],
     ),
   );
-}
-
-function pythonJourneys(repository) {
-  const text = read(repository, PYTHON);
-  const choices = text.split("choices=[")[1]?.split("]")[0];
-  if (choices === undefined)
-    throw new Error(`Python journey choices not found in ${PYTHON}`);
-  return new Set(choices.split('"').filter((_, index) => index % 2));
 }
 
 function linkInvariants(repository, rows, problems) {
@@ -181,7 +169,6 @@ function build(repository) {
   const generated = (vocabulary.settings?.generated ?? []).map(matcher);
   const files = tracked(repository);
   const native = nativeJourneys(repository);
-  const python = pythonJourneys(repository);
   const problems = [];
   const invariants = linkInvariants(repository, rows, problems);
   for (const check of checks)
@@ -235,30 +222,21 @@ function build(repository) {
         problems.push(
           `${id}: native journey ${journey} does not exist in ${JOURNEYS}`,
         );
-    for (const journey of row.python)
-      if (!python.has(journey))
-        problems.push(
-          `${id}: Python journey ${journey} does not exist in ${PYTHON}`,
-        );
     const own = checks.filter((check) => check.feature === id);
     for (const check of own)
       if (!runs.has(check.run))
         problems.push(
           `${id}: check "${check.run}" is not a run step in ${WORKFLOW}`,
         );
-    if (own.length && (row.journeys.length || row.python.length))
+    if (own.length && row.journeys.length)
       problems.push(
         `${id} names a journey, so it cannot take a CI check in ${GROUPS}`,
       );
-    if (!row.journeys.length && !row.python.length && !own.length)
+    if (!row.journeys.length && !own.length)
       problems.push(
         `${id} has no journey, name one in ${REGISTRY} or a CI check in ${GROUPS}`,
       );
-    const proof = row.journeys.length
-      ? "native"
-      : row.python.length
-        ? "python-only"
-        : "tests";
+    const proof = row.journeys.length ? "native" : "tests";
     const docs = new Set();
     for (const [owner] of ranked) {
       const guide = contexts.find((context) => context.id === owner)?.guide;
@@ -286,7 +264,6 @@ function build(repository) {
       platforms: row.platforms,
       checks: own.map((check) => check.run),
       native_journeys: row.journeys,
-      python_journeys: row.python,
       invariants: invariants.get(id),
       docs: [...docs].sort(),
       sources: row.sources,
@@ -317,7 +294,6 @@ function pageText(model) {
       feature.owner,
       feature.proof,
       feature.native_journeys.join(", ") || "-",
-      feature.python_journeys.join(", ") || "-",
       feature.invariants.map((invariant) => invariant.id).join(", ") || "-",
       feature.docs.map(link).join(", ") || "-",
     ].join(" | "),
@@ -328,14 +304,14 @@ Generated from \`${REGISTRY}\`, \`${GROUPS}\`, the declared invariants in \`${IN
 
 The feature map ties each feature of the app to its source files, its declared invariants and the journeys that prove it. A journey is a test that drives the real app.
 
-The \`proof\` column says how a feature is proven. It is \`native\` when a native journey covers the feature, and \`python-only\` when only a retained Python journey does. It is \`tests\` when the feature has no journey and a CI step named in \`${GROUPS}\` is its proof. Such a feature is shown as proven by its tests. Only a feature with no journey may take such a step.
+The \`proof\` column says how a feature is proven. It is \`native\` when a native journey covers the feature. It is \`tests\` when the feature has no journey and a CI step named in \`${GROUPS}\` is its proof. Such a feature is shown as proven by its tests. Only a feature with no journey may take such a step.
 
 ## Before merge
 
 A pull request that changes any file the app is built or tested from needs a \`journeys/merge\` status on its head commit. \`voyager-verification status --folder <verdict folder>\` posts it after the journeys that \`voyager-verification features --changed <base>..HEAD --journeys\` lists have passed on that commit. A pull request that changes only files outside the app, as \`OUTSIDE_APP\` in \`tests/native/src/features.rs\` lists them, gets the status from CI. [How a change is verified](../tests/native/README.md#how-a-change-is-verified) has the steps.
 
-| Feature | Group | Owner | Proof | Native journeys | Python journeys | Declared invariants | Docs |
-| --- | --- | --- | --- | --- | --- | --- | --- |
+| Feature | Group | Owner | Proof | Native journeys | Declared invariants | Docs |
+| --- | --- | --- | --- | --- | --- | --- |
 ${rows.map((row) => `| ${row} |`).join("\n")}
 
 ${docMapText(model.docMap)}`;

@@ -10,7 +10,6 @@ features:
     platforms: [linux]
     checks: []
     native_journeys: [workspace]
-    python_journeys: [demo-feedback]
     invariants:
       - id: placement-survives-relaunch
         kind: user
@@ -66,7 +65,6 @@ features:
     platforms: [linux]
     checks: []
     native_journeys: [workspace]
-    python_journeys: []
     invariants:
       - id: views-never-start-or-stop-programs
         kind: user
@@ -153,11 +151,10 @@ features:
     owner: desktop-presentation
     shared_with: [placement]
     proof: native
-    state: {behavior: covered, performance: none, visual: python-only, debug: covered}
+    state: {behavior: covered, performance: none, visual: none, debug: covered}
     platforms: [linux]
     checks: []
     native_journeys: [arrangement]
-    python_journeys: [layouts, arrangement]
     invariants:
       - id: placement-survives-relaunch
         kind: user
@@ -213,7 +210,6 @@ features:
     platforms: [linux]
     checks: []
     native_journeys: [workspace]
-    python_journeys: []
     invariants:
       - id: views-never-start-or-stop-programs
         kind: user
@@ -311,11 +307,10 @@ features:
     owner: desktop-presentation
     shared_with: [application-queue]
     proof: native
-    state: {behavior: covered, performance: none, visual: python-only, debug: python-only}
+    state: {behavior: covered, performance: none, visual: none, debug: none}
     platforms: [linux]
     checks: []
     native_journeys: [terminal-agent]
-    python_journeys: [arrangement]
     invariants:
       - id: restart-reopens-plain-shells
         kind: user
@@ -459,11 +454,10 @@ features:
     owner: content
     shared_with: [desktop-presentation, placement]
     proof: native
-    state: {behavior: covered, performance: none, visual: python-only, debug: covered}
+    state: {behavior: covered, performance: none, visual: none, debug: covered}
     platforms: [linux]
     checks: []
     native_journeys: [portals]
-    python_journeys: [portal-terminal]
     invariants:
       - id: views-never-start-or-stop-programs
         kind: user
@@ -579,7 +573,6 @@ features:
     platforms: [linux]
     checks: []
     native_journeys: [arrangement]
-    python_journeys: [workspace-ux]
     invariants:
       - id: placement-survives-relaunch
         kind: user
@@ -628,7 +621,6 @@ features:
     platforms: [linux]
     checks: []
     native_journeys: [terminal-input]
-    python_journeys: [terminal-grid, portal-terminal]
     invariants:
       - id: switch-gives-the-keyboard
         kind: user
@@ -718,7 +710,6 @@ features:
     platforms: [linux]
     checks: []
     native_journeys: [terminal-scrolling]
-    python_journeys: [terminal-scrolling]
     invariants: []
     docs: ['.agents/skills/verify/features/terminal-scrolling.md', docs/terminal.md]
     sources: [desktop/src/terminal_scroll.rs, desktop/src/terminal.rs, desktop/src/terminal_screen.rs, desktop/src/terminal_view.rs]
@@ -733,7 +724,6 @@ features:
     platforms: [linux]
     checks: []
     native_journeys: [terminal-input]
-    python_journeys: []
     invariants:
       - id: terminal-input-arrives-intact
         kind: user
@@ -765,7 +755,6 @@ features:
     platforms: [linux]
     checks: []
     native_journeys: [terminal-input]
-    python_journeys: []
     invariants:
       - id: terminal-input-arrives-intact
         kind: user
@@ -793,11 +782,10 @@ features:
     group: avatar
     owner: desktop-presentation
     proof: native
-    state: {behavior: python-only, performance: none, visual: python-only, debug: python-only}
+    state: {behavior: none, performance: none, visual: none, debug: none}
     platforms: [linux]
     checks: []
     native_journeys: [avatar-drag, socket-dock]
-    python_journeys: [avatar, portal-avatar]
     invariants:
       - id: context-follows-dock
         kind: user
@@ -904,7 +892,6 @@ features:
     platforms: [linux]
     checks: []
     native_journeys: [chat]
-    python_journeys: []
     invariants:
       - id: context-follows-dock
         kind: user
@@ -992,7 +979,6 @@ features:
     platforms: [linux]
     checks: []
     native_journeys: [voice, voice-talk-over]
-    python_journeys: []
     invariants:
       - id: context-follows-dock
         kind: user
@@ -1330,11 +1316,10 @@ features:
     group: workspace-layout
     owner: desktop-presentation
     proof: native
-    state: {behavior: covered, performance: none, visual: python-only, debug: python-only}
+    state: {behavior: covered, performance: none, visual: none, debug: none}
     platforms: [linux]
     checks: []
     native_journeys: [arrangement]
-    python_journeys: [layouts, workspace-ux]
     invariants:
       - id: loading-a-layout-keeps-programs
         kind: user
@@ -1371,7 +1356,6 @@ features:
     platforms: [linux]
     checks: []
     native_journeys: [worktrees]
-    python_journeys: []
     invariants: []
     docs: ['.agents/skills/verify/features/worktrees.md', docs/terminal.md, docs/workspace.md]
     sources: [contract/src/worktree.rs, desktop/canvas/worktrees.ts, app/src/families/worktree.rs, app/src/families/worktree/git.rs, app/src/client_worktree.rs]
@@ -1387,7 +1371,6 @@ features:
     platforms: [linux]
     checks: []
     native_journeys: [quit-restore, voyage-close, daily-start, release-update]
-    python_journeys: []
     invariants:
       - id: quit-keeps-programs
         kind: user
@@ -1544,7 +1527,6 @@ features:
     platforms: [linux]
     checks: []
     native_journeys: [workspace]
-    python_journeys: []
     invariants: []
     docs: [docs/terminal.md]
     sources: ['desktop/canvas/navigation-view.*', desktop/src/window_frame.rs, desktop/patches/gpui-shell-window-drag.patch]
@@ -1559,7 +1541,6 @@ features:
     platforms: [linux]
     checks: []
     native_journeys: [profile]
-    python_journeys: []
     invariants:
       - id: personal-edits-kept
         kind: user
@@ -1608,7 +1589,6 @@ features:
     platforms: [linux]
     checks: []
     native_journeys: [profile-updates]
-    python_journeys: []
     invariants:
       - id: personal-edits-kept
         kind: user
@@ -1653,7 +1633,6 @@ features:
     platforms: [linux]
     checks: []
     native_journeys: [manifest-vessel]
-    python_journeys: []
     invariants: []
     docs: [docs/content.md, docs/terminal.md]
     sources:
@@ -1695,7 +1674,6 @@ features:
     platforms: [linux]
     checks: []
     native_journeys: [canvas-stack]
-    python_journeys: []
     invariants:
       - id: views-never-start-or-stop-programs
         kind: user
@@ -1820,7 +1798,6 @@ features:
     platforms: [linux]
     checks: []
     native_journeys: [layout-compat, layout-refused, layout-corrupt]
-    python_journeys: []
     invariants:
       - id: layout-is-never-lost
         kind: user
@@ -1860,7 +1837,6 @@ features:
     platforms: [linux]
     checks: []
     native_journeys: [slow-save]
-    python_journeys: []
     invariants:
       - id: waiting-never-blocks-app
         kind: user
@@ -1895,7 +1871,6 @@ features:
     platforms: [linux]
     checks: []
     native_journeys: [outcomes]
-    python_journeys: []
     invariants:
       - id: uncertain-settled-by-reading
         kind: user
@@ -1944,7 +1919,6 @@ features:
     platforms: [linux]
     checks: []
     native_journeys: [core-events, slow-list]
-    python_journeys: []
     invariants:
       - id: status-is-reported-or-unknown
         kind: user
@@ -1985,7 +1959,6 @@ features:
     platforms: [linux]
     checks: []
     native_journeys: [adopt-by-label, socket-dock, agent-split, home-create]
-    python_journeys: []
     invariants:
       - id: restart-reopens-plain-shells
         kind: user
@@ -2142,7 +2115,6 @@ features:
     platforms: [linux]
     checks: []
     native_journeys: [voyager-command]
-    python_journeys: []
     invariants:
       - id: refusal-says-why
         kind: user
@@ -2175,7 +2147,6 @@ features:
     platforms: [linux]
     checks: []
     native_journeys: [settings]
-    python_journeys: []
     invariants:
       - id: stop-is-explicit
         kind: user
@@ -2243,7 +2214,6 @@ features:
     platforms: [linux]
     checks: []
     native_journeys: [codex-voyager]
-    python_journeys: []
     invariants:
       - id: voyager-keeps-one-conversation
         kind: user
@@ -2291,7 +2261,6 @@ features:
     platforms: [linux]
     checks: []
     native_journeys: [claude-voyager]
-    python_journeys: []
     invariants: []
     docs: [docs/workspace.md, tests/native/README.md]
     sources: [app/src/voyager_agent/claude.rs, tests/native/src/claude.rs, tests/native/src/claude/voyager.rs]
@@ -2307,7 +2276,6 @@ features:
     platforms: [linux]
     checks: []
     native_journeys: [agent-switch]
-    python_journeys: []
     invariants:
       - id: voyager-is-allowed-only-its-own-commands
         kind: user
@@ -2371,7 +2339,6 @@ features:
     platforms: [linux]
     checks: ['cargo test --locked --manifest-path tests/native/Cargo.toml']
     native_journeys: []
-    python_journeys: []
     invariants:
       - id: pass-means-observed
         kind: developer

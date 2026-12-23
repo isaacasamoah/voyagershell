@@ -151,10 +151,6 @@ doc = "tests/native/README.md#inspected-sources"
 sources = ["tests/native/src/journey/scrolling.rs", "tests/native/src/journey/input.rs", "tests/native/src/probe.rs", "tests/native/src/native/terminal.rs", "app/src/client.rs"]
 
 [[section]]
-doc = "tests/native/README.md#retained-python-journey-reference"
-sources = ["prove.py"]
-
-[[section]]
 doc = "docs/README.md"
 sources = []
 
@@ -261,10 +257,6 @@ sources = ["tests/architecture/gate.cjs", "tests/architecture/observe-rust.cjs"]
 [[section]]
 doc = "docs/architecture-gate.md#one-home-for-a-literal"
 sources = ["tests/architecture/literals.cjs", "tests/architecture/gate.cjs"]
-
-[[section]]
-doc = "docs/architecture-gate.md#retained-python-scripts"
-sources = ["tests/architecture/rules.yaml", "tests/architecture/known-violations.yaml", "tests/architecture/gate.cjs"]
 
 [[section]]
 doc = "docs/architecture-gate.md#families"

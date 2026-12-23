@@ -73,9 +73,7 @@ writes `battery.json`. README.md, section Battery, gives the options.
 
 Exit 0 is a named runtime pass, 1 is observed failure, and 2 is inconclusive or
 unavailable. Unsupported journeys and actual-Codex requests are refused. There is
-no implicit legacy fallback. Existing Python drivers require --legacy-reproduction
-for selected historical reproduction/parity work; they do not extend native
-coverage. Read the capability gaps in the owner README before claiming completion.
+no legacy fallback. Read the capability gaps in the owner README before claiming completion.
 
 ## Evidence
 

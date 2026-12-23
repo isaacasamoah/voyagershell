@@ -7,8 +7,7 @@ The app changes only to mark controls for inspection.
 Invoke `voyager-verification` directly. New verification extends this environment,
 including its shared actions and evidence contract. A single command wrapping
 unrelated rigs would not meet that requirement. Unsupported capabilities remain
-explicit gaps until implemented and independently verified. The Python drivers
-are retained for explicit historical reproduction and migration comparison only.
+explicit gaps until implemented and independently verified.
 
 ## How a change is verified
 
@@ -93,7 +92,7 @@ The environment is not yet accepted as a complete implementation of that design.
 | Voyages, Fleets and Vessels | Implemented by the `workspace` journey. Its recipe lists the checks that it does not drive. |
 | Seeded, live-edited and shared run profile, and a second identified build | Implemented by the `profile` journey. Checks the theme background only. See Profile fixtures below. |
 | Terminal typing, keys, output, selection, copy and paste | Implemented by the `terminal-input` journey. Its recipe lists the checks that it does not drive. |
-| Portal, chat, content and authority journeys | The `portals` and `chat` journeys are native. Content and authority coverage stays in the retained Python drivers; Rust migration and parity incomplete. |
+| Portal, chat, content and authority journeys | The `portals` and `chat` journeys are native. No journey covers content and authority beyond them. |
 | Client decorations and window-manager requests (move, resize, minimise, maximise) | Implemented as `--decorations client` and the observer. `quit-restore` asserts the window buttons, the corner grip and the close button, and `workspace` asserts the drag, the double-click and the tab drag. See Client decorations and window requests below. |
 | Speech in and speech out on Linux | Implemented by `audio-selftest` and `run --audio on`. Samples only, no microphone or speaker. See Audio below. |
 | The real Codex program against a stand-in model | Implemented by `codex-selftest`, and by a `run` given `--codex`, which the `codex-voyager` and `agent-switch` journeys need and the `settings` journey needs for its cases that run Codex. See Codex stand-in below. |
@@ -118,7 +117,7 @@ success rule and evidence schema; generate derived views where practical.
 ### Feature registry
 
 `tests/native/features.toml` is the one record per user feature. It holds source globs, native
-journeys, tier status and the retained Python journeys. `voyager-verification features`
+journeys and tier status. `voyager-verification features`
 validates it and prints the coverage table. `features --write` regenerates the table in
 `.agents/skills/verify/features/README.md`, `features --check` fails when it is stale and
 `features --changed GIT_RANGE` lists the features and journeys a diff touches.
@@ -3057,64 +3056,3 @@ A colour matches within 1 per channel. The app draws a selected run of cells
 in two shades that differ by 1 in one channel (observed on Mesa software
 rendering), so one colour means one colour within that tolerance. The helpers
 give device pixels relative to the window, as `drag_between` takes them.
-
-## Retained Python journey reference
-
-These are retained pre-migration drivers, not the native environment default.
-Execution requires `--legacy-reproduction`; read-only help remains available.
-This reference preserves earlier journey details and limitations for parity work.
-Select one route explicitly:
-
-- `--foundation` reproduces retained native product journeys with this launcher and these helpers.
-- `--reference` runs the retained Electron fixture.
-- `--native-mod-host` uses this shared launcher with the historical native-content working directory and its retained canvas journeys.
-- `--native-avatar` runs the original avatar experiment's own historical driver.
-
-Root help lists the choices. Route help lists that driver's options:
-
-```sh
-python prove.py --help
-python prove.py --foundation --help
-python prove.py --reference --help
-python -m unittest discover -s tests/native -p test_routes.py
-```
-
-The route/path checks do not launch an app, model, Core or desktop-input session.
-Compile or inspect input scripts without importing them. The native input script
-opens a desktop session when executed. Native journeys still require the actual
-candidate binary, a unique session/profile/evidence path and serialized input.
-
-The migrated helper source retains binary/profile/session, process/window and
-input-target identity checks. Foundation app cwd is the repository root; legacy
-native-content cwd remains experiments/native-content. Binary resolution retains
-the existing caller-relative --binary behavior, so use an explicit binary path.
-Moving source does not reaccept an old journey or prove the migrated native path.
-Keep historical failures and separately gated product behavior in their existing
-records. Root coordinates the next actual native verification.
-
-`--foundation --journey feedback-ux` checks the reviewed rename, sidebar/chat,
-voice-control placement and Portal-menu changes. `rename-typing` runs only its
-rename comparison. Both use the same launcher, pointer and cleanup helpers.
-Rename typing sends ordinary keys without Ctrl+A or a per-character delay.
-The recorder reuses the actual Mutter capture stream and measured crop, writes
-a bounded video, and records its decoded frame count. Its resampled 30 fps video
-supports visual review; it does not measure input-to-paint latency. Preserve the
-recorded monitor scale and window origin for a matched comparison. A capture on
-another scaled monitor is not a pixel-matched result.
-
-Use `--legacy-reproduction --foundation --review --launch --compositor` with the same explicit binary,
-session, evidence and desktop environment to leave a review app open. This mode
-captures the window and closes its input helper. It retains the app and its
-processes, records no passed journey, and marks `reviewOnly` in its receipt.
-
-The `terminal-scrolling` journey covers primary-screen history, alternate-screen
-arrow fallback, program mouse reporting and same-program reattachment. It uses
-the ordinary compositor input path, or `--isolated-x11 XVFB_PID` for a separately
-started, same-user Xvfb display. The isolated adapter verifies the exact Xvfb
-process/display and keeps the launcher's candidate input guards. Its measured
-terminal rectangle requires the recorded 1450 by 940 viewport. Set
-`VOYAGER_SCROLL_ISOLATED_X11=1` only for that isolated route. This path does not
-establish physical touchpad behavior or native IME. `VOYAGER_SCROLL_AGENT=1` adds
-one real installed-Codex response and captures actual wheel navigation and typing.
-Fixture cleanup explicitly ends only its verified dedicated Core after app Quit;
-that cleanup is separate from the application's detach policy.

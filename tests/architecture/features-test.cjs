@@ -37,7 +37,6 @@ path = "A feature added without regenerating."
 sources = ["app/src/scope.rs"]
 journeys = ["workspace"]
 platforms = ["linux"]
-python = []
 behavior = "covered"
 performance = "none"
 visual = "none"
@@ -77,9 +76,7 @@ test("a feature with no journey fails and names it", () => {
   const directory = scratch();
   edit(directory, "tests/native/features.toml", (text) => text.replace());
   edit(directory, "tests/native/features.toml", (text) =>
-    text
-      .replace('journeys = ["portals"]', "journeys = []")
-      .replace('python = ["portal-terminal"]', "python = []"),
+    text.replace('journeys = ["portals"]', "journeys = []"),
   );
   fails(check(directory), "FAIL portals has no journey");
 });
@@ -147,7 +144,7 @@ test("a malformed registry names the line", () => {
   edit(directory, "tests/native/features.toml", (text) =>
     text.replace('behavior = "covered"', "behavior = covered"),
   );
-  fails(check(directory), "line 9: only strings and string lists");
+  fails(check(directory), "line 8: only strings and string lists");
 });
 
 test("running twice gives identical output and writes nothing", () => {
