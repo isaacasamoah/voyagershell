@@ -97,7 +97,7 @@ One line may name several sections of one doc, with one reason that holds for al
 | [docs/architecture-gate.md#families](architecture-gate.md#families) | `app/src/families.rs`, `app/src/families/**`, `tests/architecture/rules.yaml`, `tests/architecture/observe-rust.cjs`, `tests/architecture/texts.cjs`, `tests/architecture/families-test.cjs`, `app/src/client.rs` |
 | [docs/architecture-gate.md#record-a-violation](architecture-gate.md#record-a-violation) | `tests/architecture/known-violations.yaml`, `tests/architecture/gate.cjs` |
 | [docs/architecture-gate.md#report-a-range](architecture-gate.md#report-a-range) | `tests/architecture/delta.cjs` |
-| [docs/architecture-gate.md#test-the-gate](architecture-gate.md#test-the-gate) | `tests/architecture/gate-test.cjs`, `tests/architecture/delta-test.cjs` |
+| [docs/architecture-gate.md#test-the-gate](architecture-gate.md#test-the-gate) | `tests/architecture/gate-test.cjs`, `tests/architecture/memory.cjs`, `tests/architecture/delta-test.cjs` |
 | [docs/arrangement.md](arrangement.md) | - |
 | [docs/arrangement.md#moves-and-reorders](arrangement.md#moves-and-reorders) | `app/src/workspace.rs`, `app/src/panels.rs`, `contract/src/panels.rs` |
 | [docs/arrangement.md#dragging](arrangement.md#dragging) | `desktop/src/arrangement.rs`, `desktop/canvas/main.ts`, `desktop/canvas/panel-view.ts`, `desktop/canvas/navigation-view.ts` |

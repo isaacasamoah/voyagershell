@@ -272,7 +272,7 @@ sources = ["tests/architecture/delta.cjs"]
 
 [[section]]
 doc = "docs/architecture-gate.md#test-the-gate"
-sources = ["tests/architecture/gate-test.cjs", "tests/architecture/delta-test.cjs"]
+sources = ["tests/architecture/gate-test.cjs", "tests/architecture/memory.cjs", "tests/architecture/delta-test.cjs"]
 
 [[section]]
 doc = "docs/arrangement.md"
