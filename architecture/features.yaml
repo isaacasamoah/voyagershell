@@ -2448,6 +2448,9 @@ features:
       - tests/native/src/native/loopback.rs
       - tests/native/src/native/settle.rs
       - tests/native/src/native/terminal.rs
+      - tests/native/src/principles.rs
+      - tests/native/src/principles/codemod.rs
+      - tests/native/src/principles/source.rs
       - tests/native/src/probe.rs
       - tests/native/src/profile.rs
       - tests/native/src/proof.rs

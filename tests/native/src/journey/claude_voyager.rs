@@ -10,11 +10,11 @@ use serde_json::{Value, json};
 use voyager_contract::FleetId;
 
 cases! {
-    InstalledDefault => "on-the-installed-claude-codes-own-default-the-voyager-command-runs-without-a-prompt",
-    ByName => "in-default-mode-the-voyager-command-runs-without-a-prompt",
-    ByPath => "in-default-mode-the-voyager-command-by-its-full-path-runs-without-a-prompt",
-    CompoundAsks => "in-default-mode-a-compound-command-still-asks",
-    SubstitutionAsks => "in-default-mode-a-substituted-command-still-asks",
+    InstalledDefault serves Principle::AgnosticOfAgentAndWorkflow => "on-the-installed-claude-codes-own-default-the-voyager-command-runs-without-a-prompt",
+    ByName serves Principle::AgnosticOfAgentAndWorkflow => "in-default-mode-the-voyager-command-runs-without-a-prompt",
+    ByPath serves Principle::AgnosticOfAgentAndWorkflow => "in-default-mode-the-voyager-command-by-its-full-path-runs-without-a-prompt",
+    CompoundAsks serves Principle::AuthorityIsThePersons => "in-default-mode-a-compound-command-still-asks",
+    SubstitutionAsks serves Principle::AuthorityIsThePersons => "in-default-mode-a-substituted-command-still-asks",
 }
 
 pub const CONTROL: Case = Case::CompoundAsks;

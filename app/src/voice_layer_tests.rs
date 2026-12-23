@@ -15,6 +15,7 @@ use std::{
     },
     time::Instant,
 };
+use voyager_principles::serves;
 
 const TURN_END: usize = PAUSE_FRAMES + 5;
 
@@ -939,3 +940,15 @@ fn quitting_while_a_reply_plays_on_speakers_cuts_it() {
     assert_eq!(rig.played(), vec![WAITING_CLIP]);
     assert_eq!(*rig.audio.cut.lock().unwrap(), vec![true]);
 }
+
+serves!(
+    Principle::VoiceIsThePersons,
+    a_click_off_while_a_reply_plays_with_the_microphone_paused_never_opens_the_microphone_again,
+    a_refused_send_is_said_aloud_once_and_put_in_the_chat_and_never_retried,
+    a_rest_after_the_send_and_before_the_reply_is_sent_as_the_next_turn,
+    empty_heard_text_says_nothing_more_and_sends_nothing,
+    every_request_is_sent_to_voyager_and_then_the_voice_says_sent,
+    nothing_is_captured_until_a_click_asks_for_it,
+    nothing_plays_while_slow_hearing_decides_the_turn,
+    on_speakers_the_sent_clip_heard_by_the_microphone_is_not_a_turn
+);

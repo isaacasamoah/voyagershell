@@ -1,4 +1,5 @@
 use super::*;
+use voyager_principles::serves;
 
 fn empty(owner: &PlacementOwner) -> Place {
     match owner.clone() {
@@ -994,3 +995,8 @@ fn a_home_terminal_the_person_removed_is_not_made_again_on_a_later_load() {
     assert!(home_terminals(&first).is_empty());
     assert_eq!(second, first);
 }
+
+serves!(
+    Principle::ArrangementIsThePersons,
+    a_vessel_is_not_created_in_a_closed_fleet
+);

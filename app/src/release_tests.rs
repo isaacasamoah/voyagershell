@@ -5,6 +5,7 @@ use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
+use voyager_principles::serves;
 
 struct Scratch(PathBuf);
 
@@ -535,3 +536,14 @@ fn the_relaunch_runs_start_once_and_only_after_the_old_process_has_exited() {
         assert_eq!(fs::read_to_string(&marker).unwrap(), "start\n");
     });
 }
+
+serves!(
+    Principle::ProgramsOutliveViews,
+    a_build_that_reports_another_version_is_refused,
+    a_checksum_mismatch_removes_the_download_and_leaves_next_alone,
+    a_failed_download_removes_the_partial_folder_and_leaves_next_alone,
+    a_source_build_refuses_update_and_asks_a_serving_stand_in_nothing,
+    only_a_release_build_running_from_its_own_release_folder_checks,
+    the_app_offers_only_a_newer_release_and_never_itself,
+    the_relaunch_runs_start_once_and_only_after_the_old_process_has_exited
+);

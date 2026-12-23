@@ -22,18 +22,18 @@ use voyager_contract::{
 };
 
 cases! {
-    SocketDockTakesKeyboard => "socket-dock-takes-keyboard",
-    RereadKeepsClickedPane => "reread-keeps-clicked-pane",
-    RedockTakesKeyboard => "redock-takes-keyboard",
-    TypingRightAfterADockReachesTheVessel => "typing-right-after-a-dock-reaches-the-vessel",
-    DockHomeKeepsKeyboard => "dock-home-keeps-keyboard",
-    AvatarClickAtHomeOpensHome => "avatar-click-at-home-opens-home",
-    AvatarClickWhileDockingHomeIsHeld => "avatar-click-while-docking-home-is-held",
-    AvatarClickAwayChangesNothing => "avatar-click-away-changes-nothing",
-    ToolCallRoundTrip => "tool-call-round-trip",
-    DockWithNoChosenBehaviourAddsNoModelWork => "dock-with-no-chosen-behaviour-adds-no-model-work",
-    AvatarClickParkedReturnsToDock => "avatar-click-parked-returns-to-dock",
-    VoyagerCreatesAndMaximizes => "voyager-creates-and-maximizes";
+    SocketDockTakesKeyboard serves Principle::ArrangementIsThePersons | Principle::ContextIsExplicit => "socket-dock-takes-keyboard",
+    RereadKeepsClickedPane serves Principle::ContextIsExplicit => "reread-keeps-clicked-pane",
+    RedockTakesKeyboard serves Principle::ContextIsExplicit => "redock-takes-keyboard",
+    TypingRightAfterADockReachesTheVessel serves Principle::ContextIsExplicit => "typing-right-after-a-dock-reaches-the-vessel",
+    DockHomeKeepsKeyboard serves Principle::ContextIsExplicit => "dock-home-keeps-keyboard",
+    AvatarClickAtHomeOpensHome serves Principle::ContextIsExplicit => "avatar-click-at-home-opens-home",
+    AvatarClickWhileDockingHomeIsHeld serves Principle::ContextIsExplicit => "avatar-click-while-docking-home-is-held",
+    AvatarClickAwayChangesNothing serves Principle::ContextIsExplicit => "avatar-click-away-changes-nothing",
+    ToolCallRoundTrip serves Principle::EveryEffectIsKnown | Principle::ResponsiveAtAnyLoad => "tool-call-round-trip",
+    DockWithNoChosenBehaviourAddsNoModelWork serves Principle::ResponsiveAtAnyLoad => "dock-with-no-chosen-behaviour-adds-no-model-work",
+    AvatarClickParkedReturnsToDock serves Principle::ContextIsExplicit => "avatar-click-parked-returns-to-dock",
+    VoyagerCreatesAndMaximizes serves Principle::ArrangementIsThePersons | Principle::AuthorityIsThePersons => "voyager-creates-and-maximizes";
     "reread-keeps-clicked-pane" needs "socket-dock-takes-keyboard",
     "redock-takes-keyboard" needs "reread-keeps-clicked-pane",
     "typing-right-after-a-dock-reaches-the-vessel" needs "socket-dock-takes-keyboard",

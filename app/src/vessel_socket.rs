@@ -653,6 +653,7 @@ mod tests;
 mod dock_tests {
     use super::tests::{dock_line, recorded, services, terminal};
     use super::*;
+    use voyager_principles::serves;
 
     #[test]
     fn dock_is_accepted_from_the_bound_terminal_and_refused_from_any_other() {
@@ -698,6 +699,11 @@ mod dock_tests {
             [Action::Dock { .. }]
         ));
     }
+
+    serves!(
+        Principle::AuthorityIsThePersons,
+        dock_is_accepted_from_the_bound_terminal_and_refused_from_any_other
+    );
 }
 
 #[cfg(test)]

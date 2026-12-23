@@ -561,6 +561,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "voyager-principles"
+version = "0.1.0"
+
+[[package]]
 name = "voyager-verification"
 version = "0.1.0"
 dependencies = [
@@ -574,6 +578,7 @@ dependencies = [
  "signal-hook",
  "toml",
  "voyager-contract",
+ "voyager-principles",
  "x11rb",
 ]
 

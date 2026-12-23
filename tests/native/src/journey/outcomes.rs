@@ -10,17 +10,17 @@ use voyager_contract::inspection::Role;
 use voyager_contract::{FleetId, Layout, RenameTarget, VoyageId};
 
 cases! {
-    RefusedReason => "refused-shows-reason",
-    ToolRefused => "tool-refusal-carries-reason",
-    SaveStalled => "rename-stalled-applied",
-    SaveDropped => "rename-dropped-retried",
-    CloseRefused => "close-refused-says-why",
-    StopDropped => "stop-dropped-retried",
-    StopHeld => "stop-held-closed",
-    RenameUncertain => "rename-uncertain-declines-second-enter",
-    CloseUnanswered => "close-unanswered-stops-nothing",
-    StartHeld => "start-held-adopted",
-    StartStalled => "start-stalled-not-repeated",
+    RefusedReason serves Principle::EveryEffectIsKnown => "refused-shows-reason",
+    ToolRefused serves Principle::EveryEffectIsKnown => "tool-refusal-carries-reason",
+    SaveStalled serves Principle::EveryEffectIsKnown => "rename-stalled-applied",
+    SaveDropped serves Principle::EveryEffectIsKnown => "rename-dropped-retried",
+    CloseRefused serves Principle::EveryEffectIsKnown => "close-refused-says-why",
+    StopDropped serves Principle::EveryEffectIsKnown => "stop-dropped-retried",
+    StopHeld serves Principle::EveryEffectIsKnown => "stop-held-closed",
+    RenameUncertain serves Principle::EveryEffectIsKnown => "rename-uncertain-declines-second-enter",
+    CloseUnanswered serves Principle::EveryEffectIsKnown => "close-unanswered-stops-nothing",
+    StartHeld serves Principle::EveryEffectIsKnown => "start-held-adopted",
+    StartStalled serves Principle::EveryEffectIsKnown => "start-stalled-not-repeated",
 }
 
 pub const CONTROL: Case = Case::RefusedReason;

@@ -13,17 +13,17 @@ use voyager_contract::{
 
 cases! {
     OpenPortal => "open-portal",
-    DockPortal => "dock-portal",
+    DockPortal serves Principle::ContextIsExplicit => "dock-portal",
     RenamePortal => "rename-portal",
-    PortalAcrossFleets => "portal-across-fleets",
-    PortalStaysInItsVoyage => "portal-stays-in-its-voyage",
-    HidePortals => "hide-portals",
-    AvatarClickBesideHiddenPortalsChangesNothing => "avatar-click-beside-hidden-portals-changes-nothing",
+    PortalAcrossFleets serves Principle::ProgramsOutliveViews | Principle::ArrangementIsThePersons => "portal-across-fleets",
+    PortalStaysInItsVoyage serves Principle::ArrangementIsThePersons | Principle::ContextIsExplicit => "portal-stays-in-its-voyage",
+    HidePortals serves Principle::ProgramsOutliveViews | Principle::ContextIsExplicit => "hide-portals",
+    AvatarClickBesideHiddenPortalsChangesNothing serves Principle::ContextIsExplicit => "avatar-click-beside-hidden-portals-changes-nothing",
     ShowPortals => "show-portals",
-    ClosePortal => "close-portal",
-    ClosedPortalKeepsTheVoyagerCommand => "closed-portal-keeps-the-voyager-command",
-    ReopenPortal => "reopen-portal",
-    RelaunchRestoresPortal => "relaunch-restores-portal";
+    ClosePortal serves Principle::ProgramsOutliveViews => "close-portal",
+    ClosedPortalKeepsTheVoyagerCommand serves Principle::ProgramsOutliveViews => "closed-portal-keeps-the-voyager-command",
+    ReopenPortal serves Principle::ProgramsOutliveViews => "reopen-portal",
+    RelaunchRestoresPortal serves Principle::WorkIsNeverLost => "relaunch-restores-portal";
     "dock-portal" needs "open-portal",
     "portal-across-fleets" needs "dock-portal",
     "portal-stays-in-its-voyage" needs "portal-across-fleets",

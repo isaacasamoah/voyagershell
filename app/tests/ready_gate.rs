@@ -14,6 +14,7 @@ mod linux {
         Action, ContentDestination, Outcome, PlacementInsertion, PlacementOwner, Request, Response,
         Side, launch::Launch, launch::LaunchSpec, layout_document::DOCUMENT,
     };
+    use voyager_principles::serves;
 
     fn wait<T>(future: impl Future<Output = T>) -> T {
         let mut future = Box::pin(future);
@@ -236,4 +237,9 @@ mod linux {
             std::panic::resume_unwind(failure);
         }
     }
+
+    serves!(
+        Principle::ProgramsOutliveViews,
+        a_held_client_changes_nothing_until_ready_then_reconciles_as_today
+    );
 }

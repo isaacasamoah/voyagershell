@@ -5,6 +5,7 @@ use voyager_contract::{
     Action, Context, Outcome, Request, Status,
     administrator::{ProcessAction, ProcessInput, ProcessOutput, ProcessRequest},
 };
+use voyager_principles::serves;
 
 #[test]
 fn selected_stop_retains_its_receipt_and_leaves_other_programs_running() {
@@ -258,3 +259,8 @@ fn delayed_process_send_does_not_hold_workspace_inspection() {
     Core::connect(&session).unwrap().server_stop().unwrap();
     checked.unwrap();
 }
+
+serves!(
+    Principle::ResponsiveAtAnyLoad,
+    delayed_process_send_does_not_hold_workspace_inspection
+);

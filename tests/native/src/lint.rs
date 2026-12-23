@@ -68,7 +68,7 @@ enum Token {
     Other,
 }
 
-fn blank(source: &str) -> String {
+pub fn blank(source: &str) -> String {
     let bytes = source.as_bytes();
     let mut out = String::with_capacity(source.len());
     let mut at = 0;

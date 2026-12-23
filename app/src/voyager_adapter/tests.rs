@@ -2,6 +2,7 @@ use super::claude::Claude;
 use super::*;
 use crate::replies::Replies;
 use std::sync::Mutex;
+use voyager_principles::serves;
 
 struct Recorded {
     readings: Mutex<Vec<Standing>>,
@@ -995,3 +996,11 @@ fn a_refused_send_leaves_nothing_to_claim() {
     let kind = turns.arrived(&voyager(), "p1", &request);
     assert_eq!(kind, crate::spoken::Kind::Typed);
 }
+
+serves!(
+    Principle::VoiceIsThePersons,
+    a_handoff_while_voyager_is_idle_keeps_only_the_five_latest_spoken_files,
+    a_handoff_while_voyager_works_deletes_no_spoken_file,
+    a_spoken_request_past_the_input_limit_arrives_whole_through_a_file_the_prompt_names,
+    a_typed_message_past_the_input_limit_is_handed_over_as_a_chat_prompt_and_never_as_spoken
+);

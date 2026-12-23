@@ -424,6 +424,7 @@ impl SpeechDetector for Loudness {
 mod tests {
     use super::*;
     use crate::silero::{Silero, hearing_clip};
+    use voyager_principles::serves;
 
     fn loud() -> Vec<i16> {
         (0..FRAME)
@@ -991,4 +992,14 @@ mod tests {
         assert_eq!(base64(b"foo"), "Zm9v");
         assert_eq!(base64(b"foobar"), "Zm9vYmFy");
     }
+
+    serves!(
+        Principle::VoiceIsThePersons,
+        a_low_thud_like_a_distant_door_is_not_speech,
+        a_pause_just_under_the_end_of_turn_silence_does_not_end_it,
+        a_steady_loud_hiss_is_never_speech,
+        a_thump_as_the_microphone_opens_is_not_speech,
+        after_fifteen_seconds_of_speech_a_short_pause_closes_a_piece_and_the_turn_goes_on,
+        speech_with_no_short_pause_is_cut_into_pieces_of_sixty_seconds_and_the_turn_never_ends
+    );
 }

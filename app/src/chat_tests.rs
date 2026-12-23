@@ -5,6 +5,7 @@ use crate::{
     voice_parts::SendFailure,
 };
 use voyager_contract::reply::ReplyEvent;
+use voyager_principles::serves;
 
 #[derive(Default)]
 struct StandIn {
@@ -243,3 +244,14 @@ fn a_chat_message_queued_behind_another_turn_is_drawn_when_its_own_turn_ends() {
     assert_eq!(answers(&chat), vec!["The tests passed."]);
     assert_eq!(chat.snapshot(None).unwrap().phase, Phase::Idle);
 }
+
+serves!(
+    Principle::EveryEffectIsKnown,
+    a_refused_send_draws_nothing_and_says_why
+);
+serves!(
+    Principle::VoiceIsThePersons,
+    a_chat_message_that_joined_a_turn_before_its_first_words_is_drawn_when_it_ends,
+    a_spoken_turn_that_a_chat_message_joined_is_drawn_in_the_chat_and_ends_thinking,
+    a_typed_message_goes_to_voyager_once_marked_as_chat_and_is_drawn
+);

@@ -9,7 +9,7 @@ use std::fs;
 use voyager_contract::{Layout, PlacementId};
 
 cases! {
-    InspectDuringList => "inspect-answered-during-held-list",
+    InspectDuringList serves Principle::ResponsiveAtAnyLoad => "inspect-answered-during-held-list",
     ExitClosesDuringList => "exit-closes-during-held-list",
 }
 

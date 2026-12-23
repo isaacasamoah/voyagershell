@@ -2,6 +2,7 @@ use super::codex::Codex;
 use super::contract::Server;
 use super::*;
 use crate::voyager_agent::codex_standin::Turns;
+use voyager_principles::serves;
 
 #[derive(Clone)]
 struct Fake {
@@ -273,3 +274,16 @@ fn a_restart_pressed_after_a_steer_is_accepted_waits_for_its_echo_and_its_turn_e
     );
     assert!(restart.prompts_settled());
 }
+
+serves!(
+    Principle::EveryEffectIsKnown,
+    a_request_while_an_approval_is_open_gets_the_needs_you_line_and_nothing_reaches_the_server
+);
+serves!(
+    Principle::VoiceIsThePersons,
+    a_chat_message_is_delivered_when_the_server_accepts_it_without_waiting_for_its_echo,
+    a_chat_message_while_a_turn_runs_steers_that_turn_and_nothing_stops_it,
+    a_chat_message_whose_steer_is_refused_goes_once_as_a_new_turn,
+    a_request_after_an_interrupt_starts_its_own_turn,
+    a_request_while_another_turn_runs_is_steered_into_that_turn_at_once
+);

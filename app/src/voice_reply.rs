@@ -111,6 +111,7 @@ mod tests {
     use super::*;
     use crate::replies::Replies;
     use voyager_contract::reply::ReplyEvent;
+    use voyager_principles::serves;
 
     fn text(turn: &str, message: &str, index: u32, last: bool, words: &str) -> ReplyEvent {
         ReplyEvent::Text {
@@ -394,4 +395,16 @@ mod tests {
         let lines = tick(&mut watcher, &replies, idle);
         assert!(!lines.iter().any(|line| line == "go-on"), "{lines:?}");
     }
+
+    serves!(
+        Principle::VoiceIsThePersons,
+        a_message_is_spoken_as_soon_as_it_is_complete_while_voyager_still_works,
+        a_message_still_unfinished_when_the_turn_stops_is_spoken_at_the_stop,
+        a_prompt_queued_behind_a_running_turn_gets_both_replies_in_order_and_none_dropped,
+        a_stop_that_arrives_twice_is_spoken_once,
+        a_turn_that_carries_on_after_its_stop_speaks_only_its_new_messages,
+        a_turn_the_ledger_did_not_mark_spoken_stays_silent_whatever_it_says,
+        a_turn_with_messages_is_spoken_from_its_messages_only,
+        each_message_of_a_turn_is_spoken_once_in_order
+    );
 }

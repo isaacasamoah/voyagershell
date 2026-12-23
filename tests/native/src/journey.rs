@@ -7,7 +7,7 @@ mod canvas_stack;
 mod chat;
 mod claude_voyager;
 mod codex_voyager;
-mod controls;
+pub(crate) mod controls;
 mod core_events;
 mod daily_start;
 mod home_create;
@@ -49,6 +49,7 @@ pub trait Case: Copy + 'static {
     const NAMES: &'static [&'static str];
     const SETUP: &'static [&'static str];
     const NEEDS: &'static [(&'static str, &'static str)];
+    const SERVES: &'static [&'static [::voyager_principles::Principle]];
     fn name(self) -> &'static str;
 }
 
@@ -56,7 +57,7 @@ macro_rules! cases {
     (@setup setup $name:literal) => {
         $name
     };
-    ($($variant:ident => $name:literal $($setup:ident)?),+ $(,)? $(; $($later:literal needs $earlier:literal),+ $(,)?)?) => {
+    ($($variant:ident $(serves $(Principle::$principle:ident)|+)? => $name:literal $($setup:ident)?),+ $(,)? $(; $($later:literal needs $earlier:literal),+ $(,)?)?) => {
         #[derive(Clone, Copy, Debug, Eq, PartialEq)]
         pub enum Case {
             $($variant),+
@@ -66,6 +67,7 @@ macro_rules! cases {
             const NAMES: &'static [&'static str] = &[$($name),+];
             const SETUP: &'static [&'static str] = &[$($($crate::journey::cases!(@setup $setup $name),)?)+];
             const NEEDS: &'static [(&'static str, &'static str)] = &[$($(($later, $earlier),)+)?];
+            const SERVES: &'static [&'static [::voyager_principles::Principle]] = &[$(&[$($(::voyager_principles::Principle::$principle),+)?]),+];
 
             fn name(self) -> &'static str {
                 match self {
@@ -94,7 +96,7 @@ macro_rules! journeys {
         sidebar: $sidebar:expr,
         window: $window:expr
     );+ $(;)?) => {
-        #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+        #[derive(Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
         pub enum Journey {
             $(#[serde(rename = $name)] $variant),+
         }
@@ -123,6 +125,12 @@ macro_rules! journeys {
             pub fn needs(self) -> &'static [(&'static str, &'static str)] {
                 match self {
                     $(Journey::$variant => <$module::Case as Case>::NEEDS),+
+                }
+            }
+
+            pub fn serves(self) -> &'static [&'static [::voyager_principles::Principle]] {
+                match self {
+                    $(Journey::$variant => <$module::Case as Case>::SERVES),+
                 }
             }
 
@@ -625,6 +633,7 @@ mod tests {
     use std::collections::BTreeSet;
     use std::path::Path;
     use std::process::Command;
+    use voyager_principles::serves;
 
     const JOURNEY: Journey = Journey::TerminalScrolling;
 
@@ -1599,4 +1608,9 @@ mod tests {
         assert!(listed[2..].iter().all(|case| case.ends_with(":skipped")));
         Ok(())
     }
+
+    serves!(
+        Principle::ChecksTellTheTruth,
+        every_control_patch_still_applies
+    );
 }

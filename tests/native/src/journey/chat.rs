@@ -15,17 +15,17 @@ use voyager_contract::{FleetId, RenameTarget, WorkspaceView};
 
 cases! {
     OpenChat => "open-chat",
-    SendMessage => "send-message",
-    ScrollAndFollow => "scroll-and-follow",
-    AnswerDrawnWhole => "answer-drawn-whole",
-    MessageWhileWorking => "message-while-voyager-works-goes-at-once",
-    MessageTakenIn => "message-taken-into-the-running-turn",
-    CollapseAndReopen => "collapse-and-reopen",
-    HomeWithChatOpen => "home-with-chat-open",
-    FailedTurnIsDrawn => "failed-turn-is-drawn",
-    RenameWhileVoyagerWorks => "rename-while-voyager-works",
-    TypedReplyOnlyInChat => "typed-reply-only-in-chat",
-    PeekStaysHere => "peek-stays-here";
+    SendMessage serves Principle::VoiceIsThePersons => "send-message",
+    ScrollAndFollow serves Principle::VoiceIsThePersons => "scroll-and-follow",
+    AnswerDrawnWhole serves Principle::EveryEffectIsKnown | Principle::VoiceIsThePersons => "answer-drawn-whole",
+    MessageWhileWorking serves Principle::VoiceIsThePersons => "message-while-voyager-works-goes-at-once",
+    MessageTakenIn serves Principle::VoiceIsThePersons => "message-taken-into-the-running-turn",
+    CollapseAndReopen serves Principle::VoiceIsThePersons => "collapse-and-reopen",
+    HomeWithChatOpen serves Principle::VoiceIsThePersons => "home-with-chat-open",
+    FailedTurnIsDrawn serves Principle::EveryEffectIsKnown => "failed-turn-is-drawn",
+    RenameWhileVoyagerWorks serves Principle::ResponsiveAtAnyLoad => "rename-while-voyager-works",
+    TypedReplyOnlyInChat serves Principle::AgnosticOfAgentAndWorkflow => "typed-reply-only-in-chat",
+    PeekStaysHere serves Principle::ArrangementIsThePersons => "peek-stays-here";
     "send-message" needs "open-chat",
     "answer-drawn-whole" needs "open-chat",
     "message-while-voyager-works-goes-at-once" needs "open-chat",

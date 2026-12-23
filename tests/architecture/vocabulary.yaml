@@ -157,6 +157,7 @@ retired:
       - {pattern: 'FT_Mod_Err', files: ['THIRD-PARTY-NOTICES']}
       - '\bmod\.rs\b'
       - {pattern: '"mod "', files: ['app/src/alone.rs', 'tests/native/src/alone.rs']}
+      - {pattern: '\("mod"\)', files: ['tests/native/src/principles/source.rs']}
     skip: ['tests/architecture/observe*.cjs', 'tests/architecture/rust.cjs']
   - id: retired-realm
     group: legacy-names

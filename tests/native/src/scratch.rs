@@ -90,6 +90,7 @@ fn sweep(root: &Path) {
 mod tests {
     use super::*;
     use anyhow::{Result, ensure};
+    use voyager_principles::serves;
 
     #[test]
     fn a_failing_test_removes_its_folder() -> Result<()> {
@@ -147,4 +148,10 @@ mod tests {
         ensure!(link.symlink_metadata().is_ok(), "Sweep removed the symlink");
         Ok(())
     }
+
+    serves!(
+        Principle::ChecksTellTheTruth,
+        a_failing_test_removes_its_folder,
+        a_sweep_removes_only_abandoned_folders
+    );
 }

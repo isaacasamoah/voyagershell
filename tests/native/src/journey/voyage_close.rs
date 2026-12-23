@@ -13,12 +13,12 @@ use voyager_contract::{
 
 cases! {
     SecondVoyage => "second-voyage",
-    CloseAsks => "close-voyage-asks",
-    CloseCancel => "close-voyage-cancel",
-    CloseConfirm => "close-voyage-confirm",
-    ReopenVoyage => "reopen-voyage",
-    ClosedAfterRestart => "closed-after-restart",
-    ReopenAfterRestart => "reopen-after-restart",
+    CloseAsks serves Principle::ProgramsOutliveViews => "close-voyage-asks",
+    CloseCancel serves Principle::ProgramsOutliveViews => "close-voyage-cancel",
+    CloseConfirm serves Principle::ProgramsOutliveViews => "close-voyage-confirm",
+    ReopenVoyage serves Principle::ProgramsOutliveViews => "reopen-voyage",
+    ClosedAfterRestart serves Principle::WorkIsNeverLost => "closed-after-restart",
+    ReopenAfterRestart serves Principle::ProgramsOutliveViews => "reopen-after-restart",
 }
 
 pub const CONTROL: Case = Case::CloseConfirm;

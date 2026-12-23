@@ -8,8 +8,8 @@ use std::fs;
 
 cases! {
     SeededTheme => "seeded-theme-drawn",
-    LiveEdit => "live-edit-recolours",
-    SecondBuild => "second-build-keeps-voyage",
+    LiveEdit serves Principle::WorkIsNeverLost => "live-edit-recolours",
+    SecondBuild serves Principle::WorkIsNeverLost => "second-build-keeps-voyage",
     SeededDocument => "seeded-core-document-kept";
     "second-build-keeps-voyage" needs "live-edit-recolours",
     "seeded-core-document-kept" needs "second-build-keeps-voyage",

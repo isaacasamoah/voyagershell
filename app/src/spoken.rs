@@ -244,6 +244,7 @@ impl TurnLedger {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use voyager_principles::serves;
 
     fn vessel(id: &str) -> VesselId {
         VesselId(id.into())
@@ -748,4 +749,11 @@ mod tests {
             Kind::Typed
         );
     }
+
+    serves!(
+        Principle::VoiceIsThePersons,
+        a_crew_message_or_typed_keys_are_never_spoken_even_with_a_spoken_marker,
+        a_spoken_request_the_agent_cli_wrapped_as_pasted_content_is_still_spoken,
+        an_open_spoken_yes_never_claims_a_later_crew_message_that_starts_with_it
+    );
 }

@@ -6,13 +6,13 @@ use serde_json::json;
 use std::{collections::BTreeMap, fs, path::Path, time::SystemTime};
 
 cases! {
-    Untouched => "untouched-files-update-and-stop-session-shows",
-    Edited => "edited-files-stay-as-they-were",
-    Announced => "edited-files-are-announced-with-a-diff",
-    Dropped => "a-dropped-file-is-deleted-only-when-untouched",
+    Untouched serves Principle::WorkIsNeverLost => "untouched-files-update-and-stop-session-shows",
+    Edited serves Principle::WorkIsNeverLost => "edited-files-stay-as-they-were",
+    Announced serves Principle::WorkIsNeverLost => "edited-files-are-announced-with-a-diff",
+    Dropped serves Principle::WorkIsNeverLost => "a-dropped-file-is-deleted-only-when-untouched",
     SecondStart => "a-second-start-changes-no-file",
-    KeptEditDraws => "kept-edit-that-cannot-load-still-draws",
-    FailedStandardStaysNamed => "failed-standard-canvas-stays-named",
+    KeptEditDraws serves Principle::WorkIsNeverLost => "kept-edit-that-cannot-load-still-draws",
+    FailedStandardStaysNamed serves Principle::WorkIsNeverLost => "failed-standard-canvas-stays-named",
 }
 
 pub const CONTROL: Case = Case::Edited;

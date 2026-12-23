@@ -557,6 +557,7 @@ fn hint_words(names: &[String]) -> Vec<&str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use voyager_principles::serves;
 
     #[test]
     fn text_with_no_letter_or_digit_is_nothing_heard() {
@@ -860,6 +861,13 @@ mod tests {
             "Perform ASR in English. Words you may hear: dock, Fleet, Vessel, Voyage, Voyager, voyagershell, rename, maximize, Portal, Core."
         );
     }
+
+    serves!(
+        Principle::VoiceIsThePersons,
+        a_sentence_over_the_piece_limit_splits_at_its_last_comma_within_the_limit,
+        a_sentence_over_the_piece_limit_with_no_comma_is_cut_at_the_limit_and_says_so,
+        the_hearing_prompt_is_the_models_transcription_task_and_asks_for_nothing_else
+    );
 }
 
 #[cfg(test)]

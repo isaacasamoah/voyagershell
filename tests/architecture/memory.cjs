@@ -1,7 +1,7 @@
 const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
-const { attempt, gate } = require("./gate.cjs");
+const { attempt, gate, principleIds } = require("./gate.cjs");
 const { Snapshot } = require("./snapshot.cjs");
 
 const ROOT = path.resolve(__dirname, "../..");
@@ -12,6 +12,7 @@ const NO_INTENDED = "edges: []\n";
 const NO_TABLE = "contexts: []\nterms: []\n";
 
 const real = (name) => fs.readFileSync(path.join(__dirname, name), "utf8");
+const PRINCIPLES = principleIds(real("../native/declared-invariants.toml"));
 
 function rulesOf(...ids) {
   const entries = real("rules.yaml").split("\n  - id: ").slice(1);
@@ -126,6 +127,7 @@ function snapshotOf(tree) {
 function sources({ rules, known, intended, table }, written) {
   return {
     rules: () => rules,
+    principles: () => PRINCIPLES,
     known: () => known,
     intended: () => intended,
     table: () => table,

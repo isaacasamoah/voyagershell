@@ -8,10 +8,10 @@ use voyager_contract::layout_document::DOCUMENT;
 
 cases! {
     StartsInstalledBuild => "starts-installed-build" setup,
-    SecondStartFocuses => "second-start-focuses",
-    UpdateAndRestart => "update-and-restart-keeps-programs",
-    Rollback => "rollback-runs-the-previous-build",
-    FailedBuildReturns => "failed-build-returns",
+    SecondStartFocuses serves Principle::ProgramsOutliveViews => "second-start-focuses",
+    UpdateAndRestart serves Principle::ProgramsOutliveViews => "update-and-restart-keeps-programs",
+    Rollback serves Principle::ProgramsOutliveViews => "rollback-runs-the-previous-build",
+    FailedBuildReturns serves Principle::ProgramsOutliveViews => "failed-build-returns",
     CoreOnlyWhereInstalled => "starts-with-core-only-where-the-installer-put-it";
     "rollback-runs-the-previous-build" needs "update-and-restart-keeps-programs",
     "failed-build-returns" needs "rollback-runs-the-previous-build",

@@ -579,6 +579,7 @@ mod tests {
         atomic::{AtomicUsize, Ordering},
     };
     use voyager_contract::activity::ActivityState;
+    use voyager_principles::serves;
 
     #[test]
     fn reported_words_optional_limits_and_nonreporters_are_literal() {
@@ -904,4 +905,11 @@ mod tests {
             false
         );
     }
+
+    serves!(
+        Principle::EveryEffectIsKnown,
+        bounds_and_new_binding_seed_cannot_replace_a_later_report,
+        reported_words_optional_limits_and_nonreporters_are_literal,
+        split_early_events_missed_and_timestamps_preserve_reported_facts
+    );
 }
