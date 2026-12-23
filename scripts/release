@@ -2,100 +2,51 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-
 die() {
   echo "release: $*" >&2
   exit 1
 }
 
-usage() {
-  die "usage: scripts/release prepare VERSION | publish VERSION"
-}
+[ $# -eq 1 ] || die "usage: scripts/release VERSION"
+version=$1
 
 workspace_version() {
   sed -n '/^\[workspace\.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml | head -1
 }
 
-check_version() {
-  node scripts/release-data.cjs entry "$1" >/dev/null
-}
+node scripts/release-data.cjs entry "$version" --today "${RELEASE_TODAY:-$(date +%F)}" >/dev/null
+[ -z "$(git status --porcelain)" ] || die "the working tree must be clean"
+git fetch --quiet origin main --tags
+[ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ] ||
+  die "this checkout is not at origin/main"
+if git rev-parse -q --verify "refs/tags/v$version" >/dev/null; then
+  die "v$version already exists"
+fi
+[ "$(workspace_version)" != "$version" ] ||
+  die "the crates already read $version, so there is nothing to bump"
 
-require_clean() {
-  [ -z "$(git status --porcelain)" ] || die "the working tree must be clean"
-}
+git switch -c "release/$version"
+sed -i '/^\[workspace\.package\]/,/^\[/s/^version = ".*"/version = "'"$version"'"/' Cargo.toml
+cargo update --workspace --offline
+npm run contract:generate
+npm run scripts:generate
+git add -A
+git commit --quiet -m "Release $version"
 
-require_tag_absent() {
-  if git rev-parse -q --verify "refs/tags/v$1" >/dev/null; then
-    die "v$1 already exists"
-  fi
-}
+last=$(git describe --tags --abbrev=0 --match 'v*' origin/main 2>/dev/null || true)
+if [ -n "$last" ]; then
+  echo "Since $last:"
+  git log --oneline "$last"..origin/main
+else
+  echo "No earlier release tag. Everything on main is new:"
+  git log --oneline origin/main
+fi
 
-require_origin_main() {
-  git fetch --quiet origin main --tags
-  [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ] ||
-    die "this checkout is not at origin/main"
-}
+git push --quiet -u origin "release/$version"
+gh pr create --base main --head "release/$version" \
+  --title "Release $version" \
+  --body "Sets the workspace version to $version and refreshes the generated files. The CHANGELOG.md entry for $version is already on main.
 
-prepare() {
-  local version=$1
-  check_version "$version"
-  require_clean
-  require_origin_main
-  require_tag_absent "$version"
-  if [ "$(workspace_version)" = "$version" ]; then
-    echo "release: the crates already read $version, so there is nothing to prepare."
-    echo "release: merge its CHANGELOG.md entry to main, then run: scripts/release publish $version"
-    return 0
-  fi
-  git switch -c "release/$version"
-  sed -i '/^\[workspace\.package\]/,/^\[/s/^version = ".*"/version = "'"$version"'"/' Cargo.toml
-  cargo update --workspace --offline
-  npm run contract:generate
-  npm run scripts:generate
-  git add -A
-  git commit --quiet -m "Release $version"
-  npm run ci:local
-  local last
-  last=$(git describe --tags --abbrev=0 --match 'v*' origin/main 2>/dev/null || true)
-  if [ -n "$last" ]; then
-    echo "Since $last:"
-    git log --oneline "$last"..origin/main
-  else
-    echo "No earlier release tag. Everything on main is new:"
-    git log --oneline origin/main
-  fi
-  git push --quiet -u origin "release/$version"
-  gh pr create --base main --head "release/$version" \
-    --title "Release $version" \
-    --body "Sets the workspace version to $version and refreshes the generated files. The CHANGELOG.md entry for $version is on main. After this merges, run: scripts/release publish $version"
-}
+Merging this releases $version. The tag-release workflow tags the merge commit once checks pass on it and journeys/full is posted on this head, and the release workflow then builds and publishes.
 
-publish() {
-  local version=$1
-  check_version "$version"
-  require_clean
-  require_origin_main
-  [ "$(workspace_version)" = "$version" ] ||
-    die "Cargo.toml says $(workspace_version), not $version; run scripts/release prepare $version"
-  require_tag_absent "$version"
-  local sha run=""
-  sha=$(git rev-parse HEAD)
-  for _ in $(seq 60); do
-    run=$(gh run list --workflow checks --event push --commit "$sha" --json databaseId -q '.[0].databaseId')
-    [ -n "$run" ] && break
-    sleep "${RELEASE_POLL_SECONDS:-5}"
-  done
-  [ -n "$run" ] || die "no checks run for $sha; nothing published"
-  gh run watch "$run" --exit-status --interval 30 ||
-    die "checks failed on $sha; nothing published"
-  git tag "v$version"
-  git push origin "v$version"
-  echo "v$version is tagged. The release workflow builds it and waits for your approval of the release environment."
-}
-
-[ $# -eq 2 ] || usage
-case "$1" in
-  prepare) prepare "$2" ;;
-  publish) publish "$2" ;;
-  *) usage ;;
-esac
+Before you merge, post journeys/full on this head with voyager-verification status --folder VERDICT_FOLDER --full."

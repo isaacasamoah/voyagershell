@@ -1568,42 +1568,46 @@ and one older than 0.1.18 is refused.
 
 ## Release a version
 
-Releasing takes two approvals from the owner. Running
-`scripts/release publish` is the first. Approving the `release` environment in
-GitHub is the second.
+Releasing takes one approval from the owner, the merge of the release pull
+request.
 
 1. Add the version's entry to `CHANGELOG.md` as `## [x.y.z] - YYYY-MM-DD`, in
-   plain words. If the release changes the shape of stored data, say so,
-   because `voyager rollback` does not convert it.
-2. Run `scripts/release prepare x.y.z`. It checks that the version has a
-   changelog entry, that the tree is clean and equal to `origin/main`, and
-   that no such tag exists. It sets the crate versions, refreshes the
-   generated files, commits `Release x.y.z` on `release/x.y.z`, runs
-   `npm run ci:local`, prints the commits since the last tag and opens a pull
-   request. It never tags. If the crates already read `x.y.z`, it says so and
-   stops. Run it under your load control, for example `heavy`, because
-   `ci:local` builds.
-3. Merge that pull request through the normal path.
-4. Run `scripts/release publish x.y.z` from a clean checkout of `origin/main`.
-   It waits for the `checks` run on that exact commit. If the run fails, it
-   prints `nothing published` and tags nothing. If the run passes, it tags
-   `vx.y.z` and pushes the tag.
-5. The `release` workflow builds on Ubuntu 22.04, checks that the build
-   reports the tag's version, packs `voyagershell-linux-x86_64.tar.gz` and
-   waits for the environment's required reviewer. After approval, it creates
-   the release from the changelog entry, uploads the archive and `install.sh`,
-   and uploads `latest.json` last.
+   plain words, and merge it to main. The date is today or earlier. If the
+   release changes the shape of stored data, say so, because `voyager
+   rollback` does not convert it.
+2. Run `scripts/release x.y.z` from a clean checkout of `origin/main`. It
+   checks the entry, the clean tree and that no such tag exists. It sets the
+   workspace version, refreshes the generated files, commits `Release x.y.z`
+   on `release/x.y.z`, prints the commits since the last tag and opens one pull
+   request. It never tags and does not run `ci:local`, because the `checks`
+   run on the pull request does. If the workspace already reads `x.y.z`, it
+   stops.
+3. Run the full journeys on that head and post them with `voyager-verification
+   status --folder VERDICT_FOLDER --full`.
+4. Merge the pull request. The `tag-release` workflow runs on the push that
+   changes the workspace version. If the tag does not exist, it checks the
+   changelog entry, that `journeys/full` succeeded on the commit or on the
+   head of the pull request that merged the same files, and that the `checks`
+   run on that commit passed. Then it creates the tag `vx.y.z` and calls the
+   `release` workflow with it. A tag made with the workflow's own token starts
+   no workflow, which is why it calls. If main moved after you posted the
+   status, the files differ and the job fails with no tag. Post
+   `journeys/full` on the merge commit, then re-run the failed job.
+5. The `release` workflow runs the same two gates, builds on Ubuntu 22.04,
+   checks that the build reports the tag's version, packs
+   `voyagershell-linux-x86_64.tar.gz`, then creates the release from the
+   changelog entry, uploads the archive and `install.sh`, and uploads
+   `latest.json` last. A tag pushed by hand starts the same workflow.
 
-Set up GitHub once, in the repository's settings, before the first release.
-Create the environment `release` and add yourself as its required reviewer.
-The repository names no account. Anyone who may push tags can start the
-workflow, but nothing publishes until the required reviewer approves that run.
+The `release` environment holds the publish job. If the environment names a
+required reviewer, the job waits for that approval before it publishes.
 
 A pull request that changes the release files rehearses a release, and so does
 a hand-run of the `release` workflow from the Actions tab. A rehearsal builds
 the archive and writes `latest.json` as a workflow artifact named
-`voyagershell-dist`. It publishes nothing and never reaches the `release`
-environment. Check that the archive's sha256 matches the one in `latest.json`.
+`voyagershell-dist`. It needs no `journeys/full` status, publishes nothing and
+never reaches the `release` environment. Check that the archive's sha256
+matches the one in `latest.json`.
 
 ## Install and daily start
 
