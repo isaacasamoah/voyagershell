@@ -4,7 +4,6 @@ const { execFileSync } = require("node:child_process");
 const { parse, stringify } = require("./yaml.cjs");
 const { parseTables } = require("./toml.cjs");
 const { owners } = require("./owners.cjs");
-const { DOC_MAP, loadDocMap, docMapText } = require("./doc-map.cjs");
 
 const REGISTRY = "tests/native/features.toml";
 const INVARIANTS = "tests/native/declared-invariants.toml";
@@ -279,10 +278,8 @@ function build(tree) {
       code,
     };
   });
-  const docMap = loadDocMap(tree, read(tree, DOC_MAP), matcher);
-  problems.push(...docMap.problems);
   if (problems.length) throw new Error([...new Set(problems)].join("\n"));
-  return { features, groups, docMap };
+  return { features, groups };
 }
 
 function mapText(model) {
@@ -304,7 +301,7 @@ function pageText(model) {
   );
   return `# Feature map
 
-Generated from \`${REGISTRY}\`, \`${GROUPS}\`, the declared invariants in \`${INVARIANTS}\`, the context owners in \`${VOCABULARY}\` and the doc map in \`${DOC_MAP}\` by \`npm run features:generate\`. Edit those inputs, then regenerate. The complete map with code paths and state is \`${MAP}\`. For each feature it lists the declared invariants that name the feature, and for each invariant its guards, checks, formal properties and the journeys its checks run.
+Generated from \`${REGISTRY}\`, \`${GROUPS}\`, the declared invariants in \`${INVARIANTS}\` and the context owners in \`${VOCABULARY}\` by \`npm run features:generate\`. Edit those inputs, then regenerate. The complete map with code paths and state is \`${MAP}\`. For each feature it lists the declared invariants that name the feature, and for each invariant its guards, checks, formal properties and the journeys its checks run.
 
 The feature map ties each feature of the app to its source files, its declared invariants and the journeys that prove it. A journey is a test that drives the real app.
 
@@ -317,8 +314,7 @@ A pull request that changes any file the app is built or tested from needs a \`j
 | Feature | Group | Owner | Proof | Native journeys | Declared invariants | Docs |
 | --- | --- | --- | --- | --- | --- | --- |
 ${rows.map((row) => `| ${row} |`).join("\n")}
-
-${docMapText(model.docMap)}`;
+`;
 }
 
 function options(argv) {
