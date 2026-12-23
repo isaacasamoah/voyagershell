@@ -2726,6 +2726,10 @@ cannot leave the screen. An aim point outside the display is a fixture error.
 The result is `checks.json`. Exit 0 means the named runtime journey passed;
 exit 1 means an observed behavior failed; exit 2 means verification was
 inconclusive or unavailable.
+`checks.json` records the host in `host`. It holds the CPU count and the 1, 5 and 15
+minute load averages from `/proc/loadavg` at the start and end of the journey.
+A deadline case that fails while the load is above the CPU count may show the
+host's speed and not the product's.
 
 ## Running chosen cases
 

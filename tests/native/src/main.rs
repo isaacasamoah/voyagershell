@@ -529,6 +529,7 @@ fn drive(plan: Plan) -> Result<i32> {
     native.talk_over = plan.journey.talk_over();
     native.installs = plan.journey.installs();
     native.seed_documents(plan.documents);
+    let load_at_start = system::host_load();
     let mut gate = Run::default();
     let result = journey(
         &mut native,
@@ -624,6 +625,7 @@ fn drive(plan: Plan) -> Result<i32> {
         )?;
     }
     let mut report = json!({"schema":3,"journey":plan.journey,"selection":outcomes.selection(),"role":plan.role,"runtimeResult":verdict,"lifecycle":gate,"error":error,"firstFailingCheck":first_failure,"bundle":bundled.then_some("bundle"),"fault":plan.fault,"audio":plan.audio,"coreDelay":plan.core_delay,"layout":plan.surface,"recordingError":recording_error,"cleanupErrors":cleanup_errors,"evidenceRetained":evidence_retained,"binary":tested.path,"sha256":tested.sha256,"sourceCommit":source_commit,"second":second,"secondSourceCommit":second_source_commit,"builds":native.builds(),"hcSha256":native.hc.sha256,"verificationSource":built_source(),"verifierSha256":system::digest(&std::env::current_exe()?)?,"session":native.system.session,"qualityResult":"independent ETC/ORTH/DRY review required","limits":system::LIMITS});
+    report["host"] = json!({"cpus":system::host_cpus(),"loadAtStart":load_at_start,"loadAtEnd":system::host_load()});
     if let Some(Ok(summary)) = frames {
         report["frames"] = summary;
     }
