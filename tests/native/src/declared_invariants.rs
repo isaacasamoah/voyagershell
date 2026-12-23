@@ -749,11 +749,9 @@ impl Model {
                     .iter()
                     .filter_map(|check| match check {
                         PrincipleCheck::Check(Check::Journey { journey, case }) => {
-                            let registered = *case == journey.control()
-                                || journey
-                                    .more_controls()
-                                    .into_iter()
-                                    .any(|(control, _)| *case == control);
+                            let registered = std::iter::once(journey.control())
+                                .chain(journey.more_controls())
+                                .any(|row| row.case == Some(case.as_str()));
                             registered.then(|| format!("{}/{case}", journey.name()))
                         }
                         _ => None,
