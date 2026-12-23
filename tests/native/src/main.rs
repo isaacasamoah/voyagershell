@@ -338,6 +338,13 @@ fn entry() -> Result<i32> {
     )?
     .fitting(journey.sidebar(), journey.window())
     .with_context(|| format!("The {} journey cannot run as asked", journey.name()))?;
+    let fixture = fixture.or_else(|| {
+        journey.profile_fixture().map(|name| {
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("fixtures")
+                .join(name)
+        })
+    });
     let evidence = PathBuf::from(get("--evidence")?);
     sandbox::prepare(&evidence)?;
     if let Some(fixture) = &fixture {

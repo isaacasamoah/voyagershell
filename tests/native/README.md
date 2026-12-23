@@ -729,10 +729,12 @@ it differs from the build's schema, and `settings.last-good.json`, which the app
 replaces with each valid `settings.json` it reads.
 
 `--profile-fixture DIR` copies `DIR` into `profile/` before the sandbox
-starts. The copy keeps nested folders and refuses a link or any entry that is
+starts. Without the flag, `run` copies the committed fixture that
+`Journey::profile_fixture` names. The `profile`, `profile-updates`,
+`manifest-vessel` and `canvas-stack` journeys each name one. The copy keeps nested folders and refuses a link or any entry that is
 not a file or a folder. A missing or unreadable `DIR` ends `run` before any
 evidence exists, with `Verification unavailable: Profile fixture ... `, which is
-verifier blame. An empty `DIR` gives an empty profile, the same as no flag. The
+verifier blame. An empty `DIR` gives an empty profile. The
 fixture is host input and stays outside the sandbox; the sandbox sees only the
 copy.
 
@@ -892,7 +894,7 @@ declared only by a manifest. Give it the checked-in
 and its `view.vx`. The type has one boolean, `raised`, and one action, `flip`.
 
 ```sh
-tests/native/target/debug/voyager-verification run --journey manifest-vessel --binary "$candidate" --sha256 "$expected" --profile-fixture tests/native/fixtures/manifest-vessel --hc-sha256 "$core" --assets "$PWD/desktop/assets" --evidence "$run_parent/manifest-vessel"
+tests/native/target/debug/voyager-verification run --journey manifest-vessel --binary "$candidate" --sha256 "$expected" --hc-sha256 "$core" --assets "$PWD/desktop/assets" --evidence "$run_parent/manifest-vessel"
 ```
 
 `the-declared-type-is-listed-in-the-picker` opens the creation menu and reads its
@@ -915,7 +917,7 @@ on the same profile fixture as `manifest-vessel`, because its content Vessel is 
 `flag` Vessel.
 
 ```sh
-tests/native/target/debug/voyager-verification run --journey canvas-stack --binary "$candidate" --sha256 "$expected" --profile-fixture tests/native/fixtures/manifest-vessel --hc-sha256 "$core" --assets "$PWD/desktop/assets" --evidence "$run_parent/canvas-stack"
+tests/native/target/debug/voyager-verification run --journey canvas-stack --binary "$candidate" --sha256 "$expected" --hc-sha256 "$core" --assets "$PWD/desktop/assets" --evidence "$run_parent/canvas-stack"
 ```
 
 Every change below is an inspect and then one `voyager do workspace` call from Voyager's
@@ -1006,7 +1008,7 @@ an `installed.json` and these files under `canvas/`:
   differs from its record and is no longer shipped.
 
 ```sh
-tests/native/target/debug/voyager-verification run --journey profile-updates --binary "$candidate" --sha256 "$expected" --profile-fixture tests/native/fixtures/profile-updates --hc-sha256 "$core" --assets "$PWD/desktop/assets" --evidence "$run_parent/profile-updates"
+tests/native/target/debug/voyager-verification run --journey profile-updates --binary "$candidate" --sha256 "$expected" --hc-sha256 "$core" --assets "$PWD/desktop/assets" --evidence "$run_parent/profile-updates"
 ```
 
 `untouched-files-update-and-stop-session-shows` checks that the two untouched

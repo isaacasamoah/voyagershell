@@ -77,6 +77,17 @@ macro_rules! cases {
 }
 pub(crate) use cases;
 
+impl Journey {
+    pub fn profile_fixture(self) -> Option<&'static str> {
+        match self {
+            Journey::Profile => Some("profile-theme"),
+            Journey::ProfileUpdates => Some("profile-updates"),
+            Journey::ManifestVessel | Journey::CanvasStack => Some("manifest-vessel"),
+            _ => None,
+        }
+    }
+}
+
 macro_rules! journeys {
     ($(
         $variant:ident => $name:literal in $module:ident,
@@ -616,6 +627,19 @@ mod tests {
     use std::process::Command;
 
     const JOURNEY: Journey = Journey::TerminalScrolling;
+
+    #[test]
+    fn every_named_profile_fixture_is_committed() {
+        let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures");
+        let named: Vec<_> = Journey::ALL
+            .iter()
+            .filter_map(|journey| journey.profile_fixture().map(|name| (journey.name(), name)))
+            .collect();
+        assert_eq!(named.len(), 4);
+        for (journey, name) in named {
+            assert!(fixtures.join(name).is_dir(), "{journey} names {name}");
+        }
+    }
 
     mod declared {
         cases! {
