@@ -205,10 +205,10 @@ pub(super) fn canvas_stack() -> Controls<super::canvas_stack::Case> {
             Control::of("canvas-stack-folder", K::Folder),
             Control::of("canvas-stack-applied", K::Applied),
             Control::of("canvas-stack-inspected", K::Inspected),
-            Control::of("canvas-stack-kept", K::Applied),
+            Control::of("canvas-stack-kept", K::Applied).on(&["the applied update left the Vessels, Voyages, context and selected Voyage and Fleet as they were"]),
             Control::of("canvas-stack-reopened", K::Reopened),
             Control::of("canvas-stack-untouched", K::Applied),
-            Control::of("canvas-stack-once", K::Created),
+            Control::of("canvas-stack-once", K::Created).on(&["each of the two requests took effect once, with its own request id: one new Voyage and one new flag Vessel"]),
         ],
     };
     ROWS
@@ -278,12 +278,12 @@ pub(super) fn daily_start() -> Controls<super::daily_start::Case> {
     const ROWS: Controls<K> = Controls {
         control: Control::of("daily-start", j::CONTROL),
         more: &[
-            Control::of(j::CORE_CONTROL.0, j::CORE_CONTROL.1),
+            Control::of(j::CORE_CONTROL.0, j::CORE_CONTROL.1).on(&["the app reached Core through the copy in ~/.local/bin, with a PATH that lacks that folder"]),
             Control::of("daily-start-installed", K::StartsInstalledBuild).predicted(),
             Control::of("daily-start-update", K::UpdateAndRestart).predicted(),
             Control::of("daily-start-focus", K::SecondStartFocuses),
-            Control::of("daily-start-rollback", K::FailedBuildReturns),
-            Control::of("daily-start-counter", K::UpdateAndRestart),
+            Control::of("daily-start-rollback", K::FailedBuildReturns).on(&["previous still names the build it named before the failed start"]),
+            Control::of("daily-start-counter", K::UpdateAndRestart).on(&["the counter in the counting terminal kept climbing across the switch"]),
         ],
     };
     ROWS
@@ -427,7 +427,7 @@ pub(super) fn release_update() -> Controls<super::release_update::Case> {
         control: Control::of("release-update", j::CONTROL),
         more: &[
             Control::of("release-update-checksum", K::BadChecksum),
-            Control::of("release-update-refusal", K::SourceBuild).on_second_build(),
+            Control::of("release-update-refusal", K::SourceBuild).on_second_build().on(&["voyager update from the source build exited 1 and printed only the source-build refusal"]),
             Control::of("release-update-source", K::SourceBuild).on_second_build(),
             Control::of("release-update-card", K::CardClear),
             Control::of("release-update-card-drag", K::CardClear),
@@ -515,7 +515,10 @@ pub(super) fn terminal_agent() -> Controls<super::terminal_agent::Case> {
         more: &[Control::of(
             "terminal-agent-created",
             K::CreatedAgentSitsBesideTheRetainedShell,
-        )],
+        )
+        .on(&[
+            "the agent is the new Program's foreground child, with the table's default arguments",
+        ])],
     };
     ROWS
 }
@@ -547,7 +550,7 @@ pub(super) fn voice() -> Controls<super::voice::Case> {
             Control::of("voice-limit", K::LongSentenceIsCutAtTheLimit),
             Control::of("voice-numbers", K::NumbersAreSpokenAsWords),
             Control::of("voice-streams", K::LongReplyWaitsOnlyForRendering),
-            Control::of("voice-hearing-cap", K::BackstopPieceIsWrittenWhole),
+            Control::of("voice-hearing-cap", K::BackstopPieceIsWrittenWhole).on(&["the 60 s piece is written down whole: most words of every sentence in it, in order"]),
             Control::of("voice-hearing-backlog", K::PausedRequestIsTwoMessages),
             Control::of("voice-escape", K::RestStopsTheRunningTurn),
             Control::of("voice-escape-read", K::EscapeReadCatchesABlockedVoyager),
@@ -638,15 +641,6 @@ mod tests {
     use std::collections::BTreeSet;
     use std::fs;
     use std::path::{Path, PathBuf};
-
-    const ORPHANS: &[&str] = &[
-        "voice.before-adapter",
-        "voice-click-cuts.before-adapter",
-        "voice-mic-reopens.before-adapter",
-        "voice-streams.before-adapter",
-        "voice-join-blocked.before-voyager-adapter",
-        "voice-join-escape.before-voyager-adapter",
-    ];
 
     fn root() -> PathBuf {
         Path::new(env!("CARGO_MANIFEST_DIR")).to_path_buf()
@@ -771,12 +765,8 @@ mod tests {
     }
 
     #[test]
-    fn every_control_patch_file_is_registered_or_an_orphan() {
+    fn every_control_patch_file_is_registered() {
         let registered: BTreeSet<String> = rows().into_iter().map(|(_, row)| row.patch).collect();
-        let orphans: BTreeSet<String> = ORPHANS
-            .iter()
-            .map(|name| format!("tests/native/controls/{name}.patch"))
-            .collect();
         let files: BTreeSet<String> = fs::read_dir(root().join("controls"))
             .expect("the controls folder reads")
             .map(|entry| entry.expect("the entry reads").file_name())
@@ -784,14 +774,7 @@ mod tests {
             .filter(|path| path.ends_with(".patch"))
             .collect();
         for file in &files {
-            assert!(
-                registered.contains(file) || orphans.contains(file),
-                "{file} is neither registered nor an orphan"
-            );
-        }
-        for orphan in &orphans {
-            assert!(files.contains(orphan), "{orphan} is listed but gone");
-            assert!(!registered.contains(orphan), "{orphan} is also registered");
+            assert!(registered.contains(file), "{file} is not registered");
         }
     }
 

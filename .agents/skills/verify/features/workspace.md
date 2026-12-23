@@ -189,34 +189,13 @@ name is never drawn.
 
 ## Negative control
 
-tests/native/controls/workspace.patch upper-cases a submitted name in
-desktop/canvas/main.ts and in the compiled main.js. A candidate built
-with it must fail `rename-fleet-enter` on the expectation `the saved name is
-the typed text`, and `firstFailingCheck.observed.rename.after` must read
-`NATIVE FLEET`.
+A run with `workspace.patch` must show `firstFailingCheck.observed.rename.after`
+as `NATIVE FLEET`.
 
-tests/native/controls/rests-where-put.patch docks the avatar on the
-Workspace when a drag ends on no target. `rests-where-put` then fails on the
-expectation `a drop on the empty Fleet tab bar left the avatar docked on the Vessel,
-at the same bounds and pixels`.
-
-tests/native/controls/views-leave-avatar-put.patch makes the Home button dock
-the avatar on the Home Voyage instead of only opening Home. `switch-fleet` and
-`switch-voyage` already fail on a Fleet or Voyage switch that moves the dock, so
-this patch moves it on the one view change only this case makes. The case then
-fails on the expectation `switching Fleet, opening Home and switching Voyage
-left the dock on the Vessel`.
-
-tests/native/controls/views-leave-avatar-put-parked.patch draws the parked
-avatar at the top left of the workspace instead of in the status row, at the
-same 38 px size. The case then fails on the
-expectation `while the second Fleet is shown, the avatar is drawn at the parked
-size with its centre inside the status row`.
-
-tests/native/controls/folder-at-once.patch makes app/src/observation.rs report
-no folder for a live terminal that Core has not sampled yet, as it did before.
-`new-vessel-shows-folder-at-once` then fails on the expectation `no header or
-footer says unavailable while the new Vessel opens`.
+`views-leave-avatar-put.patch` moves the dock when the Home button is clicked.
+`switch-fleet` and `switch-voyage` already fail when a Fleet or Voyage switch
+moves the dock, so opening Home is the one view change that only
+`views-leave-avatar-put` makes.
 
 ## Gaps
 
