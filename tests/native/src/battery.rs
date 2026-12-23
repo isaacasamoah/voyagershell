@@ -470,39 +470,21 @@ fn journey_inputs(
 ) -> Result<Vec<OsString>, String> {
     match journey {
         Journey::Profile => {
-            let theme = fixtures.join("profile-theme");
             let document = fixtures.join("core-document").join("verifier-probe.json");
-            if !theme.is_dir() || !document.is_file() {
+            if !document.is_file() {
                 return Err(format!(
                     "the committed profile fixtures are missing under {}",
                     fixtures.display()
                 ));
             }
-            let mut args: Vec<OsString> = vec!["--profile-fixture".into(), theme.into()];
+            let mut args = profile_fixture(journey, fixtures)?;
             args.extend(core_document("voyager-verifier-probe", &document));
             args.extend(second_build(other));
             Ok(args)
         }
         Journey::DailyStart => Ok(second_build(other)),
-        Journey::ProfileUpdates => {
-            let updates = fixtures.join("profile-updates");
-            if !updates.is_dir() {
-                return Err(format!(
-                    "the committed profile fixture is missing under {}",
-                    fixtures.display()
-                ));
-            }
-            Ok(vec!["--profile-fixture".into(), updates.into()])
-        }
-        Journey::ManifestVessel | Journey::CanvasStack => {
-            let seeded = fixtures.join("manifest-vessel");
-            if !seeded.is_dir() {
-                return Err(format!(
-                    "the committed profile fixture is missing under {}",
-                    fixtures.display()
-                ));
-            }
-            Ok(vec!["--profile-fixture".into(), seeded.into()])
+        Journey::ProfileUpdates | Journey::ManifestVessel | Journey::CanvasStack => {
+            profile_fixture(journey, fixtures)
         }
         Journey::LayoutCompat => layout_seed(fixtures, "newer-additions.json"),
         Journey::LayoutRefused => layout_seed(fixtures, "newer-min-reader.json"),
@@ -525,6 +507,20 @@ fn journey_inputs(
         ),
         _ => Ok(Vec::new()),
     }
+}
+
+fn profile_fixture(journey: Journey, fixtures: &Path) -> Result<Vec<OsString>, String> {
+    let Some(name) = journey.profile_fixture() else {
+        return Ok(Vec::new());
+    };
+    let folder = fixtures.join(name);
+    if !folder.is_dir() {
+        return Err(format!(
+            "the committed profile fixture is missing: {name} under {}",
+            fixtures.display()
+        ));
+    }
+    Ok(vec!["--profile-fixture".into(), folder.into()])
 }
 
 fn second_build(other: &Build) -> Vec<OsString> {
