@@ -900,6 +900,30 @@ pub fn doctor(candidate: &Pinned, core: &Pinned) -> Result<Value> {
     )
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+pub struct Load {
+    pub one: f64,
+    pub five: f64,
+    pub fifteen: f64,
+}
+
+pub fn parse_load(text: &str) -> Option<Load> {
+    let mut fields = text.split_whitespace().map(str::parse::<f64>);
+    Some(Load {
+        one: fields.next()?.ok()?,
+        five: fields.next()?.ok()?,
+        fifteen: fields.next()?.ok()?,
+    })
+}
+
+pub fn host_load() -> Option<Load> {
+    parse_load(&fs::read_to_string("/proc/loadavg").ok()?)
+}
+
+pub fn host_cpus() -> Option<usize> {
+    std::thread::available_parallelism().ok().map(usize::from)
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
@@ -907,6 +931,20 @@ pub(crate) mod tests {
     use crate::scratch::Scratch;
     use std::cell::Cell;
     use std::collections::BTreeSet;
+
+    #[test]
+    fn the_host_load_reads_the_three_averages_and_refuses_a_short_line() {
+        assert_eq!(
+            parse_load("19.02 11.61 8.39 3/2210 3541169\n"),
+            Some(Load {
+                one: 19.02,
+                five: 11.61,
+                fifteen: 8.39
+            })
+        );
+        assert_eq!(parse_load("0.41 0.35"), None);
+        assert_eq!(parse_load("busy 0.35 0.28"), None);
+    }
 
     const COMMIT: &str = "0123456789abcdef0123456789abcdef01234567";
 
