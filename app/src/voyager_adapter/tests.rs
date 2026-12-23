@@ -196,6 +196,7 @@ fn handed(name: &str, standing: Standing) -> Handed<Listener> {
             said: Mutex::default(),
         },
         spoken: profile.join(SPOKEN_FOLDER),
+        turns: Arc::default(),
     }
 }
 
@@ -260,13 +261,11 @@ fn a_typed_message_past_the_input_limit_is_handed_over_as_a_chat_prompt_and_neve
     let path = handed.spoken.join(&files[0]);
     assert_eq!(prompts.len(), 1);
     assert!(prompts[0].len() <= MAX_INPUT_BYTES);
-    assert_eq!(
-        crate::spoken::kind_of(&prompts[0]),
-        crate::spoken::Kind::Chat,
+    assert!(
+        prompts[0].starts_with(crate::spoken::CHAT),
         "{}",
         prompts[0]
     );
-    assert!(!crate::spoken::is_spoken(&prompts[0]), "{}", prompts[0]);
     assert!(prompts[0].contains(&path.display().to_string()));
     assert_eq!(fs::read_to_string(&path).unwrap(), message);
     let _ = fs::remove_dir_all(handed.spoken.parent().unwrap());
@@ -435,12 +434,15 @@ impl Signals {
     }
 
     fn served(&self, event: crate::voyager_agent::ServedEvent) {
+        if let crate::voyager_agent::ServedEvent::UserMessage { text, .. } = &event {
+            self.turns.lock().unwrap().sent(&voyager(), text);
+        }
         crate::client::served_event(
             &event,
             &mut self.mapped.lock().unwrap(),
             &self.replies,
             &self.turns,
-            &voyager_contract::VesselId(crate::workspace::VOYAGER_VESSEL.into()),
+            &voyager(),
         );
     }
 
@@ -924,4 +926,72 @@ fn a_restart_goes_ahead_once_the_escaped_turn_ends_when_the_follow_up_is_refused
 #[test]
 fn a_restart_goes_ahead_once_the_escaped_turn_ends_when_the_follow_up_is_refused_for_codex() {
     a_restart_goes_ahead_once_the_escaped_turn_ends_when_the_follow_up_is_refused(Agent::Codex);
+}
+
+fn voyager() -> VesselId {
+    VesselId(VOYAGER_VESSEL.into())
+}
+
+struct Hooked {
+    turns: Arc<Mutex<TurnLedger>>,
+    refuse: bool,
+    seen: Mutex<Vec<crate::spoken::Kind>>,
+}
+
+impl Voyager for Hooked {
+    fn standing(&self) -> Standing {
+        Standing::Idle
+    }
+    fn say(&self, prompt: &str) -> Result<(), SendFailure> {
+        if self.refuse {
+            return Err(SendFailure::Refused(Refusal::NotRunning));
+        }
+        let wrapped =
+            format!("<pasted_content id=\"5db2\">\n{prompt}\n</pasted_content id=\"5db2\">");
+        let mut turns = self.turns.lock().unwrap();
+        let kind = turns.arrived(&voyager(), "p1", &wrapped);
+        self.seen.lock().unwrap().push(kind);
+        Ok(())
+    }
+    fn interrupt(&self) -> Option<String> {
+        None
+    }
+}
+
+fn hooked(refuse: bool) -> Handed<Hooked> {
+    let turns = Arc::new(Mutex::new(TurnLedger::default()));
+    Handed {
+        voyager: Hooked {
+            turns: turns.clone(),
+            refuse,
+            seen: Mutex::default(),
+        },
+        spoken: std::env::temp_dir().join(format!("voyager-hooked-{}", std::process::id())),
+        turns,
+    }
+}
+
+#[test]
+fn a_send_is_recorded_before_it_reaches_the_agent() {
+    let handed = hooked(false);
+    handed
+        .say(&crate::spoken::prompt("open the roadmap"))
+        .unwrap();
+    handed
+        .say(&crate::spoken::chat_prompt("and the fleet"))
+        .unwrap();
+    assert_eq!(
+        *handed.voyager.seen.lock().unwrap(),
+        [crate::spoken::Kind::Spoken, crate::spoken::Kind::Chat]
+    );
+}
+
+#[test]
+fn a_refused_send_leaves_nothing_to_claim() {
+    let handed = hooked(true);
+    let request = crate::spoken::prompt("open the roadmap");
+    assert!(handed.say(&request).is_err());
+    let mut turns = handed.turns.lock().unwrap();
+    let kind = turns.arrived(&voyager(), "p1", &request);
+    assert_eq!(kind, crate::spoken::Kind::Typed);
 }

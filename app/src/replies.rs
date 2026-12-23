@@ -1,4 +1,4 @@
-use crate::spoken::{Kind, has_reply_marker, strip_reply_marker};
+use crate::spoken::{Kind, TurnLedger, has_reply_marker, strip_reply_marker};
 use std::{
     collections::{BTreeMap, VecDeque},
     io::Write,
@@ -106,9 +106,14 @@ impl Unbound {
 pub struct Replies {
     state: Arc<Mutex<State>>,
     unbound: Arc<Mutex<Option<Unbound>>>,
+    turns: Arc<Mutex<TurnLedger>>,
 }
 
 impl Replies {
+    pub fn turns(&self) -> Arc<Mutex<TurnLedger>> {
+        self.turns.clone()
+    }
+
     pub fn spoken_arrived(&self, prompt: &str) {
         let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
         let known = state.turns.iter().any(|slot| slot.id == prompt)

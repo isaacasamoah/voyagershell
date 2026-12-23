@@ -221,6 +221,7 @@ pub(super) fn chat() -> Controls<super::chat::Case> {
         control: Control::of("chat", j::CONTROL).on(&["while the answer streams, no part of it is drawn, and the chat shows Thinking and Send"]),
         more: &[
             Control::of("chat-follow", K::ScrollAndFollow).on(&["a long answer is drawn at the end of the chat, with the first message scrolled out of view"]),
+            Control::of("chat-reply-marker", K::SendMessage).on(&["Voyager's answer is drawn once below the message, with Send drawn again"]),
             Control::of("rename-keeps-keyboard", K::RenameWhileVoyagerWorks).on(&["the Fleet's saved name is the typed name while Voyager's turn is still in progress"]),
         ],
     };
@@ -536,7 +537,8 @@ pub(super) fn voice() -> Controls<super::voice::Case> {
                 .picking(&[K::ReplyIsSpoken, K::TypedReplyIsSilent]),
             Control::unsettled("voice-first-paragraph"),
             Control::of("voice-hearing", K::RequestsAreWrittenDown),
-            Control::unsettled("voice-reply-marker"),
+            Control::of("voice-source-by-marker", K::SmallTalkIsSent)
+                .on(&["previous reply still playing after "]),
             Control::of("voice-room", K::RoomSoundIsNeverATurn),
             Control::of("voice-quiet", K::QuietVoiceIsATurn),
             Control::of("voice-floor-wait", K::SmallTalkIsSent)

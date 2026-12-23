@@ -1440,6 +1440,15 @@
         }
       ]
     },
+    "TurnKind": {
+      "enum": [
+        "spoken",
+        "chat",
+        "app",
+        "typed"
+      ],
+      "type": "string"
+    },
     "Unanswered": {
       "additionalProperties": false,
       "properties": {
@@ -1742,6 +1751,9 @@
         "kind": {
           "const": "focus",
           "type": "string"
+        },
+        "source": {
+          "$ref": "#/definitions/TurnKind"
         }
       },
       "required": [

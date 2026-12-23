@@ -1148,6 +1148,10 @@ features:
           - 'test:app/src/voice_reply.rs#a_prompt_queued_behind_a_running_turn_gets_both_replies_in_order_and_none_dropped'
           - 'test:app/src/voice_reply.rs#a_turn_with_messages_is_spoken_from_its_messages_only'
           - 'test:app/src/voyager_agent/codex_run_tests.rs#a_message_completed_with_no_deltas_keeps_its_words'
+          - 'test:app/src/spoken.rs#a_spoken_request_the_agent_cli_wrapped_as_pasted_content_is_still_spoken'
+          - 'test:app/src/spoken.rs#a_crew_message_or_typed_keys_are_never_spoken_even_with_a_spoken_marker'
+          - 'test:app/src/spoken.rs#an_open_spoken_yes_never_claims_a_later_crew_message_that_starts_with_it'
+          - 'test:app/src/client_voyager_tests.rs#a_codex_message_the_app_did_not_send_is_typed_whatever_its_words'
         formal: []
         journeys: [voice]
       - id: voice-says-the-request-was-sent

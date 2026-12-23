@@ -166,6 +166,8 @@ retired:
     group: vessel-ids
     words: content id
     term: Vessel
+    allow:
+      - '\bpasted_content id='
 
 contexts:
   - id: core-adapter

@@ -17,12 +17,19 @@ fn said(turn: &str, text: &str) -> ServedEvent {
     }
 }
 
+fn sent_by_the_app(turns: &Mutex<TurnLedger>, event: &ServedEvent) {
+    if let ServedEvent::UserMessage { text, .. } = event {
+        turns.lock().unwrap().sent(&voyager(), text);
+    }
+}
+
 fn follow(events: &[ServedEvent]) -> Vec<crate::replies::Turn> {
     let turns = Mutex::new(TurnLedger::default());
     let replies = Replies::default();
     let mut mapped = ServedReplies::default();
     let vessel = VesselId(crate::workspace::VOYAGER_VESSEL.into());
     for event in events {
+        sent_by_the_app(&turns, event);
         served_event(event, &mut mapped, &replies, &turns, &vessel);
     }
     replies.snapshot().turns
@@ -103,6 +110,7 @@ impl Rig {
 
     fn feed(&mut self, events: &[ServedEvent]) {
         for event in events {
+            sent_by_the_app(&self.turns, event);
             served_event(
                 event,
                 &mut self.mapped,
@@ -181,6 +189,24 @@ fn an_app_message_does_not_clear_the_spoken_requests_that_are_queued() {
         rig.turns.lock().unwrap().observe(&voyager(), "t2"),
         Kind::App
     );
+}
+
+#[test]
+fn a_codex_message_the_app_did_not_send_is_typed_whatever_its_words() {
+    let turns = Mutex::new(TurnLedger::default());
+    let replies = Replies::default();
+    let mut mapped = ServedReplies::default();
+    for text in [prompt("open it"), app_prompt("take over")] {
+        served_event(
+            &said("t1", &text),
+            &mut mapped,
+            &replies,
+            &turns,
+            &voyager(),
+        );
+    }
+    assert_eq!(turns.lock().unwrap().observe(&voyager(), "t1"), Kind::Typed);
+    assert!(!replies.spoken_turn_running());
 }
 
 #[test]
