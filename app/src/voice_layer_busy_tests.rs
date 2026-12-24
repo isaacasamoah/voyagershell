@@ -1,5 +1,6 @@
 use super::*;
 use crate::client::{Restart, Turn, TurnRead};
+use voyager_principles::serves;
 
 fn running(rig: &Rig, turn: &str, spoken: bool) {
     rig.replies.accept_with(
@@ -124,3 +125,15 @@ fn an_accepted_rest_sent_as_a_new_turn_is_a_prompt_the_restart_waits_to_arrive()
     });
     assert!(restart.prompts_settled());
 }
+
+serves!(
+    Principle::EveryEffectIsKnown,
+    speaking_to_a_voyager_waiting_for_a_permission_stops_nothing_and_sends_nothing
+);
+serves!(
+    Principle::VoiceIsThePersons,
+    speaking_to_a_voyager_waiting_for_a_permission_stops_nothing_and_sends_nothing,
+    speaking_while_voyager_works_on_a_spoken_turn_stops_it_then_sends_the_words_as_a_new_turn,
+    speaking_while_voyager_works_on_an_agents_message_sends_the_words_without_stopping_it,
+    speech_after_a_send_is_a_new_turn_and_each_part_is_sent_once_in_order
+);

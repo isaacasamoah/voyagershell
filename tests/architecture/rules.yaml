@@ -1,67 +1,83 @@
 rules:
   - id: no-experiment-includes
+    principle: one-source-for-each-fact
     check: forbid_code
     from: ['*']
     to: ['source:experiments/*', 'files:experiments/*', 'rs:*experiments*']
   - id: no-new-python-proving
+    principle: checks-tell-the-truth
     check: forbid_files
     roots: ['*.py']
     exclude: ['experiments/*', '.claude/hooks/*', 'desktop/prepare-sdk.py']
     fix: 'extend the native environment in tests/native instead of adding a Python script'
   - id: no-unresolved-includes
+    principle: one-source-for-each-fact
     check: forbid_unresolved
     kinds: ['include_str!/include_bytes!(', 'include!(']
   - id: contract-stays-low
+    principle: one-source-for-each-fact
     check: forbid_reach
     from: voyager-contract
     to: ['gpui*', voyager-app, voyager-desktop]
   - id: voyage-close-not-on-client
+    principle: one-source-for-each-fact
     check: forbid_code
     from: ['rs:voyager_app::families::voyage_close*']
     to: ['rs:voyager_app::client*']
     kinds: [uses]
   - id: families-stay-apart
+    principle: one-source-for-each-fact
     check: forbid_cross
     group: 'rs:voyager_app::families::'
     kinds: [uses]
   - id: families-not-aliased
+    principle: one-source-for-each-fact
     check: forbid_code
     from: ['rs:voyager_app']
     to: ['rs:voyager_app::families*']
   - id: families-reach-shared-only
+    principle: one-source-for-each-fact
     check: forbid_code
     from: ['rs:voyager_app::families*']
     to: ['rs:voyager_app::*']
     except: ['rs:voyager_app::families*', 'rs:voyager_app::activity', 'rs:voyager_app::activity::*', 'rs:voyager_app::core', 'rs:voyager_app::core::*', 'rs:voyager_app::core_shapes', 'rs:voyager_app::core_shapes::*', 'rs:voyager_app::core_state', 'rs:voyager_app::core_state::*', 'rs:voyager_app::layout_parts', 'rs:voyager_app::layout_parts::*', 'rs:voyager_app::observation', 'rs:voyager_app::observation::*', 'rs:voyager_app::panels', 'rs:voyager_app::panels::*', 'rs:voyager_app::scope', 'rs:voyager_app::scope::*', 'rs:voyager_app::workspace', 'rs:voyager_app::workspace::*']
   - id: families-no-widened-visibility
+    principle: one-source-for-each-fact
     check: forbid_text
     pattern: 'pub\s*\(\s*(super|in)\b'
     roots: ['app/src/families/**']
   - id: no-module-cycles
+    principle: one-source-for-each-fact
     check: acyclic
     kind: uses
   - id: no-child-cycles
+    principle: one-source-for-each-fact
     check: acyclic
     kind: uses
     children: true
   - id: no-script-cycles
+    principle: one-source-for-each-fact
     check: acyclic
     kind: imports
   - id: file-size
+    principle: one-source-for-each-fact
     check: max_lines
     limit: 1000
     roots: ['app/*', 'contract/src/*', 'desktop/src/*', 'desktop/canvas/*', 'content/*', 'tests/architecture/*']
     exclude: ['contract/generated/*']
   - id: one-vocabulary
+    principle: one-source-for-each-fact
     check: forbid_terms
     table: vocabulary.yaml
   - id: agents-type-has-one-home
+    principle: one-source-for-each-fact
     check: forbid_literal
     literals: [agents]
     owner: app/src/vessel_type.rs
     roots: ['app/src/**', 'contract/src/**', 'desktop/src/**']
     tests: skip
   - id: agent-names-stay-in-adapters
+    principle: agnostic-of-agent-and-workflow
     check: forbid_literal
     terms: [claude, codex]
     extensions: ['.rs', '.ts']
@@ -81,6 +97,8 @@ rules:
     exclude: ['contract/generated/*']
     tests: skip
   - id: one-owner-per-module
+    principle: one-source-for-each-fact
     check: one_owner
   - id: intended-edges
+    principle: one-source-for-each-fact
     check: intended_edges

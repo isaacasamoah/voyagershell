@@ -1,4 +1,5 @@
 use super::*;
+use voyager_principles::serves;
 
 #[test]
 fn the_acknowledgement_says_only_sent() {
@@ -23,3 +24,10 @@ fn a_blocked_or_absent_voyager_receives_nothing_and_hears_why() {
         Acknowledgement::Refuse(Refusal::Gone)
     );
 }
+
+serves!(
+    Principle::VoiceIsThePersons,
+    a_blocked_or_absent_voyager_receives_nothing_and_hears_why,
+    an_idle_working_or_unknown_voyager_is_sent_the_words,
+    the_acknowledgement_says_only_sent
+);

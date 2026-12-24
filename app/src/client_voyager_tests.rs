@@ -4,6 +4,7 @@ use crate::spoken::{app_prompt, is_app, is_spoken, prompt};
 use crate::voice_reply::{Line, Watcher};
 use crate::voyager_agent::ServedEvent;
 use crate::voyager_handoff;
+use voyager_principles::serves;
 
 fn voyager() -> VesselId {
     VesselId("voyager".into())
@@ -320,3 +321,14 @@ fn a_conversation_that_could_not_be_saved_says_quit_and_reopen_only_on_a_lost_co
         );
     }
 }
+
+serves!(
+    Principle::EveryEffectIsKnown,
+    a_conversation_that_could_not_be_saved_says_quit_and_reopen_only_on_a_lost_connection,
+    every_start_failure_reads_as_a_plain_sentence
+);
+serves!(
+    Principle::VoiceIsThePersons,
+    a_chat_message_steered_into_a_spoken_codex_turn_draws_that_turn_in_the_chat,
+    a_codex_message_the_app_did_not_send_is_typed_whatever_its_words
+);

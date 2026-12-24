@@ -15,15 +15,15 @@ use voyager_contract::{
 };
 
 cases! {
-    Created => "voyager-creates-a-voyage-and-vessel",
+    Created serves Principle::EveryEffectIsKnown => "voyager-creates-a-voyage-and-vessel",
     Folder => "new-shell-starts-in-its-folder",
-    Applied => "applied-equals-proposal",
+    Applied serves Principle::WorkIsNeverLost => "applied-equals-proposal",
     Drawn => "applied-update-is-drawn",
-    Refused => "invalid-stack-refused-unchanged",
-    Inspected => "update-carries-inspected-version",
-    Kept => "terminal-and-content-kept",
+    Refused serves Principle::EveryEffectIsKnown => "invalid-stack-refused-unchanged",
+    Inspected serves Principle::EveryEffectIsKnown => "update-carries-inspected-version",
+    Kept serves Principle::ProgramsOutliveViews => "terminal-and-content-kept",
     Quit => "quit" setup,
-    Reopened => "selection-after-relaunch";
+    Reopened serves Principle::WorkIsNeverLost => "selection-after-relaunch";
     "applied-equals-proposal" needs "voyager-creates-a-voyage-and-vessel",
     "applied-update-is-drawn" needs "applied-equals-proposal",
     "selection-after-relaunch" needs "applied-equals-proposal",

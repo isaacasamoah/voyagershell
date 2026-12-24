@@ -7,6 +7,7 @@ use voyager_app::{
     core::{Core, Error, Viewer},
     core_shapes::{RunParams, Terminal},
 };
+use voyager_principles::serves;
 
 fn with_core(name: &str, test: impl FnOnce(Core)) {
     let suffix = SystemTime::now()
@@ -103,3 +104,8 @@ fn a_closed_connection_reports_disconnected() {
         );
     });
 }
+
+serves!(
+    Principle::ProgramsOutliveViews,
+    ended_terminals_do_not_exhaust_viewers
+);

@@ -4,7 +4,8 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { after, test } = require("node:test");
-const { main } = require("./gate.cjs");
+const { main, principleIds } = require("./gate.cjs");
+const { parse } = require("./yaml.cjs");
 const {
   append,
   edit,
@@ -364,7 +365,7 @@ for (const [check, extra] of [
 ]) {
   test(`a ${check} root that skips subfolders is refused`, () => {
     const result = run(scratch(), {
-      rules: `rules:\n  - id: shallow\n    check: ${check}\n${extra}    roots: ['app/src/*']\n`,
+      rules: `rules:\n  - id: shallow\n    principle: one-source-for-each-fact\n    check: ${check}\n${extra}    roots: ['app/src/*']\n`,
     });
     assert.strictEqual(result.status, 2, result.out + result.err);
     assert.match(result.err, /root app\/src\/\* skips subfolders/);
@@ -533,6 +534,7 @@ const PLANTED_FUNCTION = `\nfn planted_type() -> &'static str {\n    "${MARKER}"
 function plantedRule(tests) {
   return `rules:
   - id: ${PLANTED}
+    principle: one-source-for-each-fact
     check: forbid_literal
     literals: [${MARKER}]
     owner: app/src/lib.rs
@@ -698,4 +700,59 @@ test("a new Python proving script fails and names the native environment", () =>
     "NEW no-new-python-proving: tests/native/proof_planted.py (tests/native/proof_planted.py), extend the native environment in tests/native instead of adding a Python script",
   );
   assert.ok(!result.out.includes("experiments/planted/run.py"), result.out);
+});
+
+const PRINCIPLES = principleIds(
+  fs.readFileSync(
+    path.join(__dirname, "../native/declared-invariants.toml"),
+    "utf8",
+  ),
+);
+
+test("every committed rule names a principle that the declared invariants hold", () => {
+  assert.strictEqual(PRINCIPLES.length, 11);
+  const rules = parse(
+    fs.readFileSync(path.join(__dirname, "rules.yaml"), "utf8"),
+  ).rules;
+  assert.ok(rules.length > 0);
+  for (const rule of rules)
+    assert.ok(
+      PRINCIPLES.includes(rule.principle),
+      `${rule.id} names ${rule.principle}`,
+    );
+});
+
+test("a rule that names no principle is refused", () => {
+  const rules = rulesOf("no-experiment-includes").replace(
+    /\n    principle: [^\n]*/,
+    "",
+  );
+  assert.ok(!rules.includes("principle:"), rules);
+  const result = run(scratch(), { rules });
+  assert.strictEqual(result.status, 2, result.out + result.err);
+  assert.match(result.err, /Rule no-experiment-includes names no principle/);
+});
+
+test("a rule that names a misspelt principle is refused with the real ones", () => {
+  const rules = rulesOf("no-experiment-includes").replace(
+    "one-source-for-each-fact",
+    "one-source-for-each-fac",
+  );
+  const result = run(scratch(), { rules });
+  assert.strictEqual(result.status, 2, result.out + result.err);
+  assert.match(
+    result.err,
+    /names unknown principle one-source-for-each-fac, use one of programs-outlive-views, .*checks-tell-the-truth/,
+  );
+});
+
+test("principle ids come from the principle entries only", () => {
+  const toml = [
+    '[[principle]]\nid = "first"\nsays = "x"\n',
+    '[[principle.clause]]\nsays = "y"\n',
+    '[[invariant]]\nid = "not-this"\n',
+    '[[principle]]\nsays = "z"\nid = "second"\n',
+    '[[envelope]]\nid = "nor-this"\n',
+  ].join("\n");
+  assert.deepStrictEqual(principleIds(toml), ["first", "second"]);
 });

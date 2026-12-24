@@ -1,6 +1,7 @@
 use super::tests::{answering, services, terminal, workspace};
 use super::*;
 use crate::spoken::Kind;
+use voyager_principles::serves;
 
 fn reply_line(turn: &str, text: &str) -> String {
     serde_json::to_string(&SocketRequest::Reply {
@@ -392,3 +393,14 @@ fn a_chat_prompt_that_joins_a_running_spoken_turn_draws_that_turn_in_the_chat_an
     assert_eq!(turns[0].kind, crate::spoken::Kind::Spoken);
     assert!(turns[0].in_chat);
 }
+
+serves!(
+    Principle::VoiceIsThePersons,
+    a_chat_prompt_from_voyagers_hook_makes_a_chat_turn_that_is_never_spoken,
+    a_chat_prompt_that_joins_a_running_spoken_turn_draws_that_turn_in_the_chat_and_still_speaks_it
+);
+serves!(
+    Principle::AgnosticOfAgentAndWorkflow,
+    the_bound_voyager_has_a_socket_with_no_placement_at_all,
+    the_voyager_vessel_removed_from_the_workspace_loses_its_socket
+);

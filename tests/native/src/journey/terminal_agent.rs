@@ -12,8 +12,8 @@ use std::path::{Path, PathBuf};
 use voyager_contract::launch::Launch;
 
 cases! {
-    TypedAgentRunsUnderTheRetainedShell => "typed-agent-runs-under-the-retained-shell",
-    CreatedAgentSitsBesideTheRetainedShell => "created-agent-sits-beside-the-retained-shell",
+    TypedAgentRunsUnderTheRetainedShell serves Principle::ProgramsOutliveViews => "typed-agent-runs-under-the-retained-shell",
+    CreatedAgentSitsBesideTheRetainedShell serves Principle::ProgramsOutliveViews | Principle::AuthorityIsThePersons => "created-agent-sits-beside-the-retained-shell",
 }
 
 pub const CONTROL: Case = Case::TypedAgentRunsUnderTheRetainedShell;

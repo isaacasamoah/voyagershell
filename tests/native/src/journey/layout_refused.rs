@@ -4,9 +4,9 @@ use anyhow::Result;
 use voyager_contract::layout_document::{BACKUP, DOCUMENT};
 
 cases! {
-    RefusalDrawn => "refusal-message-drawn",
-    NewerLayoutBackedUp => "newer-layout-copied-to-backup",
-    NewerLayoutUntouched => "newer-layout-left-unchanged",
+    RefusalDrawn serves Principle::WorkIsNeverLost => "refusal-message-drawn",
+    NewerLayoutBackedUp serves Principle::WorkIsNeverLost => "newer-layout-copied-to-backup",
+    NewerLayoutUntouched serves Principle::WorkIsNeverLost => "newer-layout-left-unchanged",
 }
 
 pub const CONTROL: Case = Case::RefusalDrawn;

@@ -1,4 +1,5 @@
 use super::*;
+use voyager_principles::serves;
 
 #[test]
 fn a_fresh_profile_gives_voyager_no_portal() {
@@ -491,3 +492,10 @@ fn recording_with_no_new_thread_still_clears_a_handoff_that_was_delivered() {
     assert_eq!(vessel.launch, Some(fresh));
     assert_eq!(vessel.handoff, None);
 }
+
+serves!(
+    Principle::AgnosticOfAgentAndWorkflow,
+    a_fresh_profile_gives_voyager_no_portal,
+    a_voyager_portal_added_on_purpose_after_the_upgrade_is_kept_on_every_load,
+    an_older_layout_loses_the_voyager_home_portal_on_first_load_and_keeps_everything_else
+);

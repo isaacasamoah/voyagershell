@@ -12,12 +12,12 @@ use voyager_contract::inspection::Rect;
 use voyager_contract::{Context, PlacementId, RenameTarget};
 
 cases! {
-    OffersRestart => "offers-restart" setup,
+    OffersRestart serves Principle::ProgramsOutliveViews => "offers-restart" setup,
     CardClear => "card-clears-the-avatar",
-    BadChecksum => "bad-checksum-changes-nothing",
-    FailedDownload => "failed-download-changes-nothing",
-    Restart => "restart-runs-the-newer-build",
-    SourceBuild => "source-build-stages-nothing";
+    BadChecksum serves Principle::ProgramsOutliveViews => "bad-checksum-changes-nothing",
+    FailedDownload serves Principle::ProgramsOutliveViews => "failed-download-changes-nothing",
+    Restart serves Principle::ProgramsOutliveViews => "restart-runs-the-newer-build",
+    SourceBuild serves Principle::ProgramsOutliveViews => "source-build-stages-nothing";
     "source-build-stages-nothing" needs "restart-runs-the-newer-build",
 }
 

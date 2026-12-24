@@ -10,7 +10,7 @@ cases! {
     Listed => "the-declared-type-is-listed-in-the-picker" setup,
     Opens => "the-declared-type-opens-and-shows-its-state" setup,
     Acts => "a-declared-action-changes-the-shown-state" setup,
-    LastGood => "a-broken-manifest-keeps-the-last-good-type-listed",
+    LastGood serves Principle::WorkIsNeverLost => "a-broken-manifest-keeps-the-last-good-type-listed",
 }
 
 pub const CONTROL: Case = Case::LastGood;

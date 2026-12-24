@@ -190,6 +190,7 @@ fn skills_output(text: String) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use voyager_principles::serves;
 
     const REMINDER_BOUND: usize = 4532;
     const SPOKEN_RULES_BYTES: usize = 4081;
@@ -653,4 +654,14 @@ mod tests {
             Ok(vec![UNSLOP.to_owned(), BRO.to_owned()])
         );
     }
+
+    serves!(
+        Principle::VoiceIsThePersons,
+        a_missing_pstack_prints_the_copy_shipped_with_the_app,
+        a_readable_installed_pstack_is_printed_byte_for_byte_after_the_lead,
+        an_installed_pstack_that_cannot_be_read_prints_the_shipped_copy_for_both_skills,
+        each_failure_to_find_the_installed_skills_is_named,
+        the_shipped_copy_is_pinned_to_pstack_2044f18_by_sha256,
+        the_skills_are_printed_again_after_a_resume_or_a_compaction
+    );
 }

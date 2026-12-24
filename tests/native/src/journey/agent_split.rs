@@ -19,16 +19,16 @@ use voyager_contract::{
 };
 
 cases! {
-    LabelSplitsEachSide => "label-splits-each-side",
-    CreateVesselSplitsBeside => "create-vessel-splits-beside",
-    BadSplitPlacesNothing => "bad-split-places-nothing",
-    AgentStartsPlain => "agent-starts-plain",
-    PersonKeepsTableDefault => "person-keeps-table-default",
-    VoyagerResizesASplit => "voyager-resizes-a-split",
-    AgentResizeRefused => "agent-resize-refused",
-    AgentSplitKeepsMaximize => "agent-split-keeps-maximize",
-    NewPieceShowsAfterUnmaximize => "new-piece-shows-after-unmaximize",
-    VoyagerSplitClearsMaximize => "voyager-split-clears-maximize";
+    LabelSplitsEachSide serves Principle::ArrangementIsThePersons => "label-splits-each-side",
+    CreateVesselSplitsBeside serves Principle::ArrangementIsThePersons => "create-vessel-splits-beside",
+    BadSplitPlacesNothing serves Principle::ArrangementIsThePersons => "bad-split-places-nothing",
+    AgentStartsPlain serves Principle::AuthorityIsThePersons => "agent-starts-plain",
+    PersonKeepsTableDefault serves Principle::AuthorityIsThePersons => "person-keeps-table-default",
+    VoyagerResizesASplit serves Principle::AuthorityIsThePersons => "voyager-resizes-a-split",
+    AgentResizeRefused serves Principle::AuthorityIsThePersons => "agent-resize-refused",
+    AgentSplitKeepsMaximize serves Principle::ArrangementIsThePersons => "agent-split-keeps-maximize",
+    NewPieceShowsAfterUnmaximize serves Principle::ArrangementIsThePersons => "new-piece-shows-after-unmaximize",
+    VoyagerSplitClearsMaximize serves Principle::ArrangementIsThePersons => "voyager-split-clears-maximize";
     "voyager-resizes-a-split" needs "bad-split-places-nothing",
     "agent-resize-refused" needs "voyager-resizes-a-split",
     "agent-split-keeps-maximize" needs "voyager-resizes-a-split",

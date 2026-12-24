@@ -37,6 +37,7 @@ impl ProfileLock {
 mod tests {
     use super::*;
     use crate::alone::alone;
+    use voyager_principles::serves;
 
     #[test]
     fn one_app_holds_a_profile_until_it_ends() {
@@ -53,4 +54,9 @@ mod tests {
             fs::remove_dir_all(profile).unwrap();
         });
     }
+
+    serves!(
+        Principle::ProgramsOutliveViews,
+        one_app_holds_a_profile_until_it_ends
+    );
 }

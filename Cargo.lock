@@ -8015,6 +8015,7 @@ dependencies = [
  "sha2 0.10.9",
  "typify",
  "voyager-contract",
+ "voyager-principles",
  "which",
 ]
 
@@ -8045,8 +8046,13 @@ dependencies = [
  "serde_json",
  "voyager-app",
  "voyager-contract",
+ "voyager-principles",
  "x11rb",
 ]
+
+[[package]]
+name = "voyager-principles"
+version = "0.1.0"
 
 [[package]]
 name = "vsimd"

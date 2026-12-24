@@ -2,6 +2,7 @@ use super::*;
 use crate::audio_io::PIECE_MOST_FRAMES;
 use crate::voice_parts::Rendered;
 use std::sync::mpsc::{self, Sender};
+use voyager_principles::serves;
 
 pub(super) struct Live {
     pub(super) played: Arc<Mutex<Vec<usize>>>,
@@ -551,3 +552,23 @@ fn with_the_microphone_open_a_reply_cut_by_a_backchannel_stays_stopped() {
     assert_eq!(long, 1, "the cut piece played again: {played:?}");
     assert_eq!(rig.audio.cut.lock().unwrap().first(), Some(&true));
 }
+
+serves!(
+    Principle::EveryEffectIsKnown,
+    a_voyager_blocked_when_its_spoken_turn_would_be_stopped_gets_no_escape_and_nothing_is_sent
+);
+serves!(
+    Principle::ResponsiveAtAnyLoad,
+    a_reply_with_the_microphone_paused_plays_every_piece_in_order_and_listening_resumes
+);
+serves!(
+    Principle::VoiceIsThePersons,
+    a_cough_over_a_reply_leaves_it_stopped_and_sends_nothing,
+    a_reply_with_the_microphone_paused_plays_every_piece_in_order_and_listening_resumes,
+    speech_over_a_reply_drops_the_replies_waiting_behind_it_and_keeps_them_in_the_chat,
+    speech_over_a_reply_stops_it_where_it_is_and_the_words_go_as_a_new_turn,
+    speech_that_resumes_while_the_turn_is_heard_is_the_next_turn_and_no_audio_is_heard_twice,
+    talk_over_on_plays_a_waiting_reply_with_the_microphone_open_and_off_steps_aside_first,
+    with_the_microphone_open_a_reply_cut_by_a_backchannel_stays_stopped,
+    words_over_a_reply_and_words_after_it_are_two_new_turns_sent_in_order_once_each
+);

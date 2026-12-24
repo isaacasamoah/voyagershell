@@ -11,9 +11,9 @@ use voyager_contract::{
 
 cases! {
     FreshProfileStartsHomeWithOneTerminal => "a-fresh-profile-starts-home-with-one-plain-terminal",
-    CreatedWhilePreparingIsDrawn => "created-while-preparing-is-drawn",
-    HomeClickThenCreateDrawsTheVessel => "created-right-after-a-home-click-is-drawn",
-    CreatedDuringAvatarHomeClickIsDrawn => "created-during-avatar-home-click-is-drawn",
+    CreatedWhilePreparingIsDrawn serves Principle::ResponsiveAtAnyLoad => "created-while-preparing-is-drawn",
+    HomeClickThenCreateDrawsTheVessel serves Principle::ResponsiveAtAnyLoad => "created-right-after-a-home-click-is-drawn",
+    CreatedDuringAvatarHomeClickIsDrawn serves Principle::ResponsiveAtAnyLoad => "created-during-avatar-home-click-is-drawn",
 }
 
 pub const CONTROL: Case = Case::CreatedWhilePreparingIsDrawn;
