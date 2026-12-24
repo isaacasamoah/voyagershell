@@ -224,6 +224,7 @@ pub(super) fn chat() -> Controls<super::chat::Case> {
             Control::of("chat-follow", K::ScrollAndFollow).on(&["a long answer is drawn at the end of the chat, with the first message scrolled out of view"]),
             Control::of("chat-reply-marker", K::SendMessage).on(&["Voyager's answer is drawn once below the message, with Send drawn again"]),
             Control::of("rename-keeps-keyboard", K::RenameWhileVoyagerWorks).on(&["the Fleet's saved name is the typed name while Voyager's turn is still in progress"]),
+            Control::of("chat-copy", K::CopyFromChatBox).picking(&[K::CopyFromChatBox]).on(&["another X client reads exactly the selected word from the clipboard"]),
         ],
     };
     ROWS
@@ -311,8 +312,13 @@ pub(super) fn input() -> Controls<super::input::Case> {
     const ROWS: Controls<K> = Controls {
         control: Control::of("terminal-input", j::CONTROL)
             .on(&["another X client reads exactly COPYβ界 from the clipboard"]),
-        more: &[Control::of("frame-stall", K::TypingEcho)
-            .on(&["19 in 20 timed keys were echoed in under 60 ms"])],
+        more: &[
+            Control::of("frame-stall", K::TypingEcho)
+                .on(&["19 in 20 timed keys were echoed in under 60 ms"]),
+            Control::of("terminal-input-pointer", K::PointerReachesOnlyTheVesselUnderIt)
+                .picking(&[K::PointerReachesOnlyTheVesselUnderIt])
+                .on(&["the click that focused the terminal beside the flag Vessel left it at revision 0 with raised false"]),
+        ],
     };
     ROWS
 }
@@ -352,7 +358,10 @@ pub(super) fn manifest_vessel() -> Controls<super::manifest_vessel::Case> {
     type K = j::Case;
     const ROWS: Controls<K> = Controls {
         control: Control::of("manifest-vessel", j::CONTROL),
-        more: &[],
+        more: &[
+            Control::of("manifest-vessel-removed", K::Restored).on(&["the removal left the layout and the Vessel's saved data as they were"]),
+            Control::of("manifest-vessel-restored", K::Restored).on(&["after a relaunch the Vessel is still placed and draws the state it had, revision 1 with raised true"]),
+        ],
     };
     ROWS
 }
@@ -363,7 +372,9 @@ pub(super) fn outcomes() -> Controls<super::outcomes::Case> {
     const ROWS: Controls<K> = Controls {
         control: Control::of("outcomes", j::CONTROL)
             .on(&["the status line says Refused and gives the owner's reason"]),
-        more: &[],
+        more: &[Control::of("outcomes-close-refused", K::CloseRefusedKeepsLayout)
+            .picking(&[K::CloseRefusedKeepsLayout])
+            .on(&["the refused close left the saved layout and its version exactly as they were before the click"])],
     };
     ROWS
 }

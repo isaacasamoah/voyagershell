@@ -5,9 +5,12 @@ use crate::agent::{
     CHAT_FAILURE, CHAT_FOLDED_REPLY, CHAT_PARTS, CHAT_REPLY, TYPED_LINE, chat_long_reply,
 };
 use crate::inspection::Target;
-use crate::native::{CHAT_FOLLOW_LOOK, Native, Seen, Stopwatch, Wheel, bound_terminal, hold};
+use crate::native::{
+    CHAT_FOLLOW_LOOK, EXPECTATION, LOOK, Native, Seen, Stopwatch, Wheel, bound_terminal, hold,
+};
 use crate::sandbox::COMMAND;
-use crate::x11::Key;
+use crate::system::poll;
+use crate::x11::{Key, Reading};
 use anyhow::{Context as _, Result};
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -25,7 +28,8 @@ cases! {
     FailedTurnIsDrawn serves Principle::EveryEffectIsKnown => "failed-turn-is-drawn",
     RenameWhileVoyagerWorks serves Principle::ResponsiveAtAnyLoad => "rename-while-voyager-works",
     TypedReplyOnlyInChat serves Principle::AgnosticOfAgentAndWorkflow => "typed-reply-only-in-chat",
-    PeekStaysHere serves Principle::ArrangementIsThePersons => "peek-stays-here";
+    PeekStaysHere serves Principle::ArrangementIsThePersons => "peek-stays-here",
+    CopyFromChatBox serves Principle::VoiceIsThePersons => "copy-from-the-chat-box-puts-the-selection-on-the-clipboard";
     "send-message" needs "open-chat",
     "answer-drawn-whole" needs "open-chat",
     "message-while-voyager-works-goes-at-once" needs "open-chat",
@@ -37,6 +41,7 @@ cases! {
     "rename-while-voyager-works" needs "open-chat",
     "typed-reply-only-in-chat" needs "send-message",
     "peek-stays-here" needs "open-chat",
+    "copy-from-the-chat-box-puts-the-selection-on-the-clipboard" needs "open-chat",
 }
 
 pub const CONTROL: Case = Case::AnswerDrawnWhole;
@@ -62,6 +67,9 @@ const WORKING: &str = "Keep working, hold";
 const CARRY_ON: &str = "Carry on";
 const RENAMED_BY_HAND: &str = "Renamed while working";
 const TYPED_ANSWER: &str = "The typed answer";
+const COPY_DRAFT: &str = "Copy this draft";
+const COPY_WORD: &str = "draft";
+const CANARY: &str = "VERIFIER-CANARY";
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
 struct Chat {
@@ -652,6 +660,43 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
                     && after.navigation == still.navigation,
             )
             .observed("peeks", &peeks)
+    })?;
+
+    cases.check(native, Case::CopyFromChatBox, |native| {
+        let draft = type_draft(native, COPY_DRAFT)?;
+        let verifier = native.clipboard()?.window();
+        native.clipboard()?.own(CANARY)?;
+        for _ in COPY_WORD.chars() {
+            native.press(Key::Left.shift())?;
+        }
+        native.press(Key::Char('c').ctrl())?;
+        poll(EXPECTATION, LOOK, true, || {
+            Ok((native.clipboard()?.owner()? != Some(verifier)).then_some(()))
+        })?;
+        let read = native.clipboard()?.read()?;
+        let owner = native.clipboard()?.owner()?;
+        let kept = drawn(native, "the composer after the copy", |_| true)?;
+        clear_draft(native, COPY_DRAFT)?;
+        Verdict::new()
+            .expect(
+                "the composer held the typed draft",
+                draft.as_deref() == Some(COPY_DRAFT),
+            )
+            .expect(
+                "another X client reads exactly the selected word from the clipboard",
+                read == Reading::Text(COPY_WORD.into()),
+            )
+            .expect(
+                "a client other than the verifier took the clipboard",
+                owner.is_some_and(|owner| owner != verifier),
+            )
+            .expect(
+                "copying leaves the whole draft in the composer",
+                kept.composer.as_deref() == Some(COPY_DRAFT),
+            )
+            .observed("clipboard", &read)?
+            .observed("clipboard owner", owner)?
+            .observed("verifier window", verifier)
     })
 }
 

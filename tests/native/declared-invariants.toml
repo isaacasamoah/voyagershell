@@ -36,6 +36,8 @@ check = [
   "journey:profile-updates/untouched-files-update-and-stop-session-shows",
   "journey:profile-updates/kept-edit-that-cannot-load-still-draws",
   "journey:profile/live-edit-recolours",
+  "journey:manifest-vessel/a-removed-type-restored-keeps-its-vessels-state",
+  "journey:terminal-input/a-click-reaches-only-the-vessel-under-it-between-a-terminal-and-a-declared-vessel",
 ]
 
 [[principle]]
@@ -87,6 +89,7 @@ check = [
   "journey:canvas-stack/update-carries-inspected-version",
   "test:app/src/activity.rs#reported_words_optional_limits_and_nonreporters_are_literal",
   "test:app/src/client_voyager_tests.rs#every_start_failure_reads_as_a_plain_sentence",
+  "journey:outcomes/close-refused-leaves-the-layout-unchanged",
 ]
 
 [[principle]]
@@ -122,6 +125,7 @@ check = [
   "journey:voice/requests-are-written-down",
   "journey:voice/room-sound-is-never-a-turn",
   "journey:chat/send-message",
+  "journey:chat/copy-from-the-chat-box-puts-the-selection-on-the-clipboard",
 ]
 
 [[principle]]

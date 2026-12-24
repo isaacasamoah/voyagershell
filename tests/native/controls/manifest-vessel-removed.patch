@@ -1,0 +1,15 @@
+diff --git a/app/src/content.rs b/app/src/content.rs
+index e4afe1b7..f1af0d16 100644
+--- a/app/src/content.rs
++++ b/app/src/content.rs
+@@ -154,7 +154,9 @@ impl Owner {
+     }
+ 
+     pub fn remove_package(&mut self, type_id: &str) -> Result<(), String> {
+-        package::remove(&self.package_path(type_id)?)
++        package::remove(&self.package_path(type_id)?)?;
++        let _ = fs::remove_dir_all(&self.root);
++        Ok(())
+     }
+ 
+     pub fn restore_package(&mut self, type_id: &str) -> Result<(), String> {
