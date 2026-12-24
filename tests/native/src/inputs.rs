@@ -105,9 +105,10 @@ impl Journey {
                 external: &[External::SecondBuild],
             },
             Journey::ProfileUpdates => fixtures(&[Fixture::ProfileFolder("profile-updates")]),
-            Journey::ManifestVessel | Journey::CanvasStack => {
-                fixtures(&[Fixture::ProfileFolder("manifest-vessel")])
-            }
+            Journey::ManifestVessel
+            | Journey::CanvasStack
+            | Journey::Outcomes
+            | Journey::TerminalInput => fixtures(&[Fixture::ProfileFolder("manifest-vessel")]),
             Journey::LayoutCompat => fixtures(&[Fixture::CoreDocument {
                 name: DOCUMENT,
                 file: "layout-compat/newer-additions.json",

@@ -1,13 +1,20 @@
+use super::layout::born;
+use super::manifest_vessel::TYPE;
 use super::voyager_do::{Called, Voyager};
 use super::{Cases, Verdict, cases};
 use crate::core_relay::{Arm, Fault};
 use crate::inspection::Target;
-use crate::native::{CORE_DEADLINE, CORE_SILENT, Native, PAST_CORE_DEADLINE, fleets, voyages};
+use crate::native::{
+    CORE_DEADLINE, CORE_SILENT, Native, PAST_CORE_DEADLINE, fleets, vessels, voyages,
+};
 use crate::x11::Key;
 use anyhow::{Context as _, Result};
 use serde_json::{Value, json};
 use voyager_contract::inspection::Role;
-use voyager_contract::{FleetId, Layout, RenameTarget, VoyageId};
+use voyager_contract::{
+    Action, ContentDestination, FleetId, Layout, PlacementInsertion, PlacementOwner, RenameTarget,
+    Side, VesselId, VoyageId,
+};
 
 cases! {
     RefusedReason serves Principle::EveryEffectIsKnown => "refused-shows-reason",
@@ -15,6 +22,7 @@ cases! {
     SaveStalled serves Principle::EveryEffectIsKnown => "rename-stalled-applied",
     SaveDropped serves Principle::EveryEffectIsKnown => "rename-dropped-retried",
     CloseRefused serves Principle::EveryEffectIsKnown => "close-refused-says-why",
+    CloseRefusedKeepsLayout serves Principle::EveryEffectIsKnown => "close-refused-leaves-the-layout-unchanged",
     StopDropped serves Principle::EveryEffectIsKnown => "stop-dropped-retried",
     StopHeld serves Principle::EveryEffectIsKnown => "stop-held-closed",
     RenameUncertain serves Principle::EveryEffectIsKnown => "rename-uncertain-declines-second-enter",
@@ -38,6 +46,7 @@ const UNCERTAIN: &str = "Uncertain.";
 const REASON: &str = "A name must contain 1 to 128 bytes";
 const CHANGED: &str = "Layout changed";
 const BEHIND: &str = "Renamed Behind";
+const BEHIND_AGAIN: &str = "Renamed Behind Again";
 const STALLED: &str = "Held Fleet";
 const DECLINED: &str = "Name change not confirmed";
 const INSPECT: &str = "Voyage remains open. Inspect before another close";
@@ -208,6 +217,53 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             .observed("behind", &behind)?
             .observed("liveTerminals", json!({"before":live,"after":still_live}))?
             .observed("atRest", json!({"open":open,"message":kept}))
+    })?;
+
+    cases.check(native, Case::CloseRefusedKeepsLayout, |native| {
+        let flag = flag_beside_first(native, &voyager, &fleet)?;
+        open_dialog(native, &voyage)?;
+        rename(native, &voyager, BEHIND_AGAIN)?;
+        let changed = native.watch(|native| {
+            Ok((fleet_name(&saved(native)?, &fleet).as_deref() == Some(BEHIND_AGAIN)).then_some(()))
+        })?;
+        let before = native
+            .document()?
+            .context("The layout document is missing")?;
+        native.click(&Target::voyage_close_confirm(&voyage))?;
+        let status = native.drawn_label(&message, "a refusal in the close dialog", |label| {
+            label.starts_with(REFUSED)
+        })?;
+        native.keep_window("close-refused-layout")?;
+        let (open, _, _) = at_rest(native, &voyage, &message)?;
+        let after = native
+            .document()?
+            .context("The layout document is missing")?;
+        let drawn = native.observe("the flag Vessel's state after the refusal", |seen| {
+            Some(seen.shows(&Target::manifest_state(&flag)))
+        })?;
+        native.click(&Target::voyage_close_cancel(&voyage))?;
+        native.observe("the close dialog dismissed", |seen| {
+            (!seen.shows(&Target::voyage_close_cancel(&voyage))).then_some(())
+        })?;
+        Verdict::new()
+            .expect(
+                "the layout changed behind the open dialog",
+                changed.is_some(),
+            )
+            .expect(
+                "the close dialog says Refused and gives the owner's reason",
+                status.contains(CHANGED) && open,
+            )
+            .expect(
+                "the refused close left the saved layout and its version exactly as they were before the click",
+                after == before,
+            )
+            .expect(
+                "the flag Vessel is still placed and the window still draws its state",
+                drawn && placed(&after.1, &flag),
+            )
+            .observed("status", &status)?
+            .observed("versions", json!({"before":before.0,"after":after.0}))
     })?;
 
     for (case, fault) in [
@@ -650,5 +706,50 @@ fn rename(native: &Native, voyager: &Voyager, name: &str) -> Result<Called> {
         native,
         inspected.version(),
         json!({"operation":"rename","target":{"kind":"fleet","id":fleet.0},"name":name}),
+    )
+}
+
+fn placed(layout: &Layout, vessel: &VesselId) -> bool {
+    vessels(layout).any(|placement| &placement.vessel == vessel)
+}
+
+fn flag_beside_first(native: &Native, voyager: &Voyager, fleet: &FleetId) -> Result<VesselId> {
+    let before = saved(native)?;
+    let beside = fleets(&before)
+        .find(|item| &item.id == fleet)
+        .and_then(|item| item.placements.first())
+        .context("The Fleet holds no placement to put the flag Vessel beside")?
+        .id
+        .clone();
+    let inspected = voyager.inspect(native)?;
+    let made = voyager.workspace(
+        native,
+        inspected.version(),
+        serde_json::to_value(Action::CreateVessel {
+            type_id: TYPE.into(),
+            destination: ContentDestination::Placement {
+                owner: PlacementOwner::Fleet { id: fleet.clone() },
+                insertion: PlacementInsertion::Beside {
+                    id: beside,
+                    side: Side::Right,
+                },
+            },
+            launch: None,
+        })?,
+    )?;
+    anyhow::ensure!(
+        made.applied(),
+        "Voyager's create-vessel of the flag type was not applied: {made:?}"
+    );
+    native.observe(
+        "the flag Vessel's state drawn beside the terminal",
+        |seen| {
+            let made = born(vessels(&before), vessels(seen.document), |placement| {
+                &placement.id
+            });
+            let vessel = made.first()?.vessel.clone();
+            seen.shows(&Target::manifest_state(&vessel))
+                .then_some(vessel)
+        },
     )
 }
