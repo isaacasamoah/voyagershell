@@ -1,11 +1,43 @@
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use std::{
-    fs, io,
+    fmt, fs, io,
     os::unix::fs::symlink,
     path::{Path, PathBuf},
     process::{Command, Stdio},
+    str::FromStr,
 };
+
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub struct Version([u64; 3]);
+
+impl FromStr for Version {
+    type Err = String;
+
+    fn from_str(text: &str) -> Result<Self, String> {
+        let odd = || format!("{text:?} is not a version like 0.1.0");
+        let mut parts = text.split('.');
+        let mut version = [0; 3];
+        for number in &mut version {
+            *number = parts
+                .next()
+                .filter(|part| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit()))
+                .and_then(|part| part.parse().ok())
+                .ok_or_else(odd)?;
+        }
+        match parts.next() {
+            None => Ok(Self(version)),
+            Some(_) => Err(odd()),
+        }
+    }
+}
+
+impl fmt::Display for Version {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let [major, minor, patch] = self.0;
+        write!(formatter, "{major}.{minor}.{patch}")
+    }
+}
 
 pub const SHELL: &str = "voyager-shell";
 pub const COMMAND: &str = "voyager";
@@ -13,6 +45,7 @@ const BUILDS: &str = "builds";
 const PART: &str = ".part";
 const START: &str = "start.json";
 const START_LIMIT: u64 = 8192;
+const SKIPPED: &str = "skipped";
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Link {
@@ -57,6 +90,13 @@ pub enum Staged {
     AlreadyCurrent(String),
     AlreadyNext(String),
     Older { latest: String, current: String },
+    Skipped(String),
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Choice {
+    Newest,
+    Skipped(Version),
 }
 
 #[derive(Deserialize)]
@@ -192,10 +232,45 @@ impl Install {
         Ok(Staged::Next(name.to_owned()))
     }
 
+    pub fn choice(&self) -> io::Result<Choice> {
+        let path = self.root.join(SKIPPED);
+        match fs::read_to_string(&path) {
+            Ok(text) => text
+                .trim()
+                .parse()
+                .map(Choice::Skipped)
+                .map_err(|error| io::Error::other(format!("{}: {error}", path.display()))),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(Choice::Newest),
+            Err(error) => Err(error),
+        }
+    }
+
+    pub fn choose(&self, choice: Choice) -> io::Result<()> {
+        let path = self.root.join(SKIPPED);
+        let Choice::Skipped(version) = choice else {
+            return absent(fs::remove_file(path));
+        };
+        let temporary = self
+            .root
+            .join(format!(".{SKIPPED}.{}.tmp", std::process::id()));
+        fs::write(&temporary, version.to_string())?;
+        fs::rename(&temporary, path)
+    }
+
+    fn skip(&self, name: &str) -> io::Result<()> {
+        match name.parse() {
+            Ok(version) => self.choose(Choice::Skipped(version)),
+            Err(_) => Ok(()),
+        }
+    }
+
     pub fn rollback(&self) -> io::Result<Staged> {
         let previous = self
             .linked(Link::Previous)?
             .ok_or_else(|| io::Error::other("There is no previous build to go back to"))?;
+        if let Some(current) = self.linked(Link::Current)? {
+            self.skip(&current)?;
+        }
         self.stage(&previous)
     }
 
@@ -231,6 +306,7 @@ impl Install {
             .from
             .clone()
             .ok_or_else(|| io::Error::other("There is no previous build to return to"))?;
+        self.skip(&switch.to)?;
         self.point(Link::Current, &from)?;
         match &switch.before {
             Some(before) => self.point(Link::Previous, before)?,

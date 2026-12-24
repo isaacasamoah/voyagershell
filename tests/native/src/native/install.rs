@@ -40,6 +40,7 @@ pub enum Site {
     Damaged,
     Missing,
     Ahead,
+    NewerCore,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -234,12 +235,16 @@ impl Install {
             ),
             Site::Damaged => (&release.versions.ahead, at(AHEAD), "0".repeat(64)),
             Site::Missing => (&release.versions.ahead, at("missing.tar.gz"), ahead),
-            Site::Ahead => (&release.versions.ahead, at(AHEAD), ahead),
+            Site::Ahead | Site::NewerCore => (&release.versions.ahead, at(AHEAD), ahead),
+        };
+        let core_min = match served {
+            Site::NewerCore => "999.0.0",
+            Site::Second | Site::Damaged | Site::Missing | Site::Ahead => "0.1.18",
         };
         let manifest = json!({
             "version": version,
             "commit": "0".repeat(40),
-            "core_min": "0.1.18",
+            "core_min": core_min,
             "notes": format!("Stand-in release {version}."),
             "targets": {"linux-x86_64": {"url": url, "sha256": sha256}},
         });

@@ -1402,7 +1402,10 @@ features:
         says: 'When a build started by voyager start exits before it is ready, start returns to the previous build. The failed build started, stopped and closed no program, and the person''s Voyages reopen as they were.'
         owner: application-queue
         guards: ['type:app/src/client_ready.rs#Readiness']
-        checks: ['test:app/tests/ready_gate.rs#a_held_client_changes_nothing_until_ready_then_reconciles_as_today', 'journey:daily-start/failed-build-returns']
+        checks:
+          - 'test:app/tests/ready_gate.rs#a_held_client_changes_nothing_until_ready_then_reconciles_as_today'
+          - 'journey:daily-start/failed-build-returns'
+          - 'test:app/src/release_tests.rs#after_a_failed_start_falls_back_the_check_stages_nothing_up_to_the_failed_build'
         formal: []
         journeys: [daily-start]
       - id: one-app-per-profile
@@ -1418,9 +1421,13 @@ features:
         says: 'voyager rollback chooses the build that ran before the current one. The next voyager start runs it, and the person''s programs keep running.'
         owner: application-queue
         guards: ['type:app/src/install.rs#Install']
-        checks: ['journey:daily-start/rollback-runs-the-previous-build']
+        checks:
+          - 'journey:daily-start/rollback-runs-the-previous-build'
+          - 'test:app/src/release_tests.rs#after_a_rollback_the_check_stages_nothing_until_a_release_newer_than_the_one_rolled_back_from'
+          - 'test:app/src/release_tests.rs#voyager_update_after_a_rollback_stages_the_build_rolled_back_from_again'
+          - 'journey:release-update/rollback-keeps-the-older-build'
         formal: []
-        journeys: [daily-start]
+        journeys: [daily-start, release-update]
       - id: update-waits-for-restart
         kind: user
         says: 'A release build checks for a newer release a little after it opens and then hourly. It downloads and checks the newer build without touching anything that runs, then offers Restart. Restart quits and keeps, and the newer build reopens the same Voyages with every program still running.'
@@ -1447,6 +1454,8 @@ features:
           - 'journey:release-update/bad-checksum-changes-nothing'
           - 'journey:release-update/failed-download-changes-nothing'
           - 'journey:release-update/source-build-stages-nothing'
+          - 'test:app/src/release_tests.rs#a_release_that_needs_a_newer_core_is_refused_by_update_and_the_check_and_downloads_nothing'
+          - 'journey:release-update/newer-core-changes-nothing'
         formal: []
         journeys: [release-update]
       - id: stop-is-explicit

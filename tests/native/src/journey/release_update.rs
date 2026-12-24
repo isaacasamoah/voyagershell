@@ -16,9 +16,12 @@ cases! {
     CardClear => "card-clears-the-avatar",
     BadChecksum serves Principle::ProgramsOutliveViews => "bad-checksum-changes-nothing",
     FailedDownload serves Principle::ProgramsOutliveViews => "failed-download-changes-nothing",
+    NewerCore serves Principle::ProgramsOutliveViews => "newer-core-changes-nothing",
     Restart serves Principle::ProgramsOutliveViews => "restart-runs-the-newer-build",
-    SourceBuild serves Principle::ProgramsOutliveViews => "source-build-stages-nothing";
+    SourceBuild serves Principle::ProgramsOutliveViews => "source-build-stages-nothing",
+    RollbackHolds serves Principle::ProgramsOutliveViews => "rollback-keeps-the-older-build";
     "source-build-stages-nothing" needs "restart-runs-the-newer-build",
+    "rollback-keeps-the-older-build" needs "restart-runs-the-newer-build",
 }
 
 pub const CONTROL: Case = Case::Restart;
@@ -436,6 +439,15 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             "voyager update exited 1 and said the download failed",
         )
     })?;
+    cases.check(native, Case::NewerCore, |native| {
+        refused_update(
+            native,
+            &terminal,
+            Site::NewerCore,
+            "needs Herdr Core 999.0.0 or newer",
+            "voyager update exited 1 and said the release needs a newer Herdr Core",
+        )
+    })?;
     cases.check(native, Case::Restart, |native| {
         let counted = count(&terminal, native)?;
         let voyage = selected(native)?;
@@ -544,6 +556,67 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             .observed("folders", json!({"before":folders,"after":folders_after}))?
             .observed("update --from", &from)?
             .observed("links after --from", &links_from)
+    })?;
+    cases.check(native, Case::RollbackHolds, |native| {
+        let manifest = native.install_publish(Site::Second)?;
+        let rollback = native.install_rollback()?;
+        let staged = native.install_links()?;
+        native.close()?;
+        let earlier = native.install_requests()?.len();
+        let ran = native.install_start()?;
+        hold(PAST_FIRST_CHECK)?;
+        let requests: Vec<String> = native
+            .install_requests()?
+            .into_iter()
+            .skip(earlier)
+            .collect();
+        let links = native.install_links()?;
+        let folders = native.install_folders()?;
+        native.close()?;
+        let again = native.install_start()?;
+        let links_again = native.install_links()?;
+        Verdict::new()
+            .expect(
+                "voyager rollback exited 0 and staged the first build as next",
+                rollback.code == Some(0) && holds(&staged.next, &first),
+            )
+            .expect(
+                "voyager start exited 0 and launched the first build and nothing else",
+                ran.code == Some(0) && ran.launched_only(&first),
+            )
+            .expect(
+                "the first build's check read latest.json, which names the second build",
+                requests.iter().any(|line| line.contains(" /latest.json ")),
+            )
+            .expect(
+                "past its first check the first build staged nothing and downloaded nothing",
+                links.next.is_none() && !requests.iter().any(|line| line.contains(".tar.gz ")),
+            )
+            .expect(
+                "current names the first build and previous the second",
+                holds(&links.current, &first) && holds(&links.previous, &second),
+            )
+            .expect(
+                "the builds folder holds the two builds and no .part folder",
+                folders == [versions.first.clone(), versions.second.clone()],
+            )
+            .expect(
+                "the next voyager start launched the first build again",
+                again.code == Some(0)
+                    && again.launched_only(&first)
+                    && holds(&links_again.current, &first),
+            )
+            .observed("manifest", &manifest)?
+            .observed("rollback", &rollback)?
+            .observed("start", &ran)?
+            .observed("waited", PAST_FIRST_CHECK.within().as_secs())?
+            .observed("requests", &requests)?
+            .observed(
+                "links",
+                json!({"staged":staged,"after":links,"again":links_again}),
+            )?
+            .observed("folders", &folders)?
+            .observed("start again", &again)
     })
 }
 

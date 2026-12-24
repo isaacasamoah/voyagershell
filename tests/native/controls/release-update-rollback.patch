@@ -1,0 +1,13 @@
+diff --git a/app/src/release.rs b/app/src/release.rs
+index 554e9754..1679e0b6 100644
+--- a/app/src/release.rs
++++ b/app/src/release.rs
+@@ -236,7 +236,7 @@ pub fn stage(
+         });
+     }
+     if let Choice::Skipped(skipped) = install.choice().map_err(|error| error.to_string())?
+-        && manifest.version <= skipped
++        && manifest.version <= skipped && false
+     {
+         return Ok(Staged::Skipped(name));
+     }
