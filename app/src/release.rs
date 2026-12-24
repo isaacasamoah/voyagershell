@@ -1,12 +1,12 @@
-use crate::install::{Choice, Install, Link, Staged, digest, running_executables};
+use crate::install::{Choice, Install, Link, Staged, Version, digest, running_executables};
 use serde::Deserialize;
 use std::{
     collections::BTreeMap,
-    fmt, fs, io,
+    ffi::{OsStr, OsString},
+    fs, io,
     os::unix::process::CommandExt,
     path::Path,
     process::{Command, Stdio},
-    str::FromStr,
     thread,
     time::Duration,
 };
@@ -21,37 +21,6 @@ const EVERY: Duration = Duration::from_secs(60 * 60);
 const RETRY: Duration = Duration::from_secs(30 * 60);
 const CORE_INSTALL: &str = "curl -fsSL https://releases.herdr.dev/core/install.sh | sh";
 const RELAUNCH: &str = "while kill -0 \"$0\" 2>/dev/null; do sleep 0.1; done; exec \"$1\" start";
-
-#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
-pub struct Version([u64; 3]);
-
-impl FromStr for Version {
-    type Err = String;
-
-    fn from_str(text: &str) -> Result<Self, String> {
-        let odd = || format!("{text:?} is not a version like 0.1.0");
-        let mut parts = text.split('.');
-        let mut version = [0; 3];
-        for number in &mut version {
-            *number = parts
-                .next()
-                .filter(|part| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit()))
-                .and_then(|part| part.parse().ok())
-                .ok_or_else(odd)?;
-        }
-        match parts.next() {
-            None => Ok(Self(version)),
-            Some(_) => Err(odd()),
-        }
-    }
-}
-
-impl fmt::Display for Version {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let [major, minor, patch] = self.0;
-        write!(formatter, "{major}.{minor}.{patch}")
-    }
-}
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Archive {
@@ -196,11 +165,9 @@ fn download(archive: &Archive, part: &Path) -> Result<(), String> {
     fs::remove_file(&file).map_err(|error| format!("{}: {error}", file.display()))
 }
 
-fn core() -> Result<Version, String> {
+fn core(program: &OsStr) -> Result<Version, String> {
     let printed = ran(
-        Command::new(crate::app_start::core_program())
-            .arg("--version")
-            .stdin(Stdio::null()),
+        Command::new(program).arg("--version").stdin(Stdio::null()),
         "Cannot read the Herdr Core version",
     )?;
     core_version(&String::from_utf8_lossy(&printed))
@@ -262,8 +229,8 @@ pub fn stage(
     Ok(staged)
 }
 
-pub fn update(install: &Install) -> Result<Staged, String> {
-    update_for(release_build(), install, releases, core)
+pub fn update(install: &Install, core_program: &OsStr) -> Result<Staged, String> {
+    update_for(release_build(), install, releases, || core(core_program))
 }
 
 fn update_for(
@@ -325,7 +292,7 @@ pub fn offer(
     })
 }
 
-pub fn watch(install: Install, offers: async_channel::Sender<Offer>) {
+pub fn watch(install: Install, core_program: OsString, offers: async_channel::Sender<Offer>) {
     let Some(running) = running() else {
         return;
     };
@@ -333,7 +300,7 @@ pub fn watch(install: Install, offers: async_channel::Sender<Offer>) {
         thread::sleep(FIRST_CHECK);
         let mut offered = None;
         while !offers.is_closed() {
-            let wait = match offer(&install, &releases(), running, core) {
+            let wait = match offer(&install, &releases(), running, || core(&core_program)) {
                 Ok(found) => {
                     if let Some(found) = found
                         && offered.as_ref() != Some(&found)

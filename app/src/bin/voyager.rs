@@ -221,7 +221,7 @@ fn manage(arguments: &[String]) -> Option<Result<String, (ExitCode, String)>> {
             .rollback()
             .map(staged)
             .map_err(|error| refused(error.to_string())),
-        "update" => voyager_app::release::update(&install)
+        "update" => voyager_app::release::update(&install, &voyager_app::app_start::core_program())
             .map(staged)
             .map_err(refused),
         _ => {

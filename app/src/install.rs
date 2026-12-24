@@ -1,12 +1,43 @@
-use crate::release::Version;
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use std::{
-    fs, io,
+    fmt, fs, io,
     os::unix::fs::symlink,
     path::{Path, PathBuf},
     process::{Command, Stdio},
+    str::FromStr,
 };
+
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub struct Version([u64; 3]);
+
+impl FromStr for Version {
+    type Err = String;
+
+    fn from_str(text: &str) -> Result<Self, String> {
+        let odd = || format!("{text:?} is not a version like 0.1.0");
+        let mut parts = text.split('.');
+        let mut version = [0; 3];
+        for number in &mut version {
+            *number = parts
+                .next()
+                .filter(|part| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit()))
+                .and_then(|part| part.parse().ok())
+                .ok_or_else(odd)?;
+        }
+        match parts.next() {
+            None => Ok(Self(version)),
+            Some(_) => Err(odd()),
+        }
+    }
+}
+
+impl fmt::Display for Version {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let [major, minor, patch] = self.0;
+        write!(formatter, "{major}.{minor}.{patch}")
+    }
+}
 
 pub const SHELL: &str = "voyager-shell";
 pub const COMMAND: &str = "voyager";
