@@ -1,0 +1,26 @@
+diff --git a/desktop/canvas/chat.ts b/desktop/canvas/chat.ts
+index aa56361..4ce77c0 100644
+--- a/desktop/canvas/chat.ts
++++ b/desktop/canvas/chat.ts
+@@ -250,7 +250,7 @@ export class Chat {
+         .mb(8)
+         .px(5)
+         .border_1()
+-        .border_color("#ffffff14")
++        .border_color("#00000000")
+         .rounded(8)
+         .child(Composer.new(this.input).flex_1().min_w(0))
+         .child(ComposerMarker.new(this.input))
+diff --git a/desktop/canvas/chat.js b/desktop/canvas/chat.js
+index 3dba184..7b0a311 100644
+--- a/desktop/canvas/chat.js
++++ b/desktop/canvas/chat.js
+@@ -222,7 +222,7 @@ export class Chat {
+         .mb(8)
+         .px(5)
+         .border_1()
+-        .border_color("#ffffff14")
++        .border_color("#00000000")
+         .rounded(8)
+         .child(Composer.new(this.input).flex_1().min_w(0))
+         .child(ComposerMarker.new(this.input))

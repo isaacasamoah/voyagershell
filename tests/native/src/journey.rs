@@ -1178,7 +1178,9 @@ mod tests {
                     "reopen-portal",
                 ],
             ),
+            (Journey::Chat, "open-chat-look", &["open-chat"]),
             (Journey::Chat, "send-message", &["open-chat"]),
+            (Journey::Chat, "long-answer-look", &["open-chat"]),
             (
                 Journey::Chat,
                 "scroll-and-follow",
@@ -1195,6 +1197,7 @@ mod tests {
                 "message-taken-into-the-running-turn",
                 &["open-chat"],
             ),
+            (Journey::Chat, "collapsed-chat-look", &["open-chat"]),
             (Journey::Chat, "collapse-and-reopen", &["open-chat"]),
             (
                 Journey::Chat,
@@ -1202,6 +1205,11 @@ mod tests {
                 &["open-chat", "collapse-and-reopen"],
             ),
             (Journey::Chat, "failed-turn-is-drawn", &["open-chat"]),
+            (
+                Journey::Chat,
+                "failed-turn-look",
+                &["open-chat", "failed-turn-is-drawn"],
+            ),
             (Journey::Chat, "rename-while-voyager-works", &["open-chat"]),
             (
                 Journey::Chat,

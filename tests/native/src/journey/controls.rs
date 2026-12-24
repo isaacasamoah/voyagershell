@@ -224,6 +224,10 @@ pub(super) fn chat() -> Controls<super::chat::Case> {
             Control::of("chat-follow", K::ScrollAndFollow).on(&["a long answer is drawn at the end of the chat, with the first message scrolled out of view"]),
             Control::of("chat-reply-marker", K::SendMessage).on(&["Voyager's answer is drawn once below the message, with Send drawn again"]),
             Control::of("rename-keeps-keyboard", K::RenameWhileVoyagerWorks).on(&["the Fleet's saved name is the typed name while Voyager's turn is still in progress"]),
+            Control::of("chat-look-open", K::OpenChatLook).on(&["the composer's outline is drawn in a colour other than the one around it"]),
+            Control::of("chat-look-long", K::LongAnswerLook).on(&["the margin at the left of the long answer's lines is the panel's colour"]),
+            Control::of("chat-look-collapsed", K::CollapsedChatLook).on(&["with the sidebar collapsed the margin at the left of the chat is the panel's colour, so the shell behind it does not show"]),
+            Control::of("chat-look-failed", K::FailedTurnLook).on(&["the failure's long error wraps onto more lines than the message that asked for it"]),
         ],
     };
     ROWS
