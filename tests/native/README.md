@@ -724,9 +724,7 @@ it differs from the build's schema, and `settings.last-good.json`, which the app
 replaces with each valid `settings.json` it reads.
 
 `--profile-fixture DIR` copies `DIR` into `profile/` before the sandbox
-starts. Without the flag, `run` copies the committed fixture that
-`Journey::profile_fixture` names. The `profile`, `profile-updates`,
-`manifest-vessel` and `canvas-stack` journeys each name one. The copy keeps nested folders and refuses a link or any entry that is
+starts. The copy keeps nested folders and refuses a link or any entry that is
 not a file or a folder. A missing or unreadable `DIR` ends `run` before any
 evidence exists, with `Verification unavailable: Profile fixture ... `, which is
 verifier blame. An empty `DIR` gives an empty profile. The
@@ -781,18 +779,12 @@ Core. A document Core does not keep, and a seed attempted after the app launched
 verifier blame. `actions.jsonl` records a `core-seed` event with its time, and
 `launch.json` records `coreSeededAt` beside `startedAt`.
 `Native::seeded_document(name)` returns the version and value that were seeded
-and `Native::core_document(name)` reads the current one. A layout a newer build
-wrote is seeded the same way, under the name `voyager-layout-v2`.
+and `Native::core_document(name)` reads the current one.
 
-The `profile` journey uses all four. Give it a fixture whose
-`themes/voyager.json` sets a background colour and a Core document named
-`voyager-verifier-probe`. Use the checked-in
-`tests/native/fixtures/profile-theme` and
-`tests/native/fixtures/core-document/verifier-probe.json`. Run it with a second
-build:
+The `profile` journey uses all four. Run it with a second build:
 
 ```sh
-tests/native/target/debug/voyager-verification run --journey profile --binary "$candidate" --sha256 "$expected" --second-binary "$other" --second-sha256 "$other_hash" --profile-fixture tests/native/fixtures/profile-theme --core-document voyager-verifier-probe=tests/native/fixtures/core-document/verifier-probe.json --hc-sha256 "$core" --assets "$PWD/desktop/assets" --evidence "$run_parent/profile"
+tests/native/target/debug/voyager-verification run --journey profile --binary "$candidate" --sha256 "$expected" --second-binary "$other" --second-sha256 "$other_hash" --hc-sha256 "$core" --assets "$PWD/desktop/assets" --evidence "$run_parent/profile"
 ```
 
 `seeded-theme-drawn` checks that the app left the seeded theme file alone and
@@ -884,9 +876,7 @@ Limits.
 ### Manifest Vessels
 
 The `manifest-vessel` journey starts the build on a profile that holds a Vessel type
-declared only by a manifest. Give it the checked-in
-`tests/native/fixtures/manifest-vessel`, which holds `vessels/flag/manifest.json`
-and its `view.vx`. The type has one boolean, `raised`, and one action, `flip`.
+declared only by a manifest. The type has one boolean, `raised`, and one action, `flip`.
 
 ```sh
 tests/native/target/debug/voyager-verification run --journey manifest-vessel --binary "$candidate" --sha256 "$expected" --hc-sha256 "$core" --assets "$PWD/desktop/assets" --evidence "$run_parent/manifest-vessel"
@@ -907,9 +897,7 @@ good manifest on a broken edit.
 
 The `canvas-stack` journey changes the canvas the way Voyager does, with
 `voyager do workspace` from Voyager's own terminal. Voyager's socket offers
-`create-voyage` and `update-canvas`, which every other Vessel's socket refuses. It runs
-on the same profile fixture as `manifest-vessel`, because its content Vessel is a
-`flag` Vessel.
+`create-voyage` and `update-canvas`, which every other Vessel's socket refuses.
 
 ```sh
 tests/native/target/debug/voyager-verification run --journey canvas-stack --binary "$candidate" --sha256 "$expected" --hc-sha256 "$core" --assets "$PWD/desktop/assets" --evidence "$run_parent/canvas-stack"
@@ -986,8 +974,7 @@ Each case has its own control. Two cases check two things, so each has a second 
 ### Profile updates
 
 The `profile-updates` journey starts the build on a profile that an older build
-wrote. Give it the checked-in `tests/native/fixtures/profile-updates`, which holds
-an `installed.json` and these files under `canvas/`:
+wrote. The profile holds an `installed.json` and these files under `canvas/`:
 
 - `AGENTS.md` equals its record, so it is untouched.
 - `navigation-view.js` is the version shipped before Stop session existed. It has
@@ -2173,9 +2160,7 @@ app that forgot the last good would still pass.
 Four cases need `--codex` and `--codex-sha256`. They are the three cases that run
 Codex, and `a-broken-hand-edit-shows-its-error-and-keeps-the-last-good`, which
 needs Codex as the defaults. That input also writes a `voyager` entry of kind `codex`
-into `launches.json`, so a full run adds `--profile-fixture
-tests/native/fixtures/settings`. Its `settings.json` chooses Claude, which keeps
-the first three cases on a Claude Voyager. Without the Codex package, pick
+into `launches.json`. Without the Codex package, pick
 `choosing-an-agent-writes-the-file-and-stops-nothing` and
 `restart-waits-for-the-turn` with `--case`. The battery does not run this
 journey, because it does not supply the Codex package.

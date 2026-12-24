@@ -2393,6 +2393,7 @@ features:
       - tests/native/src/diagnosis.rs
       - tests/native/src/features.rs
       - tests/native/src/frames.rs
+      - tests/native/src/inputs.rs
       - tests/native/src/inspection.rs
       - tests/native/src/journey.rs
       - tests/native/src/journey/adopt_by_label.rs
