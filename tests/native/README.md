@@ -1226,8 +1226,8 @@ Core then sees a blocked status, are not shown. A second client on one thread is
 part of the self-test.
 
 The `agent-switch` journey changes Voyager's agent between Claude and Codex and needs `--codex` like `codex-voyager`. Each case quits the app, ends Voyager's programs through Core, rewrites the
-`voyager` entry in `launches.json` and launches the app again, because the app switches agent only at its next start. The sandbox sets `CLAUDE_CONFIG_DIR` and `CODEX_HOME` to folders under
-its own home, so no run reads the person's real Claude or Codex folders. The Claude stand-in records each prompt it handles, and its positional prompt, in a transcript under `CLAUDE_CONFIG_DIR/projects`,
+`voyager` entry in `launches.json` and launches the app again, because the app switches agent only at its next start. The Claude and Codex folders are under
+the sandbox's own home, so no run reads the person's real Claude or Codex folders. The Claude stand-in records each prompt it handles, and its positional prompt, in a transcript under `~/.claude/projects`,
 and runs a turn for the positional prompt through the real hooks. The real pinned Codex writes its own rollouts under `CODEX_HOME/sessions`. The battery does not run this journey.
 
 ### Claude stand-in
@@ -1253,13 +1253,12 @@ a line of the model log. A request line records whether its `x-api-key` header i
 stand-in's fake key, another key or none, never the value. The model counts any other
 key.
 
-`write_home` writes a plain Claude home into the empty sandbox home. Its `.claude.json`
-marks onboarding done, approves only the fake key and trusts only the fixture project,
-so no first-run screen opens. Its `settings.json` holds only `env`, with the stand-in's
-loopback address, the fake key, `DISABLE_AUTOUPDATER` and
+`write_home` writes a plain Claude home into the empty sandbox home. Its
+`~/.claude.json` marks onboarding done, approves only the fake key and trusts only the
+fixture project, so no first-run screen opens. Its `~/.claude/settings.json` holds only
+`env`, with the stand-in's loopback address, the fake key, `DISABLE_AUTOUPDATER` and
 `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`. It holds no permission rule, no hook and no
-mode. `CLAUDE_CONFIG_DIR` is that folder, so no run reads the person's own Claude
-folder. The package is read-only and updates are off, so no update writes anywhere.
+mode. The package is read-only and updates are off, so no update writes anywhere.
 
 **The self-test.** `claude-selftest` runs four exchanges in one sandbox. Each is a fresh
 `claude -p` in the fixture project. The request shapes it expects come from a recorded

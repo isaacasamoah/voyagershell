@@ -86,7 +86,7 @@ pub fn write_home(home: &Path, origin: &str) -> Result<PathBuf> {
         "projects": {sandbox::PROJECT: {"hasTrustDialogAccepted": true, "hasCompletedProjectOnboarding": true}}
     });
     fs::write(
-        config.join(".claude.json"),
+        home.join(".claude.json"),
         serde_json::to_vec_pretty(&state)?,
     )?;
     let settings = json!({"env": {
@@ -106,7 +106,7 @@ pub fn pin_default_mode(home: &Path) -> Result<()> {
     let mut settings: Value = serde_json::from_slice(&fs::read(&path)?)?;
     settings["permissions"] = json!({"defaultMode": "default"});
     fs::write(&path, serde_json::to_vec_pretty(&settings)?)?;
-    let path = config.join(".claude.json");
+    let path = home.join(".claude.json");
     let mut state: Value = serde_json::from_slice(&fs::read(&path)?)?;
     state["hasSeenAutoDefaultNudge"] = json!(true);
     fs::write(&path, serde_json::to_vec_pretty(&state)?)?;
