@@ -611,7 +611,10 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             .observed("start", &ran)?
             .observed("waited", PAST_FIRST_CHECK.within().as_secs())?
             .observed("requests", &requests)?
-            .observed("links", json!({"staged":staged,"after":links,"again":links_again}))?
+            .observed(
+                "links",
+                json!({"staged":staged,"after":links,"again":links_again}),
+            )?
             .observed("folders", &folders)?
             .observed("start again", &again)
     })
