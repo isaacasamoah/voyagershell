@@ -1,0 +1,26 @@
+diff --git a/desktop/canvas/chat.ts b/desktop/canvas/chat.ts
+index aa56361..ae62d74 100644
+--- a/desktop/canvas/chat.ts
++++ b/desktop/canvas/chat.ts
+@@ -156,7 +156,7 @@ export class Chat {
+       .transition("height", 180)
+       .transition("opacity", 180)
+       .overflow_hidden()
+-      .bg(compact ? "#16181c" : "#00000000");
++      .bg("#00000000");
+     if (!this.present) return panel;
+     const messages = div()
+       .flex()
+diff --git a/desktop/canvas/chat.js b/desktop/canvas/chat.js
+index 3dba184..57abab4 100644
+--- a/desktop/canvas/chat.js
++++ b/desktop/canvas/chat.js
+@@ -128,7 +128,7 @@ export class Chat {
+       .transition("height", 180)
+       .transition("opacity", 180)
+       .overflow_hidden()
+-      .bg(compact ? "#16181c" : "#00000000");
++      .bg("#00000000");
+     if (!this.present) return panel;
+     const messages = div()
+       .flex()

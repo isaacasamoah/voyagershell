@@ -1,3 +1,5 @@
+mod look;
+
 use super::socket_dock::{show_fleet, voyager_caller};
 use super::workspace::{Finish, Open, rename};
 use super::{Cases, Verdict, cases};
@@ -15,25 +17,33 @@ use voyager_contract::{FleetId, RenameTarget, WorkspaceView};
 
 cases! {
     OpenChat => "open-chat",
+    OpenChatLook => "open-chat-look",
     SendMessage serves Principle::VoiceIsThePersons => "send-message",
     ScrollAndFollow serves Principle::VoiceIsThePersons => "scroll-and-follow",
+    LongAnswerLook serves Principle::EveryEffectIsKnown => "long-answer-look",
     AnswerDrawnWhole serves Principle::EveryEffectIsKnown | Principle::VoiceIsThePersons => "answer-drawn-whole",
     MessageWhileWorking serves Principle::VoiceIsThePersons => "message-while-voyager-works-goes-at-once",
     MessageTakenIn serves Principle::VoiceIsThePersons => "message-taken-into-the-running-turn",
+    CollapsedChatLook => "collapsed-chat-look",
     CollapseAndReopen serves Principle::VoiceIsThePersons => "collapse-and-reopen",
     HomeWithChatOpen serves Principle::VoiceIsThePersons => "home-with-chat-open",
     FailedTurnIsDrawn serves Principle::EveryEffectIsKnown => "failed-turn-is-drawn",
+    FailedTurnLook serves Principle::EveryEffectIsKnown => "failed-turn-look",
     RenameWhileVoyagerWorks serves Principle::ResponsiveAtAnyLoad => "rename-while-voyager-works",
     TypedReplyOnlyInChat serves Principle::AgnosticOfAgentAndWorkflow => "typed-reply-only-in-chat",
     PeekStaysHere serves Principle::ArrangementIsThePersons => "peek-stays-here";
+    "open-chat-look" needs "open-chat",
     "send-message" needs "open-chat",
     "answer-drawn-whole" needs "open-chat",
     "message-while-voyager-works-goes-at-once" needs "open-chat",
     "message-taken-into-the-running-turn" needs "open-chat",
     "scroll-and-follow" needs "send-message",
+    "long-answer-look" needs "open-chat",
+    "collapsed-chat-look" needs "open-chat",
     "collapse-and-reopen" needs "open-chat",
     "home-with-chat-open" needs "collapse-and-reopen",
     "failed-turn-is-drawn" needs "open-chat",
+    "failed-turn-look" needs "failed-turn-is-drawn",
     "rename-while-voyager-works" needs "open-chat",
     "typed-reply-only-in-chat" needs "send-message",
     "peek-stays-here" needs "open-chat",
@@ -266,6 +276,23 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
         return Ok(());
     };
 
+    cases.check(native, Case::OpenChatLook, |native| {
+        let open = look::sight(native, "the empty chat drawn in the open sidebar", |_| true)?;
+        open.keep(native, "chat-open")?;
+        let outlined = open.composer_outlined();
+        Verdict::new()
+            .expect(
+                "the messages area, the composer and Send are drawn inside the window, with the messages above the composer and Send inside the composer",
+                open.layout.stacked(),
+            )
+            .expect(
+                "the composer's outline is drawn in a colour other than the one around it",
+                outlined.mostly(),
+            )
+            .observed("layout", &open.layout)?
+            .observed("outlined", outlined)
+    })?;
+
     cases.check(native, Case::SendMessage, |native| {
         let pressed = Stopwatch::start();
         let draft = send(native, FIRST)?;
@@ -338,6 +365,35 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             .observed("followed", &followed)?
             .observed("scrolled", &scrolled)?
             .observed("again", &again)
+    })?;
+
+    cases.check(native, Case::LongAnswerLook, |native| {
+        send(native, LONG)?;
+        let whole = chat_long_reply();
+        drawn(native, "the long answer drawn", |chat| {
+            chat.sending() && chat.says(&whole)
+        })?;
+        let long = look::sight(native, "the long answer drawn in the chat", |layout| {
+            layout.line(&whole).is_some()
+        })?;
+        long.keep(native, "chat-long-answer")?;
+        let answer = long.layout.line(&whole);
+        let margin = long.margin_clear();
+        Verdict::new()
+            .expect(
+                "the messages area, the composer and Send stay drawn inside the window, with the messages above the composer and Send inside the composer",
+                long.layout.stacked(),
+            )
+            .expect(
+                "the margin at the left of the long answer's lines is the panel's colour",
+                margin.mostly(),
+            )
+            .expect(
+                "the long answer's visible lines are drawn in ink",
+                answer.is_some_and(|answer| long.inked(answer.bounds).some()),
+            )
+            .observed("layout", &long.layout)?
+            .observed("margin", margin)
     })?;
 
     cases.check(native, Case::AnswerDrawnWhole, |native| {
@@ -433,6 +489,35 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             .observed("after", &after)
     })?;
 
+    cases.check(native, Case::CollapsedChatLook, |native| {
+        native.click(&Target::SIDEBAR_TOGGLE)?;
+        native.settle(
+            "the sidebar collapsed",
+            |seen| Some(!seen.shows(&Target::WORKSPACE_DOCK)),
+            |collapsed| *collapsed,
+        )?;
+        let collapsed = look::sight(native, "the chat drawn beside the collapsed sidebar", |_| true)?;
+        collapsed.keep(native, "chat-collapsed")?;
+        native.click(&Target::SIDEBAR_TOGGLE)?;
+        native.settle(
+            "the sidebar expanded again",
+            |seen| Some(seen.shows(&Target::WORKSPACE_DOCK)),
+            |shown| *shown,
+        )?;
+        let margin = collapsed.margin_clear();
+        Verdict::new()
+            .expect(
+                "with the sidebar collapsed the messages area, the composer and Send are drawn inside the window, with the messages above the composer and Send inside the composer",
+                collapsed.layout.stacked(),
+            )
+            .expect(
+                "with the sidebar collapsed the margin at the left of the chat is the panel's colour, so the shell behind it does not show",
+                margin.mostly(),
+            )
+            .observed("layout", &collapsed.layout)?
+            .observed("margin", margin)
+    })?;
+
     cases.check(native, Case::CollapseAndReopen, |native| {
         let last = latest(native)?;
         let draft = type_draft(native, DRAFT)?;
@@ -524,6 +609,32 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
                 failed.count(&shown) == 1 && failed.sending() && !failed.status,
             )
             .observed("failed", &failed)
+    })?;
+
+    cases.check(native, Case::FailedTurnLook, |native| {
+        let shown = format!("{FAILED} {CHAT_FAILURE}");
+        let failed = look::sight(
+            native,
+            "the failed turn in view at the end of the chat",
+            |layout| layout.line(&shown).is_some() && layout.line(FAILING).is_some(),
+        )?;
+        failed.keep(native, "chat-failed-turn")?;
+        let (line, asked) = (failed.layout.line(&shown), failed.layout.line(FAILING));
+        Verdict::new()
+            .expect(
+                "the failed turn is the end of the messages area, which stops just below it",
+                line.is_some_and(|line| failed.layout.ends_the_area(line)),
+            )
+            .expect(
+                "the failure's long error wraps onto more lines than the message that asked for it",
+                line.zip(asked)
+                    .is_some_and(|(line, asked)| look::taller_than(line, asked)),
+            )
+            .expect(
+                "the failed turn is drawn in ink",
+                line.is_some_and(|line| failed.inked(line.bounds).some()),
+            )
+            .observed("layout", &failed.layout)
     })?;
 
     cases.check(native, Case::RenameWhileVoyagerWorks, |native| {
