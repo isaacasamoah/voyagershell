@@ -1,4 +1,5 @@
 use super::*;
+use voyager_principles::serves;
 
 fn clicked_off<H: Hearing + 'static>(steps: Vec<Step>, hearing: &Arc<H>) -> Rig {
     let rig = Rig::new(vec![Mic::Opens(steps)], Standing::Idle, false);
@@ -232,3 +233,11 @@ fn a_quit_mid_piece_with_a_working_engine_sends_every_word() {
     );
     assert_eq!(hearing.heard(), vec![5 + PIECE_SPEECH + 15, 5 + 40 + 1]);
 }
+
+serves!(
+    Principle::VoiceIsThePersons,
+    a_click_mid_piece_sends_the_earlier_pieces_and_the_current_one,
+    a_last_piece_that_holds_no_speech_is_never_heard,
+    a_piece_that_fails_twice_reaches_voyager_as_a_marker_and_nothing_says_it_was_missed,
+    a_request_past_fifteen_seconds_is_heard_in_pieces_and_reaches_voyager_once_in_order
+);

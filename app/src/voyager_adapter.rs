@@ -2,19 +2,21 @@ use crate::{
     client::{Client, ProgramError, ProgramReply, ProgramRequest, Restart, Turn, TurnRead},
     core::MAX_INPUT_BYTES,
     speech::{Refusal, Standing},
-    spoken,
+    spoken::{self, TurnLedger},
     voice_parts::SendFailure,
     voyager_agent::Served,
     voyager_binding::Binding,
+    workspace::VOYAGER_VESSEL,
 };
 use std::{
     borrow::Cow,
     fs::{self, OpenOptions},
     io::{self, Write},
     path::{Path, PathBuf},
-    sync::Arc,
+    sync::{Arc, Mutex, MutexGuard, PoisonError},
     time::{SystemTime, UNIX_EPOCH},
 };
+use voyager_contract::VesselId;
 
 mod claude;
 mod codex;
@@ -30,9 +32,11 @@ const SPOKEN_KEPT: usize = 5;
 pub fn bound(client: Client, profile: PathBuf) -> Arc<dyn Voyager> {
     let spoken = profile.join(SPOKEN_FOLDER);
     let restart = client.restart();
+    let turns = client.replies().turns();
     let bound = Bound { client, profile };
     Arc::new(restarting(
         Handed {
+            turns,
             voyager: Chosen {
                 claude: claude::Claude(bound.clone()),
                 codex: codex::Codex(bound),
@@ -115,9 +119,14 @@ impl<V: Voyager> Voyager for Restarting<V> {
 struct Handed<V> {
     voyager: V,
     spoken: PathBuf,
+    turns: Arc<Mutex<TurnLedger>>,
 }
 
 impl<V: Voyager> Handed<V> {
+    fn ledger(&self) -> MutexGuard<'_, TurnLedger> {
+        self.turns.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
     fn handed<'p>(&self, prompt: &'p str) -> Result<Cow<'p, str>, SendFailure> {
         if prompt.len() <= MAX_INPUT_BYTES {
             return Ok(Cow::Borrowed(prompt));
@@ -138,7 +147,14 @@ impl<V: Voyager> Voyager for Handed<V> {
     }
 
     fn say(&self, prompt: &str) -> Result<(), SendFailure> {
-        self.voyager.say(&self.handed(prompt)?)
+        let text = self.handed(prompt)?;
+        let voyager = VesselId(VOYAGER_VESSEL.into());
+        self.ledger().sent(&voyager, &text);
+        let sent = self.voyager.say(&text);
+        if let Err(SendFailure::Refused(_)) = sent {
+            self.ledger().refused(&voyager, &text);
+        }
+        sent
     }
 
     fn interrupt(&self) -> Option<String> {

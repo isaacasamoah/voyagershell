@@ -237,14 +237,29 @@ function violations(rule, facts) {
   throw new Error(`Rule ${rule.id} has unknown check ${rule.check}`);
 }
 
+function principleIds(text) {
+  const ids = [];
+  let inside = false;
+  for (const line of text.split("\n")) {
+    if (line.startsWith("[[")) inside = line.trim() === "[[principle]]";
+    else if (inside) {
+      const match = /^id = "([^"]+)"$/.exec(line);
+      if (match) ids.push(match[1]);
+    }
+  }
+  return ids;
+}
+
 function fromDisk({
   rules = path.join(HERE, "rules.yaml"),
+  principles = path.join(HERE, "../native/declared-invariants.toml"),
   known = path.join(HERE, "known-violations.yaml"),
   intended = path.join(HERE, "intended.yaml"),
 }) {
   const text = (file) => fs.readFileSync(file, "utf8");
   return {
     rules: () => text(rules),
+    principles: () => principleIds(text(principles)),
     known: () => text(known),
     intended: () => text(intended),
     table: (name) => text(path.join(path.dirname(rules), name)),
@@ -255,6 +270,12 @@ function fromDisk({
 
 function gate({ snapshot, sources, write = false }) {
   const ruleList = parse(sources.rules()).rules;
+  const principles = sources.principles();
+  for (const rule of ruleList)
+    if (!principles.includes(rule.principle))
+      throw new Error(
+        `Rule ${rule.id} names ${rule.principle === undefined ? "no principle" : `unknown principle ${rule.principle}`}, use one of ${principles.join(", ")}`,
+      );
   const vocabularies = new Map(
     ruleList
       .filter((rule) => rule.check === "forbid_terms")
@@ -416,4 +437,4 @@ if (require.main === module) {
   process.exitCode = result.status;
 }
 
-module.exports = { gate, attempt, fromDisk, main };
+module.exports = { gate, attempt, fromDisk, main, principleIds };

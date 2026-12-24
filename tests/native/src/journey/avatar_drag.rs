@@ -16,16 +16,16 @@ use std::fs;
 use voyager_contract::{Context as Scope, FleetId, PlacementId, RenameTarget};
 
 cases! {
-    Still => "still",
-    CaughtUp => "caught-up",
-    Kept => "kept",
-    Throughput => "throughput",
-    Idle => "idle",
-    Streaming => "streaming",
-    Fleets => "fleets",
-    AfterSwitch => "after-switch",
-    DropAfterSwitch => "drop-after-switch",
-    Docks => "docks",
+    Still serves Principle::ResponsiveAtAnyLoad => "still",
+    CaughtUp serves Principle::ResponsiveAtAnyLoad => "caught-up",
+    Kept serves Principle::WorkIsNeverLost => "kept",
+    Throughput serves Principle::WorkIsNeverLost => "throughput",
+    Idle serves Principle::ResponsiveAtAnyLoad => "idle",
+    Streaming serves Principle::ResponsiveAtAnyLoad => "streaming",
+    Fleets serves Principle::ResponsiveAtAnyLoad => "fleets",
+    AfterSwitch serves Principle::ResponsiveAtAnyLoad => "after-switch",
+    DropAfterSwitch serves Principle::ResponsiveAtAnyLoad => "drop-after-switch",
+    Docks serves Principle::ResponsiveAtAnyLoad => "docks",
 }
 
 pub const CONTROL: Case = Case::CaughtUp;

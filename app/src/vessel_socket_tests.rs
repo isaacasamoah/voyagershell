@@ -271,11 +271,12 @@ fn the_turn_after_a_spoken_focus_read_is_spoken_and_typed_ones_are_not() {
         Kind::Typed
     );
 
+    turns.lock().unwrap().sent(&voyager, "[spoken] spoken-1");
     let reply = ask(
         &call,
         &turns,
         &voyager,
-        r#"{"command":"focus","kind":"spoken","prompt":"spoken-1"}"#,
+        r#"{"command":"focus","prompt":"spoken-1","text":"[spoken] spoken-1"}"#,
     );
     assert!(matches!(reply, SocketReply::Focus { .. }));
     assert_eq!(
@@ -301,11 +302,12 @@ fn a_refused_spoken_focus_read_marks_nothing() {
         Arc::new(|_, _, request| Err(Unanswered::refused(request.request_id, "no".into())));
     let turns = Mutex::new(TurnLedger::default());
     let voyager = VesselId("voyager".into());
+    turns.lock().unwrap().sent(&voyager, "[spoken] turn-1");
     let reply = ask(
         &refused,
         &turns,
         &voyager,
-        r#"{"command":"focus","kind":"spoken","prompt":"turn-1"}"#,
+        r#"{"command":"focus","prompt":"turn-1","text":"[spoken] turn-1"}"#,
     );
     assert!(matches!(reply, SocketReply::Workspace { .. }));
     assert_eq!(
@@ -319,11 +321,15 @@ fn a_spoken_mark_from_one_vessel_never_marks_another_vessels_turn() {
     use crate::spoken::Kind;
     let call = answering(workspace());
     let turns = Mutex::new(TurnLedger::default());
+    turns
+        .lock()
+        .unwrap()
+        .sent(&VesselId("crew".into()), "[spoken] turn-1");
     ask(
         &call,
         &turns,
         &VesselId("crew".into()),
-        r#"{"command":"focus","kind":"spoken","prompt":"turn-1"}"#,
+        r#"{"command":"focus","prompt":"turn-1","text":"[spoken] turn-1"}"#,
     );
     assert_eq!(
         turns
@@ -362,11 +368,12 @@ fn a_spoken_claude_prompt_with_an_id_is_recorded_as_spoken_never_as_app() {
     let call = answering(workspace());
     let turns = Mutex::new(TurnLedger::default());
     let voyager = VesselId("voyager".into());
+    turns.lock().unwrap().sent(&voyager, "[spoken] spoken-1");
     ask(
         &call,
         &turns,
         &voyager,
-        r#"{"command":"focus","kind":"spoken","prompt":"spoken-1"}"#,
+        r#"{"command":"focus","prompt":"spoken-1","text":"[spoken] spoken-1"}"#,
     );
     assert_eq!(
         turns.lock().unwrap().observe(&voyager, "spoken-1"),
@@ -396,7 +403,8 @@ fn a_claude_app_prompt_and_its_ready_reply_are_never_spoken_or_noted_in_the_chat
             line,
         )
     };
-    let focus = send(r#"{"command":"focus","kind":"app","prompt":"app-1"}"#);
+    turns.lock().unwrap().sent(&voyager, "[app] app-1");
+    let focus = send(r#"{"command":"focus","prompt":"app-1","text":"[app] app-1"}"#);
     assert!(matches!(focus, SocketReply::Focus { .. }));
     send(&reply_line(serde_json::json!(
         {"kind":"text","turn":"app-1","message":"m1","index":0,"last":true,"text":"[vy] ready"}
@@ -420,19 +428,22 @@ fn a_claude_app_prompt_leaves_the_queued_spoken_requests_alone() {
     let call = answering(workspace());
     let turns = Mutex::new(TurnLedger::default());
     let voyager = VesselId("voyager".into());
+    for text in ["[spoken] s1", "[spoken] s1", "[app] app-1"] {
+        turns.lock().unwrap().sent(&voyager, text);
+    }
     for _ in 0..2 {
         ask(
             &call,
             &turns,
             &voyager,
-            r#"{"command":"focus","kind":"spoken","prompt":"s1"}"#,
+            r#"{"command":"focus","prompt":"s1","text":"[spoken] s1"}"#,
         );
     }
     ask(
         &call,
         &turns,
         &voyager,
-        r#"{"command":"focus","kind":"app","prompt":"app-1"}"#,
+        r#"{"command":"focus","prompt":"app-1","text":"[app] app-1"}"#,
     );
     assert_eq!(
         turns.lock().unwrap().observe(&voyager, "later"),
@@ -443,10 +454,18 @@ fn a_claude_app_prompt_leaves_the_queued_spoken_requests_alone() {
 fn ask_with(call: &Call, replies: &Replies, line: &str) -> SocketReply {
     let binding = Binding::unbound();
     binding.bind(CoreTerminalId("t1".into())).unwrap();
+    let turns = Mutex::new(TurnLedger::default());
+    let request: serde_json::Value = serde_json::from_str(line).unwrap();
+    if let Some(text) = request["text"].as_str() {
+        turns
+            .lock()
+            .unwrap()
+            .sent(&VesselId("voyager".into()), text);
+    }
     answer(
         &services(call),
         &binding,
-        &Mutex::new(TurnLedger::default()),
+        &turns,
         replies,
         &VesselId("voyager".into()),
         &CoreTerminalId("t1".into()),
@@ -464,7 +483,7 @@ fn every_focus_read_from_voyager_records_its_prompt_as_arrived() {
     ask_with(
         &call,
         &replies,
-        r#"{"command":"focus","kind":"spoken","prompt":"spoken-1"}"#,
+        r#"{"command":"focus","prompt":"spoken-1","text":"[spoken] spoken-1"}"#,
     );
     assert_eq!(replies.arrivals(), 2);
     replies.accept(voyager_contract::reply::ReplyEvent::TurnEnd {
@@ -484,7 +503,7 @@ fn only_a_spoken_focus_read_starts_the_persons_spoken_turn() {
     ask_with(
         &call,
         &replies,
-        r#"{"command":"focus","kind":"spoken","prompt":"spoken-1"}"#,
+        r#"{"command":"focus","prompt":"spoken-1","text":"[spoken] spoken-1"}"#,
     );
     assert!(replies.spoken_turn_running());
 }
@@ -507,7 +526,7 @@ fn a_prompt_whose_focus_read_fails_still_counts_as_arrived() {
     let reply = ask_with(
         &refused,
         &replies,
-        r#"{"command":"focus","kind":"spoken","prompt":"turn-1"}"#,
+        r#"{"command":"focus","prompt":"turn-1","text":"[spoken] turn-1"}"#,
     );
     assert!(matches!(reply, SocketReply::Workspace { .. }));
     assert_eq!(replies.arrivals(), 1);

@@ -7,10 +7,10 @@ use serde_json::json;
 use voyager_contract::inspection::Role;
 
 cases! {
-    LineDrawn => "command-missing-line-drawn",
-    NoVoyagerBound => "no-voyager-bound",
-    LineSurvivesLayoutChange => "line-survives-a-layout-change",
-    ChatSaysWhy => "chat-says-why-nothing-was-sent",
+    LineDrawn serves Principle::EveryEffectIsKnown => "command-missing-line-drawn",
+    NoVoyagerBound serves Principle::EveryEffectIsKnown => "no-voyager-bound",
+    LineSurvivesLayoutChange serves Principle::EveryEffectIsKnown => "line-survives-a-layout-change",
+    ChatSaysWhy serves Principle::EveryEffectIsKnown => "chat-says-why-nothing-was-sent",
 }
 
 pub const CONTROL: Case = Case::LineDrawn;

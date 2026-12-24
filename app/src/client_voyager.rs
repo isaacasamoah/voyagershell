@@ -4,7 +4,8 @@ use crate::core::Error;
 use crate::core_shapes::RunParams;
 use crate::layout_store::{INVALID_WORKSPACE, rejected, save};
 use crate::replies::Replies;
-use crate::spoken::{Kind, TurnLedger, kind_of};
+use crate::spoken::{Kind, TurnLedger};
+use crate::vessel_socket::Sockets;
 use crate::voyager_agent::{self, Agent, Served, ServedEvent, ServedReplies, Server, Settings};
 use crate::voyager_handoff;
 use crate::voyager_start::{self, Standing};
@@ -217,7 +218,10 @@ impl Owner {
         };
         let socket = server.socket.clone();
         let thread = agent.session(vessel).map(str::to_owned);
-        let handoff = vessel.handoff.clone();
+        let opening = thread
+            .is_none()
+            .then(|| voyager_handoff::first_message(vessel.handoff.as_ref()));
+        starting_voyager(&self.sockets, opening.as_deref());
         let cwd = vessel.cwd.clone();
         let wake = self.sender.clone();
         std::thread::spawn(move || {
@@ -225,18 +229,13 @@ impl Owner {
                 .and_then(|()| match &thread {
                     Some(thread) => Served::resume(&socket, thread),
                     None => {
+                        let opening = opening.unwrap_or_default();
                         let instructions = format!(
                             "{}\n\n{}",
                             voyager_agent::rules(),
                             voyager_agent::skills_text()
                         );
-                        Served::start(
-                            &socket,
-                            &settings,
-                            &cwd,
-                            &instructions,
-                            &voyager_handoff::first_message(handoff.as_ref()),
-                        )
+                        Served::start(&socket, &settings, &cwd, &instructions, &opening)
                     }
                 });
             let _ = wake.send_blocking(Message::ServerReady {
@@ -398,6 +397,13 @@ impl Owner {
             vessel_id: vessel.id.clone(),
             expected_version: self.version.structure,
         };
+        let opening = vessel
+            .handoff
+            .as_ref()
+            .map(|handoff| voyager_handoff::opening(handoff).prompt);
+        if server.is_none() {
+            starting_voyager(&self.sockets, opening.as_deref());
+        }
         let (terminal, _) = start_terminal(
             &mut Owned {
                 core,
@@ -420,6 +426,16 @@ impl Owner {
     }
 }
 
+fn starting_voyager(sockets: &Sockets, opening: Option<&str>) {
+    let turns = sockets.turns();
+    let mut ledger = turns.lock().unwrap_or_else(PoisonError::into_inner);
+    let vessel = VesselId(crate::workspace::VOYAGER_VESSEL.into());
+    ledger.started(&vessel);
+    if let Some(opening) = opening {
+        ledger.sent(&vessel, opening);
+    }
+}
+
 pub(crate) fn served_event(
     event: &ServedEvent,
     mapped: &mut ServedReplies,
@@ -429,11 +445,10 @@ pub(crate) fn served_event(
 ) {
     if let ServedEvent::UserMessage { turn, text, .. } = event {
         replies.prompt_arrived(turn);
-        let kind = kind_of(text);
-        turns
+        let kind = turns
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .marked_prompt(vessel, turn, kind);
+            .arrived(vessel, turn, text);
         match kind {
             Kind::Spoken => replies.spoken_arrived(turn),
             Kind::Chat => replies.chat_joined(turn),

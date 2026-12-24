@@ -204,9 +204,10 @@ pub(super) fn canvas_stack() -> Controls<super::canvas_stack::Case> {
             Control::of("canvas-stack-created", K::Created),
             Control::of("canvas-stack-folder", K::Folder),
             Control::of("canvas-stack-applied", K::Applied),
+            Control::of("canvas-stack-drawn", K::Drawn).on(&["right after the update, with no relaunch, the window drew the second view, with the sidebar toggle where that view's sidebar width puts it"]),
             Control::of("canvas-stack-inspected", K::Inspected),
             Control::of("canvas-stack-kept", K::Applied).on(&["the applied update left the Vessels, Voyages, context and selected Voyage and Fleet as they were"]),
-            Control::of("canvas-stack-reopened", K::Reopened),
+            Control::of("canvas-stack-reopened", K::Reopened).picking(&[K::Reopened]),
             Control::of("canvas-stack-untouched", K::Applied),
             Control::of("canvas-stack-once", K::Created).on(&["each of the two requests took effect once, with its own request id: one new Voyage and one new flag Vessel"]),
         ],
@@ -221,6 +222,7 @@ pub(super) fn chat() -> Controls<super::chat::Case> {
         control: Control::of("chat", j::CONTROL).on(&["while the answer streams, no part of it is drawn, and the chat shows Thinking and Send"]),
         more: &[
             Control::of("chat-follow", K::ScrollAndFollow).on(&["a long answer is drawn at the end of the chat, with the first message scrolled out of view"]),
+            Control::of("chat-reply-marker", K::SendMessage).on(&["Voyager's answer is drawn once below the message, with Send drawn again"]),
             Control::of("rename-keeps-keyboard", K::RenameWhileVoyagerWorks).on(&["the Fleet's saved name is the typed name while Voyager's turn is still in progress"]),
         ],
     };
@@ -537,7 +539,8 @@ pub(super) fn voice() -> Controls<super::voice::Case> {
                 .picking(&[K::ReplyIsSpoken, K::TypedReplyIsSilent]),
             Control::unsettled("voice-first-paragraph"),
             Control::of("voice-hearing", K::RequestsAreWrittenDown),
-            Control::unsettled("voice-reply-marker"),
+            Control::of("voice-source-by-marker", K::SmallTalkIsSent)
+                .on(&["previous reply still playing after "]),
             Control::of("voice-room", K::RoomSoundIsNeverATurn),
             Control::of("voice-quiet", K::QuietVoiceIsATurn),
             Control::of("voice-floor-wait", K::SmallTalkIsSent)

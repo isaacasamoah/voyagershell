@@ -14,10 +14,10 @@ pub enum SocketRequest {
     Status,
     Overview,
     Focus {
-        #[serde(default, skip_serializing_if = "TurnKind::is_typed")]
-        kind: TurnKind,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         prompt: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        text: Option<String>,
     },
     Reply {
         event: ReplyEvent,
@@ -133,13 +133,31 @@ pub struct Overview {
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "kebab-case", deny_unknown_fields)]
 pub enum SocketReply {
-    Status { status: VesselStatus },
-    Overview { overview: Overview },
-    Focus { focus: Focus },
+    Status {
+        status: VesselStatus,
+    },
+    Overview {
+        overview: Overview,
+    },
+    Focus {
+        focus: Focus,
+        #[serde(default, skip_serializing_if = "TurnKind::is_typed")]
+        source: TurnKind,
+    },
     Noted,
-    Workspace { reply: Reply },
-    Vessel { response: Box<content::Response> },
-    Worktree { response: Box<worktree::Response> },
-    Refused { message: String },
-    Uncertain { message: String },
+    Workspace {
+        reply: Reply,
+    },
+    Vessel {
+        response: Box<content::Response>,
+    },
+    Worktree {
+        response: Box<worktree::Response>,
+    },
+    Refused {
+        message: String,
+    },
+    Uncertain {
+        message: String,
+    },
 }

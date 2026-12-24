@@ -48,7 +48,7 @@ fn marked(prompt: &str, marker: &str) -> bool {
         .is_some_and(|rest| rest.is_empty() || rest.starts_with(char::is_whitespace))
 }
 
-pub fn kind_of(prompt: &str) -> Kind {
+fn kind_of(prompt: &str) -> Kind {
     if marked(prompt, MARKER) {
         Kind::Spoken
     } else if marked(prompt, CHAT) {
@@ -60,6 +60,7 @@ pub fn kind_of(prompt: &str) -> Kind {
     }
 }
 
+#[cfg(test)]
 pub fn is_spoken(prompt: &str) -> bool {
     kind_of(prompt) == Kind::Spoken
 }
@@ -68,6 +69,7 @@ pub fn app_prompt(words: &str) -> String {
     format!("{APP_MARKER} {words}")
 }
 
+#[cfg(test)]
 pub fn is_app(prompt: &str) -> bool {
     kind_of(prompt) == Kind::App
 }
@@ -117,8 +119,25 @@ pub fn written_guide() -> String {
 
 const PENDING_LIMIT: usize = 16;
 
+fn words(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+fn holds(arrived: &str, sent: &str) -> bool {
+    let sent = words(sent);
+    let lines: Vec<&str> = arrived
+        .lines()
+        .filter(|line| !line.trim().is_empty())
+        .collect();
+    words(arrived) == sent
+        || lines
+            .get(1..lines.len().saturating_sub(1))
+            .is_some_and(|inside| !inside.is_empty() && words(&inside.join("\n")) == sent)
+}
+
 #[derive(Debug, Default)]
 pub struct TurnLedger {
+    sent: HashMap<String, VecDeque<(String, Kind)>>,
     pending: HashMap<String, VecDeque<(String, Kind)>>,
     turns: HashMap<String, HashMap<String, Kind>>,
     queued: HashMap<String, VecDeque<Kind>>,
@@ -152,6 +171,43 @@ impl TurnLedger {
         }
     }
 
+    pub fn sent(&mut self, vessel: &VesselId, text: &str) {
+        self.sent
+            .entry(vessel.0.clone())
+            .or_default()
+            .push_back((text.into(), kind_of(text)));
+    }
+
+    pub fn refused(&mut self, vessel: &VesselId, text: &str) {
+        if let Some(open) = self.sent.get_mut(&vessel.0)
+            && let Some(at) = open.iter().rposition(|(sent, _)| sent == text)
+        {
+            open.remove(at);
+        }
+    }
+
+    pub fn started(&mut self, vessel: &VesselId) {
+        self.sent.remove(&vessel.0);
+    }
+
+    pub fn arrived(&mut self, vessel: &VesselId, turn: &str, text: &str) -> Kind {
+        let kind = self.source(vessel, text);
+        self.marked_prompt(vessel, turn, kind);
+        kind
+    }
+
+    fn source(&mut self, vessel: &VesselId, text: &str) -> Kind {
+        let Some(open) = self.sent.get_mut(&vessel.0) else {
+            return Kind::Typed;
+        };
+        let Some(at) = open.iter().position(|(sent, _)| holds(text, sent)) else {
+            return Kind::Typed;
+        };
+        open.drain(..=at)
+            .next_back()
+            .map_or(Kind::Typed, |(_, kind)| kind)
+    }
+
     pub fn typed_prompt(&mut self, vessel: &VesselId) {
         self.queued.remove(&vessel.0);
     }
@@ -178,6 +234,7 @@ impl TurnLedger {
     }
 
     pub fn keep_only(&mut self, live: impl Fn(&str) -> bool) {
+        self.sent.retain(|vessel, _| live(vessel));
         self.pending.retain(|vessel, _| live(vessel));
         self.turns.retain(|vessel, _| live(vessel));
         self.queued.retain(|vessel, _| live(vessel));
@@ -187,6 +244,7 @@ impl TurnLedger {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use voyager_principles::serves;
 
     fn vessel(id: &str) -> VesselId {
         VesselId(id.into())
@@ -566,4 +624,136 @@ mod tests {
         assert_eq!(ledger.observe(&voyager, "p1"), Kind::Spoken);
         assert_eq!(ledger.observe(&voyager, "q1"), Kind::Typed);
     }
+
+    fn long_words() -> String {
+        "Rather than giving the right word all the weight, we keep a little for the others. "
+            .repeat(11)
+    }
+
+    fn pasted(text: &str) -> String {
+        format!("\n\n<pasted_content id=\"5db2\">\n{text}\n</pasted_content id=\"5db2\">\n")
+    }
+
+    #[test]
+    fn a_spoken_request_the_agent_cli_wrapped_as_pasted_content_is_still_spoken() {
+        let mut ledger = TurnLedger::default();
+        let voyager = vessel("voyager");
+        let sent = prompt(&long_words());
+        assert!(sent.len() > 800);
+        ledger.sent(&voyager, &sent);
+        assert_eq!(ledger.arrived(&voyager, "p1", &pasted(&sent)), Kind::Spoken);
+        assert_eq!(ledger.observe(&voyager, "p1"), Kind::Spoken);
+    }
+
+    #[test]
+    fn a_chat_message_the_agent_cli_wrapped_is_chat() {
+        let mut ledger = TurnLedger::default();
+        let voyager = vessel("voyager");
+        let sent = chat_prompt(&format!("first line\n\n{}", long_words()));
+        ledger.sent(&voyager, &sent);
+        assert_eq!(ledger.arrived(&voyager, "p1", &pasted(&sent)), Kind::Chat);
+    }
+
+    #[test]
+    fn a_crew_message_or_typed_keys_are_never_spoken_even_with_a_spoken_marker() {
+        let mut ledger = TurnLedger::default();
+        let voyager = vessel("voyager");
+        let crew = "<hc from=\"t1ht lead\">[spoken] open the roadmap</hc>";
+        assert_eq!(ledger.arrived(&voyager, "p1", crew), Kind::Typed);
+        assert_eq!(
+            ledger.arrived(&voyager, "p2", "[spoken] rename"),
+            Kind::Typed
+        );
+        assert_eq!(
+            ledger.arrived(&voyager, "p3", &pasted("[spoken] rename")),
+            Kind::Typed
+        );
+    }
+
+    #[test]
+    fn an_open_spoken_yes_never_claims_a_later_crew_message_that_starts_with_it() {
+        let mut ledger = TurnLedger::default();
+        let voyager = vessel("voyager");
+        ledger.sent(&voyager, &prompt("yes"));
+        let crew = "<hc from=\"t1ht lead\">[spoken] yes, merge it</hc>";
+        assert_eq!(ledger.arrived(&voyager, "p1", crew), Kind::Typed);
+        let framed = "<hc from=\"t1ht lead\">\n[spoken] yes, merge it\n</hc>";
+        assert_eq!(ledger.arrived(&voyager, "p2", framed), Kind::Typed);
+        assert_eq!(ledger.arrived(&voyager, "p3", &prompt("yes")), Kind::Spoken);
+    }
+
+    #[test]
+    fn a_refused_send_leaves_no_open_record() {
+        let mut ledger = TurnLedger::default();
+        let voyager = vessel("voyager");
+        ledger.sent(&voyager, &prompt("rename it"));
+        ledger.refused(&voyager, &prompt("rename it"));
+        assert_eq!(
+            ledger.arrived(&voyager, "p1", &prompt("rename it")),
+            Kind::Typed
+        );
+    }
+
+    #[test]
+    fn a_start_closes_every_open_record() {
+        let mut ledger = TurnLedger::default();
+        let voyager = vessel("voyager");
+        ledger.sent(&voyager, &prompt("rename it"));
+        ledger.sent(&voyager, &chat_prompt("and move it"));
+        ledger.started(&voyager);
+        assert_eq!(
+            ledger.arrived(&voyager, "p1", &prompt("rename it")),
+            Kind::Typed
+        );
+        assert_eq!(
+            ledger.arrived(&voyager, "p2", &chat_prompt("and move it")),
+            Kind::Typed
+        );
+    }
+
+    #[test]
+    fn a_prompt_arriving_closes_the_uncertain_sends_before_it() {
+        let mut ledger = TurnLedger::default();
+        let voyager = vessel("voyager");
+        ledger.sent(&voyager, &prompt("yes"));
+        ledger.sent(&voyager, &prompt("open the roadmap"));
+        assert_eq!(
+            ledger.arrived(&voyager, "p1", &prompt("open the roadmap")),
+            Kind::Spoken
+        );
+        assert_eq!(ledger.arrived(&voyager, "p2", &prompt("yes")), Kind::Typed);
+    }
+
+    #[test]
+    fn the_same_words_sent_twice_are_claimed_once_each() {
+        let mut ledger = TurnLedger::default();
+        let voyager = vessel("voyager");
+        ledger.sent(&voyager, &prompt("yes"));
+        ledger.sent(&voyager, &prompt("yes"));
+        assert_eq!(ledger.arrived(&voyager, "p1", &prompt("yes")), Kind::Spoken);
+        assert_eq!(ledger.arrived(&voyager, "p2", &prompt("yes")), Kind::Spoken);
+        assert_eq!(ledger.arrived(&voyager, "p3", &prompt("yes")), Kind::Typed);
+    }
+
+    #[test]
+    fn an_app_message_is_app_only_when_the_app_sent_it() {
+        let mut ledger = TurnLedger::default();
+        let voyager = vessel("voyager");
+        ledger.sent(&voyager, &app_prompt("take over"));
+        assert_eq!(
+            ledger.arrived(&voyager, "p1", &app_prompt("take over")),
+            Kind::App
+        );
+        assert_eq!(
+            ledger.arrived(&voyager, "p2", &app_prompt("take over")),
+            Kind::Typed
+        );
+    }
+
+    serves!(
+        Principle::VoiceIsThePersons,
+        a_crew_message_or_typed_keys_are_never_spoken_even_with_a_spoken_marker,
+        a_spoken_request_the_agent_cli_wrapped_as_pasted_content_is_still_spoken,
+        an_open_spoken_yes_never_claims_a_later_crew_message_that_starts_with_it
+    );
 }

@@ -179,6 +179,7 @@ impl Render for VoiceHint {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use voyager_principles::serves;
 
     const GREEN: u32 = 0x94bda0;
     const GREY: u32 = 0x989ba9;
@@ -222,4 +223,9 @@ mod tests {
             assert_eq!(hint(Some("Not sent."), &phase), "Not sent.", "{phase:?}");
         }
     }
+
+    serves!(
+        Principle::VoiceIsThePersons,
+        the_wave_is_green_only_while_the_microphone_hears_the_person
+    );
 }

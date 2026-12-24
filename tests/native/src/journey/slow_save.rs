@@ -9,7 +9,7 @@ use std::fs;
 use voyager_contract::FleetId;
 
 cases! {
-    InspectDuringSave => "inspect-answered-during-held-save",
+    InspectDuringSave serves Principle::ResponsiveAtAnyLoad => "inspect-answered-during-held-save",
     EffectAfterSave => "effect-answered-after-held-save",
 }
 

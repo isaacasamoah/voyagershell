@@ -12,11 +12,11 @@ use voyager_contract::inspection::Role;
 cases! {
     EngineReady => "engine-ready" setup,
     VoyagerIsBound => "voyager-is-bound" setup,
-    WaveIsGreen => "wave-is-green-while-a-reply-plays",
-    CutReplyStaysStopped => "a-cut-reply-stays-stopped-with-the-rest-in-the-chat",
-    BackchannelIsSent => "a-backchannel-cuts-the-reply-and-is-sent-as-a-new-turn",
-    WordsAreANewTurn => "words-over-a-reply-reach-voyager-as-a-new-turn",
-    SpeechDuringTheAcknowledgement => "speech-during-the-acknowledgement-cuts-it-and-gets-both-replies",
+    WaveIsGreen serves Principle::VoiceIsThePersons => "wave-is-green-while-a-reply-plays",
+    CutReplyStaysStopped serves Principle::VoiceIsThePersons => "a-cut-reply-stays-stopped-with-the-rest-in-the-chat",
+    BackchannelIsSent serves Principle::VoiceIsThePersons => "a-backchannel-cuts-the-reply-and-is-sent-as-a-new-turn",
+    WordsAreANewTurn serves Principle::VoiceIsThePersons => "words-over-a-reply-reach-voyager-as-a-new-turn",
+    SpeechDuringTheAcknowledgement serves Principle::VoiceIsThePersons => "speech-during-the-acknowledgement-cuts-it-and-gets-both-replies",
 }
 
 pub const CONTROL: Case = Case::WaveIsGreen;

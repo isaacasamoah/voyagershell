@@ -15,23 +15,23 @@ use voyager_contract::{
 type Held = (PlacementId, VesselId, String);
 
 cases! {
-    AgentInFleet => "agent-in-fleet",
-    DockAgent => "dock-agent",
-    AgentInPortal => "agent-in-portal",
+    AgentInFleet serves Principle::ArrangementIsThePersons => "agent-in-fleet",
+    DockAgent serves Principle::ArrangementIsThePersons => "dock-agent",
+    AgentInPortal serves Principle::ArrangementIsThePersons => "agent-in-portal",
     UnplacedStayHidden => "unplaced-stay-hidden",
     CommandCreatesFleet => "command-creates-fleet",
-    CommandFleetHoldsOnlyItsAgent => "command-fleet-holds-only-its-agent",
+    CommandFleetHoldsOnlyItsAgent serves Principle::ArrangementIsThePersons => "command-fleet-holds-only-its-agent",
     CommandRemovesPlacement => "command-removes-placement",
     FocusCommandPrintsDock => "focus-command-prints-dock",
     FocusHookNamesDock => "focus-hook-names-dock",
     FocusHookFailsQuietly => "focus-hook-fails-quietly",
     FocusHookTime => "focus-hook-time",
-    ReopenRestartsOwnTerminal => "reopen-restarts-own-terminal",
-    ReopenClosesEndedAdopted => "reopen-closes-ended-adopted",
-    EndedAwayAdoptedRemovedWhenShown => "ended-away-adopted-removed-when-shown",
-    AgentExitInOwnShellKeepsShell => "agent-exit-in-own-shell-keeps-shell",
-    UserStartedAgentVesselKeepsShell => "user-started-agent-vessel-keeps-shell",
-    TypedExitClosesVessel => "typed-exit-closes-vessel";
+    ReopenRestartsOwnTerminal serves Principle::ProgramsOutliveViews => "reopen-restarts-own-terminal",
+    ReopenClosesEndedAdopted serves Principle::ProgramsOutliveViews | Principle::ArrangementIsThePersons => "reopen-closes-ended-adopted",
+    EndedAwayAdoptedRemovedWhenShown serves Principle::ProgramsOutliveViews | Principle::ArrangementIsThePersons => "ended-away-adopted-removed-when-shown",
+    AgentExitInOwnShellKeepsShell serves Principle::ProgramsOutliveViews => "agent-exit-in-own-shell-keeps-shell",
+    UserStartedAgentVesselKeepsShell serves Principle::ProgramsOutliveViews => "user-started-agent-vessel-keeps-shell",
+    TypedExitClosesVessel serves Principle::ProgramsOutliveViews => "typed-exit-closes-vessel";
     "command-fleet-holds-only-its-agent" needs "command-creates-fleet",
 }
 

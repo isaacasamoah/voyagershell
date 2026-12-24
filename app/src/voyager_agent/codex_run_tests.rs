@@ -3,6 +3,7 @@ use crate::voyager_agent::codex_standin::{read_frame, write_frame};
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::UnixListener;
 use std::sync::mpsc::{self, Sender};
+use voyager_principles::serves;
 
 fn delta(turn: &str, item: &str, text: &str) -> Event {
     Event::AgentDelta {
@@ -363,3 +364,8 @@ fn a_refused_dock_note_is_retried_only_by_the_next_dock_change() {
     std::thread::sleep(Duration::from_millis(100));
     assert_eq!(injected(&messages), ["docked on Home", "docked on Work"]);
 }
+
+serves!(
+    Principle::VoiceIsThePersons,
+    a_message_completed_with_no_deltas_keeps_its_words
+);

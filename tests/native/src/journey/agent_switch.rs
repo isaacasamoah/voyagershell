@@ -11,10 +11,10 @@ use std::path::{Path, PathBuf};
 use voyager_contract::RenameTarget;
 
 cases! {
-    CodexToClaude => "codex-to-claude-points-at-codexs-rollout",
-    SentOnce => "the-handoff-is-sent-once",
-    ClaudeToCodex => "claude-to-codex-points-at-claudes-transcript",
-    MissingTranscript => "a-missing-transcript-is-said-not-hidden";
+    CodexToClaude serves Principle::WorkIsNeverLost => "codex-to-claude-points-at-codexs-rollout",
+    SentOnce serves Principle::WorkIsNeverLost => "the-handoff-is-sent-once",
+    ClaudeToCodex serves Principle::WorkIsNeverLost => "claude-to-codex-points-at-claudes-transcript",
+    MissingTranscript serves Principle::WorkIsNeverLost => "a-missing-transcript-is-said-not-hidden";
     "the-handoff-is-sent-once" needs "codex-to-claude-points-at-codexs-rollout",
     "claude-to-codex-points-at-claudes-transcript" needs "codex-to-claude-points-at-codexs-rollout",
     "a-missing-transcript-is-said-not-hidden" needs "claude-to-codex-points-at-claudes-transcript",

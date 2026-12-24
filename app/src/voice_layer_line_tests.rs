@@ -1,5 +1,6 @@
 use super::*;
 use voyager_contract::reply::ReplyEvent;
+use voyager_principles::serves;
 
 fn line_marks(left_out: Option<Phrase>) -> (usize, Vec<usize>) {
     let mut rig = Rig::new(vec![Mic::Opens(sentence())], Standing::Idle, false);
@@ -210,3 +211,9 @@ fn a_turn_heard_as_nothing_is_marked_listening_again() {
     let events = traced(" ... ", None);
     assert!(listening_after(&events, "dropped"), "{events:?}");
 }
+
+serves!(
+    Principle::EveryEffectIsKnown,
+    a_blocked_voyager_is_told_and_receives_nothing
+);
+serves!(Principle::VoiceIsThePersons, every_turn_in_a_row_says_sent);

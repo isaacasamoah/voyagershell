@@ -1,13 +1,12 @@
 diff --git a/app/src/client_voyager.rs b/app/src/client_voyager.rs
-index 9711625c..d3fa12ee 100644
 --- a/app/src/client_voyager.rs
 +++ b/app/src/client_voyager.rs
-@@ -180,7 +180,7 @@ impl Owner {
-                             &settings,
-                             &cwd,
-                             &instructions,
--                            &voyager_handoff::first_message(handoff.as_ref()),
-+                            &voyager_handoff::first_message(handoff.as_ref().and(None)),
-                         )
-                     }
-                 });
+@@ -220,7 +220,7 @@
+         let thread = agent.session(vessel).map(str::to_owned);
+         let opening = thread
+             .is_none()
+-            .then(|| voyager_handoff::first_message(vessel.handoff.as_ref()));
++            .then(|| voyager_handoff::first_message(vessel.handoff.as_ref().and(None)));
+         starting_voyager(&self.sockets, opening.as_deref());
+         let cwd = vessel.cwd.clone();
+         let wake = self.sender.clone();

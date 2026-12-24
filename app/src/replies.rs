@@ -1,4 +1,4 @@
-use crate::spoken::{Kind, has_reply_marker, strip_reply_marker};
+use crate::spoken::{Kind, TurnLedger, has_reply_marker, strip_reply_marker};
 use std::{
     collections::{BTreeMap, VecDeque},
     io::Write,
@@ -106,9 +106,14 @@ impl Unbound {
 pub struct Replies {
     state: Arc<Mutex<State>>,
     unbound: Arc<Mutex<Option<Unbound>>>,
+    turns: Arc<Mutex<TurnLedger>>,
 }
 
 impl Replies {
+    pub fn turns(&self) -> Arc<Mutex<TurnLedger>> {
+        self.turns.clone()
+    }
+
     pub fn spoken_arrived(&self, prompt: &str) {
         let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
         let known = state.turns.iter().any(|slot| slot.id == prompt)
@@ -398,6 +403,7 @@ impl Slot {
 mod tests {
     use super::*;
     use std::time::Duration;
+    use voyager_principles::serves;
 
     fn chunk(turn: &str, message: &str, index: u32, last: bool, text: &str) -> ReplyEvent {
         ReplyEvent::Text {
@@ -717,4 +723,11 @@ mod tests {
         replies.accept(chunk("a1", "m1", 0, false, "Relaying."));
         assert!(!replies.spoken_turn_running());
     }
+
+    serves!(
+        Principle::VoiceIsThePersons,
+        a_later_turn_clears_a_spoken_prompt_that_never_produced_a_turn,
+        a_spoken_prompt_is_a_running_spoken_turn_from_its_arrival_until_its_stop,
+        a_spoken_prompt_that_reaches_another_turn_does_not_make_it_the_persons_turn
+    );
 }

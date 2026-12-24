@@ -5,6 +5,7 @@ use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
+use voyager_principles::serves;
 
 struct Scratch(PathBuf);
 
@@ -729,3 +730,18 @@ fn the_relaunch_runs_start_once_and_only_after_the_old_process_has_exited() {
         assert_eq!(fs::read_to_string(&marker).unwrap(), "start\n");
     });
 }
+
+serves!(
+    Principle::ProgramsOutliveViews,
+    a_build_that_reports_another_version_is_refused,
+    a_checksum_mismatch_removes_the_download_and_leaves_next_alone,
+    a_failed_download_removes_the_partial_folder_and_leaves_next_alone,
+    a_release_that_needs_a_newer_core_is_refused_by_update_and_the_check_and_downloads_nothing,
+    a_source_build_refuses_update_and_asks_a_serving_stand_in_nothing,
+    after_a_failed_start_falls_back_the_check_stages_nothing_up_to_the_failed_build,
+    after_a_rollback_the_check_stages_nothing_until_a_release_newer_than_the_one_rolled_back_from,
+    only_a_release_build_running_from_its_own_release_folder_checks,
+    the_app_offers_only_a_newer_release_and_never_itself,
+    the_relaunch_runs_start_once_and_only_after_the_old_process_has_exited,
+    voyager_update_after_a_rollback_stages_the_build_rolled_back_from_again
+);

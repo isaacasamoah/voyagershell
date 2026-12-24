@@ -238,6 +238,7 @@ impl Hearer {
 mod tests {
     use super::*;
     use std::{collections::VecDeque, sync::Mutex};
+    use voyager_principles::serves;
 
     const SECOND: usize = SAMPLE_RATE as usize;
 
@@ -411,4 +412,10 @@ mod tests {
         );
         assert_eq!(engine.heard.lock().unwrap().len(), 2);
     }
+
+    serves!(
+        Principle::VoiceIsThePersons,
+        a_failed_hearing_is_tried_once_more_at_once_and_its_words_keep_their_place,
+        an_unheard_piece_reads_as_a_marker_with_its_place_and_the_words_around_it
+    );
 }

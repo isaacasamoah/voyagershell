@@ -10,6 +10,7 @@ export type SocketReply =
   | {
       focus: Focus;
       kind: "focus";
+      source?: TurnKind;
     }
   | {
       kind: "noted";
@@ -64,6 +65,7 @@ export type Context =
       id: string;
       kind: "portal";
     };
+export type TurnKind = "spoken" | "chat" | "app" | "typed";
 export type Reply = Response | Unanswered;
 export type Phase = "ready" | "saving" | "incomplete" | "closed";
 export type Split =

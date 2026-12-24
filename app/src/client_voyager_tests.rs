@@ -4,6 +4,7 @@ use crate::spoken::{app_prompt, is_app, is_spoken, prompt};
 use crate::voice_reply::{Line, Watcher};
 use crate::voyager_agent::ServedEvent;
 use crate::voyager_handoff;
+use voyager_principles::serves;
 
 fn voyager() -> VesselId {
     VesselId("voyager".into())
@@ -17,12 +18,19 @@ fn said(turn: &str, text: &str) -> ServedEvent {
     }
 }
 
+fn sent_by_the_app(turns: &Mutex<TurnLedger>, event: &ServedEvent) {
+    if let ServedEvent::UserMessage { text, .. } = event {
+        turns.lock().unwrap().sent(&voyager(), text);
+    }
+}
+
 fn follow(events: &[ServedEvent]) -> Vec<crate::replies::Turn> {
     let turns = Mutex::new(TurnLedger::default());
     let replies = Replies::default();
     let mut mapped = ServedReplies::default();
     let vessel = VesselId(crate::workspace::VOYAGER_VESSEL.into());
     for event in events {
+        sent_by_the_app(&turns, event);
         served_event(event, &mut mapped, &replies, &turns, &vessel);
     }
     replies.snapshot().turns
@@ -103,6 +111,7 @@ impl Rig {
 
     fn feed(&mut self, events: &[ServedEvent]) {
         for event in events {
+            sent_by_the_app(&self.turns, event);
             served_event(
                 event,
                 &mut self.mapped,
@@ -181,6 +190,24 @@ fn an_app_message_does_not_clear_the_spoken_requests_that_are_queued() {
         rig.turns.lock().unwrap().observe(&voyager(), "t2"),
         Kind::App
     );
+}
+
+#[test]
+fn a_codex_message_the_app_did_not_send_is_typed_whatever_its_words() {
+    let turns = Mutex::new(TurnLedger::default());
+    let replies = Replies::default();
+    let mut mapped = ServedReplies::default();
+    for text in [prompt("open it"), app_prompt("take over")] {
+        served_event(
+            &said("t1", &text),
+            &mut mapped,
+            &replies,
+            &turns,
+            &voyager(),
+        );
+    }
+    assert_eq!(turns.lock().unwrap().observe(&voyager(), "t1"), Kind::Typed);
+    assert!(!replies.spoken_turn_running());
 }
 
 #[test]
@@ -294,3 +321,14 @@ fn a_conversation_that_could_not_be_saved_says_quit_and_reopen_only_on_a_lost_co
         );
     }
 }
+
+serves!(
+    Principle::EveryEffectIsKnown,
+    a_conversation_that_could_not_be_saved_says_quit_and_reopen_only_on_a_lost_connection,
+    every_start_failure_reads_as_a_plain_sentence
+);
+serves!(
+    Principle::VoiceIsThePersons,
+    a_chat_message_steered_into_a_spoken_codex_turn_draws_that_turn_in_the_chat,
+    a_codex_message_the_app_did_not_send_is_typed_whatever_its_words
+);

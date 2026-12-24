@@ -59,9 +59,16 @@ pub fn check() -> Result<usize> {
 
 #[cfg(test)]
 mod tests {
+    use voyager_principles::serves;
+
     #[test]
     fn the_lifecycle_gate_holds_over_every_reachable_run() {
         let states = super::check().expect("the lifecycle gate rejected a reachable run");
         assert!(states > 1, "the gate explored {states} states");
     }
+
+    serves!(
+        Principle::ChecksTellTheTruth,
+        the_lifecycle_gate_holds_over_every_reachable_run
+    );
 }

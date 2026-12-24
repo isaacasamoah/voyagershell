@@ -1,5 +1,6 @@
 use super::*;
 use std::path::Path;
+use voyager_principles::serves;
 
 #[test]
 fn the_launch_settings_carry_one_sync_focus_hook_and_three_async_reply_hooks() {
@@ -278,3 +279,14 @@ fn the_launch_grants_no_other_permission_flag() {
         );
     }
 }
+
+serves!(
+    Principle::AuthorityIsThePersons,
+    a_launch_with_no_known_command_path_allows_only_the_bare_voyager_command,
+    the_launch_allows_the_voyager_command_by_its_bare_name_and_its_installed_path_only,
+    the_launch_grants_no_other_permission_flag
+);
+serves!(
+    Principle::VoiceIsThePersons,
+    both_launch_lines_carry_one_sync_skills_hook_at_session_start
+);

@@ -153,12 +153,16 @@ fn run_hooks(settings: &str, event: &str, prompt_id: &str, input: &serde_json::V
     }
 }
 
+fn pasted(prompt: &str) -> String {
+    format!("\n\n<pasted_content id=\"5db2\">\n{prompt}\n</pasted_content id=\"5db2\">\n")
+}
+
 fn chat_submit(settings: &str, prompt_id: &str, prompt: &str) {
     run_hooks(
         settings,
         "UserPromptSubmit",
         prompt_id,
-        &serde_json::json!({"hook_event_name":"UserPromptSubmit","prompt_id":prompt_id,"prompt":prompt}),
+        &serde_json::json!({"hook_event_name":"UserPromptSubmit","prompt_id":prompt_id,"prompt":pasted(prompt)}),
     );
 }
 
@@ -322,7 +326,7 @@ fn hooks_for(settings: &str, prompt_id: &str, prompt: &str, words: &str, events:
             continue;
         }
         if event == "UserPromptSubmit" {
-            input["prompt"] = serde_json::json!(prompt);
+            input["prompt"] = serde_json::json!(pasted(prompt));
         }
         run_hooks(settings, event, prompt_id, &input);
     }

@@ -15,14 +15,14 @@ use voyager_contract::{
 
 cases! {
     SplitBelow => "split-below",
-    LayoutSaveLoadThenHome => "layout-save-load-then-home",
+    LayoutSaveLoadThenHome serves Principle::ProgramsOutliveViews => "layout-save-load-then-home",
     SplitRightShortcut => "split-right-shortcut",
     ResizeDividers => "resize-dividers",
     MaximizeButton => "maximize-button",
     RestoreShortcut => "restore-shortcut",
     MoveVessel => "move-vessel",
     MoveCancelled => "move-cancelled",
-    RelaunchKeepsArrangement => "relaunch-keeps-arrangement",
+    RelaunchKeepsArrangement serves Principle::WorkIsNeverLost => "relaunch-keeps-arrangement",
     WindowResizeFitsGrid => "window-resize-fits-grid",
     MaximizeShortcutRestoreButton => "maximize-shortcut-restore-button",
     SplitBelowShortcut => "split-below-shortcut";

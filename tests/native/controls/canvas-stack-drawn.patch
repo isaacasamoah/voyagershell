@@ -1,0 +1,28 @@
+diff --git a/app/src/layout_store.rs b/app/src/layout_store.rs
+index f9b71bbd..f7a9b275 100644
+--- a/app/src/layout_store.rs
++++ b/app/src/layout_store.rs
+@@ -170,7 +170,7 @@ pub(crate) fn load(
+     crate::agent_programs::upgrade_stored_launches(&mut value);
+     match read(value) {
+         Reading::Open { layout, kept } => {
+-            let layout = match prepared(*layout, cwd) {
++            let mut layout = match prepared(*layout, cwd) {
+                 Ok(layout) => layout,
+                 Err(error) => {
+                     back_up(core, source)?;
+@@ -179,6 +179,14 @@ pub(crate) fn load(
+                     )));
+                 }
+             };
++            if matches!(
++                held.canvas.root,
++                voyager_contract::canvas::Node::Stack { .. }
++            ) && let voyager_contract::canvas::Node::Stack { selected, .. } =
++                &mut layout.canvas.root
++            {
++                *selected = 0;
++            }
+             let notice = core.layout.notice.take();
+             core.layout = LayoutKeep { kept, notice };
+             if imported {

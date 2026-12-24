@@ -1,5 +1,6 @@
 use super::tests::{recorded, services, terminal};
 use super::*;
+use voyager_principles::serves;
 
 fn workspace_line(id: &str, action: Action) -> String {
     serde_json::to_string(&SocketRequest::Workspace {
@@ -626,3 +627,20 @@ fn confirming_or_cancelling_a_voyage_close_is_refused_to_voyager_and_every_vesse
     }
     assert!(seen.lock().unwrap().is_empty());
 }
+
+serves!(
+    Principle::ArrangementIsThePersons,
+    focus_vessel_is_refused_even_to_voyager_and_points_to_peek,
+    peek_is_an_inspect_of_its_target_offered_only_to_voyager,
+    the_bound_voyager_is_offered_every_action_but_focus_and_the_persons_confirmations_at_whole_workspace_scope
+);
+serves!(
+    Principle::AuthorityIsThePersons,
+    another_vessels_workspace_calls_keep_no_scope,
+    confirming_or_cancelling_a_voyage_close_is_refused_to_voyager_and_every_vessel_with_nothing_queued,
+    creating_a_vessel_with_no_placement_to_sit_beside_and_maximizing_one_are_offered_only_to_the_bound_terminal,
+    focus_vessel_is_refused_even_to_voyager_and_points_to_peek,
+    peek_is_an_inspect_of_its_target_offered_only_to_voyager,
+    the_bound_voyager_is_offered_every_action_but_focus_and_the_persons_confirmations_at_whole_workspace_scope,
+    vessel_and_worktree_reach_the_owner_only_from_voyager
+);

@@ -12,8 +12,8 @@ use voyager_contract::{RenameTarget, VoyageId};
 
 cases! {
     ForegroundReachesAgentsList => "foreground-reaches-agents-list",
-    SilentProgramIsUnknown => "silent-program-is-unknown",
-    ReportStaysUntilReplaced => "report-stays-until-replaced",
+    SilentProgramIsUnknown serves Principle::EveryEffectIsKnown => "silent-program-is-unknown",
+    ReportStaysUntilReplaced serves Principle::EveryEffectIsKnown => "report-stays-until-replaced",
     ExitShownAfterCorePause => "exit-shown-after-core-pause";
     "silent-program-is-unknown" needs "foreground-reaches-agents-list",
     "report-stays-until-replaced" needs "foreground-reaches-agents-list",

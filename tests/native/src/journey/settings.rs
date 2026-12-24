@@ -11,13 +11,13 @@ use std::fs;
 use voyager_contract::settings::RESTART_WAITING;
 
 cases! {
-    ChoosingAnAgent => "choosing-an-agent-writes-the-file-and-stops-nothing",
-    BrokenHandEdit => "a-broken-hand-edit-shows-its-error-and-keeps-the-last-good",
-    RestartWaits => "restart-waits-for-the-turn",
-    RestartStopsOnlyVoyager => "restart-stops-only-voyager-and-starts-the-chosen-agent",
-    RestartResumes => "restart-on-the-same-agent-resumes-the-same-conversation",
-    BrokenStart => "a-file-broken-before-the-next-start-starts-the-last-good-agent",
-    BadEntryStart => "a-voyager-entry-that-cannot-start-says-why-in-plain-words";
+    ChoosingAnAgent serves Principle::ProgramsOutliveViews => "choosing-an-agent-writes-the-file-and-stops-nothing",
+    BrokenHandEdit serves Principle::WorkIsNeverLost => "a-broken-hand-edit-shows-its-error-and-keeps-the-last-good",
+    RestartWaits serves Principle::ProgramsOutliveViews => "restart-waits-for-the-turn",
+    RestartStopsOnlyVoyager serves Principle::ProgramsOutliveViews => "restart-stops-only-voyager-and-starts-the-chosen-agent",
+    RestartResumes serves Principle::WorkIsNeverLost => "restart-on-the-same-agent-resumes-the-same-conversation",
+    BrokenStart serves Principle::WorkIsNeverLost => "a-file-broken-before-the-next-start-starts-the-last-good-agent",
+    BadEntryStart serves Principle::EveryEffectIsKnown => "a-voyager-entry-that-cannot-start-says-why-in-plain-words";
     "a-broken-hand-edit-shows-its-error-and-keeps-the-last-good" needs "choosing-an-agent-writes-the-file-and-stops-nothing",
     "restart-stops-only-voyager-and-starts-the-chosen-agent" needs "restart-waits-for-the-turn",
     "restart-on-the-same-agent-resumes-the-same-conversation" needs "restart-stops-only-voyager-and-starts-the-chosen-agent",

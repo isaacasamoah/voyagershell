@@ -977,11 +977,6 @@ Each case has its own control. Two cases check two things, so each has a second 
 - `tests/native/controls/canvas-stack-kept.patch` clears every terminal Vessel's Core
   terminal when the canvas changes, so `applied-equals-proposal` fails first on the
   changed Vessels, and the drive does not reach `terminal-and-content-kept`.
-- `tests/native/controls/canvas-stack-reopened.patch` resets a stack's selection to its
-  first view on every load, and the app loads its layout after each save, so the live
-  drawn view is lost too. Only `selection-after-relaunch` reads the drawn view, and the
-  earlier cases read Core alone, so it is the case that fails, with the toggle's edge
-  drawn where the first view puts it and not where the second view's width puts it.
 - `tests/native/controls/canvas-stack-untouched.patch` makes an applied canvas update
   also change the context, so `applied-equals-proposal` fails.
 - `tests/native/controls/canvas-stack-once.patch` makes create-voyage make a second,
@@ -1244,8 +1239,8 @@ Core then sees a blocked status, are not shown. A second client on one thread is
 part of the self-test.
 
 The `agent-switch` journey changes Voyager's agent between Claude and Codex and needs `--codex` like `codex-voyager`. Each case quits the app, ends Voyager's programs through Core, rewrites the
-`voyager` entry in `launches.json` and launches the app again, because the app switches agent only at its next start. The sandbox sets `CLAUDE_CONFIG_DIR` and `CODEX_HOME` to folders under
-its own home, so no run reads the person's real Claude or Codex folders. The Claude stand-in records each prompt it handles, and its positional prompt, in a transcript under `CLAUDE_CONFIG_DIR/projects`,
+`voyager` entry in `launches.json` and launches the app again, because the app switches agent only at its next start. The Claude and Codex folders are under
+the sandbox's own home, so no run reads the person's real Claude or Codex folders. The Claude stand-in records each prompt it handles, and its positional prompt, in a transcript under `~/.claude/projects`,
 and runs a turn for the positional prompt through the real hooks. The real pinned Codex writes its own rollouts under `CODEX_HOME/sessions`. The battery does not run this journey.
 
 ### Claude stand-in
@@ -1271,13 +1266,12 @@ a line of the model log. A request line records whether its `x-api-key` header i
 stand-in's fake key, another key or none, never the value. The model counts any other
 key.
 
-`write_home` writes a plain Claude home into the empty sandbox home. Its `.claude.json`
-marks onboarding done, approves only the fake key and trusts only the fixture project,
-so no first-run screen opens. Its `settings.json` holds only `env`, with the stand-in's
-loopback address, the fake key, `DISABLE_AUTOUPDATER` and
+`write_home` writes a plain Claude home into the empty sandbox home. Its
+`~/.claude.json` marks onboarding done, approves only the fake key and trusts only the
+fixture project, so no first-run screen opens. Its `~/.claude/settings.json` holds only
+`env`, with the stand-in's loopback address, the fake key, `DISABLE_AUTOUPDATER` and
 `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`. It holds no permission rule, no hook and no
-mode. `CLAUDE_CONFIG_DIR` is that folder, so no run reads the person's own Claude
-folder. The package is read-only and updates are off, so no update writes anywhere.
+mode. The package is read-only and updates are off, so no update writes anywhere.
 
 **The self-test.** `claude-selftest` runs four exchanges in one sandbox. Each is a fresh
 `claude -p` in the fixture project. The request shapes it expects come from a recorded
@@ -1850,7 +1844,6 @@ The control runs with `reply-is-spoken` and `typed-reply-is-silent` picked, and 
 `typed-reply-is-silent`, which checks that no typed turn is ever spoken.
 `tests/native/controls/voice-first-paragraph.patch` speaks only the first line of the reply, as the filter did before it spoke the whole answer, and `reply-is-spoken` fails on it.
 `tests/native/controls/voice-hearing.patch` puts back the hearing instruction from before this rule, which asked in its own words for a transcript. A candidate built with it must fail `requests-are-written-down`.
-`tests/native/controls/voice-reply-marker.patch` stops the reply store from removing the reply marker `[vy]` that the stand-in starts every reply with. The marker is then spoken and noted in the chat. A candidate built with it fails first at `auto-on-speakers-keeps-the-microphone-paused`, the first case that checks a reply's pieces, because the pieces that play there start with the marker. Picked to `reply-is-spoken`, it fails that case too.
 `tests/native/controls/voice-room.patch` turns the speech detector off, so a turn starts after 0.2 s and ends on the plain level against the room's floor, as before the room rule but with no ceiling. A candidate built with it must fail `room-sound-is-never-a-turn`.
 `tests/native/controls/voice-quiet.patch` puts back the speech-band onset that came before the detector, a pre-emphasis level against its own floor for 0.2 s, in front of the detector, so a turn starts only when both hear speech. A candidate built with it must fail `quiet-voice-is-a-turn`.
 `tests/native/controls/voice-floor-wait.patch` holds the reply to "Dock on this fleet." for 100 s before it is rendered, so the next voice case that turns voice on reaches its floor wait with that reply still owed. A candidate built with it must fail that case with the reason "previous reply still playing after 60 s", with nothing fed after it, and the voice trace kept beside the failure. The failure is blamed on the product, because the trace shows a reply owed or playing, and on the fixture only when the trace shows neither.

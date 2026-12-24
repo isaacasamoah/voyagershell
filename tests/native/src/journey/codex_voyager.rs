@@ -13,14 +13,14 @@ use std::fs;
 use voyager_contract::{Action, Context};
 
 cases! {
-    ServerAndScreen => "server-and-screen-run-on-core",
+    ServerAndScreen serves Principle::AgnosticOfAgentAndWorkflow => "server-and-screen-run-on-core",
     RulesFirst => "rules-and-skills-reach-the-first-turn" setup,
-    Authority => "voyager-commands-on-the-server-keep-authority",
-    DockNote => "dock-note-reaches-the-next-turn",
-    ChatSteers => "chat-message-steers-the-running-turn",
-    SpokenReachesVoyager => "spoken-words-reach-the-codex-voyager-and-its-reply-is-spoken",
-    SpeechStopsTheSpokenTurn => "speech-while-the-codex-voyager-works-on-a-spoken-turn-stops-it-and-starts-a-new-turn",
-    Relaunch => "relaunch-resumes-the-same-conversation";
+    Authority serves Principle::AuthorityIsThePersons => "voyager-commands-on-the-server-keep-authority",
+    DockNote serves Principle::ContextIsExplicit => "dock-note-reaches-the-next-turn",
+    ChatSteers serves Principle::VoiceIsThePersons => "chat-message-steers-the-running-turn",
+    SpokenReachesVoyager serves Principle::AgnosticOfAgentAndWorkflow => "spoken-words-reach-the-codex-voyager-and-its-reply-is-spoken",
+    SpeechStopsTheSpokenTurn serves Principle::VoiceIsThePersons => "speech-while-the-codex-voyager-works-on-a-spoken-turn-stops-it-and-starts-a-new-turn",
+    Relaunch serves Principle::ProgramsOutliveViews | Principle::WorkIsNeverLost => "relaunch-resumes-the-same-conversation";
     "dock-note-reaches-the-next-turn" needs "voyager-commands-on-the-server-keep-authority",
 }
 
@@ -296,6 +296,11 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
                     .is_some_and(|text| text.contains(CHAT_HOLD))
             }))
         })?;
+        native.settle(
+            "the chat box empty once the first message is sent",
+            |seen| Some(seen.label(&Target::CHAT_COMPOSER).map(str::to_owned)),
+            |draft| draft.as_deref() == Some(""),
+        )?;
         super::chat::send(native, CHAT_STEER)?;
         let working = native.observe("the chat while the command runs", |seen| {
             Some(seen.shows(&Target::CHAT_STATUS))

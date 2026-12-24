@@ -2,6 +2,9 @@ use super::claude::Claude;
 use super::*;
 use crate::replies::Replies;
 use std::sync::Mutex;
+use voyager_principles::serves;
+
+mod program;
 
 struct Recorded {
     readings: Mutex<Vec<Standing>>,
@@ -36,138 +39,6 @@ impl Terminal for Recorded {
     }
 }
 
-fn rejected(kind: &str, message: &str) -> ProgramError {
-    ProgramError::Rejected {
-        kind: kind.into(),
-        message: message.into(),
-    }
-}
-
-#[test]
-fn a_live_program_that_reports_nothing_is_unknown_and_the_idle_words_are_idle() {
-    assert_eq!(standing_of(true, None), Standing::Unknown);
-    for state in ["idle", "done", "error"] {
-        assert_eq!(standing_of(true, Some(state)), Standing::Idle, "{state}");
-    }
-}
-
-#[test]
-fn working_and_blocked_are_read_from_the_programs_own_report() {
-    assert_eq!(standing_of(true, Some("working")), Standing::Working);
-    assert_eq!(standing_of(true, Some("blocked")), Standing::Blocked);
-}
-
-#[test]
-fn a_program_that_is_gone_is_not_running_whatever_it_last_said() {
-    assert_eq!(standing_of(false, Some("working")), Standing::NotRunning);
-    assert_eq!(standing_of(false, None), Standing::NotRunning);
-}
-
-#[test]
-fn a_failed_read_of_core_is_unknown_and_never_not_running() {
-    let lost = ProgramError::Uncertain("Core did not answer".into());
-    assert_eq!(standing_from(Err(lost)), Standing::Unknown);
-    let refused = ProgramError::Rejected {
-        kind: "not_found".into(),
-        message: "no such program".into(),
-    };
-    assert_eq!(standing_from(Err(refused)), Standing::Unknown);
-}
-
-#[test]
-fn a_program_core_reports_ended_or_gone_is_not_running() {
-    for state in [None, Some("done"), Some("working")] {
-        let ended = standing_from(Ok(ProgramReply::Status {
-            live: false,
-            state: state.map(str::to_owned),
-        }));
-        assert_eq!(ended, Standing::NotRunning);
-    }
-}
-
-#[test]
-fn an_unclear_answer_is_unknown() {
-    assert_eq!(
-        standing_from(Ok(ProgramReply::Status {
-            live: true,
-            state: Some("starting".into())
-        })),
-        Standing::Unknown
-    );
-    assert_eq!(standing_from(Ok(ProgramReply::Sent)), Standing::Unknown);
-    assert_eq!(
-        standing_from(Ok(ProgramReply::Live(true))),
-        Standing::Unknown
-    );
-}
-
-#[test]
-fn only_an_answer_that_says_not_working_counts_as_idle() {
-    let said = |live, state: Option<&str>| {
-        standing_from(Ok(ProgramReply::Status {
-            live,
-            state: state.map(str::to_owned),
-        }))
-    };
-    assert_eq!(said(true, Some("done")), Standing::Idle);
-    assert_eq!(said(true, None), Standing::Unknown);
-    assert_eq!(said(false, None), Standing::NotRunning);
-    assert_eq!(said(true, Some("working")), Standing::Working);
-}
-
-#[test]
-fn each_refusal_kind_gets_its_note() {
-    let notes = [
-        (
-            "blocked",
-            "Not sent. Voyager is waiting for an answer I can't show you.",
-        ),
-        ("not_found", "Not sent. Voyager isn't running."),
-        ("finished", "Not sent. Voyager isn't running."),
-        (
-            "busy",
-            "Not sent. Voyager can't take that right now. Try again in a moment.",
-        ),
-        (
-            "disconnected",
-            "Not sent. I lost the connection to Voyager.",
-        ),
-        ("conflict", "Not sent. I couldn't pass that to Voyager."),
-        (
-            "anything_else",
-            "Not sent. I couldn't pass that to Voyager.",
-        ),
-    ];
-    for (kind, note) in notes {
-        assert_eq!(
-            failure_of(&rejected(kind, "Core's own words")).reason(),
-            note,
-            "{kind}"
-        );
-    }
-}
-
-#[test]
-fn a_lost_or_unavailable_send_is_uncertain() {
-    let lost = [
-        ProgramError::Uncertain("Core result unconfirmed".into()),
-        ProgramError::Uncertain("Core cancelled: send cancelled before typing".into()),
-        ProgramError::Uncertain("Core internal: cannot save terminals".into()),
-        rejected("unavailable", "registry persistence timed out"),
-        rejected("unavailable", "t1 is still starting"),
-    ];
-    for error in &lost {
-        assert_eq!(failure_of(error), SendFailure::Uncertain, "{error:?}");
-    }
-}
-
-#[test]
-fn interrupting_a_terminal_voyager_presses_escape_once_and_gives_its_outcome() {
-    let voyager = Recorded::reading(&[]);
-    assert_eq!(voyager.interrupt(), Some("stopped".into()));
-    assert_eq!(*voyager.0.written.lock().unwrap(), ["escape"]);
-}
-
 struct Listener {
     standing: Standing,
     said: Mutex<Vec<String>>,
@@ -196,6 +67,7 @@ fn handed(name: &str, standing: Standing) -> Handed<Listener> {
             said: Mutex::default(),
         },
         spoken: profile.join(SPOKEN_FOLDER),
+        turns: Arc::default(),
     }
 }
 
@@ -260,13 +132,11 @@ fn a_typed_message_past_the_input_limit_is_handed_over_as_a_chat_prompt_and_neve
     let path = handed.spoken.join(&files[0]);
     assert_eq!(prompts.len(), 1);
     assert!(prompts[0].len() <= MAX_INPUT_BYTES);
-    assert_eq!(
-        crate::spoken::kind_of(&prompts[0]),
-        crate::spoken::Kind::Chat,
+    assert!(
+        prompts[0].starts_with(crate::spoken::CHAT),
         "{}",
         prompts[0]
     );
-    assert!(!crate::spoken::is_spoken(&prompts[0]), "{}", prompts[0]);
     assert!(prompts[0].contains(&path.display().to_string()));
     assert_eq!(fs::read_to_string(&path).unwrap(), message);
     let _ = fs::remove_dir_all(handed.spoken.parent().unwrap());
@@ -435,12 +305,15 @@ impl Signals {
     }
 
     fn served(&self, event: crate::voyager_agent::ServedEvent) {
+        if let crate::voyager_agent::ServedEvent::UserMessage { text, .. } = &event {
+            self.turns.lock().unwrap().sent(&voyager(), text);
+        }
         crate::client::served_event(
             &event,
             &mut self.mapped.lock().unwrap(),
             &self.replies,
             &self.turns,
-            &voyager_contract::VesselId(crate::workspace::VOYAGER_VESSEL.into()),
+            &voyager(),
         );
     }
 
@@ -925,3 +798,79 @@ fn a_restart_goes_ahead_once_the_escaped_turn_ends_when_the_follow_up_is_refused
 fn a_restart_goes_ahead_once_the_escaped_turn_ends_when_the_follow_up_is_refused_for_codex() {
     a_restart_goes_ahead_once_the_escaped_turn_ends_when_the_follow_up_is_refused(Agent::Codex);
 }
+
+fn voyager() -> VesselId {
+    VesselId(VOYAGER_VESSEL.into())
+}
+
+struct Hooked {
+    turns: Arc<Mutex<TurnLedger>>,
+    refuse: bool,
+    seen: Mutex<Vec<crate::spoken::Kind>>,
+}
+
+impl Voyager for Hooked {
+    fn standing(&self) -> Standing {
+        Standing::Idle
+    }
+    fn say(&self, prompt: &str) -> Result<(), SendFailure> {
+        if self.refuse {
+            return Err(SendFailure::Refused(Refusal::NotRunning));
+        }
+        let wrapped =
+            format!("<pasted_content id=\"5db2\">\n{prompt}\n</pasted_content id=\"5db2\">");
+        let mut turns = self.turns.lock().unwrap();
+        let kind = turns.arrived(&voyager(), "p1", &wrapped);
+        self.seen.lock().unwrap().push(kind);
+        Ok(())
+    }
+    fn interrupt(&self) -> Option<String> {
+        None
+    }
+}
+
+fn hooked(refuse: bool) -> Handed<Hooked> {
+    let turns = Arc::new(Mutex::new(TurnLedger::default()));
+    Handed {
+        voyager: Hooked {
+            turns: turns.clone(),
+            refuse,
+            seen: Mutex::default(),
+        },
+        spoken: std::env::temp_dir().join(format!("voyager-hooked-{}", std::process::id())),
+        turns,
+    }
+}
+
+#[test]
+fn a_send_is_recorded_before_it_reaches_the_agent() {
+    let handed = hooked(false);
+    handed
+        .say(&crate::spoken::prompt("open the roadmap"))
+        .unwrap();
+    handed
+        .say(&crate::spoken::chat_prompt("and the fleet"))
+        .unwrap();
+    assert_eq!(
+        *handed.voyager.seen.lock().unwrap(),
+        [crate::spoken::Kind::Spoken, crate::spoken::Kind::Chat]
+    );
+}
+
+#[test]
+fn a_refused_send_leaves_nothing_to_claim() {
+    let handed = hooked(true);
+    let request = crate::spoken::prompt("open the roadmap");
+    assert!(handed.say(&request).is_err());
+    let mut turns = handed.turns.lock().unwrap();
+    let kind = turns.arrived(&voyager(), "p1", &request);
+    assert_eq!(kind, crate::spoken::Kind::Typed);
+}
+
+serves!(
+    Principle::VoiceIsThePersons,
+    a_handoff_while_voyager_is_idle_keeps_only_the_five_latest_spoken_files,
+    a_handoff_while_voyager_works_deletes_no_spoken_file,
+    a_spoken_request_past_the_input_limit_arrives_whole_through_a_file_the_prompt_names,
+    a_typed_message_past_the_input_limit_is_handed_over_as_a_chat_prompt_and_never_as_spoken
+);

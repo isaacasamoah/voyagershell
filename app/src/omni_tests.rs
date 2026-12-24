@@ -1,5 +1,6 @@
 use super::*;
 use std::sync::Mutex;
+use voyager_principles::serves;
 
 fn settings(root: &Path) -> Settings {
     Settings {
@@ -435,3 +436,8 @@ fn a_kept_clip_with_a_long_silence_before_its_sound_is_trimmed_on_load_and_when_
     assert_eq!(kept.get(Phrase::Sent), Some(opening(135, 10, 600)));
     assert_eq!(fresh.load(Phrase::Sent), Some(opening(135, 10, 600)));
 }
+
+serves!(
+    Principle::ResponsiveAtAnyLoad,
+    the_engine_keeps_no_prompt_cache_in_memory_so_distinct_requests_never_grow_it
+);

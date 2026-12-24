@@ -50,13 +50,7 @@ silent room, the end of a turn, a reply and a fault all leave it on.
    for words that reached Voyager. A refusal or an unconfirmed send plays its own line
    instead, and a Voyager that is blocked or gone gets nothing and its line plays.
    A message typed in the chat window takes the same send with the `[chat]`
-   marker instead, as [The chat window](#the-chat-window) describes. A
-   Claude Voyager gets the request through the app's send to its Core terminal, and
-   its focus hook reads the marker and tells the app that the turn is spoken. A Codex
-   Voyager gets it through the app's own connection to the Codex server. The server
-   echoes the person's message back with its turn id, and the app marks that turn
-   spoken when the echoed text starts with the marker (`follow_served` in
-   `app/src/client_voyager.rs`).
+   marker instead, as [The chat window](#the-chat-window) describes.
 7. Listening resumes when the last sound of the turn ends. Each later turn is a new
    message, as [Speaking again](#speaking-again) describes.
 
@@ -220,11 +214,7 @@ of the development laptop, mixing included.
 
 ## Speaking the reply
 
-Only a turn that the app's ledger marked spoken is ever read aloud. For a Claude
-Voyager, the ledger marks a turn when the focus hook sees the `[spoken]` marker on its
-own prompt id. For a Codex Voyager, it marks the turn whose id the server echoes with
-the person's message, when that message starts with the marker. Either way, a
-reply is never judged spoken by guessing which prompt came last. The voice layer reads
+Only a turn that the app's ledger marked spoken is ever read aloud. The voice layer reads
 the same store of Voyager's replies that the chat reads, `app/src/replies.rs`, on its
 own thread, off the canvas path. A typed turn, a Core note and a turn of any other
 Vessel stay silent. The store has already removed the reply marker `[vy]` that
@@ -236,10 +226,7 @@ The app also sends Voyager messages of its own, such as the first message of a C
 start. They begin with `[app]`, built by `spoken::app_prompt`. The ledger holds such a turn as
 an app turn, apart from a spoken turn and from the person's typed one. Its reply is never
 read aloud, and stays out of the chat unless a chat message joins that turn while it runs
-(#550). The message is never added to the chat as the person's. It does not clear the spoken requests the ledger has queued. For a Claude Voyager,
-the focus hook reads the marker and sends the prompt id with `kind` app, and the socket
-records a turn as an app turn only when that kind is set. For a Codex Voyager, `served_event` in
-`app/src/client_voyager.rs` records the turn whose echoed text starts with the marker.
+(#550). The message is never added to the chat as the person's. It does not clear the spoken requests the ledger has queued.
 
 Each message Voyager writes in a spoken turn is read aloud once, as soon as Voyager
 finishes writing it. The rule is `voice_reply::Watcher`. A message is finished when the
@@ -577,7 +564,7 @@ The background Voyager reads the guide in two places. Its launch prompt is the
 background-session line, the reply-marker rule `spoken::reply_rule`, the app-message rule
 `spoken::app_rule`, the chat rule `spoken::chat_rule` and the guide.
 Claude Code ignores the launch prompt on a resumed conversation, so the focus hook
-sends its rules after the dock line at every prompt, picked by the prompt's marker. A
+sends its rules after the dock line at every prompt. A
 Codex Voyager gets every rule once, the chat rule included, as its developer
 instructions, which a resume keeps. The background-session line
 stays beside the marker rule because it is part of the marker mechanism. It lets

@@ -5,9 +5,9 @@ use anyhow::Result;
 use voyager_contract::layout_document::{BACKUP, DOCUMENT, Reading, read};
 
 cases! {
-    NoticeDrawn => "corrupt-layout-notice-drawn",
-    CorruptLayoutBackedUp => "corrupt-layout-copied-to-backup",
-    WorkspaceStartsFresh => "workspace-starts-fresh",
+    NoticeDrawn serves Principle::WorkIsNeverLost => "corrupt-layout-notice-drawn",
+    CorruptLayoutBackedUp serves Principle::WorkIsNeverLost => "corrupt-layout-copied-to-backup",
+    WorkspaceStartsFresh serves Principle::WorkIsNeverLost => "workspace-starts-fresh",
 }
 
 pub const CONTROL: Case = Case::CorruptLayoutBackedUp;
