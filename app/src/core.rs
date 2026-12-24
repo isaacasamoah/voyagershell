@@ -204,7 +204,7 @@ impl Core {
                 message: "Use a dedicated voyager- session".into(),
             });
         }
-        let mut child = Command::new(env::var_os("VOYAGER_HC").unwrap_or_else(|| "hc".into()))
+        let mut child = Command::new(program())
             .args(["connect", "--session", session])
             .env("HC_SESSION", session)
             .env("HC_SOCKET", crate::core_endpoint::endpoint(session))
@@ -918,6 +918,10 @@ impl Drop for Core {
             eprintln!("Core bridge wait failed: {error}");
         }
     }
+}
+
+pub fn program() -> std::ffi::OsString {
+    env::var_os("VOYAGER_HC").unwrap_or_else(|| "hc".into())
 }
 
 #[cfg(test)]

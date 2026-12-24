@@ -71,7 +71,7 @@ fn watch_releases(canvas: WeakEntity<host::CanvasHost>, cx: &mut App) {
         return;
     };
     let (sent, offers) = async_channel::unbounded();
-    voyager_app::release::watch(install, sent);
+    voyager_app::release::watch(install, voyager_app::core::program(), sent);
     cx.spawn(async move |cx: &mut AsyncApp| {
         while let Ok(offer) = offers.recv().await {
             let _ = cx.update(|cx| {

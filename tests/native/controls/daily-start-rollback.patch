@@ -1,10 +1,10 @@
 diff --git a/app/src/install.rs b/app/src/install.rs
-index 86065bc7..f249cef8 100644
+index 53e5477e..c52d48e0 100644
 --- a/app/src/install.rs
 +++ b/app/src/install.rs
-@@ -230,10 +230,6 @@ impl Install {
-             .clone()
+@@ -277,10 +277,6 @@ impl Install {
              .ok_or_else(|| io::Error::other("There is no previous build to return to"))?;
+         self.skip(&switch.to)?;
          self.point(Link::Current, &from)?;
 -        match &switch.before {
 -            Some(before) => self.point(Link::Previous, before)?,
