@@ -277,7 +277,10 @@ pub fn drawn_for(frame: &Frame, window: Geometry) -> bool {
 }
 
 pub fn region(frame: &Frame, bounds: &Rect) -> Geometry {
-    let scale = frame.window.scale;
+    scaled(frame.window.scale, bounds)
+}
+
+pub fn scaled(scale: f32, bounds: &Rect) -> Geometry {
     let (left, top) = ((bounds.x * scale).ceil(), (bounds.y * scale).ceil());
     let right = ((bounds.x + bounds.width) * scale).floor().max(left);
     let bottom = ((bounds.y + bounds.height) * scale).floor().max(top);

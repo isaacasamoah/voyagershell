@@ -17,7 +17,8 @@ pub const BLOCKED_REPLY: &str = "The second program is stopped.";
 pub const CHAT_MARKER: &str = "[chat]";
 pub const CHAT_REPLY: &str = "Chat reply from the stand-in.";
 pub const CHAT_PARTS: [&str; 2] = ["The first part of a held answer, ", "and the second part."];
-pub const CHAT_FAILURE: &str = "stand-in failure";
+pub const CHAT_FAILURE: &str =
+    "stand-in failure, the model was overloaded and stopped before it could answer this message";
 pub const CHAT_FOLDED_REPLY: &str = "Both of your messages, answered in one reply.";
 pub const TYPED_LINE: &str = "Typed:";
 const CHAT_HOLD_WORD: &str = "hold";

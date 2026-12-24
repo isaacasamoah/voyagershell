@@ -1,0 +1,26 @@
+diff --git a/desktop/canvas/chat.ts b/desktop/canvas/chat.ts
+index aa56361..5258ac8 100644
+--- a/desktop/canvas/chat.ts
++++ b/desktop/canvas/chat.ts
+@@ -163,7 +163,7 @@ export class Chat {
+       .flex_col()
+       .w_full()
+       .min_h(1)
+-      .px(12)
++      .px(0)
+       .py(4)
+       .gap(10);
+     for (const message of this.state?.messages || []) {
+diff --git a/desktop/canvas/chat.js b/desktop/canvas/chat.js
+index 3dba184..4193053 100644
+--- a/desktop/canvas/chat.js
++++ b/desktop/canvas/chat.js
+@@ -135,7 +135,7 @@ export class Chat {
+       .flex_col()
+       .w_full()
+       .min_h(1)
+-      .px(12)
++      .px(0)
+       .py(4)
+       .gap(10);
+     for (const message of this.state?.messages || []) {

@@ -260,7 +260,9 @@ features:
         guards: ['type:contract/src/socket.rs#SocketRequest']
         checks:
           - 'journey:chat/answer-drawn-whole'
+          - 'journey:chat/long-answer-look'
           - 'journey:chat/failed-turn-is-drawn'
+          - 'journey:chat/failed-turn-look'
           - 'journey:voyager-command/chat-says-why-nothing-was-sent'
           - 'test:app/src/chat_tests.rs#a_refused_send_draws_nothing_and_says_why'
           - 'journey:socket-dock/tool-call-round-trip'
@@ -888,7 +890,7 @@ features:
     owner: conversation-provider
     shared_with: [desktop-presentation]
     proof: native
-    state: {behavior: covered, performance: none, visual: none, debug: covered}
+    state: {behavior: covered, performance: none, visual: covered, debug: covered}
     platforms: [linux]
     checks: []
     native_journeys: [chat]
@@ -913,7 +915,9 @@ features:
         guards: ['type:contract/src/socket.rs#SocketRequest']
         checks:
           - 'journey:chat/answer-drawn-whole'
+          - 'journey:chat/long-answer-look'
           - 'journey:chat/failed-turn-is-drawn'
+          - 'journey:chat/failed-turn-look'
           - 'journey:voyager-command/chat-says-why-nothing-was-sent'
           - 'test:app/src/chat_tests.rs#a_refused_send_draws_nothing_and_says_why'
           - 'journey:socket-dock/tool-call-round-trip'
@@ -1720,7 +1724,9 @@ features:
         guards: ['type:contract/src/socket.rs#SocketRequest']
         checks:
           - 'journey:chat/answer-drawn-whole'
+          - 'journey:chat/long-answer-look'
           - 'journey:chat/failed-turn-is-drawn'
+          - 'journey:chat/failed-turn-look'
           - 'journey:voyager-command/chat-says-why-nothing-was-sent'
           - 'test:app/src/chat_tests.rs#a_refused_send_draws_nothing_and_says_why'
           - 'journey:socket-dock/tool-call-round-trip'
@@ -2403,6 +2409,7 @@ features:
       - tests/native/src/journey/avatar_drag.rs
       - tests/native/src/journey/canvas_stack.rs
       - tests/native/src/journey/chat.rs
+      - tests/native/src/journey/chat/look.rs
       - tests/native/src/journey/claude_voyager.rs
       - tests/native/src/journey/codex_voyager.rs
       - tests/native/src/journey/controls.rs

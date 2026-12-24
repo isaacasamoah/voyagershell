@@ -711,6 +711,10 @@ const SOURCES: &[(&str, &[u8])] = &[
     ),
     ("src/journey/chat.rs", include_bytes!("journey/chat.rs")),
     (
+        "src/journey/chat/look.rs",
+        include_bytes!("journey/chat/look.rs"),
+    ),
+    (
         "src/journey/core_events.rs",
         include_bytes!("journey/core_events.rs"),
     ),

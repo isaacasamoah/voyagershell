@@ -151,7 +151,7 @@ journeys = ["chat"]
 platforms = ["linux"]
 behavior = "covered"
 performance = "none"
-visual = "none"
+visual = "covered"
 debug = "covered"
 
 [[feature]]

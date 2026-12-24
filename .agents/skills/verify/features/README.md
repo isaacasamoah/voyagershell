@@ -20,7 +20,7 @@ tier. `none` means nothing does.
 | Selection | covered | none | covered | covered | terminal-input | linux |
 | Clipboard | covered | none | none | covered | terminal-input | linux |
 | Avatar docking / drag | none | none | none | none | avatar-drag, socket-dock | linux |
-| Chat | covered | none | none | covered | chat | linux |
+| Chat | covered | none | covered | covered | chat | linux |
 | Voice | covered | none | none | covered | voice, voice-talk-over | linux |
 | Layouts / Home | covered | none | none | none | arrangement | linux |
 | Worktrees | covered | none | none | covered | worktrees | linux |

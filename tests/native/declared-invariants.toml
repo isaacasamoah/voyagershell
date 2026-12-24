@@ -718,7 +718,7 @@ source = "AGENTS.md, Content and provider boundaries; Isaac, 3 Nov 2026 owner UX
 features = ["chat", "vessels", "scripts-live-edit"]
 guard = ["type:contract/src/socket.rs#SocketRequest"]
 type_gap = "Voyager's `voyager do workspace` request is checked against the live layout at the owner, but nothing in the types stops a future caller from acting on a copy."
-check = ["journey:chat/answer-drawn-whole", "journey:chat/failed-turn-is-drawn", "journey:voyager-command/chat-says-why-nothing-was-sent", "test:app/src/chat_tests.rs#a_refused_send_draws_nothing_and_says_why", "journey:socket-dock/tool-call-round-trip", "journey:canvas-stack/voyager-creates-a-voyage-and-vessel"]
+check = ["journey:chat/answer-drawn-whole", "journey:chat/long-answer-look", "journey:chat/failed-turn-is-drawn", "journey:chat/failed-turn-look", "journey:voyager-command/chat-says-why-nothing-was-sent", "test:app/src/chat_tests.rs#a_refused_send_draws_nothing_and_says_why", "journey:socket-dock/tool-call-round-trip", "journey:canvas-stack/voyager-creates-a-voyage-and-vessel"]
 gap = "No case renames a Vessel and then asks Voyager for it by the new name."
 confidence = "stated"
 
