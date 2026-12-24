@@ -259,7 +259,7 @@ journeys = ["canvas-stack"]
 platforms = ["linux"]
 behavior = "covered"
 performance = "none"
-visual = "none"
+visual = "covered"
 debug = "none"
 
 [[feature]]
