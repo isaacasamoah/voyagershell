@@ -1219,6 +1219,29 @@ mod tests {
             ),
             (Journey::Chat, "peek-stays-here", &["open-chat"]),
             (
+                Journey::CanvasStack,
+                "applied-equals-proposal",
+                &["voyager-creates-a-voyage-and-vessel", "quit"],
+            ),
+            (
+                Journey::CanvasStack,
+                "applied-update-is-drawn",
+                &[
+                    "voyager-creates-a-voyage-and-vessel",
+                    "applied-equals-proposal",
+                    "quit",
+                ],
+            ),
+            (
+                Journey::CanvasStack,
+                "selection-after-relaunch",
+                &[
+                    "voyager-creates-a-voyage-and-vessel",
+                    "applied-equals-proposal",
+                    "quit",
+                ],
+            ),
+            (
                 Journey::AgentSplit,
                 "voyager-resizes-a-split",
                 &["bad-split-places-nothing"],

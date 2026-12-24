@@ -977,11 +977,6 @@ Each case has its own control. Two cases check two things, so each has a second 
 - `tests/native/controls/canvas-stack-kept.patch` clears every terminal Vessel's Core
   terminal when the canvas changes, so `applied-equals-proposal` fails first on the
   changed Vessels, and the drive does not reach `terminal-and-content-kept`.
-- `tests/native/controls/canvas-stack-reopened.patch` resets a stack's selection to its
-  first view on every load, and the app loads its layout after each save, so the live
-  drawn view is lost too. Only `selection-after-relaunch` reads the drawn view, and the
-  earlier cases read Core alone, so it is the case that fails, with the toggle's edge
-  drawn where the first view puts it and not where the second view's width puts it.
 - `tests/native/controls/canvas-stack-untouched.patch` makes an applied canvas update
   also change the context, so `applied-equals-proposal` fails.
 - `tests/native/controls/canvas-stack-once.patch` makes create-voyage make a second,
