@@ -26,7 +26,6 @@ const SHELL_STARTUP: [&str; 4] = [".bashrc", ".bash_profile", ".profile", ".inpu
 pub const ENVIRONMENT: &[(&str, &str)] = &[
     ("PATH", "/voyager/bin:/usr/bin"),
     ("HOME", HOME),
-    ("CLAUDE_CONFIG_DIR", CLAUDE_CONFIG),
     ("CODEX_HOME", CODEX_CONFIG),
     ("SHELL", "/bin/bash"),
     ("LANG", "C.UTF-8"),
