@@ -1,3 +1,4 @@
+use crate::inputs::External;
 use crate::journey::Journey;
 use crate::system::{self, Pinned};
 use anyhow::{Context, Result, anyhow, bail, ensure};
@@ -10,7 +11,6 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::thread::sleep;
 use std::time::{Duration, Instant};
-use voyager_contract::layout_document::DOCUMENT;
 
 const HISTORY_HEADS: usize = 10;
 const MINIMUM_TIMED_RUNS: usize = 2;
@@ -468,59 +468,28 @@ fn journey_inputs(
     other: &Build,
     fixtures: &Path,
 ) -> Result<Vec<OsString>, String> {
-    match journey {
-        Journey::Profile => {
-            let document = fixtures.join("core-document").join("verifier-probe.json");
-            if !document.is_file() {
+    let inputs = journey.inputs();
+    let mut external = Vec::new();
+    for input in inputs.external {
+        match input {
+            External::SecondBuild => external.extend(second_build(other)),
+            _ => {
                 return Err(format!(
-                    "the committed profile fixtures are missing under {}",
-                    fixtures.display()
+                    "it needs {}, which the battery does not supply",
+                    input.asks_for()
                 ));
             }
-            let mut args = profile_fixture(journey, fixtures)?;
-            args.extend(core_document("voyager-verifier-probe", &document));
-            args.extend(second_build(other));
-            Ok(args)
         }
-        Journey::DailyStart => Ok(second_build(other)),
-        Journey::ProfileUpdates | Journey::ManifestVessel | Journey::CanvasStack => {
-            profile_fixture(journey, fixtures)
-        }
-        Journey::LayoutCompat => layout_seed(fixtures, "newer-additions.json"),
-        Journey::LayoutRefused => layout_seed(fixtures, "newer-min-reader.json"),
-        Journey::LayoutCorrupt => layout_seed(fixtures, "corrupt.json"),
-        Journey::Voice | Journey::VoiceTalkOver => Err(
-            "it needs --audio on and a --voice-engine folder, which the battery does not supply"
-                .into(),
-        ),
-        Journey::CodexVoyager | Journey::AgentSwitch | Journey::Settings => Err(
-            "it needs --codex and --codex-sha256 for the Codex package, which the battery does not supply"
-                .into(),
-        ),
-        Journey::ClaudeVoyager => Err(
-            "it needs --claude and --claude-sha256 for the Claude Code package, which the battery does not supply"
-                .into(),
-        ),
-        Journey::ReleaseUpdate => Err(
-            "it needs a release build and a newer source build as its second, which the battery does not supply"
-                .into(),
-        ),
-        _ => Ok(Vec::new()),
     }
-}
-
-fn profile_fixture(journey: Journey, fixtures: &Path) -> Result<Vec<OsString>, String> {
-    let Some(name) = journey.profile_fixture() else {
-        return Ok(Vec::new());
-    };
-    let folder = fixtures.join(name);
-    if !folder.is_dir() {
-        return Err(format!(
-            "the committed profile fixture is missing: {name} under {}",
-            fixtures.display()
-        ));
+    let mut args = Vec::new();
+    for fixture in inputs.fixtures {
+        let value = fixture
+            .value(fixtures)
+            .map_err(|error| format!("{error:#}"))?;
+        args.extend([fixture.flag_name().into(), value.into()]);
     }
-    Ok(vec!["--profile-fixture".into(), folder.into()])
+    args.extend(external);
+    Ok(args)
 }
 
 fn second_build(other: &Build) -> Vec<OsString> {
@@ -535,23 +504,6 @@ fn second_build(other: &Build) -> Vec<OsString> {
         args.push(folder.into());
     }
     args
-}
-
-fn core_document(name: &str, file: &Path) -> [OsString; 2] {
-    let mut named = OsString::from(format!("{name}="));
-    named.push(file);
-    ["--core-document".into(), named]
-}
-
-fn layout_seed(fixtures: &Path, file: &str) -> Result<Vec<OsString>, String> {
-    let seed = fixtures.join("layout-compat").join(file);
-    if !seed.is_file() {
-        return Err(format!(
-            "the committed layout fixture {file} is missing under {}",
-            fixtures.display()
-        ));
-    }
-    Ok(core_document(DOCUMENT, &seed).into())
 }
 
 fn split_runnable(options: &Options) -> (Vec<Journey>, Vec<String>) {
@@ -1047,33 +999,47 @@ mod tests {
     fn profile_with_missing_fixtures_is_not_run_with_a_reason() {
         let base = build(Side::Base, "base");
         let reason = journey_inputs(Journey::Profile, &base, Path::new("/nowhere")).unwrap_err();
-        assert!(reason.contains("fixtures are missing"));
+        assert!(reason.contains("fixture is missing"), "{reason}");
     }
 
     #[test]
     fn journeys_without_inputs_get_none() {
         let base = build(Side::Base, "base");
-        let seeded = [
-            Journey::Profile,
-            Journey::ProfileUpdates,
-            Journey::ManifestVessel,
-            Journey::CanvasStack,
-            Journey::LayoutCompat,
-            Journey::LayoutRefused,
-            Journey::LayoutCorrupt,
-            Journey::Voice,
-            Journey::VoiceTalkOver,
-            Journey::DailyStart,
-            Journey::ReleaseUpdate,
-            Journey::CodexVoyager,
-            Journey::AgentSwitch,
-            Journey::Settings,
-            Journey::ClaudeVoyager,
-        ];
-        for journey in Journey::ALL.iter().filter(|j| !seeded.contains(j)) {
-            let args = journey_inputs(*journey, &base, Path::new("/nowhere")).unwrap();
-            assert!(args.is_empty());
+        for journey in Journey::ALL {
+            let inputs = journey.inputs();
+            if inputs.fixtures.is_empty() && inputs.external.is_empty() {
+                let args = journey_inputs(*journey, &base, Path::new("/nowhere")).unwrap();
+                assert!(args.is_empty(), "{}", journey.name());
+            }
         }
+    }
+
+    #[test]
+    fn only_a_journey_whose_external_inputs_are_a_second_build_is_supplied() {
+        let base = build(Side::Base, "base");
+        let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures");
+        for journey in Journey::ALL {
+            let external = journey.inputs().external;
+            let supplied = external.iter().all(|input| *input == External::SecondBuild);
+            let outcome = journey_inputs(*journey, &base, &fixtures);
+            assert_eq!(outcome.is_ok(), supplied, "{}", journey.name());
+            if let Err(reason) = outcome {
+                assert!(reason.contains("the battery does not supply"), "{reason}");
+            }
+        }
+    }
+
+    #[test]
+    fn settings_and_release_update_are_not_run_and_say_what_they_need() {
+        let base = build(Side::Base, "base");
+        let reason = journey_inputs(Journey::Settings, &base, Path::new("/nowhere")).unwrap_err();
+        assert!(
+            reason.contains("--codex") && reason.contains("--codex-sha256"),
+            "{reason}"
+        );
+        let reason =
+            journey_inputs(Journey::ReleaseUpdate, &base, Path::new("/nowhere")).unwrap_err();
+        assert!(reason.contains("VOYAGER_RELEASE=1"), "{reason}");
     }
 
     #[test]
@@ -1133,7 +1099,7 @@ mod tests {
 
     #[test]
     fn each_layout_journey_is_seeded_with_the_committed_fixture_it_needs() {
-        use voyager_contract::layout_document::{Reading, read};
+        use voyager_contract::layout_document::{DOCUMENT, Reading, read};
         let base = build(Side::Base, "base");
         let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures");
         for journey in [

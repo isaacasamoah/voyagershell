@@ -79,17 +79,6 @@ macro_rules! cases {
 }
 pub(crate) use cases;
 
-impl Journey {
-    pub fn profile_fixture(self) -> Option<&'static str> {
-        match self {
-            Journey::Profile => Some("profile-theme"),
-            Journey::ProfileUpdates => Some("profile-updates"),
-            Journey::ManifestVessel | Journey::CanvasStack => Some("manifest-vessel"),
-            _ => None,
-        }
-    }
-}
-
 macro_rules! journeys {
     ($(
         $variant:ident => $name:literal in $module:ident,
@@ -325,7 +314,13 @@ impl Journey {
             .map(|journey| {
                 let more = journey.more_controls();
                 let primary = journey.control();
-                json!({"journey":journey,"cases":journey.cases(),"setup":journey.setup(),"needs":journey.needs(),"sidebar":journey.sidebar(),"smallestWindow":journey.window(),"coreDelay":journey.core_delay(),"talkOver":journey.talk_over(),"control":primary,"moreControls":more})
+                let external: Vec<_> = journey
+                    .inputs()
+                    .external
+                    .iter()
+                    .map(|input| json!({"input":input,"asksFor":input.asks_for()}))
+                    .collect();
+                json!({"journey":journey,"cases":journey.cases(),"setup":journey.setup(),"needs":journey.needs(),"externalInputs":external,"sidebar":journey.sidebar(),"smallestWindow":journey.window(),"coreDelay":journey.core_delay(),"talkOver":journey.talk_over(),"control":primary,"moreControls":more})
             })
             .collect()
     }
@@ -636,19 +631,6 @@ mod tests {
     use voyager_principles::serves;
 
     const JOURNEY: Journey = Journey::TerminalScrolling;
-
-    #[test]
-    fn every_named_profile_fixture_is_committed() {
-        let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures");
-        let named: Vec<_> = Journey::ALL
-            .iter()
-            .filter_map(|journey| journey.profile_fixture().map(|name| (journey.name(), name)))
-            .collect();
-        assert_eq!(named.len(), 4);
-        for (journey, name) in named {
-            assert!(fixtures.join(name).is_dir(), "{journey} names {name}");
-        }
-    }
 
     mod declared {
         cases! {
