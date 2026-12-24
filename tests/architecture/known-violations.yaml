@@ -30,18 +30,6 @@ known:
     limit: 1537
     owner: isaac
     reason: 'File is over 1000 lines. It may shrink, and lowering this limit with it keeps it from growing back. Splitting it below 1000 lines clears it.'
-  - id: 'file-size: app/src/audio_io.rs'
-    limit: 1005
-    owner: isaac
-    reason: 'File is over 1000 lines. It may shrink, and lowering this limit with it keeps it from growing back. Splitting it below 1000 lines clears it.'
-  - id: 'file-size: app/src/voyager_adapter/tests.rs'
-    limit: 1006
-    owner: isaac
-    reason: 'File is over 1000 lines. It may shrink, and lowering this limit with it keeps it from growing back. Splitting it below 1000 lines clears it.'
-  - id: 'file-size: app/src/workspace/tests.rs'
-    limit: 1002
-    owner: isaac
-    reason: 'File is over 1000 lines. It may shrink, and lowering this limit with it keeps it from growing back. Splitting it below 1000 lines clears it.'
   - id: 'file-size: desktop/canvas/main.ts'
     limit: 1990
     owner: isaac

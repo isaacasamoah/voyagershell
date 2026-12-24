@@ -217,6 +217,7 @@ Owns files:
 - `app/src/omni.rs`
 - `app/src/omni_tests.rs`
 - `app/src/audio_io.rs`
+- `app/src/audio_io/tests.rs`
 - `app/src/silero.rs`
 - `app/src/http1.rs`
 - `app/src/voice_adapter.rs`
@@ -234,6 +235,7 @@ Owns files:
 - `app/src/voyager_adapter/codex_tests.rs`
 - `app/src/voyager_adapter/contract.rs`
 - `app/src/voyager_adapter/tests.rs`
+- `app/src/voyager_adapter/tests/program.rs`
 - `app/src/voice_reply.rs`
 - `app/src/voice_parts.rs`
 - `app/src/voice_speaker.rs`
