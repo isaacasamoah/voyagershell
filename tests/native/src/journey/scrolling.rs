@@ -1,4 +1,4 @@
-use super::{Case as _, Cases, Verdict, cases};
+use super::{Cases, Verdict, cases};
 use crate::inspection::Target;
 use crate::native::{
     CANVAS_REFRESH, Lines, Native, Stopwatch, Terminal, Wheel, after_entry, clock, epoch_millis,
@@ -52,20 +52,21 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
     let encodings = [
         (
             Case::Arrows,
+            "arrows",
             "keys",
             "wheel",
             "the program received cursor keys and no wheel reports",
         ),
         (
             Case::Mouse,
+            "mouse",
             "wheel",
             "keys",
             "the program received wheel reports and no cursor keys",
         ),
     ];
-    for (case, sent, withheld, encoded) in encodings {
+    for (case, mode, sent, withheld, encoded) in encodings {
         cases.check(native, case, |native| {
-            let mode = case.name();
             let path = native.system.evidence.join(format!("{mode}-state.json"));
             terminal.line(
                 native,
