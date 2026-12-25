@@ -1,7 +1,8 @@
 use super::layout::{born, split_right};
+use super::manifest_vessel::{self, open_picker, opened};
 use super::{Cases, Verdict, cases};
 use crate::frames::rank;
-use crate::inspection::{centre, contains};
+use crate::inspection::{Target, centre, contains};
 use crate::native::{
     Defect, EXPECTATION, KEY_SPACING, LOOK, Lines, Native, Patch, Terminal, boxes, changed, pid,
     quote, repainted, state, vessels,
@@ -38,8 +39,11 @@ cases! {
     ClickCountsCharacters serves Principle::WorkIsNeverLost => "a-click-across-a-wide-character-sends-one-arrow-per-character",
     ClickAboveCursorSendsNothing => "a-click-on-a-row-above-the-cursor-sends-no-arrow-bytes",
     ClickUnderMouseTrackingSendsNothing => "a-click-under-mouse-tracking-sends-no-arrow-bytes",
-    ClickInAlternateScreenSendsNothing => "a-click-on-the-cursor-row-of-an-alternate-screen-program-sends-no-arrow-bytes";
+    ClickInAlternateScreenSendsNothing => "a-click-on-the-cursor-row-of-an-alternate-screen-program-sends-no-arrow-bytes",
+    PointerReachesOnlyTheVesselUnderIt serves Principle::WorkIsNeverLost => "a-click-reaches-only-the-vessel-under-it-between-a-terminal-and-a-declared-vessel";
     "a-drag-released-over-another-terminal-does-not-copy-that-terminals-older-selection" needs "input-reaches-one-terminal-while-another-floods",
+    "a-click-reaches-only-the-vessel-under-it-between-a-terminal-and-a-declared-vessel" needs "drag-selects-text",
+    "a-click-reaches-only-the-vessel-under-it-between-a-terminal-and-a-declared-vessel" needs "input-reaches-one-terminal-while-another-floods",
 }
 
 pub const CONTROL: Case = Case::CopyToClipboard;
@@ -902,6 +906,65 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             )
             .expect(ENDED, ended)
             .observed("received", escaped(&typed))
+    })?;
+
+    cases.check(native, Case::PointerReachesOnlyTheVesselUnderIt, |native| {
+        let other = Terminal::bind(native, second.as_ref().context("no second terminal")?)?;
+        let (_, before) = native
+            .document()?
+            .context("The layout document is missing")?;
+        open_picker(native, &other)?;
+        native.click(&Target::create_manifest(manifest_vessel::TYPE))?;
+        let flag = opened(native, &before)?;
+        let read = |native: &Native| {
+            native.observe("the flag Vessel's state", |seen| {
+                seen.label(&Target::manifest_state(&flag)).map(str::to_owned)
+            })
+        };
+        let probe = Probe::new(native, "pointer", "line")?;
+        other.focus(native)?;
+        probe.type_command(native, &other)?;
+        probe.ready(native, &other)?;
+        let initial = read(native)?;
+        native.click(&Target::manifest_action(&flag, "flip"))?;
+        let flipped = native.settle(
+            "the flag Vessel's state after its action",
+            |seen| seen.label(&Target::manifest_state(&flag)).map(str::to_owned),
+            |label| label.contains("revision 1"),
+        )?;
+        let silent = probe.received(&[])?;
+        other.click_cell(native, composer_column(3), COMPOSER_ROW)?;
+        let expected = LEFT.repeat(4);
+        let moved = probe.received(&expected)?;
+        let after = read(native)?;
+        let ended = probe.end(native)?;
+        Verdict::new()
+            .expect(
+                "the click that focused the terminal beside the flag Vessel left it at revision 0 with raised false",
+                initial.contains("revision 0") && initial.contains("\"raised\":false"),
+            )
+            .expect(
+                "a click on the flag Vessel's action flipped it once, to revision 1 with raised true",
+                flipped.contains("revision 1") && flipped.contains("\"raised\":true"),
+            )
+            .expect(
+                "that click sent the program in the terminal beside it no byte",
+                silent.is_empty(),
+            )
+            .expect(
+                "a click on the c of ab界cdef in the terminal made its program receive four ESC[D and nothing else",
+                moved == expected,
+            )
+            .expect(
+                "that click left the flag Vessel at revision 1 with raised true",
+                after == flipped,
+            )
+            .expect(ENDED, ended)
+            .observed("state before", initial)?
+            .observed("state after the click on the action", &flipped)?
+            .observed("state after the click in the terminal", &after)?
+            .observed("received after the click on the action", escaped(&silent))?
+            .observed("received after the click in the terminal", escaped(&moved))
     })
 }
 

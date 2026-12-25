@@ -1,0 +1,28 @@
+diff --git a/desktop/src/manifest_view.rs b/desktop/src/manifest_view.rs
+index 079c5eca..782dac56 100644
+--- a/desktop/src/manifest_view.rs
++++ b/desktop/src/manifest_view.rs
+@@ -136,6 +136,7 @@ impl Render for ManifestView {
+                 continue;
+             }
+             let chosen = name.clone();
++            let outside = name.clone();
+             root = root.child(
+                 div()
+                     .id(format!("manifest-action-{}-{name}", self.id.0))
+@@ -150,7 +151,14 @@ impl Render for ManifestView {
+                     .on_mouse_down(
+                         MouseButton::Left,
+                         cx.listener(move |view, _, _, cx| view.invoke(&chosen, cx)),
+-                    ),
++                    )
++                    .on_mouse_down_out(cx.listener(
++                        move |view, event: &gpui::MouseDownEvent, _, cx| {
++                            if event.button == MouseButton::Left {
++                                view.invoke(&outside, cx);
++                            }
++                        },
++                    )),
+             );
+         }
+         if let Some(error) = &self.error {

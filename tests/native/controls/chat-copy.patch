@@ -1,0 +1,12 @@
+diff --git a/desktop/src/lib.rs b/desktop/src/lib.rs
+index bfd061b7..37ef4924 100644
+--- a/desktop/src/lib.rs
++++ b/desktop/src/lib.rs
+@@ -202,6 +202,7 @@ pub fn run(profile: PathBuf, session: String, inspect: Option<PathBuf>) -> Resul
+             };
+             gpui_shell::init_with_components(cx, &registry);
+             cx.bind_keys([KeyBinding::new("ctrl-q", Quit, None)]);
++            cx.bind_keys([KeyBinding::new("ctrl-c", gpui::NoAction, Some("Input"))]);
+             cx.bind_keys(terminal::key_bindings());
+             let runtime = match ShellRuntime::new_with_components(cx, registry) {
+                 Ok(runtime) => runtime,

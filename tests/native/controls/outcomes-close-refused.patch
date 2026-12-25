@@ -1,0 +1,25 @@
+diff --git a/app/src/client_structure.rs b/app/src/client_structure.rs
+index a01c4154..bcd93d2f 100644
+--- a/app/src/client_structure.rs
++++ b/app/src/client_structure.rs
+@@ -523,6 +523,20 @@ impl Owner {
+         if matches!(request.action, Action::Inspect) {
+             return self.inspect(scope, response);
+         }
++        if matches!(request.action, Action::ConfirmVoyageClose { .. })
++            && let Ok(core) = self.core.as_mut()
++        {
++            let mut candidate = (*self.layout).clone();
++            for voyage in &mut candidate.voyages {
++                for fleet in &mut voyage.fleets {
++                    for placement in &mut fleet.placements {
++                        placement.name.push('!');
++                    }
++                }
++            }
++            let _ = crate::layout_store::begin_save(core, &candidate, self.version)
++                .and_then(|pending| pending.wait());
++        }
+         let route = structure::route(
+             self.fresh,
+             structure::Versions {

@@ -1223,6 +1223,11 @@ mod tests {
             ),
             (Journey::Chat, "peek-stays-here", &["open-chat"]),
             (
+                Journey::Chat,
+                "copy-from-the-chat-box-puts-the-selection-on-the-clipboard",
+                &["open-chat"],
+            ),
+            (
                 Journey::CanvasStack,
                 "applied-equals-proposal",
                 &["voyager-creates-a-voyage-and-vessel", "quit"],
@@ -1288,6 +1293,14 @@ mod tests {
                 Journey::TerminalInput,
                 "a-drag-released-over-another-terminal-does-not-copy-that-terminals-older-selection",
                 &["input-reaches-one-terminal-while-another-floods"],
+            ),
+            (
+                Journey::TerminalInput,
+                "a-click-reaches-only-the-vessel-under-it-between-a-terminal-and-a-declared-vessel",
+                &[
+                    "drag-selects-text",
+                    "input-reaches-one-terminal-while-another-floods",
+                ],
             ),
             (
                 Journey::AdoptByLabel,
