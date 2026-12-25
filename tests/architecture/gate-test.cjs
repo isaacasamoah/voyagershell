@@ -709,7 +709,7 @@ const PRINCIPLES = principleIds(
   ),
 );
 
-test("every committed rule names a principle that the declared invariants hold", () => {
+test("every committed rule names a principle in the principle list", () => {
   assert.strictEqual(PRINCIPLES.length, 11);
   const rules = parse(
     fs.readFileSync(path.join(__dirname, "rules.yaml"), "utf8"),
@@ -750,7 +750,6 @@ test("principle ids come from the principle entries only", () => {
   const toml = [
     '[[principle]]\nid = "first"\nsays = "x"\n',
     '[[principle.clause]]\nsays = "y"\n',
-    '[[invariant]]\nid = "not-this"\n',
     '[[principle]]\nsays = "z"\nid = "second"\n',
     '[[envelope]]\nid = "nor-this"\n',
   ].join("\n");

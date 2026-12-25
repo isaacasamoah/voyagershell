@@ -29,10 +29,7 @@ Performance measurements use `target/release/voyager-shell` from a release build
 
 ## How a change is verified
 
-Every change passes one verification chain. Declared invariants in
-`tests/native/declared-invariants.toml` state what the app promises. Types
-guard each promise where they can, and a `type_gap` says where they cannot
-yet. Unit tests check one owner at a time. Native journeys in `tests/native`
+Every change passes one verification chain. Unit tests check one owner at a time. Native journeys in `tests/native`
 drive the real app with `voyager-verification`. The feature map in
 `tests/native/features.toml` and `architecture/features.yaml` ties each feature
 to its sources and journeys, and a pull request that changes any file the app

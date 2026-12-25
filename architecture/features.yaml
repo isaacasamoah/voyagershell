@@ -10,38 +10,6 @@ features:
     platforms: [linux]
     checks: []
     native_journeys: [workspace]
-    invariants:
-      - id: placement-survives-relaunch
-        kind: user
-        says: 'The Voyages, Fleets, placements, Portals, names, arrangements, the canvas with the view each stack has selected, the avatar''s dock and closed Voyages are the same after a relaunch. Reopening a Voyage restores its last-used Fleet, Vessel, split focus and maximize focus. The one exception is a Voyager Portal on Home saved by an earlier version, which the app removes once, because Voyager is a hidden Vessel.'
-        owner: placement
-        guards: []
-        checks:
-          - 'journey:workspace/relaunch-restores'
-          - 'journey:arrangement/relaunch-keeps-arrangement'
-          - 'journey:portals/relaunch-restores-portal'
-          - 'journey:quit-restore/relaunch-reattaches'
-          - 'journey:voyage-close/closed-after-restart'
-          - 'journey:workspace/split-focus-remembered'
-          - 'journey:workspace/reopen-voyage-restores-fleet'
-          - 'journey:workspace/relaunch-restores-focus'
-          - 'journey:workspace/maximize-focus-remembered'
-          - 'journey:workspace/fleet-tab-focus-remembered'
-          - 'journey:canvas-stack/selection-after-relaunch'
-        formal: []
-        journeys: [arrangement, canvas-stack, portals, quit-restore, voyage-close, workspace]
-      - id: switch-gives-the-keyboard
-        kind: user
-        says: 'Clicking a Fleet tab or a Voyage gives the keyboard to the Vessel last focused in the Fleet it shows, or, when none is remembered, to that Fleet''s first Vessel that takes keyboard input in split order, top left first, unless a chat, a rename or a dialog is open. A Fleet with no Vessel that takes input leaves the keyboard in no Vessel and shows no error. Moving the keyboard this way never changes the dock.'
-        owner: desktop-presentation
-        guards: []
-        checks:
-          - 'journey:workspace/fleet-tab-gives-keyboard'
-          - 'journey:workspace/voyage-switch-gives-keyboard'
-          - 'journey:workspace/fleet-without-input-takes-no-keyboard'
-          - 'journey:workspace/fleet-tab-keeps-chat-keyboard'
-        formal: []
-        journeys: [workspace]
     docs: [docs/terminal.md, docs/workspace.md]
     sources: ['desktop/canvas/main.*', 'desktop/canvas/navigation-view.*', desktop/canvas/voyage-colours.ts, app/src/workspace.rs, app/src/scope.rs, app/src/families/structure.rs, app/src/client_structure.rs]
     code:
@@ -65,73 +33,6 @@ features:
     platforms: [linux]
     checks: []
     native_journeys: [workspace]
-    invariants:
-      - id: views-never-start-or-stop-programs
-        kind: user
-        says: 'Showing, hiding, closing, moving or switching to a Vessel or Portal never starts or stops its Program, and reopening it shows the same Program.'
-        owner: placement
-        guards: ['type:contract/src/lib.rs#Placement']
-        checks:
-          - 'journey:portals/hide-portals'
-          - 'journey:portals/portal-across-fleets'
-          - 'journey:portals/close-portal'
-          - 'journey:portals/closed-portal-keeps-the-voyager-command'
-          - 'journey:portals/reopen-portal'
-          - 'journey:adopt-by-label/ended-away-adopted-removed-when-shown'
-          - 'journey:canvas-stack/terminal-and-content-kept'
-        formal: []
-        journeys: [adopt-by-label, canvas-stack, portals]
-      - id: placement-survives-relaunch
-        kind: user
-        says: 'The Voyages, Fleets, placements, Portals, names, arrangements, the canvas with the view each stack has selected, the avatar''s dock and closed Voyages are the same after a relaunch. Reopening a Voyage restores its last-used Fleet, Vessel, split focus and maximize focus. The one exception is a Voyager Portal on Home saved by an earlier version, which the app removes once, because Voyager is a hidden Vessel.'
-        owner: placement
-        guards: []
-        checks:
-          - 'journey:workspace/relaunch-restores'
-          - 'journey:arrangement/relaunch-keeps-arrangement'
-          - 'journey:portals/relaunch-restores-portal'
-          - 'journey:quit-restore/relaunch-reattaches'
-          - 'journey:voyage-close/closed-after-restart'
-          - 'journey:workspace/split-focus-remembered'
-          - 'journey:workspace/reopen-voyage-restores-fleet'
-          - 'journey:workspace/relaunch-restores-focus'
-          - 'journey:workspace/maximize-focus-remembered'
-          - 'journey:workspace/fleet-tab-focus-remembered'
-          - 'journey:canvas-stack/selection-after-relaunch'
-        formal: []
-        journeys: [arrangement, canvas-stack, portals, quit-restore, voyage-close, workspace]
-      - id: user-placement-is-kept
-        kind: user
-        says: 'Agents other than Voyager never rearrange what the user placed and never move the user''s view, and their Vessels go in the grid. Voyager acts with the user''s authority, so when the user asks, it may rearrange the workspace and move the view. Voyager never moves the user''s remembered Vessel except through a dock the user asked for. It is never offered focus-vessel, and its peek looks without moving the view, the dock or any remembered Vessel.'
-        guards: []
-        checks:
-          - 'journey:chat/peek-stays-here'
-          - 'test:app/src/vessel_socket_authority_tests.rs#peek_is_an_inspect_of_its_target_offered_only_to_voyager'
-          - 'test:app/src/vessel_socket_authority_tests.rs#focus_vessel_is_refused_even_to_voyager_and_points_to_peek'
-          - 'test:app/src/vessel_socket_authority_tests.rs#the_bound_voyager_is_offered_every_action_but_focus_and_the_persons_confirmations_at_whole_workspace_scope'
-          - 'journey:socket-dock/voyager-creates-and-maximizes'
-          - 'journey:socket-dock/socket-dock-takes-keyboard'
-        formal: []
-        journeys: [chat, socket-dock]
-      - id: fleets-stay-readable
-        kind: user
-        says: 'No Vessel is shown narrower than a measured readable width. Past that point the Fleet becomes a grid.'
-        guards: []
-        checks: []
-        formal: []
-        journeys: []
-      - id: switch-gives-the-keyboard
-        kind: user
-        says: 'Clicking a Fleet tab or a Voyage gives the keyboard to the Vessel last focused in the Fleet it shows, or, when none is remembered, to that Fleet''s first Vessel that takes keyboard input in split order, top left first, unless a chat, a rename or a dialog is open. A Fleet with no Vessel that takes input leaves the keyboard in no Vessel and shows no error. Moving the keyboard this way never changes the dock.'
-        owner: desktop-presentation
-        guards: []
-        checks:
-          - 'journey:workspace/fleet-tab-gives-keyboard'
-          - 'journey:workspace/voyage-switch-gives-keyboard'
-          - 'journey:workspace/fleet-without-input-takes-no-keyboard'
-          - 'journey:workspace/fleet-tab-keeps-chat-keyboard'
-        formal: []
-        journeys: [workspace]
     docs: [docs/terminal.md, docs/workspace.md]
     sources: ['desktop/canvas/main.*', 'desktop/canvas/navigation-view.*', 'desktop/canvas/creation.*', app/src/workspace.rs, app/src/families/structure.rs, app/src/client_structure.rs]
     code:
@@ -155,47 +56,6 @@ features:
     platforms: [linux]
     checks: []
     native_journeys: [arrangement]
-    invariants:
-      - id: placement-survives-relaunch
-        kind: user
-        says: 'The Voyages, Fleets, placements, Portals, names, arrangements, the canvas with the view each stack has selected, the avatar''s dock and closed Voyages are the same after a relaunch. Reopening a Voyage restores its last-used Fleet, Vessel, split focus and maximize focus. The one exception is a Voyager Portal on Home saved by an earlier version, which the app removes once, because Voyager is a hidden Vessel.'
-        owner: placement
-        guards: []
-        checks:
-          - 'journey:workspace/relaunch-restores'
-          - 'journey:arrangement/relaunch-keeps-arrangement'
-          - 'journey:portals/relaunch-restores-portal'
-          - 'journey:quit-restore/relaunch-reattaches'
-          - 'journey:voyage-close/closed-after-restart'
-          - 'journey:workspace/split-focus-remembered'
-          - 'journey:workspace/reopen-voyage-restores-fleet'
-          - 'journey:workspace/relaunch-restores-focus'
-          - 'journey:workspace/maximize-focus-remembered'
-          - 'journey:workspace/fleet-tab-focus-remembered'
-          - 'journey:canvas-stack/selection-after-relaunch'
-        formal: []
-        journeys: [arrangement, canvas-stack, portals, quit-restore, voyage-close, workspace]
-      - id: loading-a-layout-keeps-programs
-        kind: user
-        says: 'Save layout in a Fleet''s layout menu keeps that Fleet''s current split tree under the name given. Loading it puts that tree back over the same Vessels and keeps every program running, with no backend replaced, started or stopped. Loading a saved tree that names a missing or repeated placement, or missing content, is refused and changes nothing. Going Home afterwards starts no program and leaves the loaded tree as it is.'
-        owner: placement
-        guards: []
-        checks: ['journey:arrangement/layout-save-load-then-home']
-        formal: []
-        journeys: [arrangement]
-      - id: user-placement-is-kept
-        kind: user
-        says: 'Agents other than Voyager never rearrange what the user placed and never move the user''s view, and their Vessels go in the grid. Voyager acts with the user''s authority, so when the user asks, it may rearrange the workspace and move the view. Voyager never moves the user''s remembered Vessel except through a dock the user asked for. It is never offered focus-vessel, and its peek looks without moving the view, the dock or any remembered Vessel.'
-        guards: []
-        checks:
-          - 'journey:chat/peek-stays-here'
-          - 'test:app/src/vessel_socket_authority_tests.rs#peek_is_an_inspect_of_its_target_offered_only_to_voyager'
-          - 'test:app/src/vessel_socket_authority_tests.rs#focus_vessel_is_refused_even_to_voyager_and_points_to_peek'
-          - 'test:app/src/vessel_socket_authority_tests.rs#the_bound_voyager_is_offered_every_action_but_focus_and_the_persons_confirmations_at_whole_workspace_scope'
-          - 'journey:socket-dock/voyager-creates-and-maximizes'
-          - 'journey:socket-dock/socket-dock-takes-keyboard'
-        formal: []
-        journeys: [chat, socket-dock]
     docs: [docs/arrangement.md, docs/terminal.md, docs/workspace.md]
     sources: [app/src/panels.rs, desktop/src/arrangement.rs, docs/arrangement.md, 'desktop/canvas/panel-view.*']
     code: [app/src/panels.rs, desktop/canvas/panel-view.js, desktop/canvas/panel-view.ts, desktop/src/arrangement.rs, docs/arrangement.md]
@@ -210,73 +70,6 @@ features:
     platforms: [linux]
     checks: []
     native_journeys: [workspace]
-    invariants:
-      - id: views-never-start-or-stop-programs
-        kind: user
-        says: 'Showing, hiding, closing, moving or switching to a Vessel or Portal never starts or stops its Program, and reopening it shows the same Program.'
-        owner: placement
-        guards: ['type:contract/src/lib.rs#Placement']
-        checks:
-          - 'journey:portals/hide-portals'
-          - 'journey:portals/portal-across-fleets'
-          - 'journey:portals/close-portal'
-          - 'journey:portals/closed-portal-keeps-the-voyager-command'
-          - 'journey:portals/reopen-portal'
-          - 'journey:adopt-by-label/ended-away-adopted-removed-when-shown'
-          - 'journey:canvas-stack/terminal-and-content-kept'
-        formal: []
-        journeys: [adopt-by-label, canvas-stack, portals]
-      - id: live-vessel-attaches
-        kind: user
-        says: 'A view of a live Program always attaches, and the user never sees a stale-revision refusal for it.'
-        guards: []
-        checks: ['journey:quit-restore/relaunch-adopts-and-attaches']
-        formal: []
-        journeys: [quit-restore]
-      - id: voyager-is-a-hidden-vessel
-        kind: user
-        says: 'Voyager is a hidden Vessel. It runs on Core, is not shown in the app''s interface by default, and the avatar and the chat window are how the person reaches it. Hiding, closing or never showing a view does not cut Voyager off from the app.'
-        owner: application-queue
-        guards: ['type:app/src/vessel_socket.rs#placed_terminals']
-        checks:
-          - 'test:app/src/vessel_socket_wiring_tests.rs#the_bound_voyager_has_a_socket_with_no_placement_at_all'
-          - 'test:app/src/vessel_socket_wiring_tests.rs#the_voyager_vessel_removed_from_the_workspace_loses_its_socket'
-          - 'test:app/src/workspace/voyager_tests.rs#a_fresh_profile_gives_voyager_no_portal'
-          - 'test:app/src/workspace/voyager_tests.rs#an_older_layout_loses_the_voyager_home_portal_on_first_load_and_keeps_everything_else'
-          - 'test:app/src/workspace/voyager_tests.rs#a_voyager_portal_added_on_purpose_after_the_upgrade_is_kept_on_every_load'
-          - 'journey:voice/a-reply-is-spoken-and-noted-in-the-chat-while-voyager-is-never-shown'
-          - 'journey:quit-restore/a-live-voyager-is-kept-through-the-home-portal-removal'
-          - 'journey:codex-voyager/server-and-screen-run-on-core'
-          - 'journey:chat/typed-reply-only-in-chat'
-          - 'journey:claude-voyager/on-the-installed-claude-codes-own-default-the-voyager-command-runs-without-a-prompt'
-          - 'journey:claude-voyager/in-default-mode-the-voyager-command-runs-without-a-prompt'
-          - 'journey:claude-voyager/in-default-mode-the-voyager-command-by-its-full-path-runs-without-a-prompt'
-        formal: []
-        journeys: [chat, claude-voyager, codex-voyager, quit-restore, voice]
-      - id: conversation-acts-through-operations
-        kind: user
-        says: 'When a message is typed in the chat window, Voyager''s answer shows there, and so does an error reaching Voyager. Voyager acts on the live workspace, so a renamed Vessel is known by its new name.'
-        owner: conversation-provider
-        guards: ['type:contract/src/socket.rs#SocketRequest']
-        checks:
-          - 'journey:chat/answer-drawn-whole'
-          - 'journey:chat/long-answer-look'
-          - 'journey:chat/failed-turn-is-drawn'
-          - 'journey:chat/failed-turn-look'
-          - 'journey:voyager-command/chat-says-why-nothing-was-sent'
-          - 'test:app/src/chat_tests.rs#a_refused_send_draws_nothing_and_says_why'
-          - 'journey:socket-dock/tool-call-round-trip'
-          - 'journey:canvas-stack/voyager-creates-a-voyage-and-vessel'
-        formal: []
-        journeys: [canvas-stack, chat, socket-dock, voyager-command]
-      - id: terminals-never-run-out
-        kind: user
-        says: 'Opening and ending terminals any number of times in one session never stops input to the live ones.'
-        owner: core-adapter
-        guards: ['type:app/src/core_viewer.rs#Lease']
-        checks: ['test:app/tests/viewer_streams.rs#ended_terminals_do_not_exhaust_viewers']
-        formal: ['core-viewers:BridgeStaysUp', 'core-viewers:SlotsWithinLimit', 'core-viewers:EveryOccupiedSlotHasAViewer', 'core-viewers:BufferAccounting']
-        journeys: []
     docs: [docs/terminal.md, docs/workspace.md]
     sources:
       - 'desktop/canvas/main.*'
@@ -313,139 +106,6 @@ features:
     platforms: [linux]
     checks: []
     native_journeys: [terminal-agent]
-    invariants:
-      - id: restart-reopens-plain-shells
-        kind: user
-        says: 'An adopted agent''s Vessel whose program ended closes, at once or on the next reopen, and starts no new program. A Vessel the person opened keeps its shell when an agent run inside it ends, a typed exit closes it, and after a restart or a Voyage reopen it runs a new plain shell in place of a program that ended. An agent is never resumed automatically.'
-        owner: application-queue
-        guards: []
-        checks:
-          - 'journey:quit-restore/cold-restart-restores'
-          - 'journey:voyage-close/reopen-voyage'
-          - 'journey:voyage-close/reopen-after-restart'
-          - 'journey:adopt-by-label/reopen-restarts-own-terminal'
-          - 'journey:adopt-by-label/reopen-closes-ended-adopted'
-          - 'journey:adopt-by-label/ended-away-adopted-removed-when-shown'
-          - 'journey:adopt-by-label/agent-exit-in-own-shell-keeps-shell'
-          - 'journey:adopt-by-label/user-started-agent-vessel-keeps-shell'
-          - 'journey:adopt-by-label/typed-exit-closes-vessel'
-        formal: []
-        journeys: [adopt-by-label, quit-restore, voyage-close]
-      - id: user-placement-is-kept
-        kind: user
-        says: 'Agents other than Voyager never rearrange what the user placed and never move the user''s view, and their Vessels go in the grid. Voyager acts with the user''s authority, so when the user asks, it may rearrange the workspace and move the view. Voyager never moves the user''s remembered Vessel except through a dock the user asked for. It is never offered focus-vessel, and its peek looks without moving the view, the dock or any remembered Vessel.'
-        guards: []
-        checks:
-          - 'journey:chat/peek-stays-here'
-          - 'test:app/src/vessel_socket_authority_tests.rs#peek_is_an_inspect_of_its_target_offered_only_to_voyager'
-          - 'test:app/src/vessel_socket_authority_tests.rs#focus_vessel_is_refused_even_to_voyager_and_points_to_peek'
-          - 'test:app/src/vessel_socket_authority_tests.rs#the_bound_voyager_is_offered_every_action_but_focus_and_the_persons_confirmations_at_whole_workspace_scope'
-          - 'journey:socket-dock/voyager-creates-and-maximizes'
-          - 'journey:socket-dock/socket-dock-takes-keyboard'
-        formal: []
-        journeys: [chat, socket-dock]
-      - id: adopted-agents-follow-their-label
-        kind: user
-        says: 'An agent Program started through voyager appears in the Fleet or Portal its label names and can be docked. Its Vessel closes when its Program ends, and closing the agent removes its Vessel.'
-        owner: application-queue
-        guards: []
-        checks:
-          - 'journey:adopt-by-label/agent-in-fleet'
-          - 'journey:adopt-by-label/agent-in-portal'
-          - 'journey:adopt-by-label/command-fleet-holds-only-its-agent'
-          - 'journey:adopt-by-label/dock-agent'
-          - 'journey:adopt-by-label/reopen-closes-ended-adopted'
-          - 'journey:adopt-by-label/ended-away-adopted-removed-when-shown'
-        formal: []
-        journeys: [adopt-by-label]
-      - id: authority-comes-from-assignment
-        kind: user
-        says: 'The avatar always acts with its user''s authority. Any other agent instructs another only through a recorded Assignment with a Rank, stored by the app. Fleet membership and Core parentage grant nothing.'
-        owner: application-queue
-        guards: []
-        checks: []
-        formal: []
-        journeys: []
-      - id: any-agent-splits-a-placement
-        kind: user
-        says: 'Any agent Vessel can put a terminal or agent beside a named placement of a Fleet on the left, right, top or bottom through the voyager.place label, or a Vessel of any ready type there through create-vessel with a beside insertion. A bad side, a malformed label, a closed Fleet, or a placement that is not in the named Fleet places nothing. A created Vessel starts nothing that the same agent''s hc run could not start, and neither route resizes a split.'
-        owner: application-queue
-        guards: ['type:contract/src/place.rs#Place']
-        checks:
-          - 'journey:agent-split/label-splits-each-side'
-          - 'journey:agent-split/create-vessel-splits-beside'
-          - 'journey:agent-split/bad-split-places-nothing'
-          - 'test:app/src/workspace/tests.rs#a_vessel_is_not_created_in_a_closed_fleet'
-        formal: []
-        journeys: [agent-split]
-      - id: agents-start-plain-unless-they-name-permissions
-        kind: user
-        says: 'When a Vessel other than Voyager creates an agent and names no permissions, the agent starts in its plain mode, with the arguments a plain hc run of that agent would carry and no bypass flag. Voyager and the person keep the table default.'
-        owner: application-queue
-        guards: ['type:contract/src/launch.rs#Defaults']
-        checks: ['journey:agent-split/agent-starts-plain']
-        formal: []
-        journeys: [agent-split]
-      - id: person-keeps-the-table-default
-        kind: user
-        says: 'When the person creates an agent from the app, such as Create Codex, it starts with the agent table''s default, with its model, effort and permission flags, as before. Only a Vessel other than Voyager that names no permissions gets the plain mode.'
-        owner: application-queue
-        guards: ['type:contract/src/launch.rs#Defaults']
-        checks: ['journey:agent-split/person-keeps-table-default', 'journey:terminal-agent/created-agent-sits-beside-the-retained-shell']
-        formal: []
-        journeys: [agent-split, terminal-agent]
-      - id: agents-run-under-their-own-program
-        kind: user
-        says: 'An agent the person starts by typing in a Vessel''s shell runs as a child of that shell, and the Vessel keeps the same Program. Create Codex starts the agent under its own new Program in a new Vessel beside the first, and the first Vessel''s Program is not touched.'
-        owner: application-queue
-        guards: ['type:contract/src/launch.rs#Launch']
-        checks: ['journey:terminal-agent/typed-agent-runs-under-the-retained-shell', 'journey:terminal-agent/created-agent-sits-beside-the-retained-shell']
-        formal: []
-        journeys: [terminal-agent]
-      - id: agent-splits-keep-the-maximize
-        kind: user
-        says: 'A placement that a working agent makes, by the voyager.place label or by create-vessel, leaves the Fleet''s maximize as it was, and the new Vessel is drawn when the person un-maximizes. A placement that the person or Voyager makes clears the maximize. Every placement made through the label counts as a working agent''s, whatever Core records as its parent. Voyager is the Vessel on the bound terminal, which clears the maximize through create-vessel.'
-        owner: application-queue
-        guards: ['type:contract/src/caller.rs#Caller']
-        checks: ['journey:agent-split/agent-split-keeps-maximize', 'journey:agent-split/voyager-split-clears-maximize', 'journey:agent-split/new-piece-shows-after-unmaximize']
-        formal: []
-        journeys: [agent-split]
-      - id: typing-feels-immediate
-        kind: user
-        says: 'Typing into a terminal or agent Vessel shows on screen within the limit in the usage envelope, while a full captain and crew run is going.'
-        owner: desktop-presentation
-        guards: []
-        checks: ['journey:terminal-input/typing-echo', 'perf:typing-latency']
-        formal: []
-        journeys: [terminal-input]
-      - id: status-is-reported-or-unknown
-        kind: user
-        says: 'A Program''s status is Core''s latest report or unknown. Silence, or a turn that ended while the agent''s work continues, is never shown as idle or finished.'
-        owner: core-adapter
-        guards: []
-        checks:
-          - 'test:app/src/activity.rs#reported_words_optional_limits_and_nonreporters_are_literal'
-          - 'test:app/src/activity.rs#split_early_events_missed_and_timestamps_preserve_reported_facts'
-          - 'test:app/src/activity.rs#bounds_and_new_binding_seed_cannot_replace_a_later_report'
-          - 'journey:core-events/silent-program-is-unknown'
-          - 'journey:core-events/report-stays-until-replaced'
-        formal: []
-        journeys: [core-events]
-      - id: agent-setup-untouched
-        kind: developer
-        says: 'Voyager never writes to an agent''s own home or configuration. It passes its settings through launch flags and the environment.'
-        guards: []
-        checks: []
-        formal: []
-        journeys: []
-      - id: any-agent-works
-        kind: structure
-        says: 'The avatar and Voyager work with any installed agent, and VoyagerShell stays orthogonal to a developer''s agent setup. Agent-specific code lives only in that agent''s adapter.'
-        owner: conversation-provider
-        guards: ['gate:agent-names-stay-in-adapters']
-        checks: []
-        formal: []
-        journeys: []
     docs: [docs/terminal.md, docs/workspace.md]
     sources: [app/src/launch.rs, desktop/canvas/agents.ts, desktop/canvas/processes.ts]
     code: [app/src/launch.rs, desktop/canvas/agents.ts, desktop/canvas/processes.ts]
@@ -460,82 +120,6 @@ features:
     platforms: [linux]
     checks: []
     native_journeys: [portals]
-    invariants:
-      - id: views-never-start-or-stop-programs
-        kind: user
-        says: 'Showing, hiding, closing, moving or switching to a Vessel or Portal never starts or stops its Program, and reopening it shows the same Program.'
-        owner: placement
-        guards: ['type:contract/src/lib.rs#Placement']
-        checks:
-          - 'journey:portals/hide-portals'
-          - 'journey:portals/portal-across-fleets'
-          - 'journey:portals/close-portal'
-          - 'journey:portals/closed-portal-keeps-the-voyager-command'
-          - 'journey:portals/reopen-portal'
-          - 'journey:adopt-by-label/ended-away-adopted-removed-when-shown'
-          - 'journey:canvas-stack/terminal-and-content-kept'
-        formal: []
-        journeys: [adopt-by-label, canvas-stack, portals]
-      - id: placement-survives-relaunch
-        kind: user
-        says: 'The Voyages, Fleets, placements, Portals, names, arrangements, the canvas with the view each stack has selected, the avatar''s dock and closed Voyages are the same after a relaunch. Reopening a Voyage restores its last-used Fleet, Vessel, split focus and maximize focus. The one exception is a Voyager Portal on Home saved by an earlier version, which the app removes once, because Voyager is a hidden Vessel.'
-        owner: placement
-        guards: []
-        checks:
-          - 'journey:workspace/relaunch-restores'
-          - 'journey:arrangement/relaunch-keeps-arrangement'
-          - 'journey:portals/relaunch-restores-portal'
-          - 'journey:quit-restore/relaunch-reattaches'
-          - 'journey:voyage-close/closed-after-restart'
-          - 'journey:workspace/split-focus-remembered'
-          - 'journey:workspace/reopen-voyage-restores-fleet'
-          - 'journey:workspace/relaunch-restores-focus'
-          - 'journey:workspace/maximize-focus-remembered'
-          - 'journey:workspace/fleet-tab-focus-remembered'
-          - 'journey:canvas-stack/selection-after-relaunch'
-        formal: []
-        journeys: [arrangement, canvas-stack, portals, quit-restore, voyage-close, workspace]
-      - id: portal-belongs-to-voyage
-        kind: user
-        says: 'A Portal belongs to its Voyage. It stays shown with the same program on every Fleet of that Voyage, is not drawn in other Voyages, and opens as an overlay by default with make-room as the other mode.'
-        owner: placement
-        guards: []
-        checks: ['journey:portals/portal-across-fleets', 'journey:portals/portal-stays-in-its-voyage']
-        formal: []
-        journeys: [portals]
-      - id: context-follows-dock
-        kind: user
-        says: 'The context the assistant, voice and tools act in comes from where the avatar is docked, never from keyboard focus or visual selection, and hiding or switching does not change it.'
-        owner: placement
-        guards: []
-        checks:
-          - 'journey:portals/dock-portal'
-          - 'journey:portals/portal-stays-in-its-voyage'
-          - 'journey:portals/hide-portals'
-          - 'journey:socket-dock/socket-dock-takes-keyboard'
-          - 'journey:codex-voyager/dock-note-reaches-the-next-turn'
-        formal: []
-        journeys: [codex-voyager, portals, socket-dock]
-      - id: voyager-is-a-hidden-vessel
-        kind: user
-        says: 'Voyager is a hidden Vessel. It runs on Core, is not shown in the app''s interface by default, and the avatar and the chat window are how the person reaches it. Hiding, closing or never showing a view does not cut Voyager off from the app.'
-        owner: application-queue
-        guards: ['type:app/src/vessel_socket.rs#placed_terminals']
-        checks:
-          - 'test:app/src/vessel_socket_wiring_tests.rs#the_bound_voyager_has_a_socket_with_no_placement_at_all'
-          - 'test:app/src/vessel_socket_wiring_tests.rs#the_voyager_vessel_removed_from_the_workspace_loses_its_socket'
-          - 'test:app/src/workspace/voyager_tests.rs#a_fresh_profile_gives_voyager_no_portal'
-          - 'test:app/src/workspace/voyager_tests.rs#an_older_layout_loses_the_voyager_home_portal_on_first_load_and_keeps_everything_else'
-          - 'test:app/src/workspace/voyager_tests.rs#a_voyager_portal_added_on_purpose_after_the_upgrade_is_kept_on_every_load'
-          - 'journey:voice/a-reply-is-spoken-and-noted-in-the-chat-while-voyager-is-never-shown'
-          - 'journey:quit-restore/a-live-voyager-is-kept-through-the-home-portal-removal'
-          - 'journey:codex-voyager/server-and-screen-run-on-core'
-          - 'journey:chat/typed-reply-only-in-chat'
-          - 'journey:claude-voyager/on-the-installed-claude-codes-own-default-the-voyager-command-runs-without-a-prompt'
-          - 'journey:claude-voyager/in-default-mode-the-voyager-command-runs-without-a-prompt'
-          - 'journey:claude-voyager/in-default-mode-the-voyager-command-by-its-full-path-runs-without-a-prompt'
-        formal: []
-        journeys: [chat, claude-voyager, codex-voyager, quit-restore, voice]
     docs: ['.agents/skills/verify/features/portals.md', docs/content.md, docs/terminal.md, docs/workspace.md]
     sources: [app/src/content.rs, 'app/src/content/*.rs', app/src/workspace.rs, app/src/panels.rs, desktop/canvas/panels.ts, desktop/canvas/panel-view.ts]
     code:
@@ -575,41 +159,6 @@ features:
     platforms: [linux]
     checks: []
     native_journeys: [arrangement]
-    invariants:
-      - id: placement-survives-relaunch
-        kind: user
-        says: 'The Voyages, Fleets, placements, Portals, names, arrangements, the canvas with the view each stack has selected, the avatar''s dock and closed Voyages are the same after a relaunch. Reopening a Voyage restores its last-used Fleet, Vessel, split focus and maximize focus. The one exception is a Voyager Portal on Home saved by an earlier version, which the app removes once, because Voyager is a hidden Vessel.'
-        owner: placement
-        guards: []
-        checks:
-          - 'journey:workspace/relaunch-restores'
-          - 'journey:arrangement/relaunch-keeps-arrangement'
-          - 'journey:portals/relaunch-restores-portal'
-          - 'journey:quit-restore/relaunch-reattaches'
-          - 'journey:voyage-close/closed-after-restart'
-          - 'journey:workspace/split-focus-remembered'
-          - 'journey:workspace/reopen-voyage-restores-fleet'
-          - 'journey:workspace/relaunch-restores-focus'
-          - 'journey:workspace/maximize-focus-remembered'
-          - 'journey:workspace/fleet-tab-focus-remembered'
-          - 'journey:canvas-stack/selection-after-relaunch'
-        formal: []
-        journeys: [arrangement, canvas-stack, portals, quit-restore, voyage-close, workspace]
-      - id: fleets-stay-readable
-        kind: user
-        says: 'No Vessel is shown narrower than a measured readable width. Past that point the Fleet becomes a grid.'
-        guards: []
-        checks: []
-        formal: []
-        journeys: []
-      - id: agent-splits-keep-the-maximize
-        kind: user
-        says: 'A placement that a working agent makes, by the voyager.place label or by create-vessel, leaves the Fleet''s maximize as it was, and the new Vessel is drawn when the person un-maximizes. A placement that the person or Voyager makes clears the maximize. Every placement made through the label counts as a working agent''s, whatever Core records as its parent. Voyager is the Vessel on the bound terminal, which clears the maximize through create-vessel.'
-        owner: application-queue
-        guards: ['type:contract/src/caller.rs#Caller']
-        checks: ['journey:agent-split/agent-split-keeps-maximize', 'journey:agent-split/voyager-split-clears-maximize', 'journey:agent-split/new-piece-shows-after-unmaximize']
-        formal: []
-        journeys: [agent-split]
     docs: [docs/terminal.md, docs/workspace.md]
     sources: [desktop/src/split.rs, 'desktop/canvas/panel-view.*', 'desktop/canvas/main.*', app/src/panels.rs]
     code: [app/src/panels.rs, desktop/canvas/main.js, desktop/canvas/main.ts, desktop/canvas/panel-view.js, desktop/canvas/panel-view.ts, desktop/src/split.rs]
@@ -623,68 +172,6 @@ features:
     platforms: [linux]
     checks: []
     native_journeys: [terminal-input]
-    invariants:
-      - id: switch-gives-the-keyboard
-        kind: user
-        says: 'Clicking a Fleet tab or a Voyage gives the keyboard to the Vessel last focused in the Fleet it shows, or, when none is remembered, to that Fleet''s first Vessel that takes keyboard input in split order, top left first, unless a chat, a rename or a dialog is open. A Fleet with no Vessel that takes input leaves the keyboard in no Vessel and shows no error. Moving the keyboard this way never changes the dock.'
-        owner: desktop-presentation
-        guards: []
-        checks:
-          - 'journey:workspace/fleet-tab-gives-keyboard'
-          - 'journey:workspace/voyage-switch-gives-keyboard'
-          - 'journey:workspace/fleet-without-input-takes-no-keyboard'
-          - 'journey:workspace/fleet-tab-keeps-chat-keyboard'
-        formal: []
-        journeys: [workspace]
-      - id: terminal-output-is-kept
-        kind: user
-        says: 'A terminal Vessel''s screen and scrollback show every line its Program prints, in order, and the Program never waits on the view, during an avatar drag as at rest.'
-        owner: desktop-presentation
-        guards: ['type:desktop/src/avatar/drag.rs#RedrawAtRest']
-        checks: ['journey:avatar-drag/kept', 'journey:avatar-drag/throughput']
-        formal: []
-        journeys: [avatar-drag]
-      - id: terminals-wait-for-the-drag
-        kind: user
-        says: 'While the user moves the avatar, terminal Vessels keep their last drawn screen, and they show their current output once the pointer has rested 120 ms or the drag ends.'
-        owner: desktop-presentation
-        guards: ['type:desktop/src/avatar/drag.rs#Hold']
-        checks: ['journey:avatar-drag/still', 'journey:avatar-drag/caught-up', 'journey:avatar-drag/docks']
-        formal: []
-        journeys: [avatar-drag]
-      - id: typing-feels-immediate
-        kind: user
-        says: 'Typing into a terminal or agent Vessel shows on screen within the limit in the usage envelope, while a full captain and crew run is going.'
-        owner: desktop-presentation
-        guards: []
-        checks: ['journey:terminal-input/typing-echo', 'perf:typing-latency']
-        formal: []
-        journeys: [terminal-input]
-      - id: terminal-input-arrives-intact
-        kind: user
-        says: 'Every key, paste and click in a focused terminal, Tab included, reaches the Program once and in order, and selecting or copying sends no bytes.'
-        owner: desktop-presentation
-        guards: []
-        checks:
-          - 'journey:terminal-input/keys-reach-the-program'
-          - 'journey:terminal-input/typed-command-runs'
-          - 'journey:terminal-input/keys-follow-program-modes'
-          - 'journey:terminal-input/paste-sends-another-clients-text'
-          - 'journey:terminal-input/input-reaches-one-terminal-while-another-floods'
-          - 'journey:terminal-input/a-click-sends-no-bytes-and-a-middle-click-pastes-primary'
-          - 'journey:terminal-input/a-click-in-the-shell-input-line-moves-the-cursor-there'
-          - 'journey:terminal-input/a-click-in-a-line-reading-program-moves-its-cursor-to-the-clicked-column'
-          - 'journey:terminal-input/a-click-across-a-wide-character-sends-one-arrow-per-character'
-        formal: []
-        journeys: [terminal-input]
-      - id: terminals-never-run-out
-        kind: user
-        says: 'Opening and ending terminals any number of times in one session never stops input to the live ones.'
-        owner: core-adapter
-        guards: ['type:app/src/core_viewer.rs#Lease']
-        checks: ['test:app/tests/viewer_streams.rs#ended_terminals_do_not_exhaust_viewers']
-        formal: ['core-viewers:BridgeStaysUp', 'core-viewers:SlotsWithinLimit', 'core-viewers:EveryOccupiedSlotHasAViewer', 'core-viewers:BufferAccounting']
-        journeys: []
     docs: [docs/terminal.md]
     sources:
       - desktop/src/terminal.rs
@@ -712,7 +199,6 @@ features:
     platforms: [linux]
     checks: []
     native_journeys: [terminal-scrolling]
-    invariants: []
     docs: ['.agents/skills/verify/features/terminal-scrolling.md', docs/terminal.md]
     sources: [desktop/src/terminal_scroll.rs, desktop/src/terminal.rs, desktop/src/terminal_screen.rs, desktop/src/terminal_view.rs]
     code: [desktop/src/terminal.rs, desktop/src/terminal_screen.rs, desktop/src/terminal_scroll.rs, desktop/src/terminal_view.rs]
@@ -726,24 +212,6 @@ features:
     platforms: [linux]
     checks: []
     native_journeys: [terminal-input]
-    invariants:
-      - id: terminal-input-arrives-intact
-        kind: user
-        says: 'Every key, paste and click in a focused terminal, Tab included, reaches the Program once and in order, and selecting or copying sends no bytes.'
-        owner: desktop-presentation
-        guards: []
-        checks:
-          - 'journey:terminal-input/keys-reach-the-program'
-          - 'journey:terminal-input/typed-command-runs'
-          - 'journey:terminal-input/keys-follow-program-modes'
-          - 'journey:terminal-input/paste-sends-another-clients-text'
-          - 'journey:terminal-input/input-reaches-one-terminal-while-another-floods'
-          - 'journey:terminal-input/a-click-sends-no-bytes-and-a-middle-click-pastes-primary'
-          - 'journey:terminal-input/a-click-in-the-shell-input-line-moves-the-cursor-there'
-          - 'journey:terminal-input/a-click-in-a-line-reading-program-moves-its-cursor-to-the-clicked-column'
-          - 'journey:terminal-input/a-click-across-a-wide-character-sends-one-arrow-per-character'
-        formal: []
-        journeys: [terminal-input]
     docs: [docs/terminal.md]
     sources: [desktop/src/terminal_screen.rs, desktop/src/terminal_input.rs]
     code: [desktop/src/terminal_input.rs, desktop/src/terminal_screen.rs]
@@ -757,24 +225,6 @@ features:
     platforms: [linux]
     checks: []
     native_journeys: [terminal-input]
-    invariants:
-      - id: terminal-input-arrives-intact
-        kind: user
-        says: 'Every key, paste and click in a focused terminal, Tab included, reaches the Program once and in order, and selecting or copying sends no bytes.'
-        owner: desktop-presentation
-        guards: []
-        checks:
-          - 'journey:terminal-input/keys-reach-the-program'
-          - 'journey:terminal-input/typed-command-runs'
-          - 'journey:terminal-input/keys-follow-program-modes'
-          - 'journey:terminal-input/paste-sends-another-clients-text'
-          - 'journey:terminal-input/input-reaches-one-terminal-while-another-floods'
-          - 'journey:terminal-input/a-click-sends-no-bytes-and-a-middle-click-pastes-primary'
-          - 'journey:terminal-input/a-click-in-the-shell-input-line-moves-the-cursor-there'
-          - 'journey:terminal-input/a-click-in-a-line-reading-program-moves-its-cursor-to-the-clicked-column'
-          - 'journey:terminal-input/a-click-across-a-wide-character-sends-one-arrow-per-character'
-        formal: []
-        journeys: [terminal-input]
     docs: [docs/terminal.md]
     sources: [desktop/src/text.rs, desktop/src/terminal_input.rs]
     code: [desktop/src/terminal_input.rs, desktop/src/text.rs]
@@ -788,89 +238,6 @@ features:
     platforms: [linux]
     checks: []
     native_journeys: [avatar-drag, socket-dock]
-    invariants:
-      - id: context-follows-dock
-        kind: user
-        says: 'The context the assistant, voice and tools act in comes from where the avatar is docked, never from keyboard focus or visual selection, and hiding or switching does not change it.'
-        owner: placement
-        guards: []
-        checks:
-          - 'journey:portals/dock-portal'
-          - 'journey:portals/portal-stays-in-its-voyage'
-          - 'journey:portals/hide-portals'
-          - 'journey:socket-dock/socket-dock-takes-keyboard'
-          - 'journey:codex-voyager/dock-note-reaches-the-next-turn'
-        formal: []
-        journeys: [codex-voyager, portals, socket-dock]
-      - id: avatar-stays-put
-        kind: user
-        says: 'The avatar is still at rest and moves only when the person moves it. Switching Fleets, opening Home or switching Voyage never docks or undocks it. While the place it is docked on is off screen, it is drawn parked in the status row, and it is drawn back at that place when the place is shown again. The floating avatar stays where it was dragged.'
-        owner: desktop-presentation
-        guards: []
-        checks: ['journey:workspace/rests-where-put', 'journey:workspace/views-leave-avatar-put']
-        formal: []
-        journeys: [workspace]
-      - id: avatar-click-opens-home
-        kind: user
-        says: 'Clicking the avatar while it is home opens the home Voyage and the window stays up. Clicking it while it is parked, because the Fleet, Voyage or Vessel it is docked on is not on screen, shows that place again and the avatar stays docked on it. Clicking it while it is docked on a place that is on screen, or while it is docked on a Portal, changes nothing; opening a hidden Portal column is the Portals button''s job. A click made while a dock is still waiting for its reply waits for that reply and then does what a click does where the avatar lands.'
-        owner: desktop-presentation
-        guards: ['type:desktop/src/avatar/click.rs#Click']
-        checks:
-          - 'journey:socket-dock/avatar-click-at-home-opens-home'
-          - 'journey:socket-dock/avatar-click-away-changes-nothing'
-          - 'journey:socket-dock/avatar-click-while-docking-home-is-held'
-          - 'journey:socket-dock/avatar-click-parked-returns-to-dock'
-          - 'journey:portals/avatar-click-beside-hidden-portals-changes-nothing'
-          - 'journey:portals/portal-stays-in-its-voyage'
-        formal: []
-        journeys: [portals, socket-dock]
-      - id: authority-comes-from-assignment
-        kind: user
-        says: 'The avatar always acts with its user''s authority. Any other agent instructs another only through a recorded Assignment with a Rank, stored by the app. Fleet membership and Core parentage grant nothing.'
-        owner: application-queue
-        guards: []
-        checks: []
-        formal: []
-        journeys: []
-      - id: avatar-stays-fast
-        kind: user
-        says: 'Each avatar tool call is one round trip and finishes within the limit in the usage envelope. A dock adds model work only when a dock behaviour the user chose asks for it.'
-        guards: []
-        checks: ['journey:socket-dock/tool-call-round-trip', 'journey:socket-dock/dock-with-no-chosen-behaviour-adds-no-model-work', 'perf:avatar-tool-calls']
-        formal: []
-        journeys: [socket-dock]
-      - id: avatar-drag-follows-pointer
-        kind: user
-        says: 'While the user drags the avatar, it is drawn under the pointer on every display frame, at idle and up to the load in the usage envelope.'
-        owner: desktop-presentation
-        guards: ['type:desktop/src/avatar/drag.rs#Drag']
-        checks: ['journey:avatar-drag/idle', 'journey:avatar-drag/streaming', 'journey:avatar-drag/fleets', 'journey:avatar-drag/after-switch', 'journey:avatar-drag/drop-after-switch']
-        formal: []
-        journeys: [avatar-drag]
-      - id: terminal-output-is-kept
-        kind: user
-        says: 'A terminal Vessel''s screen and scrollback show every line its Program prints, in order, and the Program never waits on the view, during an avatar drag as at rest.'
-        owner: desktop-presentation
-        guards: ['type:desktop/src/avatar/drag.rs#RedrawAtRest']
-        checks: ['journey:avatar-drag/kept', 'journey:avatar-drag/throughput']
-        formal: []
-        journeys: [avatar-drag]
-      - id: terminals-wait-for-the-drag
-        kind: user
-        says: 'While the user moves the avatar, terminal Vessels keep their last drawn screen, and they show their current output once the pointer has rested 120 ms or the drag ends.'
-        owner: desktop-presentation
-        guards: ['type:desktop/src/avatar/drag.rs#Hold']
-        checks: ['journey:avatar-drag/still', 'journey:avatar-drag/caught-up', 'journey:avatar-drag/docks']
-        formal: []
-        journeys: [avatar-drag]
-      - id: any-agent-works
-        kind: structure
-        says: 'The avatar and Voyager work with any installed agent, and VoyagerShell stays orthogonal to a developer''s agent setup. Agent-specific code lives only in that agent''s adapter.'
-        owner: conversation-provider
-        guards: ['gate:agent-names-stay-in-adapters']
-        checks: []
-        formal: []
-        journeys: []
     docs: [docs/terminal.md]
     sources: [desktop/src/avatar.rs, 'desktop/src/avatar/*.rs', desktop/src/avatar_motion.rs, desktop/src/avatar_pack.rs, 'desktop/src/avatar_pack/*.rs', contract/src/avatar_animation.rs]
     code:
@@ -894,81 +261,6 @@ features:
     platforms: [linux]
     checks: []
     native_journeys: [chat]
-    invariants:
-      - id: context-follows-dock
-        kind: user
-        says: 'The context the assistant, voice and tools act in comes from where the avatar is docked, never from keyboard focus or visual selection, and hiding or switching does not change it.'
-        owner: placement
-        guards: []
-        checks:
-          - 'journey:portals/dock-portal'
-          - 'journey:portals/portal-stays-in-its-voyage'
-          - 'journey:portals/hide-portals'
-          - 'journey:socket-dock/socket-dock-takes-keyboard'
-          - 'journey:codex-voyager/dock-note-reaches-the-next-turn'
-        formal: []
-        journeys: [codex-voyager, portals, socket-dock]
-      - id: conversation-acts-through-operations
-        kind: user
-        says: 'When a message is typed in the chat window, Voyager''s answer shows there, and so does an error reaching Voyager. Voyager acts on the live workspace, so a renamed Vessel is known by its new name.'
-        owner: conversation-provider
-        guards: ['type:contract/src/socket.rs#SocketRequest']
-        checks:
-          - 'journey:chat/answer-drawn-whole'
-          - 'journey:chat/long-answer-look'
-          - 'journey:chat/failed-turn-is-drawn'
-          - 'journey:chat/failed-turn-look'
-          - 'journey:voyager-command/chat-says-why-nothing-was-sent'
-          - 'test:app/src/chat_tests.rs#a_refused_send_draws_nothing_and_says_why'
-          - 'journey:socket-dock/tool-call-round-trip'
-          - 'journey:canvas-stack/voyager-creates-a-voyage-and-vessel'
-        formal: []
-        journeys: [canvas-stack, chat, socket-dock, voyager-command]
-      - id: chat-goes-to-voyager
-        kind: user
-        says: 'A message typed in the chat window goes to Voyager the same way a spoken request does, and Voyager''s answer shows in the same window. The chat window has no conversation of its own.'
-        owner: conversation-provider
-        guards: ['type:contract/src/socket.rs#TurnKind', 'type:app/src/voyager_adapter/contract.rs#Voyager']
-        checks:
-          - 'journey:chat/send-message'
-          - 'journey:chat/answer-drawn-whole'
-          - 'journey:chat/scroll-and-follow'
-          - 'journey:chat/collapse-and-reopen'
-          - 'journey:chat/home-with-chat-open'
-          - 'test:app/src/chat_tests.rs#a_typed_message_goes_to_voyager_once_marked_as_chat_and_is_drawn'
-          - 'test:app/src/voyager_adapter/tests.rs#a_typed_message_past_the_input_limit_is_handed_over_as_a_chat_prompt_and_never_as_spoken'
-          - 'test:app/src/vessel_socket_wiring_tests.rs#a_chat_prompt_from_voyagers_hook_makes_a_chat_turn_that_is_never_spoken'
-          - 'journey:chat/message-while-voyager-works-goes-at-once'
-          - 'journey:chat/message-taken-into-the-running-turn'
-          - 'journey:codex-voyager/chat-message-steers-the-running-turn'
-          - 'test:app/src/voyager_adapter/codex_tests.rs#a_chat_message_while_a_turn_runs_steers_that_turn_and_nothing_stops_it'
-          - 'test:app/src/voyager_adapter/codex_tests.rs#a_chat_message_is_delivered_when_the_server_accepts_it_without_waiting_for_its_echo'
-          - 'test:app/src/voyager_adapter/codex_tests.rs#a_chat_message_whose_steer_is_refused_goes_once_as_a_new_turn'
-          - 'test:app/src/chat_tests.rs#a_spoken_turn_that_a_chat_message_joined_is_drawn_in_the_chat_and_ends_thinking'
-          - 'test:app/src/chat_tests.rs#a_chat_message_that_joined_a_turn_before_its_first_words_is_drawn_when_it_ends'
-          - 'test:app/src/vessel_socket_wiring_tests.rs#a_chat_prompt_that_joins_a_running_spoken_turn_draws_that_turn_in_the_chat_and_still_speaks_it'
-          - 'test:app/src/client_voyager_tests.rs#a_chat_message_steered_into_a_spoken_codex_turn_draws_that_turn_in_the_chat'
-        formal: []
-        journeys: [chat, codex-voyager]
-      - id: reports-wait-for-the-user
-        kind: user
-        says: 'Reports to Voyager never interrupt the user''s chat. Only click-yes cards and blockers raise a badge.'
-        guards: []
-        checks: []
-        formal: []
-        journeys: []
-      - id: waiting-never-blocks-app
-        kind: user
-        says: 'Waiting on Voyager or a slow Core reply never holds up ordinary workspace actions or inspection.'
-        owner: application-queue
-        guards: []
-        checks:
-          - 'journey:chat/rename-while-voyager-works'
-          - 'journey:slow-save/inspect-answered-during-held-save'
-          - 'journey:slow-list/inspect-answered-during-held-list'
-          - 'test:app/tests/selected_stop.rs#delayed_process_send_does_not_hold_workspace_inspection'
-        formal: []
-        journeys: [chat, slow-list, slow-save]
     docs: ['.agents/skills/verify/features/chat.md', docs/terminal.md, docs/voice.md]
     sources: [desktop/src/chat.rs, app/src/chat.rs, app/src/chat_tests.rs, desktop/canvas/chat.ts]
     code: [app/src/chat.rs, app/src/chat_tests.rs, desktop/canvas/chat.ts, desktop/src/chat.rs]
@@ -983,305 +275,6 @@ features:
     platforms: [linux]
     checks: []
     native_journeys: [voice, voice-talk-over]
-    invariants:
-      - id: context-follows-dock
-        kind: user
-        says: 'The context the assistant, voice and tools act in comes from where the avatar is docked, never from keyboard focus or visual selection, and hiding or switching does not change it.'
-        owner: placement
-        guards: []
-        checks:
-          - 'journey:portals/dock-portal'
-          - 'journey:portals/portal-stays-in-its-voyage'
-          - 'journey:portals/hide-portals'
-          - 'journey:socket-dock/socket-dock-takes-keyboard'
-          - 'journey:codex-voyager/dock-note-reaches-the-next-turn'
-        formal: []
-        journeys: [codex-voyager, portals, socket-dock]
-      - id: voice-is-audible
-        kind: user
-        says: 'When the assistant speaks, the person hears it through the selected output.'
-        owner: conversation-provider
-        guards: []
-        checks: ['manual:an agent proof where one exists, otherwise Isaac by ear', 'journey:voice/reply-is-spoken', 'journey:voice/typed-reply-is-silent']
-        formal: []
-        journeys: [voice]
-      - id: voice-long-reply-is-clear
-        kind: user
-        says: 'A long spoken reply is heard clearly from its first word to its last, with its numbers said as words, and it starts playing before the rest of it has been made.'
-        owner: conversation-provider
-        guards: ['type:app/src/speech.rs#Piece']
-        checks:
-          - 'journey:voice/long-reply-is-clear'
-          - 'journey:voice/long-sentence-splits-at-a-comma'
-          - 'journey:voice/long-sentence-is-cut-at-the-limit'
-          - 'journey:voice/numbers-are-spoken-as-words'
-          - 'test:app/src/speech.rs#a_sentence_over_the_piece_limit_splits_at_its_last_comma_within_the_limit'
-          - 'test:app/src/speech.rs#a_sentence_over_the_piece_limit_with_no_comma_is_cut_at_the_limit_and_says_so'
-          - 'test:app/src/voice_layer_talk_over_tests.rs#a_reply_with_the_microphone_paused_plays_every_piece_in_order_and_listening_resumes'
-        formal: []
-        journeys: [voice]
-      - id: voice-speaker-waits-only-for-rendering
-        kind: user
-        says: 'A spoken reply plays through one speaker stream, and the speaker never pauses while the next sentence is ready. A pause longer than the speech''s own comes only from the engine still rendering the next sentence.'
-        owner: conversation-provider
-        guards: ['type:app/src/voice_parts.rs#Clips']
-        checks: ['journey:voice/long-reply-waits-only-for-rendering', 'test:app/src/voice_layer_talk_over_tests.rs#a_reply_with_the_microphone_paused_plays_every_piece_in_order_and_listening_resumes']
-        formal: []
-        journeys: [voice]
-      - id: voice-engine-memory-stays-flat
-        kind: user
-        says: 'The voice engine''s memory stops growing after its first turns, however many different things the person says, so talking for a long time never makes the engine use more and more memory.'
-        owner: conversation-provider
-        guards: ['type:app/src/omni.rs#arguments']
-        checks: ['journey:voice/engine-memory-stays-flat-across-requests', 'test:app/src/omni_tests.rs#the_engine_keeps_no_prompt_cache_in_memory_so_distinct_requests_never_grow_it']
-        formal: []
-        journeys: [voice]
-      - id: voice-is-click-to-talk
-        kind: user
-        says: 'Voice listens only after the user clicks, stays on until the user clicks again, and never adds per-use API charges. A click while audio is playing lets that audio finish, and then voice is off.'
-        owner: conversation-provider
-        guards: []
-        checks:
-          - 'journey:voice/no-capture-without-click'
-          - 'journey:voice/silence-keeps-voice-on'
-          - 'journey:voice/click-turns-voice-off'
-          - 'journey:voice/click-off-lets-the-reply-finish'
-          - 'journey:voice/rename-is-heard'
-          - 'journey:voice/words-reach-voyager'
-          - 'journey:voice/acknowledgement-is-prompt'
-          - 'test:app/src/voice_layer_tests.rs#nothing_is_captured_until_a_click_asks_for_it'
-        formal: []
-        journeys: [voice]
-      - id: voice-mic-stays-off-after-a-click-off
-        kind: user
-        says: 'After a click turns voice off, the microphone is not opened again until the next click, even when a reply was playing at the click.'
-        owner: conversation-provider
-        guards: ['type:app/src/voice_adapter.rs#Wanted']
-        checks: ['journey:voice/click-off-keeps-the-microphone-closed', 'test:app/src/voice_layer_tests.rs#a_click_off_while_a_reply_plays_with_the_microphone_paused_never_opens_the_microphone_again']
-        formal: []
-        journeys: [voice]
-      - id: voice-waits-for-the-speaker
-        kind: user
-        says: 'After a click, voice shows connecting and then green while it listens. A turn ends only after the person stops speaking, and a click or a thump is never a turn. While Voyager speaks, the microphone stays open only when Talk over Voyager is On, or Auto with headphones as the output, and the button stays green. Otherwise the microphone is paused, the button is grey, and the app''s own voice is never a turn. With the microphone open, speech over a reply stops it where it is, and when the person''s words end they reach Voyager once, as a new message.'
-        owner: conversation-provider
-        guards: ['type:app/src/audio_io.rs#Gate', 'type:app/src/voice_parts.rs#Waiting', 'type:app/src/voice_settings.rs#TalkOver', 'type:app/src/voice_talk_over.rs#Sounding']
-        checks:
-          - 'journey:voice-talk-over/speech-during-the-acknowledgement-cuts-it-and-gets-both-replies'
-          - 'journey:voice/turn-waits-for-the-sentence'
-          - 'journey:voice/start-thump-is-not-speech'
-          - 'journey:voice/connecting-then-listening'
-          - 'journey:voice/two-turns-with-echo'
-          - 'test:app/src/audio_io/tests.rs#a_thump_as_the_microphone_opens_is_not_speech'
-          - 'test:app/src/audio_io/tests.rs#a_pause_just_under_the_end_of_turn_silence_does_not_end_it'
-          - 'journey:voice/auto-on-speakers-keeps-the-microphone-paused'
-          - 'journey:voice-talk-over/wave-is-green-while-a-reply-plays'
-          - 'journey:voice-talk-over/a-cut-reply-stays-stopped-with-the-rest-in-the-chat'
-          - 'journey:voice-talk-over/a-backchannel-cuts-the-reply-and-is-sent-as-a-new-turn'
-          - 'journey:voice-talk-over/words-over-a-reply-reach-voyager-as-a-new-turn'
-          - 'test:app/src/voice_layer_talk_over_tests.rs#talk_over_on_plays_a_waiting_reply_with_the_microphone_open_and_off_steps_aside_first'
-          - 'test:app/src/voice_layer_talk_over_tests.rs#speech_over_a_reply_stops_it_where_it_is_and_the_words_go_as_a_new_turn'
-          - 'test:app/src/voice_layer_talk_over_tests.rs#speech_over_a_reply_drops_the_replies_waiting_behind_it_and_keeps_them_in_the_chat'
-          - 'test:app/src/voice_layer_talk_over_tests.rs#a_cough_over_a_reply_leaves_it_stopped_and_sends_nothing'
-          - 'test:desktop/src/speech.rs#the_wave_is_green_only_while_the_microphone_hears_the_person'
-          - 'test:app/src/voice_layer_tests.rs#on_speakers_the_sent_clip_heard_by_the_microphone_is_not_a_turn'
-        formal: []
-        journeys: [voice, voice-talk-over]
-      - id: voice-every-word-reaches-voyager
-        kind: user
-        says: 'However long the person talks, every word they say reaches Voyager once, in order, and the wait after they stop stays short. A part that can''t be heard reaches Voyager as a marker in its place, so nothing goes missing without a sign. A click sends everything said up to the click.'
-        owner: conversation-provider
-        guards: ['type:app/src/voice_pieces.rs#Record']
-        checks:
-          - 'journey:voice/a-paused-request-reaches-voyager-as-two-messages-in-order'
-          - 'journey:voice/a-long-rest-to-a-long-request-reaches-voyager-whole'
-          - 'journey:voice/a-rest-queued-behind-a-turn-escape-did-not-stop-gets-both-replies'
-          - 'test:app/src/voice_layer_busy_tests.rs#speech_after_a_send_is_a_new_turn_and_each_part_is_sent_once_in_order'
-          - 'test:app/src/voice_layer_talk_over_tests.rs#speech_that_resumes_while_the_turn_is_heard_is_the_next_turn_and_no_audio_is_heard_twice'
-          - 'journey:voice/a-request-with-pauses-only-between-sentences-reaches-voyager-whole'
-          - 'journey:voice/an-unheard-piece-is-marked-and-the-rest-arrives'
-          - 'journey:voice/a-click-mid-piece-sends-every-word'
-          - 'journey:voice/a-run-on-request-past-sixty-seconds-is-written-down-whole'
-          - 'test:app/src/audio_io/tests.rs#after_fifteen_seconds_of_speech_a_short_pause_closes_a_piece_and_the_turn_goes_on'
-          - 'test:app/src/audio_io/tests.rs#speech_with_no_short_pause_is_cut_into_pieces_of_sixty_seconds_and_the_turn_never_ends'
-          - 'test:app/src/voice_layer_piece_tests.rs#a_request_past_fifteen_seconds_is_heard_in_pieces_and_reaches_voyager_once_in_order'
-          - 'test:app/src/voice_layer_piece_tests.rs#a_last_piece_that_holds_no_speech_is_never_heard'
-          - 'test:app/src/voice_layer_piece_tests.rs#a_piece_that_fails_twice_reaches_voyager_as_a_marker_and_nothing_says_it_was_missed'
-          - 'test:app/src/voice_layer_piece_tests.rs#a_click_mid_piece_sends_the_earlier_pieces_and_the_current_one'
-          - 'test:app/src/voice_pieces.rs#an_unheard_piece_reads_as_a_marker_with_its_place_and_the_words_around_it'
-          - 'test:app/src/voice_pieces.rs#a_failed_hearing_is_tried_once_more_at_once_and_its_words_keep_their_place'
-          - 'test:app/src/voyager_adapter/tests.rs#a_spoken_request_past_the_input_limit_arrives_whole_through_a_file_the_prompt_names'
-          - 'test:app/src/voyager_adapter/tests.rs#a_handoff_while_voyager_is_idle_keeps_only_the_five_latest_spoken_files'
-          - 'test:app/src/voyager_adapter/tests.rs#a_handoff_while_voyager_works_deletes_no_spoken_file'
-          - 'test:app/src/voice_layer_tests.rs#a_rest_after_the_send_and_before_the_reply_is_sent_as_the_next_turn'
-        formal: []
-        journeys: [voice]
-      - id: voice-is-like-typing-in-a-chat
-        kind: user
-        says: 'Each time the person stops speaking, their words go to Voyager as a new message, like a message typed and sent in a chat. If Voyager is speaking then, its spoken reply stops where it is. If Voyager is working on one of the person''s spoken messages, that turn is stopped through the agent''s own interrupt, as Esc does in Claude, before the words go. If Voyager is working on a typed message or a message from another agent, that work is not stopped, and the words go to Voyager while it works, the way the agent takes a message sent while it is busy. Everything said before stays in the conversation, and Voyager answers all of it. While Voyager is waiting for a permission, the app stops nothing and sends nothing, and the person hears that Voyager needs them.'
-        owner: conversation-provider
-        guards: ['type:app/src/replies.rs#Replies', 'type:app/src/voyager_adapter/contract.rs#Voyager']
-        checks:
-          - 'journey:voice/a-rest-while-voyager-works-stops-it-and-gets-one-reply'
-          - 'journey:codex-voyager/speech-while-the-codex-voyager-works-on-a-spoken-turn-stops-it-and-starts-a-new-turn'
-          - 'test:app/src/voice_layer_busy_tests.rs#speaking_while_voyager_works_on_a_spoken_turn_stops_it_then_sends_the_words_as_a_new_turn'
-          - 'test:app/src/voice_layer_busy_tests.rs#speaking_while_voyager_works_on_an_agents_message_sends_the_words_without_stopping_it'
-          - 'test:app/src/voice_layer_busy_tests.rs#speaking_to_a_voyager_waiting_for_a_permission_stops_nothing_and_sends_nothing'
-          - 'test:app/src/voice_layer_talk_over_tests.rs#words_over_a_reply_and_words_after_it_are_two_new_turns_sent_in_order_once_each'
-          - 'test:app/src/voice_layer_talk_over_tests.rs#with_the_microphone_open_a_reply_cut_by_a_backchannel_stays_stopped'
-          - 'test:app/src/voyager_adapter/codex_tests.rs#a_request_while_another_turn_runs_is_steered_into_that_turn_at_once'
-          - 'test:app/src/voyager_adapter/codex_tests.rs#a_request_after_an_interrupt_starts_its_own_turn'
-          - 'test:app/src/replies.rs#a_spoken_prompt_is_a_running_spoken_turn_from_its_arrival_until_its_stop'
-          - 'test:app/src/replies.rs#a_spoken_prompt_that_reaches_another_turn_does_not_make_it_the_persons_turn'
-          - 'test:app/src/replies.rs#a_later_turn_clears_a_spoken_prompt_that_never_produced_a_turn'
-        formal: []
-        journeys: [codex-voyager, voice]
-      - id: voice-speaks-each-message
-        kind: user
-        says: 'While voice is on, each message Voyager writes in a turn that one of the person''s spoken messages started or reached is spoken once, as soon as Voyager finishes writing it. A turn that answers only messages typed in the chat window or sent by other agents is never spoken.'
-        owner: conversation-provider
-        guards: ['type:app/src/voice_reply.rs#Watcher', 'type:app/src/replies.rs#Message']
-        checks:
-          - 'journey:voice/reply-is-spoken'
-          - 'journey:voice/typed-reply-is-silent'
-          - 'test:app/src/voice_reply.rs#a_message_is_spoken_as_soon_as_it_is_complete_while_voyager_still_works'
-          - 'test:app/src/voice_reply.rs#each_message_of_a_turn_is_spoken_once_in_order'
-          - 'test:app/src/voice_reply.rs#a_message_still_unfinished_when_the_turn_stops_is_spoken_at_the_stop'
-          - 'test:app/src/voice_reply.rs#a_turn_that_carries_on_after_its_stop_speaks_only_its_new_messages'
-          - 'test:app/src/voice_reply.rs#a_stop_that_arrives_twice_is_spoken_once'
-          - 'test:app/src/voice_reply.rs#a_turn_the_ledger_did_not_mark_spoken_stays_silent_whatever_it_says'
-          - 'test:app/src/voice_reply.rs#a_prompt_queued_behind_a_running_turn_gets_both_replies_in_order_and_none_dropped'
-          - 'test:app/src/voice_reply.rs#a_turn_with_messages_is_spoken_from_its_messages_only'
-          - 'test:app/src/voyager_agent/codex_run_tests.rs#a_message_completed_with_no_deltas_keeps_its_words'
-          - 'test:app/src/spoken.rs#a_spoken_request_the_agent_cli_wrapped_as_pasted_content_is_still_spoken'
-          - 'test:app/src/spoken.rs#a_crew_message_or_typed_keys_are_never_spoken_even_with_a_spoken_marker'
-          - 'test:app/src/spoken.rs#an_open_spoken_yes_never_claims_a_later_crew_message_that_starts_with_it'
-          - 'test:app/src/client_voyager_tests.rs#a_codex_message_the_app_did_not_send_is_typed_whatever_its_words'
-        formal: []
-        journeys: [voice]
-      - id: voice-says-the-request-was-sent
-        kind: user
-        says: 'When the person''s words are sent to Voyager, the voice says "Sent." The words never wait on any other decision. When they can''t be sent, or the app can''t tell whether they were, the voice says why instead. Voice never speaks words a model wrote, except Voyager''s own.'
-        owner: conversation-provider
-        guards: ['type:app/src/speech.rs#Acknowledgement', 'type:app/src/voice_layer.rs#Decided']
-        checks:
-          - 'journey:voice/small-talk-is-sent-to-voyager-and-says-sent'
-          - 'journey:voice/request-says-sent-after-it-is-sent'
-          - 'journey:voice/acknowledgement-is-prompt'
-          - 'journey:voice/refusal-is-in-the-chat'
-          - 'test:app/src/voice_layer_tests.rs#every_request_is_sent_to_voyager_and_then_the_voice_says_sent'
-          - 'test:app/src/voice_layer_tests.rs#nothing_plays_while_slow_hearing_decides_the_turn'
-          - 'test:app/src/voice_layer_tests.rs#a_refused_send_is_said_aloud_once_and_put_in_the_chat_and_never_retried'
-          - 'test:app/src/voice_layer_line_tests.rs#every_turn_in_a_row_says_sent'
-          - 'test:app/src/speech_ack_tests.rs#the_acknowledgement_says_only_sent'
-          - 'test:app/src/speech_ack_tests.rs#an_idle_working_or_unknown_voyager_is_sent_the_words'
-          - 'test:app/src/speech_ack_tests.rs#a_blocked_or_absent_voyager_receives_nothing_and_hears_why'
-        formal: []
-        journeys: [voice]
-      - id: voice-reaches-voyager-through-its-adapter
-        kind: structure
-        says: 'Voice reaches Voyager only through the Voyager adapter, and no voice code names an agent.'
-        owner: conversation-provider
-        guards: ['type:app/src/voyager_adapter/contract.rs#Voyager', 'gate:agent-names-stay-in-adapters', 'gate:intended-edges']
-        checks: ['journey:voice/words-reach-voyager', 'journey:codex-voyager/spoken-words-reach-the-codex-voyager-and-its-reply-is-spoken']
-        formal: []
-        journeys: [codex-voyager, voice]
-      - id: approval-wait-is-never-written
-        kind: user
-        says: 'A send to a Voyager waiting for approval is refused with the needs-you line. It is never held or forced.'
-        owner: conversation-provider
-        guards: ['type:app/src/voyager_agent/codex_run.rs#Sent', 'type:app/src/speech.rs#Acknowledgement']
-        checks:
-          - 'test:app/src/voice_layer_busy_tests.rs#speaking_to_a_voyager_waiting_for_a_permission_stops_nothing_and_sends_nothing'
-          - 'test:app/src/voice_layer_talk_over_tests.rs#a_voyager_blocked_when_its_spoken_turn_would_be_stopped_gets_no_escape_and_nothing_is_sent'
-          - 'test:app/src/voice_layer_line_tests.rs#a_blocked_voyager_is_told_and_receives_nothing'
-          - 'journey:voice/a-rest-to-a-voyager-waiting-for-a-permission-sends-nothing-and-says-it-needs-you'
-          - 'journey:voice/the-escape-read-catches-a-voyager-that-turned-blocked'
-          - 'test:app/src/voyager_adapter/codex_tests.rs#a_request_while_an_approval_is_open_gets_the_needs_you_line_and_nothing_reaches_the_server'
-        formal: []
-        journeys: [voice]
-      - id: voice-replies-in-plain-words
-        kind: user
-        says: 'Voyager''s standing instructions carry the unslop and bro skills for its spoken replies, word for word, at every start, every resume and after every compaction. They come from the installed pstack when it is there, and otherwise from the copy shipped with the app.'
-        owner: application-queue
-        guards: ['type:app/src/voyager_agent/claude_focus.rs#skills']
-        checks:
-          - 'test:app/src/voyager_agent/tests.rs#both_launch_lines_carry_one_sync_skills_hook_at_session_start'
-          - 'test:app/src/voyager_agent/claude_focus.rs#a_readable_installed_pstack_is_printed_byte_for_byte_after_the_lead'
-          - 'test:app/src/voyager_agent/claude_focus.rs#a_missing_pstack_prints_the_copy_shipped_with_the_app'
-          - 'test:app/src/voyager_agent/claude_focus.rs#an_installed_pstack_that_cannot_be_read_prints_the_shipped_copy_for_both_skills'
-          - 'test:app/src/voyager_agent/claude_focus.rs#the_shipped_copy_is_pinned_to_pstack_2044f18_by_sha256'
-          - 'test:app/src/voyager_agent/claude_focus.rs#the_skills_are_printed_again_after_a_resume_or_a_compaction'
-          - 'test:app/src/voyager_agent/claude_focus.rs#each_failure_to_find_the_installed_skills_is_named'
-        formal: []
-        journeys: []
-      - id: voyager-is-a-hidden-vessel
-        kind: user
-        says: 'Voyager is a hidden Vessel. It runs on Core, is not shown in the app''s interface by default, and the avatar and the chat window are how the person reaches it. Hiding, closing or never showing a view does not cut Voyager off from the app.'
-        owner: application-queue
-        guards: ['type:app/src/vessel_socket.rs#placed_terminals']
-        checks:
-          - 'test:app/src/vessel_socket_wiring_tests.rs#the_bound_voyager_has_a_socket_with_no_placement_at_all'
-          - 'test:app/src/vessel_socket_wiring_tests.rs#the_voyager_vessel_removed_from_the_workspace_loses_its_socket'
-          - 'test:app/src/workspace/voyager_tests.rs#a_fresh_profile_gives_voyager_no_portal'
-          - 'test:app/src/workspace/voyager_tests.rs#an_older_layout_loses_the_voyager_home_portal_on_first_load_and_keeps_everything_else'
-          - 'test:app/src/workspace/voyager_tests.rs#a_voyager_portal_added_on_purpose_after_the_upgrade_is_kept_on_every_load'
-          - 'journey:voice/a-reply-is-spoken-and-noted-in-the-chat-while-voyager-is-never-shown'
-          - 'journey:quit-restore/a-live-voyager-is-kept-through-the-home-portal-removal'
-          - 'journey:codex-voyager/server-and-screen-run-on-core'
-          - 'journey:chat/typed-reply-only-in-chat'
-          - 'journey:claude-voyager/on-the-installed-claude-codes-own-default-the-voyager-command-runs-without-a-prompt'
-          - 'journey:claude-voyager/in-default-mode-the-voyager-command-runs-without-a-prompt'
-          - 'journey:claude-voyager/in-default-mode-the-voyager-command-by-its-full-path-runs-without-a-prompt'
-        formal: []
-        journeys: [chat, claude-voyager, codex-voyager, quit-restore, voice]
-      - id: voice-hears-verbatim
-        kind: user
-        says: 'Voice hands Voyager the words the person spoke, never an answer to them.'
-        owner: conversation-provider
-        guards: ['type:app/src/speech.rs#hearing_prompt']
-        checks: ['journey:voice/requests-are-written-down', 'journey:voice/words-reach-voyager', 'test:app/src/speech.rs#the_hearing_prompt_is_the_models_transcription_task_and_asks_for_nothing_else']
-        formal: []
-        journeys: [voice]
-      - id: voice-silence-makes-no-turn
-        kind: user
-        says: 'When the person says nothing, nothing happens. Room sound with no speech in it, such as a fan, typing, a distant door or the echo of the app''s own reply, is never a turn, is never acknowledged and never reaches Voyager, and a transcript with no words in it is dropped without a word.'
-        owner: conversation-provider
-        guards: ['type:app/src/audio_io.rs#Gate', 'type:app/src/speech.rs#heard_nothing']
-        checks:
-          - 'journey:voice/room-sound-is-never-a-turn'
-          - 'journey:voice/request-in-room-sound-is-sent'
-          - 'journey:voice/quiet-voice-is-a-turn'
-          - 'test:app/src/audio_io/tests.rs#a_steady_loud_hiss_is_never_speech'
-          - 'test:app/src/audio_io/tests.rs#a_low_thud_like_a_distant_door_is_not_speech'
-          - 'test:app/src/voice_layer_tests.rs#empty_heard_text_says_nothing_more_and_sends_nothing'
-        formal: []
-        journeys: [voice]
-      - id: chat-goes-to-voyager
-        kind: user
-        says: 'A message typed in the chat window goes to Voyager the same way a spoken request does, and Voyager''s answer shows in the same window. The chat window has no conversation of its own.'
-        owner: conversation-provider
-        guards: ['type:contract/src/socket.rs#TurnKind', 'type:app/src/voyager_adapter/contract.rs#Voyager']
-        checks:
-          - 'journey:chat/send-message'
-          - 'journey:chat/answer-drawn-whole'
-          - 'journey:chat/scroll-and-follow'
-          - 'journey:chat/collapse-and-reopen'
-          - 'journey:chat/home-with-chat-open'
-          - 'test:app/src/chat_tests.rs#a_typed_message_goes_to_voyager_once_marked_as_chat_and_is_drawn'
-          - 'test:app/src/voyager_adapter/tests.rs#a_typed_message_past_the_input_limit_is_handed_over_as_a_chat_prompt_and_never_as_spoken'
-          - 'test:app/src/vessel_socket_wiring_tests.rs#a_chat_prompt_from_voyagers_hook_makes_a_chat_turn_that_is_never_spoken'
-          - 'journey:chat/message-while-voyager-works-goes-at-once'
-          - 'journey:chat/message-taken-into-the-running-turn'
-          - 'journey:codex-voyager/chat-message-steers-the-running-turn'
-          - 'test:app/src/voyager_adapter/codex_tests.rs#a_chat_message_while_a_turn_runs_steers_that_turn_and_nothing_stops_it'
-          - 'test:app/src/voyager_adapter/codex_tests.rs#a_chat_message_is_delivered_when_the_server_accepts_it_without_waiting_for_its_echo'
-          - 'test:app/src/voyager_adapter/codex_tests.rs#a_chat_message_whose_steer_is_refused_goes_once_as_a_new_turn'
-          - 'test:app/src/chat_tests.rs#a_spoken_turn_that_a_chat_message_joined_is_drawn_in_the_chat_and_ends_thinking'
-          - 'test:app/src/chat_tests.rs#a_chat_message_that_joined_a_turn_before_its_first_words_is_drawn_when_it_ends'
-          - 'test:app/src/vessel_socket_wiring_tests.rs#a_chat_prompt_that_joins_a_running_spoken_turn_draws_that_turn_in_the_chat_and_still_speaks_it'
-          - 'test:app/src/client_voyager_tests.rs#a_chat_message_steered_into_a_spoken_codex_turn_draws_that_turn_in_the_chat'
-        formal: []
-        journeys: [chat, codex-voyager]
     docs: [docs/terminal.md, docs/voice.md, docs/workspace.md]
     sources:
       - desktop/src/speech.rs
@@ -1328,28 +321,6 @@ features:
     platforms: [linux]
     checks: []
     native_journeys: [arrangement]
-    invariants:
-      - id: loading-a-layout-keeps-programs
-        kind: user
-        says: 'Save layout in a Fleet''s layout menu keeps that Fleet''s current split tree under the name given. Loading it puts that tree back over the same Vessels and keeps every program running, with no backend replaced, started or stopped. Loading a saved tree that names a missing or repeated placement, or missing content, is refused and changes nothing. Going Home afterwards starts no program and leaves the loaded tree as it is.'
-        owner: placement
-        guards: []
-        checks: ['journey:arrangement/layout-save-load-then-home']
-        formal: []
-        journeys: [arrangement]
-      - id: status-is-reported-or-unknown
-        kind: user
-        says: 'A Program''s status is Core''s latest report or unknown. Silence, or a turn that ended while the agent''s work continues, is never shown as idle or finished.'
-        owner: core-adapter
-        guards: []
-        checks:
-          - 'test:app/src/activity.rs#reported_words_optional_limits_and_nonreporters_are_literal'
-          - 'test:app/src/activity.rs#split_early_events_missed_and_timestamps_preserve_reported_facts'
-          - 'test:app/src/activity.rs#bounds_and_new_binding_seed_cannot_replace_a_later_report'
-          - 'journey:core-events/silent-program-is-unknown'
-          - 'journey:core-events/report-stays-until-replaced'
-        formal: []
-        journeys: [core-events]
     docs: [docs/layouts.md, docs/terminal.md]
     sources: [desktop/canvas/navigation-view.ts, desktop/canvas/menu.ts, docs/layouts.md]
     code: [desktop/canvas/menu.ts, desktop/canvas/navigation-view.ts, docs/layouts.md]
@@ -1364,7 +335,6 @@ features:
     platforms: [linux]
     checks: []
     native_journeys: [worktrees]
-    invariants: []
     docs: ['.agents/skills/verify/features/worktrees.md', docs/terminal.md, docs/workspace.md]
     sources: [contract/src/worktree.rs, desktop/canvas/worktrees.ts, app/src/families/worktree.rs, app/src/families/worktree/git.rs, app/src/client_worktree.rs]
     code: [app/src/client_worktree.rs, app/src/families/worktree.rs, app/src/families/worktree/git.rs, contract/src/worktree.rs, desktop/canvas/worktrees.ts]
@@ -1379,124 +349,6 @@ features:
     platforms: [linux]
     checks: []
     native_journeys: [quit-restore, voyage-close, daily-start, release-update]
-    invariants:
-      - id: quit-keeps-programs
-        kind: user
-        says: 'Ctrl+Q, the window''s close button and a window-manager close all quit and keep. Core, every program and its output carry on, and the next launch reattaches to the same programs.'
-        owner: application-queue
-        guards: ['type:app/src/families/terminal/lifecycle.rs#Lifecycle']
-        checks:
-          - 'journey:quit-restore/quit-and-keep'
-          - 'journey:quit-restore/relaunch-reattaches'
-          - 'journey:quit-restore/relaunch-adopts-and-attaches'
-          - 'journey:quit-restore/quit-busy-keeps-output'
-          - 'journey:quit-restore/close-window-keeps'
-          - 'journey:quit-restore/close-button-keeps'
-          - 'journey:daily-start/update-and-restart-keeps-programs'
-          - 'journey:release-update/restart-runs-the-newer-build'
-          - 'journey:codex-voyager/relaunch-resumes-the-same-conversation'
-        formal: []
-        journeys: [codex-voyager, daily-start, quit-restore, release-update]
-      - id: failed-start-touches-nothing
-        kind: user
-        says: 'When a build started by voyager start exits before it is ready, start returns to the previous build. The failed build started, stopped and closed no program, and the person''s Voyages reopen as they were.'
-        owner: application-queue
-        guards: ['type:app/src/client_ready.rs#Readiness']
-        checks:
-          - 'test:app/tests/ready_gate.rs#a_held_client_changes_nothing_until_ready_then_reconciles_as_today'
-          - 'journey:daily-start/failed-build-returns'
-          - 'test:app/src/release_tests.rs#after_a_failed_start_falls_back_the_check_stages_nothing_up_to_the_failed_build'
-        formal: []
-        journeys: [daily-start]
-      - id: one-app-per-profile
-        kind: user
-        says: 'One VoyagerShell runs per profile. A second voyager start brings the running window forward and starts nothing.'
-        owner: application-queue
-        guards: ['type:app/src/profile_lock.rs#ProfileLock']
-        checks: ['test:app/src/profile_lock.rs#one_app_holds_a_profile_until_it_ends', 'journey:daily-start/second-start-focuses']
-        formal: []
-        journeys: [daily-start]
-      - id: rollback-runs-the-previous-build
-        kind: user
-        says: 'voyager rollback chooses the build that ran before the current one. The next voyager start runs it, and the person''s programs keep running.'
-        owner: application-queue
-        guards: ['type:app/src/install.rs#Install']
-        checks:
-          - 'journey:daily-start/rollback-runs-the-previous-build'
-          - 'test:app/src/release_tests.rs#after_a_rollback_the_check_stages_nothing_until_a_release_newer_than_the_one_rolled_back_from'
-          - 'test:app/src/release_tests.rs#voyager_update_after_a_rollback_stages_the_build_rolled_back_from_again'
-          - 'journey:release-update/rollback-keeps-the-older-build'
-        formal: []
-        journeys: [daily-start, release-update]
-      - id: update-waits-for-restart
-        kind: user
-        says: 'A release build checks for a newer release a little after it opens and then hourly. It downloads and checks the newer build without touching anything that runs, then offers Restart. Restart quits and keeps, and the newer build reopens the same Voyages with every program still running.'
-        owner: application-queue
-        guards: ['type:app/src/install.rs#Staged']
-        checks:
-          - 'test:app/src/release_tests.rs#the_app_offers_only_a_newer_release_and_never_itself'
-          - 'test:app/src/release_tests.rs#the_relaunch_runs_start_once_and_only_after_the_old_process_has_exited'
-          - 'journey:release-update/offers-restart'
-          - 'journey:release-update/restart-runs-the-newer-build'
-        formal: []
-        journeys: [release-update]
-      - id: failed-update-changes-nothing
-        kind: user
-        says: 'A source build, a cargo run and a build added with voyager update --from never check for a release and never stage one. A failed download, a checksum mismatch or a build that reports another version stages nothing, and the running app and every program stay as they were.'
-        owner: application-queue
-        guards: ['type:app/src/release.rs#Manifest']
-        checks:
-          - 'test:app/src/release_tests.rs#only_a_release_build_running_from_its_own_release_folder_checks'
-          - 'test:app/src/release_tests.rs#a_source_build_refuses_update_and_asks_a_serving_stand_in_nothing'
-          - 'test:app/src/release_tests.rs#a_checksum_mismatch_removes_the_download_and_leaves_next_alone'
-          - 'test:app/src/release_tests.rs#a_failed_download_removes_the_partial_folder_and_leaves_next_alone'
-          - 'test:app/src/release_tests.rs#a_build_that_reports_another_version_is_refused'
-          - 'journey:release-update/bad-checksum-changes-nothing'
-          - 'journey:release-update/failed-download-changes-nothing'
-          - 'journey:release-update/source-build-stages-nothing'
-          - 'test:app/src/release_tests.rs#a_release_that_needs_a_newer_core_is_refused_by_update_and_the_check_and_downloads_nothing'
-          - 'journey:release-update/newer-core-changes-nothing'
-        formal: []
-        journeys: [release-update]
-      - id: stop-is-explicit
-        kind: user
-        says: 'Programs end only through Stop session after its confirmation dialog, a confirmed Close Voyage, or Restart Voyager in Settings, and only the programs that action names. Close Voyage lists exactly the programs it will stop, stops nothing before Confirm, and Cancel changes nothing. Restart Voyager stops only Voyager''s own verified programs, and only after Voyager''s turn ends. Choosing Voyager''s agent stops nothing. No key chord stops the session.'
-        owner: application-queue
-        guards: ['type:contract/src/lib.rs#Action']
-        checks:
-          - 'journey:quit-restore/stop-session'
-          - 'journey:voyage-close/close-voyage-asks'
-          - 'journey:voyage-close/close-voyage-cancel'
-          - 'journey:voyage-close/close-voyage-confirm'
-          - 'journey:settings/choosing-an-agent-writes-the-file-and-stops-nothing'
-          - 'journey:settings/restart-waits-for-the-turn'
-          - 'journey:settings/restart-stops-only-voyager-and-starts-the-chosen-agent'
-        formal: []
-        journeys: [quit-restore, settings, voyage-close]
-      - id: restart-reopens-plain-shells
-        kind: user
-        says: 'An adopted agent''s Vessel whose program ended closes, at once or on the next reopen, and starts no new program. A Vessel the person opened keeps its shell when an agent run inside it ends, a typed exit closes it, and after a restart or a Voyage reopen it runs a new plain shell in place of a program that ended. An agent is never resumed automatically.'
-        owner: application-queue
-        guards: []
-        checks:
-          - 'journey:quit-restore/cold-restart-restores'
-          - 'journey:voyage-close/reopen-voyage'
-          - 'journey:voyage-close/reopen-after-restart'
-          - 'journey:adopt-by-label/reopen-restarts-own-terminal'
-          - 'journey:adopt-by-label/reopen-closes-ended-adopted'
-          - 'journey:adopt-by-label/ended-away-adopted-removed-when-shown'
-          - 'journey:adopt-by-label/agent-exit-in-own-shell-keeps-shell'
-          - 'journey:adopt-by-label/user-started-agent-vessel-keeps-shell'
-          - 'journey:adopt-by-label/typed-exit-closes-vessel'
-        formal: []
-        journeys: [adopt-by-label, quit-restore, voyage-close]
-      - id: irreversible-needs-the-user
-        kind: user
-        says: 'Stopping Core, updating Core and removing a machine each wait for the user''s click.'
-        guards: []
-        checks: []
-        formal: []
-        journeys: []
     docs: [docs/terminal.md, docs/workspace.md]
     sources:
       - desktop/src/quit.rs
@@ -1544,7 +396,6 @@ features:
     platforms: [linux]
     checks: []
     native_journeys: [workspace]
-    invariants: []
     docs: [docs/terminal.md]
     sources: ['desktop/canvas/navigation-view.*', desktop/src/window_frame.rs, desktop/patches/gpui-shell-window-drag.patch]
     code: [desktop/canvas/navigation-view.js, desktop/canvas/navigation-view.ts, desktop/patches/gpui-shell-window-drag.patch, desktop/src/window_frame.rs]
@@ -1558,40 +409,6 @@ features:
     platforms: [linux]
     checks: []
     native_journeys: [profile]
-    invariants:
-      - id: personal-edits-kept
-        kind: user
-        says: 'An update never overwrites or moves a Profile file the person edited. It announces each kept file once with a diff, and does not announce it again until a newer version of that file ships.'
-        owner: desktop-presentation
-        guards: []
-        checks:
-          - 'journey:profile-updates/untouched-files-update-and-stop-session-shows'
-          - 'journey:profile-updates/edited-files-stay-as-they-were'
-          - 'journey:profile-updates/edited-files-are-announced-with-a-diff'
-          - 'journey:profile-updates/a-dropped-file-is-deleted-only-when-untouched'
-          - 'journey:profile/second-build-keeps-voyage'
-        formal: []
-        journeys: [profile, profile-updates]
-      - id: live-edit-keeps-last-good
-        kind: user
-        says: 'A valid edit to settings.json, a theme, canvas script or Vessel package shows while the app runs, with no relaunch. A broken edit shows its error and leaves the last usable version running. A settings.json broken while the app was closed is treated the same way when the app next starts.'
-        owner: content
-        guards: []
-        checks:
-          - 'journey:profile/live-edit-recolours'
-          - 'journey:manifest-vessel/a-broken-manifest-keeps-the-last-good-type-listed'
-          - 'journey:settings/a-broken-hand-edit-shows-its-error-and-keeps-the-last-good'
-          - 'journey:settings/a-file-broken-before-the-next-start-starts-the-last-good-agent'
-        formal: []
-        journeys: [manifest-vessel, profile, settings]
-      - id: pass-means-observed
-        kind: developer
-        says: 'A journey passes only when it was observed, finished, recorded and clean. One the battery cannot supply is reported not run, with its reason.'
-        owner: verification
-        guards: ['type:tests/native/src/lifecycle.rs#Run']
-        checks: ['test:tests/native/src/proof.rs#the_lifecycle_gate_holds_over_every_reachable_run']
-        formal: []
-        journeys: []
     docs: [docs/terminal.md]
     sources: [desktop/themes/voyager.json, desktop/src/lib.rs, desktop/src/host.rs]
     code: [desktop/src/host.rs, desktop/src/lib.rs, desktop/themes/voyager.json]
@@ -1606,36 +423,6 @@ features:
     platforms: [linux]
     checks: []
     native_journeys: [profile-updates]
-    invariants:
-      - id: personal-edits-kept
-        kind: user
-        says: 'An update never overwrites or moves a Profile file the person edited. It announces each kept file once with a diff, and does not announce it again until a newer version of that file ships.'
-        owner: desktop-presentation
-        guards: []
-        checks:
-          - 'journey:profile-updates/untouched-files-update-and-stop-session-shows'
-          - 'journey:profile-updates/edited-files-stay-as-they-were'
-          - 'journey:profile-updates/edited-files-are-announced-with-a-diff'
-          - 'journey:profile-updates/a-dropped-file-is-deleted-only-when-untouched'
-          - 'journey:profile/second-build-keeps-voyage'
-        formal: []
-        journeys: [profile, profile-updates]
-      - id: kept-edit-never-blanks-workspace
-        kind: user
-        says: 'After an update, a first-party file the person edited never stops the workspace drawing. If the kept file cannot load beside the new ones, the app still shows a workspace and names the file to fix.'
-        owner: desktop-presentation
-        guards: []
-        checks: ['journey:profile-updates/kept-edit-that-cannot-load-still-draws', 'journey:profile-updates/failed-standard-canvas-stays-named']
-        formal: []
-        journeys: [profile-updates]
-      - id: pass-means-observed
-        kind: developer
-        says: 'A journey passes only when it was observed, finished, recorded and clean. One the battery cannot supply is reported not run, with its reason.'
-        owner: verification
-        guards: ['type:tests/native/src/lifecycle.rs#Run']
-        checks: ['test:tests/native/src/proof.rs#the_lifecycle_gate_holds_over_every_reachable_run']
-        formal: []
-        journeys: []
     docs: [docs/content.md, docs/terminal.md]
     sources: [app/src/content/install.rs, app/src/content/install/diff.rs, app/src/content/pre-record-history.tsv, desktop/src/shipped.rs, desktop/src/lib.rs, desktop/src/host.rs]
     code: [app/src/content/install.rs, app/src/content/install/diff.rs, app/src/content/pre-record-history.tsv, desktop/src/host.rs, desktop/src/lib.rs, desktop/src/shipped.rs]
@@ -1650,7 +437,6 @@ features:
     platforms: [linux]
     checks: []
     native_journeys: [manifest-vessel]
-    invariants: []
     docs: [docs/content.md, docs/terminal.md]
     sources:
       - app/src/content/manifest.rs
@@ -1691,118 +477,6 @@ features:
     platforms: [linux]
     checks: []
     native_journeys: [canvas-stack]
-    invariants:
-      - id: views-never-start-or-stop-programs
-        kind: user
-        says: 'Showing, hiding, closing, moving or switching to a Vessel or Portal never starts or stops its Program, and reopening it shows the same Program.'
-        owner: placement
-        guards: ['type:contract/src/lib.rs#Placement']
-        checks:
-          - 'journey:portals/hide-portals'
-          - 'journey:portals/portal-across-fleets'
-          - 'journey:portals/close-portal'
-          - 'journey:portals/closed-portal-keeps-the-voyager-command'
-          - 'journey:portals/reopen-portal'
-          - 'journey:adopt-by-label/ended-away-adopted-removed-when-shown'
-          - 'journey:canvas-stack/terminal-and-content-kept'
-        formal: []
-        journeys: [adopt-by-label, canvas-stack, portals]
-      - id: placement-survives-relaunch
-        kind: user
-        says: 'The Voyages, Fleets, placements, Portals, names, arrangements, the canvas with the view each stack has selected, the avatar''s dock and closed Voyages are the same after a relaunch. Reopening a Voyage restores its last-used Fleet, Vessel, split focus and maximize focus. The one exception is a Voyager Portal on Home saved by an earlier version, which the app removes once, because Voyager is a hidden Vessel.'
-        owner: placement
-        guards: []
-        checks:
-          - 'journey:workspace/relaunch-restores'
-          - 'journey:arrangement/relaunch-keeps-arrangement'
-          - 'journey:portals/relaunch-restores-portal'
-          - 'journey:quit-restore/relaunch-reattaches'
-          - 'journey:voyage-close/closed-after-restart'
-          - 'journey:workspace/split-focus-remembered'
-          - 'journey:workspace/reopen-voyage-restores-fleet'
-          - 'journey:workspace/relaunch-restores-focus'
-          - 'journey:workspace/maximize-focus-remembered'
-          - 'journey:workspace/fleet-tab-focus-remembered'
-          - 'journey:canvas-stack/selection-after-relaunch'
-        formal: []
-        journeys: [arrangement, canvas-stack, portals, quit-restore, voyage-close, workspace]
-      - id: conversation-acts-through-operations
-        kind: user
-        says: 'When a message is typed in the chat window, Voyager''s answer shows there, and so does an error reaching Voyager. Voyager acts on the live workspace, so a renamed Vessel is known by its new name.'
-        owner: conversation-provider
-        guards: ['type:contract/src/socket.rs#SocketRequest']
-        checks:
-          - 'journey:chat/answer-drawn-whole'
-          - 'journey:chat/long-answer-look'
-          - 'journey:chat/failed-turn-is-drawn'
-          - 'journey:chat/failed-turn-look'
-          - 'journey:voyager-command/chat-says-why-nothing-was-sent'
-          - 'test:app/src/chat_tests.rs#a_refused_send_draws_nothing_and_says_why'
-          - 'journey:socket-dock/tool-call-round-trip'
-          - 'journey:canvas-stack/voyager-creates-a-voyage-and-vessel'
-        formal: []
-        journeys: [canvas-stack, chat, socket-dock, voyager-command]
-      - id: refusal-says-why
-        kind: user
-        says: 'An action the app declines leaves the state unchanged and shows the owner''s reason, to the person and to an agent caller alike.'
-        owner: application-queue
-        guards: []
-        checks:
-          - 'journey:outcomes/refused-shows-reason'
-          - 'journey:outcomes/tool-refusal-carries-reason'
-          - 'journey:outcomes/close-refused-says-why'
-          - 'journey:workspace/rename-empty-refused'
-          - 'journey:voice/refusal-is-in-the-chat'
-          - 'journey:voyager-command/command-missing-line-drawn'
-          - 'journey:voyager-command/no-voyager-bound'
-          - 'journey:voyager-command/line-survives-a-layout-change'
-          - 'journey:canvas-stack/invalid-stack-refused-unchanged'
-        formal: []
-        journeys: [canvas-stack, outcomes, voice, voyager-command, workspace]
-      - id: canvas-applied-as-proposed
-        kind: user
-        says: 'A canvas update that the app applies is saved exactly as proposed, with no node, size or stack selection added, dropped or changed. It leaves the Vessels, Voyages, context and selected Voyage and Fleet as they were.'
-        owner: placement
-        guards: ['type:app/src/canvas.rs#validate']
-        checks: ['journey:canvas-stack/applied-equals-proposal']
-        formal: []
-        journeys: [canvas-stack]
-      - id: request-takes-effect-once
-        kind: user
-        says: 'A workspace request that the app applies takes effect once. One create-voyage makes one Voyage, one create-vessel makes one Vessel, and each request carries its own request id.'
-        owner: application-queue
-        guards: ['type:app/src/client.rs#request_id']
-        checks: ['journey:canvas-stack/voyager-creates-a-voyage-and-vessel']
-        formal: []
-        journeys: [canvas-stack]
-      - id: change-carries-inspected-version
-        kind: user
-        says: 'A workspace change applies only when nothing it touches has changed since the inspect whose Layout version it carries. Otherwise it is refused with the reason below, and nothing changes. The reason is ''Layout changed; part of what this change touches moved since version N, and it is now M. Inspect the layout again, check your change still fits, then resend it with version M.'', where N is the version sent and M the current one.'
-        owner: application-queue
-        guards: ['type:app/src/families/structure.rs#route']
-        checks: ['journey:canvas-stack/update-carries-inspected-version', 'journey:workspace/stale-agent-edit-refused']
-        formal: []
-        journeys: [canvas-stack, workspace]
-      - id: kept-edit-never-blanks-workspace
-        kind: user
-        says: 'After an update, a first-party file the person edited never stops the workspace drawing. If the kept file cannot load beside the new ones, the app still shows a workspace and names the file to fix.'
-        owner: desktop-presentation
-        guards: []
-        checks: ['journey:profile-updates/kept-edit-that-cannot-load-still-draws', 'journey:profile-updates/failed-standard-canvas-stays-named']
-        formal: []
-        journeys: [profile-updates]
-      - id: live-edit-keeps-last-good
-        kind: user
-        says: 'A valid edit to settings.json, a theme, canvas script or Vessel package shows while the app runs, with no relaunch. A broken edit shows its error and leaves the last usable version running. A settings.json broken while the app was closed is treated the same way when the app next starts.'
-        owner: content
-        guards: []
-        checks:
-          - 'journey:profile/live-edit-recolours'
-          - 'journey:manifest-vessel/a-broken-manifest-keeps-the-last-good-type-listed'
-          - 'journey:settings/a-broken-hand-edit-shows-its-error-and-keeps-the-last-good'
-          - 'journey:settings/a-file-broken-before-the-next-start-starts-the-last-good-agent'
-        formal: []
-        journeys: [manifest-vessel, profile, settings]
     docs: [docs/terminal.md, docs/workspace.md]
     sources: [desktop/canvas/main.ts, contract/src/operations.rs, desktop/src/bridge.rs, desktop/script-types.json]
     code: [contract/src/operations.rs, desktop/canvas/main.ts, desktop/script-types.json, desktop/src/bridge.rs]
@@ -1817,31 +491,6 @@ features:
     platforms: [linux]
     checks: []
     native_journeys: [layout-compat, layout-refused, layout-corrupt]
-    invariants:
-      - id: layout-is-never-lost
-        kind: user
-        says: 'An older build keeps the fields of a newer Layout that it does not know. A Layout it cannot read is backed up and left unchanged, the app starts fresh, and a notice naming the backup stays until the person acts.'
-        owner: placement
-        guards: []
-        checks:
-          - 'journey:layout-compat/newer-layout-opens'
-          - 'journey:layout-compat/rename-keeps-added-fields'
-          - 'journey:layout-refused/refusal-message-drawn'
-          - 'journey:layout-refused/newer-layout-copied-to-backup'
-          - 'journey:layout-refused/newer-layout-left-unchanged'
-          - 'journey:layout-corrupt/corrupt-layout-notice-drawn'
-          - 'journey:layout-corrupt/corrupt-layout-copied-to-backup'
-          - 'journey:layout-corrupt/workspace-starts-fresh'
-        formal: []
-        journeys: [layout-compat, layout-corrupt, layout-refused]
-      - id: pass-means-observed
-        kind: developer
-        says: 'A journey passes only when it was observed, finished, recorded and clean. One the battery cannot supply is reported not run, with its reason.'
-        owner: verification
-        guards: ['type:tests/native/src/lifecycle.rs#Run']
-        checks: ['test:tests/native/src/proof.rs#the_lifecycle_gate_holds_over_every_reachable_run']
-        formal: []
-        journeys: []
     docs: [docs/workspace.md]
     sources: [contract/src/layout_document.rs, app/src/layout_store.rs]
     code: [app/src/layout_store.rs, contract/src/layout_document.rs]
@@ -1856,26 +505,6 @@ features:
     platforms: [linux]
     checks: []
     native_journeys: [slow-save]
-    invariants:
-      - id: waiting-never-blocks-app
-        kind: user
-        says: 'Waiting on Voyager or a slow Core reply never holds up ordinary workspace actions or inspection.'
-        owner: application-queue
-        guards: []
-        checks:
-          - 'journey:chat/rename-while-voyager-works'
-          - 'journey:slow-save/inspect-answered-during-held-save'
-          - 'journey:slow-list/inspect-answered-during-held-list'
-          - 'test:app/tests/selected_stop.rs#delayed_process_send_does_not_hold_workspace_inspection'
-        formal: []
-        journeys: [chat, slow-list, slow-save]
-      - id: one-operation-list
-        kind: developer
-        says: 'Views, agents, the voyager command and the authority check all use one catalogue of Operations.'
-        guards: []
-        checks: []
-        formal: []
-        journeys: []
     docs: [docs/terminal.md, docs/workspace.md]
     sources: [app/src/front_door.rs, app/src/client.rs, app/src/client_core.rs, app/src/client_owner.rs, app/src/client_structure.rs]
     code: [app/src/client.rs, app/src/client_core.rs, app/src/client_owner.rs, app/src/client_structure.rs, app/src/front_door.rs]
@@ -1890,40 +519,6 @@ features:
     platforms: [linux]
     checks: []
     native_journeys: [outcomes]
-    invariants:
-      - id: uncertain-settled-by-reading
-        kind: user
-        says: 'When the app cannot tell whether an action took effect, it asks the provider of that hop (Core for the app, the app for the canvas and the avatar). It retries only when the read proves the effect did not happen and a retry cannot double it.'
-        owner: application-queue
-        guards: []
-        checks:
-          - 'journey:outcomes/rename-stalled-applied'
-          - 'journey:outcomes/rename-dropped-retried'
-          - 'journey:outcomes/stop-dropped-retried'
-          - 'journey:outcomes/stop-held-closed'
-          - 'journey:outcomes/rename-uncertain-declines-second-enter'
-          - 'journey:outcomes/close-unanswered-stops-nothing'
-          - 'journey:outcomes/start-held-adopted'
-          - 'journey:outcomes/start-stalled-not-repeated'
-        formal: []
-        journeys: [outcomes]
-      - id: refusal-says-why
-        kind: user
-        says: 'An action the app declines leaves the state unchanged and shows the owner''s reason, to the person and to an agent caller alike.'
-        owner: application-queue
-        guards: []
-        checks:
-          - 'journey:outcomes/refused-shows-reason'
-          - 'journey:outcomes/tool-refusal-carries-reason'
-          - 'journey:outcomes/close-refused-says-why'
-          - 'journey:workspace/rename-empty-refused'
-          - 'journey:voice/refusal-is-in-the-chat'
-          - 'journey:voyager-command/command-missing-line-drawn'
-          - 'journey:voyager-command/no-voyager-bound'
-          - 'journey:voyager-command/line-survives-a-layout-change'
-          - 'journey:canvas-stack/invalid-stack-refused-unchanged'
-        formal: []
-        journeys: [canvas-stack, outcomes, voice, voyager-command, workspace]
     docs: ['.agents/skills/verify/features/outcomes.md', docs/terminal.md, docs/workspace.md]
     sources: [app/src/client_reply.rs, desktop/canvas/status.ts, desktop/canvas/voyage-close.ts, contract/generated/workspace.ts]
     code: [app/src/client_reply.rs, contract/generated/workspace.ts, desktop/canvas/status.ts, desktop/canvas/voyage-close.ts]
@@ -1938,32 +533,6 @@ features:
     platforms: [linux]
     checks: []
     native_journeys: [core-events, slow-list]
-    invariants:
-      - id: status-is-reported-or-unknown
-        kind: user
-        says: 'A Program''s status is Core''s latest report or unknown. Silence, or a turn that ended while the agent''s work continues, is never shown as idle or finished.'
-        owner: core-adapter
-        guards: []
-        checks:
-          - 'test:app/src/activity.rs#reported_words_optional_limits_and_nonreporters_are_literal'
-          - 'test:app/src/activity.rs#split_early_events_missed_and_timestamps_preserve_reported_facts'
-          - 'test:app/src/activity.rs#bounds_and_new_binding_seed_cannot_replace_a_later_report'
-          - 'journey:core-events/silent-program-is-unknown'
-          - 'journey:core-events/report-stays-until-replaced'
-        formal: []
-        journeys: [core-events]
-      - id: waiting-never-blocks-app
-        kind: user
-        says: 'Waiting on Voyager or a slow Core reply never holds up ordinary workspace actions or inspection.'
-        owner: application-queue
-        guards: []
-        checks:
-          - 'journey:chat/rename-while-voyager-works'
-          - 'journey:slow-save/inspect-answered-during-held-save'
-          - 'journey:slow-list/inspect-answered-during-held-list'
-          - 'test:app/tests/selected_stop.rs#delayed_process_send_does_not_hold_workspace_inspection'
-        formal: []
-        journeys: [chat, slow-list, slow-save]
     docs: [docs/terminal.md, docs/workspace.md]
     sources: [app/src/activity.rs, app/src/activity_fact.rs, app/src/client.rs, app/src/client_core.rs, app/src/families/terminal.rs, 'desktop/canvas/agents.*', app/src/client_owner.rs]
     code: [app/src/activity.rs, app/src/activity_fact.rs, app/src/client.rs, app/src/client_core.rs, app/src/client_owner.rs, app/src/families/terminal.rs, desktop/canvas/agents.js, desktop/canvas/agents.ts]
@@ -1978,123 +547,6 @@ features:
     platforms: [linux]
     checks: []
     native_journeys: [adopt-by-label, socket-dock, agent-split, home-create]
-    invariants:
-      - id: restart-reopens-plain-shells
-        kind: user
-        says: 'An adopted agent''s Vessel whose program ended closes, at once or on the next reopen, and starts no new program. A Vessel the person opened keeps its shell when an agent run inside it ends, a typed exit closes it, and after a restart or a Voyage reopen it runs a new plain shell in place of a program that ended. An agent is never resumed automatically.'
-        owner: application-queue
-        guards: []
-        checks:
-          - 'journey:quit-restore/cold-restart-restores'
-          - 'journey:voyage-close/reopen-voyage'
-          - 'journey:voyage-close/reopen-after-restart'
-          - 'journey:adopt-by-label/reopen-restarts-own-terminal'
-          - 'journey:adopt-by-label/reopen-closes-ended-adopted'
-          - 'journey:adopt-by-label/ended-away-adopted-removed-when-shown'
-          - 'journey:adopt-by-label/agent-exit-in-own-shell-keeps-shell'
-          - 'journey:adopt-by-label/user-started-agent-vessel-keeps-shell'
-          - 'journey:adopt-by-label/typed-exit-closes-vessel'
-        formal: []
-        journeys: [adopt-by-label, quit-restore, voyage-close]
-      - id: dock-gives-the-keyboard
-        kind: user
-        says: 'A dock on a Vessel, from the avatar or from Voyager''s voyager command, shows that Vessel and gives it the keyboard, unless a chat, a rename or a dialog is open. This holds for a second dock on the Vessel already shown after the user clicked another. Typed keys then reach only the docked Vessel. A dock home leaves the view and the keyboard where they were. A later layout re-read that is not a dock leaves the keyboard where the user put it.'
-        owner: desktop-presentation
-        guards: ['type:app/src/client_owner.rs#Flight', 'type:app/src/client_core.rs#WorkspaceNotice']
-        checks:
-          - 'journey:socket-dock/socket-dock-takes-keyboard'
-          - 'journey:socket-dock/reread-keeps-clicked-pane'
-          - 'journey:socket-dock/redock-takes-keyboard'
-          - 'journey:socket-dock/typing-right-after-a-dock-reaches-the-vessel'
-          - 'journey:socket-dock/dock-home-keeps-keyboard'
-        formal: []
-        journeys: [socket-dock]
-      - id: created-while-preparing-is-drawn
-        kind: user
-        says: 'A Vessel that Voyager creates while the canvas is still preparing the view it shows is drawn with its terminal, whether the person opened that view from the sidebar or by clicking the avatar at home. The canvas opens every Vessel that the owner reports as created in any reply it takes, not only in the reply to its own request.'
-        owner: desktop-presentation
-        guards: ['type:desktop/canvas/main.ts#Canvas']
-        checks: ['journey:home-create/created-while-preparing-is-drawn', 'journey:home-create/created-during-avatar-home-click-is-drawn', 'journey:home-create/created-right-after-a-home-click-is-drawn']
-        formal: []
-        journeys: [home-create]
-      - id: adopted-agents-follow-their-label
-        kind: user
-        says: 'An agent Program started through voyager appears in the Fleet or Portal its label names and can be docked. Its Vessel closes when its Program ends, and closing the agent removes its Vessel.'
-        owner: application-queue
-        guards: []
-        checks:
-          - 'journey:adopt-by-label/agent-in-fleet'
-          - 'journey:adopt-by-label/agent-in-portal'
-          - 'journey:adopt-by-label/command-fleet-holds-only-its-agent'
-          - 'journey:adopt-by-label/dock-agent'
-          - 'journey:adopt-by-label/reopen-closes-ended-adopted'
-          - 'journey:adopt-by-label/ended-away-adopted-removed-when-shown'
-        formal: []
-        journeys: [adopt-by-label]
-      - id: only-the-bound-voyager-is-offered-voyager-only-operations
-        kind: user
-        says: 'The bound Voyager is offered every workspace operation through its Vessel socket except focus-vessel and the user''s own confirmations, confirm-voyage-close and cancel-voyage-close, and it is offered peek, vessel and worktree as well. Any other Vessel is offered only inspect, create-fleet, rename, move-voyage, move-fleet, move-placement, remove-placement, select-voyage, select-fleet and create-vessel beside a placement of a Fleet. A call outside what the caller is offered is refused with nothing queued, and the workspace stays as it was.'
-        owner: application-queue
-        guards: ['type:app/src/voyager_binding.rs#Binding']
-        checks:
-          - 'journey:socket-dock/voyager-creates-and-maximizes'
-          - 'journey:agent-split/voyager-resizes-a-split'
-          - 'journey:agent-split/agent-resize-refused'
-          - 'test:app/src/vessel_socket_authority_tests.rs#creating_a_vessel_with_no_placement_to_sit_beside_and_maximizing_one_are_offered_only_to_the_bound_terminal'
-          - 'test:app/src/vessel_socket.rs#dock_is_accepted_from_the_bound_terminal_and_refused_from_any_other'
-          - 'journey:codex-voyager/voyager-commands-on-the-server-keep-authority'
-          - 'test:app/src/vessel_socket_authority_tests.rs#the_bound_voyager_is_offered_every_action_but_focus_and_the_persons_confirmations_at_whole_workspace_scope'
-          - 'test:app/src/vessel_socket_authority_tests.rs#focus_vessel_is_refused_even_to_voyager_and_points_to_peek'
-          - 'test:app/src/vessel_socket_authority_tests.rs#confirming_or_cancelling_a_voyage_close_is_refused_to_voyager_and_every_vessel_with_nothing_queued'
-          - 'test:app/src/vessel_socket_authority_tests.rs#peek_is_an_inspect_of_its_target_offered_only_to_voyager'
-          - 'test:app/src/vessel_socket_authority_tests.rs#vessel_and_worktree_reach_the_owner_only_from_voyager'
-          - 'test:app/src/vessel_socket_authority_tests.rs#another_vessels_workspace_calls_keep_no_scope'
-        formal: []
-        journeys: [agent-split, codex-voyager, socket-dock]
-      - id: any-agent-splits-a-placement
-        kind: user
-        says: 'Any agent Vessel can put a terminal or agent beside a named placement of a Fleet on the left, right, top or bottom through the voyager.place label, or a Vessel of any ready type there through create-vessel with a beside insertion. A bad side, a malformed label, a closed Fleet, or a placement that is not in the named Fleet places nothing. A created Vessel starts nothing that the same agent''s hc run could not start, and neither route resizes a split.'
-        owner: application-queue
-        guards: ['type:contract/src/place.rs#Place']
-        checks:
-          - 'journey:agent-split/label-splits-each-side'
-          - 'journey:agent-split/create-vessel-splits-beside'
-          - 'journey:agent-split/bad-split-places-nothing'
-          - 'test:app/src/workspace/tests.rs#a_vessel_is_not_created_in_a_closed_fleet'
-        formal: []
-        journeys: [agent-split]
-      - id: agents-start-plain-unless-they-name-permissions
-        kind: user
-        says: 'When a Vessel other than Voyager creates an agent and names no permissions, the agent starts in its plain mode, with the arguments a plain hc run of that agent would carry and no bypass flag. Voyager and the person keep the table default.'
-        owner: application-queue
-        guards: ['type:contract/src/launch.rs#Defaults']
-        checks: ['journey:agent-split/agent-starts-plain']
-        formal: []
-        journeys: [agent-split]
-      - id: person-keeps-the-table-default
-        kind: user
-        says: 'When the person creates an agent from the app, such as Create Codex, it starts with the agent table''s default, with its model, effort and permission flags, as before. Only a Vessel other than Voyager that names no permissions gets the plain mode.'
-        owner: application-queue
-        guards: ['type:contract/src/launch.rs#Defaults']
-        checks: ['journey:agent-split/person-keeps-table-default', 'journey:terminal-agent/created-agent-sits-beside-the-retained-shell']
-        formal: []
-        journeys: [agent-split, terminal-agent]
-      - id: agents-run-under-their-own-program
-        kind: user
-        says: 'An agent the person starts by typing in a Vessel''s shell runs as a child of that shell, and the Vessel keeps the same Program. Create Codex starts the agent under its own new Program in a new Vessel beside the first, and the first Vessel''s Program is not touched.'
-        owner: application-queue
-        guards: ['type:contract/src/launch.rs#Launch']
-        checks: ['journey:terminal-agent/typed-agent-runs-under-the-retained-shell', 'journey:terminal-agent/created-agent-sits-beside-the-retained-shell']
-        formal: []
-        journeys: [terminal-agent]
-      - id: agent-splits-keep-the-maximize
-        kind: user
-        says: 'A placement that a working agent makes, by the voyager.place label or by create-vessel, leaves the Fleet''s maximize as it was, and the new Vessel is drawn when the person un-maximizes. A placement that the person or Voyager makes clears the maximize. Every placement made through the label counts as a working agent''s, whatever Core records as its parent. Voyager is the Vessel on the bound terminal, which clears the maximize through create-vessel.'
-        owner: application-queue
-        guards: ['type:contract/src/caller.rs#Caller']
-        checks: ['journey:agent-split/agent-split-keeps-maximize', 'journey:agent-split/voyager-split-clears-maximize', 'journey:agent-split/new-piece-shows-after-unmaximize']
-        formal: []
-        journeys: [agent-split]
     docs: [docs/terminal.md, docs/voyager-command.md, docs/workspace.md]
     sources:
       - contract/src/caller.rs
@@ -2134,24 +586,6 @@ features:
     platforms: [linux]
     checks: []
     native_journeys: [voyager-command]
-    invariants:
-      - id: refusal-says-why
-        kind: user
-        says: 'An action the app declines leaves the state unchanged and shows the owner''s reason, to the person and to an agent caller alike.'
-        owner: application-queue
-        guards: []
-        checks:
-          - 'journey:outcomes/refused-shows-reason'
-          - 'journey:outcomes/tool-refusal-carries-reason'
-          - 'journey:outcomes/close-refused-says-why'
-          - 'journey:workspace/rename-empty-refused'
-          - 'journey:voice/refusal-is-in-the-chat'
-          - 'journey:voyager-command/command-missing-line-drawn'
-          - 'journey:voyager-command/no-voyager-bound'
-          - 'journey:voyager-command/line-survives-a-layout-change'
-          - 'journey:canvas-stack/invalid-stack-refused-unchanged'
-        formal: []
-        journeys: [canvas-stack, outcomes, voice, voyager-command, workspace]
     docs: [docs/voice.md, docs/workspace.md]
     sources: [app/src/client_voyager.rs, app/src/launch.rs, docs/voice.md]
     code: [app/src/client_voyager.rs, app/src/launch.rs, docs/voice.md]
@@ -2166,59 +600,6 @@ features:
     platforms: [linux]
     checks: []
     native_journeys: [settings]
-    invariants:
-      - id: stop-is-explicit
-        kind: user
-        says: 'Programs end only through Stop session after its confirmation dialog, a confirmed Close Voyage, or Restart Voyager in Settings, and only the programs that action names. Close Voyage lists exactly the programs it will stop, stops nothing before Confirm, and Cancel changes nothing. Restart Voyager stops only Voyager''s own verified programs, and only after Voyager''s turn ends. Choosing Voyager''s agent stops nothing. No key chord stops the session.'
-        owner: application-queue
-        guards: ['type:contract/src/lib.rs#Action']
-        checks:
-          - 'journey:quit-restore/stop-session'
-          - 'journey:voyage-close/close-voyage-asks'
-          - 'journey:voyage-close/close-voyage-cancel'
-          - 'journey:voyage-close/close-voyage-confirm'
-          - 'journey:settings/choosing-an-agent-writes-the-file-and-stops-nothing'
-          - 'journey:settings/restart-waits-for-the-turn'
-          - 'journey:settings/restart-stops-only-voyager-and-starts-the-chosen-agent'
-        formal: []
-        journeys: [quit-restore, settings, voyage-close]
-      - id: voyager-keeps-one-conversation
-        kind: user
-        says: 'Voyager keeps one conversation with the person. Quitting and opening the app again, or Voyager''s agent ending and starting again, carries on the same conversation, and the app never starts a new one in its place. When Voyager''s agent changes, the new agent''s first message points it at the previous agent''s transcript, so it picks up from that conversation. If that transcript is not found, Voyager and the status line say so.'
-        owner: application-queue
-        guards: ['type:app/src/voyager_agent/contract.rs#Agent']
-        checks:
-          - 'journey:codex-voyager/relaunch-resumes-the-same-conversation'
-          - 'journey:settings/restart-on-the-same-agent-resumes-the-same-conversation'
-          - 'journey:agent-switch/codex-to-claude-points-at-codexs-rollout'
-          - 'journey:agent-switch/claude-to-codex-points-at-claudes-transcript'
-          - 'journey:agent-switch/a-missing-transcript-is-said-not-hidden'
-          - 'journey:agent-switch/the-handoff-is-sent-once'
-        formal: []
-        journeys: [agent-switch, codex-voyager, settings]
-      - id: live-edit-keeps-last-good
-        kind: user
-        says: 'A valid edit to settings.json, a theme, canvas script or Vessel package shows while the app runs, with no relaunch. A broken edit shows its error and leaves the last usable version running. A settings.json broken while the app was closed is treated the same way when the app next starts.'
-        owner: content
-        guards: []
-        checks:
-          - 'journey:profile/live-edit-recolours'
-          - 'journey:manifest-vessel/a-broken-manifest-keeps-the-last-good-type-listed'
-          - 'journey:settings/a-broken-hand-edit-shows-its-error-and-keeps-the-last-good'
-          - 'journey:settings/a-file-broken-before-the-next-start-starts-the-last-good-agent'
-        formal: []
-        journeys: [manifest-vessel, profile, settings]
-      - id: voyager-start-failure-reads-plainly
-        kind: user
-        says: 'When Voyager doesn''t start, the status line says so in a plain sentence, never the program''s debug text such as `Rejected { kind: … }`. Wherever a step inside the app can work, the sentence names it.'
-        owner: application-queue
-        guards: ['type:app/src/client_voyager.rs#start_line']
-        checks:
-          - 'test:app/src/client_voyager_tests.rs#every_start_failure_reads_as_a_plain_sentence'
-          - 'test:app/src/client_voyager_tests.rs#a_conversation_that_could_not_be_saved_says_quit_and_reopen_only_on_a_lost_connection'
-          - 'journey:settings/a-voyager-entry-that-cannot-start-says-why-in-plain-words'
-        formal: []
-        journeys: [settings]
     docs: [docs/terminal.md, docs/workspace.md]
     sources: [app/src/settings.rs, contract/src/settings.rs, app/src/voyager_start.rs, desktop/canvas/settings.ts, app/src/client_restart.rs, app/src/client_restart_calls.rs]
     code: [app/src/client_restart.rs, app/src/client_restart_calls.rs, app/src/settings.rs, app/src/voyager_start.rs, contract/src/settings.rs, desktop/canvas/settings.ts]
@@ -2233,21 +614,6 @@ features:
     platforms: [linux]
     checks: []
     native_journeys: [codex-voyager]
-    invariants:
-      - id: voyager-keeps-one-conversation
-        kind: user
-        says: 'Voyager keeps one conversation with the person. Quitting and opening the app again, or Voyager''s agent ending and starting again, carries on the same conversation, and the app never starts a new one in its place. When Voyager''s agent changes, the new agent''s first message points it at the previous agent''s transcript, so it picks up from that conversation. If that transcript is not found, Voyager and the status line say so.'
-        owner: application-queue
-        guards: ['type:app/src/voyager_agent/contract.rs#Agent']
-        checks:
-          - 'journey:codex-voyager/relaunch-resumes-the-same-conversation'
-          - 'journey:settings/restart-on-the-same-agent-resumes-the-same-conversation'
-          - 'journey:agent-switch/codex-to-claude-points-at-codexs-rollout'
-          - 'journey:agent-switch/claude-to-codex-points-at-claudes-transcript'
-          - 'journey:agent-switch/a-missing-transcript-is-said-not-hidden'
-          - 'journey:agent-switch/the-handoff-is-sent-once'
-        formal: []
-        journeys: [agent-switch, codex-voyager, settings]
     docs: [docs/voice.md, docs/workspace.md, tests/native/README.md]
     sources:
       - app/src/voyager_agent/codex.rs
@@ -2280,7 +646,6 @@ features:
     platforms: [linux]
     checks: []
     native_journeys: [claude-voyager]
-    invariants: []
     docs: [docs/workspace.md, tests/native/README.md]
     sources: [app/src/voyager_agent/claude.rs, tests/native/src/claude.rs, tests/native/src/claude/voyager.rs]
     code: [app/src/voyager_agent/claude.rs, tests/native/src/claude.rs, tests/native/src/claude/voyager.rs]
@@ -2295,34 +660,6 @@ features:
     platforms: [linux]
     checks: []
     native_journeys: [agent-switch]
-    invariants:
-      - id: voyager-is-allowed-only-its-own-commands
-        kind: user
-        says: 'When the app starts a Claude Voyager, the only permissions it adds are for Voyager''s own voyager command, and, on its first start after an agent switch, for reading the folder that holds the previous agent''s transcript. Any other command, hc included, and one chained after it, asks as it would on the person''s own Claude Code setup. The voyager command can itself start any program in a new Vessel, which starts on the canvas and which Voyager can hide, and install or roll back the app, and those happen without a question.'
-        owner: conversation-provider
-        guards: ['type:app/src/voyager_agent/claude.rs#allowed']
-        checks:
-          - 'test:app/src/voyager_agent/tests.rs#the_launch_allows_the_voyager_command_by_its_bare_name_and_its_installed_path_only'
-          - 'test:app/src/voyager_agent/tests.rs#a_launch_with_no_known_command_path_allows_only_the_bare_voyager_command'
-          - 'test:app/src/voyager_agent/tests.rs#the_launch_grants_no_other_permission_flag'
-          - 'journey:claude-voyager/in-default-mode-a-compound-command-still-asks'
-          - 'journey:claude-voyager/in-default-mode-a-substituted-command-still-asks'
-        formal: []
-        journeys: [claude-voyager]
-      - id: voyager-keeps-one-conversation
-        kind: user
-        says: 'Voyager keeps one conversation with the person. Quitting and opening the app again, or Voyager''s agent ending and starting again, carries on the same conversation, and the app never starts a new one in its place. When Voyager''s agent changes, the new agent''s first message points it at the previous agent''s transcript, so it picks up from that conversation. If that transcript is not found, Voyager and the status line say so.'
-        owner: application-queue
-        guards: ['type:app/src/voyager_agent/contract.rs#Agent']
-        checks:
-          - 'journey:codex-voyager/relaunch-resumes-the-same-conversation'
-          - 'journey:settings/restart-on-the-same-agent-resumes-the-same-conversation'
-          - 'journey:agent-switch/codex-to-claude-points-at-codexs-rollout'
-          - 'journey:agent-switch/claude-to-codex-points-at-claudes-transcript'
-          - 'journey:agent-switch/a-missing-transcript-is-said-not-hidden'
-          - 'journey:agent-switch/the-handoff-is-sent-once'
-        formal: []
-        journeys: [agent-switch, codex-voyager, settings]
     docs: [docs/terminal.md, docs/workspace.md, tests/native/README.md]
     sources:
       - app/src/voyager_handoff.rs
@@ -2358,31 +695,6 @@ features:
     platforms: [linux]
     checks: ['cargo test --locked --manifest-path tests/native/Cargo.toml']
     native_journeys: []
-    invariants:
-      - id: pass-means-observed
-        kind: developer
-        says: 'A journey passes only when it was observed, finished, recorded and clean. One the battery cannot supply is reported not run, with its reason.'
-        owner: verification
-        guards: ['type:tests/native/src/lifecycle.rs#Run']
-        checks: ['test:tests/native/src/proof.rs#the_lifecycle_gate_holds_over_every_reachable_run']
-        formal: []
-        journeys: []
-      - id: verification-leaves-nothing-behind
-        kind: developer
-        says: 'A verifier unit-test run or a crew, passed, failed or killed, leaves no folder, repository copy or scratch file behind.'
-        owner: verification
-        guards: []
-        checks: ['test:tests/native/src/scratch.rs#a_failing_test_removes_its_folder', 'test:tests/native/src/scratch.rs#a_sweep_removes_only_abandoned_folders']
-        formal: []
-        journeys: []
-      - id: every-journey-has-a-control
-        kind: developer
-        says: 'Each journey has a control patch that must fail it.'
-        owner: verification
-        guards: ['type:tests/native/src/journey.rs#control']
-        checks: ['test:tests/native/src/journey.rs#every_control_patch_still_applies']
-        formal: []
-        journeys: []
     docs: [tests/native/README.md]
     sources: ['tests/native/src/**']
     code:
@@ -2466,7 +778,6 @@ features:
       - tests/native/src/native/settle.rs
       - tests/native/src/native/terminal.rs
       - tests/native/src/principles.rs
-      - tests/native/src/principles/codemod.rs
       - tests/native/src/principles/source.rs
       - tests/native/src/probe.rs
       - tests/native/src/profile.rs

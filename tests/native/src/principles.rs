@@ -1,12 +1,9 @@
-mod codemod;
 mod source;
 
-use crate::declared_invariants::{Check, Guard, Model, PrincipleCheck};
-use crate::features;
 use crate::journey::Journey;
 use crate::journey::controls::Basis;
 use crate::manifest;
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result, ensure};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::{self, Write as _};
 use std::fs;
@@ -45,24 +42,6 @@ impl Links {
     fn of(&self, principle: Principle) -> impl Iterator<Item = &Link> {
         self.0.get(&principle).into_iter().flatten()
     }
-
-    #[cfg(test)]
-    fn pairs(&self) -> BTreeSet<(Principle, &Link)> {
-        self.0
-            .iter()
-            .flat_map(|(principle, links)| links.iter().map(|link| (*principle, link)))
-            .collect()
-    }
-
-    #[cfg(test)]
-    pub fn missing_from(&self, other: &Links) -> Vec<String> {
-        let other = other.pairs();
-        self.pairs()
-            .into_iter()
-            .filter(|pair| !other.contains(pair))
-            .map(|(principle, link)| format!("{principle} {link}"))
-            .collect()
-    }
 }
 
 #[derive(Debug)]
@@ -100,7 +79,7 @@ fn variant(name: &str) -> Option<Principle> {
         .find(|principle| format!("{principle:?}") == name)
 }
 
-pub fn rust_files(root: &Path) -> Result<Vec<String>> {
+fn rust_files(root: &Path) -> Result<Vec<String>> {
     fn walk(root: &Path, folder: &Path, found: &mut Vec<String>) -> Result<()> {
         for entry in
             fs::read_dir(folder).with_context(|| format!("Reading {}", folder.display()))?
@@ -197,104 +176,6 @@ pub fn from_code(root: &Path) -> Result<Code> {
     Ok(Code { links, problems })
 }
 
-#[derive(Debug, Default)]
-pub struct Declared {
-    pub links: Links,
-    pub unplaced: Vec<String>,
-}
-
-impl Declared {
-    fn place(&mut self, principle: Principle, check: &Check) {
-        match check {
-            Check::Journey { journey, case } => self.links.add(
-                principle,
-                Link::Journey {
-                    journey: *journey,
-                    case: case.clone(),
-                },
-            ),
-            Check::Test(item) => self.links.add(
-                principle,
-                Link::Test {
-                    path: item.path.clone(),
-                    name: item.name.clone(),
-                },
-            ),
-            Check::Perf(id) => self.set_aside(principle, format!("perf:{id}")),
-            Check::Manual(how) => self.set_aside(principle, format!("manual:{how}")),
-        }
-    }
-
-    fn set_aside(&mut self, principle: Principle, link: String) {
-        self.unplaced.push(format!("{principle} {link}"));
-    }
-
-    pub fn of(model: &Model) -> Result<Self> {
-        let mut declared = Self::default();
-        let mut rule_owners: BTreeMap<&str, BTreeSet<Principle>> = BTreeMap::new();
-        for entry in &model.principle {
-            let principle: Principle = entry
-                .id
-                .parse()
-                .with_context(|| format!("principle {}", entry.id))?;
-            for check in &entry.check {
-                match check {
-                    PrincipleCheck::Check(check) => declared.place(principle, check),
-                    PrincipleCheck::Gate(id) => {
-                        declared.links.add(principle, Link::Gate(id.clone()));
-                        rule_owners.entry(id).or_default().insert(principle);
-                    }
-                    PrincipleCheck::Formal(formal) => declared.set_aside(
-                        principle,
-                        format!("formal:{}:{}", formal.model, formal.property),
-                    ),
-                }
-            }
-            for item in &entry.types {
-                declared.set_aside(principle, format!("types:{}#{}", item.path, item.name));
-            }
-        }
-        let mut guards: BTreeMap<&str, BTreeSet<Principle>> = BTreeMap::new();
-        for entry in &model.invariant {
-            let principle: Principle = entry
-                .principle
-                .parse()
-                .with_context(|| format!("invariant {}", entry.id))?;
-            for check in &entry.check {
-                declared.place(principle, check);
-            }
-            for guard in &entry.guard {
-                let Guard::Gate(id) = guard else { continue };
-                match rule_owners.get(id.as_str()) {
-                    Some(owners) if owners.contains(&principle) => {}
-                    Some(owners) => {
-                        let owners: Vec<&str> = owners.iter().copied().map(Principle::id).collect();
-                        declared.set_aside(
-                            principle,
-                            format!(
-                                "gate:{id}, which guards invariant {} while the rule serves {}",
-                                entry.id,
-                                owners.join(" and ")
-                            ),
-                        );
-                    }
-                    None => {
-                        guards.entry(id).or_default().insert(principle);
-                    }
-                }
-            }
-        }
-        for (id, principles) in guards {
-            for principle in principles {
-                declared.links.add(principle, Link::Gate(id.to_owned()));
-            }
-        }
-        declared.unplaced.sort();
-        declared.unplaced.dedup();
-        Ok(declared)
-    }
-}
-
 fn control_of(journey: Journey, case: &str) -> Option<Basis> {
     let rows = std::iter::once(journey.control()).chain(journey.more_controls());
     let bases: Vec<Basis> = rows
@@ -369,23 +250,10 @@ pub fn report(code: &Code) -> Report {
 }
 
 pub fn run(args: &[String]) -> Result<i32> {
-    let root = manifest::repository()?;
-    match args {
-        [] => {
-            let report = report(&from_code(&root)?);
-            print!("{}", report.text);
-            Ok(if report.holds { 0 } else { 1 })
-        }
-        [flag] if flag == "--write" => {
-            let registry = features::load(&root)?;
-            let ids = registry.feature.iter().map(|f| f.id.as_str()).collect();
-            let model = crate::declared_invariants::load(&root, &ids)?;
-            let outcome = codemod::write(&root, &Declared::of(&model)?)?;
-            print!("{outcome}");
-            Ok(0)
-        }
-        _ => bail!("Usage: principles [--write]"),
-    }
+    ensure!(args.is_empty(), "Usage: principles");
+    let report = report(&from_code(&manifest::repository()?)?);
+    print!("{}", report.text);
+    Ok(if report.holds { 0 } else { 1 })
 }
 
 #[cfg(test)]
@@ -393,19 +261,8 @@ mod tests {
     use super::*;
     use crate::declared_invariants;
 
-    const NOT_IN_THE_TOML: &[(Principle, &str)] = &[(Principle::OneSourceForEachFact, "file-size")];
-
     fn root() -> std::path::PathBuf {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
-    }
-
-    fn committed_model() -> Model {
-        let root = root();
-        let registry =
-            features::Registry::parse(&fs::read_to_string(root.join(features::REGISTRY)).unwrap())
-                .unwrap();
-        let ids = registry.feature.iter().map(|f| f.id.as_str()).collect();
-        declared_invariants::load(&root, &ids).unwrap()
     }
 
     fn links(rows: &[(Principle, Link)]) -> Links {
@@ -422,7 +279,7 @@ mod tests {
 
     #[test]
     fn the_enum_and_the_declared_principles_name_the_same_ids() {
-        let model = committed_model();
+        let model = declared_invariants::load(&root()).unwrap();
         let declared: BTreeSet<&str> = model
             .principle
             .iter()
@@ -432,63 +289,6 @@ mod tests {
             Principle::ALL.iter().copied().map(Principle::id).collect();
         assert_eq!(declared, enumerated);
         assert_eq!(model.principle.len(), Principle::ALL.len());
-    }
-
-    #[test]
-    fn links_derived_from_code_equal_the_declared_links() {
-        let code = from_code(&root()).unwrap();
-        assert!(code.problems.is_empty(), "{:?}", code.problems);
-        let declared = Declared::of(&committed_model()).unwrap();
-        let extra: Vec<String> = NOT_IN_THE_TOML
-            .iter()
-            .map(|(principle, rule)| format!("{principle} gate:{rule}"))
-            .collect();
-        assert_eq!(code.links.missing_from(&declared.links), extra);
-        assert_eq!(
-            declared.links.missing_from(&code.links),
-            Vec::<String>::new()
-        );
-    }
-
-    #[test]
-    fn what_the_declared_links_cannot_place_is_named() {
-        let declared = Declared::of(&committed_model()).unwrap();
-        assert_eq!(
-            declared.unplaced,
-            [
-                "agnostic-of-agent-and-workflow gate:intended-edges, which guards invariant voice-reaches-voyager-through-its-adapter while the rule serves one-source-for-each-fact",
-                "responsive-at-any-load perf:avatar-tool-calls",
-                "responsive-at-any-load perf:typing-latency",
-                "voice-is-the-persons manual:an agent proof where one exists, otherwise Isaac by ear",
-            ]
-        );
-    }
-
-    #[test]
-    fn the_comparison_names_a_link_missing_on_either_side() {
-        let journey = Link::Journey {
-            journey: Journey::Chat,
-            case: "send-message".to_owned(),
-        };
-        let both = links(&[
-            (Principle::VoiceIsThePersons, journey.clone()),
-            (Principle::OneSourceForEachFact, gate("file-size")),
-        ]);
-        assert!(both.missing_from(&both).is_empty());
-        let without_journey = links(&[(Principle::OneSourceForEachFact, gate("file-size"))]);
-        assert_eq!(
-            both.missing_from(&without_journey),
-            ["voice-is-the-persons journey:chat/send-message"]
-        );
-        assert!(without_journey.missing_from(&both).is_empty());
-        let other_principle = links(&[
-            (Principle::ContextIsExplicit, journey),
-            (Principle::OneSourceForEachFact, gate("file-size")),
-        ]);
-        assert_eq!(
-            both.missing_from(&other_principle),
-            ["voice-is-the-persons journey:chat/send-message"]
-        );
     }
 
     #[test]

@@ -11,36 +11,17 @@ explicit gaps until implemented and independently verified.
 
 ## How a change is verified
 
-VoyagerShell checks a change through one chain of six links. Each link names
-the one before it, so a reviewer can follow a user promise down to the code
-that keeps it and the runs that prove it. This section says what each link is,
+VoyagerShell checks a change through one chain of five links. This section says what each link is,
 where it lives, what checks it and what you do with it. The sections after it
 hold the full mechanism.
 
-1. **Declared invariants.** A declared invariant is one promise the app keeps,
-   written in plain words, such as "Ctrl+Q, the window's close button and a
-   window-manager close all quit and keep." They live in
-   `tests/native/declared-invariants.toml`, one `[[invariant]]` entry each.
-   Each entry links the guards that make the promise hold and the checks that
-   prove it. `voyager-verification features` and the `committed_model_passes`
-   unit test resolve every link and fail on a broken one. A plan item or a
-   review finding names the entry it serves or breaks. When your change adds a
-   promise, add an entry. Never reword an existing entry's `says` to make a
-   change pass. [Declared invariants](#declared-invariants) has the fields and
-   the rules.
-2. **Types.** The strongest guard is a type that cannot hold the bad state. An
-   entry links it as `guard = ["type:<path>#<item>"]`, and the link fails when
-   the file does not define that item. When no type rules the bad state out
-   yet, the entry says so in `type_gap`. It names the state that the types
-   still allow, or starts `Not state-shaped:` and gives the reason. `cargo build` and `cargo clippy` check
-   the types themselves. When you change state, prefer a type that makes the
-   bad state impossible, then link it.
-3. **Unit tests.** A unit test checks one owner's behavior without the app on
+1. **Types.** The strongest guard is a type that cannot hold the bad state.
+   `cargo build` and `cargo clippy` check the types themselves.
+2. **Unit tests.** A unit test checks one owner's behavior without the app on
    screen. Rust tests run with `cargo test --workspace --locked`, and the
-   script tests run with `npm test`. An entry links a test as
-   `check = ["test:<path>#<fn>"]`. A unit test never stands in for a native
+   script tests run with `npm test`. A unit test never stands in for a native
    journey, because it does not see what the person sees.
-4. **Native journeys.** A native journey drives the real app on an owned X11
+3. **Native journeys.** A native journey drives the real app on an owned X11
    display, with real pointer and keyboard input, and records what it
    observed. The journeys live in `tests/native/src/journey/`, listed once in
    `journeys!` in `tests/native/src/journey.rs`. Run them with
@@ -48,23 +29,20 @@ hold the full mechanism.
    how to build. `voyager-verification journeys` lists every journey and its
    cases, and `voyager-verification run --journey <name>` runs one. Each
    journey has a negative control, a patch that breaks the app and must make a
-   named case fail. An entry links a case as `check = ["journey:<journey>/<case>"]`.
-   A user-visible change needs a run of the journeys that cover it.
-5. **The feature map.** The feature map lists each user feature, the source
-   paths it owns, the journeys that cover it and the declared invariants that
-   name it. You edit `tests/native/features.toml` and
+   named case fail. A user-visible change needs a run of the journeys that cover it.
+4. **The feature map.** The feature map lists each user feature, the source
+   paths it owns and the journeys that cover it. You edit `tests/native/features.toml` and
    `architecture/atlas-features.yaml`. `npm run features:generate` writes
    `architecture/features.yaml` and the table in
    [docs/features.md](../../docs/features.md). A pull request that changes any
    file the app is built or tested from needs a `journeys/merge` status on its head
    commit, which `voyager-verification status` posts once the journeys have
    passed on that commit. [Feature registry](#feature-registry) says how.
-6. **Architecture checks.** The architecture checks keep the code's shape.
+5. **Architecture checks.** The architecture checks keep the code's shape.
    `npm run architecture:check` reads `tests/architecture/rules.yaml` and
    fails on a broken rule, a file with no single owner or an import between
    owners that `tests/architecture/intended.yaml` does not list.
-   `npm run vocabulary:check` fails on a retired word. An entry links a rule
-   as `guard = ["gate:<rule id>"]`. [The architecture
+   `npm run vocabulary:check` fails on a retired word. [The architecture
    gate](../../docs/architecture-gate.md) explains how to read the result and
    record a known violation.
 
@@ -149,8 +127,7 @@ built from which commit. Any file under the app's inputs that git does not ignor
 `features --changed BASE..HEAD --journeys` prints the journeys to run after a merge,
 as `journeys: a,b,c`. The list is the core set in `AFTER_MERGE_CORE` in
 `src/features.rs` (quit-restore, workspace, portals, voyage-close, arrangement,
-canvas-stack and agent-split, chosen by the declared invariants they cover per
-second of run time), every journey of each feature whose sources the range
+canvas-stack and agent-split), every journey of each feature whose sources the range
 touches, and every journey whose file the range changes, in the order `journeys`
 lists them. The battery takes the list through
 `--journeys`. After it comes one `case: journey/case` line for each case that is
@@ -161,52 +138,6 @@ each one picked with `--case`. The cases come from reading the text of each
 journey file's `cases!` block at BASE and at HEAD, and
 `every_journey_file_parses_to_its_compiled_cases_and_needs` fails first when a
 change to that block's format would make the reading wrong.
-
-### Declared invariants
-
-`tests/native/declared-invariants.toml` holds the declared invariants the app keeps. The same
-`features` run parses it and resolves every link, and `committed_model_passes` runs that
-check in `cargo test`.
-
-The file opens with the app's principles. Each `[[principle]]` has an `id`, a `says`
-sentence, a `source` and a `check` list that must not be empty. A principle's `check`
-takes every invariant check link, and also `gate:<rules.yaml id>` and
-`formal:<model>:<property>`. A `[[principle.clause]]` holds one sentence that no check
-holds yet, with a `why` saying why none can. A principle's or a clause's `says` names
-no path, `::` or snake_case name, so a refactor cannot make it false. A principle's
-optional `types` list takes `<path>#<name>` pointers, and each must name a type,
-function or constant that the file defines. A pointer shows where the code holds the
-principle and is never proof.
-
-Each `[[invariant]]` has these fields.
-
-| Field | Takes |
-| --- | --- |
-| `principle` | The id of the principle the entry serves |
-| `kind` | `user`, `developer` or `structure` |
-| `owner` | A context id from `tests/architecture/vocabulary.yaml` |
-| `guard` | `type:<path>#<item>`, `gate:<rules.yaml id>`, `lint:<comments, prose, clippy or fmt>`, `hook:<path>` or `policy:<review-policy rule>` |
-| `check` | `journey:<journey>/<case>`, `test:<path>#<fn>`, `perf:<envelope id>` or `manual:<who and how>` |
-| `formal` | `<model>:<property>`, a property in the INVARIANTS block of a `.cfg` under `tests/formal/<model>/` |
-| `formal_why` | The defect that justified the model. Required with `formal`. |
-| `type_gap` | Required when `guard` has no `type:` link. Either `Not state-shaped:` with the reason, or the undesired state the types still allow and the unit that removes it. |
-| `gap` | Why `check` is empty or `owner` is unset, and which unit closes it. Required when either is. |
-
-Links parse into typed values at load. A journey link must name a native journey and one
-of its cases. A type or test link must name a file and an item it defines, a gate must be
-in `tests/architecture/rules.yaml` and a perf link must name an `[[envelope]]` entry.
-Every failure is one line that names the entry and the fix, with the nearest valid id
-where one exists. The status of an invariant is derived from its links, never written.
-It is guarded and checked, checked only, guarded only or a gap, and the `features`
-summary prints the counts. The `policy:` ids mirror the rules `bin/review-policy` in the
-Workshop reports, so a renamed rule there needs the same rename in `Policy`.
-
-The `features` summary also reports which principles link a journey's control case,
-the case that the journey's negative control must fail. It counts only the control cases
-a journey registers in code, `control` and `more_controls`, and leaves out a control patch
-that this guide names but the journey does not register. A principle with none may still
-link journey cases, but no registered control is known to fail any of them. The report
-never fails.
 
 ### Journeys
 
@@ -2128,8 +2059,7 @@ Vessel started before the restart still runs its own program.
 `restart-on-the-same-agent-resumes-the-same-conversation` restarts the Codex
 Voyager. `restart-resumes.patch` makes a served start ignore the recorded
 conversation, so the case fails on the expectation that the same conversation is
-kept. The first two restart cases are checks of the declared invariant
-`stop-is-explicit` and the third a check of `voyager-keeps-one-conversation`.
+kept.
 
 `a-file-broken-before-the-next-start-starts-the-last-good-agent` runs once
 Voyager is on Codex. It first makes Claude the last good by a hand edit, as the

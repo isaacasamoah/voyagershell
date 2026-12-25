@@ -10,7 +10,7 @@ VoyagerShell is a workspace built on Herdr Core for any Vessel type, not only te
 
 Before adding a rule, ask these in order. The first answer that ends the walk decides.
 
-1. Is it a choice of how, inside an existing principle? Then it is a decision. Write the code and a test or journey case, and link it from that principle's check list. It needs no new rule and no separate approval. Most work ends here.
+1. Is it a choice of how, inside an existing principle? Then it is a decision. It needs no new rule and no separate approval. Most work ends here.
 2. Would the user notice if it broke, or would breaking it force a rewrite of a boundary they chose? If not, it is just code.
 3. Did the user say it, or has it broken at a real cost? If not, it is just code.
 4. Can it be said without naming a file, type or function, so it stays true after a refactor? If not, it is a decision, not a principle.
