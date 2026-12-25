@@ -225,7 +225,7 @@ test("a tell planted in each rule file fails and names that file, though no chan
   }
 });
 
-test("only the says statements of the declared invariants are prose", () => {
+test("only the says statements of the principles are prose", () => {
   const file = "tests/native/declared-invariants.toml";
   const cwd = repository(
     {

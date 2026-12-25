@@ -5,7 +5,6 @@ const os = require("node:os");
 const path = require("node:path");
 const { after, test } = require("node:test");
 const { build, main, mapText, pageText, verify } = require("./features.cjs");
-const { parse } = require("./yaml.cjs");
 
 const temporary = [];
 after(() => {
@@ -74,7 +73,6 @@ contexts:
   "tests/native/src/journey.rs": `Journey::Portals => "portals" in "portals.rs",
 Journey::Workspace => "workspace" in "workspace.rs",
 `,
-  "tests/native/declared-invariants.toml": "",
   "README.md": "# Voyager\n\n## First steps\n\nInstall it.\n",
   "docs/voice.md":
     "# Voice\n\n## Where the files are found\n\nSee `app/src/chat.rs`.\n",
@@ -352,66 +350,6 @@ test("a CI check on a feature that names a journey fails", () => {
   fails(
     check(files),
     "FAIL portals names a journey, so it cannot take a CI check in architecture/atlas-features.yaml",
-  );
-});
-
-const INVARIANT = `
-[[invariant]]
-id = "planted-invariant"
-says = "A planted rule."
-kind = "user"
-owner = "placement"
-source = "a test"
-features = ["portals"]
-guard = ["gate:file-size"]
-check = ["journey:portals/close-portal", "test:app/x.rs#y"]
-formal = ["core-viewers:SlotsWithinLimit"]
-formal_why = "A planted defect."
-confidence = "inferred"
-`;
-
-function invariantsOf(files, feature) {
-  const map = parse(mapText(build(treeOf(files))));
-  return map.features.find((entry) => entry.id === feature).invariants;
-}
-
-test("a feature shows each declared invariant that names it, with its guards, checks and journeys", () => {
-  const files = scratch();
-  edit(
-    files,
-    "tests/native/declared-invariants.toml",
-    (text) => text + INVARIANT,
-  );
-  const planted = invariantsOf(files, "portals").find(
-    (entry) => entry.id === "planted-invariant",
-  );
-  assert.deepStrictEqual(planted, {
-    id: "planted-invariant",
-    kind: "user",
-    says: "A planted rule.",
-    owner: "placement",
-    guards: ["gate:file-size"],
-    checks: ["journey:portals/close-portal", "test:app/x.rs#y"],
-    formal: ["core-viewers:SlotsWithinLimit"],
-    journeys: ["portals"],
-  });
-  assert.ok(
-    !invariantsOf(files, "clipboard").some(
-      (entry) => entry.id === "planted-invariant",
-    ),
-  );
-});
-
-test("a declared invariant naming an unknown feature fails and names it", () => {
-  const files = scratch();
-  edit(
-    files,
-    "tests/native/declared-invariants.toml",
-    (text) => text + INVARIANT.replace('["portals"]', '["portalz"]'),
-  );
-  fails(
-    check(files),
-    "FAIL tests/native/declared-invariants.toml: invariant planted-invariant names feature portalz, which is not in tests/native/features.toml; use a feature id from it",
   );
 });
 

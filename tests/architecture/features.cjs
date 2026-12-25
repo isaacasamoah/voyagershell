@@ -6,7 +6,6 @@ const { parseTables } = require("./toml.cjs");
 const { owners } = require("./owners.cjs");
 
 const REGISTRY = "tests/native/features.toml";
-const INVARIANTS = "tests/native/declared-invariants.toml";
 const VOCABULARY = "tests/architecture/vocabulary.yaml";
 const GROUPS = "architecture/atlas-features.yaml";
 const MAP = "architecture/features.yaml";
@@ -130,41 +129,6 @@ function nativeJourneys(tree) {
   );
 }
 
-function linkInvariants(tree, rows, problems) {
-  const linked = new Map(rows.map((row) => [row.id, []]));
-  const entries = parseTables(read(tree, INVARIANTS), "invariant", [
-    "principle",
-    "principle.clause",
-    "envelope",
-    "out_of_scope",
-  ]);
-  for (const invariant of entries) {
-    const entry = {
-      id: invariant.id,
-      kind: invariant.kind,
-      says: invariant.says,
-      ...(invariant.owner && { owner: invariant.owner }),
-      guards: invariant.guard,
-      checks: invariant.check,
-      formal: invariant.formal ?? [],
-      journeys: [
-        ...new Set(
-          invariant.check
-            .filter((link) => link.startsWith("journey:"))
-            .map((link) => link.slice("journey:".length).split("/")[0]),
-        ),
-      ].sort(),
-    };
-    for (const feature of invariant.features)
-      if (linked.has(feature)) linked.get(feature).push(entry);
-      else
-        problems.push(
-          `${INVARIANTS}: invariant ${invariant.id} names feature ${feature}, which is not in ${REGISTRY}; use a feature id from it`,
-        );
-  }
-  return linked;
-}
-
 function build(tree) {
   const rows = loadRegistry(tree);
   const { groups, checks } = loadGroups(tree);
@@ -178,7 +142,6 @@ function build(tree) {
   const files = tree.files;
   const native = nativeJourneys(tree);
   const problems = [];
-  const invariants = linkInvariants(tree, rows, problems);
   for (const check of checks)
     if (!rows.some((row) => row.id === check.feature) || !check.run)
       problems.push(
@@ -272,7 +235,6 @@ function build(tree) {
       platforms: row.platforms,
       checks: own.map((check) => check.run),
       native_journeys: row.journeys,
-      invariants: invariants.get(id),
       docs: [...docs].sort(),
       sources: row.sources,
       code,
@@ -295,15 +257,14 @@ function pageText(model) {
       feature.owner,
       feature.proof,
       feature.native_journeys.join(", ") || "-",
-      feature.invariants.map((invariant) => invariant.id).join(", ") || "-",
       feature.docs.map(link).join(", ") || "-",
     ].join(" | "),
   );
   return `# Feature map
 
-Generated from \`${REGISTRY}\`, \`${GROUPS}\`, the declared invariants in \`${INVARIANTS}\` and the context owners in \`${VOCABULARY}\` by \`npm run features:generate\`. Edit those inputs, then regenerate. The complete map with code paths and state is \`${MAP}\`. For each feature it lists the declared invariants that name the feature, and for each invariant its guards, checks, formal properties and the journeys its checks run.
+Generated from \`${REGISTRY}\`, \`${GROUPS}\` and the context owners in \`${VOCABULARY}\` by \`npm run features:generate\`. Edit those inputs, then regenerate. The complete map with code paths and state is \`${MAP}\`.
 
-The feature map ties each feature of the app to its source files, its declared invariants and the journeys that prove it. A journey is a test that drives the real app.
+The feature map ties each feature of the app to its source files and the journeys that prove it. A journey is a test that drives the real app.
 
 The \`proof\` column says how a feature is proven. It is \`native\` when a native journey covers the feature. It is \`tests\` when the feature has no journey and a CI step named in \`${GROUPS}\` is its proof. Such a feature is shown as proven by its tests. Only a feature with no journey may take such a step.
 
@@ -311,8 +272,8 @@ The \`proof\` column says how a feature is proven. It is \`native\` when a nativ
 
 A pull request that changes any file the app is built or tested from needs a \`journeys/merge\` status on its head commit. \`voyager-verification status --folder <verdict folder>\` posts it after the journeys that \`voyager-verification features --changed <base>..HEAD --journeys\` lists have passed on that commit. A pull request that changes only files outside the app, as \`OUTSIDE_APP\` in \`tests/native/src/features.rs\` lists them, gets the status from CI. [How a change is verified](../tests/native/README.md#how-a-change-is-verified) has the steps.
 
-| Feature | Group | Owner | Proof | Native journeys | Declared invariants | Docs |
-| --- | --- | --- | --- | --- | --- | --- |
+| Feature | Group | Owner | Proof | Native journeys | Docs |
+| --- | --- | --- | --- | --- | --- |
 ${rows.map((row) => `| ${row} |`).join("\n")}
 `;
 }

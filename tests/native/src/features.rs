@@ -367,8 +367,7 @@ pub fn run(args: &[String]) -> Result<i32> {
     let root = git(Path::new("."), &["rev-parse", "--show-toplevel"])?;
     let root = Path::new(root.trim());
     let registry = load(root)?;
-    let ids = registry.feature.iter().map(|f| f.id.as_str()).collect();
-    let model = declared_invariants::load(root, &ids)?;
+    let model = declared_invariants::load(root)?;
     let readme_path = root.join(TABLE_FILE);
     match args {
         [] => {

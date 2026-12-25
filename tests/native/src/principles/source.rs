@@ -1,39 +1,20 @@
 use crate::lint::blank;
 
 #[derive(Debug)]
-pub struct Module {
-    pub open: usize,
-    pub first: usize,
-    pub close: usize,
-}
-
-#[derive(Debug)]
 pub struct Function {
     pub name: String,
-    pub module: usize,
-}
-
-#[derive(Debug)]
-pub struct Import {
-    pub start: usize,
-    pub end: usize,
-    pub module: usize,
 }
 
 #[derive(Debug, Eq, PartialEq)]
 pub struct Serves {
-    pub start: usize,
-    pub end: usize,
     pub principle: String,
     pub tests: Vec<String>,
 }
 
 #[derive(Debug)]
 pub struct Layout {
-    pub modules: Vec<Module>,
     pub functions: Vec<Function>,
     pub serves: Vec<Serves>,
-    pub imports: Vec<Import>,
     pub problems: Vec<String>,
 }
 
@@ -44,10 +25,6 @@ struct Token<'a> {
 }
 
 impl Token<'_> {
-    fn end(&self) -> usize {
-        self.start + self.text.len()
-    }
-
     fn is(&self, text: &str) -> bool {
         self.text == text
     }
@@ -89,7 +66,7 @@ fn line_of(text: &str, at: usize) -> usize {
 
 #[derive(Clone, Copy)]
 enum Frame {
-    Module(usize),
+    Module,
     Other,
 }
 
@@ -97,63 +74,27 @@ pub fn scan(text: &str) -> Layout {
     let clean = blank(text);
     let tokens = tokens(&clean);
     let mut layout = Layout {
-        modules: vec![Module {
-            open: 0,
-            first: text.len(),
-            close: text.len(),
-        }],
         functions: Vec::new(),
         serves: Vec::new(),
-        imports: Vec::new(),
         problems: Vec::new(),
     };
     let mut frames: Vec<Frame> = Vec::new();
     for (at, token) in tokens.iter().enumerate() {
         let before = |back: usize| at.checked_sub(back).map(|index| tokens[index]);
         let after = |ahead: usize| tokens.get(at + ahead).copied();
-        let at_module_level = match frames.last() {
-            None => Some(0),
-            Some(Frame::Module(index)) => Some(*index),
-            Some(Frame::Other) => None,
-        };
+        let at_module_level = matches!(frames.last(), None | Some(Frame::Module));
         if token.is("{") {
-            let named = before(2)
-                .filter(|keyword| keyword.is("mod"))
-                .and(before(1))
-                .filter(Token::is_word);
-            frames.push(match named {
-                Some(_) => {
-                    layout.modules.push(Module {
-                        open: token.end(),
-                        first: token.end(),
-                        close: text.len(),
-                    });
-                    Frame::Module(layout.modules.len() - 1)
-                }
-                None => Frame::Other,
-            });
+            let named = before(2).is_some_and(|keyword| keyword.is("mod"))
+                && before(1).is_some_and(|name| name.is_word());
+            frames.push(if named { Frame::Module } else { Frame::Other });
         } else if token.is("}") {
-            if let Some(Frame::Module(index)) = frames.pop() {
-                layout.modules[index].close = token.start;
-            }
+            frames.pop();
         } else if token.is("fn")
-            && let (Some(module), Some(name)) = (at_module_level, after(1).filter(Token::is_word))
+            && at_module_level
+            && let Some(name) = after(1).filter(Token::is_word)
         {
             layout.functions.push(Function {
                 name: name.text.to_owned(),
-                module,
-            });
-        } else if token.is("use")
-            && let Some(tail) = tokens.get(at..at + 6)
-            && ["use", "voyager_principles", ":", ":", "serves", ";"]
-                .iter()
-                .zip(tail)
-                .all(|(want, got)| got.is(want))
-        {
-            layout.imports.push(Import {
-                start: token.start,
-                end: tail[5].end(),
-                module: at_module_level.unwrap_or(0),
             });
         } else if token.is("serves")
             && after(1).is_some_and(|bang| bang.is("!"))
@@ -172,17 +113,8 @@ pub fn scan(text: &str) -> Layout {
                 ));
                 continue;
             };
-            let end = tokens
-                .get(close + 1)
-                .filter(|semicolon| semicolon.is(";"))
-                .map_or(tokens[close].end(), Token::end);
             match arguments(&tokens[at + 3..close]) {
-                Some((principle, tests)) => layout.serves.push(Serves {
-                    start: token.start,
-                    end,
-                    principle,
-                    tests,
-                }),
+                Some((principle, tests)) => layout.serves.push(Serves { principle, tests }),
                 None => layout.problems.push(format!(
                     "serves! on line {} is not serves!(Principle::Name, test, ...)",
                     line_of(text, token.start)
@@ -190,31 +122,7 @@ pub fn scan(text: &str) -> Layout {
             }
         }
     }
-    for module in &mut layout.modules {
-        let mut index = tokens.partition_point(|token| token.start < module.open);
-        while let Some(after) = inner_attribute(&tokens, index) {
-            index = after;
-        }
-        module.first = tokens
-            .get(index)
-            .map_or(module.close, |token| token.start.min(module.close));
-    }
     layout
-}
-
-fn inner_attribute(tokens: &[Token<'_>], at: usize) -> Option<usize> {
-    let [hash, bang, open, ..] = tokens.get(at..)? else {
-        return None;
-    };
-    if !(hash.is("#") && bang.is("!") && open.is("[")) {
-        return None;
-    }
-    let mut depth = 0;
-    let close = tokens[at + 2..].iter().position(|token| {
-        depth += i32::from(token.is("[")) - i32::from(token.is("]"));
-        depth == 0
-    })?;
-    Some(at + 2 + close + 1)
 }
 
 fn arguments(inside: &[Token<'_>]) -> Option<(String, Vec<String>)> {
@@ -267,12 +175,7 @@ mod tests {
                 ("ContextIsExplicit".into(), vec!["three".into()]),
             ]
         );
-        let layout = scan(text);
-        assert_eq!(
-            &text[layout.serves[0].start..layout.serves[0].end],
-            "serves!(Principle::WorkIsNeverLost, one, two,);"
-        );
-        assert!(layout.problems.is_empty(), "{:?}", layout.problems);
+        assert!(scan(text).problems.is_empty());
     }
 
     #[test]
@@ -311,31 +214,15 @@ macro_rules! serves {
     }
 
     #[test]
-    fn a_fn_belongs_to_the_module_that_holds_it_and_only_when_it_stands_in_one() {
+    fn a_fn_counts_only_when_it_stands_in_a_module() {
         let text = "fn root() {}\nmod tests {\n    fn inner() {}\n    mod deeper {\n        fn deep() {}\n    }\n    impl Thing {\n        fn method(&self) {}\n    }\n    fn outer() {\n        fn local() {}\n    }\n}\nlet pointer: fn(u8) = root;\n";
         let layout = scan(text);
-        let held: Vec<(&str, usize)> = layout
+        let held: Vec<&str> = layout
             .functions
             .iter()
-            .map(|function| (function.name.as_str(), function.module))
+            .map(|function| function.name.as_str())
             .collect();
-        assert_eq!(held, [("root", 0), ("inner", 1), ("deep", 2), ("outer", 1)]);
-    }
-
-    #[test]
-    fn an_import_is_found_with_the_module_that_holds_it() {
-        let text = "use voyager_principles::serves;\nmod tests {\n    use voyager_principles::serves;\n    use voyager_principles::Principle;\n}\n";
-        let layout = scan(text);
-        let held: Vec<usize> = layout.imports.iter().map(|import| import.module).collect();
-        assert_eq!(held, [0, 1]);
-    }
-
-    #[test]
-    fn a_module_opens_at_its_first_item_after_inner_attributes() {
-        let text = "//! Outer.\n#![allow(dead_code)]\n#![cfg_attr(test, allow(unused))]\nuse std::fs;\nmod tests {\n    #![allow(unused)]\n    use super::*;\n}\n";
-        let layout = scan(text);
-        assert_eq!(&text[layout.modules[0].first..][..8], "use std:");
-        assert_eq!(&text[layout.modules[1].first..][..10], "use super:");
+        assert_eq!(held, ["root", "inner", "deep", "outer"]);
     }
 
     #[test]
@@ -344,6 +231,5 @@ macro_rules! serves {
         let layout = scan(text);
         let names: Vec<&str> = layout.functions.iter().map(|f| f.name.as_str()).collect();
         assert_eq!(names, ["a", "b", "c", "d"]);
-        assert_eq!(layout.modules.len(), 2);
     }
 }
