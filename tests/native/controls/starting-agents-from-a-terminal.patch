@@ -1,7 +1,7 @@
-diff --git a/app/src/client_owner.rs b/app/src/client_owner.rs
+diff --git a/app/src/client/owner.rs b/app/src/client/owner.rs
 index 90393723..fc1e2ad6 100644
---- a/app/src/client_owner.rs
-+++ b/app/src/client_owner.rs
+--- a/app/src/client/owner.rs
++++ b/app/src/client/owner.rs
 @@ -239,6 +239,24 @@ impl Owner {
              &mut self.adoptions,
              |event| door.gate(&Envelope::report(event)).is_ok(),

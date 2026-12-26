@@ -240,7 +240,7 @@ for the rank record that Release 0.2 adds.
 `Binding::caller` in `app/src/voyager_binding.rs` asks the same record who sent
 a request. A request with no calling program is the person's. A Vessel whose
 terminal is the bound one is Voyager, and any other Vessel is a working agent.
-The queue in `app/src/client_structure.rs` asks once and passes the `Caller` to
+The queue in `app/src/client/owner/structure_calls.rs` asks once and passes the `Caller` to
 the structure family. `create-vessel` resolves an agent launch that names no
 permissions from it. Voyager and the person get the agent table's default. A
 working agent gets the plain mode, with the program's own arguments and no
@@ -275,7 +275,7 @@ screen. Its saved launch is `claude` with
 `--session-id` and a session id the app chose. That pair is the only record of
 the session, and reopening a Voyage never converts this Vessel to a shell.
 
-The step in `app/src/client_voyager.rs` runs inside the owner and holds no
+The step in `app/src/client/owner/voyager_calls.rs` runs inside the owner and holds no
 viewer. It starts Voyager through the same start marker, Core run and workspace
 save as any terminal, so an unconfirmed start is reported and never repeated.
 Right after the start it reads Voyager's terminal once from Core. Voyager has no
@@ -314,8 +314,8 @@ agent starts. Changing the setting while Voyager runs stops and starts nothing.
 [Settings](#settings) describes the file.
 
 Restart Voyager after this turn, in Settings, runs this step again while the app
-runs. `app/src/client_restart.rs` holds the restart's state and its stop rules,
-and `app/src/client_restart_calls.rs` runs it inside the owner. A restart has
+runs. `app/src/client/restart.rs` holds the restart's state and its stop rules,
+and `app/src/client/owner/restart_calls.rs` runs it inside the owner. A restart has
 three phases.
 
 - **Waiting.** A waiter thread reads Voyager's turn every 500 ms. Not running
@@ -424,7 +424,7 @@ the environment or the home folder once and a test never reads a real one. The
 search looks for the file by its id, takes the newest when two folders hold one,
 and reports the folder it searched when it finds none.
 
-The switch happens in `bring_up_voyager` in `app/src/client_voyager.rs`, before
+The switch happens in `bring_up_voyager` in `app/src/client/owner/voyager_calls.rs`, before
 the fresh record replaces the old one. The owner reads the old agent and its
 conversation id, runs the lookup once and saves a `Handoff` on the `voyager`
 Vessel in the same layout save as the fresh record, so a crash cannot separate
@@ -601,7 +601,7 @@ longer than Core's 20-second deadline, so the owner's
 answer to a Core timeout reaches the caller before the caller gives up. The
 build fails if that order changes.
 
-`Client::call` in `app/src/client_reply.rs` returns
+`Client::call` in `app/src/client/reply.rs` returns
 `Result<Response, Unanswered>`. The canvas bridge and the avatar's dock write
 either one as the `Reply` of `contract/src/lib.rs`. The generated `invoke`
 returns that `Reply` once the generated validator accepts it. An outcome is
@@ -643,7 +643,7 @@ the effect, or a provider that does not answer, leaves the result uncertain.
 The owner settles in the effect owner, after Core's 20-second deadline gives
 it an uncertain result, so a request that was not uncertain makes no extra
 call. `settle_save` in `app/src/layout_store.rs` settles every layout save,
-including the save in flight below. `settle_run` in `app/src/client_terminal.rs`
+including the save in flight below. `settle_run` in `app/src/client/terminal_start.rs`
 settles a program start, and `Completed::settle` in `app/src/families/terminal.rs`
 settles a stop. Each read waits at most Core's deadline. While it waits, the
 owner's queue waits too, because the owner reads on its own thread.
@@ -660,7 +660,7 @@ A stop runs again only while the same program identity is still live.
 
 The canvas, the avatar and a Vessel's socket ask the app in `Client::call`,
 `Client::scoped_call`, `Client::program_call`, `Client::process` and
-`Client::terminal` in `app/src/client.rs` and `app/src/client_reply.rs`. When the
+`Client::terminal` in `app/src/client.rs` and `app/src/client/reply.rs`. When the
 caller's wait ends without an answer, it sends the same request with the same
 id once more and waits again. The front door's ledger answers the repeat with
 the recorded answer, or that the request is still pending, and never runs the
@@ -680,10 +680,10 @@ edit to a candidate layout. It reaches what the family may not name, the Voyage
 close family, Core's terminals and the content owner, only through its `Calls`
 trait. The family never saves.
 
-`Owner` in `app/src/client_owner.rs` holds the queue's state and runs one loop
-that hands each message to a method. `app/src/client_structure.rs` holds the
+`Owner` in `app/src/client/owner.rs` holds the queue's state and runs one loop
+that hands each message to a method. `app/src/client/owner/structure_calls.rs` holds the
 workspace methods, which admit a request, track the save in flight and build
-the response. `app/src/client_worktree.rs` holds the worktree methods. Both are
+the response. `app/src/client/owner/worktree_calls.rs` holds the worktree methods. Both are
 children of the owner module and add methods to `Owner`, so `client` never
 names the owner module's children. `app/src/client.rs` holds the
 messages, the receipts, the front door glue and the public `Client` calls.
@@ -1121,7 +1121,7 @@ message with the operation name, which is the `operation` literal for `invoke`
 and the function name for a host call.
 
 `app/src/workspace.rs` applies domain changes to a proposed layout.
-`Owner` in `app/src/client_owner.rs` owns the current layout and revision on one worker thread.
+`Owner` in `app/src/client/owner.rs` owns the current layout and revision on one worker thread.
 It publishes a proposal only after Core confirms the save. Confirmed snapshots
 are immutable and shared by Rust responses; a new layout proposal makes one
 copy at the transaction boundary, outside rendering and input callbacks.
@@ -1345,7 +1345,7 @@ stays visible. Worktree Voyages appear beneath an open parent with an indent and
 branch icon. They remain independent open Voyages, without indentation, when
 that parent closes.
 
-New worktrees use the main checkout's `.worktrees/` folder, with a local Git exclude entry. Git creates and checks out the chosen branch. The removal dialog reports uncommitted changes and retains the branch. The Rust owner rechecks live program directories and uses ordinary Git removal without force. After deletion, it reads the remaining checkouts from the primary directory and closes matching target Voyages, not the request's source Voyage. Successful checkout observations suppress removed project-local worktrees from Recent voyages without deleting retained application data. The worktree family in `app/src/families/worktree.rs` holds these checks, runs Git through its private `git` module on a worker thread and plans the Voyage changes a completed operation makes. `app/src/client_worktree.rs` keeps the workspace reads and saves, the front door and the removal's Core terminal list.
+New worktrees use the main checkout's `.worktrees/` folder, with a local Git exclude entry. Git creates and checks out the chosen branch. The removal dialog reports uncommitted changes and retains the branch. The Rust owner rechecks live program directories and uses ordinary Git removal without force. After deletion, it reads the remaining checkouts from the primary directory and closes matching target Voyages, not the request's source Voyage. Successful checkout observations suppress removed project-local worktrees from Recent voyages without deleting retained application data. The worktree family in `app/src/families/worktree.rs` holds these checks, runs Git through its private `git` module on a worker thread and plans the Voyage changes a completed operation makes. `app/src/client/owner/worktree_calls.rs` keeps the workspace reads and saves, the front door and the removal's Core terminal list.
 
 The layout and Git operation owners remain distinct. The script cannot grant deletion or launch authority. Dialog observations keep their captured request identity/version. Async list and text changes explicitly refresh the separate native dialog. The dialog handles Escape and Cancel itself, and waits for a dispatched operation before dismissal.
 
@@ -1388,7 +1388,7 @@ later refusal ends the close as uncertain and says how many programs had
 stopped, because a refusal means that nothing changed. The application saves closed state only after successful acknowledgements.
 Uncertain storage marks the projection non-fresh until inspection.
 
-The Voyage close family in `app/src/families/voyage_close.rs` holds the close plan, its identity check and the stop sequence. It reaches the workspace only through the `Calls` trait that `app/src/client_reply.rs` implements for the client, and takes the worktree change count from the client as an argument. It never names `client`. `app/src/client.rs` keeps the queue, and `app/src/client_structure.rs` keeps the close plan's projection and the final save of the closed Voyage.
+The Voyage close family in `app/src/families/voyage_close.rs` holds the close plan, its identity check and the stop sequence. It reaches the workspace only through the `Calls` trait that `app/src/client/reply.rs` implements for the client, and takes the worktree change count from the client as an argument. It never names `client`. `app/src/client.rs` keeps the queue, and `app/src/client/owner/structure_calls.rs` keeps the close plan's projection and the final save of the closed Voyage.
 
 A private snapshot checks the target Voyage and its content identities. Target
 mutations and terminal opening are refused during shutdown. Unrelated Voyages
@@ -1732,14 +1732,14 @@ content owner, so a second app on the profile is refused before it writes
 anything. The app is ready once its window is open and its client's first Core
 connect has finished. The desktop then calls `Client::start_up`, which waits
 for that connect, refuses an unsupported Core, marks the client ready
-(`app/src/client_ready.rs`) and binds the app socket. Until then the client owner observes nothing, so
+(`app/src/client/ready.rs`) and binds the app socket. Until then the client owner observes nothing, so
 it reconciles no ended program, starts no Voyager and opens no Vessel socket,
 and the voice layer waits before it brings up its engine. A build that exits
 before it is ready has therefore started, stopped and closed no program.
 
 A workspace inspect that arrives before ready is held, not refused, so a canvas
 that inspects early keeps showing that it is opening the workspace. The owner
-holds one such inspect (`UNREADY` in `app/src/client_owner.rs`) and answers it
+holds one such inspect (`UNREADY` in `app/src/client/owner.rs`) and answers it
 once the client is ready. A second inspect, and every write, is handled at once
 and refused as before. The canvas sends one inspect when it opens and none while
 that one is pending, so one is enough. If the app exits before it is ready, a
@@ -1767,7 +1767,7 @@ uses such a connection as its ready test.
 
 A voice engine start stops every live program carrying the app's
 `voyager.service` label for that service in the session, whatever its server
-path, and then starts its own (`app/src/client_service.rs`). One engine serves
+path, and then starts its own (`app/src/client/service.rs`). One engine serves
 one app, and only the app sets that label.
 
 `voyager-shell --version` prints the package version, the oldest supported

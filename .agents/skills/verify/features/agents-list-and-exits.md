@@ -18,7 +18,7 @@ the terminal and stop it again. Then let the shell exit.
 Follow the exact doctor and run commands in ../SKILL.md with
 `--journey agents-list-and-exits`. The Rust journey in
 tests/native/src/journey/core_events.rs owns the recipe. The Core reader in
-app/src/activity.rs queues each report, and the owner in app/src/client_owner.rs
+app/src/activity.rs queues each report, and the owner in app/src/client/owner.rs
 applies it.
 
 - `the-agents-row-follows-the-foreground-program-within-1-s` runs `sleep 30` three times and stops it
