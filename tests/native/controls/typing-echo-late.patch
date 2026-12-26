@@ -1,0 +1,12 @@
+diff --git a/desktop/src/terminal.rs b/desktop/src/terminal.rs
+index 54be324e..e4a1cffa 100644
+--- a/desktop/src/terminal.rs
++++ b/desktop/src/terminal.rs
+@@ -403,6 +403,7 @@ impl Pane {
+         let mut bytes = Vec::new();
+         encoder.encode_to_vec(&input, &mut bytes)?;
+         if !bytes.is_empty() {
++            std::thread::sleep(std::time::Duration::from_millis(70));
+             self.send(bytes)?;
+         }
+         Ok(())

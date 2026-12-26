@@ -3,9 +3,10 @@ use super::{Case as _, Cases, Verdict, cases};
 use crate::core_relay::{Watched, watched_since};
 use crate::inspection::{Target, region};
 use crate::native::{
-    DOCK_FOLLOW_MARGIN, DRAG_REST, GRAB_AFTER_SWITCH, Held, LOOK, Moved, Native, PRINT_AT_REST,
-    Seen, Stopwatch, Terminal, Wheel, changed, fleets, hold, now_millis, voyages,
+    DOCK_FOLLOW_MARGIN, DRAG_REST, Elapsed, GRAB_AFTER_SWITCH, Held, LOOK, Moved, Native,
+    PRINT_AT_REST, Seen, Stopwatch, Terminal, Wheel, changed, fleets, hold, now_millis, voyages,
 };
+use crate::stall::{self, Samples, Span};
 use crate::system::{PATIENCE, poll};
 use crate::x11::{Geometry, Pixels};
 use anyhow::{Context as _, Result, ensure};
@@ -43,7 +44,6 @@ const KEPT_BYTES: usize = 5 << 20;
 const STAIRS: u16 = 160;
 const FAST_BYTES: usize = 8 << 20;
 const RUNS: usize = 4;
-const COUNTING_LOAD: f32 = 16.;
 const VISIBLE_STREAMS: usize = 8;
 const HIDDEN_FLEETS: usize = 3;
 const STREAMS_PER_HIDDEN_FLEET: usize = 4;
@@ -426,6 +426,7 @@ fn rate(screen: &str) -> Option<(u64, u64)> {
 #[derive(Serialize)]
 struct Run {
     dragged: bool,
+    start: u64,
     millis: u64,
     within_drag: bool,
 }
@@ -468,6 +469,7 @@ fn fast(terminal: &Terminal, native: &Native, orbit: &Orbit, dragged: bool) -> R
     };
     Ok(Run {
         dragged,
+        start,
         millis: end.saturating_sub(start),
         within_drag,
     })
@@ -482,72 +484,95 @@ fn throughput(native: &mut Native, terminal: &Terminal) -> Result<Verdict> {
     let native: &Native = native;
     let orbit = Orbit::around(native, &terminal.target())?;
     let load_at_start = load();
+    let probe = stall::Probe::start()?;
     let mut runs = Vec::new();
     for _ in 0..RUNS {
         runs.push(fast(terminal, native, &orbit, false)?);
         runs.push(fast(terminal, native, &orbit, true)?);
     }
+    let stalls = probe.stop()?;
     let load_at_end = load();
-    let mut rest: Vec<u64> = runs
-        .iter()
-        .filter(|run| !run.dragged)
-        .map(|run| run.millis)
-        .collect();
-    let mut dragged: Vec<u64> = runs
-        .iter()
-        .filter(|run| run.dragged)
-        .map(|run| run.millis)
-        .collect();
-    let (fastest, slowest) = (
-        rest.iter().copied().min().unwrap_or_default(),
-        rest.iter().copied().max().unwrap_or_default(),
-    );
-    let noise = slowest - fastest;
-    let dragged_median = median(&mut dragged);
-    let rest_median = median(&mut rest);
+    let millis = |dragged: bool| -> Vec<u64> {
+        runs.iter()
+            .filter(|run| run.dragged == dragged)
+            .map(|run| run.millis)
+            .collect()
+    };
+    let judged = Bands::of(&millis(true), &millis(false));
     let record = json!({
         "loadAtStart": load_at_start,
         "loadAtEnd": load_at_end,
-        "restMedianMs": rest_median,
-        "restBandMs": [fastest, slowest],
-        "noiseMs": noise,
-        "dragMedianMs": dragged_median,
+        "restMedianMs": judged.rest_median,
+        "restBandMs": [judged.fastest, judged.slowest],
+        "noiseMs": judged.noise(),
+        "dragMedianMs": judged.drag_median,
         "runs": runs,
     });
     fs::write(
         native.system.evidence.join("throughput.json"),
         serde_json::to_vec(&record)?,
     )?;
-    let started_at = load_at_start
-        .first()
-        .and_then(|minute| minute.parse::<f32>().ok())
-        .context("The machine's load could not be read")?;
-    let verdict = Verdict::new().expect(
-        "every dragged run printed while the avatar moved",
+    let spans = |dragged: bool| -> Vec<Span> {
         runs.iter()
-            .filter(|run| run.dragged)
-            .all(|run| run.within_drag),
-    );
-    let verdict = if started_at < COUNTING_LOAD {
-        verdict.expect(
-            "the fast printer's median time during a drag is within the noise band of its times at rest",
-            dragged_median <= slowest + noise,
-        )
-    } else {
-        verdict.observed(
-            "timing not judged",
-            format!("the load at the start was {started_at}, at or over {COUNTING_LOAD}"),
-        )?
+            .filter(|run| run.dragged == dragged)
+            .map(|run| stalls.at_epoch_millis(run.start, run.start + run.millis))
+            .collect()
     };
-    verdict
+    let samples = Samples::judged(spans(true)).against(spans(false));
+    Verdict::new()
+        .expect(
+            "every dragged run printed while the avatar moved",
+            runs.iter()
+                .filter(|run| run.dragged)
+                .all(|run| run.within_drag),
+        )
+        .expect_timed(
+            "the fast printer's median time during a drag is within the noise band of its times at rest",
+            &stalls,
+            &samples,
+            within_band,
+        )
         .observed("load at start", &load_at_start)?
         .observed("load at end", &load_at_end)?
         .observed("bytes", FAST_BYTES)?
-        .observed("rest median ms", rest_median)?
-        .observed("rest band ms", [fastest, slowest])?
-        .observed("noise ms", noise)?
-        .observed("drag median ms", dragged_median)?
+        .observed("rest median ms", judged.rest_median)?
+        .observed("rest band ms", [judged.fastest, judged.slowest])?
+        .observed("noise ms", judged.noise())?
+        .observed("drag median ms", judged.drag_median)?
         .observed("runs", &runs)
+}
+
+struct Bands {
+    fastest: u64,
+    slowest: u64,
+    rest_median: u64,
+    drag_median: u64,
+}
+
+fn within_band(drag: &[Elapsed], rest: &[Elapsed]) -> bool {
+    let millis =
+        |took: &[Elapsed]| -> Vec<u64> { took.iter().map(|took| took.micros() / 1_000).collect() };
+    Bands::of(&millis(drag), &millis(rest)).held()
+}
+
+impl Bands {
+    fn of(drag: &[u64], rest: &[u64]) -> Self {
+        let (mut rest, mut drag) = (rest.to_vec(), drag.to_vec());
+        Self {
+            fastest: rest.iter().copied().min().unwrap_or_default(),
+            slowest: rest.iter().copied().max().unwrap_or_default(),
+            rest_median: median(&mut rest),
+            drag_median: median(&mut drag),
+        }
+    }
+
+    fn noise(&self) -> u64 {
+        self.slowest - self.fastest
+    }
+
+    fn held(&self) -> bool {
+        self.drag_median <= self.slowest + self.noise()
+    }
 }
 
 fn load() -> Vec<String> {
@@ -957,6 +982,28 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_stall_in_one_rest_run_does_not_excuse_a_slow_drag() {
+        let drags = [400, 400, 400, 400];
+        let rests = [300, 320, 330, 340];
+        let at = |first: u64, took: &[u64]| -> Vec<(u64, u64)> {
+            took.iter()
+                .enumerate()
+                .map(|(index, took)| {
+                    let from = first + index as u64 * 2_000;
+                    (from, from + took)
+                })
+                .collect()
+        };
+        let (_, drag) = stall::sampled(&[], &at(1_000, &drags));
+        let (stalled, rest) = stall::sampled(&[(50, 250)], &at(0, &rests));
+        let samples = Samples::judged(drag).against(rest);
+        assert_eq!(
+            stall::judge(&stalled, &samples, within_band).outcome(),
+            stall::Outcome::Missed
+        );
+    }
 
     #[test]
     fn a_drop_counts_only_when_the_avatar_docks_on_the_aimed_vessel() {
