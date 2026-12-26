@@ -9,7 +9,7 @@ use crate::native::{
 };
 use crate::request_relay::{RequestRelay, Traffic};
 use crate::sandbox::COMMAND;
-use crate::stall::{self, Span};
+use crate::stall::{self, Samples, Span};
 use crate::system::poll;
 use crate::x11::Key;
 use crate::x11::{Observed, Request};
@@ -1046,13 +1046,13 @@ fn tool_call_round_trip(
         .expect_timed(
             "19 in 20 voyager status calls finished in under 50 ms",
             &stalls,
-            &inspect,
+            &Samples::judged(inspect),
             nineteen_in_twenty,
         )
         .expect_timed(
             "19 in 20 voyager do calls finished in under 50 ms",
             &stalls,
-            &change,
+            &Samples::judged(change),
             nineteen_in_twenty,
         )
         .observed(
@@ -1082,7 +1082,7 @@ struct Calls {
     samples_ms: Vec<f64>,
 }
 
-fn nineteen_in_twenty(took: &[Elapsed]) -> bool {
+fn nineteen_in_twenty(took: &[Elapsed], _: &[Elapsed]) -> bool {
     took.iter().filter(|took| took.under(CALL_LIMIT)).count() * 20 >= took.len() * 19
 }
 

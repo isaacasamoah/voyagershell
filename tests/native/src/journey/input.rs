@@ -9,7 +9,7 @@ use crate::native::{
 };
 use crate::probe::{BLOCKS, COMPOSER, COMPOSER_ROW, READY, SIGNALS, WAITING, composer_column};
 use crate::sandbox;
-use crate::stall::{self, Span};
+use crate::stall::{self, Samples, Span};
 use crate::system::{Identity, PATIENCE, TimedOut, poll, settle, until};
 use crate::x11::{Chord, Echo, Exchange, Geometry, Key, Pixels, Reading, Selection as Owned};
 use anyhow::{Context as _, Result, ensure};
@@ -992,10 +992,12 @@ fn typing_echo(native: &Native, terminal: &Terminal) -> Result<Verdict> {
         Ok((terminal.foreground(native)? != "cat").then_some(()))
     })?;
     let timing = Timing::of(&echoes);
-    let seen: Vec<Span> = echoes
-        .iter()
-        .filter_map(|echo| Some(Span::new(echo.sent, echo.seen?)))
-        .collect();
+    let seen = Samples::judged(
+        echoes
+            .iter()
+            .filter_map(|echo| Some(Span::new(echo.sent, echo.seen?)))
+            .collect(),
+    );
     Verdict::new()
         .expect(
             "a typed letter changed the watched cells and Backspace returned them to their blank look",
@@ -1009,13 +1011,13 @@ fn typing_echo(native: &Native, terminal: &Terminal) -> Result<Verdict> {
             "19 in 20 timed keys were echoed in under 60 ms",
             &stalls,
             &seen,
-            |took| took.iter().filter(|took| took.under(ECHO_LIMIT)).count() * 20 >= TIMED_KEYS * 19,
+            |took, _| took.iter().filter(|took| took.under(ECHO_LIMIT)).count() * 20 >= TIMED_KEYS * 19,
         )
         .expect_timed(
             "no timed key took over 100 ms to echo",
             &stalls,
             &seen,
-            |took| took.iter().all(|took| took.within(ECHO_CEILING)),
+            |took, _| took.iter().all(|took| took.within(ECHO_CEILING)),
         )
         .expect("Ctrl+D on the empty line ended cat", left.is_some())
         .observed("watched", watched)?

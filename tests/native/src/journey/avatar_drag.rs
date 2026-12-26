@@ -3,10 +3,10 @@ use super::{Case as _, Cases, Verdict, cases};
 use crate::core_relay::{Watched, watched_since};
 use crate::inspection::{Target, region};
 use crate::native::{
-    DOCK_FOLLOW_MARGIN, DRAG_REST, GRAB_AFTER_SWITCH, Held, LOOK, Moved, Native, PRINT_AT_REST,
-    Seen, Stopwatch, Terminal, Wheel, changed, fleets, hold, now_millis, voyages,
+    DOCK_FOLLOW_MARGIN, DRAG_REST, Elapsed, GRAB_AFTER_SWITCH, Held, LOOK, Moved, Native,
+    PRINT_AT_REST, Seen, Stopwatch, Terminal, Wheel, changed, fleets, hold, now_millis, voyages,
 };
-use crate::stall::{self, Span};
+use crate::stall::{self, Samples, Span};
 use crate::system::{PATIENCE, poll};
 use crate::x11::{Geometry, Pixels};
 use anyhow::{Context as _, Result, ensure};
@@ -492,9 +492,13 @@ fn throughput(native: &mut Native, terminal: &Terminal) -> Result<Verdict> {
     }
     let stalls = probe.stop()?;
     let load_at_end = load();
-    let took: Vec<u64> = runs.iter().map(|run| run.millis).collect();
-    let dragged: Vec<bool> = runs.iter().map(|run| run.dragged).collect();
-    let judged = Bands::of(&took, &dragged);
+    let millis = |dragged: bool| -> Vec<u64> {
+        runs.iter()
+            .filter(|run| run.dragged == dragged)
+            .map(|run| run.millis)
+            .collect()
+    };
+    let judged = Bands::of(&millis(true), &millis(false));
     let record = json!({
         "loadAtStart": load_at_start,
         "loadAtEnd": load_at_end,
@@ -508,10 +512,13 @@ fn throughput(native: &mut Native, terminal: &Terminal) -> Result<Verdict> {
         native.system.evidence.join("throughput.json"),
         serde_json::to_vec(&record)?,
     )?;
-    let spans: Vec<Span> = runs
-        .iter()
-        .map(|run| stalls.at_epoch_millis(run.start, run.start + run.millis))
-        .collect();
+    let spans = |dragged: bool| -> Vec<Span> {
+        runs.iter()
+            .filter(|run| run.dragged == dragged)
+            .map(|run| stalls.at_epoch_millis(run.start, run.start + run.millis))
+            .collect()
+    };
+    let samples = Samples::judged(spans(true)).against(spans(false));
     Verdict::new()
         .expect(
             "every dragged run printed while the avatar moved",
@@ -522,11 +529,8 @@ fn throughput(native: &mut Native, terminal: &Terminal) -> Result<Verdict> {
         .expect_timed(
             "the fast printer's median time during a drag is within the noise band of its times at rest",
             &stalls,
-            &spans,
-            |took| {
-                let millis: Vec<u64> = took.iter().map(|took| took.micros() / 1_000).collect();
-                Bands::of(&millis, &dragged).held()
-            },
+            &samples,
+            within_band,
         )
         .observed("load at start", &load_at_start)?
         .observed("load at end", &load_at_end)?
@@ -545,17 +549,15 @@ struct Bands {
     drag_median: u64,
 }
 
+fn within_band(drag: &[Elapsed], rest: &[Elapsed]) -> bool {
+    let millis =
+        |took: &[Elapsed]| -> Vec<u64> { took.iter().map(|took| took.micros() / 1_000).collect() };
+    Bands::of(&millis(drag), &millis(rest)).held()
+}
+
 impl Bands {
-    fn of(millis: &[u64], dragged: &[bool]) -> Self {
-        let pick = |wanted: bool| -> Vec<u64> {
-            millis
-                .iter()
-                .zip(dragged)
-                .filter(|(_, dragged)| **dragged == wanted)
-                .map(|(millis, _)| *millis)
-                .collect()
-        };
-        let (mut rest, mut drag) = (pick(false), pick(true));
+    fn of(drag: &[u64], rest: &[u64]) -> Self {
+        let (mut rest, mut drag) = (rest.to_vec(), drag.to_vec());
         Self {
             fastest: rest.iter().copied().min().unwrap_or_default(),
             slowest: rest.iter().copied().max().unwrap_or_default(),
@@ -980,6 +982,28 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_stall_in_one_rest_run_does_not_excuse_a_slow_drag() {
+        let drags = [400, 400, 400, 400];
+        let rests = [300, 320, 330, 340];
+        let at = |first: u64, took: &[u64]| -> Vec<(u64, u64)> {
+            took.iter()
+                .enumerate()
+                .map(|(index, took)| {
+                    let from = first + index as u64 * 2_000;
+                    (from, from + took)
+                })
+                .collect()
+        };
+        let (_, drag) = stall::sampled(&[], &at(1_000, &drags));
+        let (stalled, rest) = stall::sampled(&[(50, 250)], &at(0, &rests));
+        let samples = Samples::judged(drag).against(rest);
+        assert_eq!(
+            stall::judge(&stalled, &samples, within_band).outcome(),
+            stall::Outcome::Missed
+        );
+    }
 
     #[test]
     fn a_drop_counts_only_when_the_avatar_docks_on_the_aimed_vessel() {

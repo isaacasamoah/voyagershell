@@ -401,10 +401,10 @@ impl Verdict {
         mut self,
         expected: &'static str,
         stalls: &stall::Stalls,
-        spans: &[stall::Span],
-        holds: impl Fn(&[crate::native::Elapsed]) -> bool,
+        samples: &stall::Samples,
+        holds: impl Fn(&[crate::native::Elapsed], &[crate::native::Elapsed]) -> bool,
     ) -> Self {
-        let timed = stall::judge(stalls, spans, holds);
+        let timed = stall::judge(stalls, samples, holds);
         self.expectations.push(Expectation {
             expected,
             held: timed.outcome() == stall::Outcome::Held,
@@ -1790,8 +1790,8 @@ mod tests {
             .expect_timed(
                 "no timed key took over 100 ms to echo",
                 &stalls,
-                &keys,
-                |took| {
+                &stall::Samples::judged(keys),
+                |took, _| {
                     took.iter()
                         .all(|took| took.within(crate::native::ECHO_CEILING))
                 },
