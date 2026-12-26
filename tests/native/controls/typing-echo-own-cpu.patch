@@ -1,0 +1,17 @@
+diff --git a/desktop/src/main.rs b/desktop/src/main.rs
+index 112b8ac8..f6dd0e24 100644
+--- a/desktop/src/main.rs
++++ b/desktop/src/main.rs
+@@ -62,6 +62,12 @@ fn arguments(mut args: impl Iterator<Item = String>) -> Result<Arguments> {
+ }
+ 
+ fn main() {
++    let spinners = std::thread::available_parallelism().map_or(2, |cores| cores.get() * 2);
++    for _ in 0..spinners {
++        std::thread::spawn(|| loop {
++            std::hint::spin_loop();
++        });
++    }
+     if let Err(error) = arguments(env::args().skip(1)).and_then(|arguments| {
+         voyager_desktop::run(arguments.profile, arguments.session, arguments.inspect)
+     }) {

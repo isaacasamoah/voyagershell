@@ -328,6 +328,9 @@ pub(super) fn input() -> Controls<super::input::Case> {
             Control::of("typing-echo-late", K::TypingEcho)
                 .picking(&[K::TypingEcho])
                 .on(&["19 in 20 timed keys were echoed in under 60 ms"]),
+            Control::of("typing-echo-own-cpu", K::TypingEcho)
+                .picking(&[K::TypingEcho])
+                .on(&["19 in 20 timed keys were echoed in under 60 ms"]),
             Control::of("terminal-input-pointer", K::PointerReachesOnlyTheVesselUnderIt)
                 .picking(&[K::PointerReachesOnlyTheVesselUnderIt])
                 .on(&["the click that focused the terminal beside the flag Vessel left it at revision 0 with raised false"]),
