@@ -166,6 +166,24 @@ fn field(checks: &Value, name: &str, at: &str) -> Result<String> {
         .with_context(|| format!("{at}/checks.json has no {name}"))
 }
 
+fn caught(checks: &Value, at: &str) -> Result<()> {
+    let control = checks
+        .get("control")
+        .filter(|value| value.is_object())
+        .with_context(|| {
+            format!(
+                "{at}/checks.json is a control run with no control verdict; run it with --control"
+            )
+        })?;
+    ensure!(
+        control["caught"] == true,
+        "{at} is a control run that was not caught: control {} ended {}",
+        control["patch"].as_str().unwrap_or("?"),
+        control["verdict"].as_str().unwrap_or("?")
+    );
+    Ok(())
+}
+
 fn run(folder: &Path, input: &RunInput) -> Result<Run> {
     let checks_path = format!("{}/checks.json", input.path);
     cite(folder, &checks_path)?;
@@ -190,6 +208,9 @@ fn run(folder: &Path, input: &RunInput) -> Result<Run> {
         (None, Some(declared)) => (declared, "declared"),
         (None, None) => bail!("Run {} has no role", input.path),
     };
+    if role == Role::Control {
+        caught(&checks, &input.path)?;
+    }
     let selection = checks.get("selection").filter(|value| !value.is_null());
     let partial = selection
         .and_then(|value| value.get("partial"))
@@ -942,6 +963,47 @@ mod tests {
             )
             .is_ok()
         );
+    }
+
+    fn control_run(folder: &Path, path: &str, control: Option<Value>) {
+        result(folder, path, "control", "failed");
+        let file = folder.join(path).join("checks.json");
+        let mut value: Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+        if let Some(control) = control {
+            value["control"] = control;
+        }
+        fs::write(file, value.to_string()).unwrap();
+    }
+
+    fn listed_control(control: Option<Value>) -> Result<Value> {
+        let scratch = Scratch::new("manifest").unwrap();
+        control_run(scratch.path(), "control-1", control);
+        build(
+            scratch.path(),
+            input(json!({"pr":1,"head":"h","runs":[{"path":"control-1"}]})),
+        )
+    }
+
+    #[test]
+    fn a_control_run_is_listed_only_when_it_was_caught() {
+        let caught = json!({"patch":"p","caught":true,"verdict":"caught"});
+        assert_eq!(
+            listed_control(Some(caught)).unwrap()["runs"][0]["role"],
+            "control"
+        );
+        let missed =
+            json!({"patch":"tests/native/controls/p.patch","caught":false,"verdict":"passed"});
+        let error = format!("{:#}", listed_control(Some(missed)).unwrap_err());
+        assert!(
+            error.contains("not caught") && error.contains("p.patch") && error.contains("passed"),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn a_control_run_with_no_verdict_is_refused() {
+        let error = format!("{:#}", listed_control(None).unwrap_err());
+        assert!(error.contains("no control verdict"), "{error}");
     }
 
     #[test]

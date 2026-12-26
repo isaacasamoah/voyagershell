@@ -2,7 +2,6 @@ mod source;
 
 use crate::check::CHECKS;
 use crate::journey::Journey;
-use crate::journey::controls::Basis;
 use crate::manifest;
 use anyhow::{Context, Result, ensure};
 use std::collections::{BTreeMap, BTreeSet};
@@ -184,17 +183,8 @@ pub fn from_code(root: &Path) -> Result<Code> {
     Ok(Code { links, problems })
 }
 
-fn control_of(journey: Journey, case: &str) -> Option<Basis> {
-    let rows = std::iter::once(journey.control()).chain(journey.more_controls());
-    let bases: Vec<Basis> = rows
-        .filter(|row| row.case == Some(case))
-        .map(|row| row.basis)
-        .collect();
-    bases
-        .iter()
-        .find(|basis| matches!(basis, Basis::Recorded))
-        .or(bases.first())
-        .copied()
+fn has_control(journey: Journey, case: &str) -> bool {
+    journey.controls().iter().any(|row| row.case == case)
 }
 
 pub struct Report {
@@ -209,17 +199,14 @@ pub fn report(code: &Code) -> Report {
     for principle in Principle::ALL.iter().copied() {
         let links: Vec<&Link> = code.links.of(principle).collect();
         let count = |keep: fn(&Link) -> bool| links.iter().filter(|link| keep(link)).count();
-        let marks: Vec<Option<Basis>> = links
+        let marks: Vec<bool> = links
             .iter()
             .map(|link| match link {
-                Link::Journey { journey, case } => control_of(*journey, case),
-                Link::Test { .. } | Link::Gate(_) | Link::Check(_) => None,
+                Link::Journey { journey, case } => has_control(*journey, case),
+                Link::Test { .. } | Link::Gate(_) | Link::Check(_) => false,
             })
             .collect();
-        let judged = marks
-            .iter()
-            .filter(|mark| matches!(mark, Some(Basis::Recorded)))
-            .count();
+        let judged = marks.iter().filter(|mark| **mark).count();
         let _ = writeln!(
             text,
             "{principle}: {} checks ({} journey cases, {} tests, {} rules, {} verifier checks), {judged} with a judged control",
@@ -239,11 +226,7 @@ pub fn report(code: &Code) -> Report {
             controlled += 1;
         }
         for (link, mark) in links.iter().zip(marks) {
-            let note = match mark {
-                Some(Basis::Recorded) => " (judged control)",
-                Some(Basis::Predicted) => " (control predicted, not run)",
-                None => "",
-            };
+            let note = if mark { " (judged control)" } else { "" };
             let _ = writeln!(text, "  {link}{note}");
         }
     }
@@ -350,15 +333,12 @@ mod tests {
 
     #[test]
     fn a_judged_control_is_marked_on_its_case() {
-        let case = Journey::Chat
-            .control()
-            .case
-            .expect("chat's control names a case");
+        let case = Journey::Chat.controls()[0].case.clone();
         let served = links(&[(
             Principle::EveryEffectIsKnown,
             Link::Journey {
                 journey: Journey::Chat,
-                case: case.to_owned(),
+                case: case.clone(),
             },
         )]);
         let report = report(&Code {

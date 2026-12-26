@@ -32,7 +32,7 @@ mod system;
 mod x11;
 
 use anyhow::{Context, Result, bail, ensure};
-use journey::{Journey, Outcomes};
+use journey::{Journey, Outcomes, controls};
 use lifecycle::{Event, Phase, Run};
 use native::{Cause, Fault, Native, Surface};
 use sandbox::{Observation, Resource, Sandbox};
@@ -67,7 +67,7 @@ fn entry() -> Result<i32> {
     let mut args: Vec<_> = std::env::args().skip(1).collect();
     if args.iter().any(|arg| arg == "--help") || args.is_empty() {
         println!(
-            "VoyagerShell Rust verification\nCommands: doctor, check-lifecycle, run, battery, audio-selftest, codex-selftest, claude-selftest, probe, features, principles, lint, check, journeys, manifest, status\naudio-selftest --evidence NEW_ABSOLUTE_PATH starts a private audio server in the sandbox, feeds synthetic speech to a program's microphone path, captures what the program plays and judges both, then runs two controls that must fail. It needs no candidate and runs no app.\ncodex-selftest --codex PACKAGE_FOLDER --codex-sha256 HASH --evidence NEW_ABSOLUTE_PATH binds the Codex package read-only in the sandbox, points an empty Codex home at a loopback stand-in model, runs a turn with a command, a command that asks for approval and a turn held open through a Codex server on a private socket, then runs five controls that must each fail at their own check. It needs no candidate and runs no app.\nclaude-selftest --claude PACKAGE_FOLDER --claude-sha256 HASH --evidence NEW_ABSOLUTE_PATH binds the Claude Code package read-only in the sandbox, points an empty Claude home at a loopback stand-in that speaks the Messages wire, runs a turn and a turn with a Bash tool call in print mode, then runs two controls that must each fail at their own check. It needs no candidate and runs no app.\nbattery --base PATH --base-assets PATH --head PATH --head-assets PATH --evidence NEW_ABSOLUTE_PATH [--runs N] [--threshold FRACTION] [--history FILE] [--journeys a,b] [--fixtures DIR] runs every journey on both builds, interleaved, reruns a failure once, compares wall time and writes battery.json and battery.md. A journey that needs a fixture or a second build gets the other side\'s build and the committed fixtures; one the battery cannot supply is listed as not run with its reason.\nfeatures [--check | --write | --changed GIT_RANGE [--journeys]] validates the registry and prints, checks or writes the coverage table, or selects features by diff. With --journeys and a BASE..HEAD range it prints the after-merge journey list, the core set plus every journey of a selected feature, on one journeys: line, then one case: journey/case line for each case that is new at HEAD or whose needs changed.\nprinciples lists each principle with the checks that name it in code, which are the journey cases that serve it, the unit tests that serves! names, and the architecture rules that carry its principle key. It fails when a principle has no check, a serves! names a missing test or an unknown principle, or a rule names no known principle, and it reports each principle with no judged control case.\ncheck [--base REV] [--only ID[,ID]] [--job node|rust|verifier|model] runs the checks CI runs, in CI's order and from the repository root, with the ambient Core and display variables removed. CI runs one job per group, in parallel, each as check --job NAME. It prints PASS or FAIL with the time for each, keeps going after a failure and ends with the failed ids. REV defaults to HEAD^1 and reaches the checks that read the diff. It exits 1 when a check failed and 2 for an unknown option, id or job.\nlint [--root DIR] fails with rule check-loosened on a Duration constructor, a sleep or a wall-clock reading in a journey file outside src/native/settle.rs, and names the fix.\njourneys prints each native journey with its cases, its external inputs, its required sidebar, its smallest window, the Core delay it runs under, the talk-over setting it launches the app with and each of its negative controls with the case and failure text it must show.\nrun --journey {} [--case NAME[,NAME]] --binary PATH --sha256 HASH --hc-sha256 HASH --evidence NEW_ABSOLUTE_PATH [--assets PATH] [--profile-fixture DIR] [--second-binary PATH --second-sha256 HASH [--second-assets PATH]] [--core-document NAME=JSON_FILE] [--fault kill:SECONDS|stop:SECONDS] [--core-delay METHOD=MS[,METHOD=MS]] [--window WIDTHxHEIGHT] [--sidebar open|collapsed] [--decorations server|client] [--role head|trunk|control|mutant] [--audio on] [--voice-engine DIR] [--video on] [--codex PACKAGE_FOLDER --codex-sha256 HASH] [--claude PACKAGE_FOLDER --claude-sha256 HASH] records the commit stamped in the candidate and the second build as sourceCommit and secondSourceCommit in checks.json.\nmanifest --folder VERDICT_FOLDER --input INPUT_JSON writes verdict.json in the folder. The input lists the pull request, the head, every run folder with an optional role, and the gates, mutants, perf pairs and media. The writer refuses a run with no role (checks.json records it when run was given --role, otherwise the input must declare it) and any cited file that does not exist.\nstatus --folder VERDICT_FOLDER [--full] posts the journeys/merge status, or journeys/full with --full, on the checked-out commit through gh. It refuses unless the verifier was built from the tests/native source of this checkout, the checkout is committed, verdict.json names that commit, every passing head run was recorded by this verifier and tested a voyager-shell whose sourceCommit stamp is that commit, and passing head runs on one build cover every case of each needed journey. journeys/merge needs the after-merge list when the branch changes any file the app is built or tested from since its merge base with origin/main, and nothing when every changed file is outside the app. journeys/full needs every journey. status --no-app-change BASE..HEAD --commit SHA posts journeys/merge on SHA when that range needs no journey, and otherwise prints the journeys it needs.\ndoctor --binary PATH --sha256 HASH --hc-sha256 HASH [--assets PATH]\ncheck-lifecycle exhaustively explores the actual finite run gate.\n--decorations client makes the owned display look composited so the app takes client-side decorations, and records the move, resize, minimise and maximise requests that clients send to the window manager.\nEach run is confined to a private user, mount, PID and network namespace.\nOnly owned Linux X11 is supported. No real display or model calls.",
+            "VoyagerShell Rust verification\nCommands: doctor, check-lifecycle, run, battery, audio-selftest, codex-selftest, claude-selftest, probe, features, principles, lint, check, journeys, manifest, status\naudio-selftest --evidence NEW_ABSOLUTE_PATH starts a private audio server in the sandbox, feeds synthetic speech to a program's microphone path, captures what the program plays and judges both, then runs two controls that must fail. It needs no candidate and runs no app.\ncodex-selftest --codex PACKAGE_FOLDER --codex-sha256 HASH --evidence NEW_ABSOLUTE_PATH binds the Codex package read-only in the sandbox, points an empty Codex home at a loopback stand-in model, runs a turn with a command, a command that asks for approval and a turn held open through a Codex server on a private socket, then runs five controls that must each fail at their own check. It needs no candidate and runs no app.\nclaude-selftest --claude PACKAGE_FOLDER --claude-sha256 HASH --evidence NEW_ABSOLUTE_PATH binds the Claude Code package read-only in the sandbox, points an empty Claude home at a loopback stand-in that speaks the Messages wire, runs a turn and a turn with a Bash tool call in print mode, then runs two controls that must each fail at their own check. It needs no candidate and runs no app.\nbattery --base PATH --base-assets PATH --head PATH --head-assets PATH --evidence NEW_ABSOLUTE_PATH [--runs N] [--threshold FRACTION] [--history FILE] [--journeys a,b] [--fixtures DIR] runs every journey on both builds, interleaved, reruns a failure once, compares wall time and writes battery.json and battery.md. A journey that needs a fixture or a second build gets the other side\'s build and the committed fixtures; one the battery cannot supply is listed as not run with its reason.\nbattery --controls --checkout PATH --evidence NEW_ABSOLUTE_PATH [--journeys a,b] [--voice-engine DIR] [--codex PACKAGE_FOLDER --codex-sha256 HASH] [--claude PACKAGE_FOLDER --claude-sha256 HASH] runs every control row once. For each patch it applies the patch to the clean checkout, builds the app, reverts the patch, runs the row with run --control and deletes the build. It writes one run folder with its checks.json for each row under controls/, then controls.json and controls.md, which list the caught rows, the uncaught rows with why, and the rows not run with their reason. It exits 0 when every row was caught.\nfeatures [--check | --write | --changed GIT_RANGE [--journeys]] validates the registry and prints, checks or writes the coverage table, or selects features by diff. With --journeys and a BASE..HEAD range it prints the after-merge journey list, the core set plus every journey of a selected feature, on one journeys: line, then one case: journey/case line for each case that is new at HEAD or whose needs changed.\nprinciples lists each principle with the checks that name it in code, which are the journey cases that serve it, the unit tests that serves! names, and the architecture rules that carry its principle key. It fails when a principle has no check, a serves! names a missing test or an unknown principle, or a rule names no known principle, and it reports each principle with no judged control case.\ncheck [--base REV] [--only ID[,ID]] [--job node|rust|verifier|model] runs the checks CI runs, in CI's order and from the repository root, with the ambient Core and display variables removed. CI runs one job per group, in parallel, each as check --job NAME. It prints PASS or FAIL with the time for each, keeps going after a failure and ends with the failed ids. REV defaults to HEAD^1 and reaches the checks that read the diff. It exits 1 when a check failed and 2 for an unknown option, id or job.\nlint [--root DIR] fails with rule check-loosened on a Duration constructor, a sleep or a wall-clock reading in a journey file outside src/native/settle.rs, and names the fix.\njourneys prints each native journey with its cases, its external inputs, its required sidebar, its smallest window, the Core delay it runs under, the talk-over setting it launches the app with and each of its negative controls with the case and failure text it must show.\nrun --journey {} [--case NAME[,NAME]] [--control PATCH] --binary PATH --sha256 HASH --hc-sha256 HASH --evidence NEW_ABSOLUTE_PATH [--assets PATH] [--profile-fixture DIR] [--second-binary PATH --second-sha256 HASH [--second-assets PATH]] [--core-document NAME=JSON_FILE] [--fault kill:SECONDS|stop:SECONDS] [--core-delay METHOD=MS[,METHOD=MS]] [--window WIDTHxHEIGHT] [--sidebar open|collapsed] [--decorations server|client] [--role head|trunk|control|mutant] [--audio on] [--voice-engine DIR] [--video on] [--codex PACKAGE_FOLDER --codex-sha256 HASH] [--claude PACKAGE_FOLDER --claude-sha256 HASH] records the commit stamped in the candidate and the second build as sourceCommit and secondSourceCommit in checks.json. --control PATCH says the build was made with that patch applied. It finds the patch\'s row in the journey, refuses a --case list that is not the row\'s, takes role control and records control (patch, case, detail, caught) in checks.json. The control is caught when the row\'s own case failed as a product failure with one of the row\'s texts in the failure detail.\nmanifest --folder VERDICT_FOLDER --input INPUT_JSON writes verdict.json in the folder. The input lists the pull request, the head, every run folder with an optional role, and the gates, mutants, perf pairs and media. The writer refuses a run with no role (checks.json records it when run was given --role, otherwise the input must declare it), a control run that was not caught and any cited file that does not exist.\nstatus --folder VERDICT_FOLDER [--full] posts the journeys/merge status, or journeys/full with --full, on the checked-out commit through gh. It refuses unless the verifier was built from the tests/native source of this checkout, the checkout is committed, verdict.json names that commit, every passing head run was recorded by this verifier and tested a voyager-shell whose sourceCommit stamp is that commit, and passing head runs on one build cover every case of each needed journey. journeys/merge needs the after-merge list when the branch changes any file the app is built or tested from since its merge base with origin/main, and nothing when every changed file is outside the app. journeys/full needs every journey. status --no-app-change BASE..HEAD --commit SHA posts journeys/merge on SHA when that range needs no journey, and otherwise prints the journeys it needs.\ndoctor --binary PATH --sha256 HASH --hc-sha256 HASH [--assets PATH]\ncheck-lifecycle exhaustively explores the actual finite run gate.\n--decorations client makes the owned display look composited so the app takes client-side decorations, and records the move, resize, minimise and maximise requests that clients send to the window manager.\nEach run is confined to a private user, mount, PID and network namespace.\nOnly owned Linux X11 is supported. No real display or model calls.",
             Journey::names().join("|")
         );
         return Ok(0);
@@ -187,6 +187,7 @@ fn entry() -> Result<i32> {
         "--second-assets",
         "--core-document",
         "--role",
+        "--control",
         "--probe",
         "--audio",
         "--voice-engine",
@@ -347,11 +348,33 @@ fn entry() -> Result<i32> {
         return Ok(0);
     }
     let journey = Journey::parse(&get("--journey")?)?;
-    let (cases, claude_default_mode) = journey.claude_home(
-        get("--case")
-            .map(|text| text.split(',').map(str::to_owned).collect())
-            .unwrap_or_default(),
-    )?;
+    let asked: Vec<String> = get("--case")
+        .map(|text| text.split(',').map(str::to_owned).collect())
+        .unwrap_or_default();
+    let control = get("--control")
+        .ok()
+        .map(|patch| controls::find(journey, &patch, &asked))
+        .transpose()?;
+    if let Some(row) = &control {
+        ensure!(
+            second.is_some() || row.build != controls::Patched::Second,
+            "The control {} patches the second build, so --second-binary is the patched build",
+            row.name()
+        );
+    }
+    let role = match (&control, get("--role").ok()) {
+        (Some(_), None) => Some(manifest::Role::Control),
+        (Some(_), Some(text)) => {
+            let role = manifest::Role::parse(&text)?;
+            ensure!(
+                role == manifest::Role::Control,
+                "--control runs a control, so its role is control, not {text}"
+            );
+            Some(role)
+        }
+        (None, text) => text.map(|text| manifest::Role::parse(&text)).transpose()?,
+    };
+    let (cases, claude_default_mode) = journey.claude_home(asked)?;
     journey.select(&cases)?;
     let surface = Surface::parse(
         get("--window").ok().as_deref(),
@@ -392,7 +415,7 @@ fn entry() -> Result<i32> {
         std::process::id(),
         system::stamp() as u32
     );
-    let plan = json!({"journey":journey,"cases":cases,"surface":surface,"candidate":candidate,"second":second,"documents":documents,"hc":{"path":sandbox::CORE,"sha256":hc.sha256},"evidence":evidence,"session":session,"probeFrames":probe_frames,"audio":audio,"video":video,"voiceEngine":voice_engine,"codex":codex.is_some(),"claude":claude.is_some(),"claudeSha256":claude.as_ref().map(|package| package.entry.sha256.clone()),"claudeVersion":claude.as_ref().map(|package| package.version.clone()),"claudeDefaultMode":claude_default_mode,"host":host,"fault":get("--fault").ok().map(|text| Fault::parse(&text)).transpose()?,"coreDelay":get("--core-delay").ok().or_else(|| journey.core_delay().map(str::to_owned)).map(|text| core_relay::CoreDelay::parse(&text)).transpose()?,"role":get("--role").ok().map(|text| manifest::Role::parse(&text)).transpose()?});
+    let plan = json!({"journey":journey,"cases":cases,"surface":surface,"candidate":candidate,"second":second,"documents":documents,"hc":{"path":sandbox::CORE,"sha256":hc.sha256},"evidence":evidence,"session":session,"probeFrames":probe_frames,"audio":audio,"video":video,"voiceEngine":voice_engine,"codex":codex.is_some(),"claude":claude.is_some(),"claudeSha256":claude.as_ref().map(|package| package.entry.sha256.clone()),"claudeVersion":claude.as_ref().map(|package| package.version.clone()),"claudeDefaultMode":claude_default_mode,"host":host,"fault":get("--fault").ok().map(|text| Fault::parse(&text)).transpose()?,"coreDelay":get("--core-delay").ok().or_else(|| journey.core_delay().map(str::to_owned)).map(|text| core_relay::CoreDelay::parse(&text)).transpose()?,"role":role,"control":control});
     let command = confine(
         Some(&evidence),
         journey.beside_command(),
@@ -443,6 +466,8 @@ struct Plan {
     core_delay: Option<core_relay::CoreDelay>,
     surface: Surface,
     role: Option<manifest::Role>,
+    #[serde(default)]
+    control: Option<controls::Registered>,
     #[serde(rename = "probeFrames")]
     probe_frames: bool,
     audio: bool,
@@ -645,6 +670,19 @@ fn drive(plan: Plan) -> Result<i32> {
     if let Some(line) = &summary {
         report["summary"] = json!(line);
     }
+    if let Some(row) = &plan.control {
+        let verdict = controls::judge(row, &controls::Observed::of(&report));
+        report["control"] = controls::record(row, verdict);
+        eprintln!(
+            "Control {} is {} ({verdict:?})",
+            row.patch,
+            if verdict == controls::Verdict::Caught {
+                "caught"
+            } else {
+                "not caught"
+            }
+        );
+    }
     system::save(native.system.evidence.join("checks.json"), &report)?;
     println!("{}", serde_json::to_string_pretty(&report)?);
     if let Some(line) = &summary {
@@ -671,6 +709,10 @@ const SOURCES: &[(&str, &[u8])] = &[
     ("src/audio/speech.rs", include_bytes!("audio/speech.rs")),
     ("src/audio/voice.rs", include_bytes!("audio/voice.rs")),
     ("src/battery.rs", include_bytes!("battery.rs")),
+    (
+        "src/battery/controls.rs",
+        include_bytes!("battery/controls.rs"),
+    ),
     ("src/check.rs", include_bytes!("check.rs")),
     ("src/claude.rs", include_bytes!("claude.rs")),
     (

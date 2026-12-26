@@ -125,15 +125,9 @@ macro_rules! journeys {
                 }
             }
 
-            pub fn control(self) -> controls::Registered {
+            pub fn controls(self) -> Vec<controls::Registered> {
                 match self {
-                    $(Journey::$variant => controls::primary(controls::$module())),+
-                }
-            }
-
-            pub fn more_controls(self) -> Vec<controls::Registered> {
-                match self {
-                    $(Journey::$variant => controls::more(controls::$module())),+
+                    $(Journey::$variant => controls::registered(controls::$module())),+
                 }
             }
 
@@ -303,26 +297,17 @@ impl Journey {
         }
     }
 
-    #[cfg(test)]
-    pub fn controls(self) -> Vec<controls::Registered> {
-        let mut rows = vec![self.control()];
-        rows.extend(self.more_controls());
-        rows
-    }
-
     pub fn listing() -> Value {
         Self::ALL
             .iter()
             .map(|journey| {
-                let more = journey.more_controls();
-                let primary = journey.control();
                 let external: Vec<_> = journey
                     .inputs()
                     .external
                     .iter()
                     .map(|input| json!({"input":input,"asksFor":input.asks_for()}))
                     .collect();
-                json!({"journey":journey,"cases":journey.cases(),"setup":journey.setup(),"needs":journey.needs(),"externalInputs":external,"sidebar":journey.sidebar(),"smallestWindow":journey.window(),"coreDelay":journey.core_delay(),"talkOver":journey.talk_over(),"control":primary,"moreControls":more})
+                json!({"journey":journey,"cases":journey.cases(),"setup":journey.setup(),"needs":journey.needs(),"externalInputs":external,"sidebar":journey.sidebar(),"smallestWindow":journey.window(),"coreDelay":journey.core_delay(),"talkOver":journey.talk_over(),"controls":journey.controls()})
             })
             .collect()
     }
