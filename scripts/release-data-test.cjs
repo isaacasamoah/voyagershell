@@ -6,6 +6,7 @@ const path = require("node:path");
 const { test } = require("node:test");
 const {
   ReleaseError,
+  assets,
   changelogEntry,
   digest,
   firstLine,
@@ -186,6 +187,60 @@ test("the manifest command hashes the archive it is given", () => {
     assert.strictEqual(document.version, "0.1.0");
   } finally {
     fs.rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test("the assets command lists each file it is given by name with its sha256", () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "release-data-"));
+  try {
+    const archive = path.join(directory, "a.tar.gz");
+    const installer = path.join(directory, "install.sh");
+    fs.writeFileSync(archive, "archive bytes");
+    fs.writeFileSync(installer, "installer bytes");
+    const result = spawnSync(
+      process.execPath,
+      [
+        SCRIPT,
+        "assets",
+        "--version",
+        "0.1.0",
+        "--commit",
+        COMMIT,
+        archive,
+        installer,
+      ],
+      { encoding: "utf8" },
+    );
+    assert.strictEqual(result.status, 0, result.stderr);
+    assert.deepStrictEqual(JSON.parse(result.stdout), {
+      version: "0.1.0",
+      commit: COMMIT,
+      assets: [
+        { name: "a.tar.gz", sha256: digest(archive) },
+        { name: "install.sh", sha256: digest(installer) },
+      ],
+    });
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test("a list of assets with no files, or a malformed version or commit, is refused", () => {
+  assert.throws(
+    () => assets({ version: "0.1.0", commit: COMMIT, files: [] }),
+    /no asset files/,
+  );
+  for (const bad of [{ version: "v0.1.0" }, { commit: "abc" }]) {
+    assert.throws(
+      () =>
+        assets({
+          version: "0.1.0",
+          commit: COMMIT,
+          files: [__filename],
+          ...bad,
+        }),
+      ReleaseError,
+    );
   }
 });
 
