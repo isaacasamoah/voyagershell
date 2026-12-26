@@ -2000,8 +2000,8 @@ To run a control, use a checkout that you can discard:
    the whole journey.
 4. Read `control` in `checks.json`. `caught` is true when the row's own case failed
    as a product failure and the failure detail holds one of the row's texts. A row
-   with no text is caught by its case alone. `verdict` says why a control was not
-   caught: `passed`, `another-case`, `fixture`, `missing-text` or `inconclusive`.
+   with no text is caught by its case alone. `verdict` is `caught`, or the reason it
+   was not, which is `passed`, `another-case`, `fixture`, `missing-text` or `inconclusive`.
 5. Revert the patch with `git apply -R` and build again before any other run.
 
 `voyager-verification journeys` prints every control of each journey. Each
