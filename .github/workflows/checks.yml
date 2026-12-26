@@ -262,7 +262,7 @@ jobs:
 
   checks:
     needs: [node, rust, verifier, model]
-    if: ${{ !cancelled() }}
+    if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

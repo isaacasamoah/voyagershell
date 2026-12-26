@@ -19,25 +19,38 @@ pub const AMBIENT: [&str; 7] = [
 
 const DEFAULT_BASE: &str = "HEAD^1";
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum Job {
-    Node,
-    Rust,
-    Verifier,
-    Model,
+macro_rules! jobs {
+    ($($variant:ident => $name:literal),+ $(,)?) => {
+        #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+        pub enum Job {
+            $($variant),+
+        }
+
+        impl Job {
+            pub const ALL: &'static [Job] = &[$(Job::$variant),+];
+
+            pub const fn name(self) -> &'static str {
+                match self {
+                    $(Job::$variant => $name),+
+                }
+            }
+
+            pub fn names() -> String {
+                Self::ALL
+                    .iter()
+                    .map(|job| job.name())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            }
+        }
+    };
 }
 
-impl Job {
-    pub const ALL: [Job; 4] = [Job::Node, Job::Rust, Job::Verifier, Job::Model];
-
-    pub const fn name(self) -> &'static str {
-        match self {
-            Job::Node => "node",
-            Job::Rust => "rust",
-            Job::Verifier => "verifier",
-            Job::Model => "model",
-        }
-    }
+jobs! {
+    Node => "node",
+    Rust => "rust",
+    Verifier => "verifier",
+    Model => "model",
 }
 
 pub struct Check {
@@ -253,13 +266,11 @@ fn parse(args: &[String], table: &[Check]) -> Result<Options> {
                 let name = rest.next().context("--job needs a job name")?;
                 job = Some(
                     Job::ALL
-                        .into_iter()
+                        .iter()
+                        .copied()
                         .find(|job| job.name() == name)
                         .with_context(|| {
-                            format!(
-                                "unknown job {name}; the jobs are {}",
-                                Job::ALL.map(Job::name).join(", ")
-                            )
+                            format!("unknown job {name}; the jobs are {}", Job::names())
                         })?,
                 );
             }
@@ -645,7 +656,7 @@ mod tests {
     #[test]
     fn every_job_has_a_distinct_kebab_case_name_and_at_least_one_check() {
         let mut seen = Vec::new();
-        for job in Job::ALL {
+        for &job in Job::ALL {
             let name = job.name();
             assert!(
                 !name.is_empty() && name.bytes().all(|byte| byte.is_ascii_lowercase()),
@@ -664,15 +675,57 @@ mod tests {
         std::fs::read_to_string(root().join("../../.github/workflows/checks.yml")).unwrap()
     }
 
-    fn jobs(text: &str) -> Vec<(&str, String)> {
-        let mut jobs: Vec<(&str, String)> = Vec::new();
+    struct WorkflowJob {
+        id: String,
+        keys: Vec<String>,
+        steps: Vec<Vec<String>>,
+        lines: Vec<String>,
+    }
+
+    impl WorkflowJob {
+        fn new(id: &str) -> Self {
+            Self {
+                id: id.to_owned(),
+                keys: Vec::new(),
+                steps: Vec::new(),
+                lines: Vec::new(),
+            }
+        }
+
+        fn push(&mut self, line: &str) {
+            let line = line.trim_end();
+            self.lines.push(line.to_owned());
+            if let Some(key) = line
+                .strip_prefix("    ")
+                .filter(|rest| !rest.starts_with(' ') && !rest.starts_with('-'))
+            {
+                self.keys
+                    .push(key.split(':').next().unwrap_or(key).to_owned());
+            } else if line.starts_with("      - ") {
+                self.steps.push(vec![line.to_owned()]);
+            } else if let Some(step) = self.steps.last_mut() {
+                step.push(line.to_owned());
+            }
+        }
+
+        fn text(&self) -> String {
+            self.lines.join("\n")
+        }
+    }
+
+    fn jobs(text: &str) -> Vec<WorkflowJob> {
+        let mut jobs: Vec<WorkflowJob> = Vec::new();
         let mut inside = false;
         for line in text.lines() {
             if line == "jobs:" {
                 inside = true;
                 continue;
             }
-            if !inside {
+            if !inside || line.trim().is_empty() {
+                continue;
+            }
+            if !line.starts_with(' ') {
+                inside = false;
                 continue;
             }
             let id = line
@@ -680,16 +733,13 @@ mod tests {
                 .and_then(|rest| rest.strip_suffix(':'))
                 .filter(|id| {
                     !id.is_empty()
-                        && id
-                            .bytes()
-                            .all(|byte| byte.is_ascii_lowercase() || byte == b'-')
+                        && id.bytes().all(|byte| {
+                            byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-'
+                        })
                 });
             match (id, jobs.last_mut()) {
-                (Some(id), _) => jobs.push((id, String::new())),
-                (None, Some((_, body))) => {
-                    body.push_str(line);
-                    body.push('\n');
-                }
+                (Some(id), _) => jobs.push(WorkflowJob::new(id)),
+                (None, Some(job)) => job.push(line),
                 (None, None) => {}
             }
         }
@@ -698,27 +748,59 @@ mod tests {
 
     fn call(job: Job) -> String {
         format!(
-            "- run: cargo run --locked --manifest-path tests/native/Cargo.toml -- check --job {} --base HEAD^1",
+            "      - run: cargo run --locked --manifest-path tests/native/Cargo.toml -- check --job {} --base HEAD^1",
             job.name()
         )
     }
 
+    const GATE: &str = r#"    needs: [NAMES]
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Every job passed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "job results: $RESULTS"
+          for result in $RESULTS; do
+            [ "$result" = success ] || exit 1
+          done"#;
+
     #[test]
-    fn the_workflow_has_one_job_per_group_and_each_calls_its_own_group_once() {
+    fn the_workflow_has_one_job_per_group_and_the_checks_job() {
+        let text = workflow();
+        let mut ids: Vec<String> = jobs(&text).into_iter().map(|job| job.id).collect();
+        let mut expected: Vec<String> = Job::ALL.iter().map(|job| job.name().to_owned()).collect();
+        expected.push("checks".to_owned());
+        ids.sort();
+        expected.sort();
+        assert_eq!(ids, expected);
+    }
+
+    #[test]
+    fn each_group_job_makes_its_one_call_as_a_step_with_nothing_else_on_it() {
         let text = workflow();
         let jobs = jobs(&text);
-        assert_eq!(
-            jobs.len(),
-            Job::ALL.len() + 1,
-            "{:?}",
-            jobs.iter().map(|(id, _)| id).collect::<Vec<_>>()
-        );
-        for job in Job::ALL {
-            let (_, body) = jobs
+        for &job in Job::ALL {
+            let found = jobs
                 .iter()
-                .find(|(id, _)| *id == job.name())
+                .find(|found| found.id == job.name())
                 .unwrap_or_else(|| panic!("checks.yml has no job {}", job.name()));
-            assert_eq!(body.matches(&call(job)).count(), 1, "{}", job.name());
+            let mut keys = found.keys.clone();
+            keys.sort();
+            assert_eq!(
+                keys,
+                ["runs-on", "steps", "timeout-minutes"],
+                "{}",
+                job.name()
+            );
+            let calls: Vec<&Vec<String>> = found
+                .steps
+                .iter()
+                .filter(|step| step[0].contains("-- check "))
+                .collect();
+            assert_eq!(calls, [&vec![call(job)]], "{}", job.name());
         }
         assert_eq!(text.matches("-- check ").count(), Job::ALL.len());
     }
@@ -742,16 +824,15 @@ mod tests {
     }
 
     #[test]
-    fn the_required_checks_job_waits_for_every_group() {
+    fn the_checks_job_fails_unless_every_group_succeeded() {
         let text = workflow();
         let jobs = jobs(&text);
-        let (_, body) = jobs
+        let gate = jobs
             .iter()
-            .find(|(id, _)| *id == "checks")
+            .find(|found| found.id == "checks")
             .expect("checks.yml has no job named checks, which branch protection requires");
-        let names = Job::ALL.map(Job::name).join(", ");
-        assert!(body.contains(&format!("needs: [{names}]")), "{body}");
-        assert!(body.contains("if: ${{ !cancelled() }}"), "{body}");
+        let expected = GATE.replace("NAMES", &Job::names());
+        assert_eq!(gate.text(), expected);
     }
 
     #[test]
@@ -764,10 +845,11 @@ mod tests {
     fn the_sandbox_setup_runs_before_the_checks_that_need_it() {
         let text = workflow();
         let jobs = jobs(&text);
-        let (_, body) = jobs
+        let verifier = jobs
             .iter()
-            .find(|(id, _)| *id == Job::Verifier.name())
+            .find(|found| found.id == Job::Verifier.name())
             .unwrap();
+        let body = verifier.text();
         let sandbox = body.find("kernel.apparmor_restrict_unprivileged_userns=0");
         let checks = body.find(&call(Job::Verifier));
         assert!(sandbox.is_some() && sandbox < checks);
