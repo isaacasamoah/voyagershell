@@ -4,7 +4,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { after, test } = require("node:test");
-const { build, main, mapText, pageText, verify } = require("./features.cjs");
+const { build, main, mapText, verify } = require("./features.cjs");
 
 const temporary = [];
 after(() => {
@@ -89,8 +89,7 @@ Journey::Workspace => "workspace" in "workspace.rs",
   "README.md": "# Voyager\n\n## First steps\n\nInstall it.\n",
   "docs/voice.md":
     "# Voice\n\n## Where the files are found\n\nSee `app/src/chat.rs`.\n",
-  "docs/glossary.md":
-    "# Glossary\n\nGenerated from `table.yaml` by a script.\n",
+  "docs/notes.md": "# Notes\n\nNo context owns this file.\n",
   "app/src/scope.rs": "",
   "app/src/panels.rs": "",
   "app/src/chat.rs": "",
@@ -110,7 +109,6 @@ function generated(files) {
   return {
     ...files,
     "architecture/features.yaml": mapText(model),
-    "docs/features.md": pageText(model),
   };
 }
 
@@ -181,12 +179,12 @@ test("a feature row added without regenerating fails and names it", () => {
   );
 });
 
-test("a missing generated page is named", () => {
+test("a missing generated map is named", () => {
   const files = scratch();
-  delete files["docs/features.md"];
+  delete files["architecture/features.yaml"];
   fails(
     check(files),
-    "FAIL docs/features.md is missing, run npm run features:generate",
+    "FAIL architecture/features.yaml is missing, run npm run features:generate",
   );
 });
 
@@ -265,7 +263,7 @@ test("a feature whose files are in no context has no owner", () => {
   edit(
     files,
     "tests/native/features.toml",
-    (text) => text + ADDED.replace("app/src/scope.rs", "docs/glossary.md"),
+    (text) => text + ADDED.replace("app/src/scope.rs", "docs/notes.md"),
   );
   edit(files, "architecture/atlas-features.yaml", (text) =>
     text.replace("[clipboard,", "[planted-feature, clipboard,"),
@@ -407,7 +405,7 @@ test("the command checks, writes and rechecks a repository on disk", () => {
   assert.strictEqual(written.status, 0, written.out + written.err);
   assert.match(
     written.out,
-    /^wrote architecture\/features.yaml and docs\/features.md for 4 features\n$/,
+    /^wrote architecture\/features.yaml for 4 features\n$/,
   );
   const rechecked = command();
   assert.strictEqual(rechecked.status, 0, rechecked.out + rechecked.err);

@@ -5,7 +5,6 @@ settings:
   skip:
     - 'experiments/**'
     - 'tests/architecture/vocabulary.*'
-    - 'docs/glossary.md'
     - 'desktop/patches/**'
     - 'tests/native/fixtures/profile-updates/**'
     - '**/Cargo.lock'
