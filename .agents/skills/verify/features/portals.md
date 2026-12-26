@@ -28,32 +28,32 @@ app/src/workspace.rs and app/src/panels.rs, and the toggle, the chooser and the
 Hidden Portals list to desktop/canvas/main.ts, panels.ts and
 panel-view.ts.
 
-- `open-portal` creates a terminal Portal through `toggle-portals` and the
+- `the-portals-button-opens-a-terminal-portal-without-changing-the-fleet` creates a terminal Portal through `toggle-portals` and the
   chooser. Only the new placement is added, it belongs to the Voyage, the
   Fleet is unchanged, and the column shows only it.
-- `dock-portal` drags the avatar onto the Portal's title. The saved context and
+- `dragging-the-avatar-onto-a-portal-docks-it-at-full-size` drags the avatar onto the Portal's title. The saved context and
   the drawn dock are the Portal, and the 94-pixel avatar sits on it.
-- `rename-portal` renames the Portal by double-click. A click on its terminal
+- `renaming-a-portal-saves-the-name-and-keeps-its-terminal` renames the Portal by double-click. A click on its terminal
   saves the name and gives that terminal the keyboard.
-- `portal-across-fleets` (the control case) makes a second Fleet with
+- `a-portal-stays-shown-with-the-same-shell-on-every-fleet` (the control case) makes a second Fleet with
   Ctrl+Shift+T and switches Fleets three times. The column stays shown, the
   Portal and the dock stay, and its shell is the same program.
-- `portal-stays-in-its-voyage` makes a second Voyage. The Portal and its
+- `a-portal-is-hidden-in-other-voyages-and-keeps-the-dock` makes a second Voyage. The Portal and its
   column are not drawn there, the context stays the Portal, and the avatar is parked small. A click on
   the parked avatar changes nothing and the new Voyage stays selected. A click on
   the Portal's Voyage selects it and draws the Portal with the avatar docked
   on it.
-- `hide-portals` presses Ctrl+Alt+P in the first Vessel's terminal. The column
+- `ctrl-alt-p-hides-the-portal-column-and-keeps-its-shell-running` presses Ctrl+Alt+P in the first Vessel's terminal. The column
   hides, and the avatar is 38 pixels wide beside the toggle.
 - `avatar-click-beside-hidden-portals-changes-nothing` clicks the avatar beside
   the toggle and waits 750 ms. The column stays hidden, the Portal is not drawn,
   and the Voyage, the Fleet, the dock and the saved layout are unchanged.
-- `show-portals` shows the same Portal again, with no chooser.
-- `close-portal` closes the Portal. It stays in its Voyage with the same
+- `the-portals-button-shows-the-hidden-portal-again` shows the same Portal again, with no chooser.
+- `closing-a-portal-hides-it-and-keeps-its-shell-running` closes the Portal. It stays in its Voyage with the same
   content and backend, and the column hides.
-- `reopen-portal` dismisses the chooser with Escape, then reopens the Portal
+- `reopening-a-closed-portal-shows-the-same-running-shell` dismisses the chooser with Escape, then reopens the Portal
   from Hidden Portals. Core still holds its earlier output.
-- `relaunch-restores-portal` quits and launches. The document, its version,
+- `relaunch-restores-the-portal-with-its-dock-and-shell` quits and launches. The document, its version,
   the column, the dock, Core and both shells are the same.
 
 ## Gotchas

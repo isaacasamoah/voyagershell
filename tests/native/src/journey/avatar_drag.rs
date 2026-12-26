@@ -16,16 +16,16 @@ use std::fs;
 use voyager_contract::{Context as Scope, FleetId, PlacementId, RenameTarget};
 
 cases! {
-    Still serves Principle::ResponsiveAtAnyLoad => "still",
-    CaughtUp serves Principle::ResponsiveAtAnyLoad => "caught-up",
-    Kept serves Principle::WorkIsNeverLost => "kept",
-    Throughput serves Principle::WorkIsNeverLost => "throughput",
-    Idle serves Principle::ResponsiveAtAnyLoad => "idle",
-    Streaming serves Principle::ResponsiveAtAnyLoad => "streaming",
-    Fleets serves Principle::ResponsiveAtAnyLoad => "fleets",
-    AfterSwitch serves Principle::ResponsiveAtAnyLoad => "after-switch",
-    DropAfterSwitch serves Principle::ResponsiveAtAnyLoad => "drop-after-switch",
-    Docks serves Principle::ResponsiveAtAnyLoad => "docks",
+    Still serves Principle::ResponsiveAtAnyLoad => "the-terminal-pane-is-not-redrawn-while-the-avatar-is-dragged",
+    CaughtUp serves Principle::ResponsiveAtAnyLoad => "the-pane-draws-new-output-only-after-the-avatar-rests-120-ms",
+    Kept serves Principle::WorkIsNeverLost => "output-printed-during-a-drag-is-all-kept-in-scrollback-in-order",
+    Throughput serves Principle::WorkIsNeverLost => "a-drag-does-not-slow-a-fast-printing-program",
+    Idle serves Principle::ResponsiveAtAnyLoad => "the-held-avatar-follows-the-pointer-with-nothing-running",
+    Streaming serves Principle::ResponsiveAtAnyLoad => "the-held-avatar-follows-the-pointer-over-8-streaming-terminals",
+    Fleets serves Principle::ResponsiveAtAnyLoad => "the-held-avatar-follows-the-pointer-with-streams-in-hidden-fleets",
+    AfterSwitch serves Principle::ResponsiveAtAnyLoad => "a-grab-within-50-ms-of-a-fleet-click-follows-the-pointer",
+    DropAfterSwitch serves Principle::ResponsiveAtAnyLoad => "a-drag-across-a-fleet-switch-docks-only-on-the-new-fleet",
+    Docks serves Principle::ResponsiveAtAnyLoad => "a-drag-over-streaming-terminals-docks-on-the-vessel-where-it-ends",
 }
 
 pub const CONTROL: Case = Case::CaughtUp;
@@ -304,7 +304,10 @@ fn caught_up(native: &mut Native, terminal: &Terminal) -> Result<Verdict> {
     let rested_at = drag.moves.last().map_or(0, |last| last.at_ms);
     let delay = shown.map(|shown| shown.saturating_sub(rested_at));
     let look = orbit.look(native, terminal)?;
-    native.keep("caught-up", &look)?;
+    native.keep(
+        "the-pane-draws-new-output-only-after-the-avatar-rests-120-ms",
+        &look,
+    )?;
     held.release()?;
     Verdict::new()
         .expect(

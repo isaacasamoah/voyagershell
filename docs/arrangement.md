@@ -37,6 +37,6 @@ Shift+Enter instead of Shift+Z.
 
 ## How it is checked
 
-The native `arrangement` journey checks part of this behaviour, and
+The native `splits-and-arrangements` journey checks part of this behaviour, and
 `voyager-verification journeys` lists its cases. [The verification
 guide](../tests/native/README.md) describes how to run it.

@@ -26,7 +26,7 @@ more the other way, and split below with the shortcut.
 ## Driving it with the maintained fixture
 
 Follow the exact doctor and run commands in ../SKILL.md with
-`--journey arrangement`. The Rust journey in
+`--journey splits-and-arrangements`. The Rust journey in
 tests/native/src/journey/arrangement.rs owns the recipe. The split tree
 belongs to app/src/panels.rs, the divider and its share tracker to
 desktop/src/split.rs, the title buttons, shortcuts and drag preview to
@@ -35,10 +35,10 @@ Home to navigation-view.ts.
 
 V1 is the first Vessel, and the journey makes V2, V3 and V4.
 
-- `split-below` splits V1 with its `split-bottom` button. The saved tree is V1
+- `split-below-stacks-a-new-shell-under-the-vessel` splits V1 with its `split-bottom` button. The saved tree is V1
   above V2 at an even share, V2 is drawn below V1, V2's shell runs, and V1's
   `stty size` lost rows and kept its columns.
-- `layout-save-load-then-home` needs `split-below`. It context-clicks the
+- `loading-a-saved-arrangement-restores-a-closed-vessel-and-its-shell` needs `split-below-stacks-a-new-shell-under-the-vessel`. It context-clicks the
   Fleet tab, clicks `save-layout`, types `Focus` and presses Enter, and the
   document holds Focus with the Fleet's tree. It closes V2 with its
   `close-panel` button, so the tree is V1 alone, then clicks `load-layout`
@@ -47,28 +47,28 @@ V1 is the first Vessel, and the journey makes V2, V3 and V4.
   lists it live, V2's terminal is drawn with the same shell and Core lists the
   same live terminals. It clicks Home. The tree, the avatar's context, the dock and
   Core's live terminals are unchanged. It then shows the Fleet again.
-- `split-right-shortcut` clicks V2's terminal and presses Ctrl+Shift+O. The
+- `ctrl-shift-o-splits-the-focused-vessel-right` clicks V2's terminal and presses Ctrl+Shift+O. The
   tree splits V2, not V1, V3 is drawn right of V2, and V2 and V3 each have
   fewer columns than the full-width V1 had.
-- `resize-dividers` drags the stacked divider into V2 and the side-by-side
+- `dragged-dividers-follow-the-pointer-and-change-only-their-own-share` drags the stacked divider into V2 and the side-by-side
   divider left. Each divider follows the pointer while held and stays where it
   is released, and each drag changes only its own branch's saved share.
-- `maximize-button` maximizes V3 by its button with keyboard focus in V1. Only
+- `the-maximize-button-shows-only-that-vessel-and-gives-it-the-keyboard` maximizes V3 by its button with keyboard focus in V1. Only
   V3 is drawn, over the area all three filled, and typing reaches V3.
-- `restore-shortcut` (the control case) restores with Ctrl+Shift+Z. All three
+- `ctrl-shift-z-restores-every-vessel-to-its-place-before-maximize` (the control case) restores with Ctrl+Shift+Z. All three
   terminals return to where they were, and typing still reaches V3.
-- `move-vessel` drags V3's title onto V1's left edge. The tree puts V3 left of
+- `dragging-a-vessel-moves-it-and-keeps-its-shell-running` drags V3's title onto V1's left edge. The tree puts V3 left of
   V1, above V2, with the root share kept, and V3's shell is the same program.
-- `move-cancelled` cancels three live drags, by Escape, by release over the
+- `a-cancelled-or-missed-vessel-drag-saves-nothing` cancels three live drags, by Escape, by release over the
   dragged Vessel itself, and by release outside every Vessel. Nothing is
   saved, the sidebar stays open, and Escape never reaches the shell.
-- `relaunch-keeps-arrangement` quits and launches. The document, its version,
+- `relaunch-draws-every-terminal-where-it-was-before-quit` quits and launches. The document, its version,
   every terminal's bounds, Core and every shell are the same.
-- `window-resize-fits-grid` shrinks the window. V1's `stty size` loses rows
+- `shrinking-the-window-shrinks-the-shell-grid` shrinks the window. V1's `stty size` loses rows
   and columns.
-- `maximize-shortcut-restore-button` maximizes V1 with Ctrl+Shift+Z and
+- `ctrl-shift-z-maximizes-and-the-restore-button-restores` maximizes V1 with Ctrl+Shift+Z and
   restores it with its button.
-- `split-below-shortcut` splits V2 below with Ctrl+Shift+E.
+- `ctrl-shift-e-splits-the-focused-vessel-below` splits V2 below with Ctrl+Shift+E.
 
 ## Gotchas
 
@@ -76,7 +76,7 @@ Drags use `Held::until`, which nudges the held pointer until the app draws the
 expected state. Do not replace it with a fixed wait. Moving a dragged Vessel
 over a neighbour and then back over itself leaves the neighbour's preview
 drawn, and the journey does not judge that preview. Fleet and Voyage reorder
-by drag stay with the trimmed Python `arrangement` journey. Tab to the
+by drag stay with the trimmed Python `splits-and-arrangements` journey. Tab to the
 maximize button and a layout change during a held divider gesture are not
 driven. No case compares pixels. Linux evidence does not establish another
 platform.

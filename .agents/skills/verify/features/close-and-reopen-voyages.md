@@ -20,7 +20,7 @@ reopen it. Close it once more, quit, stop Core, open the app, and reopen it.
 ## Driving it with the maintained fixture
 
 Follow the exact doctor and run commands in ../SKILL.md with
-`--journey voyage-close`. The Rust journey in
+`--journey close-and-reopen-voyages`. The Rust journey in
 tests/native/src/journey/voyage_close.rs owns the recipe. The close plan and
 its stops belong to app/src/voyage_close.rs, the dialog to
 desktop/canvas/voyage-close.ts, the Voyage row menu and Recent voyages to
@@ -30,34 +30,34 @@ app/src/families/terminal/lifecycle.rs.
 Voyage A is the first Voyage with the first shell. Voyage B is made by the
 journey.
 
-- `second-voyage` creates B with one Fleet and two Vessels. Both shells must
+- `a-new-voyage-is-selected-and-its-split-runs-two-shells` creates B with one Fleet and two Vessels. Both shells must
   run.
-- `close-voyage-asks` opens the dialog with a context click on B's row and
+- `closing-a-voyage-first-lists-its-programs-and-stops-nothing` opens the dialog with a context click on B's row and
   the `close-voyage` menu entry. The dialog's `voyage-close-entry` keys must be
   exactly B's two contents. The document version, B's open state and both
   shells must be unchanged.
-- `close-voyage-cancel` clicks Cancel. The dialog closes, and B stays open,
+- `cancelling-the-close-dialog-leaves-the-voyage-and-its-shells-running` clicks Cancel. The dialog closes, and B stays open,
   selected and drawn, with the same version and the same shells.
-- `close-voyage-confirm` (the control case) confirms. B is closed in the
+- `confirming-close-stops-every-program-and-keeps-its-fleets-and-vessels` (the control case) confirms. B is closed in the
   document. Core reports both of B's terminals finished and both shells are
   gone. A's shell is the same running program. A and its first Fleet are
   selected. B keeps its Fleets, Vessels and names. The window draws neither B
   nor the dialog, and Recent voyages is offered.
-- `reopen-voyage` reopens B from Recent voyages. B is open and selected with
+- `reopening-a-closed-voyage-restores-its-vessels-with-new-shells` reopens B from Recent voyages. B is open and selected with
   the same shape, each Vessel runs a new shell with the first shell's `argv`,
   everything is drawn, `REOPEN-42` reaches a reopened shell, and Recent
   voyages no longer offers B.
-- `closed-after-restart` closes B again, quits, stops Core and launches. B is
+- `a-closed-voyage-stays-closed-with-no-programs-after-a-core-restart` closes B again, quits, stops Core and launches. B is
   still closed and not drawn, no live terminal backs a B content, and the
   document is unchanged apart from runtime fields.
-- `reopen-after-restart` reopens B on the new Core. Each Vessel runs a new
+- `reopening-after-a-core-restart-starts-new-shells-on-the-new-core` reopens B on the new Core. Each Vessel runs a new
   plain shell that the new Core lists live, and `COLD-42` reaches one.
 
 The journey needs the sidebar open and a window of at least 1180 by 1000.
 
 ## Negative control
 
-A run with `voyage-close.patch` fails with one of B's shells observed live.
+A run with `close-and-reopen-voyages.patch` fails with one of B's shells observed live.
 
 ## Gotchas
 

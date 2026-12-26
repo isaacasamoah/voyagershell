@@ -4,9 +4,9 @@ use anyhow::Result;
 use voyager_contract::layout_document::{BACKUP, DOCUMENT};
 
 cases! {
-    RefusalDrawn serves Principle::WorkIsNeverLost => "refusal-message-drawn",
-    NewerLayoutBackedUp serves Principle::WorkIsNeverLost => "newer-layout-copied-to-backup",
-    NewerLayoutUntouched serves Principle::WorkIsNeverLost => "newer-layout-left-unchanged",
+    RefusalDrawn serves Principle::WorkIsNeverLost => "the-status-line-asks-for-a-newer-build-and-names-the-backup",
+    NewerLayoutBackedUp serves Principle::WorkIsNeverLost => "the-layout-is-copied-unchanged-to-the-backup",
+    NewerLayoutUntouched serves Principle::WorkIsNeverLost => "core-still-holds-the-layout-unchanged-after-the-app-quits",
 }
 
 pub const CONTROL: Case = Case::RefusalDrawn;

@@ -203,7 +203,7 @@ so the command adds a reason only when that message is in plain words. A
 message with an id, a number or an internal term is left out. The reply holds
 the layout after the change, so a rename does not name the old name and a
 removal says `Removed that Vessel.` A reader that merges standard error into
-its capture must skip the sentence. The agent-split journey takes the JSON from
+its capture must skip the sentence. The vessels-placed-by-agents journey takes the JSON from
 the first line that starts with an opening brace.
 
 The socket binds the caller outside the payload. The envelope's caller is
@@ -463,7 +463,7 @@ The handoff is never sent twice. It is cleared in the save that records the
 first start, which is the save that binds the terminal for Claude Code and the
 save that records the conversation id after the first message for Codex. A start
 that stays unconfirmed keeps the rule that no start is repeated, and a lookup is
-never repeated to find the file the second time. The `agent-switch` journey
+never repeated to find the file the second time. The `voyager-agent-switch` journey
 checks each step.
 
 ### Voyager's replies
@@ -655,7 +655,7 @@ the value it wrote means the late original landed. A start is never retried. A
 list that shows no terminal for the label does not prove that the start did not
 happen. When the start and the list reached Core back to back, Core listed no
 terminal and then ran the start, so a retry would have started a second
-program. The `outcomes` journey's `start-stalled-not-repeated` case shows this.
+program. The `core-failures-and-refusals` journey's `the-status-line-says-a-stalled-terminal-start-was-not-repeated` case shows this.
 A stop runs again only while the same program identity is still live.
 
 The canvas, the avatar and a Vessel's socket ask the app in `Client::call`,
@@ -1310,7 +1310,7 @@ collapse, reopen and Home, independently of the missing Text interface.
 Compact chat is anchored below the Fleet row and uses the opaque sidebar surface
 to keep terminal output from crossing its text. The regular sidebar keeps its
 original translucent surface. The chat follows the newest answer to the end of
-its messages, and the native chat journey's `scroll-and-follow` case checks it.
+its messages, and the native chat journey's `the-chat-follows-new-answers-and-the-wheel-scrolls-back` case checks it.
 
 
 ## Sidebar disclosure and content menus

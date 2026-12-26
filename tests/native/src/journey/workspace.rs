@@ -27,56 +27,56 @@ use voyager_contract::{
 };
 
 cases! {
-    SplitVessel => "split-vessel",
-    FolderAtOnce => "new-vessel-shows-folder-at-once",
-    DockVessel => "dock-vessel",
-    AvatarSharp => "avatar-sharp",
-    AvatarFloat => "avatar-float",
-    AvatarSmall => "avatar-small",
-    RestsWherePut serves Principle::ArrangementIsThePersons => "rests-where-put",
-    CreateFleet => "create-fleet",
-    SwitchFleet => "switch-fleet",
-    FleetTabGivesKeyboard serves Principle::ContextIsExplicit => "fleet-tab-gives-keyboard",
-    CreateVoyage => "create-voyage",
-    SwitchVoyage => "switch-voyage",
-    VoyageSwitchGivesKeyboard serves Principle::ContextIsExplicit => "voyage-switch-gives-keyboard",
-    ViewsLeaveAvatarPut serves Principle::ArrangementIsThePersons => "views-leave-avatar-put",
-    SplitFocusRemembered serves Principle::WorkIsNeverLost => "split-focus-remembered",
-    ReopenVoyageFleet serves Principle::WorkIsNeverLost => "reopen-voyage-restores-fleet",
-    RenameFleetEnter => "rename-fleet-enter",
-    RenameVoyageBlur => "rename-voyage-blur",
-    RenameVesselF2 => "rename-vessel-f2",
-    RenameKeyboard => "rename-keyboard",
-    RenameEscape => "rename-escape-cancels",
-    RenameEmpty serves Principle::EveryEffectIsKnown => "rename-empty-refused",
-    RelaunchFocus serves Principle::WorkIsNeverLost => "relaunch-restores-focus",
-    MaximizeFocusRemembered serves Principle::WorkIsNeverLost => "maximize-focus-remembered",
-    FleetTabFocusRemembered serves Principle::WorkIsNeverLost => "fleet-tab-focus-remembered",
-    Relaunch serves Principle::WorkIsNeverLost => "relaunch-restores",
-    DragBarMovesWindow => "drag-bar-moves-window",
-    TabDragDoesNotMoveWindow => "tab-drag-does-not-move-window",
+    SplitVessel => "splitting-a-vessel-right-runs-a-new-shell-beside-it",
+    FolderAtOnce => "a-new-vessel-shows-its-folder-and-branch-within-1-s",
+    DockVessel => "dragging-the-avatar-onto-a-vessel-docks-it-there",
+    AvatarSharp => "the-docked-avatar-is-drawn-sharp-at-its-device-size",
+    AvatarFloat => "an-avatar-docked-on-a-fleet-floats-and-stays-sharp",
+    AvatarSmall => "the-compact-avatar-is-sharp-and-docks-back-on-the-vessel",
+    RestsWherePut serves Principle::ArrangementIsThePersons => "a-docked-avatar-holds-still-at-rest-and-after-tab-bar-drops",
+    CreateFleet => "creating-a-fleet-selects-a-new-fleet-2-with-one-vessel",
+    SwitchFleet => "switching-fleets-keeps-the-avatar-docked-on-the-vessel",
+    FleetTabGivesKeyboard serves Principle::ContextIsExplicit => "a-fleet-tab-click-sends-keys-to-its-last-focused-vessel",
+    CreateVoyage => "creating-a-voyage-opens-it-in-the-focused-terminals-folder",
+    SwitchVoyage => "switching-voyages-keeps-the-avatar-docked-on-the-vessel",
+    VoyageSwitchGivesKeyboard serves Principle::ContextIsExplicit => "a-voyage-click-sends-keys-to-its-fleets-last-focused-vessel",
+    ViewsLeaveAvatarPut serves Principle::ArrangementIsThePersons => "other-views-park-the-avatar-and-return-it-to-its-vessel-unchanged",
+    SplitFocusRemembered serves Principle::WorkIsNeverLost => "the-vessel-a-split-creates-stays-focused-across-voyage-switch-and-relaunch",
+    ReopenVoyageFleet serves Principle::WorkIsNeverLost => "returning-to-a-voyage-opens-its-last-used-fleet-and-vessel",
+    RenameFleetEnter => "renaming-a-fleet-by-double-click-and-enter-saves-the-name",
+    RenameVoyageBlur => "renaming-a-voyage-saves-the-name-when-the-editor-loses-focus",
+    RenameVesselF2 => "renaming-a-vessel-with-f2-saves-the-name",
+    RenameKeyboard => "tab-and-shift-tab-move-between-voyage-names-for-renaming",
+    RenameEscape => "escape-in-a-fleet-rename-keeps-the-old-name",
+    RenameEmpty serves Principle::EveryEffectIsKnown => "renaming-a-vessel-to-an-empty-name-keeps-the-old-name",
+    RelaunchFocus serves Principle::WorkIsNeverLost => "relaunch-reopens-the-same-voyage-fleet-and-focused-vessel",
+    MaximizeFocusRemembered serves Principle::WorkIsNeverLost => "a-maximized-vessel-stays-focused-after-relaunch",
+    FleetTabFocusRemembered serves Principle::WorkIsNeverLost => "the-vessel-a-fleet-tab-focuses-stays-focused-after-relaunch",
+    Relaunch serves Principle::WorkIsNeverLost => "relaunch-restores-every-voyage-fleet-vessel-name-and-the-dock",
+    DragBarMovesWindow => "dragging-the-empty-top-bar-moves-the-window",
+    TabDragDoesNotMoveWindow => "dragging-a-fleet-tab-reorders-it-without-moving-the-window",
     DoubleClickMaximises => "double-click-bar-maximises-window",
-    SidebarDragMovesWindow => "sidebar-drag-moves-window",
-    VoyageDragDoesNotMoveWindow => "voyage-drag-does-not-move-window",
-    TerminalSelectionDoesNotMoveWindow => "terminal-selection-does-not-move-window",
-    FleetWithoutInputTakesNoKeyboard serves Principle::ContextIsExplicit => "fleet-without-input-takes-no-keyboard",
-    FleetTabKeepsChatKeyboard serves Principle::ContextIsExplicit => "fleet-tab-keeps-chat-keyboard",
-    AgentPlanSurvivesClick => "agent-plan-survives-click",
-    StaleAgentEditRefused serves Principle::EveryEffectIsKnown => "stale-agent-edit-refused";
-    "new-vessel-shows-folder-at-once" needs "split-vessel",
-    "dock-vessel" needs "split-vessel",
-    "avatar-float" needs "dock-vessel",
-    "avatar-small" needs "avatar-float",
-    "rests-where-put" needs "avatar-small",
-    "create-fleet" needs "avatar-small",
-    "fleet-tab-gives-keyboard" needs "switch-fleet",
-    "switch-fleet" needs "create-fleet",
-    "create-voyage" needs "switch-fleet",
-    "switch-voyage" needs "create-voyage",
-    "voyage-switch-gives-keyboard" needs "switch-voyage",
-    "views-leave-avatar-put" needs "switch-voyage",
-    "fleet-without-input-takes-no-keyboard" needs "switch-voyage",
-    "fleet-tab-keeps-chat-keyboard" needs "switch-voyage",
+    SidebarDragMovesWindow => "dragging-the-sidebars-empty-top-row-moves-the-window",
+    VoyageDragDoesNotMoveWindow => "dragging-a-voyage-across-the-sidebar-top-leaves-the-window-put",
+    TerminalSelectionDoesNotMoveWindow => "selecting-terminal-text-across-the-top-bar-leaves-the-window-put",
+    FleetWithoutInputTakesNoKeyboard serves Principle::ContextIsExplicit => "opening-a-fleet-with-only-an-agents-vessel-sends-keys-nowhere",
+    FleetTabKeepsChatKeyboard serves Principle::ContextIsExplicit => "a-fleet-tab-click-leaves-keys-in-the-open-chat",
+    AgentPlanSurvivesClick => "a-voyager-rename-from-an-older-inspect-applies-after-a-persons-clicks",
+    StaleAgentEditRefused serves Principle::EveryEffectIsKnown => "a-second-voyager-rename-from-the-same-inspect-is-refused";
+    "a-new-vessel-shows-its-folder-and-branch-within-1-s" needs "splitting-a-vessel-right-runs-a-new-shell-beside-it",
+    "dragging-the-avatar-onto-a-vessel-docks-it-there" needs "splitting-a-vessel-right-runs-a-new-shell-beside-it",
+    "an-avatar-docked-on-a-fleet-floats-and-stays-sharp" needs "dragging-the-avatar-onto-a-vessel-docks-it-there",
+    "the-compact-avatar-is-sharp-and-docks-back-on-the-vessel" needs "an-avatar-docked-on-a-fleet-floats-and-stays-sharp",
+    "a-docked-avatar-holds-still-at-rest-and-after-tab-bar-drops" needs "the-compact-avatar-is-sharp-and-docks-back-on-the-vessel",
+    "creating-a-fleet-selects-a-new-fleet-2-with-one-vessel" needs "the-compact-avatar-is-sharp-and-docks-back-on-the-vessel",
+    "a-fleet-tab-click-sends-keys-to-its-last-focused-vessel" needs "switching-fleets-keeps-the-avatar-docked-on-the-vessel",
+    "switching-fleets-keeps-the-avatar-docked-on-the-vessel" needs "creating-a-fleet-selects-a-new-fleet-2-with-one-vessel",
+    "creating-a-voyage-opens-it-in-the-focused-terminals-folder" needs "switching-fleets-keeps-the-avatar-docked-on-the-vessel",
+    "switching-voyages-keeps-the-avatar-docked-on-the-vessel" needs "creating-a-voyage-opens-it-in-the-focused-terminals-folder",
+    "a-voyage-click-sends-keys-to-its-fleets-last-focused-vessel" needs "switching-voyages-keeps-the-avatar-docked-on-the-vessel",
+    "other-views-park-the-avatar-and-return-it-to-its-vessel-unchanged" needs "switching-voyages-keeps-the-avatar-docked-on-the-vessel",
+    "opening-a-fleet-with-only-an-agents-vessel-sends-keys-nowhere" needs "switching-voyages-keeps-the-avatar-docked-on-the-vessel",
+    "a-fleet-tab-click-leaves-keys-in-the-open-chat" needs "switching-voyages-keeps-the-avatar-docked-on-the-vessel",
 }
 
 pub const CONTROL: Case = Case::RenameFleetEnter;
@@ -432,7 +432,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
         }))?;
         let avatar = Avatar::find(native, DOCKED_DIAMETER)?;
         let (sharpness, look) = avatar.at_rest(native)?;
-        native.keep("avatar-sharp", &look)?;
+        native.keep("the-docked-avatar-is-drawn-sharp-at-its-device-size", &look)?;
         Verdict::new()
             .expect(
                 "the docked avatar's opaque pixels match a Lanczos reference at its device size",
@@ -504,7 +504,10 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             id: start.voyage.clone(),
         }))?;
         let (sharpness, look) = avatar.at_rest(native)?;
-        native.keep("avatar-small", &look)?;
+        native.keep(
+            "the-compact-avatar-is-sharp-and-docks-back-on-the-vessel",
+            &look,
+        )?;
         native.drag(&Target::AVATAR, &Target::name(&vessel(shell.placement())))?;
         let landing = native.settle(
             "the document and the frame on the Vessel dock, with the avatar drawn on it",

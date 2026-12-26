@@ -133,7 +133,7 @@ pub(super) fn adopt_by_label() -> Controls<super::adopt_by_label::Case> {
     use super::adopt_by_label as j;
     type K = j::Case;
     const ROWS: Controls<K> = Controls {
-        control: Control::of("adopt-by-label", j::CONTROL),
+        control: Control::of("adopted-terminals", j::CONTROL),
         more: &[],
     };
     ROWS
@@ -143,7 +143,7 @@ pub(super) fn agent_split() -> Controls<super::agent_split::Case> {
     use super::agent_split as j;
     type K = j::Case;
     const ROWS: Controls<K> = Controls {
-        control: Control::of("agent-split", j::CONTROL).on(&["voyager do workspace applied create-vessel beside a placement from that Vessel and exited 0"]),
+        control: Control::of("vessels-placed-by-agents", j::CONTROL).on(&["voyager do workspace applied create-vessel beside a placement from that Vessel and exited 0"]),
         more: &[
             Control::of("agent-resize", K::AgentResizeRefused),
             Control::of("agent-plain", K::AgentStartsPlain)
@@ -162,12 +162,12 @@ pub(super) fn agent_switch() -> Controls<super::agent_switch::Case> {
     use super::agent_switch as j;
     type K = j::Case;
     const ROWS: Controls<K> = Controls {
-        control: Control::of("agent-switch", j::CONTROL).on(&["the model received the rules sentence and the approved text naming that transcript"]),
+        control: Control::of("voyager-agent-switch", j::CONTROL).on(&["the model received the rules sentence and the approved text naming that transcript"]),
         more: &[
-            Control::of("agent-switch-late-capture", K::CodexToClaude).on(&["Claude's first message is the approved text and names that rollout"]),
-            Control::of("agent-switch-not-found", K::MissingTranscript).on(&["the status line on screen says Voyager is on Claude but Codex's transcript was not found, and where it looked"]),
-            Control::of("agent-switch-repeats", K::SentOnce).on(&["the saved record held no handoff once the first start was confirmed"]),
-            Control::of("agent-switch-notice-fades", K::MissingTranscript).on(&["the status line on screen says Voyager is on Claude but Codex's transcript was not found, and where it looked"]),
+            Control::of("voyager-agent-switch-late-capture", K::CodexToClaude).on(&["Claude's first message is the approved text and names that rollout"]),
+            Control::of("voyager-agent-switch-not-found", K::MissingTranscript).on(&["the status line on screen says Voyager is on Claude but Codex's transcript was not found, and where it looked"]),
+            Control::of("voyager-agent-switch-repeats", K::SentOnce).on(&["the saved record held no handoff once the first start was confirmed"]),
+            Control::of("voyager-agent-switch-notice-fades", K::MissingTranscript).on(&["the status line on screen says Voyager is on Claude but Codex's transcript was not found, and where it looked"]),
         ],
     };
     ROWS
@@ -177,7 +177,7 @@ pub(super) fn arrangement() -> Controls<super::arrangement::Case> {
     use super::arrangement as j;
     type K = j::Case;
     const ROWS: Controls<K> = Controls {
-        control: Control::of("arrangement", j::CONTROL)
+        control: Control::of("splits-and-arrangements", j::CONTROL)
             .on(&["all three terminals are drawn where they were before maximize"]),
         more: &[Control::of("layouts-load", K::LayoutSaveLoadThenHome)
             .on(&["after Load Focus the Fleet's tree is the saved tree"])],
@@ -199,17 +199,17 @@ pub(super) fn canvas_stack() -> Controls<super::canvas_stack::Case> {
     use super::canvas_stack as j;
     type K = j::Case;
     const ROWS: Controls<K> = Controls {
-        control: Control::of("canvas-stack", j::CONTROL),
+        control: Control::of("canvas-updates-by-voyager", j::CONTROL),
         more: &[
-            Control::of("canvas-stack-created", K::Created),
-            Control::of("canvas-stack-folder", K::Folder),
-            Control::of("canvas-stack-applied", K::Applied),
-            Control::of("canvas-stack-drawn", K::Drawn).on(&["right after the update, with no relaunch, the window drew the second view, with the sidebar toggle where that view's sidebar width puts it"]),
-            Control::of("canvas-stack-inspected", K::Inspected),
-            Control::of("canvas-stack-kept", K::Applied).on(&["the applied update left the Vessels, Voyages, context and selected Voyage and Fleet as they were"]),
-            Control::of("canvas-stack-reopened", K::Reopened).picking(&[K::Reopened]),
-            Control::of("canvas-stack-untouched", K::Applied),
-            Control::of("canvas-stack-once", K::Created).on(&["each of the two requests took effect once, with its own request id: one new Voyage and one new flag Vessel"]),
+            Control::of("canvas-updates-by-voyager-created", K::Created),
+            Control::of("canvas-updates-by-voyager-folder", K::Folder),
+            Control::of("canvas-updates-by-voyager-applied", K::Applied),
+            Control::of("canvas-updates-by-voyager-drawn", K::Drawn).on(&["right after the update, with no relaunch, the window drew the second view, with the sidebar toggle where that view's sidebar width puts it"]),
+            Control::of("canvas-updates-by-voyager-inspected", K::Inspected),
+            Control::of("canvas-updates-by-voyager-kept", K::Applied).on(&["the applied update left the Vessels, Voyages, context and selected Voyage and Fleet as they were"]),
+            Control::of("canvas-updates-by-voyager-reopened", K::Reopened).picking(&[K::Reopened]),
+            Control::of("canvas-updates-by-voyager-untouched", K::Applied),
+            Control::of("canvas-updates-by-voyager-once", K::Created).on(&["each of the two requests took effect once, with its own request id: one new Voyage and one new flag Vessel"]),
         ],
     };
     ROWS
@@ -238,7 +238,7 @@ pub(super) fn claude_voyager() -> Controls<super::claude_voyager::Case> {
     use super::claude_voyager as j;
     type K = j::Case;
     const ROWS: Controls<K> = Controls {
-        control: Control::of("claude-voyager", j::CONTROL)
+        control: Control::of("voyager-on-claude", j::CONTROL)
             .on(&["Claude asks before running a command whose other half is not voyager"]),
         more: &[Control::of(j::ALLOW_CONTROL.0, j::ALLOW_CONTROL.1).on(&[
             "the stand-in called voyager status and then the rename, by the form the case names",
@@ -251,14 +251,14 @@ pub(super) fn codex_voyager() -> Controls<super::codex_voyager::Case> {
     use super::codex_voyager as j;
     type K = j::Case;
     const ROWS: Controls<K> = Controls {
-        control: Control::of("codex-voyager", j::CONTROL),
+        control: Control::of("voyager-on-codex", j::CONTROL),
         more: &[
             Control::of(j::CHAT_HOLD_CONTROL.0, j::CHAT_HOLD_CONTROL.1),
-            Control::of("codex-voyager-dock", K::DockNote),
-            Control::of("codex-voyager-voice", K::ChatSteers),
-            Control::of("codex-voyager-voice", K::SpokenReachesVoyager)
+            Control::of("voyager-on-codex-dock", K::DockNote),
+            Control::of("voyager-on-codex-voice", K::ChatSteers),
+            Control::of("voyager-on-codex-voice", K::SpokenReachesVoyager)
                 .picking(&[K::SpokenReachesVoyager]),
-            Control::unsettled("codex-voyager-interrupt"),
+            Control::unsettled("voyager-on-codex-interrupt"),
         ],
     };
     ROWS
@@ -268,12 +268,18 @@ pub(super) fn core_events() -> Controls<super::core_events::Case> {
     use super::core_events as j;
     type K = j::Case;
     const ROWS: Controls<K> = Controls {
-        control: Control::of("core-events", j::CONTROL),
+        control: Control::of("agents-list-and-exits", j::CONTROL),
         more: &[
-            Control::of("core-events-unreported-idle", K::SilentProgramIsUnknown)
-                .on(&["the Agents row of an agent that never reported shows no status word"]),
-            Control::of("core-events-reported-decays", K::ReportStaysUntilReplaced)
-                .on(&["the row keeps showing Working for 3 s while the agent stays silent"]),
+            Control::of(
+                "agents-list-and-exits-unreported-idle",
+                K::SilentProgramIsUnknown,
+            )
+            .on(&["the Agents row of an agent that never reported shows no status word"]),
+            Control::of(
+                "agents-list-and-exits-reported-decays",
+                K::ReportStaysUntilReplaced,
+            )
+            .on(&["the row keeps showing Working for 3 s while the agent stays silent"]),
         ],
     };
     ROWS
@@ -283,14 +289,14 @@ pub(super) fn daily_start() -> Controls<super::daily_start::Case> {
     use super::daily_start as j;
     type K = j::Case;
     const ROWS: Controls<K> = Controls {
-        control: Control::of("daily-start", j::CONTROL),
+        control: Control::of("starting-and-switching-builds", j::CONTROL),
         more: &[
             Control::of(j::CORE_CONTROL.0, j::CORE_CONTROL.1).on(&["the app reached Core through the copy in ~/.local/bin, with a PATH that lacks that folder"]),
-            Control::of("daily-start-installed", K::StartsInstalledBuild).predicted(),
-            Control::of("daily-start-update", K::UpdateAndRestart).predicted(),
-            Control::of("daily-start-focus", K::SecondStartFocuses),
-            Control::of("daily-start-rollback", K::FailedBuildReturns).on(&["previous still names the build it named before the failed start"]),
-            Control::of("daily-start-counter", K::UpdateAndRestart).on(&["the counter in the counting terminal kept climbing across the switch"]),
+            Control::of("starting-and-switching-builds-installed", K::StartsInstalledBuild).predicted(),
+            Control::of("starting-and-switching-builds-update", K::UpdateAndRestart).predicted(),
+            Control::of("starting-and-switching-builds-focus", K::SecondStartFocuses),
+            Control::of("starting-and-switching-builds-rollback", K::FailedBuildReturns).on(&["previous still names the build it named before the failed start"]),
+            Control::of("starting-and-switching-builds-counter", K::UpdateAndRestart).on(&["the counter in the counting terminal kept climbing across the switch"]),
         ],
     };
     ROWS
@@ -300,7 +306,7 @@ pub(super) fn home_create() -> Controls<super::home_create::Case> {
     use super::home_create as j;
     type K = j::Case;
     const ROWS: Controls<K> = Controls {
-        control: Control::of("home-create", j::CONTROL).on(&["the Vessel created during the Home preparation is drawn with its terminal"]),
+        control: Control::of("home-and-vessel-creation", j::CONTROL).on(&["the Vessel created during the Home preparation is drawn with its terminal"]),
         more: &[
             Control::of("avatar-home-prepare", K::CreatedDuringAvatarHomeClickIsDrawn).on(&["a click on the avatar that the app accepted and drew, with the app prepared before it, opened the Home Vessels through terminal.attach"]),
             Control::of("home-notice-dropped", K::HomeClickThenCreateDrawsTheVessel).predicted().on(&["the Vessel created right after a click on Home from a Fleet view is drawn with its terminal"]),
@@ -331,7 +337,7 @@ pub(super) fn layout_compat() -> Controls<super::layout_compat::Case> {
     use super::layout_compat as j;
     type K = j::Case;
     const ROWS: Controls<K> = Controls {
-        control: Control::of("layout-compat", j::CONTROL),
+        control: Control::of("layout-from-a-newer-build", j::CONTROL),
         more: &[],
     };
     ROWS
@@ -341,7 +347,7 @@ pub(super) fn layout_corrupt() -> Controls<super::layout_corrupt::Case> {
     use super::layout_corrupt as j;
     type K = j::Case;
     const ROWS: Controls<K> = Controls {
-        control: Control::of("layout-corrupt", j::CONTROL),
+        control: Control::of("unreadable-layout", j::CONTROL),
         more: &[],
     };
     ROWS
@@ -351,7 +357,7 @@ pub(super) fn layout_refused() -> Controls<super::layout_refused::Case> {
     use super::layout_refused as j;
     type K = j::Case;
     const ROWS: Controls<K> = Controls {
-        control: Control::of("layout-refused", j::CONTROL),
+        control: Control::of("layout-needing-a-newer-build", j::CONTROL),
         more: &[],
     };
     ROWS
@@ -361,10 +367,10 @@ pub(super) fn manifest_vessel() -> Controls<super::manifest_vessel::Case> {
     use super::manifest_vessel as j;
     type K = j::Case;
     const ROWS: Controls<K> = Controls {
-        control: Control::of("manifest-vessel", j::CONTROL),
+        control: Control::of("vessel-packages", j::CONTROL),
         more: &[
-            Control::of("manifest-vessel-removed", K::Restored).on(&["the removal left the layout and the Vessel's saved data as they were"]),
-            Control::of("manifest-vessel-restored", K::Restored).on(&["after a relaunch the Vessel is still placed and draws the state it had, revision 1 with raised true"]),
+            Control::of("vessel-packages-removed", K::Restored).on(&["the removal left the layout and the Vessel's saved data as they were"]),
+            Control::of("vessel-packages-restored", K::Restored).on(&["after a relaunch the Vessel is still placed and draws the state it had, revision 1 with raised true"]),
         ],
     };
     ROWS
@@ -374,9 +380,9 @@ pub(super) fn outcomes() -> Controls<super::outcomes::Case> {
     use super::outcomes as j;
     type K = j::Case;
     const ROWS: Controls<K> = Controls {
-        control: Control::of("outcomes", j::CONTROL)
+        control: Control::of("core-failures-and-refusals", j::CONTROL)
             .on(&["the status line says Refused and gives the owner's reason"]),
-        more: &[Control::of("outcomes-close-refused", K::CloseRefusedKeepsLayout)
+        more: &[Control::of("core-failures-and-refusals-close-refused", K::CloseRefusedKeepsLayout)
             .picking(&[K::CloseRefusedKeepsLayout])
             .on(&["the refused close left the saved layout and its version exactly as they were before the click"])],
     };
@@ -401,7 +407,7 @@ pub(super) fn profile() -> Controls<super::profile::Case> {
     use super::profile as j;
     type K = j::Case;
     const ROWS: Controls<K> = Controls {
-        control: Control::of("profile", j::CONTROL),
+        control: Control::of("profile-theme", j::CONTROL),
         more: &[],
     };
     ROWS
@@ -428,7 +434,7 @@ pub(super) fn quit_restore() -> Controls<super::quit_restore::Case> {
     use super::quit_restore as j;
     type K = j::Case;
     const ROWS: Controls<K> = Controls {
-        control: Control::of("quit-restore", j::CONTROL).on(&["Core lists the same live terminals after the relaunch"]),
+        control: Control::of("quit-and-restore", j::CONTROL).on(&["Core lists the same live terminals after the relaunch"]),
         more: &[
             Control::of("voyager-home-portal", K::VoyagerStartsAtLaunch).on(&["the saved Voyager Vessel holds that terminal and has no placement in any Fleet or Portal"]),
             Control::of("voyager-portal-drop-rebinds", K::VoyagerKeptThroughThePortalRemoval).on(&["the same Voyager program runs: same terminal, same process and same launch line"]),
@@ -459,7 +465,7 @@ pub(super) fn scrolling() -> Controls<super::scrolling::Case> {
     use super::scrolling as j;
     type K = j::Case;
     const ROWS: Controls<K> = Controls {
-        control: Control::of("terminal-scrolling", j::CONTROL)
+        control: Control::of("terminal-scrolling-and-exit", j::CONTROL)
             .on(&["wheel up draws the live screen's lines lower, below earlier history"]),
         more: &[],
     };
@@ -487,7 +493,7 @@ pub(super) fn slow_list() -> Controls<super::slow_list::Case> {
     use super::slow_list as j;
     type K = j::Case;
     const ROWS: Controls<K> = Controls {
-        control: Control::of("slow-list", j::CONTROL).on(&["the exited shell's Vessel was saved closed in under half of the hold on Core's terminal list replies"]),
+        control: Control::of("slow-core-terminal-list", j::CONTROL).on(&["the exited shell's Vessel was saved closed in under half of the hold on Core's terminal list replies"]),
         more: &[],
     };
     ROWS
@@ -497,7 +503,7 @@ pub(super) fn slow_save() -> Controls<super::slow_save::Case> {
     use super::slow_save as j;
     type K = j::Case;
     const ROWS: Controls<K> = Controls {
-        control: Control::of("slow-save", j::CONTROL).on(&[
+        control: Control::of("slow-core-save", j::CONTROL).on(&[
             "the inspect was answered before Core's held reply to the Fleet's save was released",
         ]),
         more: &[],
@@ -509,9 +515,9 @@ pub(super) fn socket_dock() -> Controls<super::socket_dock::Case> {
     use super::socket_dock as j;
     type K = j::Case;
     const ROWS: Controls<K> = Controls {
-        control: Control::of("socket-dock", j::CONTROL).on(&["the canvas focus returned to the docked Vessel"]),
+        control: Control::of("docking-and-keyboard-focus", j::CONTROL).on(&["the canvas focus returned to the docked Vessel"]),
         more: &[
-            Control::of("socket-dock-home", K::DockHomeKeepsKeyboard).on(&["the canvas focus stayed on the Home Vessel the user had clicked"]),
+            Control::of("docking-and-keyboard-focus-home", K::DockHomeKeepsKeyboard).on(&["the canvas focus stayed on the Home Vessel the user had clicked"]),
             Control::of("tool-call-round-trip", K::ToolCallRoundTrip).on(&["each counted voyager status and voyager do call made one connection, wrote one request line and read one reply line on the Vessel socket"]),
             Control::of("tool-call-round-trip-slow", K::ToolCallRoundTrip).on(&["19 in 20 voyager status calls and 19 in 20 voyager do calls finished in under 50 ms"]),
             Control::of("dock-with-no-chosen-behaviour-adds-no-model-work", K::DockWithNoChosenBehaviourAddsNoModelWork).on(&["Voyager's terminal heard no new line in the 2 s after the docks"]),
@@ -529,9 +535,9 @@ pub(super) fn terminal_agent() -> Controls<super::terminal_agent::Case> {
     use super::terminal_agent as j;
     type K = j::Case;
     const ROWS: Controls<K> = Controls {
-        control: Control::of("terminal-agent", j::CONTROL),
+        control: Control::of("starting-agents-from-a-terminal", j::CONTROL),
         more: &[Control::of(
-            "terminal-agent-created",
+            "starting-agents-from-a-terminal-created",
             K::CreatedAgentSitsBesideTheRetainedShell,
         )
         .on(&[
@@ -611,7 +617,7 @@ pub(super) fn voyage_close() -> Controls<super::voyage_close::Case> {
     use super::voyage_close as j;
     type K = j::Case;
     const ROWS: Controls<K> = Controls {
-        control: Control::of("voyage-close", j::CONTROL)
+        control: Control::of("close-and-reopen-voyages", j::CONTROL)
             .on(&["every program of the closed Voyage stopped"]),
         more: &[],
     };
@@ -622,7 +628,7 @@ pub(super) fn voyager_command() -> Controls<super::voyager_command::Case> {
     use super::voyager_command as j;
     type K = j::Case;
     const ROWS: Controls<K> = Controls {
-        control: Control::of("voyager-command", j::CONTROL),
+        control: Control::of("missing-voyager-command", j::CONTROL),
         more: &[],
     };
     ROWS
@@ -806,11 +812,14 @@ mod tests {
                 .and_then(|all| all.iter().find(|entry| entry["journey"] == name))
                 .expect("the journey is listed")
         };
-        let scrolling = find("terminal-scrolling");
-        assert_eq!(scrolling["control"]["case"], "normal-history");
+        let scrolling = find("terminal-scrolling-and-exit");
+        assert_eq!(
+            scrolling["control"]["case"],
+            "wheel-up-shows-earlier-output-and-wheel-down-returns-to-live-output"
+        );
         assert_eq!(
             scrolling["control"]["patch"],
-            "tests/native/controls/terminal-scrolling.patch"
+            "tests/native/controls/terminal-scrolling-and-exit.patch"
         );
         assert_eq!(scrolling["control"]["basis"], "recorded");
         assert!(
@@ -818,12 +827,13 @@ mod tests {
                 .as_array()
                 .is_some_and(Vec::is_empty)
         );
-        let dock = find("socket-dock");
+        let dock = find("docking-and-keyboard-focus");
         let predicted = dock["moreControls"]
             .as_array()
             .and_then(|more| {
-                more.iter()
-                    .find(|row| row["case"] == "avatar-click-away-changes-nothing")
+                more.iter().find(|row| {
+                    row["case"] == "a-click-on-the-avatar-docked-on-a-fleet-changes-nothing"
+                })
             })
             .expect("the avatar click row is listed");
         assert_eq!(predicted["basis"], "predicted, not run");

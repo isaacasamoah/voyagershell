@@ -209,7 +209,7 @@ mod tests {
 
     #[test]
     fn run_gives_each_journey_the_fixtures_it_needs_when_none_is_passed() {
-        let profile = filled(Journey::Profile, &["--journey", "profile"]);
+        let profile = filled(Journey::Profile, &["--journey", "profile-theme"]);
         assert!(
             after(&profile, "--profile-fixture")
                 .is_some_and(|path| path.ends_with("profile-theme"))
@@ -292,10 +292,10 @@ mod tests {
         };
         assert_eq!(inputs("release-update"), ["release-build", "second-build"]);
         assert_eq!(inputs("settings"), ["codex"]);
-        assert_eq!(inputs("claude-voyager"), ["claude"]);
+        assert_eq!(inputs("voyager-on-claude"), ["claude"]);
         assert_eq!(inputs("voice-talk-over"), ["voice-engine"]);
-        assert_eq!(inputs("profile"), ["second-build"]);
-        assert!(inputs("terminal-scrolling").is_empty());
-        assert!(inputs("layout-compat").is_empty());
+        assert_eq!(inputs("profile-theme"), ["second-build"]);
+        assert!(inputs("terminal-scrolling-and-exit").is_empty());
+        assert!(inputs("layout-from-a-newer-build").is_empty());
     }
 }

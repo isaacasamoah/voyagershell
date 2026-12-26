@@ -19,31 +19,31 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 cases! {
-    TypedCommandRuns serves Principle::WorkIsNeverLost => "typed-command-runs",
-    KeysReachTheProgram serves Principle::WorkIsNeverLost => "keys-reach-the-program",
-    KeysFollowProgramModes serves Principle::WorkIsNeverLost => "keys-follow-program-modes",
-    OutputDrawnWithoutInput => "output-drawn-without-input",
-    TypingEcho serves Principle::ResponsiveAtAnyLoad => "typing-echo",
-    DragSelectsText => "drag-selects-text",
+    TypedCommandRuns serves Principle::WorkIsNeverLost => "a-typed-command-runs-and-its-output-is-drawn",
+    KeysReachTheProgram serves Principle::WorkIsNeverLost => "typed-keys-and-ctrl-c-reach-the-program-once-each-in-order",
+    KeysFollowProgramModes serves Principle::WorkIsNeverLost => "arrows-arrive-as-application-cursor-keys-when-the-program-asks",
+    OutputDrawnWithoutInput => "program-output-is-drawn-where-it-was-addressed-with-no-key-pressed",
+    TypingEcho serves Principle::ResponsiveAtAnyLoad => "typed-keys-echo-within-60-ms-and-never-past-100-ms",
+    DragSelectsText => "a-drag-highlights-only-the-dragged-text",
     ReleaseCopiesToBoth => "release-copies-the-selection-to-clipboard-and-primary",
     CopyToClipboard => "copy-puts-the-selection-on-the-clipboard",
-    PasteSendsText serves Principle::WorkIsNeverLost => "paste-sends-another-clients-text",
+    PasteSendsText serves Principle::WorkIsNeverLost => "a-paste-sends-clipboard-text-bracketed-only-if-the-program-asked",
     InputDuringFlood serves Principle::WorkIsNeverLost => "input-reaches-one-terminal-while-another-floods",
     DragInOneCellCopiesIt => "a-drag-inside-one-cell-copies-that-cell",
     ClickKeepsCopy => "a-click-without-a-drag-leaves-clipboard-and-primary-unchanged",
     MiddleClickPastesPrimary serves Principle::WorkIsNeverLost => "a-click-sends-no-bytes-and-a-middle-click-pastes-primary",
     OversizedPrimaryRefused => "a-middle-click-refuses-primary-over-64-kib",
-    ReleaseOverAnotherTerminalKeepsClipboard => "a-drag-released-over-another-terminal-does-not-copy-that-terminals-older-selection",
+    ReleaseOverAnotherTerminalKeepsClipboard => "a-drag-released-over-another-terminal-leaves-its-older-selection-uncopied",
     ClickMovesShellCursor serves Principle::WorkIsNeverLost => "a-click-in-the-shell-input-line-moves-the-cursor-there",
-    ClickMovesComposerCursor serves Principle::WorkIsNeverLost => "a-click-in-a-line-reading-program-moves-its-cursor-to-the-clicked-column",
+    ClickMovesComposerCursor serves Principle::WorkIsNeverLost => "a-click-in-a-line-reading-program-moves-its-cursor-there",
     ClickCountsCharacters serves Principle::WorkIsNeverLost => "a-click-across-a-wide-character-sends-one-arrow-per-character",
     ClickAboveCursorSendsNothing => "a-click-on-a-row-above-the-cursor-sends-no-arrow-bytes",
     ClickUnderMouseTrackingSendsNothing => "a-click-under-mouse-tracking-sends-no-arrow-bytes",
-    ClickInAlternateScreenSendsNothing => "a-click-on-the-cursor-row-of-an-alternate-screen-program-sends-no-arrow-bytes",
-    PointerReachesOnlyTheVesselUnderIt serves Principle::WorkIsNeverLost => "a-click-reaches-only-the-vessel-under-it-between-a-terminal-and-a-declared-vessel";
-    "a-drag-released-over-another-terminal-does-not-copy-that-terminals-older-selection" needs "input-reaches-one-terminal-while-another-floods",
-    "a-click-reaches-only-the-vessel-under-it-between-a-terminal-and-a-declared-vessel" needs "drag-selects-text",
-    "a-click-reaches-only-the-vessel-under-it-between-a-terminal-and-a-declared-vessel" needs "input-reaches-one-terminal-while-another-floods",
+    ClickInAlternateScreenSendsNothing => "a-click-in-an-alternate-screen-program-sends-no-arrow-bytes",
+    PointerReachesOnlyTheVesselUnderIt serves Principle::WorkIsNeverLost => "a-click-reaches-only-the-vessel-under-it-not-its-neighbour";
+    "a-drag-released-over-another-terminal-leaves-its-older-selection-uncopied" needs "input-reaches-one-terminal-while-another-floods",
+    "a-click-reaches-only-the-vessel-under-it-not-its-neighbour" needs "a-drag-highlights-only-the-dragged-text",
+    "a-click-reaches-only-the-vessel-under-it-not-its-neighbour" needs "input-reaches-one-terminal-while-another-floods",
 }
 
 pub const CONTROL: Case = Case::CopyToClipboard;

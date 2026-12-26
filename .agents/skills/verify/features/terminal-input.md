@@ -35,24 +35,24 @@ must return its own canary, and it must return its own PRIMARY canary and
 then give PRIMARY up. Any failure ends the run `inconclusive`, blamed on the
 fixture.
 
-- `typed-command-runs` types `printf 'TYPED-%s\n' $((6*7))`. Core's screen
+- `a-typed-command-runs-and-its-output-is-drawn` types `printf 'TYPED-%s\n' $((6*7))`. Core's screen
   must hold `TYPED-42`, which only a command that ran can print, and the
   capture must draw at least two more lines than before.
-- `keys-reach-the-program` runs the `keys` probe and types `aZ~ 1`, Tab,
+- `typed-keys-and-ctrl-c-reach-the-program-once-each-in-order` runs the `keys` probe and types `aZ~ 1`, Tab,
   Shift+Tab, BackSpace, Escape, Up, Down, Ctrl+C and Return. The probe must
   have received exactly those bytes, in order, with Tab as `0x09` and
   Shift+Tab as `ESC [ Z`. Every key after Tab arriving also shows that Tab
   left keyboard focus in the terminal. Ctrl+C must arrive as the byte `0x03` with the probe
   still the same process. Ctrl+D must end the probe and leave the shell the
   same program.
-- `keys-follow-program-modes` runs the probe with `--application-cursor`. The
+- `arrows-arrive-as-application-cursor-keys-when-the-program-asks` runs the probe with `--application-cursor`. The
   four arrow keys must arrive as `ESC O A`, `ESC O B`, `ESC O C` and
   `ESC O D`.
-- `output-drawn-without-input` runs the `draw` probe. After the `go` file the
+- `program-output-is-drawn-where-it-was-addressed-with-no-key-pressed` runs the `draw` probe. After the `go` file the
   journey sends no input. Both blocks must be drawn, each in the cell that the
   program addressed and on one cell grid, and each must hold glyph ink. After
   the `back` file the capture must equal the capture from before `go`.
-- `typing-echo` runs `cat`, types one letter and Backspace to find the cells
+- `typed-keys-echo-within-60-ms-and-never-past-100-ms` runs `cat`, types one letter and Backspace to find the cells
   the echo changes, and then sends 200 keys through XTest, a letter and
   Backspace in turn, at least 100 ms apart. After each key it captures those
   cells every 1 ms until they differ. Every key must change them, 19 in 20
@@ -60,7 +60,7 @@ fixture.
   key's time from the press to the first differing capture, with p50, p95,
   p99, max and the mean cost of one capture, under `timing` in `checks.json`.
   The time is X server pixels on Xvfb, not light from a screen.
-- `drag-selects-text` prints `COPYβ界` on a truecolor background and drags
+- `a-drag-highlights-only-the-dragged-text` prints `COPYβ界` on a truecolor background and drags
   from one pixel inside the left edge of that box to one pixel inside its
   right edge. Every pixel that had the background colour must take one other
   colour, and nothing outside the row may change. Before the drag the case
@@ -75,7 +75,7 @@ fixture.
   with the text `VERIFIER-SENTINEL` and presses Ctrl+Shift+C. The verifier's
   clipboard client must lose CLIPBOARD and then read exactly `COPYβ界` from
   the new owner. The selection must stay drawn.
-- `paste-sends-another-clients-text` types a probe command, which must clear
+- `a-paste-sends-clipboard-text-bracketed-only-if-the-program-asked` types a probe command, which must clear
   the selection. The verifier takes CLIPBOARD with `PASTEβ界`, a newline and
   `line2`. With bracketed paste on, the probe must receive the text between
   `ESC[200~` and `ESC[201~` with the newline kept. With it off, the newline
@@ -111,7 +111,7 @@ fixture.
   text, the terminal must draw its error banner, and the probe must have
   received exactly the `x` typed afterwards. The 64 KiB limit is the paste
   limit of `Screen::paste_bytes`.
-- `a-drag-released-over-another-terminal-does-not-copy-that-terminals-older-selection`
+- `a-drag-released-over-another-terminal-leaves-its-older-selection-uncopied`
   prints `STALEWORD` in the first terminal and drags across it, so that
   terminal holds a selection. It then takes CLIPBOARD and PRIMARY for the
   verifier, drags from the second terminal to a point over the first, and
@@ -121,7 +121,7 @@ fixture.
   `c`, types `X` and presses Enter. Core's screen must hold a line that is
   exactly `abXcdef` and no line that starts `abcdefX`, which is what a candidate
   without click-to-move prints.
-- `a-click-in-a-line-reading-program-moves-its-cursor-to-the-clicked-column`
+- `a-click-in-a-line-reading-program-moves-its-cursor-there`
   runs the `line` probe, which stands in for an agent's composer. It reads
   `ab界cdef` on its third row with its cursor at the end. A click on the `c`
   must make it receive four `ESC[D` and nothing else, and an `X` typed after
@@ -135,7 +135,7 @@ fixture.
 - `a-click-under-mouse-tracking-sends-no-arrow-bytes` runs the `line` probe
   with `--mouse-tracking`, on the main screen. A click on its cursor row must
   send nothing, and an `X` typed afterwards must arrive at the end of its line.
-- `a-click-on-the-cursor-row-of-an-alternate-screen-program-sends-no-arrow-bytes`
+- `a-click-in-an-alternate-screen-program-sends-no-arrow-bytes`
   clicks the cursor's row of the `keys` probe and types `x`. The probe must
   receive only the `x`.
 
@@ -166,8 +166,8 @@ journey claims it.
   for the output and 4 s for its drawing. On the owned display a key took up
   to 0.9 s to be echoed while the flood ran.
 - Output drawn only on the next repaint. That candidate fails
-  `typed-command-runs`, where the output arrives after the last key, so it
-  never reaches `output-drawn-without-input`.
+  `a-typed-command-runs-and-its-output-is-drawn`, where the output arrives after the last key, so it
+  never reaches `program-output-is-drawn-where-it-was-addressed-with-no-key-pressed`.
 - Glyph shapes. A block must hold ink, but no case reads what the ink says.
   The colour of a selection is not judged either, only that it is one colour
   other than the plain one.
@@ -200,7 +200,7 @@ journey claims it.
   pointer, which
   [Select the terminal cell under the pointer, not the one to its left](https://github.com/isaacasamoah/voyagershell/issues/196)
   tracks. No case judges the cell that a drag selects.
-- Mouse reports to programs, other than the wheel that `terminal-scrolling`
+- Mouse reports to programs, other than the wheel that `terminal-scrolling-and-exit`
   covers.
 - Input methods. Preedit and commit need an input method in the sandbox.
 - The terminal's size. No case reads `stty size` after a window resize or a
