@@ -4,7 +4,6 @@ use voyager_contract::{
     PlacementInsertion, PlacementOwner, RenameTarget, Side, SplitShare, VesselId, VoyageId,
     canvas::Canvas,
     content,
-    place::Place,
     socket::{SocketRequest, VesselRequest},
     worktree,
 };
@@ -15,7 +14,7 @@ const EXAMPLE: &str = "{flag-manifest}";
 const FLAG: &str = include_str!("../../content/examples/flag.json");
 
 enum Way {
-    Label(fn() -> Place),
+    Label,
     Workspace(fn() -> Vec<Action>),
     Tool(fn() -> SocketRequest),
 }
@@ -89,20 +88,6 @@ fn rename_targets() -> Vec<RenameTarget> {
     ]
 }
 
-fn fleet_label() -> Place {
-    Place::Fleet {
-        id: fleet(),
-        beside: None,
-    }
-}
-
-fn split_label() -> Place {
-    Place::Fleet {
-        id: fleet(),
-        beside: Some((Side::Right, placement())),
-    }
-}
-
 fn from_voyage() -> DirectorySource {
     DirectorySource::Voyage {
         voyage_id: voyage(),
@@ -114,12 +99,12 @@ const ROWS: &[Row] = &[
     Row {
         want: "Add a terminal or agent Vessel to a Fleet",
         uses: "`hc run --label voyager.place=fleet:<fleet id>`",
-        way: Way::Label(fleet_label),
+        way: Way::Label,
     },
     Row {
         want: "Split a placement with a terminal or agent Vessel",
         uses: "`hc run --label voyager.place=fleet:<fleet id>:<side>:<placement id>`",
-        way: Way::Label(split_label),
+        way: Way::Label,
     },
     Row {
         want: "Read the whole workspace",
@@ -422,7 +407,7 @@ impl Who {
 impl Row {
     fn who(&self) -> Who {
         match &self.way {
-            Way::Label(_) => Who::AnyVessel,
+            Way::Label => Who::AnyVessel,
             Way::Tool(request) => Who::of_request(&request()),
             Way::Workspace(actions) => actions().iter().map(Who::of).min().unwrap_or(Who::Person),
         }

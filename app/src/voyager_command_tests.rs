@@ -1,5 +1,6 @@
 use super::*;
 use std::collections::BTreeSet;
+use voyager_contract::place::Place;
 
 fn operation(action: &Action) -> String {
     serde_json::to_value(action).unwrap()["operation"]
@@ -59,7 +60,7 @@ fn schema_kinds(definition: &str) -> BTreeSet<String> {
 fn workspace_rows() -> impl Iterator<Item = (&'static Row, Vec<Action>)> {
     ROWS.iter().filter_map(|row| match row.way {
         Way::Workspace(actions) => Some((row, actions())),
-        Way::Label(_) | Way::Tool(_) => None,
+        Way::Label | Way::Tool(_) => None,
     })
 }
 
@@ -199,22 +200,41 @@ fn a_command_row_names_the_command_it_was_decided_from() {
 
 #[test]
 fn a_label_row_names_a_label_the_app_places_as_decided() {
-    let mut seen = 0;
-    for row in ROWS {
-        if let Way::Label(place) = row.way {
-            let label = row
-                .uses
-                .split_once("voyager.place=")
-                .and_then(|(_, rest)| rest.split('`').next())
-                .unwrap()
-                .replace("<fleet id>", &fleet().0)
-                .replace("<side>", "right")
-                .replace("<placement id>", &placement().0);
-            assert_eq!(label.parse::<Place>(), Ok(place()), "{}", row.want);
-            seen += 1;
-        }
+    let decided = [
+        (
+            "Add a terminal or agent Vessel to a Fleet",
+            Place::Fleet {
+                id: fleet(),
+                beside: None,
+            },
+        ),
+        (
+            "Split a placement with a terminal or agent Vessel",
+            Place::Fleet {
+                id: fleet(),
+                beside: Some((Side::Right, placement())),
+            },
+        ),
+    ];
+    assert_eq!(
+        ROWS.iter()
+            .filter(|row| matches!(row.way, Way::Label))
+            .count(),
+        decided.len()
+    );
+    for (want, place) in decided {
+        let row = ROWS.iter().find(|row| row.want == want).expect(want);
+        assert!(matches!(row.way, Way::Label), "{want}");
+        let label = row
+            .uses
+            .split_once("voyager.place=")
+            .and_then(|(_, rest)| rest.split('`').next())
+            .expect(want)
+            .replace("<fleet id>", &fleet().0)
+            .replace("<side>", "right")
+            .replace("<placement id>", &placement().0);
+        assert_eq!(label.parse::<Place>(), Ok(place), "{want}");
     }
-    assert_eq!(seen, 2);
 }
 
 #[test]
