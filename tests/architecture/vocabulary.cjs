@@ -247,7 +247,7 @@ function main(args) {
   const raw = glossary.load(tablePath);
   if (args.includes("--generate")) {
     glossary.generate(raw, repository);
-    process.stdout.write("glossary and context map written\n");
+    process.stdout.write("context map written\n");
     return;
   }
   const snapshot = Snapshot.workingTree(repository);

@@ -11,8 +11,7 @@ keeps the ones you edited.
 
 ## Build and run
 
-The README's [Build from source](../README.md#build-from-source) section gives
-the build and run commands.
+[Building VoyagerShell](../CONTRIBUTING.md) gives the build commands.
 
 ## Recovering from a failed first load
 
@@ -24,6 +23,6 @@ also recover a first load that depended on it.
 
 ## Status
 
-[AGENTS.md](../AGENTS.md) gives the native shell's acceptance status, and the
-README's [Build from source](../README.md#build-from-source) section names the
-platform the native checks cover.
+[AGENTS.md](../AGENTS.md) gives the native shell's acceptance status, and
+[the native verification guide](../tests/native/README.md) names the platform
+the native checks cover.

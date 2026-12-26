@@ -6,7 +6,6 @@ The app is split into bounded contexts. A bounded context is one area of the
 app with its own files and its own words. Each context below owns the files
 and the words listed with it. A context defines its own words and may use the
 words of another context that it lists.
-The [glossary](glossary.md) defines every word.
 
 ## Core adapter
 
@@ -84,6 +83,7 @@ Owns files:
 - `app/src/replies.rs`
 - `app/tests/voyager_reply.rs`
 - `app/tests/voyager_unbound.rs`
+- `app/tests/voyager_install.rs`
 - `app/src/spoken.rs`
 - `app/src/bin/voyager.rs`
 - `app/src/change_sentence.rs`

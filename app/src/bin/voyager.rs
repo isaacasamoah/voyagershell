@@ -17,11 +17,13 @@ const USAGE: &str = "Usage: voyager status
        voyager do vessel '<request json>'
        voyager do worktree '<request json>'
        voyager --skill
+       voyager --version
        voyager start
        voyager update [--from <build folder>]
        voyager rollback
+       voyager uninstall
 Run status, focus, reply, skills and do inside a VoyagerShell Vessel. `voyager --skill` prints the agent guide.
-start, update and rollback run from an installed build and need no Vessel.";
+start, update, rollback and uninstall run from an installed build and need no Vessel.";
 
 fn parse(arguments: &[String]) -> Result<SocketRequest, String> {
     match arguments {
@@ -178,11 +180,39 @@ fn staged(staged: voyager_app::install::Staged) -> String {
 }
 
 #[cfg(unix)]
+fn uninstalled(done: voyager_app::install::Uninstalled) -> String {
+    let list = |heading: &str, paths: &[std::path::PathBuf]| {
+        let mut lines = vec![heading.to_owned()];
+        lines.extend(paths.iter().map(|path| format!("  {}", path.display())));
+        lines.join("\n")
+    };
+    let mut parts = vec![list("Removed:", &done.removed)];
+    if !done.kept.is_empty() {
+        parts.push(list(
+            "Not removed, because VoyagerShell did not put it there or it has changed:",
+            &done.kept,
+        ));
+    }
+    let profile = done
+        .profile
+        .map(|path| format!(" at {}", path.display()))
+        .unwrap_or_default();
+    parts.push(format!(
+        "Left alone: your profile{profile}, your Core sessions and Herdr Core itself."
+    ));
+    parts.join("\n")
+}
+
+#[cfg(unix)]
 fn manage(arguments: &[String]) -> Option<Result<String, (ExitCode, String)>> {
     use voyager_app::app_start::{NotStarted, Started};
     let refused = |message: String| (ExitCode::from(1), message);
     let verb = match arguments {
-        [verb] if verb == "start" || verb == "rollback" || verb == "update" => verb.as_str(),
+        [verb]
+            if verb == "start" || verb == "rollback" || verb == "update" || verb == "uninstall" =>
+        {
+            verb.as_str()
+        }
         [verb, flag, _] if verb == "update" && flag == "--from" => "update --from",
         _ => return None,
     };
@@ -224,6 +254,16 @@ fn manage(arguments: &[String]) -> Option<Result<String, (ExitCode, String)>> {
         "update" => voyager_app::release::update(&install, &voyager_app::app_start::core_program())
             .map(staged)
             .map_err(refused),
+        "uninstall" => {
+            let home = std::env::var_os("HOME").ok_or_else(|| refused("HOME is unset".into()))?;
+            install
+                .uninstall(
+                    std::path::Path::new(&home),
+                    &voyager_app::install::running_executables(),
+                )
+                .map(uninstalled)
+                .map_err(refused)
+        }
         _ => {
             let source = std::path::Path::new(&arguments[2]);
             let name = install.add_from(source).map_err(refused)?;
@@ -264,6 +304,10 @@ fn main() -> ExitCode {
             None => print!(""),
         }
         print!("{GUIDE}");
+        return ExitCode::SUCCESS;
+    }
+    if matches!(arguments.as_slice(), [flag] if flag == "--version") {
+        println!("voyager {}", env!("CARGO_PKG_VERSION"));
         return ExitCode::SUCCESS;
     }
     if matches!(arguments.as_slice(), [flag] if flag == "--help" || flag == "-h") {
@@ -313,8 +357,31 @@ fn main() -> ExitCode {
 
 #[cfg(all(test, unix))]
 mod tests {
-    use super::staged;
-    use voyager_app::install::Staged;
+    use super::{staged, uninstalled};
+    use voyager_app::install::{Staged, Uninstalled};
+
+    #[test]
+    fn uninstalling_names_what_went_and_what_stayed() {
+        let done = Uninstalled {
+            removed: vec![
+                "/h/.local/bin/voyager".into(),
+                "/h/.local/share/voyagershell".into(),
+            ],
+            kept: vec!["/h/.local/share/voyagershell/notes.txt".into()],
+            profile: Some("/h/.local/share/voyagershell-profile".into()),
+        };
+        assert_eq!(
+            uninstalled(done),
+            "Removed:\n  /h/.local/bin/voyager\n  /h/.local/share/voyagershell\nNot removed, because VoyagerShell did not put it there or it has changed:\n  /h/.local/share/voyagershell/notes.txt\nLeft alone: your profile at /h/.local/share/voyagershell-profile, your Core sessions and Herdr Core itself."
+        );
+        assert_eq!(
+            uninstalled(Uninstalled {
+                removed: vec!["/h/.local/share/voyagershell".into()],
+                ..Uninstalled::default()
+            }),
+            "Removed:\n  /h/.local/share/voyagershell\nLeft alone: your profile, your Core sessions and Herdr Core itself."
+        );
+    }
 
     #[test]
     fn each_update_outcome_prints_its_own_line() {
