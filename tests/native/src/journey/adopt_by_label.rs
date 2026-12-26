@@ -547,6 +547,9 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
         )?;
         typed(&agent, native, "where am I")?;
         let named_hooked = dock_line_first(&agent, native, "where am I", &placed.name)?;
+        let given = given_context(&agent.history(native, HISTORY_LINES)?, "where am I")
+            .context("The hooked agent's context for its prompt is missing from its screen")?;
+        let ruled = voyagers_rules(&given);
         let (_, layout) = native.document()?.context("Missing saved layout")?;
         let shell = fleets(&layout)
             .flat_map(|item| &item.placements)
@@ -576,10 +579,15 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
                 named_hooked,
             )
             .expect(
+                "the hook gave the agent, which is not Voyager, neither Voyager's session line nor its reply marker",
+                ruled.is_empty(),
+            )
+            .expect(
                 "the hook gave the next prompt the Vessel the avatar was moved to as its first line",
                 named_first,
             )
             .observed("hooked", &placed.name)?
+            .observed("voyagers-rules", &ruled)?
             .observed("first", &shell)
     })?;
 
@@ -994,14 +1002,27 @@ fn squeezed(text: &str) -> String {
         .collect()
 }
 
-fn first_context_line(history: &str, prompt: &str) -> Option<String> {
+fn given_context(history: &str, prompt: &str) -> Option<String> {
     let history = squeezed(history);
     let heard = history.rfind(&squeezed(&format!("Stand-in claude heard: {prompt}")))?;
     let given = history[..heard].rfind(&squeezed("Stand-in claude was given:"))?;
+    Some(history[given..heard].to_owned())
+}
+
+fn first_context_line(history: &str, prompt: &str) -> Option<String> {
+    let block = given_context(history, prompt)?;
     let marker = squeezed("Stand-in line:");
-    let block = &history[given..heard];
     let rest = &block[block.find(&marker)? + marker.len()..];
     Some(rest[..rest.find(&marker).unwrap_or(rest.len())].to_owned())
+}
+
+const VOYAGERS_RULES: [&str; 2] = ["This is the app's background Voyager session", "[vy]"];
+
+fn voyagers_rules(given: &str) -> Vec<&'static str> {
+    VOYAGERS_RULES
+        .into_iter()
+        .filter(|rule| given.contains(&squeezed(rule)))
+        .collect()
 }
 
 fn names_vessel(line: &str, name: &str) -> bool {
@@ -1072,6 +1093,18 @@ mod tests {
     }
 
     const GIVEN: &str = "Stand-in claude was given: VoyagerShell focus at this prompt: The user is docked on\nStand-in line: Voyager > Fleet 1 > hoo\nked.\nStand-in line: This is the app's dock context now.\nStand-in line: Never say an id > other.\nStand-in claude heard: where am I\n";
+
+    #[test]
+    fn voyagers_session_line_and_marker_are_found_across_wrapped_rows() {
+        let given = given_context(GIVEN, "where am I").unwrap();
+        assert!(voyagers_rules(&given).is_empty());
+        let ruled = GIVEN.replace(
+            "Never say an id > other.",
+            "This is the app's back\nground Voyager session. Start every reply with [v\ny].",
+        );
+        let given = given_context(&ruled, "where am I").unwrap();
+        assert_eq!(voyagers_rules(&given), VOYAGERS_RULES);
+    }
 
     #[test]
     fn the_first_context_line_is_read_across_wrapped_rows_and_names_the_dock() {

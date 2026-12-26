@@ -412,7 +412,7 @@ fn focus(call: &Call, vessel: &VesselId) -> SocketReply {
         Ok(response) => match crate::context::focus(&response.layout, response.version) {
             Ok(focus) => SocketReply::Focus {
                 focus,
-                source: Kind::Typed,
+                source: None,
             },
             Err(message) => SocketReply::Refused { message },
         },
@@ -448,10 +448,10 @@ fn answer(
                     .unwrap_or_else(std::sync::PoisonError::into_inner)
             };
             let source = match (bound, prompt) {
-                (false, _) => Kind::Typed,
+                (false, _) => None,
                 (true, None) => {
                     ledger().typed_prompt(vessel);
-                    Kind::Typed
+                    Some(Kind::Typed)
                 }
                 (true, Some(prompt)) => {
                     let source =
@@ -461,7 +461,7 @@ fn answer(
                         Kind::Chat => replies.chat_joined(&prompt),
                         Kind::Typed | Kind::App => {}
                     }
-                    source
+                    Some(source)
                 }
             };
             match reply {
