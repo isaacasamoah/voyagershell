@@ -3,9 +3,18 @@ use crate::native::{Cause, Native};
 use crate::system::save;
 use crate::x11::Display;
 use anyhow::{Context, Result};
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::fs;
 use std::path::Path;
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Failure {
+    Expectation,
+    Raised,
+    Down,
+}
 
 const LEDGER_TAIL: usize = 60;
 const CAPTURES: usize = 4;
@@ -115,12 +124,13 @@ impl Findings<'_> {
             return failure;
         }
         if let Some(cause) = self.cause {
-            let (kind, detail) = match cause {
-                Cause::Product(detail) => ("product", detail),
-                Cause::Fixture(detail) => ("fixture", detail),
+            let (blame, kind, detail) = match cause {
+                Cause::Product(detail) => ("product", Some(Failure::Raised), detail),
+                Cause::Down(detail) => ("product", Some(Failure::Down), detail),
+                Cause::Fixture(detail) => ("fixture", None, detail),
             };
             let check = self.outcomes.interrupted().unwrap_or("journey");
-            return json!({"check":check,"blame":kind,"detail":detail});
+            return json!({"check":check,"blame":blame,"kind":kind,"detail":detail});
         }
         if let Some(stall) = self.outcomes.first_stall() {
             return stall;

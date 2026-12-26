@@ -14,6 +14,7 @@ use std::process::{Command, Stdio};
 use std::time::Instant;
 
 const PATCHES: &str = "tests/native/controls";
+const TARGET: &str = "target";
 
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
 struct Make {
@@ -412,9 +413,25 @@ fn clean(checkout: &Path) -> Result<()> {
     Ok(())
 }
 
+struct Undo {
+    name: String,
+    args: Vec<String>,
+}
+
+#[derive(Debug)]
+struct Unreverted(String);
+
+impl std::fmt::Display for Unreverted {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for Unreverted {}
+
 struct Planted<'a> {
     checkout: &'a Path,
-    undo: Vec<Vec<String>>,
+    undo: Vec<Undo>,
 }
 
 impl<'a> Planted<'a> {
@@ -429,7 +446,10 @@ impl<'a> Planted<'a> {
         let file = format!("{PATCHES}/{name}.patch");
         git(self.checkout, &["apply", &file])
             .with_context(|| format!("The patch {file} does not apply to this checkout"))?;
-        self.undo.push(vec!["apply".into(), "-R".into(), file]);
+        self.undo.push(Undo {
+            name: file.clone(),
+            args: vec!["apply".into(), "-R".into(), file],
+        });
         Ok(())
     }
 
@@ -437,23 +457,59 @@ impl<'a> Planted<'a> {
         let manifest = self.checkout.join("Cargo.toml");
         let text = fs::read_to_string(&manifest)?;
         fs::write(&manifest, newer_version(&text)?)?;
-        self.undo.push(vec![
-            "checkout".into(),
-            "--".into(),
-            "Cargo.toml".into(),
-            "Cargo.lock".into(),
-        ]);
+        self.undo.push(Undo {
+            name: "the version bump of Cargo.toml".into(),
+            args: vec![
+                "checkout".into(),
+                "--".into(),
+                "Cargo.toml".into(),
+                "Cargo.lock".into(),
+            ],
+        });
         Ok(())
+    }
+
+    fn revert(&mut self) -> Result<()> {
+        let mut stuck = Vec::new();
+        while let Some(undo) = self.undo.pop() {
+            let args: Vec<&str> = undo.args.iter().map(String::as_str).collect();
+            if let Err(error) = git(self.checkout, &args) {
+                stuck.push(format!("{} was not reverted: {error:#}", undo.name));
+            }
+        }
+        if stuck.is_empty() {
+            return Ok(());
+        }
+        Err(Unreverted(format!(
+            "The checkout {} still holds a change the battery made, so no later build is of its commit:\n{}",
+            self.checkout.display(),
+            stuck.join("\n")
+        ))
+        .into())
     }
 }
 
 impl Drop for Planted<'_> {
     fn drop(&mut self) {
-        while let Some(args) = self.undo.pop() {
-            let args: Vec<&str> = args.iter().map(String::as_str).collect();
-            let _ = git(self.checkout, &args);
-        }
+        let _ = self.revert();
     }
+}
+
+fn not_built(error: anyhow::Error) -> Result<String> {
+    ensure!(!system::interrupted(), "Battery cancelled");
+    if error.is::<Unreverted>() {
+        return Err(error);
+    }
+    Ok(format!("{error:#}"))
+}
+
+fn cargo_release(checkout: &Path) -> Command {
+    let mut cargo = Command::new("cargo");
+    cargo
+        .current_dir(checkout)
+        .args(["build", "--release", "--target-dir"])
+        .arg(checkout.join(TARGET));
+    cargo
 }
 
 #[derive(Clone)]
@@ -474,56 +530,67 @@ struct Battery {
 }
 
 impl Battery {
-    fn build(&self, make: &Make) -> Result<Built> {
+    fn compile(
+        &self,
+        make: &Make,
+        planted: &mut Planted,
+        label: &str,
+        folder: &Path,
+    ) -> Result<()> {
         let checkout = &self.options.checkout;
-        let label = make.label();
-        let folder = self.options.evidence.join("builds").join(&label);
-        fs::create_dir_all(&folder)?;
         let log = fs::File::create(
             self.options
                 .evidence
                 .join("logs")
                 .join(format!("build-{label}.log")),
         )?;
-        {
-            let mut planted = Planted::new(checkout);
-            if let Some(name) = &make.patch {
-                planted.patch(name)?;
-            }
-            if make.newer {
-                planted.newer()?;
-            }
-            let mut cargo = Command::new("cargo");
-            cargo.current_dir(checkout).args(["build", "--release"]);
-            if !make.newer {
-                cargo.arg("--locked");
-            }
-            cargo
-                .args(["-p", "voyager-desktop", "-p", "voyager-app"])
-                .args(["--bin", "voyager-shell", "--bin", "voyager"]);
-            if make.release {
-                cargo.env("VOYAGER_RELEASE", "1");
-            } else {
-                cargo.env_remove("VOYAGER_RELEASE");
-            }
-            let mut child = cargo
-                .stdout(log.try_clone()?)
-                .stderr(log)
-                .spawn()
-                .context("cargo did not start")?;
-            let status = wait(&mut child, "Battery cancelled; the build was told to end")?;
-            ensure!(
-                status.success(),
-                "The build {label} failed; logs/build-{label}.log has the compiler output"
-            );
-            for name in ["voyager-shell", "voyager"] {
-                fs::copy(
-                    checkout.join("target/release").join(name),
-                    folder.join(name),
-                )
-                .with_context(|| format!("The build {label} left no {name}"))?;
-            }
+        if let Some(name) = &make.patch {
+            planted.patch(name)?;
         }
+        if make.newer {
+            planted.newer()?;
+        }
+        let mut cargo = cargo_release(checkout);
+        if !make.newer {
+            cargo.arg("--locked");
+        }
+        cargo
+            .args(["-p", "voyager-desktop", "-p", "voyager-app"])
+            .args(["--bin", "voyager-shell", "--bin", "voyager"]);
+        if make.release {
+            cargo.env("VOYAGER_RELEASE", "1");
+        } else {
+            cargo.env_remove("VOYAGER_RELEASE");
+        }
+        let mut child = cargo
+            .stdout(log.try_clone()?)
+            .stderr(log)
+            .spawn()
+            .context("cargo did not start")?;
+        let status = wait(&mut child, "Battery cancelled; the build was told to end")?;
+        ensure!(
+            status.success(),
+            "The build {label} failed; logs/build-{label}.log has the compiler output"
+        );
+        for name in ["voyager-shell", "voyager"] {
+            fs::copy(
+                checkout.join(TARGET).join("release").join(name),
+                folder.join(name),
+            )
+            .with_context(|| format!("The build {label} left no {name}"))?;
+        }
+        Ok(())
+    }
+
+    fn build(&self, make: &Make) -> Result<Built> {
+        let checkout = &self.options.checkout;
+        let label = make.label();
+        let folder = self.options.evidence.join("builds").join(&label);
+        fs::create_dir_all(&folder)?;
+        let mut planted = Planted::new(checkout);
+        let compiled = self.compile(make, &mut planted, &label, &folder);
+        planted.revert()?;
+        compiled?;
         clean(checkout)?;
         let binary = folder.join("voyager-shell");
         Ok(Built {
@@ -656,6 +723,7 @@ pub fn run(args: &[String]) -> Result<i32> {
         options.evidence.is_absolute(),
         "Evidence path must be absolute"
     );
+    crate::checked_source(&options.checkout.join("tests/native"))?;
     clean(&options.checkout)?;
     fs::create_dir(&options.evidence)
         .context("Evidence must be a new directory with an existing parent")?;
@@ -714,12 +782,11 @@ pub fn run(args: &[String]) -> Result<i32> {
         let built = match battery.build(&make) {
             Ok(built) => built,
             Err(error) => {
-                ensure!(!system::interrupted(), "Battery cancelled");
+                battery.save()?;
+                let reason = not_built(error)?;
                 for index in runnable {
                     let (journey, row) = &rows[index];
-                    battery
-                        .results
-                        .push(not_run(*journey, row, format!("{error:#}")));
+                    battery.results.push(not_run(*journey, row, reason.clone()));
                 }
                 battery.save()?;
                 continue;
@@ -1082,5 +1149,93 @@ mod tests {
         let error = format!("{:#}", Planted::new(root).patch("q").unwrap_err());
         assert!(error.contains("q.patch does not apply"), "{error}");
         clean(root).unwrap();
+    }
+
+    #[test]
+    fn a_revert_that_fails_stops_the_battery_and_names_the_patch() {
+        let scratch = repository("planted-stuck");
+        let root = scratch.path();
+        let mut planted = Planted::new(root);
+        planted.patch("p").unwrap();
+        fs::write(root.join("file.txt"), "three\n").unwrap();
+        let error = planted.revert().unwrap_err();
+        assert!(error.is::<Unreverted>());
+        let text = format!("{error:#}");
+        assert!(
+            text.contains("tests/native/controls/p.patch was not reverted")
+                && text.contains(&root.display().to_string()),
+            "{text}"
+        );
+        let stopped = not_built(error).unwrap_err();
+        assert!(stopped.is::<Unreverted>(), "{stopped:#}");
+        let failed = not_built(anyhow::anyhow!("The build clean failed")).unwrap();
+        assert_eq!(failed, "The build clean failed");
+    }
+
+    #[test]
+    fn a_version_bump_that_cannot_be_put_back_is_named() {
+        let scratch = repository("planted-bump");
+        let root = scratch.path();
+        let mut planted = Planted::new(root);
+        planted.newer().unwrap();
+        fs::remove_dir_all(root.join(".git")).unwrap();
+        let text = format!("{:#}", planted.revert().unwrap_err());
+        assert!(
+            text.contains("the version bump of Cargo.toml was not reverted"),
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn the_build_lands_in_the_checkouts_own_target_whatever_cargo_is_told_elsewhere() {
+        let scratch = crate::scratch::Scratch::new("target-dir").unwrap();
+        let elsewhere = crate::scratch::Scratch::new("target-elsewhere").unwrap();
+        let root = scratch.path();
+        fs::create_dir_all(root.join("src")).unwrap();
+        fs::write(
+            root.join("Cargo.toml"),
+            "[package]\nname = \"probe\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n[workspace]\n",
+        )
+        .unwrap();
+        fs::write(root.join("src/main.rs"), "fn main() {}\n").unwrap();
+        let built = cargo_release(root)
+            .env("CARGO_TARGET_DIR", elsewhere.path())
+            .env("CARGO_BUILD_TARGET_DIR", elsewhere.path())
+            .output()
+            .unwrap();
+        assert!(
+            built.status.success(),
+            "{}",
+            String::from_utf8_lossy(&built.stderr)
+        );
+        assert!(root.join(TARGET).join("release/probe").is_file());
+        assert!(!elsewhere.path().join("release").exists());
+    }
+
+    #[test]
+    fn a_verifier_built_from_other_source_than_the_checkout_runs_nothing() {
+        let scratch = crate::scratch::Scratch::new("battery-source").unwrap();
+        let root = scratch.path();
+        for (name, bytes) in crate::SOURCES {
+            let file = root.join("tests/native").join(name);
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            fs::write(file, bytes).unwrap();
+        }
+        let evidence = root.join("evidence");
+        let args = [
+            "--checkout".to_owned(),
+            root.display().to_string(),
+            "--evidence".to_owned(),
+            evidence.display().to_string(),
+        ];
+        let same = format!("{:#}", run(&args).unwrap_err());
+        assert!(!same.contains("built from other source"), "{same}");
+        let changed = root.join("tests/native/src/manifest.rs");
+        let mut text = fs::read(&changed).unwrap();
+        text.extend_from_slice(b"\n");
+        fs::write(&changed, text).unwrap();
+        let other = format!("{:#}", run(&args).unwrap_err());
+        assert!(other.contains("built from other source"), "{other}");
+        assert!(!evidence.exists());
     }
 }

@@ -183,7 +183,7 @@ pub fn from_code(root: &Path) -> Result<Code> {
     Ok(Code { links, problems })
 }
 
-fn has_control(journey: Journey, case: &str) -> bool {
+fn has_registered_control(journey: Journey, case: &str) -> bool {
     journey.controls().iter().any(|row| row.case == case)
 }
 
@@ -202,14 +202,14 @@ pub fn report(code: &Code) -> Report {
         let marks: Vec<bool> = links
             .iter()
             .map(|link| match link {
-                Link::Journey { journey, case } => has_control(*journey, case),
+                Link::Journey { journey, case } => has_registered_control(*journey, case),
                 Link::Test { .. } | Link::Gate(_) | Link::Check(_) => false,
             })
             .collect();
-        let judged = marks.iter().filter(|mark| **mark).count();
+        let registered = marks.iter().filter(|mark| **mark).count();
         let _ = writeln!(
             text,
-            "{principle}: {} checks ({} journey cases, {} tests, {} rules, {} verifier checks), {judged} with a judged control",
+            "{principle}: {} checks ({} journey cases, {} tests, {} rules, {} verifier checks), {registered} with a registered control",
             links.len(),
             count(|link| matches!(link, Link::Journey { .. })),
             count(|link| matches!(link, Link::Test { .. })),
@@ -220,13 +220,13 @@ pub fn report(code: &Code) -> Report {
             holds = false;
             text.push_str("  no checks\n");
         }
-        if judged == 0 {
-            text.push_str("  no judged control case\n");
+        if registered == 0 {
+            text.push_str("  no registered control case\n");
         } else {
             controlled += 1;
         }
         for (link, mark) in links.iter().zip(marks) {
-            let note = if mark { " (judged control)" } else { "" };
+            let note = if mark { " (registered control)" } else { "" };
             let _ = writeln!(text, "  {link}{note}");
         }
     }
@@ -235,7 +235,7 @@ pub fn report(code: &Code) -> Report {
     }
     let _ = writeln!(
         text,
-        "{controlled} of {} principles have a judged control case",
+        "{controlled} of {} principles have a registered control case",
         Principle::ALL.len()
     );
     Report { text, holds }
@@ -305,7 +305,7 @@ mod tests {
     }
 
     #[test]
-    fn a_principle_with_no_check_fails_the_report_and_one_with_no_judged_control_is_named() {
+    fn a_principle_with_no_check_fails_the_report_and_one_with_no_registered_control_is_named() {
         let mut only_rules = Links::default();
         only_rules.add(Principle::OneSourceForEachFact, gate("file-size"));
         let report = report(&Code {
@@ -320,19 +320,19 @@ mod tests {
         );
         assert!(report.text.contains("  no checks\n"), "{}", report.text);
         assert!(
-            report.text.contains("one-source-for-each-fact: 1 checks (0 journey cases, 0 tests, 1 rules, 0 verifier checks), 0 with a judged control\n  no judged control case\n  gate:file-size"),
+            report.text.contains("one-source-for-each-fact: 1 checks (0 journey cases, 0 tests, 1 rules, 0 verifier checks), 0 with a registered control\n  no registered control case\n  gate:file-size"),
             "{}",
             report.text
         );
         assert!(
             report
                 .text
-                .contains("0 of 11 principles have a judged control case")
+                .contains("0 of 11 principles have a registered control case")
         );
     }
 
     #[test]
-    fn a_judged_control_is_marked_on_its_case() {
+    fn a_registered_control_is_marked_on_its_case() {
         let case = Journey::Chat.controls()[0].case.clone();
         let served = links(&[(
             Principle::EveryEffectIsKnown,
@@ -348,11 +348,11 @@ mod tests {
         assert!(
             report
                 .text
-                .contains(&format!("  journey:chat/{case} (judged control)\n")),
+                .contains(&format!("  journey:chat/{case} (registered control)\n")),
             "{}",
             report.text
         );
-        assert!(report.text.contains("every-effect-is-known: 1 checks (1 journey cases, 0 tests, 0 rules, 0 verifier checks), 1 with a judged control"));
+        assert!(report.text.contains("every-effect-is-known: 1 checks (1 journey cases, 0 tests, 0 rules, 0 verifier checks), 1 with a registered control"));
         assert!(report.text.contains("problem: a problem\n"));
         assert!(!report.holds);
     }

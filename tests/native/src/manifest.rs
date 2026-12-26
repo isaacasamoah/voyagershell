@@ -620,6 +620,7 @@ mod tests {
             ["voyager-on-claude"]
         );
     }
+    use crate::journey::controls::Verdict;
     use crate::scratch::Scratch;
     use serde_json::json;
 
@@ -986,18 +987,22 @@ mod tests {
 
     #[test]
     fn a_control_run_is_listed_only_when_it_was_caught() {
-        let caught = json!({"patch":"p","caught":true,"verdict":"caught"});
-        assert_eq!(
-            listed_control(Some(caught)).unwrap()["runs"][0]["role"],
-            "control"
-        );
-        let missed =
-            json!({"patch":"tests/native/controls/p.patch","caught":false,"verdict":"passed"});
-        let error = format!("{:#}", listed_control(Some(missed)).unwrap_err());
-        assert!(
-            error.contains("not caught") && error.contains("p.patch") && error.contains("passed"),
-            "{error}"
-        );
+        for verdict in Verdict::ALL {
+            let name = serde_json::to_value(verdict).unwrap();
+            let control = json!({"patch":"tests/native/controls/p.patch","caught":verdict == Verdict::Caught,"verdict":name});
+            let listed = listed_control(Some(control));
+            if verdict == Verdict::Caught {
+                assert_eq!(listed.unwrap()["runs"][0]["role"], "control");
+                continue;
+            }
+            let error = format!("{:#}", listed.unwrap_err());
+            assert!(
+                error.contains("not caught")
+                    && error.contains("p.patch")
+                    && error.contains(name.as_str().unwrap()),
+                "{verdict:?}: {error}"
+            );
+        }
     }
 
     #[test]

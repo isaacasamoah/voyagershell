@@ -1,4 +1,5 @@
 use super::{Case, Journey};
+use crate::diagnosis::Failure;
 use anyhow::{Result, bail};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -158,7 +159,21 @@ pub enum Verdict {
     AnotherCase,
     Fixture,
     MissingText,
+    ProductDown,
     Inconclusive,
+}
+
+#[cfg(test)]
+impl Verdict {
+    pub const ALL: [Verdict; 7] = [
+        Verdict::Caught,
+        Verdict::Passed,
+        Verdict::AnotherCase,
+        Verdict::Fixture,
+        Verdict::MissingText,
+        Verdict::ProductDown,
+        Verdict::Inconclusive,
+    ];
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -166,6 +181,7 @@ pub struct Observed<'a> {
     result: Option<&'a str>,
     check: Option<&'a str>,
     blame: Option<&'a str>,
+    kind: Option<Failure>,
     detail: Option<&'a str>,
 }
 
@@ -176,18 +192,20 @@ impl<'a> Observed<'a> {
             result: checks["runtimeResult"].as_str(),
             check: first["check"].as_str(),
             blame: first["blame"].as_str(),
+            kind: serde_json::from_value(first["kind"].clone()).ok(),
             detail: first["detail"].as_str(),
         }
     }
 }
 
 pub fn judge(row: &Registered, observed: &Observed) -> Verdict {
-    match (observed.result, observed.blame) {
-        (Some("passed"), _) => Verdict::Passed,
-        (Some("failed"), Some("product")) if observed.check != Some(row.case.as_str()) => {
+    match (observed.result, observed.blame, observed.kind) {
+        (Some("passed"), _, _) => Verdict::Passed,
+        (Some("failed"), Some("product"), Some(Failure::Down)) => Verdict::ProductDown,
+        (Some("failed"), Some("product"), Some(_)) if observed.check != Some(row.case.as_str()) => {
             Verdict::AnotherCase
         }
-        (Some("failed"), Some("product")) => {
+        (Some("failed"), Some("product"), Some(_)) => {
             let detail = observed.detail.unwrap_or_default();
             if row.detail.is_empty() || row.detail.iter().any(|text| detail.contains(text)) {
                 Verdict::Caught
@@ -195,7 +213,7 @@ pub fn judge(row: &Registered, observed: &Observed) -> Verdict {
                 Verdict::MissingText
             }
         }
-        (_, Some("fixture")) => Verdict::Fixture,
+        (_, Some("fixture"), _) => Verdict::Fixture,
         _ => Verdict::Inconclusive,
     }
 }
@@ -677,6 +695,9 @@ pub(super) fn worktrees() -> Controls<super::worktrees::Case> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::diagnosis::Findings;
+    use crate::journey::{Outcomes, Selection};
+    use crate::native::Cause;
     use std::collections::BTreeSet;
     use std::fs;
     use std::path::PathBuf;
@@ -698,6 +719,36 @@ mod tests {
             .into_iter()
             .find(|row| row.name() == patch)
             .expect("the row is registered")
+    }
+
+    fn sources(folder: &Path, found: &mut String) {
+        for entry in fs::read_dir(folder).expect("the source folder reads") {
+            let path = entry.expect("the entry reads").path();
+            if path.is_dir() {
+                sources(&path, found);
+            } else if path.extension().is_some_and(|extension| extension == "rs")
+                && !path.ends_with("journey/controls.rs")
+            {
+                found.push_str(&fs::read_to_string(&path).expect("the source reads"));
+            }
+        }
+    }
+
+    #[test]
+    fn each_control_failure_text_is_in_the_verifier_source() {
+        let mut source = String::new();
+        sources(&root().join("src"), &mut source);
+        let mut missing = Vec::new();
+        for (journey, row) in rows() {
+            for text in row.detail.iter().filter(|text| !source.contains(*text)) {
+                missing.push(format!("{} of {}: {text}", row.patch, journey.name()));
+            }
+        }
+        assert!(
+            missing.is_empty(),
+            "expected text no verifier source holds:\n{}",
+            missing.join("\n")
+        );
     }
 
     #[test]
@@ -784,8 +835,24 @@ mod tests {
         assert!(scrolling.get("control").is_none() && scrolling.get("moreControls").is_none());
     }
 
-    fn failed(check: &str, blame: &str, detail: &str) -> Value {
-        json!({"runtimeResult":"failed","firstFailingCheck":{"check":check,"blame":blame,"detail":detail}})
+    fn failed(check: &str, blame: &str, kind: Option<Failure>, detail: &str) -> Value {
+        json!({"runtimeResult":"failed","firstFailingCheck":{"check":check,"blame":blame,"kind":kind,"detail":detail}})
+    }
+
+    fn unmet(check: &str, detail: &str) -> Value {
+        failed(
+            check,
+            "product",
+            Some(Failure::Expectation),
+            &format!("The product did not meet the expectation: {detail}"),
+        )
+    }
+
+    fn silent(row: Registered) -> Registered {
+        Registered {
+            detail: Vec::new(),
+            ..row
+        }
     }
 
     fn judged(row: &Registered, checks: &Value) -> Verdict {
@@ -795,14 +862,7 @@ mod tests {
     #[test]
     fn a_run_that_fails_the_rows_case_with_the_rows_text_is_caught() {
         let row = row(Journey::TerminalInput, "typing-echo-late");
-        let checks = failed(
-            &row.case,
-            "product",
-            &format!(
-                "The product did not meet the expectation: {}",
-                row.detail[0]
-            ),
-        );
+        let checks = unmet(&row.case, &row.detail[0]);
         assert_eq!(judged(&row, &checks), Verdict::Caught);
         let recorded = record(&row, Verdict::Caught);
         assert_eq!(recorded["caught"], true);
@@ -818,14 +878,7 @@ mod tests {
     #[test]
     fn a_run_that_fails_another_case_is_not_caught() {
         let row = row(Journey::TerminalInput, "typing-echo-late");
-        let checks = failed(
-            "another-case",
-            "product",
-            &format!(
-                "The product did not meet the expectation: {}",
-                row.detail[0]
-            ),
-        );
+        let checks = unmet("another-case", &row.detail[0]);
         assert_eq!(judged(&row, &checks), Verdict::AnotherCase);
         assert_eq!(record(&row, Verdict::AnotherCase)["caught"], false);
     }
@@ -833,18 +886,14 @@ mod tests {
     #[test]
     fn a_failure_blamed_on_the_fixture_is_not_caught() {
         let row = row(Journey::TerminalInput, "typing-echo-late");
-        let checks = failed(&row.case, "fixture", &row.detail[0]);
+        let checks = failed(&row.case, "fixture", None, &row.detail[0]);
         assert_eq!(judged(&row, &checks), Verdict::Fixture);
     }
 
     #[test]
     fn a_failure_without_the_rows_text_is_not_caught() {
         let row = row(Journey::TerminalInput, "typing-echo-late");
-        let checks = failed(
-            &row.case,
-            "product",
-            "The product did not meet the expectation: something else failed",
-        );
+        let checks = unmet(&row.case, "something else failed");
         assert_eq!(judged(&row, &checks), Verdict::MissingText);
     }
 
@@ -860,20 +909,26 @@ mod tests {
         let row = row(Journey::Settings, "restart-waits");
         assert!(row.detail.len() > 1);
         for text in &row.detail {
-            let checks = failed(&row.case, "product", text);
+            let checks = unmet(&row.case, text);
             assert_eq!(judged(&row, &checks), Verdict::Caught, "{text}");
         }
     }
 
     #[test]
     fn a_row_with_no_text_is_caught_by_its_case_failing_as_the_product() {
-        let row = row(Journey::TerminalScrolling, "terminal-scrolling-and-exit");
-        let silent = Registered {
-            detail: Vec::new(),
-            ..row
-        };
-        let checks = failed(&silent.case, "product", "any detail at all");
-        assert_eq!(judged(&silent, &checks), Verdict::Caught);
+        let row = silent(row(
+            Journey::TerminalScrolling,
+            "terminal-scrolling-and-exit",
+        ));
+        let checks = unmet(&row.case, "any detail at all");
+        assert_eq!(judged(&row, &checks), Verdict::Caught);
+        let raised = failed(
+            &row.case,
+            "product",
+            Some(Failure::Raised),
+            "the candidate never showed the line",
+        );
+        assert_eq!(judged(&row, &raised), Verdict::Caught);
     }
 
     #[test]
@@ -882,6 +937,67 @@ mod tests {
         let stalled = json!({"runtimeResult":"inconclusive","firstFailingCheck":{"check":row.case,"blame":"host","detail":"stalled"}});
         assert_eq!(judged(&row, &stalled), Verdict::Inconclusive);
         assert_eq!(judged(&row, &json!({})), Verdict::Inconclusive);
+    }
+
+    #[test]
+    fn an_inconclusive_run_is_not_caught_even_when_it_blames_the_product_on_the_rows_case() {
+        let row = row(Journey::TerminalInput, "typing-echo-late");
+        let mut checks = unmet(&row.case, &row.detail[0]);
+        checks["runtimeResult"] = json!("inconclusive");
+        assert_eq!(judged(&row, &checks), Verdict::Inconclusive);
+        assert_eq!(judged(&silent(row), &checks), Verdict::Inconclusive);
+    }
+
+    #[test]
+    fn a_failure_that_names_no_kind_is_not_caught() {
+        let row = silent(row(Journey::TerminalInput, "typing-echo-late"));
+        let checks = failed(&row.case, "product", None, "any detail at all");
+        assert_eq!(judged(&row, &checks), Verdict::Inconclusive);
+    }
+
+    fn recorded(journey: Journey, cause: &Cause) -> Value {
+        let outcomes = Outcomes::new(journey, PathBuf::from("unsaved"), Selection::full(journey));
+        let first = Findings {
+            cause: Some(cause),
+            outcomes: &outcomes,
+            recording_error: None,
+            cleanup_errors: &[],
+            identity_changed: false,
+        }
+        .first_failing_check();
+        json!({"runtimeResult":"failed","firstFailingCheck":first})
+    }
+
+    #[test]
+    fn a_product_that_exited_stopped_responding_or_lost_core_is_not_caught() {
+        let journey = Journey::TerminalInput;
+        let row = row(journey, "typing-echo-late");
+        for detail in [
+            "candidate exited unexpectedly: signal 11",
+            "candidate stopped responding: timed out",
+            "candidate is stopped and cannot respond",
+            "Core exited while the candidate was running",
+        ] {
+            let mut checks = recorded(journey, &Cause::Down(detail.to_owned()));
+            checks["firstFailingCheck"]["check"] = json!(row.case);
+            for row in [silent(row.clone()), row.clone()] {
+                assert_eq!(judged(&row, &checks), Verdict::ProductDown, "{detail}");
+            }
+        }
+        let down = record(&row, Verdict::ProductDown);
+        assert_eq!(down["caught"], false);
+        assert_eq!(down["verdict"], "product-down");
+    }
+
+    #[test]
+    fn a_defect_the_case_raised_is_a_failure_of_the_case_it_interrupted() {
+        let journey = Journey::TerminalInput;
+        let row = silent(row(journey, "typing-echo-late"));
+        let cause = Cause::Product("the shell did not echo the typed text".to_owned());
+        let mut checks = recorded(journey, &cause);
+        assert_eq!(judged(&row, &checks), Verdict::AnotherCase);
+        checks["firstFailingCheck"]["check"] = json!(row.case);
+        assert_eq!(judged(&row, &checks), Verdict::Caught);
     }
 
     #[test]
