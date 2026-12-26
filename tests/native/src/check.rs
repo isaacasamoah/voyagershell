@@ -302,6 +302,7 @@ pub const CHECKS: &[Check] = &[
 #[derive(Debug, Eq, PartialEq)]
 struct Options {
     base: String,
+    everything: bool,
     only: Option<Vec<String>>,
     job: Option<Job>,
 }
@@ -351,8 +352,15 @@ fn parse(args: &[String], table: &[Check]) -> Result<Options> {
             );
         }
     }
+    let base = base.unwrap_or_else(|| DEFAULT_BASE.to_owned());
+    let everything = base.bytes().all(|byte| byte == b'0');
     Ok(Options {
-        base: base.unwrap_or_else(|| DEFAULT_BASE.to_owned()),
+        base: if everything {
+            DEFAULT_BASE.to_owned()
+        } else {
+            base
+        },
+        everything,
         only,
         job,
     })
@@ -390,7 +398,7 @@ fn needed(check: &Check, options: &Options, root: &Path) -> Result<bool> {
     let Needed::WhenChanged(watched) = check.needed else {
         return Ok(true);
     };
-    if options.only.is_some() {
+    if options.everything || options.only.is_some() {
         return Ok(true);
     }
     let paths = watched(root)?;
@@ -529,6 +537,14 @@ mod tests {
         id: "with-base",
         job: Job::Node,
         run: &["sh", "-c", "test \"$0 $1\" = '--base some-rev'"],
+        base: true,
+        needed: Needed::Always,
+        serves: &[],
+    };
+    const WITH_FIRST_PARENT: Check = Check {
+        id: "with-first-parent",
+        job: Job::Node,
+        run: &["sh", "-c", "test \"$0 $1\" = '--base HEAD^1'"],
         base: true,
         needed: Needed::Always,
         serves: &[],
@@ -846,6 +862,28 @@ mod tests {
         );
     }
 
+    #[test]
+    fn a_base_that_is_empty_or_all_zeros_runs_every_check_and_leaves_the_diff_checks_on_the_first_parent()
+     {
+        let folder = repo(&[("other/b", "2")]);
+        for base in ["", "0000000000000000000000000000000000000000"] {
+            let (code, lines) = go_in(
+                folder.path(),
+                &[GATED, WITH_FIRST_PARENT],
+                &["--base", base],
+            );
+            assert_eq!(code.unwrap(), 1, "{base:?} {lines:?}");
+            assert!(
+                lines[0].starts_with("FAIL gated (exit 3, "),
+                "{base:?} {lines:?}"
+            );
+            assert!(
+                lines[1].starts_with("PASS with-first-parent ("),
+                "{base:?} {lines:?}"
+            );
+        }
+    }
+
     fn repository() -> PathBuf {
         root().join("../..")
     }
@@ -887,22 +925,24 @@ mod tests {
             .unwrap()
     }
 
-    #[test]
-    fn an_edited_covered_file_fails_the_fingerprint_until_it_is_recorded_again() {
+    fn fingerprint_repo(table: &str) -> Scratch {
         let folder = Scratch::new("check-fingerprint").unwrap();
         git(folder.path(), &["init", "-q"]).unwrap();
         commit(
             &folder,
             &[
-                (
-                    ".agents/skills/core-viewers/SKILL.md",
-                    "| File | Items |\n|---|---|\n| `app/a.rs` | `f` |\n",
-                ),
+                (".agents/skills/core-viewers/SKILL.md", table),
                 ("tests/formal/core-viewers/covered.sha256", ""),
                 ("app/a.rs", "one"),
                 ("app/b.rs", "two"),
             ],
         );
+        folder
+    }
+
+    #[test]
+    fn an_edited_covered_file_fails_the_fingerprint_until_it_is_recorded_again() {
+        let folder = fingerprint_repo("| File | Items |\n|---|---|\n| `app/a.rs` | `f` |\n");
         assert!(fingerprint(&folder, &["record"]).status.success());
         assert!(fingerprint(&folder, &[]).status.success());
 
@@ -924,6 +964,24 @@ mod tests {
         let unlisted = fingerprint(&folder, &[]);
         assert!(!unlisted.status.success());
         assert!(String::from_utf8_lossy(&unlisted.stdout).contains("name different covered files"));
+    }
+
+    #[test]
+    fn a_malformed_digest_in_the_record_fails_the_fingerprint() {
+        let both = "| `app/a.rs` | `f` |\n| `app/b.rs` | `g` |\n";
+        let record = "tests/formal/core-viewers/covered.sha256";
+        for digest in ["936a2620", &"g".repeat(64)] {
+            let folder = fingerprint_repo(both);
+            assert!(fingerprint(&folder, &["record"]).status.success());
+            let recorded = std::fs::read_to_string(folder.path().join(record)).unwrap();
+            let (_, rest) = recorded.split_once("  app/a.rs\n").unwrap();
+            std::fs::write(
+                folder.path().join(record),
+                format!("{digest}  app/a.rs\n{rest}"),
+            )
+            .unwrap();
+            assert!(!fingerprint(&folder, &[]).status.success(), "{digest}");
+        }
     }
 
     #[test]
@@ -1040,7 +1098,7 @@ mod tests {
 
     fn call(job: Job) -> String {
         format!(
-            "      - run: cargo run --locked --manifest-path tests/native/Cargo.toml -- check --job {} --base HEAD^1",
+            "      - run: cargo run --locked --manifest-path tests/native/Cargo.toml -- check --job {} --base \"$CHECK_BASE\"",
             job.name()
         )
     }
@@ -1125,6 +1183,22 @@ mod tests {
             .expect("checks.yml has no job named checks, which branch protection requires");
         let expected = GATE.replace("NAMES", &Job::names());
         assert_eq!(gate.text(), expected);
+    }
+
+    const CHECK_BASE: &str = "  CHECK_BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.before }}";
+    const FETCH_DEPTH: &str =
+        "          fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 0 }}";
+
+    #[test]
+    fn a_push_is_judged_from_the_commit_it_replaced_and_a_pull_request_from_its_first_parent() {
+        let text = workflow();
+        assert_eq!(text.lines().filter(|line| *line == CHECK_BASE).count(), 1);
+        assert_eq!(text.matches("fetch-depth").count(), Job::ALL.len());
+        assert_eq!(
+            text.lines().filter(|line| *line == FETCH_DEPTH).count(),
+            Job::ALL.len()
+        );
+        assert!(!text.contains("--base HEAD^1"));
     }
 
     #[test]

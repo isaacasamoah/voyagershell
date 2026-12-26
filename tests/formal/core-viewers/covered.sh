@@ -19,7 +19,7 @@ if [ "$(awk '{print $2}' "$record" | sort -u)" != "$listed" ]; then
     echo "Run: sh tests/formal/core-viewers/covered.sh record"
     exit 1
 fi
-if ! sha256sum --check --quiet "$record"; then
+if ! sha256sum --check --quiet --strict "$record"; then
     echo "Covered code changed since the model was last matched to it."
     echo "Read each diff against tests/formal/core-viewers/CoreViewers.tla and update the model first, then run: sh tests/formal/core-viewers/covered.sh record"
     exit 1
