@@ -1,0 +1,285 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "definitions": {
+    "Context": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "workspace",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "kind": {
+              "const": "voyage",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "id"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "kind": {
+              "const": "fleet",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "id"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "kind": {
+              "const": "vessel",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "id"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "kind": {
+              "const": "portal",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "id"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "Element": {
+      "properties": {
+        "bounds": {
+          "$ref": "#/definitions/Rect"
+        },
+        "key": {
+          "type": "string"
+        },
+        "label": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "role": {
+          "$ref": "#/definitions/Role"
+        }
+      },
+      "required": [
+        "role",
+        "key",
+        "bounds"
+      ],
+      "type": "object"
+    },
+    "Rect": {
+      "properties": {
+        "height": {
+          "type": "number"
+        },
+        "width": {
+          "type": "number"
+        },
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "x",
+        "y",
+        "width",
+        "height"
+      ],
+      "type": "object"
+    },
+    "Role": {
+      "enum": [
+        "voyage-name",
+        "fleet-name",
+        "vessel-name",
+        "portal-name",
+        "terminal",
+        "split-right",
+        "split-bottom",
+        "sidebar-toggle",
+        "create-agents",
+        "create-manifest",
+        "manifest-state",
+        "manifest-action",
+        "create-worker",
+        "create-voyage",
+        "create-fleet",
+        "name-editor",
+        "avatar",
+        "close-voyage",
+        "recent-voyages",
+        "reopen-voyage",
+        "save-layout",
+        "load-layout",
+        "voyage-close-entry",
+        "voyage-close-cancel",
+        "voyage-close-confirm",
+        "voyage-close-status",
+        "home-navigation",
+        "stop-session",
+        "stop-session-confirm",
+        "settings",
+        "settings-section",
+        "settings-agent",
+        "settings-status",
+        "settings-restart",
+        "settings-restart-line",
+        "settings-restart-cancel",
+        "settings-error",
+        "settings-path",
+        "toggle-portals",
+        "close-panel",
+        "hidden-panels",
+        "reopen-placement",
+        "workspace-dock",
+        "portal-area",
+        "chat-toggle",
+        "chat-composer",
+        "chat-send",
+        "chat-messages",
+        "chat-message",
+        "chat-status",
+        "chat-error",
+        "voice-control",
+        "workspace-status",
+        "status-row",
+        "host-status",
+        "workspace-refresh",
+        "split-divider",
+        "maximize-panel",
+        "focused-vessel",
+        "move-preview",
+        "profile-update",
+        "restart-offer",
+        "restart-now",
+        "restart-later",
+        "window-minimize",
+        "window-maximize",
+        "window-close",
+        "window-drag",
+        "fleet-drop",
+        "agents-row",
+        "agents-group",
+        "new-worktree",
+        "remove-worktree",
+        "worktree-confirm",
+        "worktree-cancel",
+        "worktree-status"
+      ],
+      "type": "string"
+    },
+    "Window": {
+      "properties": {
+        "height": {
+          "type": "number"
+        },
+        "scale": {
+          "type": "number"
+        },
+        "width": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "width",
+        "height",
+        "scale"
+      ],
+      "type": "object"
+    }
+  },
+  "properties": {
+    "ambiguous": {
+      "items": {
+        "$ref": "#/definitions/Element"
+      },
+      "type": "array"
+    },
+    "dock": {
+      "$ref": "#/definitions/Context"
+    },
+    "dockFocus": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/Context"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "elements": {
+      "items": {
+        "$ref": "#/definitions/Element"
+      },
+      "type": "array"
+    },
+    "prepared": {
+      "type": "boolean"
+    },
+    "sequence": {
+      "minimum": 0,
+      "type": "integer"
+    },
+    "window": {
+      "$ref": "#/definitions/Window"
+    }
+  },
+  "required": [
+    "sequence",
+    "window",
+    "dock",
+    "prepared",
+    "elements",
+    "ambiguous"
+  ],
+  "title": "Frame",
+  "type": "object"
+}

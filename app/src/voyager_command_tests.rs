@@ -100,10 +100,8 @@ fn the_shipped_guide_carries_the_table_decided_by_the_socket() {
     ] {
         assert!(text.lines().any(|shown| shown == line), "{line}");
     }
-    assert_eq!(
-        text.lines().filter(|line| line.starts_with("| ")).count(),
-        ROWS.len() + 1
-    );
+    assert!(text.contains(&table()));
+    assert_eq!(table().lines().count(), ROWS.len() + 2);
 }
 
 #[test]
