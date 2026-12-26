@@ -71,11 +71,6 @@ Chat. It accepts children and styles without owning durable state. It does not
 accept `.id()`, even after style calls. Keep the same Chat state in expanded and
 compact placement; do not mute terminals to prevent overlay click-through.
 
-The bottom region shows the dock scope's configured starting folder and Git
-branch. It does not follow a shell's later `cd`. Unavailable or multiple folders
-remain explicit. `CONTEXT_REFRESH_MS` controls the background metadata refresh;
-it performs no Core terminal polling.
-
 ## Authoring and compatibility
 
 Run `npm run scripts:generate` and `npm test` after repository TypeScript or

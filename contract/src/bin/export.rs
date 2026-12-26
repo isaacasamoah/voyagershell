@@ -57,7 +57,8 @@ fn main() {
             "settingsView":schema::<voyager_contract::settings::View>(),
             "place":schema::<voyager_contract::place::Place>(),
             "socketRequest":schema::<voyager_contract::socket::SocketRequest>(),
-            "socketReply":schema::<voyager_contract::socket::SocketReply>()}),
+            "socketReply":schema::<voyager_contract::socket::SocketReply>(),
+            "inspectionFrame":schema::<voyager_contract::inspection::Frame>()}),
     ) {
         Ok(value) => println!("{value}"),
         Err(error) => {
