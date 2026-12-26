@@ -33,7 +33,6 @@ impl Span {
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 struct Task {
     id: u32,
-    ran_ns: u64,
     waited_ns: u64,
 }
 
@@ -41,6 +40,7 @@ struct Task {
 struct Reading {
     at: Instant,
     host_busy_ns: u64,
+    ours_ns: u64,
     tasks: Vec<Task>,
 }
 
@@ -49,22 +49,22 @@ impl Reading {
         let at = Instant::now();
         let host_busy_ns = host_busy_ns(&fs::read_to_string("/proc/stat")?)
             .context("/proc/stat has no cpu line")?;
-        let mut tasks = Vec::new();
+        let (mut tasks, mut ours_ns) = (Vec::new(), 0);
         for process in fs::read_dir("/proc")?.flatten() {
+            ours_ns += fs::read_to_string(process.path().join("stat"))
+                .ok()
+                .and_then(|text| process_ns(&text))
+                .unwrap_or_default();
             let Ok(threads) = fs::read_dir(process.path().join("task")) else {
                 continue;
             };
             for thread in threads.flatten() {
                 let id = thread.file_name().to_str().and_then(|id| id.parse().ok());
-                let counts = fs::read_to_string(thread.path().join("schedstat"))
+                let waited = fs::read_to_string(thread.path().join("schedstat"))
                     .ok()
-                    .and_then(|text| scheduled(&text));
-                if let (Some(id), Some((ran_ns, waited_ns))) = (id, counts) {
-                    tasks.push(Task {
-                        id,
-                        ran_ns,
-                        waited_ns,
-                    });
+                    .and_then(|text| waited_ns(&text));
+                if let (Some(id), Some(waited_ns)) = (id, waited) {
+                    tasks.push(Task { id, waited_ns });
                 }
             }
         }
@@ -72,6 +72,7 @@ impl Reading {
         Ok(Self {
             at,
             host_busy_ns,
+            ours_ns,
             tasks,
         })
     }
@@ -101,9 +102,21 @@ fn host_busy_ns(stat: &str) -> Option<u64> {
     Some(busy * TICK_NS)
 }
 
-fn scheduled(schedstat: &str) -> Option<(u64, u64)> {
-    let mut fields = schedstat.split_whitespace().map(str::parse::<u64>);
-    Some((fields.next()?.ok()?, fields.next()?.ok()?))
+fn waited_ns(schedstat: &str) -> Option<u64> {
+    schedstat.split_whitespace().nth(1)?.parse().ok()
+}
+
+fn process_ns(stat: &str) -> Option<u64> {
+    let fields: Vec<&str> = stat
+        .get(stat.rfind(')')? + 1..)?
+        .split_whitespace()
+        .collect();
+    let ticks = fields
+        .get(11..15)?
+        .iter()
+        .map(|field| field.parse::<u64>().ok())
+        .sum::<Option<u64>>()?;
+    Some(ticks * TICK_NS)
 }
 
 pub struct Probe {
@@ -202,11 +215,12 @@ impl Stalls {
     }
 
     fn between(&self, first: &Reading, last: &Reading) -> Held {
-        let (mut waited, mut ours) = (0, 0);
-        for (before, after) in last.since(first) {
-            waited = waited.max(after.waited_ns.saturating_sub(before.waited_ns));
-            ours += after.ran_ns.saturating_sub(before.ran_ns);
-        }
+        let waited = last
+            .since(first)
+            .map(|(before, after)| after.waited_ns.saturating_sub(before.waited_ns))
+            .max()
+            .unwrap_or_default();
+        let ours = last.ours_ns.saturating_sub(first.ours_ns);
         let foreign = last
             .host_busy_ns
             .saturating_sub(first.host_busy_ns)
@@ -364,10 +378,10 @@ fn contended(began: Instant, stalls: &[(u64, u64)], foreign: bool) -> Stalls {
             }
             Reading {
                 at: began + Duration::from_millis(at + tick),
-                host_busy_ns: if foreign { busy } else { 0 },
+                host_busy_ns: busy,
+                ours_ns: if foreign { 0 } else { busy },
                 tasks: vec![Task {
                     id: 7,
-                    ran_ns: 0,
                     waited_ns: waited,
                 }],
             }
@@ -461,6 +475,35 @@ mod tests {
     }
 
     #[test]
+    fn a_thread_that_exits_inside_the_sample_is_not_outside_work() {
+        let began = Instant::now();
+        let task = |id, waited_ns| Task { id, waited_ns };
+        let reading = |at, busy_ms: u64, ours_ms: u64, tasks| Reading {
+            at: began + ms(at),
+            host_busy_ns: busy_ms * 1_000_000,
+            ours_ns: ours_ms * 1_000_000,
+            tasks,
+        };
+        let stalls = Stalls {
+            began,
+            wall: UNIX_EPOCH,
+            ended: began + ms(400),
+            cores: 4,
+            readings: vec![
+                reading(0, 0, 0, vec![task(7, 0), task(8, 0)]),
+                reading(200, 480, 480, vec![task(7, 60_000_000)]),
+            ],
+        };
+        let held = stalls.held(Span::new(began, ms(200)));
+        assert_eq!(held.waited, ms(60));
+        assert_eq!(held.foreign, Duration::ZERO);
+        assert_eq!(
+            judge(&stalls, &[Span::new(began, ms(200))], under_limit).outcome(),
+            Outcome::Missed
+        );
+    }
+
+    #[test]
     fn a_held_limit_holds_whatever_the_probe_saw() {
         let began = Instant::now();
         let quick = [Span::new(began, ms(40))];
@@ -488,8 +531,12 @@ mod tests {
         let stat = "cpu  10 2 3 400 5 6 7 8 0 0\ncpu0 1 1 1 1 1 1 1 1 0 0\n";
         assert_eq!(host_busy_ns(stat), Some((10 + 2 + 3 + 6 + 7 + 8) * TICK_NS));
         assert_eq!(host_busy_ns("intr 1 2\n"), None);
-        assert_eq!(scheduled("123 456 7\n"), Some((123, 456)));
-        assert_eq!(scheduled("garbled"), None);
+        assert_eq!(waited_ns("123 456 7\n"), Some(456));
+        assert_eq!(waited_ns("garbled"), None);
+        let stat = "42 (a (b) c) S 1 42 42 0 -1 4194304 10 0 0 0 7 3 20 5 20 0 1 0 100 0 0";
+        assert_eq!(process_ns(stat), Some((7 + 3 + 20 + 5) * TICK_NS));
+        let own = fs::read_to_string("/proc/self/stat").unwrap();
+        assert!(process_ns(&own).is_some(), "{own}");
     }
 
     #[test]
