@@ -786,6 +786,7 @@ features:
       - tests/native/src/request_relay.rs
       - tests/native/src/sandbox.rs
       - tests/native/src/scratch.rs
+      - tests/native/src/stall.rs
       - tests/native/src/system.rs
       - tests/native/src/x11.rs
       - tests/native/src/x11/clipboard.rs
