@@ -1,11 +1,9 @@
 # Arrange your VoyagerShell workspace with voyager
 
 `voyager` is the agent command for VoyagerShell. Run it inside a terminal or
-agent Vessel, which is a terminal that VoyagerShell shows on its canvas. Any
-Vessel can inspect, create a Fleet, rename, move, remove a placement, select and
-add a Vessel beside a placement. Voyager, the app's own assistant, can use every
-workspace operation except `focus-vessel` and the person's own confirmations,
-`confirm-voyage-close` and `cancel-voyage-close`. It can also look at one part of the
+agent Vessel, which is a terminal that VoyagerShell shows on its canvas.
+[Create and navigate Vessels](#create-and-navigate-vessels) lists who may use
+each operation. Voyager, the app's own assistant, can also look at one part of the
 workspace without moving the person, read and act on a Vessel's content, and
 manage Git worktrees. Herdr Core owns programs and terminals, so start, read,
 send to and stop programs with `hc` (`hc --skill`).
@@ -84,23 +82,6 @@ voyager focus
 The reply is the generated `Focus` the app holds now. It has the dock's scope, its
 path of names, its working directory and the workspace revision. It is open to every Vessel and changes nothing in the workspace.
 
-```sh
-voyager focus --hook claude
-```
-
-This form is for Claude Code's `UserPromptSubmit` hook. It prints the focus in
-the hook output shape, so Claude sees the dock with every prompt and needs no
-tool call. It always exits 0 and prints nothing when the app is not running,
-the Vessel has no socket or the app does not answer within 200 ms, so it never
-holds or blocks a prompt. It never writes the agent's configuration. Pass it at
-launch with `--settings`, for example:
-
-```sh
-claude --settings '{"hooks":{"UserPromptSubmit":[{"hooks":[{"type":"command","command":"<full path>/voyager focus --hook claude"}]}]}}'
-```
-
-An app older than this request refuses it, and the hook then prints nothing.
-
 ## Carry a reply to the app
 
 ```sh
@@ -113,7 +94,7 @@ reads the hook's JSON from standard input, sends one `reply` request to the
 Vessel socket, prints nothing and always exits 0. It gives up after 200 ms. The
 app accepts the request only from Voyager's terminal and refuses it from any
 other Vessel. An input from a subagent is ignored. [Voyager's
-replies](workspace.md#voyagers-replies) describes how the app orders and closes
+replies](../../docs/workspace.md#voyagers-replies) describes how the app orders and closes
 a turn.
 
 ## Load the plain-words skills
@@ -132,11 +113,11 @@ always exits 0.
 
 Voyager is the assistant that the app starts as a hidden Vessel, with no
 placement. Its launch gives it rules that no other Vessel has. [Voyager's
-start](workspace.md#voyagers-start) describes the launch.
+start](../../docs/workspace.md#voyagers-start) describes the launch.
 
 - A prompt that starts with the marker `[spoken]` came by voice. The marker
   stays in the prompt. Answer it to be heard, as the spoken guide in your launch
-  prompt says. [How Voyager talks](voice.md#how-voyager-talks) describes that
+  prompt says. [How Voyager talks](../../docs/voice.md#how-voyager-talks) describes that
   guide.
 - A prompt that starts with the marker `[chat]` was typed in the chat window.
   Answer it in writing, in your usual written style. The app never speaks it.
@@ -150,7 +131,7 @@ start](workspace.md#voyagers-start) describes the launch.
   gets the chat rule and the guide without its voice part. Any other prompt
   gets the spoken rules and the whole guide.
 
-[How a turn is marked spoken](workspace.md#how-a-turn-is-marked-spoken) describes
+[How a turn is marked spoken](../../docs/workspace.md#how-a-turn-is-marked-spoken) describes
 how the app decides which replies to read aloud.
 
 ## Change the workspace
@@ -158,13 +139,6 @@ how the app decides which replies to read aloud.
 ```sh
 voyager do workspace '{"requestId":"crew-1","expectedVersion":"<version>","action":{"operation":"create-fleet","voyage":"<voyage id>","name":"Review"}}'
 ```
-
-Every Vessel is offered `inspect`, `create-fleet`, `rename`, `move-voyage`,
-`move-fleet`, `move-placement`, `remove-placement`, `select-voyage` and
-`select-fleet`, and `create-vessel` beside a placement of a Fleet. Voyager, the
-Vessel whose terminal `voyager.json` names in the profile, is offered every
-operation except `focus-vessel`, `confirm-voyage-close` and
-`cancel-voyage-close`. Any other request is refused and nothing is queued.
 
 Every operation acts on the target its request names, so a request reaches
 anywhere in the workspace. Where the avatar is docked is the default. The dock
@@ -263,24 +237,7 @@ socket.
 `voyager do workspace` offers a fixed set of operations. Any other is refused
 with exit code 1 and nothing queued, and the message says who may use it.
 
-| You want to | Use | Who may |
-| --- | --- | --- |
-| Add a terminal or agent Vessel to a Fleet | `hc run --label voyager.place=fleet:<fleet id>` | any Vessel |
-| Split a placement with a terminal or agent Vessel | `hc run --label voyager.place=fleet:<fleet id>:<side>:<placement id>` | any Vessel |
-| Split a placement with a Vessel of any ready type | `create-vessel` with a `beside` insertion | any Vessel |
-| Open a Fleet or Voyage | `select-fleet`, `select-voyage` | any Vessel |
-| Make a Fleet that holds one new Vessel of any ready type | `create-fleet-with-vessel` | Voyager only |
-| Add a Vessel of any ready type to a Fleet without naming a placement | `create-vessel` with an `empty` insertion | Voyager only |
-| Maximize or restore a placement | `set-placement-maximized` | Voyager only |
-| Resize a split | `resize-placement-split` | Voyager only |
-| Take the user to a Vessel | `dock` | Voyager only |
-| Add a Vessel to a Portal column | `create-vessel` with a `portals` owner | Voyager only |
-| Hide or reveal a placement | `set-placement-hidden`, `reveal-placement` | Voyager only |
-| Create a Voyage, close or reopen a Voyage or Fleet, change the canvas, save or load an arrangement | `create-voyage`, `close-voyage`, `reopen-voyage`, `close-fleet`, `reopen-fleet`, `update-canvas`, `save-arrangement`, `load-arrangement` | Voyager only |
-| Look at a part of the workspace without moving the person | `voyager do peek` | Voyager only |
-| Read or act on a Vessel's content | `voyager do vessel` | Voyager only |
-| List, create, open or remove a Git worktree | `voyager do worktree` | Voyager only |
-| Confirm or cancel a Voyage close, or move the view to a placement | The person | the person |
+{operations}
 
 Tell the person when a task needs the last row. Do not try to work round it.
 
@@ -347,29 +304,7 @@ A Vessel type is one JSON file. No code, build or restart is needed.
 A manifest that works, with one boolean and one action:
 
 ```json
-{
-  "contract": 1,
-  "id": "flag",
-  "name": "Flag",
-  "version": 1,
-  "state": {
-    "schema": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["raised"],
-      "properties": { "raised": { "type": "boolean" } }
-    },
-    "initial": { "raised": false }
-  },
-  "actions": {
-    "flip": {
-      "rebase": "always",
-      "effect": [{ "op": "set", "path": "raised", "value": "!raised" }]
-    }
-  },
-  "view": { "source": "view.vx" }
-}
-```
+{flag-manifest}```
 
 The check enforces these rules.
 

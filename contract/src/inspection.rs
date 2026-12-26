@@ -1,8 +1,10 @@
 use crate::Context;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+#[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq, Serialize)]
 pub struct Frame {
+    #[schemars(transform = number)]
     pub sequence: u64,
     pub window: Window,
     pub dock: Context,
@@ -13,14 +15,21 @@ pub struct Frame {
     pub ambiguous: Vec<Element>,
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
+fn number(schema: &mut schemars::Schema) {
+    schema.remove("format");
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, JsonSchema, PartialEq, Serialize)]
 pub struct Window {
+    #[schemars(transform = number)]
     pub width: f32,
+    #[schemars(transform = number)]
     pub height: f32,
+    #[schemars(transform = number)]
     pub scale: f32,
 }
 
-#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+#[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq, Serialize)]
 pub struct Element {
     pub role: Role,
     pub key: String,
@@ -29,17 +38,21 @@ pub struct Element {
     pub bounds: Rect,
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Deserialize, JsonSchema, PartialEq, Serialize)]
 pub struct Rect {
+    #[schemars(transform = number)]
     pub x: f32,
+    #[schemars(transform = number)]
     pub y: f32,
+    #[schemars(transform = number)]
     pub width: f32,
+    #[schemars(transform = number)]
     pub height: f32,
 }
 
 macro_rules! roles {
     ($($variant:ident => $name:literal),+ $(,)?) => {
-        #[derive(Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
+        #[derive(Clone, Copy, Debug, Deserialize, Eq, JsonSchema, Ord, PartialEq, PartialOrd, Serialize)]
         pub enum Role {
             $(#[serde(rename = $name)] $variant),+
         }
@@ -138,15 +151,55 @@ roles! {
 
 #[cfg(test)]
 mod tests {
-    use super::Frame;
+    use super::{Element, Frame, Rect, Role, Window};
+    use crate::Context;
+    use schemars::generate::SchemaSettings;
+
+    fn written() -> Frame {
+        let bounds = Rect {
+            x: 12.0,
+            y: 40.0,
+            width: 180.0,
+            height: 28.0,
+        };
+        Frame {
+            sequence: 12,
+            window: Window {
+                width: 1450.0,
+                height: 940.0,
+                scale: 2.0,
+            },
+            dock: Context::Workspace,
+            dock_focus: Some(Context::Workspace),
+            prepared: true,
+            elements: vec![Element {
+                role: Role::CreateFleet,
+                key: "voyage-1".into(),
+                label: Some("Voyager".into()),
+                bounds,
+            }],
+            ambiguous: vec![Element {
+                role: Role::CreateFleet,
+                key: "voyage-2".into(),
+                label: None,
+                bounds,
+            }],
+        }
+    }
 
     #[test]
-    fn the_documented_frame_is_the_shape_the_app_writes() {
-        let guide = include_str!("../../docs/inspection.md");
-        let example = guide.split("```json\n").nth(1).unwrap();
-        let example = example.split("```").next().unwrap();
-        let documented: serde_json::Value = serde_json::from_str(example).unwrap();
-        let frame: Frame = serde_json::from_value(documented.clone()).unwrap();
-        assert_eq!(serde_json::to_value(frame).unwrap(), documented);
+    fn the_generated_frame_schema_is_the_shape_the_app_writes() {
+        let generated: serde_json::Value =
+            serde_json::from_str(include_str!("../generated/inspectionFrame.schema.json")).unwrap();
+        let schema = SchemaSettings::draft07()
+            .into_generator()
+            .into_root_schema_for::<Frame>();
+        assert_eq!(serde_json::to_value(schema).unwrap(), generated);
+        let frame = serde_json::to_value(written()).unwrap();
+        let declared = generated["properties"].as_object().unwrap();
+        for key in frame.as_object().unwrap().keys() {
+            assert!(declared.contains_key(key), "{key}");
+        }
+        assert_eq!(serde_json::from_value::<Frame>(frame).unwrap(), written());
     }
 }

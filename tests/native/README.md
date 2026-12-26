@@ -2286,7 +2286,7 @@ latency.
 The driver starts the candidate with `--inspect inspection-N.json` in the
 evidence folder, a new file for each launch, and parses each frame with the
 `Frame` type from the `voyager-contract` crate (see
-[the inspection endpoint](../../docs/inspection.md)). A journey names a control
+[the inspection endpoint](../../contract/generated/inspectionFrame.schema.json)). A journey names a control
 with a `Target` from `src/inspection.rs`. A `Target` pairs a role with the key
 that the app gives that role, and its constructors take the id types of the
 contract. No input method takes a coordinate, except `Native::drag_between`,
@@ -2413,7 +2413,7 @@ first preparation is lost. In 5 of 10 runs at `--window 1180x820 --sidebar
 collapsed`, a driver that clicked the toggle as soon as the toggle was drawn
 never saw the sidebar collapse. The canvas reports that state itself, as
 `prepared` in each frame (see
-[the inspection endpoint](../../docs/inspection.md)), and the driver waits for
+[the inspection endpoint](../../contract/generated/inspectionFrame.schema.json)), and the driver waits for
 that report. The driver does not guess it from the drawn terminals.
 
 Pointer input is a click, a double-click, a hover, a wheel or a drag. A drag

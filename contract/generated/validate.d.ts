@@ -8,6 +8,7 @@ export function contextFacts(data: unknown): data is import("./contextFacts").Fa
 export function conversationReply(data: unknown): data is import("./conversationReply").Reply;
 export function conversationRequest(data: unknown): data is import("./conversationRequest").Request;
 export function conversationSnapshot(data: unknown): data is import("./conversationSnapshot").Snapshot;
+export function inspectionFrame(data: unknown): data is import("./inspectionFrame").Frame;
 export function launchCatalog(data: unknown): data is import("./launchCatalog").Catalog;
 export function place(data: unknown): data is import("./place").Place;
 export function processResponse(data: unknown): data is import("./processResponse").ProcessResponse;

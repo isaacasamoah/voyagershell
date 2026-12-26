@@ -144,7 +144,7 @@ missed-event snapshot adopts the terminal if the save did not land.
 
 `voyager` (`app/src/bin/voyager.rs`) is the agent command for workspace
 actions. `voyager --skill` prints its guide,
-[voyager-command.md](voyager-command.md). Core keeps processes, terminals and
+[voyager_command.md](../app/src/voyager_command.md). Core keeps processes, terminals and
 their output, so the command offers none of them.
 
 Voyager's terminal and each terminal Vessel that has a placement, shown or

@@ -216,7 +216,7 @@ fn beside_in_fleet(destination: &ContentDestination) -> bool {
     )
 }
 
-fn offered(action: &Action, bound: bool) -> bool {
+pub(crate) fn offered(action: &Action, bound: bool) -> bool {
     match action {
         Action::FocusVessel { .. }
         | Action::ConfirmVoyageClose { .. }
