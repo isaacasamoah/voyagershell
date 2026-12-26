@@ -4,11 +4,12 @@ use super::{Cases, Verdict, cases};
 use crate::frames::rank;
 use crate::inspection::{Target, centre, contains};
 use crate::native::{
-    Defect, EXPECTATION, KEY_SPACING, LOOK, Lines, Native, Patch, Terminal, boxes, changed, pid,
-    quote, repainted, state, vessels,
+    Defect, ECHO_CEILING, ECHO_LIMIT, EXPECTATION, KEY_SPACING, LOOK, Lines, Native, Patch,
+    Terminal, boxes, changed, pid, quote, repainted, state, vessels,
 };
 use crate::probe::{BLOCKS, COMPOSER, COMPOSER_ROW, READY, SIGNALS, WAITING, composer_column};
 use crate::sandbox;
+use crate::stall::{self, Samples, Span};
 use crate::system::{Identity, PATIENCE, TimedOut, poll, settle, until};
 use crate::x11::{Chord, Echo, Exchange, Geometry, Key, Pixels, Reading, Selection as Owned};
 use anyhow::{Context as _, Result, ensure};
@@ -72,8 +73,6 @@ const SHELL_PROMPT: u16 = 2;
 const SHELL_CLICK: u16 = SHELL_PROMPT + 7;
 const TIMED_KEYS: usize = 200;
 const ECHOED: [char; 2] = ['a', 'o'];
-const ECHO_LIMIT_MS: f64 = 60.;
-const ECHO_CEILING_MS: f64 = 100.;
 
 struct Probe {
     name: &'static str,
@@ -978,6 +977,7 @@ fn typing_echo(native: &Native, terminal: &Terminal) -> Result<Verdict> {
     let erased = terminal.settled(native, "echo-erased", |look| look == &blank)?;
     let watched = changed(&blank, &typed).context("The first typed letter changed no pixel")?;
     let mut echoes: Vec<Echo> = Vec::with_capacity(TIMED_KEYS);
+    let probe = stall::Probe::start()?;
     for index in 0..TIMED_KEYS {
         let key = match index % 2 {
             0 => Key::Char(ECHOED[index / 2 % ECHOED.len()]),
@@ -986,11 +986,18 @@ fn typing_echo(native: &Native, terminal: &Terminal) -> Result<Verdict> {
         let echo = native.echo(key, watched, echoes.last(), KEY_SPACING)?;
         echoes.push(echo);
     }
+    let stalls = probe.stop()?;
     native.press(Key::Char('d').ctrl())?;
     let left = poll(PATIENCE, LOOK, true, || {
         Ok((terminal.foreground(native)? != "cat").then_some(()))
     })?;
     let timing = Timing::of(&echoes);
+    let seen = Samples::judged(
+        echoes
+            .iter()
+            .filter_map(|echo| Some(Span::new(echo.sent, echo.seen?)))
+            .collect(),
+    );
     Verdict::new()
         .expect(
             "a typed letter changed the watched cells and Backspace returned them to their blank look",
@@ -1000,13 +1007,17 @@ fn typing_echo(native: &Native, terminal: &Terminal) -> Result<Verdict> {
             "every timed key changed the watched cells before the patience ran out",
             timing.missed == 0,
         )
-        .expect(
+        .expect_timed(
             "19 in 20 timed keys were echoed in under 60 ms",
-            timing.within(ECHO_LIMIT_MS) * 20 >= timing.keys * 19,
+            &stalls,
+            &seen,
+            |took, _| took.iter().filter(|took| took.under(ECHO_LIMIT)).count() * 20 >= TIMED_KEYS * 19,
         )
-        .expect(
+        .expect_timed(
             "no timed key took over 100 ms to echo",
-            timing.missed == 0 && timing.max_ms.is_some_and(|max| max <= ECHO_CEILING_MS),
+            &stalls,
+            &seen,
+            |took, _| took.iter().all(|took| took.within(ECHO_CEILING)),
         )
         .expect("Ctrl+D on the empty line ended cat", left.is_some())
         .observed("watched", watched)?
@@ -1029,14 +1040,6 @@ struct Timing {
 }
 
 impl Timing {
-    fn within(&self, limit_ms: f64) -> usize {
-        self.samples_ms
-            .iter()
-            .flatten()
-            .filter(|sample| **sample < limit_ms)
-            .count()
-    }
-
     fn of(echoes: &[Echo]) -> Self {
         let millis = |micros: u64| micros as f64 / 1e3;
         let samples: Vec<Option<u64>> = echoes
@@ -1049,7 +1052,7 @@ impl Timing {
         let captures: u32 = echoes.iter().map(|echo| echo.captures).sum();
         let capturing: Duration = echoes.iter().map(|echo| echo.capturing).sum();
         Self {
-            measure: "X server time from the XTest key press to the first capture of the watched cells that differs, polled every 1 ms",
+            measure: "Verifier monotonic time from just before the XTest key press to the end of the first capture of the watched cells that differs, polled every 1 ms",
             keys: echoes.len(),
             missed: samples.iter().filter(|sample| sample.is_none()).count(),
             changed_between_keys: echoes

@@ -1,4 +1,5 @@
 use crate::agent::SLOW_TURN;
+use crate::stall::Span;
 use crate::system::poll;
 use anyhow::Result;
 use serde::{Serialize, Serializer};
@@ -40,6 +41,9 @@ pub const STRIPS_AT_REST: Owed = Owed::millis(100);
 pub const VESSEL_CLOSED: Owed = Owed::secs(1);
 pub const FLOAT_SPACING: Owed = Owed::millis(90);
 pub const KEY_SPACING: Owed = Owed::millis(100);
+pub const ECHO_LIMIT: Owed = Owed::millis(60);
+pub const ECHO_CEILING: Owed = Owed::millis(100);
+pub const CALL_LIMIT: Owed = Owed::millis(50);
 pub const STATUS_AFTER_CLICK: Owed = Owed::millis(600);
 pub const CHAT_FOLLOW_LOOK: Owed = Owed::millis(500);
 pub const PROBE_AFTER_DOCK: Owed = Owed::millis(50);
@@ -75,12 +79,22 @@ impl Elapsed {
         self.0 <= owed.within
     }
 
+    pub fn under(self, owed: Owed) -> bool {
+        self.0 < owed.within
+    }
+
     pub fn micros(self) -> u64 {
         u64::try_from(self.0.as_micros()).unwrap_or(u64::MAX)
     }
 
     pub fn under_share_of(self, hold_ms: u64, parts: u64) -> bool {
         self.0.as_millis() * u128::from(parts) < u128::from(hold_ms)
+    }
+}
+
+impl From<Duration> for Elapsed {
+    fn from(duration: Duration) -> Self {
+        Self(duration)
     }
 }
 
@@ -100,6 +114,10 @@ impl Stopwatch {
 
     pub fn lap(&self) -> Elapsed {
         Elapsed(self.0.elapsed())
+    }
+
+    pub fn span(&self) -> Span {
+        Span::new(self.0, self.0.elapsed())
     }
 
     pub fn until(&self, later: Stopwatch) -> Elapsed {

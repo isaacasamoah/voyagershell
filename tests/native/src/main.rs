@@ -27,6 +27,7 @@ mod request_relay;
 mod sandbox;
 #[cfg(test)]
 mod scratch;
+mod stall;
 mod system;
 mod x11;
 
@@ -495,11 +496,7 @@ fn journey(
         bail!("{}", outcomes.unrun_message(case));
     }
     acknowledge(gate, &native.system)?;
-    gate.step(if outcomes.passed() {
-        Event::Match
-    } else {
-        Event::Mismatch
-    })
+    gate.step(outcomes.observation())
 }
 
 fn acknowledge(gate: &mut Run, system: &System) -> Result<()> {
@@ -640,6 +637,7 @@ fn drive(plan: Plan) -> Result<i32> {
     }
     let mut report = json!({"schema":3,"journey":plan.journey,"selection":outcomes.selection(),"role":plan.role,"runtimeResult":verdict,"lifecycle":gate,"error":error,"firstFailingCheck":first_failure,"bundle":bundled.then_some("bundle"),"fault":plan.fault,"audio":plan.audio,"coreDelay":plan.core_delay,"layout":plan.surface,"recordingError":recording_error,"cleanupErrors":cleanup_errors,"evidenceRetained":evidence_retained,"binary":tested.path,"sha256":tested.sha256,"sourceCommit":source_commit,"second":second,"secondSourceCommit":second_source_commit,"builds":native.builds(),"hcSha256":native.hc.sha256,"verificationSource":built_source(),"verifierSha256":system::digest(&std::env::current_exe()?)?,"session":native.system.session,"qualityResult":"independent ETC/ORTH/DRY review required","limits":system::LIMITS});
     report["host"] = json!({"cpus":system::host_cpus(),"loadAtStart":load_at_start,"loadAtEnd":system::host_load()});
+    report["timed"] = outcomes.timed();
     if let Some(Ok(summary)) = frames {
         report["frames"] = summary;
     }
@@ -878,6 +876,7 @@ const SOURCES: &[(&str, &[u8])] = &[
     ("src/request_relay.rs", include_bytes!("request_relay.rs")),
     ("src/sandbox.rs", include_bytes!("sandbox.rs")),
     ("src/scratch.rs", include_bytes!("scratch.rs")),
+    ("src/stall.rs", include_bytes!("stall.rs")),
     ("src/system.rs", include_bytes!("system.rs")),
     ("src/x11.rs", include_bytes!("x11.rs")),
     ("src/x11/clipboard.rs", include_bytes!("x11/clipboard.rs")),

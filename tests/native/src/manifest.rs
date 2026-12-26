@@ -94,6 +94,8 @@ struct Run {
     journey: String,
     #[serde(rename = "runtimeResult")]
     runtime_result: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    blame: Option<String>,
     sha256: String,
     checks: String,
     partial: bool,
@@ -204,6 +206,9 @@ fn run(folder: &Path, input: &RunInput) -> Result<Run> {
         selection: partial.then(|| selection.cloned()).flatten(),
         journey: field(&checks, "journey", &input.path)?,
         runtime_result: field(&checks, "runtimeResult", &input.path)?,
+        blame: checks["firstFailingCheck"]["blame"]
+            .as_str()
+            .map(str::to_owned),
         sha256: field(&checks, "sha256", &input.path)?,
         path: normal(&input.path)?,
         role,
@@ -435,6 +440,39 @@ fn passed_head_runs(
     Ok(passed)
 }
 
+fn covered(verdict: &Value, needed: &[&str], passed: &[Passed]) -> Result<()> {
+    let absent = missing(needed, passed);
+    ensure!(
+        absent.is_empty(),
+        "No passing head run on one build covers every case of: {}{}",
+        absent.join(", "),
+        stalled(verdict, &absent)
+    );
+    Ok(())
+}
+
+fn stalled(verdict: &Value, absent: &[&str]) -> String {
+    let stalled: BTreeSet<&str> = verdict["runs"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|run| {
+            run["role"] == "head"
+                && run["runtimeResult"] == "inconclusive"
+                && run["blame"] == "host"
+        })
+        .filter_map(|run| run["journey"].as_str())
+        .filter(|journey| absent.contains(journey))
+        .collect();
+    if stalled.is_empty() {
+        return String::new();
+    }
+    format!(
+        ". The machine stalled during a timed check of {}, so that run is inconclusive and counts as no pass; rerun it on a quiet machine, because only a result from a quiet machine decides it",
+        stalled.into_iter().collect::<Vec<_>>().join(", ")
+    )
+}
+
 pub fn repository() -> Result<PathBuf> {
     Ok(PathBuf::from(
         git(Path::new("."), &["rev-parse", "--show-toplevel"])?.trim(),
@@ -509,12 +547,7 @@ pub fn status_command(args: &[String], root: &Path, source: &str) -> Result<i32>
     let base = git(root, &["merge-base", "origin/main", "HEAD"])?;
     let needed = required(root, scope, &format!("{}..HEAD", base.trim()))?;
     let passed = passed_head_runs(&folder, &verdict, source, &head)?;
-    let absent = missing(&needed, &passed);
-    ensure!(
-        absent.is_empty(),
-        "No passing head run on one build covers every case of: {}",
-        absent.join(", ")
-    );
+    covered(&verdict, &needed, &passed)?;
     post(
         root,
         &head,
@@ -585,6 +618,40 @@ mod tests {
     fn refused(stamp: Value, recorded_by: &str, says: &str) {
         let error = format!("{:#}", status_runs(stamp, recorded_by).unwrap_err());
         assert!(error.contains(says), "{error}");
+    }
+
+    #[test]
+    fn a_run_the_machine_stalled_counts_as_no_pass_and_asks_for_a_quiet_rerun() {
+        let scratch = Scratch::new("stalled").unwrap();
+        let run = scratch.path().join("head-1");
+        fs::create_dir_all(&run).unwrap();
+        let checks = json!({"journey":"terminal-input","runtimeResult":"inconclusive","sha256":"b1","role":"head","firstFailingCheck":{"check":"typing-echo","blame":"host"}});
+        fs::write(run.join("checks.json"), checks.to_string()).unwrap();
+        let input = Input {
+            pr: 1,
+            head: HEAD.into(),
+            runs: vec![RunInput {
+                path: "head-1".into(),
+                role: None,
+                partial: false,
+            }],
+            gates: Vec::new(),
+            mutants: Vec::new(),
+            perf: Vec::new(),
+            media: Vec::new(),
+        };
+        let verdict = build(scratch.path(), input).unwrap();
+        assert_eq!(verdict["runs"][0]["blame"], "host");
+        let passed = passed_head_runs(scratch.path(), &verdict, "verifier", HEAD).unwrap();
+        let refusal = covered(&verdict, &["terminal-input"], &passed).unwrap_err();
+        let refusal = refusal.to_string();
+        assert!(refusal.contains("terminal-input"), "{refusal}");
+        assert!(refusal.contains("rerun it on a quiet machine"), "{refusal}");
+        let failed = json!({"runs":[{"role":"head","journey":"terminal-input","runtimeResult":"failed","blame":"product"}]});
+        let refusal = covered(&failed, &["terminal-input"], &[])
+            .unwrap_err()
+            .to_string();
+        assert!(!refusal.contains("quiet machine"), "{refusal}");
     }
 
     #[test]
