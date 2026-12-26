@@ -163,7 +163,7 @@ test("the tag a release names comes from the call or the pushed tag, and the bui
 
 test("publish needs the build and the gates, runs in the release environment and only for a push", () => {
   const publish = job(release, "publish");
-  assert.match(publish, /needs: \[build, gates\]/);
+  assert.match(publish, /needs: \[build, gates, attest\]/);
   assert.match(publish, /environment: release\n/);
   assert.match(publish, /if: github.event_name == 'push'\n/);
   assert.match(publish, /contents: write/);
@@ -273,6 +273,65 @@ test("write access in the tag workflow belongs to the tag job and the call that 
     }
   }
   assert.doesNotMatch(tagRelease.replace(tag, "").replace(call, ""), /write/);
+});
+
+test("the call grants every permission a release.yml job asks for, because a called job cannot hold more than its caller", () => {
+  const call = job(tagRelease, "release");
+  const levels = { none: 0, read: 1, write: 2 };
+  const granted = (text, name) =>
+    levels[
+      new RegExp(`^ {6}${name}: (read|write)$`, "m").exec(text)?.[1] ?? "none"
+    ];
+  for (const name of ["build", "attest", "gates", "publish"]) {
+    const asks = [
+      ...job(release, name).matchAll(/^ {6}([a-z-]+): (read|write)$/gm),
+    ];
+    for (const [, permission, level] of asks) {
+      assert.ok(
+        granted(call, permission) >= levels[level],
+        `${name} asks for ${permission}: ${level}`,
+      );
+    }
+  }
+});
+
+test("the archive is attested after the build, verified, and checked again before it is published", () => {
+  const attest = job(release, "attest");
+  assert.match(attest, /needs: build\n/);
+  assert.doesNotMatch(attest, /^ {4}if:/m);
+  assert.match(attest, /id-token: write\n/);
+  assert.match(attest, /attestations: write\n/);
+  assert.match(
+    attest,
+    /uses: actions\/attest-build-provenance@[0-9a-f]{40} # v\d[\s\S]*subject-path: dist\/voyagershell-linux-x86_64.tar.gz\n/,
+  );
+  const verify =
+    /gh attestation verify dist\/voyagershell-linux-x86_64.tar.gz -R "\$GITHUB_REPOSITORY"/;
+  assert.match(attest, verify);
+  assert.ok(
+    attest.indexOf("attest-build-provenance") <
+      attest.indexOf("gh attestation verify"),
+  );
+  const publish = job(release, "publish");
+  assert.match(publish, verify);
+  assert.ok(
+    publish.indexOf("gh attestation verify") <
+      publish.indexOf("gh release create"),
+  );
+  assert.doesNotMatch(
+    release.replace(attest, ""),
+    /id-token: write|attestations: write/,
+  );
+});
+
+test("the release carries a manifest.json that lists the archive and install.sh with their sha256", () => {
+  const manifest =
+    /node scripts\/release-data.cjs assets \\\n(?:.*\\\n)*\s+dist\/voyagershell-linux-x86_64.tar.gz dist\/install.sh > dist\/manifest.json/;
+  assert.match(job(release, "build"), manifest);
+  assert.match(
+    job(release, "publish"),
+    /gh release create .*\\\n.*\\\n\s+dist\/voyagershell-linux-x86_64.tar.gz dist\/install.sh dist\/manifest.json\n/,
+  );
 });
 
 test("a tag job is never cancelled and two commits never share one", () => {

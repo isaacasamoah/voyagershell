@@ -1,6 +1,7 @@
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use std::{
+    ffi::OsStr,
     fmt, fs, io,
     os::unix::fs::symlink,
     path::{Path, PathBuf},
@@ -42,6 +43,9 @@ impl fmt::Display for Version {
 pub const SHELL: &str = "voyager-shell";
 pub const COMMAND: &str = "voyager";
 const BUILDS: &str = "builds";
+pub(crate) const LOGS: &str = "logs";
+pub(crate) const BIN: &str = ".local/bin";
+const LAUNCHER: &str = "voyagershell.desktop";
 const PART: &str = ".part";
 const START: &str = "start.json";
 const START_LIMIT: u64 = 8192;
@@ -99,6 +103,33 @@ pub enum Choice {
     Skipped(Version),
 }
 
+#[derive(Debug, Default, Eq, PartialEq)]
+pub struct Uninstalled {
+    pub removed: Vec<PathBuf>,
+    pub kept: Vec<PathBuf>,
+    pub profile: Option<PathBuf>,
+}
+
+impl Uninstalled {
+    fn sweep(&mut self, path: PathBuf) -> Result<(), String> {
+        if take(&path).map_err(|error| format!("{}: {error}", path.display()))? {
+            self.removed.push(path);
+        }
+        Ok(())
+    }
+
+    fn sweep_if(&mut self, path: PathBuf, ours: bool) -> Result<(), String> {
+        if ours {
+            self.sweep(path)
+        } else {
+            if path.symlink_metadata().is_ok() {
+                self.kept.push(path);
+            }
+            Ok(())
+        }
+    }
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct StartFile {
@@ -110,6 +141,16 @@ pub(crate) fn digest(path: &Path) -> io::Result<String> {
     let mut hasher = Sha256::new();
     io::copy(&mut fs::File::open(path)?, &mut hasher)?;
     Ok(format!("{:x}", hasher.finalize()))
+}
+
+fn take(path: &Path) -> io::Result<bool> {
+    let removed = match fs::symlink_metadata(path) {
+        Ok(found) if found.is_dir() => fs::remove_dir_all(path),
+        Ok(_) => fs::remove_file(path),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(false),
+        Err(error) => return Err(error),
+    };
+    absent(removed).map(|()| true)
 }
 
 fn absent(result: io::Result<()>) -> io::Result<()> {
@@ -432,6 +473,58 @@ impl Install {
             .all(|(file, expected)| digest(&build.join(file)).ok().as_ref() == Some(expected))
     }
 
+    pub fn uninstall(&self, home: &Path, running: &[PathBuf]) -> Result<Uninstalled, String> {
+        let builds = self.root.join(BUILDS);
+        if running
+            .iter()
+            .any(|exe| exe.starts_with(&builds) && exe.file_name() == Some(OsStr::new(SHELL)))
+        {
+            return Err(format!(
+                "VoyagerShell is running from {}. Quit it, then run voyager uninstall again. Nothing was removed, and your programs keep running.",
+                self.root.display()
+            ));
+        }
+        let command = home.join(BIN).join(COMMAND);
+        let launcher = self.root.with_file_name("applications").join(LAUNCHER);
+        let mut done = Uninstalled {
+            profile: self.start().ok().map(|start| start.profile),
+            ..Uninstalled::default()
+        };
+        done.sweep_if(command.clone(), self.points_here(&command))?;
+        done.sweep_if(launcher.clone(), starts(&launcher, &command))?;
+        for build in children(&builds)? {
+            done.sweep(build)?;
+        }
+        absent(fs::remove_dir(&builds))
+            .map_err(|error| format!("{}: {error}", builds.display()))?;
+        for name in [Link::Next, Link::Previous, Link::Current].map(Link::name) {
+            done.sweep(self.root.join(name))?;
+        }
+        for name in [START, SKIPPED, LOGS] {
+            done.sweep(self.root.join(name))?;
+        }
+        match fs::remove_dir(&self.root) {
+            Ok(()) => done.removed.push(self.root.clone()),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            Err(error) if error.kind() == io::ErrorKind::DirectoryNotEmpty => {
+                done.kept.extend(children(&self.root)?);
+            }
+            Err(error) => return Err(format!("{}: {error}", self.root.display())),
+        }
+        Ok(done)
+    }
+
+    fn points_here(&self, link: &Path) -> bool {
+        let Ok(target) = fs::read_link(link) else {
+            return false;
+        };
+        target == self.command()
+            || matches!(
+                (fs::canonicalize(link), fs::canonicalize(self.command())),
+                (Ok(linked), Ok(here)) if linked == here
+            )
+    }
+
     pub fn prune(&self, running: &[PathBuf]) -> io::Result<Vec<String>> {
         let mut kept = Vec::new();
         for link in Link::ALL {
@@ -459,6 +552,26 @@ impl Install {
             removed.push(name);
         }
         Ok(removed)
+    }
+}
+
+fn starts(launcher: &Path, command: &Path) -> bool {
+    let wanted = format!("Exec={} start", command.display());
+    fs::read_to_string(launcher).is_ok_and(|text| text.lines().any(|line| line == wanted))
+}
+
+fn children(folder: &Path) -> Result<Vec<PathBuf>, String> {
+    let read = || -> io::Result<Vec<PathBuf>> {
+        let mut found = fs::read_dir(folder)?
+            .map(|entry| entry.map(|entry| entry.path()))
+            .collect::<io::Result<Vec<_>>>()?;
+        found.sort();
+        Ok(found)
+    };
+    match read() {
+        Ok(found) => Ok(found),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(Vec::new()),
+        Err(error) => Err(format!("{}: {error}", folder.display())),
     }
 }
 
