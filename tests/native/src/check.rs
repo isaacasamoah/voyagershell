@@ -1,3 +1,4 @@
+use crate::features::git;
 use crate::manifest;
 use anyhow::{Context, Result, bail, ensure};
 use std::io::{self, Write};
@@ -53,12 +54,37 @@ jobs! {
     Model => "model",
 }
 
+#[derive(Clone, Copy)]
+enum Needed {
+    Always,
+    WhenChanged(fn(&Path) -> Result<Vec<String>>),
+}
+
 pub struct Check {
     pub id: &'static str,
     job: Job,
     run: &'static [&'static str],
     base: bool,
+    needed: Needed,
     pub serves: &'static [Principle],
+}
+
+const MODEL_RECORD: &str = "tests/formal/core-viewers/covered.sha256";
+
+fn core_viewers_watched(root: &Path) -> Result<Vec<String>> {
+    let record = std::fs::read_to_string(root.join(MODEL_RECORD))
+        .with_context(|| format!("could not read {MODEL_RECORD}"))?;
+    let mut watched = vec![
+        "tests/formal/core-viewers".to_owned(),
+        ".agents/skills/core-viewers".to_owned(),
+    ];
+    for line in record.lines() {
+        let (_, path) = line.split_once("  ").with_context(|| {
+            format!("{MODEL_RECORD} has a line that is not a digest and a path: {line}")
+        })?;
+        watched.push(path.to_owned());
+    }
+    Ok(watched)
 }
 
 pub const CHECKS: &[Check] = &[
@@ -76,6 +102,7 @@ pub const CHECKS: &[Check] = &[
             "test_*.py",
         ],
         base: false,
+        needed: Needed::Always,
         serves: &[Principle::ChecksTellTheTruth],
     },
     Check {
@@ -83,6 +110,7 @@ pub const CHECKS: &[Check] = &[
         job: Job::Node,
         run: &["npm", "run", "format:check"],
         base: false,
+        needed: Needed::Always,
         serves: &[],
     },
     Check {
@@ -90,6 +118,7 @@ pub const CHECKS: &[Check] = &[
         job: Job::Node,
         run: &["npm", "test"],
         base: false,
+        needed: Needed::Always,
         serves: &[Principle::ChecksTellTheTruth],
     },
     Check {
@@ -97,6 +126,7 @@ pub const CHECKS: &[Check] = &[
         job: Job::Node,
         run: &["npm", "run", "contract:check"],
         base: false,
+        needed: Needed::Always,
         serves: &[Principle::OneSourceForEachFact],
     },
     Check {
@@ -104,6 +134,7 @@ pub const CHECKS: &[Check] = &[
         job: Job::Node,
         run: &["npm", "run", "architecture:check"],
         base: false,
+        needed: Needed::Always,
         serves: &[Principle::OneSourceForEachFact],
     },
     Check {
@@ -120,6 +151,7 @@ pub const CHECKS: &[Check] = &[
             "--check",
         ],
         base: false,
+        needed: Needed::Always,
         serves: &[Principle::OneSourceForEachFact],
     },
     Check {
@@ -127,6 +159,7 @@ pub const CHECKS: &[Check] = &[
         job: Job::Node,
         run: &["npm", "run", "notices:check", "--"],
         base: true,
+        needed: Needed::Always,
         serves: &[Principle::OneSourceForEachFact],
     },
     Check {
@@ -134,6 +167,7 @@ pub const CHECKS: &[Check] = &[
         job: Job::Node,
         run: &["npm", "run", "core-schema:check"],
         base: false,
+        needed: Needed::Always,
         serves: &[Principle::OneSourceForEachFact],
     },
     Check {
@@ -141,6 +175,7 @@ pub const CHECKS: &[Check] = &[
         job: Job::Node,
         run: &["npm", "run", "comments:check", "--"],
         base: true,
+        needed: Needed::Always,
         serves: &[Principle::OneSourceForEachFact],
     },
     Check {
@@ -148,6 +183,7 @@ pub const CHECKS: &[Check] = &[
         job: Job::Node,
         run: &["npm", "run", "prose:check", "--"],
         base: true,
+        needed: Needed::Always,
         serves: &[Principle::OneSourceForEachFact],
     },
     Check {
@@ -155,6 +191,7 @@ pub const CHECKS: &[Check] = &[
         job: Job::Rust,
         run: &["cargo", "fmt", "--all", "--check"],
         base: false,
+        needed: Needed::Always,
         serves: &[],
     },
     Check {
@@ -162,6 +199,7 @@ pub const CHECKS: &[Check] = &[
         job: Job::Rust,
         run: &["cargo", "test", "--workspace", "--locked"],
         base: false,
+        needed: Needed::Always,
         serves: &[],
     },
     Check {
@@ -178,6 +216,7 @@ pub const CHECKS: &[Check] = &[
             "warnings",
         ],
         base: false,
+        needed: Needed::Always,
         serves: &[],
     },
     Check {
@@ -191,6 +230,7 @@ pub const CHECKS: &[Check] = &[
             "tests/native/Cargo.toml",
         ],
         base: false,
+        needed: Needed::Always,
         serves: &[],
     },
     Check {
@@ -208,6 +248,7 @@ pub const CHECKS: &[Check] = &[
             "warnings",
         ],
         base: false,
+        needed: Needed::Always,
         serves: &[],
     },
     Check {
@@ -223,6 +264,7 @@ pub const CHECKS: &[Check] = &[
             "lint",
         ],
         base: false,
+        needed: Needed::Always,
         serves: &[Principle::ChecksTellTheTruth],
     },
     Check {
@@ -236,13 +278,23 @@ pub const CHECKS: &[Check] = &[
             "tests/native/Cargo.toml",
         ],
         base: false,
+        needed: Needed::Always,
         serves: &[Principle::ChecksTellTheTruth],
+    },
+    Check {
+        id: "core-viewers-fingerprint",
+        job: Job::Model,
+        run: &["sh", "tests/formal/core-viewers/covered.sh"],
+        base: false,
+        needed: Needed::Always,
+        serves: &[Principle::ProgramsOutliveViews],
     },
     Check {
         id: "core-viewers-model",
         job: Job::Model,
         run: &["sh", "tests/formal/core-viewers/check.sh"],
         base: false,
+        needed: Needed::WhenChanged(core_viewers_watched),
         serves: &[Principle::ProgramsOutliveViews],
     },
 ];
@@ -328,20 +380,41 @@ fn command(check: &Check, base: &str, root: &Path) -> Command {
 #[derive(Debug, Eq, PartialEq)]
 enum Outcome {
     Passed,
+    NotNeeded,
     Exited(i32),
     Signaled(i32),
     NotStarted(String),
 }
 
-fn run_one(check: &Check, base: &str, root: &Path) -> (Outcome, Duration) {
+fn needed(check: &Check, options: &Options, root: &Path) -> Result<bool> {
+    let Needed::WhenChanged(watched) = check.needed else {
+        return Ok(true);
+    };
+    if options.only.is_some() {
+        return Ok(true);
+    }
+    let paths = watched(root)?;
+    let mut args = vec!["diff", "--name-only", options.base.as_str(), "--"];
+    args.extend(paths.iter().map(String::as_str));
+    Ok(!git(root, &args)?.trim().is_empty())
+}
+
+fn run_one(check: &Check, options: &Options, root: &Path) -> (Outcome, Duration) {
     let started = Instant::now();
-    let outcome = match command(check, base, root).status() {
-        Ok(status) if status.success() => Outcome::Passed,
-        Ok(status) => match (status.code(), status.signal()) {
-            (Some(code), _) => Outcome::Exited(code),
-            (None, signal) => Outcome::Signaled(signal.unwrap_or_default()),
+    let outcome = match needed(check, options, root) {
+        Err(error) => Outcome::NotStarted(format!(
+            "could not tell whether the diff against {} needs it: {error:#}",
+            options.base
+        )),
+        Ok(false) => Outcome::NotNeeded,
+        Ok(true) => match command(check, &options.base, root).status() {
+            Ok(status) if status.success() => Outcome::Passed,
+            Ok(status) => match (status.code(), status.signal()) {
+                (Some(code), _) => Outcome::Exited(code),
+                (None, signal) => Outcome::Signaled(signal.unwrap_or_default()),
+            },
+            Err(error) => Outcome::NotStarted(format!("could not start {}: {error}", check.run[0])),
         },
-        Err(error) => Outcome::NotStarted(format!("could not start {}: {error}", check.run[0])),
     };
     (outcome, started.elapsed())
 }
@@ -349,6 +422,7 @@ fn run_one(check: &Check, base: &str, root: &Path) -> (Outcome, Duration) {
 fn line(id: &str, outcome: &Outcome, took: Duration) -> String {
     let seconds = took.as_secs_f64();
     match outcome {
+        Outcome::NotNeeded => format!("SKIP {id} (not needed for this diff)"),
         Outcome::Passed => format!("PASS {id} ({seconds:.1} s)"),
         Outcome::Exited(code) => format!("FAIL {id} (exit {code}, {seconds:.1} s)"),
         Outcome::Signaled(signal) => format!("FAIL {id} (signal {signal}, {seconds:.1} s)"),
@@ -374,22 +448,30 @@ fn execute(
         .collect();
     let began = Instant::now();
     let mut failed = Vec::new();
+    let mut not_needed = 0;
     for check in &selected {
-        let (outcome, took) = run_one(check, &options.base, root);
+        let (outcome, took) = run_one(check, options, root);
         writeln!(out, "{}", line(check.id, &outcome, took))?;
-        if outcome != Outcome::Passed {
-            failed.push(check.id);
+        match outcome {
+            Outcome::Passed => {}
+            Outcome::NotNeeded => not_needed += 1,
+            _ => failed.push(check.id),
         }
     }
     let total = began.elapsed().as_secs_f64();
+    let ran = selected.len() - not_needed;
     if failed.is_empty() {
-        writeln!(out, "{} checks passed ({total:.1} s)", selected.len())?;
+        let skipped = if not_needed == 0 {
+            String::new()
+        } else {
+            format!(", {not_needed} not needed")
+        };
+        writeln!(out, "{ran} checks passed{skipped} ({total:.1} s)")?;
     } else {
         writeln!(
             out,
-            "{} of {} checks failed ({total:.1} s): {}",
+            "{} of {ran} checks failed ({total:.1} s): {}",
             failed.len(),
-            selected.len(),
             failed.join(", ")
         )?;
     }
@@ -415,12 +497,16 @@ pub fn run(args: &[String]) -> Result<i32> {
 mod tests {
     use super::*;
     use crate::alone::alone_with;
+    use crate::scratch::Scratch;
+    use std::path::PathBuf;
+    use std::process::Output;
 
     const PASSES: Check = Check {
         id: "passes",
         job: Job::Node,
         run: &["sh", "-c", "exit 0"],
         base: false,
+        needed: Needed::Always,
         serves: &[],
     };
     const FAILS: Check = Check {
@@ -428,6 +514,7 @@ mod tests {
         job: Job::Rust,
         run: &["sh", "-c", "exit 3"],
         base: false,
+        needed: Needed::Always,
         serves: &[],
     };
     const LATER: Check = Check {
@@ -435,6 +522,7 @@ mod tests {
         job: Job::Rust,
         run: &["sh", "-c", "exit 0"],
         base: false,
+        needed: Needed::Always,
         serves: &[],
     };
     const WITH_BASE: Check = Check {
@@ -442,6 +530,7 @@ mod tests {
         job: Job::Node,
         run: &["sh", "-c", "test \"$0 $1\" = '--base some-rev'"],
         base: true,
+        needed: Needed::Always,
         serves: &[],
     };
     const WITHOUT_BASE: Check = Check {
@@ -449,6 +538,7 @@ mod tests {
         job: Job::Node,
         run: &["sh", "-c", "test \"$#\" -eq 0 && test \"$0\" != --base"],
         base: false,
+        needed: Needed::Always,
         serves: &[],
     };
 
@@ -461,8 +551,12 @@ mod tests {
     }
 
     fn go(table: &[Check], args: &[&str]) -> (Result<i32>, Vec<String>) {
+        go_in(root(), table, args)
+    }
+
+    fn go_in(root: &Path, table: &[Check], args: &[&str]) -> (Result<i32>, Vec<String>) {
         let mut out = Vec::new();
-        let code = check_with(table, &arguments(args), root(), &mut out);
+        let code = check_with(table, &arguments(args), root, &mut out);
         let lines = String::from_utf8(out)
             .unwrap()
             .lines()
@@ -499,6 +593,7 @@ mod tests {
             job: Job::Node,
             run: &["voyager-no-such-program"],
             base: false,
+            needed: Needed::Always,
             serves: &[],
         };
         let (code, lines) = go(&[MISSING, LATER], &[]);
@@ -517,6 +612,7 @@ mod tests {
             job: Job::Node,
             run: &["sh", "-c", "kill -9 $$"],
             base: false,
+            needed: Needed::Always,
             serves: &[],
         };
         let (code, lines) = go(&[KILLED], &[]);
@@ -632,6 +728,7 @@ mod tests {
                 job: Job::Node,
                 run,
                 base: false,
+                needed: Needed::Always,
                 serves: &[],
             };
             let (code, lines) = go(&[sees_none], &[]);
@@ -641,6 +738,192 @@ mod tests {
             );
             Ok(())
         })
+    }
+
+    fn watches_the_watched_folder(_: &Path) -> Result<Vec<String>> {
+        Ok(vec!["watched".to_owned()])
+    }
+
+    const GATED: Check = Check {
+        id: "gated",
+        job: Job::Node,
+        run: &["sh", "-c", "exit 3"],
+        base: false,
+        needed: Needed::WhenChanged(watches_the_watched_folder),
+        serves: &[],
+    };
+
+    fn commit(folder: &Scratch, files: &[(&str, &str)]) {
+        for (path, text) in files {
+            let file = folder.path().join(path);
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            std::fs::write(file, text).unwrap();
+        }
+        git(folder.path(), &["add", "-A"]).unwrap();
+        git(
+            folder.path(),
+            &[
+                "-c",
+                "user.name=test",
+                "-c",
+                "user.email=test@example.invalid",
+                "-c",
+                "commit.gpgsign=false",
+                "-c",
+                "core.hooksPath=/dev/null",
+                "commit",
+                "-q",
+                "-m",
+                "step",
+            ],
+        )
+        .unwrap();
+    }
+
+    fn repo(then: &[(&str, &str)]) -> Scratch {
+        let folder = Scratch::new("check-gate").unwrap();
+        git(folder.path(), &["init", "-q"]).unwrap();
+        commit(&folder, &[("watched/a", "1"), ("other/b", "1")]);
+        commit(&folder, then);
+        folder
+    }
+
+    #[test]
+    fn a_check_is_not_needed_when_the_diff_leaves_what_it_watches_alone() {
+        let folder = repo(&[("other/b", "2")]);
+        let (code, lines) = go_in(folder.path(), &[GATED], &["--base", "HEAD^1"]);
+        assert_eq!(code.unwrap(), 0, "{lines:?}");
+        assert_eq!(lines[0], "SKIP gated (not needed for this diff)");
+        assert!(
+            lines[1].starts_with("0 checks passed, 1 not needed ("),
+            "{lines:?}"
+        );
+    }
+
+    #[test]
+    fn a_check_runs_when_the_diff_changes_deletes_or_adds_what_it_watches() {
+        for change in [("watched/a", "2"), ("watched/new", "1")] {
+            let folder = repo(&[change]);
+            let (code, lines) = go_in(folder.path(), &[GATED], &["--base", "HEAD^1"]);
+            assert_eq!(code.unwrap(), 1, "{change:?} {lines:?}");
+            assert!(
+                lines[0].starts_with("FAIL gated (exit 3, "),
+                "{change:?} {lines:?}"
+            );
+            assert!(
+                lines[1].starts_with("1 of 1 checks failed (") && lines[1].ends_with("): gated"),
+                "{change:?} {lines:?}"
+            );
+        }
+        let folder = repo(&[("other/b", "2")]);
+        std::fs::remove_file(folder.path().join("watched/a")).unwrap();
+        let (code, lines) = go_in(folder.path(), &[GATED], &["--base", "HEAD^1"]);
+        assert_eq!(code.unwrap(), 1, "{lines:?}");
+    }
+
+    #[test]
+    fn naming_a_check_runs_it_even_when_the_diff_leaves_it_alone() {
+        let folder = repo(&[("other/b", "2")]);
+        let (code, lines) = go_in(
+            folder.path(),
+            &[GATED],
+            &["--base", "HEAD^1", "--only", "gated"],
+        );
+        assert_eq!(code.unwrap(), 1, "{lines:?}");
+        assert!(lines[0].starts_with("FAIL gated (exit 3, "), "{lines:?}");
+    }
+
+    #[test]
+    fn a_diff_that_cannot_be_read_fails_the_check_instead_of_skipping_it() {
+        let folder = repo(&[("other/b", "2")]);
+        let (code, lines) = go_in(folder.path(), &[GATED], &["--base", "no-such-rev"]);
+        assert_eq!(code.unwrap(), 1, "{lines:?}");
+        assert!(
+            lines[0].starts_with(
+                "FAIL gated (could not tell whether the diff against no-such-rev needs it"
+            ),
+            "{lines:?}"
+        );
+    }
+
+    fn repository() -> PathBuf {
+        root().join("../..")
+    }
+
+    #[test]
+    fn the_model_check_watches_the_model_its_skill_and_every_covered_file() {
+        let model = CHECKS
+            .iter()
+            .find(|check| check.id == "core-viewers-model")
+            .unwrap();
+        let Needed::WhenChanged(watched) = model.needed else {
+            panic!("the model check runs on every diff");
+        };
+        let watched = watched(&repository()).unwrap();
+        for path in [
+            "tests/formal/core-viewers",
+            ".agents/skills/core-viewers",
+            "app/src/core.rs",
+            "desktop/src/terminal.rs",
+        ] {
+            assert!(watched.iter().any(|found| found == path), "{path}");
+        }
+        for path in &watched {
+            assert!(repository().join(path).exists(), "{path} is not a file");
+        }
+        let fingerprint = CHECKS
+            .iter()
+            .find(|check| check.id == "core-viewers-fingerprint")
+            .unwrap();
+        assert!(matches!(fingerprint.needed, Needed::Always));
+    }
+
+    fn fingerprint(folder: &Scratch, arguments: &[&str]) -> Output {
+        Command::new("sh")
+            .arg(repository().join("tests/formal/core-viewers/covered.sh"))
+            .args(arguments)
+            .current_dir(folder.path())
+            .output()
+            .unwrap()
+    }
+
+    #[test]
+    fn an_edited_covered_file_fails_the_fingerprint_until_it_is_recorded_again() {
+        let folder = Scratch::new("check-fingerprint").unwrap();
+        git(folder.path(), &["init", "-q"]).unwrap();
+        commit(
+            &folder,
+            &[
+                (
+                    ".agents/skills/core-viewers/SKILL.md",
+                    "| File | Items |\n|---|---|\n| `app/a.rs` | `f` |\n",
+                ),
+                ("tests/formal/core-viewers/covered.sha256", ""),
+                ("app/a.rs", "one"),
+                ("app/b.rs", "two"),
+            ],
+        );
+        assert!(fingerprint(&folder, &["record"]).status.success());
+        assert!(fingerprint(&folder, &[]).status.success());
+
+        std::fs::write(folder.path().join("app/a.rs"), "edited").unwrap();
+        let drifted = fingerprint(&folder, &[]);
+        assert!(!drifted.status.success());
+        let shown = String::from_utf8_lossy(&drifted.stdout);
+        assert!(shown.contains("app/a.rs: FAILED"), "{shown}");
+        assert!(shown.contains("covered.sh record"), "{shown}");
+
+        assert!(fingerprint(&folder, &["record"]).status.success());
+        assert!(fingerprint(&folder, &[]).status.success());
+
+        std::fs::write(
+            folder.path().join(".agents/skills/core-viewers/SKILL.md"),
+            "| `app/a.rs` | `f` |\n| `app/b.rs` | `g` |\n",
+        )
+        .unwrap();
+        let unlisted = fingerprint(&folder, &[]);
+        assert!(!unlisted.status.success());
+        assert!(String::from_utf8_lossy(&unlisted.stdout).contains("name different covered files"));
     }
 
     #[test]

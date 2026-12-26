@@ -22,16 +22,21 @@ From the repository root, with Java 17 or later and network access on the first 
 
 ```sh
 sh tests/formal/core-viewers/check.sh
+sh tests/formal/core-viewers/covered.sh
 ```
 
-It downloads `tla2tools.jar` 1.7.4 once into `target/tla/`, checks its SHA-256,
+`check.sh` downloads `tla2tools.jar` 1.7.4 once into `target/tla/`, checks its SHA-256,
 runs the configuration below in about a minute on a laptop and compares the
-outcome with this table. Release 1.7.4 is pinned because it is immutable and
-gives the same result on this model (27461798 distinct states) as the jar that
-GitHub's rolling `v1.8.0` tag served before 19 Nov, whose contents changed. Exit 0
-means the outcome matched and the covered code has not changed since the sync
-commit. Exit 1 means the outcome changed or the model failed to run. Exit 2 means
-the covered code changed and needs review first.
+outcome with this table. Release 1.7.4 is pinned by its digest because its asset has
+not changed since 8 August 2024, and it gives the same result on this model
+(27461798 distinct states) as the jar that GitHub's rolling `v1.8.0` tag served
+before 19 Nov, whose contents changed. Exit 0 means the outcome matched. Exit 1 means
+the outcome changed or the model failed to run.
+
+`covered.sh` fails when a file in the coverage table differs from the SHA-256 that
+`covered.sha256` recorded for it, or when the table and the record name different
+files. `voyager-verification check` runs it on every diff, and runs `check.sh` only
+when the diff touches the model, this skill or a covered file.
 
 | Configuration | Expected | What it checks |
 |---|---|---|
@@ -79,12 +84,10 @@ path back fails the check.
 | `desktop/src/host.rs` | `install_viewer` | `Install`, `Replace`, `InstallFails` |
 | `desktop/src/terminal.rs` | `Pane::pump` | `Take`, `GiveCredit` |
 
-Sync commit is `68a79686d4bfa994804b93f7589aa12f57fcde50`.
-
-`check.sh` reads the file column and the sync commit from this file. Move the sync
-commit forward only after you have read every diff in those files since the
-recorded commit, including moved code, and confirmed that each model action still
-does what the code does at the new commit.
+After you have read every diff in those files, including moved code, and confirmed
+that each model action still does what the code does, run
+`sh tests/formal/core-viewers/covered.sh record`. It rewrites `covered.sha256` from
+the table.
 
 ## Bounds and assumptions
 
@@ -131,7 +134,7 @@ an action or shrink a bound to make a check pass.
 ## Changing the covered code on purpose
 
 Update the matching model action in the same change, rerun `check.sh`, then
-advance the sync commit. A new way to create, drain, close or drop a stream needs
+run `covered.sh record`. A new way to create, drain, close or drop a stream needs
 a new action. To show the check still catches a break, change `Stream::occupied`
 to `!self.closed`, mirror it as `Occupied(c) == c \in present /\ ~closed[c]`, and
 CoreViewers must report `buffered output exceeded 16 MiB`. Restore both and it
