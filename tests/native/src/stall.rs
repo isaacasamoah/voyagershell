@@ -583,8 +583,16 @@ mod tests {
         let samples =
             Samples::judged(spans(1_000, &[400; 4])).against(spans(0, &[300, 320, 330, 340]));
         let within_band = |drag: &[Elapsed], rest: &[Elapsed]| {
-            let fastest = rest.iter().min().copied().unwrap_or_default().micros();
-            let slowest = rest.iter().max().copied().unwrap_or_default().micros();
+            let fastest = rest
+                .iter()
+                .map(|took| took.micros())
+                .min()
+                .unwrap_or_default();
+            let slowest = rest
+                .iter()
+                .map(|took| took.micros())
+                .max()
+                .unwrap_or_default();
             let mut drag: Vec<u64> = drag.iter().map(|took| took.micros()).collect();
             drag.sort_unstable();
             drag[drag.len() / 2] <= 2 * slowest - fastest
