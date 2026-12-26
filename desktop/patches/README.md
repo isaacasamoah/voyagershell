@@ -24,8 +24,7 @@ owns the host rule, the numbers and the gaps.
 on any mouse move with the left button held, wherever the press began. The patch
 arms the move on a left press on the drag area, starts it on the next move with
 the button held and disarms it on a release, a press elsewhere, a double-click
-or the move. This is the pattern of the title bars in Zed and Herdr App. See
-[the top bar](../../docs/workspace.md) for the rule it serves.
+or the move. This is the pattern of the title bars in Zed and Herdr App.
 
 Keep these patches small. When upstream provides an equivalent interface, review
 that version and replace the patch through the normal dependency update. This
