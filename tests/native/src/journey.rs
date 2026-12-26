@@ -555,7 +555,7 @@ impl Outcomes {
                 .flatten()
         })?;
         Some(
-            json!({"check":case.case,"blame":"host","detail":format!("The machine stalled while the case timed the expectation: {}. The probe saw a stall inside the late samples long enough to cover the miss, so the run proves nothing about the product's speed. Rerun it on a quiet machine.", stalled.expected),"timed":stalled.timed,"observed":case.verdict.observed}),
+            json!({"check":case.case,"blame":"host","detail":format!("The machine stalled while the case timed the expectation: {}. Inside the late samples, tasks in the run waited for a CPU while other processes on the machine used it, for long enough to cover the miss, so the run proves nothing about the product's speed. Rerun it on a quiet machine.", stalled.expected),"timed":stalled.timed,"observed":case.verdict.observed}),
         )
     }
 
@@ -1822,7 +1822,7 @@ mod tests {
                 .contains("Rerun it on a quiet machine")
         );
         assert_eq!(stall["timed"]["outcome"], "host-stalled");
-        assert_eq!(stall["timed"]["overlapping"][0]["longestStallMs"], 30.0);
+        assert_eq!(stall["timed"]["overlapping"][0]["excusedMs"], 30.0);
         assert_eq!(outcomes.timed()[0]["case"], *first);
         Ok(())
     }

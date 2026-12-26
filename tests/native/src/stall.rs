@@ -219,7 +219,10 @@ impl Stalls {
     }
 
     fn held(&self, span: Span) -> Held {
-        let first = self.readings.iter().find(|reading| reading.at >= span.began);
+        let first = self
+            .readings
+            .iter()
+            .find(|reading| reading.at >= span.began);
         let last = self
             .readings
             .iter()
@@ -419,7 +422,11 @@ mod tests {
     #[test]
     fn a_stall_inside_the_late_sample_that_covers_the_miss_blames_the_host() {
         let began = Instant::now();
-        let timed = judge(&probed(began, &[(1_040, 1_080)]), &late_key(began), under_limit);
+        let timed = judge(
+            &probed(began, &[(1_040, 1_080)]),
+            &late_key(began),
+            under_limit,
+        );
         assert_eq!(timed.outcome(), Outcome::HostStalled);
         let value = serde_json::to_value(&timed).unwrap();
         assert_eq!(value["outcome"], "host-stalled");
@@ -493,7 +500,10 @@ mod tests {
         let summary = stalls.summary();
         assert!(summary.readings >= 3, "{summary:?}");
         assert!(
-            stalls.readings[0].tasks.iter().any(|task| task.id == std::process::id()),
+            stalls.readings[0]
+                .tasks
+                .iter()
+                .any(|task| task.id == std::process::id()),
             "{summary:?}"
         );
         Ok(())
