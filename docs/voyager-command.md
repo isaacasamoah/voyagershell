@@ -126,8 +126,7 @@ This form is for Claude Code's `SessionStart` hook, which VoyagerShell passes
 to Voyager at launch with `--settings`. It prints pstack's `unslop` and `bro`
 skills as added context for spoken replies. It reads them from the installed
 pstack when it can, and otherwise from the copy built into the command. It
-always exits 0. [Voyager's entry](agent-launch.md#voyagers-entry) says where it
-looks.
+always exits 0.
 
 ## If you are Voyager
 

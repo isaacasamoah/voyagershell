@@ -27,7 +27,7 @@ Before adding a rule, ask these in order. The first answer that ends the walk de
 - Keep the user's agreed interactions and supported options. If a fix would change one, explain the scenario to the user before choosing.
 - Keep user-visible answers apart from private reasoning, credentials and account data.
 - Keep runtime profiles, screenshots, transcripts, credentials, private task documents and evidence out of Git.
-- Use the words in [docs/glossary.md](docs/glossary.md) in code, docs and UI. [docs/context-map.md](docs/context-map.md) says which context owns each word and file. Keep a Vessel's identity, its placement and its terminal address separate.
+- Use the words in [tests/architecture/vocabulary.yaml](tests/architecture/vocabulary.yaml) in code, docs and UI. [docs/context-map.md](docs/context-map.md) says which context owns each word and file. Keep a Vessel's identity, its placement and its terminal address separate.
 - Use the beautiful-rust `rust-best-practices` skill for Rust, and its `rust-review` skill alongside pstack's `thermos` for Rust review.
 - Voyager inspects, arranges, delegates and verifies. Working Vessels change code, prose, configuration, skills and extension source.
 
@@ -37,7 +37,7 @@ Make each change on a branch in its own worktree under `.worktrees/`. Never use 
 
 Keep selected source committed, pushed and on a PR path to main. Report uncommitted, unpushed or PR-uncovered work at handoff, and never call a build from that state canonical. CONTRIBUTING.md gives the integration sequence.
 
-For foundation specifications, plans, builds and reviews, read the selected initiative context and [Who owns what](docs/README.md#who-owns-what). The full architecture walkthrough and the original service architecture review are in the project's private notes, as reference patterns rather than the current implementation. Carry these references into subagent briefs.
+For foundation specifications, plans, builds and reviews, read the selected initiative context and the [context map](docs/context-map.md). The full architecture walkthrough and the original service architecture review are in the project's private notes, as reference patterns rather than the current implementation. Carry these references into subagent briefs.
 
 Do not modify voyagershellapp's sources, profiles or processes. Human-facing documentation stays in the project's private notes and their single collaboration walkthrough until the user moves it. Do not create a second copy of that guide.
 

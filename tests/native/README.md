@@ -31,10 +31,8 @@ hold the full mechanism.
    journey has a negative control, a patch that breaks the app and must make a
    named case fail. A user-visible change needs a run of the journeys that cover it.
 4. **The feature map.** The feature map lists each user feature, the source
-   paths it owns and the journeys that cover it. You edit `tests/native/features.toml` and
-   `architecture/atlas-features.yaml`. `npm run features:generate` writes
-   `architecture/features.yaml` and the table in
-   [docs/features.md](../../docs/features.md). A pull request that changes any
+   paths it owns and the journeys that cover it. You edit
+   `tests/native/features.toml`. A pull request that changes any
    file the app is built or tested from needs a `journeys/merge` status on its head
    commit, which `voyager-verification status` posts once the journeys have
    passed on that commit. [Feature registry](#feature-registry) says how.

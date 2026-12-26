@@ -68,7 +68,16 @@ pub const CHECKS: &[Check] = &[
     },
     Check {
         id: "feature-map",
-        run: &["npm", "run", "features:check"],
+        run: &[
+            "cargo",
+            "run",
+            "--locked",
+            "--manifest-path",
+            "tests/native/Cargo.toml",
+            "--",
+            "features",
+            "--check",
+        ],
         base: false,
         serves: &[Principle::OneSourceForEachFact],
     },

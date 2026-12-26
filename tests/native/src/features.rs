@@ -1,3 +1,4 @@
+use crate::check::CHECKS;
 use crate::declared_invariants;
 use crate::journey::Journey;
 use anyhow::{Context, Result, bail, ensure};
@@ -36,6 +37,8 @@ pub struct Feature {
     pub path: String,
     pub sources: Vec<String>,
     pub journeys: Vec<String>,
+    #[serde(default)]
+    pub check: Option<String>,
     pub platforms: Vec<String>,
     pub behavior: Status,
     pub performance: Status,
@@ -85,7 +88,7 @@ impl Registry {
         toml::from_str(text).context("Feature registry")
     }
 
-    pub fn validate(&self, files: &[String], native: &[&str]) -> Result<()> {
+    pub fn validate(&self, files: &[String], native: &[&str], checks: &[&str]) -> Result<()> {
         let mut problems = Vec::new();
         let mut seen = BTreeSet::new();
         for feature in &self.feature {
@@ -116,6 +119,18 @@ impl Registry {
                 .filter(|j| !native.contains(&j.as_str()))
             {
                 problems.push(format!("{id}: unknown journey {journey}"));
+            }
+            match (&feature.check, feature.journeys.is_empty()) {
+                (Some(check), false) => problems.push(format!(
+                    "{id}: names a journey, so it cannot also take check {check}"
+                )),
+                (None, true) => problems.push(format!(
+                    "{id}: names no journey and no check, so nothing proves it"
+                )),
+                (Some(check), true) if !checks.contains(&check.as_str()) => {
+                    problems.push(format!("{id}: check {check} is not in the check table"));
+                }
+                _ => {}
             }
             if feature.tiers().contains(&Status::Covered) && feature.journeys.is_empty() {
                 problems.push(format!("{id}: a covered tier needs a native journey"));
@@ -256,7 +271,6 @@ pub const OUTSIDE_APP: &[&str] = &[
     ".agents/",
     ".claude/",
     ".github/",
-    "architecture/",
     "docs/",
     "experiments/",
     "tests/architecture/",
@@ -359,7 +373,8 @@ pub fn load(root: &Path) -> Result<Registry> {
         .lines()
         .map(String::from)
         .collect();
-    registry.validate(&files, &Journey::names())?;
+    let checks: Vec<&str> = CHECKS.iter().map(|check| check.id).collect();
+    registry.validate(&files, &Journey::names(), &checks)?;
     Ok(registry)
 }
 
@@ -433,6 +448,7 @@ name = "Clipboard"
 path = "Copy text out of a terminal."
 sources = ["desktop/src/text.rs"]
 journeys = []
+check = "verifier-tests"
 platforms = ["linux"]
 behavior = "none"
 performance = "none"
@@ -451,7 +467,11 @@ debug = "none"
     }
 
     fn check(text: &str) -> Result<()> {
-        Registry::parse(text)?.validate(&files(), &["terminal-scrolling-and-exit"])
+        Registry::parse(text)?.validate(
+            &files(),
+            &["terminal-scrolling-and-exit"],
+            &["verifier-tests"],
+        )
     }
 
     fn failure(text: &str) -> String {
@@ -477,7 +497,7 @@ debug = "none"
     fn a_journey_that_covers_no_feature_fails() {
         let bad = SEED.replacen(
             "journeys = [\"terminal-scrolling-and-exit\"]",
-            "journeys = []",
+            "journeys = []\ncheck = \"verifier-tests\"",
             1,
         );
         let bad = bad.replacen("behavior = \"covered\"", "behavior = \"none\"", 1);
@@ -510,6 +530,49 @@ debug = "none"
     fn unknown_field_fails() {
         let bad = SEED.replacen("name = \"Clipboard\"", "name = \"Clipboard\"\nbogus = 1", 1);
         assert!(failure(&bad).contains("bogus"));
+    }
+
+    #[test]
+    fn a_feature_with_a_journey_and_a_check_fails() {
+        let bad = SEED.replacen(
+            "journeys = []\ncheck",
+            "journeys = [\"terminal-scrolling-and-exit\"]\ncheck",
+            1,
+        );
+        assert_eq!(
+            failure(&bad),
+            "clipboard: names a journey, so it cannot also take check verifier-tests"
+        );
+    }
+
+    #[test]
+    fn a_feature_with_no_journey_and_no_check_fails() {
+        let bad = SEED.replacen("check = \"verifier-tests\"\n", "", 1);
+        assert_eq!(
+            failure(&bad),
+            "clipboard: names no journey and no check, so nothing proves it"
+        );
+    }
+
+    #[test]
+    fn an_unknown_check_fails() {
+        let bad = SEED.replacen("verifier-tests", "imaginary-check", 1);
+        assert_eq!(
+            failure(&bad),
+            "clipboard: check imaginary-check is not in the check table"
+        );
+    }
+
+    #[test]
+    fn a_missing_field_fails() {
+        let bad = SEED.replacen("debug = \"covered\"\n", "", 1);
+        assert!(failure(&bad).contains("missing field `debug`"));
+    }
+
+    #[test]
+    fn a_tier_other_than_covered_or_none_fails() {
+        let bad = SEED.replacen("visual = \"none\"", "visual = \"partial\"", 1);
+        assert!(failure(&bad).contains("partial"));
     }
 
     #[test]
