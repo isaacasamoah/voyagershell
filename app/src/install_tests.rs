@@ -261,3 +261,170 @@ fn start_file_is_parsed_at_the_boundary() {
         assert!(install.start().is_err(), "{refused}");
     }
 }
+
+struct Home {
+    home: PathBuf,
+    install: Install,
+    profile: PathBuf,
+}
+
+impl Home {
+    fn lay_out(scratch: &Scratch) -> Self {
+        let home = scratch.0.join("home");
+        let data = home.join(".local/share");
+        let install = Install::at(data.join("voyagershell"));
+        let profile = data.join("voyagershell-profile");
+        for build in ["0.1.0", "0.1.1"] {
+            fs::create_dir_all(install.build(build)).unwrap();
+            fs::write(install.build(build).join(SHELL), "shell").unwrap();
+            fs::write(install.build(build).join(COMMAND), "command").unwrap();
+        }
+        symlink("builds/0.1.0", install.root().join("previous")).unwrap();
+        symlink("builds/0.1.1", install.root().join("current")).unwrap();
+        symlink("builds/0.1.1", install.root().join("next")).unwrap();
+        fs::write(install.root().join(SKIPPED), "0.1.2").unwrap();
+        fs::create_dir_all(install.root().join(LOGS)).unwrap();
+        fs::write(install.root().join(LOGS).join("0.1.1-1.log"), "log").unwrap();
+        fs::write(
+            install.root().join(START),
+            format!(
+                r#"{{"profile": "{}", "session": "voyager-daily"}}"#,
+                profile.display()
+            ),
+        )
+        .unwrap();
+        fs::create_dir_all(&profile).unwrap();
+        fs::write(profile.join("layout.json"), "yours").unwrap();
+        fs::create_dir_all(home.join(BIN)).unwrap();
+        symlink(install.command(), home.join(BIN).join(COMMAND)).unwrap();
+        fs::write(home.join(BIN).join("herdr-core"), "core").unwrap();
+        fs::write(home.join(BIN).join("other"), "someone else's").unwrap();
+        fs::create_dir_all(data.join("applications")).unwrap();
+        fs::write(
+            data.join("applications").join(LAUNCHER),
+            format!(
+                "[Desktop Entry]\nType=Application\nName=VoyagerShell\nExec={}/voyager start\nTerminal=false\n",
+                home.join(BIN).display()
+            ),
+        )
+        .unwrap();
+        fs::write(data.join("applications/other.desktop"), "someone else's").unwrap();
+        Self {
+            home,
+            install,
+            profile,
+        }
+    }
+
+    fn files(&self) -> Vec<String> {
+        fn walk(folder: &Path, base: &Path, found: &mut Vec<String>) {
+            for entry in fs::read_dir(folder).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() && !path.is_symlink() {
+                    walk(&path, base, found);
+                } else {
+                    found.push(path.strip_prefix(base).unwrap().display().to_string());
+                }
+            }
+        }
+        let mut found = Vec::new();
+        walk(&self.home, &self.home, &mut found);
+        found.sort();
+        found
+    }
+}
+
+#[test]
+fn uninstalling_removes_what_install_sh_creates_and_nothing_else() {
+    let scratch = Scratch::new("uninstall");
+    let laid = Home::lay_out(&scratch);
+    let done = laid.install.uninstall(&laid.home, &[]).unwrap();
+    assert_eq!(
+        laid.files(),
+        [
+            ".local/bin/herdr-core",
+            ".local/bin/other",
+            ".local/share/applications/other.desktop",
+            ".local/share/voyagershell-profile/layout.json",
+        ]
+    );
+    assert_eq!(done.profile, Some(laid.profile.clone()));
+    assert!(done.kept.is_empty(), "{:?}", done.kept);
+    let root = laid.install.root();
+    let named =
+        |paths: &[&Path]| -> Vec<PathBuf> { paths.iter().map(|path| path.to_path_buf()).collect() };
+    assert_eq!(
+        done.removed,
+        named(&[
+            &laid.home.join(BIN).join(COMMAND),
+            &root.with_file_name("applications").join(LAUNCHER),
+            &laid.install.build("0.1.0"),
+            &laid.install.build("0.1.1"),
+            &root.join("next"),
+            &root.join("previous"),
+            &root.join("current"),
+            &root.join(START),
+            &root.join(SKIPPED),
+            &root.join(LOGS),
+            root,
+        ])
+    );
+}
+
+#[test]
+fn uninstalling_twice_removes_nothing_more() {
+    let scratch = Scratch::new("uninstall-twice");
+    let laid = Home::lay_out(&scratch);
+    laid.install.uninstall(&laid.home, &[]).unwrap();
+    let again = laid.install.uninstall(&laid.home, &[]).unwrap();
+    assert_eq!(again, Uninstalled::default());
+    assert!(laid.profile.join("layout.json").exists());
+}
+
+#[test]
+fn uninstalling_keeps_what_it_did_not_install_and_says_so() {
+    let scratch = Scratch::new("uninstall-kept");
+    let laid = Home::lay_out(&scratch);
+    let command = laid.home.join(BIN).join(COMMAND);
+    fs::remove_file(&command).unwrap();
+    fs::write(&command, "a voyager of your own").unwrap();
+    let launcher = laid
+        .install
+        .root()
+        .with_file_name("applications")
+        .join(LAUNCHER);
+    fs::write(&launcher, "[Desktop Entry]\nExec=/somewhere/else start\n").unwrap();
+    let stray = laid.install.root().join("notes.txt");
+    fs::write(&stray, "yours").unwrap();
+    let done = laid.install.uninstall(&laid.home, &[]).unwrap();
+    assert_eq!(
+        done.kept,
+        [command.clone(), launcher.clone(), stray.clone()]
+    );
+    for kept in [&command, &launcher, &stray] {
+        assert!(kept.exists(), "{}", kept.display());
+    }
+    assert!(!laid.install.build("0.1.1").exists());
+    assert!(!laid.install.root().join("current").exists());
+}
+
+#[test]
+fn uninstalling_while_the_app_runs_from_the_install_removes_nothing() {
+    let scratch = Scratch::new("uninstall-running");
+    let laid = Home::lay_out(&scratch);
+    let before = laid.files();
+    let running = [laid.install.build("0.1.0").join(SHELL)];
+    let error = laid.install.uninstall(&laid.home, &running).unwrap_err();
+    assert!(
+        error.contains("Quit it, then run voyager uninstall again"),
+        "{error}"
+    );
+    assert_eq!(laid.files(), before);
+    assert!(laid.install.root().join("current").exists());
+    let elsewhere = [
+        PathBuf::from("/usr/bin").join(SHELL),
+        laid.install.build("0.1.0").join(COMMAND),
+    ];
+    laid.install.uninstall(&laid.home, &elsewhere).unwrap();
+    assert!(!laid.install.root().exists());
+}

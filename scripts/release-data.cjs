@@ -84,6 +84,26 @@ function manifest({ version, commit, coreMin, notes, url, sha256 }) {
   };
 }
 
+function assets({ version, commit, files }) {
+  if (!isSemver(version)) {
+    throw new ReleaseError(`version ${version} is not plain semver`);
+  }
+  if (!COMMIT.test(commit)) {
+    throw new ReleaseError(`commit ${commit} is not 40 hex digits`);
+  }
+  if (files.length === 0) {
+    throw new ReleaseError("no asset files to list");
+  }
+  return {
+    version,
+    commit,
+    assets: files.map((file) => ({
+      name: path.basename(file),
+      sha256: digest(file),
+    })),
+  };
+}
+
 function digest(file) {
   return crypto
     .createHash("sha256")
@@ -128,8 +148,20 @@ function main(args) {
     process.stdout.write(`${JSON.stringify(document, null, 2)}\n`);
     return;
   }
+  if (command === "assets") {
+    const files = rest.filter(
+      (arg, at) => !arg.startsWith("--") && !rest[at - 1]?.startsWith("--"),
+    );
+    const document = assets({
+      version: option(rest, "--version"),
+      commit: option(rest, "--commit"),
+      files,
+    });
+    process.stdout.write(`${JSON.stringify(document, null, 2)}\n`);
+    return;
+  }
   throw new ReleaseError(
-    "usage: release-data.cjs entry VERSION [--today YYYY-MM-DD] | manifest --version V --commit C --url U --archive FILE",
+    "usage: release-data.cjs entry VERSION [--today YYYY-MM-DD] | manifest --version V --commit C --url U --archive FILE | assets --version V --commit C FILE...",
   );
 }
 
@@ -147,6 +179,7 @@ if (require.main === module) {
 
 module.exports = {
   ReleaseError,
+  assets,
   changelogEntry,
   digest,
   firstLine,
