@@ -10,13 +10,13 @@ use std::process::Command;
 pub const REGISTRY: &str = "tests/native/features.toml";
 pub const TABLE_FILE: &str = ".agents/skills/verify/features/README.md";
 pub const AFTER_MERGE_CORE: &[&str] = &[
-    "quit-restore",
+    "quit-and-restore",
     "workspace",
     "portals",
-    "voyage-close",
-    "arrangement",
-    "canvas-stack",
-    "agent-split",
+    "close-and-reopen-voyages",
+    "splits-and-arrangements",
+    "canvas-updates-by-voyager",
+    "vessels-placed-by-agents",
 ];
 const BEGIN: &str = "<!-- features:begin -->";
 const END: &str = "<!-- features:end -->";
@@ -420,7 +420,7 @@ id = "terminal-scrolling"
 name = "Terminal scroll"
 path = "Wheel through history."
 sources = ["desktop/src/terminal_scroll.rs"]
-journeys = ["terminal-scrolling"]
+journeys = ["terminal-scrolling-and-exit"]
 platforms = ["linux"]
 behavior = "covered"
 performance = "none"
@@ -451,7 +451,7 @@ debug = "none"
     }
 
     fn check(text: &str) -> Result<()> {
-        Registry::parse(text)?.validate(&files(), &["terminal-scrolling"])
+        Registry::parse(text)?.validate(&files(), &["terminal-scrolling-and-exit"])
     }
 
     fn failure(text: &str) -> String {
@@ -466,8 +466,8 @@ debug = "none"
     #[test]
     fn unknown_journey_fails() {
         let bad = SEED.replacen(
-            "journeys = [\"terminal-scrolling\"]",
-            "journeys = [\"terminal-scrolling\", \"imaginary\"]",
+            "journeys = [\"terminal-scrolling-and-exit\"]",
+            "journeys = [\"terminal-scrolling-and-exit\", \"imaginary\"]",
             1,
         );
         assert!(failure(&bad).contains("imaginary"));
@@ -475,12 +475,16 @@ debug = "none"
 
     #[test]
     fn a_journey_that_covers_no_feature_fails() {
-        let bad = SEED.replacen("journeys = [\"terminal-scrolling\"]", "journeys = []", 1);
+        let bad = SEED.replacen(
+            "journeys = [\"terminal-scrolling-and-exit\"]",
+            "journeys = []",
+            1,
+        );
         let bad = bad.replacen("behavior = \"covered\"", "behavior = \"none\"", 1);
         let bad = bad.replacen("debug = \"covered\"", "debug = \"none\"", 1);
         assert_eq!(
             failure(&bad),
-            "journey terminal-scrolling covers no feature"
+            "journey terminal-scrolling-and-exit covers no feature"
         );
     }
 
@@ -537,7 +541,7 @@ debug = "none"
             .unwrap();
         assert_eq!(picked.len(), 1);
         assert_eq!(picked[0].feature.id, "terminal-scrolling");
-        assert_eq!(picked[0].feature.journeys, ["terminal-scrolling"]);
+        assert_eq!(picked[0].feature.journeys, ["terminal-scrolling-and-exit"]);
     }
 
     #[test]
@@ -629,7 +633,7 @@ debug = "none"
         let head = repo.commit(&[("desktop/src/terminal_scroll.rs", "b\n")]);
         let selected = repo.after_merge(&base, &head);
         assert!(
-            selected.journeys.contains(&"terminal-scrolling"),
+            selected.journeys.contains(&"terminal-scrolling-and-exit"),
             "{}",
             selected.lines()
         );
@@ -695,7 +699,7 @@ debug = "none"
         )]);
         let lines = repo.after_merge(&base, &head).lines();
         assert!(
-            lines.contains("case: terminal-scrolling/third\n"),
+            lines.contains("case: terminal-scrolling-and-exit/third\n"),
             "{lines}"
         );
         assert!(!lines.contains("/second"), "{lines}");
@@ -716,9 +720,9 @@ debug = "none"
 "#,
         )]);
         let selected = repo.after_merge(&base, &head);
-        assert!(!AFTER_MERGE_CORE.contains(&"terminal-scrolling"));
+        assert!(!AFTER_MERGE_CORE.contains(&"terminal-scrolling-and-exit"));
         assert!(
-            selected.journeys.contains(&"terminal-scrolling"),
+            selected.journeys.contains(&"terminal-scrolling-and-exit"),
             "{}",
             selected.lines()
         );
@@ -738,7 +742,7 @@ debug = "none"
         )]);
         let selected = repo.after_merge(&base, &head);
         assert!(
-            selected.journeys.contains(&"terminal-scrolling"),
+            selected.journeys.contains(&"terminal-scrolling-and-exit"),
             "{}",
             selected.lines()
         );
@@ -760,7 +764,7 @@ debug = "none"
         let selected = repo.after_merge(&base, &head);
         assert_eq!(
             selected.cases,
-            [("terminal-scrolling", "second".to_owned())],
+            [("terminal-scrolling-and-exit", "second".to_owned())],
             "{}",
             selected.lines()
         );

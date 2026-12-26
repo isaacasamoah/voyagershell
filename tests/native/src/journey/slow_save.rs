@@ -9,8 +9,8 @@ use std::fs;
 use voyager_contract::FleetId;
 
 cases! {
-    InspectDuringSave serves Principle::ResponsiveAtAnyLoad => "inspect-answered-during-held-save",
-    EffectAfterSave => "effect-answered-after-held-save",
+    InspectDuringSave serves Principle::ResponsiveAtAnyLoad => "a-voyager-inspect-is-answered-while-core-holds-a-fleet-save",
+    EffectAfterSave => "a-voyager-rename-waits-for-the-held-fleet-save-then-applies",
 }
 
 pub const CONTROL: Case = Case::InspectDuringSave;
@@ -33,9 +33,9 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
         .map_or(0, |hold| hold.as_millis() as u64);
     ensure!(
         hold >= LEAST_HOLD_MS,
-        "The slow-save journey needs Core's {METHOD} replies held for at least {LEAST_HOLD_MS} ms, and this run holds them for {hold} ms"
+        "The slow-core-save journey needs Core's {METHOD} replies held for at least {LEAST_HOLD_MS} ms, and this run holds them for {hold} ms"
     );
-    let voyager = Voyager::bound(native, "slow-save")?;
+    let voyager = Voyager::bound(native, "slow-core-save")?;
     let inspected = cases.make(native, Case::InspectDuringSave, |native| {
         let before = fleet_count(native)?;
         let born = create_fleet(native)?;

@@ -11,10 +11,10 @@ use std::process::{Command, Output};
 use voyager_contract::{Layout, RenameTarget, Voyage, VoyageId};
 
 cases! {
-    NewCancel => "new-worktree-escape-cancels",
-    NewCreate => "new-worktree-creates-checkout-and-voyage",
-    RemoveRefused => "remove-refused-while-shell-runs",
-    RemoveAfterExit => "remove-after-shell-exit-keeps-branch",
+    NewCancel => "escape-in-the-new-worktree-dialog-makes-no-voyage-folder-or-branch",
+    NewCreate => "a-new-worktree-gets-its-checkout-branch-and-voyage-with-a-shell",
+    RemoveRefused => "removing-a-worktree-is-refused-while-its-shell-runs",
+    RemoveAfterExit => "removing-a-worktree-after-its-shell-exits-keeps-only-the-branch",
 }
 
 pub const CONTROL: Case = Case::RemoveRefused;

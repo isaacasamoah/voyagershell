@@ -15,18 +15,18 @@ use voyager_contract::{
 };
 
 cases! {
-    Created serves Principle::EveryEffectIsKnown => "voyager-creates-a-voyage-and-vessel",
-    Folder => "new-shell-starts-in-its-folder",
-    Applied serves Principle::WorkIsNeverLost => "applied-equals-proposal",
-    Drawn => "applied-update-is-drawn",
-    Refused serves Principle::EveryEffectIsKnown => "invalid-stack-refused-unchanged",
-    Inspected serves Principle::EveryEffectIsKnown => "update-carries-inspected-version",
-    Kept serves Principle::ProgramsOutliveViews => "terminal-and-content-kept",
-    Quit => "quit" setup,
-    Reopened serves Principle::WorkIsNeverLost => "selection-after-relaunch";
-    "applied-equals-proposal" needs "voyager-creates-a-voyage-and-vessel",
-    "applied-update-is-drawn" needs "applied-equals-proposal",
-    "selection-after-relaunch" needs "applied-equals-proposal",
+    Created serves Principle::EveryEffectIsKnown => "voyager-creates-a-voyage-and-a-vessel-each-exactly-once",
+    Folder => "the-new-voyages-shell-starts-in-the-voyages-folder",
+    Applied serves Principle::WorkIsNeverLost => "voyagers-canvas-update-is-saved-exactly-as-proposed-and-changes-nothing-else",
+    Drawn => "the-window-draws-the-updated-canvas-without-a-relaunch",
+    Refused serves Principle::EveryEffectIsKnown => "selecting-a-missing-canvas-view-is-refused-and-changes-nothing",
+    Inspected serves Principle::EveryEffectIsKnown => "a-canvas-update-applies-only-with-the-latest-inspected-version",
+    Kept serves Principle::ProgramsOutliveViews => "canvas-updates-leave-every-shell-and-vessel-data-untouched",
+    Quit => "quitting-leaves-core-running" setup,
+    Reopened serves Principle::WorkIsNeverLost => "relaunch-draws-the-canvas-with-the-same-view-selected";
+    "voyagers-canvas-update-is-saved-exactly-as-proposed-and-changes-nothing-else" needs "voyager-creates-a-voyage-and-a-vessel-each-exactly-once",
+    "the-window-draws-the-updated-canvas-without-a-relaunch" needs "voyagers-canvas-update-is-saved-exactly-as-proposed-and-changes-nothing-else",
+    "relaunch-draws-the-canvas-with-the-same-view-selected" needs "voyagers-canvas-update-is-saved-exactly-as-proposed-and-changes-nothing-else",
 }
 
 pub const CONTROL: Case = Case::Refused;
@@ -60,7 +60,7 @@ struct Update {
 }
 
 pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
-    let voyager = Voyager::bound(native, "canvas-stack")?;
+    let voyager = Voyager::bound(native, "canvas-updates-by-voyager")?;
     let setup = cases.make(native, Case::Created, |native| create(native, &voyager))?;
     let Some(setup) = setup else {
         return Ok(());

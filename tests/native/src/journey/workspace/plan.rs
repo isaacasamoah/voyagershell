@@ -87,7 +87,7 @@ pub(super) fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> 
                         .is_some_and(|label| label.rsplit(" · ").next() == Some(PLANNED))
             },
         )?;
-        native.keep_window("agent-plan-survives-click")?;
+        native.keep_window("a-voyager-rename-from-an-older-inspect-applies-after-a-persons-clicks")?;
         let inspected = plan.version.as_str().and_then(|version| version.parse::<u64>().ok());
         let verdict = Verdict::new()
             .expect(
@@ -124,7 +124,7 @@ pub(super) fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> 
     };
     cases.check(native, Case::StaleAgentEditRefused, |native| {
         let stale = rename(native, &voyager, &plan, STALE_NAME)?;
-        native.keep_window("stale-agent-edit-refused")?;
+        native.keep_window("a-second-voyager-rename-from-the-same-inspect-is-refused")?;
         let returned = stale.layout().ok().and_then(|layout| {
             vessels(&layout)
                 .find(|vessel| vessel.id == plan.vessel)

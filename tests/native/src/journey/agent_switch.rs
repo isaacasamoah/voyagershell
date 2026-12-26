@@ -11,13 +11,13 @@ use std::path::{Path, PathBuf};
 use voyager_contract::RenameTarget;
 
 cases! {
-    CodexToClaude serves Principle::WorkIsNeverLost => "codex-to-claude-points-at-codexs-rollout",
-    SentOnce serves Principle::WorkIsNeverLost => "the-handoff-is-sent-once",
-    ClaudeToCodex serves Principle::WorkIsNeverLost => "claude-to-codex-points-at-claudes-transcript",
-    MissingTranscript serves Principle::WorkIsNeverLost => "a-missing-transcript-is-said-not-hidden";
-    "the-handoff-is-sent-once" needs "codex-to-claude-points-at-codexs-rollout",
-    "claude-to-codex-points-at-claudes-transcript" needs "codex-to-claude-points-at-codexs-rollout",
-    "a-missing-transcript-is-said-not-hidden" needs "claude-to-codex-points-at-claudes-transcript",
+    CodexToClaude serves Principle::WorkIsNeverLost => "switching-from-codex-to-claude-hands-over-codexs-rollout",
+    SentOnce serves Principle::WorkIsNeverLost => "the-handoff-is-sent-once-and-not-again-on-the-next-start",
+    ClaudeToCodex serves Principle::WorkIsNeverLost => "switching-from-claude-to-codex-hands-over-claudes-transcript",
+    MissingTranscript serves Principle::WorkIsNeverLost => "a-missing-transcript-is-reported-to-the-person-and-the-new-agent";
+    "the-handoff-is-sent-once-and-not-again-on-the-next-start" needs "switching-from-codex-to-claude-hands-over-codexs-rollout",
+    "switching-from-claude-to-codex-hands-over-claudes-transcript" needs "switching-from-codex-to-claude-hands-over-codexs-rollout",
+    "a-missing-transcript-is-reported-to-the-person-and-the-new-agent" needs "switching-from-claude-to-codex-hands-over-claudes-transcript",
 }
 
 pub const CONTROL: Case = Case::ClaudeToCodex;
@@ -209,7 +209,7 @@ fn has_no_handoff(record: &Value) -> bool {
 pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
     ensure!(
         native.codex,
-        "The agent-switch journey needs --codex and --codex-sha256"
+        "The voyager-agent-switch journey needs --codex and --codex-sha256"
     );
     cases.check(native, Case::CodexToClaude, |native| {
         let (_, _, thread) = native
@@ -357,7 +357,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             .as_ref()
             .map(|(_, words)| words.clone())
             .unwrap_or_default();
-        let voyager = Voyager::bound(native, "agent-switch")?;
+        let voyager = Voyager::bound(native, "voyager-agent-switch")?;
         let inspected = voyager.inspect(native)?;
         let fleet = inspected
             .layout()?

@@ -1228,7 +1228,7 @@ mod tests {
     #[test]
     fn a_journey_with_no_runs_is_an_error() {
         let error = judge(&[], &[J], 0.15, &[]).err().expect("an error");
-        assert!(error.to_string().contains("terminal-scrolling"));
+        assert!(error.to_string().contains("terminal-scrolling-and-exit"));
     }
 
     #[test]
@@ -1239,7 +1239,7 @@ mod tests {
     #[test]
     fn history_uses_the_last_ten_heads() {
         let lines: Vec<Value> = (0..15)
-            .map(|index| json!({"medians":{"terminal-scrolling": 100.0 + f64::from(index)}}))
+            .map(|index| json!({"medians":{"terminal-scrolling-and-exit": 100.0 + f64::from(index)}}))
             .collect();
         assert_eq!(history_reference(&lines, J), Some(109.5));
         assert_eq!(history_reference(&[], J), None);
@@ -1247,7 +1247,7 @@ mod tests {
             &both(J, &[20.0, 20.0], &[20.0, 20.0]),
             &[J],
             0.15,
-            &[json!({"medians":{"terminal-scrolling": 10.0}})],
+            &[json!({"medians":{"terminal-scrolling-and-exit": 10.0}})],
         )
         .expect("a judgement");
         assert_eq!(drifted.reports[0].against_history, Timing::Regression);
@@ -1388,7 +1388,7 @@ mod tests {
         assert!(note.contains("did not run") && note.contains("Base failed in 2 of 2"));
         let listed = unmeasured(&judged.reports);
         assert_eq!(listed.len(), 1);
-        assert!(listed[0].starts_with("terminal-scrolling: The timing comparison"));
+        assert!(listed[0].starts_with("terminal-scrolling-and-exit: The timing comparison"));
     }
 
     fn noisy_then_quiet(round: usize, journey: Journey, side: Side) -> Vec<Attempt> {

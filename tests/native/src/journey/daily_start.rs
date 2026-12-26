@@ -7,18 +7,21 @@ use std::fs;
 use voyager_contract::layout_document::DOCUMENT;
 
 cases! {
-    StartsInstalledBuild => "starts-installed-build" setup,
-    SecondStartFocuses serves Principle::ProgramsOutliveViews => "second-start-focuses",
-    UpdateAndRestart serves Principle::ProgramsOutliveViews => "update-and-restart-keeps-programs",
-    Rollback serves Principle::ProgramsOutliveViews => "rollback-runs-the-previous-build",
-    FailedBuildReturns serves Principle::ProgramsOutliveViews => "failed-build-returns",
+    StartsInstalledBuild => "voyager-start-launches-only-the-installed-build" setup,
+    SecondStartFocuses serves Principle::ProgramsOutliveViews => "a-second-voyager-start-focuses-the-running-app-and-launches-nothing",
+    UpdateAndRestart serves Principle::ProgramsOutliveViews => "updating-to-a-second-build-keeps-every-program-and-the-voyage",
+    Rollback serves Principle::ProgramsOutliveViews => "rollback-returns-to-the-first-build-and-keeps-every-program",
+    FailedBuildReturns serves Principle::ProgramsOutliveViews => "a-build-that-fails-to-start-returns-to-the-current-build",
     CoreOnlyWhereInstalled => "starts-with-core-only-where-the-installer-put-it";
-    "rollback-runs-the-previous-build" needs "update-and-restart-keeps-programs",
-    "failed-build-returns" needs "rollback-runs-the-previous-build",
+    "rollback-returns-to-the-first-build-and-keeps-every-program" needs "updating-to-a-second-build-keeps-every-program-and-the-voyage",
+    "a-build-that-fails-to-start-returns-to-the-current-build" needs "rollback-returns-to-the-first-build-and-keeps-every-program",
 }
 
 pub const CONTROL: Case = Case::FailedBuildReturns;
-pub const CORE_CONTROL: (&str, Case) = ("daily-start-core", Case::CoreOnlyWhereInstalled);
+pub const CORE_CONTROL: (&str, Case) = (
+    "starting-and-switching-builds-core",
+    Case::CoreOnlyWhereInstalled,
+);
 
 const INSTALLED_CORE: &str = "/voyager/home/.local/bin/herdr-core";
 const DESKTOP_PATH: &str = "/usr/bin:/bin";

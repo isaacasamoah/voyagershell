@@ -7,9 +7,9 @@ use serde_json::json;
 use voyager_contract::inspection::Role;
 
 cases! {
-    LineDrawn serves Principle::EveryEffectIsKnown => "command-missing-line-drawn",
-    NoVoyagerBound serves Principle::EveryEffectIsKnown => "no-voyager-bound",
-    LineSurvivesLayoutChange serves Principle::EveryEffectIsKnown => "line-survives-a-layout-change",
+    LineDrawn serves Principle::EveryEffectIsKnown => "the-status-line-says-voyager-cannot-reply-without-its-command",
+    NoVoyagerBound serves Principle::EveryEffectIsKnown => "no-background-voyager-starts-without-the-command",
+    LineSurvivesLayoutChange serves Principle::EveryEffectIsKnown => "the-cannot-reply-line-stays-after-a-layout-change",
     ChatSaysWhy serves Principle::EveryEffectIsKnown => "chat-says-why-nothing-was-sent",
 }
 

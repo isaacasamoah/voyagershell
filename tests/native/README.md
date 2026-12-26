@@ -68,13 +68,13 @@ The environment is not yet accepted as a complete implementation of that design.
 | ETC/ORTH/DRY checks | Required independent review criteria; not an automatic architecture score. |
 | Versioned request/result contract and independent receipt conformance | Planned. Pilot receipts are evidence, not a certified acceptance validator. |
 | Voyages, Fleets and Vessels | Implemented by the `workspace` journey. Its recipe lists the checks that it does not drive. |
-| Seeded, live-edited and shared run profile, and a second identified build | Implemented by the `profile` journey. Checks the theme background only. See Profile fixtures below. |
+| Seeded, live-edited and shared run profile, and a second identified build | Implemented by the `profile-theme` journey. Checks the theme background only. See Profile fixtures below. |
 | Terminal typing, keys, output, selection, copy and paste | Implemented by the `terminal-input` journey. Its recipe lists the checks that it does not drive. |
 | Portal, chat, content and authority journeys | The `portals` and `chat` journeys are native. No journey covers content and authority beyond them. |
-| Client decorations and window-manager requests (move, resize, minimise, maximise) | Implemented as `--decorations client` and the observer. `quit-restore` asserts the window buttons, the corner grip and the close button, and `workspace` asserts the drag, the double-click and the tab drag. See Client decorations and window requests below. |
+| Client decorations and window-manager requests (move, resize, minimise, maximise) | Implemented as `--decorations client` and the observer. `quit-and-restore` asserts the window buttons, the corner grip and the close button, and `workspace` asserts the drag, the double-click and the tab drag. See Client decorations and window requests below. |
 | Speech in and speech out on Linux | Implemented by `audio-selftest` and `run --audio on`. Samples only, no microphone or speaker. See Audio below. |
-| The real Codex program against a stand-in model | Implemented by `codex-selftest`, and by a `run` given `--codex`, which the `codex-voyager` and `agent-switch` journeys need and the `settings` journey needs for its cases that run Codex. See Codex stand-in below. |
-| The real Claude Code against a stand-in model | Implemented by `claude-selftest`, and by a `run` given `--claude`, which the `claude-voyager` journey needs. See Claude stand-in below. |
+| The real Codex program against a stand-in model | Implemented by `codex-selftest`, and by a `run` given `--codex`, which the `voyager-on-codex` and `voyager-agent-switch` journeys need and the `settings` journey needs for its cases that run Codex. See Codex stand-in below. |
+| The real Claude Code against a stand-in model | Implemented by `claude-selftest`, and by a `run` given `--claude`, which the `voyager-on-claude` journey needs. See Claude stand-in below. |
 | Window-manager behavior, IME, other OS and performance | Not established by this pilot. Coordinate existing repair and input ownership. |
 | Configurable architecture YAML and typed Jev review | Separate later work. |
 
@@ -126,8 +126,8 @@ built from which commit. Any file under the app's inputs that git does not ignor
 
 `features --changed BASE..HEAD --journeys` prints the journeys to run after a merge,
 as `journeys: a,b,c`. The list is the core set in `AFTER_MERGE_CORE` in
-`src/features.rs` (quit-restore, workspace, portals, voyage-close, arrangement,
-canvas-stack and agent-split), every journey of each feature whose sources the range
+`src/features.rs` (quit-and-restore, workspace, portals, close-and-reopen-voyages, splits-and-arrangements,
+canvas-updates-by-voyager and vessels-placed-by-agents), every journey of each feature whose sources the range
 touches, and every journey whose file the range changes, in the order `journeys`
 lists them. The battery takes the list through
 `--journeys`. After it comes one `case: journey/case` line for each case that is
@@ -274,11 +274,11 @@ the journey accepts. `Native::drawn_label_past` adds an owed wait to the usual
 patience, for a label that the app draws only once a deadline of its own has
 passed.
 
-The `core-events` journey proves that Core's reports reach the app. It shows
-an Agents Vessel beside the first terminal. `foreground-reaches-agents-list`
+The `agents-list-and-exits` journey proves that Core's reports reach the app. It shows
+an Agents Vessel beside the first terminal. `the-agents-row-follows-the-foreground-program-within-1-s`
 runs a program three times and stops it each time. Each change must show in the
 terminal's `agents-row` within 1 s of the driver reading it from Core.
-`silent-program-is-unknown` and `report-stays-until-replaced` start the stand-in
+`an-agent-that-never-reported-shows-no-status-or-popover` and `a-reported-working-status-stays-for-3-s-of-silence` start the stand-in
 `claude` from the first terminal with `STAND_IN_REPORTS=none` and
 `STAND_IN_REPORTS=working`. The stand-in reports idle when the variable is
 unset, nothing when it is `none`, and one working report when it is `working`.
@@ -289,43 +289,43 @@ case expects no status word in the row for 3 s, and that hovering the row draws
 no popover. The second expects the row to say Working for 3 s while the
 stand-in stays silent, and that hovering the row draws its hover text, which is
 the positive control for the first case's pixel check.
-`exit-shown-after-core-pause` stops Core for 3 s while the shell exits. After
+`an-exited-shells-vessel-closes-within-1-s-after-a-core-pause` stops Core for 3 s while the shell exits. After
 Core runs again and reports the program finished, the layout must hold the
 Vessel closed within 1 s. The pause does not make Core send a `missed`
 snapshot, so no journey covers one.
 
-The `adopt-by-label` journey proves that a program an agent starts with Core
+The `adopted-terminals` journey proves that a program an agent starts with Core
 becomes a Vessel when it carries a `voyager.place` label, and that the
 `voyager` command reaches the workspace through its Vessel's socket. Every case
 types into the first terminal, as an agent in that Vessel would.
 
-- `agent-in-fleet` starts the stand-in `claude` with `--label
+- `a-terminal-labelled-for-a-fleet-is-adopted-into-that-fleet` starts the stand-in `claude` with `--label
   voyager.place=fleet:<id>` for the first terminal's Fleet. It passes when the
   terminal is drawn as a Vessel in that Fleet, the saved Vessel records the
   `claude` launch, the placement is named `crew` after the Core terminal name
   and the Vessel shows the stand-in's own output.
-- `dock-agent` drags the avatar onto that Vessel's name. It passes when the
+- `the-avatar-docks-on-an-adopted-agent-vessel` drags the avatar onto that Vessel's name. It passes when the
   saved context is that Vessel and the avatar is drawn on it.
-- `agent-in-portal` starts the stand-in with `voyager.place=portal:<Voyage
+- `a-terminal-labelled-for-a-portal-becomes-a-portal-of-its-voyage` starts the stand-in with `voyager.place=portal:<Voyage
   id>`. It passes when the terminal is drawn as a Portal of that Voyage.
-- `unplaced-stay-hidden` starts one `bash` with no label and one with
+- `unlabelled-and-misplaced-terminals-stay-hidden-and-the-misplaced-one-is-named` starts one `bash` with no label and one with
   `voyager.place=tab:1`. It passes when neither becomes a Vessel and the status
   line names the misplaced terminal.
-- `command-creates-fleet` runs `voyager status`, then `voyager do workspace`
+- `the-voyager-command-creates-a-fleet-and-status-names-the-caller` runs `voyager status`, then `voyager do workspace`
   with a `create-fleet` request at the saved layout version. It passes when
   the status names the first Vessel, the new Fleet is saved and drawn as a tab,
   and the command exits 0, its applied code.
   `voyager status` also prints a `picture` of the whole workspace beside the
   status fields. This journey reads only the status fields, so the picture's
   content is covered by the unit tests and the replays, not by a journey.
-- `command-removes-placement` runs `voyager do workspace` with a
+- `the-voyager-command-removes-a-placement-and-its-terminal-keeps-running` runs `voyager do workspace` with a
   `remove-placement` request for the stand-in agent's placement. It passes when
   the placement leaves the saved layout and the canvas, the command exits 0, the
   saved Vessel stays bound to its terminal and Core still lists that terminal as
   live.
-- `focus-command-prints-dock` runs `voyager focus`. It passes when the reply is
+- `voyager-focus-prints-a-focus-reply-and-exits-0` runs `voyager focus`. It passes when the reply is
   the `focus` kind and the command exits 0.
-- `focus-hook-names-dock` starts the stand-in `claude` with a `UserPromptSubmit`
+- `the-focus-hook-puts-the-docked-vessel-first-in-each-agent-prompt` starts the stand-in `claude` with a `UserPromptSubmit`
   hook that runs `voyager focus --hook claude`. The stand-in has no tools and
   runs the hook as Claude does, with the prompt as JSON on stdin. It passes when
   a prompt after docking the avatar on that Vessel is given its name, and a
@@ -335,15 +335,15 @@ types into the first terminal, as an agent in that Vessel would.
   its visible screen. The spoken guide follows the dock line in the same
   context and is long enough to scroll it out of a narrow pane, so the result
   no longer depends on the pane's height.
-- `focus-hook-fails-quietly` runs the hook with an unknown terminal and with no
+- `the-focus-hook-exits-0-silently-without-a-socket-or-core-session` runs the hook with an unknown terminal and with no
   Core session. It passes when each exits 0 and prints no bytes, and an unknown
   agent name exits 1.
-- `focus-hook-time` runs the hook 15 times in the first terminal. It passes when
+- `each-of-15-focus-hook-runs-finishes-within-200-ms` runs the hook 15 times in the first terminal. It passes when
   every run exits 0 and the slowest takes under 200 ms. It records each run in
   milliseconds, including the shell's fork and exec. The numbers are a
   measurement of one machine, not a bar.
 
-The `agent-split` journey proves that any agent Vessel can split a named
+The `vessels-placed-by-agents` journey proves that any agent Vessel can split a named
 placement on a chosen side, through the `voyager.place` label or through
 `create-vessel` with a `beside` insertion, and that only Voyager resizes a
 split. The label cases type into the first terminal, as an agent in that Vessel
@@ -351,30 +351,30 @@ would. The `create-vessel` and resize cases send `voyager do workspace` with
 that terminal's `HC_TERMINAL_ID`, which is not Voyager's.
 No case runs `voyager status`, so the status picture does not reach this journey.
 
-- `label-splits-each-side` moves the first shell to the second project folder
+- `a-labelled-shell-opens-on-the-named-side-of-a-placement` moves the first shell to the second project folder
   and starts `bash` with `voyager.place=fleet:<id>:<side>:<placement id>` for
   `left`, `right`, `top` and `bottom`, each naming the first Vessel. It passes
   when each new Vessel is saved in a split with the first Vessel on that side,
   at an even share, and is drawn on that side of it.
-- `create-vessel-splits-beside` creates a terminal below the `right` Vessel.
+- `an-agent-adds-a-vessel-below-a-placement-in-that-placements-folder` creates a terminal below the `right` Vessel.
   It passes when the command exits 0, the new Vessel is saved below that
   Vessel, its saved folder and the folder Core started it in are that
   Vessel's folder, and a `create-vessel` with an `empty` insertion from the
   same terminal is refused with exit 1 and leaves the Vessels and the split as
   they were.
-- `bad-split-places-nothing` creates a second Fleet, then starts `bash` with
+- `a-misplaced-label-or-unknown-placement-adds-no-vessel` creates a second Fleet, then starts `bash` with
   the side `middle`, with a placement that exists nowhere and with the second
   Fleet and a placement of the first. It also sends `create-vessel` beside an
   unknown placement. It passes when no new Vessel is saved or drawn, the
   status line names each misplaced terminal, and the command's refusal is a
   workspace reply with status `refused` and exit 1.
-- `agent-starts-plain` creates a `codex` agent beside a placement with no
+- `an-agent-created-codex-starts-without-the-permission-bypass-flag` creates a `codex` agent beside a placement with no
   permissions, then one with `"permissions":"read-only"`. It passes when the
   first saved launch is exactly `codex` and the stand-in `codex` that Core
   reports as the foreground program got no arguments, and the second saved
   launch and the stand-in's arguments are the read-only row of
   `content/agent-programs.json`, with no bypass flag.
-- `person-keeps-table-default` focuses a shell, opens the creation picker with
+- `a-persons-create-codex-uses-the-launch-settings-including-the-bypass-flag` focuses a shell, opens the creation picker with
   the keyboard shortcut and clicks Create Codex, as the person would, twice.
   First with the Codex entry as shipped, which names its model, effort and
   permissions, so the new Vessel must start with exactly those arguments, the
@@ -386,13 +386,13 @@ No case runs `voyager status`, so the status picture does not reach this journey
   arguments, and the stand-in `codex` that Core reports as the foreground
   program must have got them. The case covers the assertion
   of the retired `terminal-agent-create` journey that the person's Create Codex
-  gets the table default. The `terminal-agent` journey covers the rest of that
+  gets the table default. The `starting-agents-from-a-terminal` journey covers the rest of that
   journey, with the stand-in `codex`.
-- `voyager-resizes-a-split` puts two Vessels side by side in the second Fleet
+- `voyager-can-resize-a-split-to-the-requested-share` puts two Vessels side by side in the second Fleet
   with the label and sends `resize-placement-split` for the Fleet's root split
   from Voyager's terminal. It passes when the command exits 0 and the saved
   share and the drawn divider move from even to 7000.
-- `agent-resize-refused` sends the same request with another share from the
+- `an-agent-other-than-voyager-is-refused-a-split-resize` sends the same request with another share from the
   first terminal. It passes when the command exits 1 with a refusal that ends
   `is offered only to Voyager; nothing was queued`, and the saved and drawn
   split keep Voyager's share.
@@ -403,7 +403,7 @@ second Fleet. Voyager maximizes the left one with `set-placement-maximized`
 before each split, when it is not still maximized. The area that both Vessels
 filled before the first maximize is the Fleet's area.
 
-- `agent-split-keeps-maximize` splits four times while the left Vessel is
+- `an-agents-new-vessel-leaves-the-maximized-vessel-maximized` splits four times while the left Vessel is
   maximized. It types two labelled `bash` starts into the left Vessel's shell,
   first with `fleet:<id>:right:<left placement id>` and then with only
   `fleet:<id>`, it sends `create-vessel` beside the right Vessel from the
@@ -418,28 +418,28 @@ filled before the first maximize is the Fleet's area.
   the Fleet's split tree and the canvas draws only the left Vessel, filling
   the Fleet's area. It records the `parent` that Core reports for the last
   terminal, or null when Core reports none, for information only.
-- `new-piece-shows-after-unmaximize` sends `set-placement-maximized` with
+- `after-restore-the-agents-new-vessel-is-drawn-beside-the-maximized-one` sends `set-placement-maximized` with
   `"maximized":false` from Voyager's terminal. It passes when the command
   exits 0, the saved layout holds no maximized Vessel, the Vessel from the
   first labelled start is drawn with a non-empty frame inside the Fleet's area
   and right of the left Vessel without overlapping it, and its shell prints
   `PIECE-42`.
-- `voyager-split-clears-maximize` sends `create-vessel` beside the right Vessel
+- `a-split-by-voyager-ends-the-maximize-and-draws-both-vessels` sends `create-vessel` beside the right Vessel
   from Voyager's terminal while the left Vessel is maximized. It passes when
   the command exits 0, the new Vessel is in the Fleet's split tree, the saved
   layout holds no maximized Vessel and the canvas draws both the left Vessel
   and the new one.
 
-The `terminal-agent` journey proves where an agent runs. It uses the stand-in
+The `starting-agents-from-a-terminal` journey proves where an agent runs. It uses the stand-in
 `codex`, so it needs no login and makes no model call. It takes `/proc` as the
 parent and folder of each program and Core's `server.status` for its holder.
 
-- `typed-agent-runs-under-the-retained-shell` types the agent's command into the
+- `typing-an-agent-in-a-shell-runs-it-as-the-shells-child` types the agent's command into the
   first shell. It passes when the shell is still the Vessel's Program, the
   stand-in `codex` that Core reports as the foreground program is a child of
   that shell, got the typed arguments and started in the shell's folder, and
   the saved layout is the same as before the typing.
-- `created-agent-sits-beside-the-retained-shell` clicks Create Codex beside the
+- `create-codex-adds-a-new-agent-vessel-beside-the-shell` clicks Create Codex beside the
   first shell. It passes when the first shell is still its Vessel's Program, the
   new Vessel has its own Program, both Programs belong to Core's holder, the
   stand-in `codex` is the foreground child of the new Program with the table's
@@ -447,13 +447,13 @@ parent and folder of each program and Core's `server.status` for its holder.
   table's, the first Vessel is unchanged in the saved layout and both terminals
   are drawn with a size.
 
-`tests/native/controls/terminal-agent.patch` makes the app kill the Core Program
+`tests/native/controls/starting-agents-from-a-terminal.patch` makes the app kill the Core Program
 of a bound terminal when Core names `codex` as its foreground program. A
-candidate built with it must fail `typed-agent-runs-under-the-retained-shell`
+candidate built with it must fail `typing-an-agent-in-a-shell-runs-it-as-the-shells-child`
 on the expectation that the retained shell is still the Vessel's Program.
-`tests/native/controls/terminal-agent-created.patch` starts every created agent
+`tests/native/controls/starting-agents-from-a-terminal-created.patch` starts every created agent
 without its wrapper shell, so the agent becomes the Core Program. A candidate
-built with it must fail `created-agent-sits-beside-the-retained-shell` on the
+built with it must fail `create-codex-adds-a-new-agent-vessel-beside-the-shell` on the
 expectation that the agent is the new Program's foreground child.
 
 The `worktrees` journey proves that a Voyage on a git repository makes,
@@ -462,47 +462,47 @@ first case it makes the fixture's second project folder a git repository with
 one empty commit and creates that folder's Voyage. The verify skill's
 `features/worktrees.md` lists what each case observes.
 
-- `new-worktree-escape-cancels` opens New worktree and presses Escape. It
+- `escape-in-the-new-worktree-dialog-makes-no-voyage-folder-or-branch` opens New worktree and presses Escape. It
   passes when the dialog closes and no Voyage, checkout folder or branch was
   made.
-- `new-worktree-creates-checkout-and-voyage` types `demo/proof` and presses
+- `a-new-worktree-gets-its-checkout-branch-and-voyage-with-a-shell` types `demo/proof` and presses
   Enter. It passes when `.worktrees/demo-proof` is checked out on that branch
   and one new Voyage in that folder is selected with one running terminal
   Vessel there.
-- `remove-refused-while-shell-runs` confirms Remove worktree while the
+- `removing-a-worktree-is-refused-while-its-shell-runs` confirms Remove worktree while the
   worktree's shell runs. It passes when the dialog stays open and names a live
   process in the checkout, the shell is the same running program, the folder,
   the branch and the Voyage stay, and Cancel closes the dialog.
-- `remove-after-shell-exit-keeps-branch` exits the shell, then confirms Remove
+- `removing-a-worktree-after-its-shell-exits-keeps-only-the-branch` exits the shell, then confirms Remove
   worktree. It passes when the exit closed the Vessel, the removal closed the
   dialog and the worktree's Voyage, the folder is gone, the branch stays and
   the repository's Voyage stays open.
 
-The `outcomes` journey proves that a refusal shows its reason and that an
+The `core-failures-and-refusals` journey proves that a refusal shows its reason and that an
 uncertain result is settled by reading Core, with nothing done twice. It
 declares the Core delay `arm`, so the relay is in the path and each case arms
 one fault for the next request of one method, as
 [armed faults](#armed-faults) describes. The verify skill's
 `features/outcomes.md` lists the cases and what each failure means.
 
-- `refused-shows-reason` and `tool-refusal-carries-reason` show a refusal's
+- `an-over-long-fleet-name-is-refused-with-its-reason-shown` and `voyager-renaming-a-fleet-to-empty-is-refused-with-its-reason` show a refusal's
   reason in the status line and in the reply to Voyager's `voyager` command.
-- `rename-stalled-applied` stops Core for 24 s across a Fleet rename, past Core's
-  20 s deadline and the canvas's 22 s wait. `rename-dropped-retried` drops the
+- `a-rename-saved-while-core-is-paused-applies-without-saying-uncertain` stops Core for 24 s across a Fleet rename, past Core's
+  20 s deadline and the canvas's 22 s wait. `a-rename-whose-save-core-drops-is-retried-once-and-applies` drops the
   rename's `doc.set`. Both pass when the status line never says `Uncertain.`, the
   rename ends applied and Core's document is exactly one version on.
-- `close-refused-says-why` shows a stale close plan's refusal.
-  `stop-dropped-retried` drops the first `terminal.kill` of a close, and
-  `stop-held-closed` holds its reply for 21 s. Both pass when the dialog never
+- `closing-a-voyage-after-the-layout-changed-is-refused-with-its-reason` shows a stale close plan's refusal.
+  `closing-a-voyage-stops-every-program-when-core-drops-the-stop` drops the first `terminal.kill` of a close, and
+  `closing-a-voyage-stops-every-program-while-core-holds-the-stop` holds its reply for 21 s. Both pass when the dialog never
   says `Uncertain.`, the Voyage closes and none of its programs runs.
-- `start-held-adopted` holds a `terminal.run` reply for 21 s and passes when the
-  start is adopted with one terminal for its label. `start-stalled-not-repeated`
+- `a-new-fleet-whose-start-core-holds-gets-exactly-one-terminal` holds a `terminal.run` reply for 21 s and passes when the
+  start is adopted with one terminal for its label. `the-status-line-says-a-stalled-terminal-start-was-not-repeated`
   stalls the start and the requests behind it for 22 s and passes when the start
   keeps its marker and Core holds one terminal for its label.
-- `rename-uncertain-declines-second-enter` stops Core through the owner's read and
+- `an-uncertain-rename-refuses-a-second-enter-of-the-same-name` stops Core through the owner's read and
   the canvas's ask, until the status line says `Uncertain.`. A second Enter on
   the same name must be declined with "Name change not confirmed", and Core
-  saves the name once after it resumes. `close-unanswered-stops-nothing`
+  saves the name once after it resumes. `a-close-while-core-is-paused-is-refused-and-stops-no-program`
   confirms a Voyage close while Core is stopped and a drop is armed on
   `terminal.kill`. The dialog refuses, and the arm stays unspent, so no stop was
   sent. After Core resumes the Voyage is open and its programs still run. The
@@ -553,7 +553,7 @@ case's output is gone before the drag and the drag can begin first. It then hold
 terminal's lower right in segments of 25 moves. Each look at the terminal masks
 the circle's area and the avatar's resting place.
 
-- `still` captures the terminal and reads Core's screen before the hold. It
+- `the-terminal-pane-is-not-redrawn-while-the-avatar-is-dragged` captures the terminal and reads Core's screen before the hold. It
   then glides the avatar for 150 segments, about 15 seconds, without stopping,
   captures the terminal again and reads Core's screen. It passes when Core's
   screen changed and the terminal's pixels did not. Under load, reading the
@@ -565,16 +565,16 @@ the circle's area and the avatar's resting place.
   enough that a program printing after the 5 s wait finishes about 5 s before
   the hold ends. With a 10 s glide, a staircase that finished 0.3 s before the
   end left the app still taking its last bytes when the hold released, and that
-  late intake redrew the pane, so the control could pass `caught-up`.
-- `caught-up` does the same, then holds the avatar still. It passes when the
+  late intake redrew the pane, so the control could pass `the-pane-draws-new-output-only-after-the-avatar-rests-120-ms`.
+- `the-pane-draws-new-output-only-after-the-avatar-rests-120-ms` does the same, then holds the avatar still. It passes when the
   terminal draws the program's output while the button is still down, and not
   before 120 ms after the last move. The time to the drawing is recorded, not
   judged, because under Xvfb and llvmpipe a present alone takes 40 to 117 ms.
-- `kept` prints the staircase during a drag that glides without stopping, as in
-  `still`. A pause past the rest would end the hold mid-drag and let a
+- `output-printed-during-a-drag-is-all-kept-in-scrollback-in-order` prints the staircase during a drag that glides without stopping, as in
+  `the-terminal-pane-is-not-redrawn-while-the-avatar-is-dragged`. A pause past the rest would end the hold mid-drag and let a
   terminal that stopped reading catch up, so such a run is inconclusive. A
-  late look after the glide is not, because `kept` judges the scrollback after
-  the release, not the pane while the hold lived. `throughput` follows the
+  late look after the glide is not, because `output-printed-during-a-drag-is-all-kept-in-scrollback-in-order` judges the scrollback after
+  the release, not the pane while the hold lived. `a-drag-does-not-slow-a-fast-printing-program` follows the
   same two rules. It then
   releases the avatar, which returns to its place over the terminal, and scrolls the terminal up two wheel
   clicks at a time to the top. Rows that read as unknown beside the avatar are
@@ -585,7 +585,7 @@ the circle's area and the avatar's resting place.
   from a terminal that stopped reading. It passes when every row from 1 to the
   last appears, and every pair of adjacent staircase rows on every page goes up
   by one. Each page's widths are kept in `drag-kept.json`.
-- `throughput` runs a printer of 8 MiB four times at rest and four times while
+- `a-drag-does-not-slow-a-fast-printing-program` runs a printer of 8 MiB four times at rest and four times while
   the avatar circles. Each run waits 5 s, then prints its start and end times.
   A dragged run glides without stopping and reads Core's screen only after
   the glide, and a rest run waits 11 s and reads it once, so neither pays for
@@ -600,18 +600,18 @@ the circle's area and the avatar's resting place.
   the app draws with llvmpipe, which uses about 15 cores during a drag, so this
   timing includes the renderer's own cost and is not the product's number. The
   GPU harness judges the drag's cost to a printer.
-- `idle`, `streaming` and `fleets` glide the avatar along a 950-point path with
+- `the-held-avatar-follows-the-pointer-with-nothing-running`, `the-held-avatar-follows-the-pointer-over-8-streaming-terminals` and `the-held-avatar-follows-the-pointer-with-streams-in-hidden-fleets` glide the avatar along a 950-point path with
   no load, then with eight visible terminals printing coloured build output,
   then with four more in each of three hidden Fleets. Each passes when the held
   avatar is drawn under the pointer at the end of the glide and the load
   programs were running.
-- `after-switch` shows a hidden Fleet, clicks the home Fleet's tab and grabs
-  the avatar at once, then glides it as `fleets` does. It passes when the held
+- `a-grab-within-50-ms-of-a-fleet-click-follows-the-pointer` shows a hidden Fleet, clicks the home Fleet's tab and grabs
+  the avatar at once, then glides it as `the-held-avatar-follows-the-pointer-with-streams-in-hidden-fleets` does. It passes when the held
   avatar is drawn under the pointer at the end. The grab must come within 50 ms
   of the click (`GRAB_AFTER_SWITCH`), so the new layout lands during the drag;
   a later grab ends the run inconclusive. Its control is a build that still
   ends a drag when the canvas reports a new layout.
-- `drop-after-switch` grabs the same way, then drops on the widest Vessel of
+- `a-drag-across-a-fleet-switch-docks-only-on-the-new-fleet` grabs the same way, then drops on the widest Vessel of
   the home Fleet that the avatar is not already docked on, which only the new
   layout shows, and expects a dock there. It waits until every layout save
   sent since that drop has Core's reply, matched by id in the relay's watch,
@@ -629,7 +629,7 @@ the circle's area and the avatar's resting place.
   the layout current at release. The first drop's control is the build that
   ends a drag on a new layout. The second's is a build that judges the drop
   against the targets presented at the press.
-- `docks` circles the avatar over a streaming terminal and ends the glide at
+- `a-drag-over-streaming-terminals-docks-on-the-vessel-where-it-ends` circles the avatar over a streaming terminal and ends the glide at
   the centre of the widest other terminal's pane. It aims at the pane, not
   the Vessel name, because a pane among nine tiled terminals can be too narrow
   to draw its name, and at the widest one because a docked avatar must be
@@ -639,7 +639,7 @@ the circle's area and the avatar's resting place.
   its unit test checks that only the aimed Vessel counts.
 
 The control `tests/native/controls/avatar-drag.patch` drops the redraw at the
-end of the hold, so `caught-up` fails. The staircase has finished, nothing
+end of the hold, so `the-pane-draws-new-output-only-after-the-avatar-rests-120-ms` fails. The staircase has finished, nothing
 else prints, and the terminal never draws it. The journey judges no frame
 budget. The drag's frame timing was measured with the exploratory Wayland
 harness in `experiments/avatar-motion/` on the `experiment/canvas-redraw`
@@ -695,7 +695,7 @@ when the second build did not launch, or when the profile folder changed between
 the first build's exit and the relaunch, which only the verifier ran. The verifier
 records the folder as the first build exits. Whatever the product did to the
 profile before that, including deleting it, is the product's, and a case blames it
-by checking the files. The `profile` journey checks that the edited theme file
+by checking the files. The `profile-theme` journey checks that the edited theme file
 survives the first build's quit.
 Without `--second-binary` it is an error. `identity.json` lists `builds`, one
 entry for each build that launched with its path and hash. `checks.json` names
@@ -712,22 +712,22 @@ verifier blame. `actions.jsonl` records a `core-seed` event with its time, and
 `Native::seeded_document(name)` returns the version and value that were seeded
 and `Native::core_document(name)` reads the current one.
 
-The `profile` journey uses all four. Run it with a second build:
+The `profile-theme` journey uses all four. Run it with a second build:
 
 ```sh
-tests/native/target/debug/voyager-verification run --journey profile --binary "$candidate" --sha256 "$expected" --second-binary "$other" --second-sha256 "$other_hash" --hc-sha256 "$core" --assets "$PWD/desktop/assets" --evidence "$run_parent/profile"
+tests/native/target/debug/voyager-verification run --journey profile-theme --binary "$candidate" --sha256 "$expected" --second-binary "$other" --second-sha256 "$other_hash" --hc-sha256 "$core" --assets "$PWD/desktop/assets" --evidence "$run_parent/profile"
 ```
 
-`seeded-theme-drawn` checks that the app left the seeded theme file alone and
+`the-window-draws-the-profile-theme-and-leaves-its-file-unchanged` checks that the app left the seeded theme file alone and
 that the window draws the seeded background,
-`live-edit-recolours` rewrites the theme and checks that the same viewer
-process draws the new colour, and `second-build-keeps-voyage` quits, relaunches
+`editing-the-theme-file-recolours-the-window-without-a-relaunch` rewrites the theme and checks that the same viewer
+process draws the new colour, and `a-second-build-opens-the-same-voyage-with-the-edited-theme` quits, relaunches
 with the second build and checks that the same Voyage is selected and the edited
-colour is drawn, and `seeded-core-document-kept` checks that Core still holds the
+colour is drawn, and `a-second-build-leaves-other-core-documents-unchanged` checks that Core still holds the
 seeded document at its seeded version after both builds. A colour is drawn when at least 5 percent of the window's pixels
 are within 2 of it per channel. The journey checks the background token only.
-The `profile` patch makes the app ignore the profile's theme file at start, so
-`seeded-theme-drawn` fails.
+The `profile-theme` patch makes the app ignore the profile's theme file at start, so
+`the-window-draws-the-profile-theme-and-leaves-its-file-unchanged` fails.
 
 To add a case that uses the capability, put the files in a fixture folder, add
 the case after launch, edit with `edit_profile_file`, and read the result with
@@ -745,7 +745,7 @@ tests/native/target/debug/voyager-verification battery --base "$old/target/relea
 ```
 
 `--evidence` is a new folder. `--runs` is the number of rounds and defaults to 3.
-A journey that needs inputs gets them from the battery. `profile` runs with the
+A journey that needs inputs gets them from the battery. `profile-theme` runs with the
 committed `tests/native/fixtures` (found from `--head-assets`, or given with
 `--fixtures DIR`) and the other side's build as its second binary. A journey whose
 inputs the battery cannot supply is not run. `battery.json` lists it under
@@ -800,44 +800,44 @@ Limits.
 - Wall time includes the sandbox and display start, which every run pays equally. That fixed cost dilutes a slowdown.
 - The comparison against history spans time, so machine load at different hours is a confounder. Only the comparison against the base shares load.
 - Three rounds make a median of three. One slow run cannot move it, and two can. The rerun of a flagged journey is what protects against this.
-- Observed on this machine, equal builds differed by at most 5 percent in every journey over three rounds, and a 400 ms sleep in the scroll path made terminal-scrolling 39 percent slower. A planted 60 ms sleep made it 5 percent slower and was not flagged. In one battery, two slow runs in three moved a journey's head median 12 percent with no code change.
+- Observed on this machine, equal builds differed by at most 5 percent in every journey over three rounds, and a 400 ms sleep in the scroll path made terminal-scrolling-and-exit 39 percent slower. A planted 60 ms sleep made it 5 percent slower and was not flagged. In one battery, two slow runs in three moved a journey's head median 12 percent with no code change.
 - A deterministic failure costs a second run before it is called red.
 - Linux X11 only.
 
 ### Manifest Vessels
 
-The `manifest-vessel` journey starts the build on a profile that holds a Vessel type
+The `vessel-packages` journey starts the build on a profile that holds a Vessel type
 declared only by a manifest. The type has one boolean, `raised`, and one action, `flip`.
 
 ```sh
-tests/native/target/debug/voyager-verification run --journey manifest-vessel --binary "$candidate" --sha256 "$expected" --hc-sha256 "$core" --assets "$PWD/desktop/assets" --evidence "$run_parent/manifest-vessel"
+tests/native/target/debug/voyager-verification run --journey vessel-packages --binary "$candidate" --sha256 "$expected" --hc-sha256 "$core" --assets "$PWD/desktop/assets" --evidence "$run_parent/manifest-vessel"
 ```
 
-`the-declared-type-is-listed-in-the-picker` opens the creation menu and reads its
-`create-manifest` entry. `the-declared-type-opens-and-shows-its-state` creates the
+`a-type-declared-by-a-vessel-package-is-listed-in-the-picker` opens the creation menu and reads its
+`create-manifest` entry. `the-packaged-type-opens-at-revision-0-with-its-declared-state` creates the
 Vessel and reads its `manifest-state` label, which must show revision 0 and the
 declared initial state. `a-declared-action-changes-the-shown-state` presses the
 `manifest-action` button and reads revision 1 and the flipped state. These three are
 setup cases for the last one.
 `a-broken-manifest-keeps-the-last-good-type-listed` overwrites the manifest with an
 invalid file and opens the menu again. The type must still be listed. Its control
-patch, `tests/native/controls/manifest-vessel.patch`, makes the registry drop the last
+patch, `tests/native/controls/vessel-packages.patch`, makes the registry drop the last
 good manifest on a broken edit.
 
 ### Canvas stack
 
-The `canvas-stack` journey changes the canvas the way Voyager does, with
+The `canvas-updates-by-voyager` journey changes the canvas the way Voyager does, with
 `voyager do workspace` from Voyager's own terminal. Voyager's socket offers
 `create-voyage` and `update-canvas`, which every other Vessel's socket refuses.
 
 ```sh
-tests/native/target/debug/voyager-verification run --journey canvas-stack --binary "$candidate" --sha256 "$expected" --hc-sha256 "$core" --assets "$PWD/desktop/assets" --evidence "$run_parent/canvas-stack"
+tests/native/target/debug/voyager-verification run --journey canvas-updates-by-voyager --binary "$candidate" --sha256 "$expected" --hc-sha256 "$core" --assets "$PWD/desktop/assets" --evidence "$run_parent/canvas-stack"
 ```
 
 Every change below is an inspect and then one `voyager do workspace` call from Voyager's
 terminal that carries the inspected version.
 
-- `voyager-creates-a-voyage-and-vessel` sends `create-voyage` for a Voyage named
+- `voyager-creates-a-voyage-and-a-vessel-each-exactly-once` sends `create-voyage` for a Voyage named
   "Stack trial" in the sandbox's second project folder, then `create-vessel` for a
   `flag` Vessel beside that Voyage's terminal. Both calls must return Applied. Core
   must hold the new Voyage saved in that folder with its terminal started, and its
@@ -845,33 +845,33 @@ terminal that carries the inspected version.
   effect once, with its own request id, so Core holds one new Voyage and one new flag
   Vessel. The journey then flips the flag once, so the Vessel has saved data in
   `data/<id>.json` in the profile, and prints a marker in the trial terminal.
-- `new-shell-starts-in-its-folder` reads that terminal from Core. Its shell's
+- `the-new-voyages-shell-starts-in-the-voyages-folder` reads that terminal from Core. Its shell's
   `foreground.cwd` must be the folder the Voyage was made for.
 
 The proposed canvas is a stack of two views. The first is the current canvas, and the
 second is a copy whose sidebar is 280 pixels wide.
 
-- `applied-equals-proposal` selects the second view. The update must return Applied,
+- `voyagers-canvas-update-is-saved-exactly-as-proposed-and-changes-nothing-else` selects the second view. The update must return Applied,
   and Core must hold the canvas exactly as proposed, with the Vessels, Voyages, context
   and selected Voyage and Fleet as they were.
-- `invalid-stack-refused-unchanged` selects a third view, which the stack does not
+- `selecting-a-missing-canvas-view-is-refused-and-changes-nothing` selects a third view, which the stack does not
   have. The update must be refused, with the reason that the selection must name an
   existing child. The canvas, Vessels, Voyages, context, selected Voyage and Fleet, and
   the layout's version must not change.
-- `update-carries-inspected-version` proposes a new stack, with a 300-pixel sidebar,
+- `a-canvas-update-applies-only-with-the-latest-inspected-version` proposes a new stack, with a 300-pixel sidebar,
   and checks that the update carried the version its inspect saw and was applied. A
   different stack, the current one with its first view selected and its second view
   280 pixels wide, is then sent with the version from before that update. It writes the
   canvas that the update moved, so it must be refused, with a reason that starts with
   "Layout changed", and nothing may change. Sending the current canvas again would write
   nothing and apply without a conflict, so it cannot prove the check.
-- `terminal-and-content-kept` checks that after the updates the terminal Vessel still
+- `canvas-updates-leave-every-shell-and-vessel-data-untouched` checks that after the updates the terminal Vessel still
   names the same Core terminal. That terminal must run the same shell, with the same
   pid and start time, and Core must still hold the marker printed before the updates.
   The flag Vessel's saved data must have the same bytes, and the same Core must serve
   the app.
-- `quit` is a setup step. It quits with Ctrl+Q and checks that Core still answers.
-- `selection-after-relaunch` launches again. Core must hold the same canvas, with the
+- `quitting-leaves-core-running` is a setup step. It quits with Ctrl+Q and checks that Core still answers.
+- `relaunch-draws-the-canvas-with-the-same-view-selected` launches again. Core must hold the same canvas, with the
   stack's second view selected, at the layout version it had before Quit. The frame
   must draw that view too. The frame has no sidebar element, so the sidebar toggle's
   left edge stands in for the sidebar's width. The toggle sits at the sidebar's right
@@ -882,25 +882,25 @@ second is a copy whose sidebar is 280 pixels wide.
 
 Each case has its own control. Two cases check two things, so each has a second control.
 
-- `tests/native/controls/canvas-stack-created.patch` makes the app answer a Vessel
-  program's `create-voyage` with an inspect, so `voyager-creates-a-voyage-and-vessel`
+- `tests/native/controls/canvas-updates-by-voyager-created.patch` makes the app answer a Vessel
+  program's `create-voyage` with an inspect, so `voyager-creates-a-voyage-and-a-vessel-each-exactly-once`
   fails.
-- `tests/native/controls/canvas-stack-folder.patch` starts every new shell in `/`, so
-  `new-shell-starts-in-its-folder` fails.
-- `tests/native/controls/canvas-stack.patch` clamps an out-of-range stack selection to
-  the last view instead of refusing it, so `invalid-stack-refused-unchanged` fails.
-- `tests/native/controls/canvas-stack-applied.patch` starts a newly made stack on its
-  first view, so `applied-equals-proposal` fails.
-- `tests/native/controls/canvas-stack-inspected.patch` drops the version check, so the
-  stale replay applies and `update-carries-inspected-version` fails.
-- `tests/native/controls/canvas-stack-kept.patch` clears every terminal Vessel's Core
-  terminal when the canvas changes, so `applied-equals-proposal` fails first on the
-  changed Vessels, and the drive does not reach `terminal-and-content-kept`.
-- `tests/native/controls/canvas-stack-untouched.patch` makes an applied canvas update
-  also change the context, so `applied-equals-proposal` fails.
-- `tests/native/controls/canvas-stack-once.patch` makes create-voyage make a second,
+- `tests/native/controls/canvas-updates-by-voyager-folder.patch` starts every new shell in `/`, so
+  `the-new-voyages-shell-starts-in-the-voyages-folder` fails.
+- `tests/native/controls/canvas-updates-by-voyager.patch` clamps an out-of-range stack selection to
+  the last view instead of refusing it, so `selecting-a-missing-canvas-view-is-refused-and-changes-nothing` fails.
+- `tests/native/controls/canvas-updates-by-voyager-applied.patch` starts a newly made stack on its
+  first view, so `voyagers-canvas-update-is-saved-exactly-as-proposed-and-changes-nothing-else` fails.
+- `tests/native/controls/canvas-updates-by-voyager-inspected.patch` drops the version check, so the
+  stale replay applies and `a-canvas-update-applies-only-with-the-latest-inspected-version` fails.
+- `tests/native/controls/canvas-updates-by-voyager-kept.patch` clears every terminal Vessel's Core
+  terminal when the canvas changes, so `voyagers-canvas-update-is-saved-exactly-as-proposed-and-changes-nothing-else` fails first on the
+  changed Vessels, and the drive does not reach `canvas-updates-leave-every-shell-and-vessel-data-untouched`.
+- `tests/native/controls/canvas-updates-by-voyager-untouched.patch` makes an applied canvas update
+  also change the context, so `voyagers-canvas-update-is-saved-exactly-as-proposed-and-changes-nothing-else` fails.
+- `tests/native/controls/canvas-updates-by-voyager-once.patch` makes create-voyage make a second,
   identical Voyage after the first and leaves the first selected, so setup still works
-  and only the exactly-once expectation of `voyager-creates-a-voyage-and-vessel` fails.
+  and only the exactly-once expectation of `voyager-creates-a-voyage-and-a-vessel-each-exactly-once` fails.
 
 ### Profile updates
 
@@ -919,15 +919,15 @@ wrote. The profile holds an `installed.json` and these files under `canvas/`:
 tests/native/target/debug/voyager-verification run --journey profile-updates --binary "$candidate" --sha256 "$expected" --hc-sha256 "$core" --assets "$PWD/desktop/assets" --evidence "$run_parent/profile-updates"
 ```
 
-`untouched-files-update-and-stop-session-shows` checks that the two untouched
-files changed and that the Home menu offers Stop session. `edited-files-stay-as-they-were`
+`a-new-build-replaces-untouched-profile-files-and-draws-them` checks that the two untouched
+files changed and that the Home menu offers Stop session. `a-new-build-leaves-every-edited-profile-file-byte-for-byte`
 checks that the edited files are byte for byte as seeded and none is moved aside.
 `edited-files-are-announced-with-a-diff` reads the `profile-update` controls and the
 diff file. `a-dropped-file-is-deleted-only-when-untouched` checks the two retired
-files. `a-second-start-changes-no-file` quits, starts again and compares the
+files. `a-second-start-changes-no-profile-file` quits, starts again and compares the
 bytes and modification times of every first-party file. The `profile-updates`
 patch makes the app treat an edited file as untouched, so
-`edited-files-stay-as-they-were` fails. `kept-edit-that-cannot-load-still-draws`
+`a-new-build-leaves-every-edited-profile-file-byte-for-byte` fails. `a-broken-kept-canvas-file-is-named-while-the-workspace-still-draws`
 runs last. It quits, replaces the kept `canvas/status.js` with a file that
 imports a bare module name no build ships, starts again and expects the Home
 control to be drawn, the `host-status` line to hold the line
@@ -945,7 +945,7 @@ The `profile-updates-kept-edit` patch makes that copy fail to write, so the
 canvas has nothing to draw and the case fails on the expectation `the workspace
 is drawn although a kept first-party file cannot load`. It is the control for
 this case only. The `profile-updates` patch above stays the journey's control.
-`failed-standard-canvas-stays-named` runs after it. It quits, makes the runtime
+`when-the-shipped-canvas-also-fails-the-status-line-keeps-saying-so` runs after it. It quits, makes the runtime
 folder read-only, replaces `canvas/status.js` with a file that imports a module
 no build ships and starts the app without waiting for a canvas. Both canvases
 fail, so nothing is drawn. It expects the `host-status` line to say that the
@@ -1001,7 +1001,7 @@ asserts the hints `[2, 0, 0, 0, 0]` after each launch. Any other hints end the r
 `inconclusive`, blamed on the fixture, because the verifier's compositor did not
 take effect. `Native::decorate_as` switches a run between `server` and `client`
 while the app is closed, so a case can pick the surface it needs. The
-`quit-restore` journey does this for the window buttons, the corner grip, the close
+`quit-and-restore` journey does this for the window buttons, the corner grip, the close
 button and the absent controls. The `workspace` journey relaunches under client decorations after its relaunch case and sends its drags to the `window-drag` fillers, so a held drag, a double-click and a Fleet tab drag are judged by the requests that reach the observer.
 
 Before the app starts, a verifier-owned test client sends one move request for
@@ -1156,7 +1156,7 @@ client gets the request when Codex's own screen is attached with `--remote`, and
 Core then sees a blocked status, are not shown. A second client on one thread is not
 part of the self-test.
 
-The `agent-switch` journey changes Voyager's agent between Claude and Codex and needs `--codex` like `codex-voyager`. Each case quits the app, ends Voyager's programs through Core, rewrites the
+The `voyager-agent-switch` journey changes Voyager's agent between Claude and Codex and needs `--codex` like `voyager-on-codex`. Each case quits the app, ends Voyager's programs through Core, rewrites the
 `voyager` entry in `launches.json` and launches the app again, because the app switches agent only at its next start. The Claude and Codex folders are under
 the sandbox's own home, so no run reads the person's real Claude or Codex folders. The Claude stand-in records each prompt it handles, and its positional prompt, in a transcript under `~/.claude/projects`,
 and runs a turn for the positional prompt through the real hooks. The real pinned Codex writes its own rollouts under `CODEX_HOME/sessions`. The battery does not run this journey.
@@ -1235,7 +1235,7 @@ CI does not run the self-test, because the runners have no Claude Code package. 
 tests in `src/claude/voyager.rs` and `src/journey/claude_voyager.rs` need none, so
 `cargo test` runs them there.
 
-**The `claude-voyager` journey.** `run --claude PACKAGE_FOLDER --claude-sha256 HASH`
+**The `voyager-on-claude` journey.** `run --claude PACKAGE_FOLDER --claude-sha256 HASH`
 binds the package as above, checks its entrypoint's hash again after the run, and
 puts `bin/claude.exe` at `/voyager/bin/claude`, in place
 of the stand-in Voyager. The app finds it as `claude` on its `PATH` and starts the real
@@ -1254,7 +1254,7 @@ lower-risk without asking. The app always resumes Voyager's one conversation, so
 cannot hold both modes without resuming an auto-mode conversation in default mode, and
 Claude then asks whether to keep auto mode in Voyager's terminal.
 
-- `on-the-installed-claude-codes-own-default-the-voyager-command-runs-without-a-prompt`
+- `in-claude-codes-own-auto-mode-the-voyager-command-runs-unprompted`
   runs only when it is the one case named with `--case`, on the plain home untouched.
   It renames the first Fleet by the bare `voyager` command. It passes when Voyager's
   screen shows `auto mode on`, both calls ran with no permission prompt, both results
@@ -1278,7 +1278,7 @@ names the installed-default case with any other case is refused before it starts
   bare `voyager` command. It passes when Voyager's screen does not show auto mode, both
   calls ran with no permission prompt, both results reached the stand-in, and the saved
   Fleet name changed.
-- `in-default-mode-the-voyager-command-by-its-full-path-runs-without-a-prompt` does the
+- `in-default-mode-voyager-by-its-full-path-runs-without-a-prompt` does the
   same by the full path.
 - `in-default-mode-a-compound-command-still-asks` has the stand-in call
   `voyager status && touch /voyager/home/project/compound-ran`. It passes when Claude's
@@ -1393,8 +1393,8 @@ run `inconclusive`, blamed on the verifier, even when a case failed first.
   method fails here.
 - A `released` line written more than 1000 ms after `repliedAtMs` plus the
   delay. A relay that waits several times its delay fails here. In 40 runs of
-  `slow-save` and `outcomes` the release was at most 3 ms late with the machine
-  quiet and at most 8 ms late under 18 busy loops. In 7 runs of `quit-restore`
+  `slow-core-save` and `core-failures-and-refusals` the release was at most 3 ms late with the machine
+  quiet and at most 8 ms late under 18 busy loops. In 7 runs of `quit-and-restore`
   it was at most 119 ms late, while other heavy builds ran on the machine, so the
   bound leaves room for that.
 - A `held` line with no `released` or `undelivered` line from the same relay,
@@ -1408,8 +1408,8 @@ run `inconclusive`, blamed on the verifier, even when a case failed first.
 Gaps the audit does not close. A relay that overruns its delay by less than
 1000 ms is not caught. A reply lost in the last 1000 ms of a relay's life is not
 caught. A relay that writes a `released` line without writing the reply is
-caught only by the journeys' own checks. `slow-save` reads `released` lines by
-`releasedAtMs` and `outcomes` by `event`, and neither journey fails when either
+caught only by the journeys' own checks. `slow-core-save` reads `released` lines by
+`releasedAtMs` and `core-failures-and-refusals` by `event`, and neither journey fails when either
 filter is removed, so those two filters are unproved.
 
 The driver refuses a delay it cannot apply. A method must be written in lower
@@ -1431,10 +1431,10 @@ the reply, not Core's work.
 Observed, on one machine and with the app at the time of writing. The app sends
 one `doc.set` at a time and waits for each reply, so `--core-delay doc.set=2000`
 stretched the `workspace` journey from about 24 s to between 70 s and 100 s. Of
-five such runs, three passed, one failed `switch-voyage` on its 12 s observation
+five such runs, three passed, one failed `switching-voyages-keeps-the-avatar-docked-on-the-vessel` on its 12 s observation
 deadline, and one ended `inconclusive` with an operating system error 11 in
-`split-vessel` that no delay run explained. With `terminal.list=2000`, the
-`terminal-scrolling` journey still passes `exit-closes`, because the app closes
+`splitting-a-vessel-right-runs-a-new-shell-beside-it` that no delay run explained. With `terminal.list=2000`, the
+`terminal-scrolling-and-exit` journey still passes `an-exited-shell-is-saved-closed-within-one-3-s-canvas-refresh`, because the app closes
 an exited Vessel from Core's report and not from that reply. A build that
 learns of an exit through the list fails it. A journey that holds a method this long therefore
 measures the app's tolerance for the delay, and a failure under it is the
@@ -1443,20 +1443,20 @@ journey's finding about the app, not a defect of the relay.
 A journey can declare the delay that it runs under. `Journey::core_delay` in
 `src/journey.rs` names it, `voyager-verification journeys` prints it as
 `coreDelay`, and `run` uses it when no `--core-delay` is given. A `--core-delay`
-on the command line replaces it. `slow-save` declares `doc.set=1500`, `outcomes` declares
-`arm`, `slow-list` declares `terminal.list=2000`, `home-create` and `socket-dock`
+on the command line replaces it. `slow-core-save` declares `doc.set=1500`, `core-failures-and-refusals` declares
+`arm`, `slow-core-terminal-list` declares `terminal.list=2000`, `home-and-vessel-creation` and `docking-and-keyboard-focus`
 declare `arm` and `avatar-drag` declares `watch:doc.set`.
 
-The `slow-save` journey proves what the app answers while Core's reply to a
+The `slow-core-save` journey proves what the app answers while Core's reply to a
 layout save is held. Each case creates a Fleet from the canvas and reads Core's
 document directly until Core holds the new Fleet. At that moment Core has done
 the save and the relay still holds the reply, so the app's save is in flight.
 
-- `inspect-answered-during-held-save` runs one inspect from Voyager's terminal
+- `a-voyager-inspect-is-answered-while-core-holds-a-fleet-save` runs one inspect from Voyager's terminal
   with `voyager do workspace`. It passes when the app returned Applied, the driver had the reply before the
   relay's `releasedAtMs` for that save, and the round trip was under a quarter
   of the hold.
-- `effect-answered-after-held-save` inspects first, then creates the Fleet, then
+- `a-voyager-rename-waits-for-the-held-fleet-save-then-applies` inspects first, then creates the Fleet, then
   sends Voyager's rename that carries the version from that inspect. It passes
   when the driver had the reply at or after `releasedAtMs`, the rename applied,
   because the new Fleet changed only its Voyage, and Core holds the Fleet under
@@ -1479,16 +1479,16 @@ one call from Voyager during each held save, so it does not fill the app's list 
 waiting effects and does not reach the busy refusal. It does not quit during a
 held save.
 
-The `slow-list` journey proves what the app does while Core's reply to a
+The `slow-core-terminal-list` journey proves what the app does while Core's reply to a
 terminal list is held. It shows an Agents Vessel beside the first terminal, so the canvas asks the app for the process
 list every few seconds and each of Core's replies is held.
 
-- `inspect-answered-during-held-list` runs 16 inspects from Voyager's terminal
+- `every-voyager-inspect-is-answered-while-core-holds-the-terminal-list` runs 16 inspects from Voyager's terminal
   with `voyager do workspace`, 500 ms apart. It passes when every one returned Applied and every round trip
   was under a quarter of the hold. It reads `core-relay.jsonl` and ends the run
   `inconclusive`, blamed on the verifier, when no inspect was sent while a
   `terminal.list` reply was held.
-- `exit-closes-during-held-list` lets the shell exit. It passes when Core holds
+- `an-exited-shell-closes-its-vessel-while-core-holds-the-terminal-list` lets the shell exit. It passes when Core holds
   the layout with the Vessel closed in under half of the hold.
 
 Limits. Both the Agents list's process read and the canvas's workspace
@@ -1498,7 +1498,7 @@ inspect is sent during a process read. That is inferred from the loop's timing.
 The journey does not hold a process Read, the list before a worktree removal,
 the plan of a Voyage close or a create from a live directory.
 
-The `home-create` journey proves that a Vessel Voyager creates while the canvas
+The `home-and-vessel-creation` journey proves that a Vessel Voyager creates while the canvas
 prepares the view it shows is drawn. It declares `arm`. It waits for the first
 terminal, reads the expected version while the owner is idle and arms one hold
 of 1500 ms on `terminal.attach`. It then clicks Home. The canvas prepares the
@@ -1514,13 +1514,13 @@ canvas's own read after the attach.
   placement with the same shell still running in Core. It leaves the Fleet view
   shown before it closes the app, so the next case's Home click is the first
   attach in its process.
-- `created-while-preparing-is-drawn` passes when the relay released the held
+- `a-vessel-voyager-creates-while-home-is-opening-is-drawn` passes when the relay released the held
   attach after the create was sent, the create was applied, and the new Home
   Vessel is drawn with its terminal while the Home view is shown. It ends the run
   `inconclusive`, blamed on the verifier, when the Home click opens no terminal
   through `terminal.attach`, because the case then did not reach the state it
   judges.
-- `created-during-avatar-home-click-is-drawn` docks the avatar at home if it is
+- `a-vessel-created-while-an-avatar-click-opens-home-is-drawn` docks the avatar at home if it is
   not there, shows the Fleet view, closes the app and launches it again, so the
   Home view's terminals are not yet attached. It arms the same hold, clicks the
   avatar, reads the status line for 600 ms and expects no render error in it, waits for the held attach and sends the create. When no attach comes,
@@ -1528,13 +1528,13 @@ canvas's own read after the attach.
   the saved document and the drawn frame both show the Home view, the app took
   the click and opened no terminal, and the case fails on the product. If the
   click never reached the app, it ends inconclusive and blames the fixture.
-- `created-right-after-a-home-click-is-drawn` shows the Fleet view, clicks Home in
+- `a-vessel-voyager-creates-right-after-a-home-click-is-drawn` shows the Fleet view, clicks Home in
   the sidebar, waits until the saved layout shows the Home view and then sends
   the create from Voyager's terminal at once, with no hold on the terminal
   attach. It passes when the create was applied and the new Home Vessel is drawn
   with its terminal while the Home view is shown. The first milliseconds, where
   the create lands while Home is still being prepared, are covered by
-  `created-while-preparing-is-drawn`, which holds the attach.
+  `a-vessel-voyager-creates-while-home-is-opening-is-drawn`, which holds the attach.
 
 ### Audio
 
@@ -1690,36 +1690,36 @@ to the microphone and records the speaker.
 
 | Case | What it shows |
 | --- | --- |
-| `engine-ready` (setup) | The control reads Start voice once the engine has loaded and warmed up. The fixed clips are kept after that, on the app's own thread. |
-| `no-capture-without-click` | The audio server lists no recorder on the microphone while nobody clicks. This is the control case. |
+| `the-voice-engine-loads-and-the-control-reads-start-voice` (setup) | The control reads Start voice once the engine has loaded and warmed up. The fixed clips are kept after that, on the app's own thread. |
+| `nothing-records-the-microphone-until-voice-is-clicked-on` | The audio server lists no recorder on the microphone while nobody clicks. This is the control case. |
 | `voyager-stands-in` (setup) | A program that echoes what it is sent runs under Core, and the app's own binding file names it, as Voyager's start will. |
-| `auto-on-speakers-keeps-the-microphone-paused` | The app runs with Auto, because the journey leaves `VOYAGER_VOICE_TALK_OVER` unset, and the fixture's `speaker` sink reports no headphones. "What about the tests?" is fed while the reply to "Dock on this fleet." plays. The reply is never cut and plays both of its pieces once. No turn ends, nothing is heard and nothing more is sent. The control reads Busy while the reply plays and never Listening while speaking. If the reply ended before the feed did, the case ends inconclusive, because it then shows nothing. |
-| `turn-waits-for-the-sentence` | After 3 s of silence, a request with a 1.35 s pause between its two sentences, under the 2.5 s end-of-turn silence, is one turn. It ends only after the whole request was fed, and the words come back as spoken. |
-| `start-thump-is-not-speech` | A 0.1 s, 120 Hz thump as the microphone opens, then 3 s of silence and an Edge sentence with natural pauses, gives one turn that ends after the sentence and holds all of it. On main before this rule it ended 0.77 s after the click. |
-| `connecting-then-listening` | A click shows Connecting, then Listening. The app's own trace shows at least 0.28 s between the microphone opening and listening. |
-| `silence-keeps-voice-on` | Through 12 s of silence, longer than the old 8 s give-up, the control reads Listening at every look, the app keeps recording, and no turn is marked. |
-| `click-turns-voice-off` | A click while listening shows Start voice and closes the microphone. Speech fed afterwards is never heard. |
-| `room-sound-is-never-a-turn` | Voice is clicked on and five minutes of room sound with no speech in it are fed. The sound is quiet room tone, a soft fan and then a loud one, bursts of typing, a distant door and the echo tail of a spoken reply. No turn ends, no acknowledgement plays and nothing reaches Voyager. The words heard in any turn, the turns dropped after hearing and each sound's start time are recorded. On main before this rule the room sound made 10 turns, and each was sent. |
-| `request-in-room-sound-is-sent` | A request spoken among the soft fan and typing is exactly one turn, and Voyager receives it once with the spoken marker and the words heard. The case checks the gate, not hearing. The words heard and their word errors against "Rename this fleet to review." are recorded. Over this fan, Omni heard "Remind this fleet to renew.". Word-for-word hearing is checked in quiet by `requests-are-written-down`. |
-| `quiet-voice-is-a-turn` | "Dock on this fleet." is fed four times, each with 3 s of room sound before and after. It is fed at 0.15 and at 0.06 of its committed level over room tone, and at 0.15 over the soft fan and over the loud fan. Each feed is exactly one turn, and each turn is sent to Voyager once. Before each feed the case waits, with voice on, until no reply is owed and none holds the audio floor. That means the last turn heard or sent has its reply started, refused, answered in chat or missed, and a reply that started has ended and been followed by listening. A turn owes its reply from the moment it is heard, since sending took 1.5 s after the turn was heard in a run at a load under 6. Words heard right after the speech that cut a reply, with no new microphone opened between, were spoken over that reply. They owe nothing until they are sent. Every cut turn with a letter or digit in it goes to Voyager as a new turn, so once it is sent it owes its reply, and a turn with none, such as a cough, sends nothing and owes nothing. A cut ends a reply's playing, because the app marks `speech-cut` and no `speech-ended` when it stops the player, and nothing plays a cut reply again. Every voice case starts from a quiet app, because `voice::turn_on` waits until no reply is playing before it clicks, since a reply owed to a microphone that is off does not play until voice is on again, and then waits right after the click until no reply is owed or playing. The bounds on the microphone opening and the control reading Listening start after that wait, so a late reply does not use up their time. `voice::turn_off` waits until no reply is owed or playing before it clicks off, so no case ends with a reply owed. Every wait is appended to `voice-waits.jsonl` in the evidence with its kind and its milliseconds. Once voice is on, a missing voice trace fails the wait with the reason "voice trace missing", so a missing trace never reads as a clear floor. Each feed that runs with the microphone open (`voice::feed_turn`, `voice::feed_until_listening`, `voice::feed_and_settle` and `voice::speak_and_hear_reply`) runs `voice::await_floor` first. If the 60 s floor wait passes first, the case fails with the reason "previous reply still playing after 60 s" and feeds nothing. The same wait runs in `voice::turn_on`, so the first voice case that turns voice on after such a reply fails the same way. The wait time is recorded with each quiet feed. The words heard and their word errors are recorded. The speech-band onset this detector replaced heard none of the 0.15 and 0.06 feeds over room tone in a simulation of the gate. |
-| `rename-is-heard` | The words Omni heard equal the words spoken, listening resumes without a click, and the microphone closes when voice is clicked off. |
+| `on-speakers-speech-over-a-reply-never-cuts-it-or-is-sent` | The app runs with Auto, because the journey leaves `VOYAGER_VOICE_TALK_OVER` unset, and the fixture's `speaker` sink reports no headphones. "What about the tests?" is fed while the reply to "Dock on this fleet." plays. The reply is never cut and plays both of its pieces once. No turn ends, nothing is heard and nothing more is sent. The control reads Busy while the reply plays and never Listening while speaking. If the reply ended before the feed did, the case ends inconclusive, because it then shows nothing. |
+| `a-short-pause-mid-request-does-not-end-the-turn` | After 3 s of silence, a request with a 1.35 s pause between its two sentences, under the 2.5 s end-of-turn silence, is one turn. It ends only after the whole request was fed, and the words come back as spoken. |
+| `a-thump-as-the-microphone-opens-does-not-end-a-turn` | A 0.1 s, 120 Hz thump as the microphone opens, then 3 s of silence and an Edge sentence with natural pauses, gives one turn that ends after the sentence and holds all of it. On main before this rule it ended 0.77 s after the click. |
+| `connecting-turns-to-listening-at-least-280-ms-after-the-microphone-opens` | A click shows Connecting, then Listening. The app's own trace shows at least 0.28 s between the microphone opening and listening. |
+| `voice-stays-on-and-listening-through-12-s-of-silence` | Through 12 s of silence, longer than the old 8 s give-up, the control reads Listening at every look, the app keeps recording, and no turn is marked. |
+| `a-click-turns-voice-off-and-closes-the-microphone` | A click while listening shows Start voice and closes the microphone. Speech fed afterwards is never heard. |
+| `five-minutes-of-room-sound-is-never-a-turn` | Voice is clicked on and five minutes of room sound with no speech in it are fed. The sound is quiet room tone, a soft fan and then a loud one, bursts of typing, a distant door and the echo tail of a spoken reply. No turn ends, no acknowledgement plays and nothing reaches Voyager. The words heard in any turn, the turns dropped after hearing and each sound's start time are recorded. On main before this rule the room sound made 10 turns, and each was sent. |
+| `a-request-spoken-over-room-sound-is-one-turn-sent-once` | A request spoken among the soft fan and typing is exactly one turn, and Voyager receives it once with the spoken marker and the words heard. The case checks the gate, not hearing. The words heard and their word errors against "Rename this fleet to review." are recorded. Over this fan, Omni heard "Remind this fleet to renew.". Word-for-word hearing is checked in quiet by `spoken-questions-and-commands-are-written-down-within-5-percent-word-error`. |
+| `a-quiet-request-over-room-tone-or-fan-is-one-turn` | "Dock on this fleet." is fed four times, each with 3 s of room sound before and after. It is fed at 0.15 and at 0.06 of its committed level over room tone, and at 0.15 over the soft fan and over the loud fan. Each feed is exactly one turn, and each turn is sent to Voyager once. Before each feed the case waits, with voice on, until no reply is owed and none holds the audio floor. That means the last turn heard or sent has its reply started, refused, answered in chat or missed, and a reply that started has ended and been followed by listening. A turn owes its reply from the moment it is heard, since sending took 1.5 s after the turn was heard in a run at a load under 6. Words heard right after the speech that cut a reply, with no new microphone opened between, were spoken over that reply. They owe nothing until they are sent. Every cut turn with a letter or digit in it goes to Voyager as a new turn, so once it is sent it owes its reply, and a turn with none, such as a cough, sends nothing and owes nothing. A cut ends a reply's playing, because the app marks `speech-cut` and no `speech-ended` when it stops the player, and nothing plays a cut reply again. Every voice case starts from a quiet app, because `voice::turn_on` waits until no reply is playing before it clicks, since a reply owed to a microphone that is off does not play until voice is on again, and then waits right after the click until no reply is owed or playing. The bounds on the microphone opening and the control reading Listening start after that wait, so a late reply does not use up their time. `voice::turn_off` waits until no reply is owed or playing before it clicks off, so no case ends with a reply owed. Every wait is appended to `voice-waits.jsonl` in the evidence with its kind and its milliseconds. Once voice is on, a missing voice trace fails the wait with the reason "voice trace missing", so a missing trace never reads as a clear floor. Each feed that runs with the microphone open (`voice::feed_turn`, `voice::feed_until_listening`, `voice::feed_and_settle` and `voice::speak_and_hear_reply`) runs `voice::await_floor` first. If the 60 s floor wait passes first, the case fails with the reason "previous reply still playing after 60 s" and feeds nothing. The same wait runs in `voice::turn_on`, so the first voice case that turns voice on after such a reply fails the same way. The wait time is recorded with each quiet feed. The words heard and their word errors are recorded. The speech-band onset this detector replaced heard none of the 0.15 and 0.06 feeds over room tone in a simulation of the gate. |
+| `a-spoken-request-is-heard-and-listening-resumes-without-another-click` | The words Omni heard equal the words spoken, listening resumes without a click, and the microphone closes when voice is clicked off. |
 | `small-talk-is-sent-to-voyager-and-says-sent` | Before the app's first launch the verifier plants a 28.88 s steady 220 Hz tone as the kept "Sent." clip, at the cache path the app reads, the length of the longest run-on clip a journey kept. The case first waits up to 60 s, `CLIPS_KEPT`, for the app to render that clip again, then up to 60 s more for the app's `clips-kept` mark, which says every clip is kept, so later cases find their clips. Each kept clip's file name and length in milliseconds is then recorded, so a clip the engine rendered far too long shows in the evidence. It fails at once if the planted bytes are still there or the mark never comes. "Hello, how are you?" is then heard as spoken and reaches Voyager's stand-in as `[spoken] Hello, how are you?`, like any other turn. The speaker plays the kept Sent. clip. The case records its single-turn first sound and sets no bound on it. |
-| `request-says-sent-after-it-is-sent` | "Rename this fleet to Harbor." is sent to Voyager. The app's one acknowledgement is the key `sent`, and its `acknowledgement-started` mark comes after the `sent` mark, never before. The speaker plays the kept Sent. clip. |
-| `words-reach-voyager` | The stand-in receives `[spoken] Dock on this fleet.` exactly, through the app's real send. No log, trace or terminal scrollback of the engine holds an audio payload. |
-| `reply-is-spoken` | Voyager's stand-in answers the spoken prompt through the real reply hooks. Its whole final message, both paragraphs, is the text the app speaks, with no pointer to the chat. The speaker capture, transcribed by the engine's own hearing, holds that sentence and not another one. A fresh render of the same sentence is not used as the judge, because the engine renders one sentence differently each time and the band correlation against it scored 0.53 for a reply that was heard word for word. |
-| `typed-reply-is-silent` | No typed turn of the stand-in, with its own reply text, was spoken at any point in the run, and exactly one reply was spoken for the one spoken prompt. |
-| `long-reply-is-clear` | "Open the roadmap." is fed, and the stand-in answers it with a 117-word reply of six sentences. The stand-in gives that reply to a spoken request that holds "roadmap", or "road" and "map", and no "dock", so only the open-then-dock request is left out, and its short reply to any other. If the request is heard so that the long reply is never spoken, the case ends inconclusive with the blame on hearing, never a pass. On one run the engine heard "Oh, and the roadmap.". The speaker capture from the app's `speech-started` mark onward, so without the acknowledgement, is cut into windows of 8 to 15 s at its pauses of at least 0.3 s. When no such pause comes by 15 s, the window is cut in the middle of its longest quiet stretch after its first 8 s, and only a stretch of sound with no quiet frame at all is cut at 15 s. The windows never overlap, and the engine's own hearing writes each down, so the transcripts are put together whole and a word the app said twice is always heard twice. On one run before this rule, the cut at 15 s fell inside "and the third is waiting for a build slot that should free up soon", although a 280 ms quiet stretch had come 3.2 s before it, at the comma before "the second is being tested". The engine wrote only the sentence's first three words, and the case failed at 12 of 117 words wrong although the capture held the whole sentence. Digits in what the engine wrote count as the same number in words, so "1,200" matches "one thousand two hundred". Over the whole reply at most a tenth of the words are wrong, a target to measure. The first run had 9 of 117 wrong before these two rules, and all 9 were the acknowledgement and digits. The first-audio time, the time from the end of capture to the app's `speech-started` mark, and each piece's start are recorded. As one synthesis the same kind of reply had 18 to 67% of its words wrong. |
-| `long-sentence-splits-at-a-comma` | The reply's 36-word sentence with commas is spoken as two pieces, split after its last comma within 25 words. |
-| `long-sentence-is-cut-at-the-limit` | The reply's 31-word sentence with no comma is spoken as its first 25 words and then the rest, the app's log says once that it cut a sentence at the limit, and no piece of the reply is longer than 25 words. |
-| `long-reply-waits-only-for-rendering` | The whole long reply plays through one speaker stream, which the app marks once with `speaker-opened`. Each pause of more than 150 ms inside the reply, from its first sound to its last in the speaker capture, is either part of the speech or a render wait. A pause of at most 700 ms is part of the speech. The engine's own clips, joined with nothing between them, paused at most 660 ms over 12 long replies on the CPU and the GPU, and the player adds about 40 ms. A longer pause passes only when the app marked `piece-rendered` for a sentence during it, which means the speaker was waiting for the engine and not holding a sentence that was ready. Every pause is recorded with its length and whether it was a render wait. A slow engine can still leave such a wait, such as 520 ms at a low load and 1000 ms at a load of 12 on this machine's CPU engine after a four-word first sentence. None was seen on a GPU engine. |
+| `sent-plays-alone-and-only-after-the-request-is-sent` | "Rename this fleet to Harbor." is sent to Voyager. The app's one acknowledgement is the key `sent`, and its `acknowledgement-started` mark comes after the `sent` mark, never before. The speaker plays the kept Sent. clip. |
+| `spoken-words-reach-voyager-exactly-and-no-audio-is-logged` | The stand-in receives `[spoken] Dock on this fleet.` exactly, through the app's real send. No log, trace or terminal scrollback of the engine holds an audio payload. |
+| `voyagers-whole-final-message-is-spoken-after-the-words-are-sent` | Voyager's stand-in answers the spoken prompt through the real reply hooks. Its whole final message, both paragraphs, is the text the app speaks, with no pointer to the chat. The speaker capture, transcribed by the engine's own hearing, holds that sentence and not another one. A fresh render of the same sentence is not used as the judge, because the engine renders one sentence differently each time and the band correlation against it scored 0.53 for a reply that was heard word for word. |
+| `only-the-spoken-turn-gets-a-spoken-reply` | No typed turn of the stand-in, with its own reply text, was spoken at any point in the run, and exactly one reply was spoken for the one spoken prompt. |
+| `a-long-reply-is-heard-with-at-most-10-percent-word-errors` | "Open the roadmap." is fed, and the stand-in answers it with a 117-word reply of six sentences. The stand-in gives that reply to a spoken request that holds "roadmap", or "road" and "map", and no "dock", so only the open-then-dock request is left out, and its short reply to any other. If the request is heard so that the long reply is never spoken, the case ends inconclusive with the blame on hearing, never a pass. On one run the engine heard "Oh, and the roadmap.". The speaker capture from the app's `speech-started` mark onward, so without the acknowledgement, is cut into windows of 8 to 15 s at its pauses of at least 0.3 s. When no such pause comes by 15 s, the window is cut in the middle of its longest quiet stretch after its first 8 s, and only a stretch of sound with no quiet frame at all is cut at 15 s. The windows never overlap, and the engine's own hearing writes each down, so the transcripts are put together whole and a word the app said twice is always heard twice. On one run before this rule, the cut at 15 s fell inside "and the third is waiting for a build slot that should free up soon", although a 280 ms quiet stretch had come 3.2 s before it, at the comma before "the second is being tested". The engine wrote only the sentence's first three words, and the case failed at 12 of 117 words wrong although the capture held the whole sentence. Digits in what the engine wrote count as the same number in words, so "1,200" matches "one thousand two hundred". Over the whole reply at most a tenth of the words are wrong, a target to measure. The first run had 9 of 117 wrong before these two rules, and all 9 were the acknowledgement and digits. The first-audio time, the time from the end of capture to the app's `speech-started` mark, and each piece's start are recorded. As one synthesis the same kind of reply had 18 to 67% of its words wrong. |
+| `a-sentence-over-25-words-splits-at-its-last-comma` | The reply's 36-word sentence with commas is spoken as two pieces, split after its last comma within 25 words. |
+| `a-comma-free-sentence-over-25-words-is-cut-at-25-words` | The reply's 31-word sentence with no comma is spoken as its first 25 words and then the rest, the app's log says once that it cut a sentence at the limit, and no piece of the reply is longer than 25 words. |
+| `a-long-reply-pauses-at-most-700-ms-except-while-rendering` | The whole long reply plays through one speaker stream, which the app marks once with `speaker-opened`. Each pause of more than 150 ms inside the reply, from its first sound to its last in the speaker capture, is either part of the speech or a render wait. A pause of at most 700 ms is part of the speech. The engine's own clips, joined with nothing between them, paused at most 660 ms over 12 long replies on the CPU and the GPU, and the player adds about 40 ms. A longer pause passes only when the app marked `piece-rendered` for a sentence during it, which means the speaker was waiting for the engine and not holding a sentence that was ready. Every pause is recorded with its length and whether it was a render wait. A slow engine can still leave such a wait, such as 520 ms at a low load and 1000 ms at a load of 12 on this machine's CPU engine after a four-word first sentence. None was seen on a GPU engine. |
 | `numbers-are-spoken-as-words` | The reply's "1,200 lines in 4 minutes, about 50% faster" and "6.5 gigabytes" are spoken as words, the whole spoken text is the reply as the filter says it, and no digit reaches the engine. |
-| `two-turns-with-echo` | With the speaker looped into the microphone at 20 ms latency, voice is clicked on once and two requests follow. Each is one turn, heard as spoken, and each reply is spoken. Listening resumes between and after them without a click, and neither the acknowledgement nor the reply becomes a turn. |
-| `click-off-lets-the-reply-finish` | Voice is on and a request is spoken. The moment the reply starts, the control is clicked. The control reads Start voice and the microphone closes at once, the reply ends after the click, the speaker capture holds both sentences of the reply as the engine hears them, and voice stays off after the reply ends. |
-| `click-off-keeps-the-microphone-closed` | Voice is on and a request is spoken. The moment the reply starts, the control is clicked. The control reads Start voice and the microphone closes at once. After the reply ends, the app's trace shows no `capture-open` after the click, the control still reads Start voice and no recorder of the app is open for the quiet window. The next click then opens the microphone. |
-| `acknowledgement-is-prompt` | Ten turns each of "Dock on this fleet.", "What is in this fleet?" and "Ask the build crew to run the tests.", the last two from the committed hearing set. Every turn is heard right and plays the Sent. clip alone, after its `sent` mark, and the speaker holds that clip. The first sound after the app marks the end of capture is recorded for every turn, with its median for each request. Each median is under 2,100 ms. That is the test fixture's CPU-engine bound, kept from before the routing call was removed, not a measurement of the current build and not what a person hears. Every kept clip must then begin below the first-sound level, the trim's own rule of a 5 ms frame over level 100, so a trim that cut into a clip's first sound fails here. The failure names each clip that opens loud and its level. Such a clip was either cut by the trim or rendered already loud by the engine and kept whole before any trim, and the verifier cannot tell which, because it never sees the engine's raw render. None of 306 kept clips opened loud before this check, the earliest first sound coming 30 ms in. The Sent. clip is also heard back by the engine and recorded. Hearing does not decide the case, because in the trim's first late control it heard a line whole from clips cut 145 ms into their first sound. |
-| `refusal-is-in-the-chat` | With the Voyager binding pointed at a terminal Core no longer has, the spoken words are heard, the app plays the clip for the reason, "Voyager isn't running.", nothing is sent, Sent. is never said, and the opened chat draws one line starting with `Not sent` and the reply that was spoken earlier. The binding is restored afterward. |
-| `requests-are-written-down` | Voice is clicked on once and 40 committed Edge requests follow, 20 questions and 20 commands, each fed when the app marks listening again. The Voyager binding points at a removed terminal for the case, so no request reaches the stand-in and each turn ends with the clip for the reason. No request is answered, which means it gives exactly one heard text, and its word errors are at most half its words or its letters and digits, in order, match the words spoken, ignoring spaces, punctuation and case, as "Open the road map." does for "Open the roadmap.". Those errors still count toward the word error rate. The word error rate over all 40 is at most 5%, a target to measure. The model card's transcription instruction with the product words scored 0.9% on this set in a CPU sweep, and the voice experiment's round 4 scored 3.9% on 47 real recordings with the same hint. Every heard text, its errors and the exact count are recorded. |
-| `a-reply-is-spoken-and-noted-in-the-chat-while-voyager-is-never-shown` | Voyager has no placement in any Fleet or Portal. The stand-in hears a plain spoken request, its reply is spoken, and the chat gains a line with that reply. |
+| `two-requests-are-two-turns-and-voyagers-own-voice-is-never-one` | With the speaker looped into the microphone at 20 ms latency, voice is clicked on once and two requests follow. Each is one turn, heard as spoken, and each reply is spoken. Listening resumes between and after them without a click, and neither the acknowledgement nor the reply becomes a turn. |
+| `a-click-off-mid-reply-lets-the-reply-finish` | Voice is on and a request is spoken. The moment the reply starts, the control is clicked. The control reads Start voice and the microphone closes at once, the reply ends after the click, the speaker capture holds both sentences of the reply as the engine hears them, and voice stays off after the reply ends. |
+| `after-a-click-off-the-microphone-stays-closed-until-the-next-click` | Voice is on and a request is spoken. The moment the reply starts, the control is clicked. The control reads Start voice and the microphone closes at once. After the reply ends, the app's trace shows no `capture-open` after the click, the control still reads Start voice and no recorder of the app is open for the quiet window. The next click then opens the microphone. |
+| `sent-plays-within-2100-ms-of-the-request-at-the-median` | Ten turns each of "Dock on this fleet.", "What is in this fleet?" and "Ask the build crew to run the tests.", the last two from the committed hearing set. Every turn is heard right and plays the Sent. clip alone, after its `sent` mark, and the speaker holds that clip. The first sound after the app marks the end of capture is recorded for every turn, with its median for each request. Each median is under 2,100 ms. That is the test fixture's CPU-engine bound, kept from before the routing call was removed, not a measurement of the current build and not what a person hears. Every kept clip must then begin below the first-sound level, the trim's own rule of a 5 ms frame over level 100, so a trim that cut into a clip's first sound fails here. The failure names each clip that opens loud and its level. Such a clip was either cut by the trim or rendered already loud by the engine and kept whole before any trim, and the verifier cannot tell which, because it never sees the engine's raw render. None of 306 kept clips opened loud before this check, the earliest first sound coming 30 ms in. The Sent. clip is also heard back by the engine and recorded. Hearing does not decide the case, because in the trim's first late control it heard a line whole from clips cut 145 ms into their first sound. |
+| `a-request-to-a-gone-voyager-is-refused-aloud-and-in-chat` | With the Voyager binding pointed at a terminal Core no longer has, the spoken words are heard, the app plays the clip for the reason, "Voyager isn't running.", nothing is sent, Sent. is never said, and the opened chat draws one line starting with `Not sent` and the reply that was spoken earlier. The binding is restored afterward. |
+| `spoken-questions-and-commands-are-written-down-within-5-percent-word-error` | Voice is clicked on once and 40 committed Edge requests follow, 20 questions and 20 commands, each fed when the app marks listening again. The Voyager binding points at a removed terminal for the case, so no request reaches the stand-in and each turn ends with the clip for the reason. No request is answered, which means it gives exactly one heard text, and its word errors are at most half its words or its letters and digits, in order, match the words spoken, ignoring spaces, punctuation and case, as "Open the road map." does for "Open the roadmap.". Those errors still count toward the word error rate. The word error rate over all 40 is at most 5%, a target to measure. The model card's transcription instruction with the product words scored 0.9% on this set in a CPU sweep, and the voice experiment's round 4 scored 3.9% on 47 real recordings with the same hint. Every heard text, its errors and the exact count are recorded. |
+| `an-unplaced-voyager-still-speaks-and-notes-its-reply-in-the-chat` | Voyager has no placement in any Fleet or Portal. The stand-in hears a plain spoken request, its reply is spoken, and the chat gains a line with that reply. |
 
 The app writes `voice-trace.jsonl` into the evidence folder when the verifier sets
 `VOYAGER_VOICE_TRACE`. It holds event names, times and, for this synthetic speech
@@ -1745,39 +1745,39 @@ The 40 requests are in `tests/native/fixtures/hearing/`. `sentences.tsv` holds e
 
 `a-request-with-pauses-only-between-sentences-reaches-voyager-whole` and `an-unheard-piece-is-marked-and-the-rest-arrives` use a second speech set in the same folder, `long.s16` and `long.tsv`. It holds 32 distinct sentences, 143 s of speech, or 152 s with the 300 ms gap a case puts after each one. `make-long.sh ENGINE_FOLDER WORK_FOLDER` renders `long-sentences.tsv` with that engine folder's own local voice and ffmpeg, so nothing goes over the network. The verifier refuses a set whose checksum is not the committed one. Heard as one clip on the CPU stand-in engine, this set lost spoken words 319 to 415 in two runs.
 
-`a-run-on-request-past-sixty-seconds-is-written-down-whole` uses a third set, `runon.s16` and `runon.tsv`. It holds 19 distinct sentences, 80 s, with no pause longer than 160 ms anywhere in it. `make-runon.sh ENGINE_FOLDER WORK_FOLDER` renders `runon-sentences.tsv` with the engine folder's local voice and trims each sentence's silent start and end with ffmpeg, so the sentences run straight on. The case feeds them with no gap, so the gate never sees a 0.3 s pause and cuts the first piece at its 60 s backstop. That piece must be written down whole. With the flat 120-token allowance (`voice-hearing-cap.patch`), a 60 s piece is cut off partway through.
+`run-on-speech-is-cut-at-60-s-and-written-down-whole` uses a third set, `runon.s16` and `runon.tsv`. It holds 19 distinct sentences, 80 s, with no pause longer than 160 ms anywhere in it. `make-runon.sh ENGINE_FOLDER WORK_FOLDER` renders `runon-sentences.tsv` with the engine folder's local voice and trims each sentence's silent start and end with ffmpeg, so the sentences run straight on. The case feeds them with no gap, so the gate never sees a 0.3 s pause and cuts the first piece at its 60 s backstop. That piece must be written down whole. With the flat 120-token allowance (`voice-hearing-cap.patch`), a 60 s piece is cut off partway through.
 
 `an-unheard-piece-is-marked-and-the-rest-arrives` freezes the voice engine with SIGSTOP while the second piece is heard. Both of that piece's attempts then pass the app's 30 s limit. The case sends SIGCONT once the app has marked the piece, or after 75 s (`UNHEARD_PIECE_MARKED`). `src/audio/engine.rs` admits the sandbox's own engine before every stop, with the checks the next paragraph describes. The guard re-checks the process's identity before it resumes it.
 
-`engine-memory-stays-flat-across-requests` doesn't use the microphone. It sends 60 distinct hearing requests straight to the voice engine the app started, shaped like the app's `hearing_body`. Each clip joins corpus requests at their committed 16 kHz in a different order and lasts 15 to 20 s. After each answer it reads the engine's resident memory, and the last 20 requests must add less than 43 MB. That bound is the ratio midpoint of a head run, which added 8 MB, and a run without `--cache-ram 0`, which added 229 MB. `src/audio/engine.rs` finds that engine. It takes the engine's pid from the sandbox's Core and looks only under the sandbox's init. It requires the sandbox's pid namespace, the `--voice-engine` folder as the working folder, the sandbox's `HOME` and `XDG_RUNTIME_DIR`, and an unchanged process identity. It never picks a process by name, and it re-checks identity before each memory read. Its unit tests show that it refuses a host process and names the check that refused.
+`engine-memory-grows-under-43-mb-over-20-requests` doesn't use the microphone. It sends 60 distinct hearing requests straight to the voice engine the app started, shaped like the app's `hearing_body`. Each clip joins corpus requests at their committed 16 kHz in a different order and lasts 15 to 20 s. After each answer it reads the engine's resident memory, and the last 20 requests must add less than 43 MB. That bound is the ratio midpoint of a head run, which added 8 MB, and a run without `--cache-ram 0`, which added 229 MB. `src/audio/engine.rs` finds that engine. It takes the engine's pid from the sandbox's Core and looks only under the sandbox's init. It requires the sandbox's pid namespace, the `--voice-engine` folder as the working folder, the sandbox's `HOME` and `XDG_RUNTIME_DIR`, and an unchanged process identity. It never picks a process by name, and it re-checks identity before each memory read. Its unit tests show that it refuses a host process and names the check that refused.
 
 Sixteen more controls follow the same rule. `tests/native/controls/voice-turn.patch` puts back
-the turn constants from before this rule. It has no settling and ends a turn after 0.6 s of quiet. A candidate built with it must fail `turn-waits-for-the-sentence`. `tests/native/controls/voice-handoff.patch` sends the
+the turn constants from before this rule. It has no settling and ends a turn after 0.6 s of quiet. A candidate built with it must fail `a-short-pause-mid-request-does-not-end-the-turn`. `tests/native/controls/voice-handoff.patch` sends the
 words without the spoken marker. The app then makes no spoken turn of them, so no reply line comes for the first turn that was sent, and a candidate built with it fails the wait for its owed reply, in `small-talk-is-sent-to-voyager-and-says-sent`, with the reason "previous reply still playing after 60 s".
 `tests/native/controls/voice-speak.patch` speaks every turn, whether the ledger marked it
 spoken or not. The stand-in writes a typed turn just before each spoken one, so the voice
 speaks the typed reply and then the spoken reply, each once and in order, before the
-microphone opens again. `reply-is-spoken` still passes, because the spoken reply plays whole.
-The control runs with `reply-is-spoken` and `typed-reply-is-silent` picked, and fails at
-`typed-reply-is-silent`, which checks that no typed turn is ever spoken.
-`tests/native/controls/voice-first-paragraph.patch` speaks only the first line of the reply, as the filter did before it spoke the whole answer, and `reply-is-spoken` fails on it.
-`tests/native/controls/voice-hearing.patch` puts back the hearing instruction from before this rule, which asked in its own words for a transcript. A candidate built with it must fail `requests-are-written-down`.
-`tests/native/controls/voice-room.patch` turns the speech detector off, so a turn starts after 0.2 s and ends on the plain level against the room's floor, as before the room rule but with no ceiling. A candidate built with it must fail `room-sound-is-never-a-turn`.
-`tests/native/controls/voice-quiet.patch` puts back the speech-band onset that came before the detector, a pre-emphasis level against its own floor for 0.2 s, in front of the detector, so a turn starts only when both hear speech. A candidate built with it must fail `quiet-voice-is-a-turn`.
+microphone opens again. `voyagers-whole-final-message-is-spoken-after-the-words-are-sent` still passes, because the spoken reply plays whole.
+The control runs with `voyagers-whole-final-message-is-spoken-after-the-words-are-sent` and `only-the-spoken-turn-gets-a-spoken-reply` picked, and fails at
+`only-the-spoken-turn-gets-a-spoken-reply`, which checks that no typed turn is ever spoken.
+`tests/native/controls/voice-first-paragraph.patch` speaks only the first line of the reply, as the filter did before it spoke the whole answer, and `voyagers-whole-final-message-is-spoken-after-the-words-are-sent` fails on it.
+`tests/native/controls/voice-hearing.patch` puts back the hearing instruction from before this rule, which asked in its own words for a transcript. A candidate built with it must fail `spoken-questions-and-commands-are-written-down-within-5-percent-word-error`.
+`tests/native/controls/voice-room.patch` turns the speech detector off, so a turn starts after 0.2 s and ends on the plain level against the room's floor, as before the room rule but with no ceiling. A candidate built with it must fail `five-minutes-of-room-sound-is-never-a-turn`.
+`tests/native/controls/voice-quiet.patch` puts back the speech-band onset that came before the detector, a pre-emphasis level against its own floor for 0.2 s, in front of the detector, so a turn starts only when both hear speech. A candidate built with it must fail `a-quiet-request-over-room-tone-or-fan-is-one-turn`.
 `tests/native/controls/voice-floor-wait.patch` holds the reply to "Dock on this fleet." for 100 s before it is rendered, so the next voice case that turns voice on reaches its floor wait with that reply still owed. A candidate built with it must fail that case with the reason "previous reply still playing after 60 s", with nothing fed after it, and the voice trace kept beside the failure. The failure is blamed on the product, because the trace shows a reply owed or playing, and on the fixture only when the trace shows neither.
-`tests/native/controls/voice-click-cuts.patch` cuts the reply's audio at a click again, and a candidate built with it must fail `click-off-lets-the-reply-finish`.
-`tests/native/controls/voice-mic-reopens.patch` opens the microphone again right after a reply that played with the microphone closed, without checking the switch, so the microphone opens again after a click-off during a reply, and a candidate built with it must fail `click-off-keeps-the-microphone-closed`.
-`tests/native/controls/voice-sentences.patch` speaks the whole reply as one piece, one synthesis as before this rule. A candidate built with it fails first at `auto-on-speakers-keeps-the-microphone-paused`, the first case that checks a reply's pieces, because the two sentences of that reply play as one piece. Picked to `long-reply-is-clear`, it fails that case too. Its one long synthesis has no quiet stretch to cut in, so its windows are cut at 15 s. It fails on garbled words inside that synthesis. On one run it had 26 of 117 words wrong, with "but they passed in the end so I left them" heard twice and its last sentences not heard.
-`tests/native/controls/voice-comma.patch` never splits a long sentence at a comma, only at the limit. A candidate built with it must fail `long-sentence-splits-at-a-comma`.
-`tests/native/controls/voice-limit.patch` leaves a long sentence with no comma whole. A candidate built with it must fail `long-sentence-is-cut-at-the-limit`.
+`tests/native/controls/voice-click-cuts.patch` cuts the reply's audio at a click again, and a candidate built with it must fail `a-click-off-mid-reply-lets-the-reply-finish`.
+`tests/native/controls/voice-mic-reopens.patch` opens the microphone again right after a reply that played with the microphone closed, without checking the switch, so the microphone opens again after a click-off during a reply, and a candidate built with it must fail `after-a-click-off-the-microphone-stays-closed-until-the-next-click`.
+`tests/native/controls/voice-sentences.patch` speaks the whole reply as one piece, one synthesis as before this rule. A candidate built with it fails first at `on-speakers-speech-over-a-reply-never-cuts-it-or-is-sent`, the first case that checks a reply's pieces, because the two sentences of that reply play as one piece. Picked to `a-long-reply-is-heard-with-at-most-10-percent-word-errors`, it fails that case too. Its one long synthesis has no quiet stretch to cut in, so its windows are cut at 15 s. It fails on garbled words inside that synthesis. On one run it had 26 of 117 words wrong, with "but they passed in the end so I left them" heard twice and its last sentences not heard.
+`tests/native/controls/voice-comma.patch` never splits a long sentence at a comma, only at the limit. A candidate built with it must fail `a-sentence-over-25-words-splits-at-its-last-comma`.
+`tests/native/controls/voice-limit.patch` leaves a long sentence with no comma whole. A candidate built with it must fail `a-comma-free-sentence-over-25-words-is-cut-at-25-words`.
 `tests/native/controls/voice-numbers.patch` keeps the digits as they were written. A candidate built with it must fail `numbers-are-spoken-as-words`.
-`tests/native/controls/voice-streams.patch` opens a new speaker stream for each piece of a reply. A candidate built with it must fail `long-reply-waits-only-for-rendering`, on its one-stream expectation.
+`tests/native/controls/voice-streams.patch` opens a new speaker stream for each piece of a reply. A candidate built with it must fail `a-long-reply-pauses-at-most-700-ms-except-while-rendering`, on its one-stream expectation.
 
-Four controls cover speech after a turn. `tests/native/controls/voice-hearing-backlog.patch` drops the microphone frames the app keeps while a turn is heard and sent, so speech that resumes then is lost, and a candidate built with it must fail `a-paused-request-reaches-voyager-as-two-messages-in-order`. `tests/native/controls/voice-escape.patch` makes a Claude Voyager's interrupt press nothing, so the person's own spoken turn keeps running when the rest is sent, and a candidate built with it must fail `a-rest-while-voyager-works-stops-it-and-gets-one-reply`. `tests/native/controls/voice-escape-read.patch` takes out the read that refuses to stop a turn while Voyager waits for a permission, so the app presses Escape into that wait, and a candidate built with it must fail `the-escape-read-catches-a-voyager-that-turned-blocked`. `tests/native/controls/voice-queued-credit.patch` makes the turn that takes a queued spoken request's credit a typed turn, so its reply is never spoken, and a candidate built with it must fail `a-rest-queued-behind-a-turn-escape-did-not-stop-gets-both-replies`.
+Four controls cover speech after a turn. `tests/native/controls/voice-hearing-backlog.patch` drops the microphone frames the app keeps while a turn is heard and sent, so speech that resumes then is lost, and a candidate built with it must fail `a-paused-request-reaches-voyager-as-two-messages-in-order`. `tests/native/controls/voice-escape.patch` makes a Claude Voyager's interrupt press nothing, so the person's own spoken turn keeps running when the rest is sent, and a candidate built with it must fail `speech-resumed-mid-turn-stops-the-turn-and-gets-one-reply`. `tests/native/controls/voice-escape-read.patch` takes out the read that refuses to stop a turn while Voyager waits for a permission, so the app presses Escape into that wait, and a candidate built with it must fail `a-voyager-that-turns-blocked-just-before-the-escape-gets-none`. `tests/native/controls/voice-queued-credit.patch` makes the turn that takes a queued spoken request's credit a typed turn, so its reply is never spoken, and a candidate built with it must fail `speech-queued-behind-a-turn-escape-cannot-stop-gets-both-replies`.
 
-`small-talk-is-sent-to-voyager-and-says-sent` and `request-says-sent-after-it-is-sent` run right after the Voyager binding setup, before any other turn. A control stops at its first failing case, so in that order each control fails its own case first instead of an older case that its break also reaches. Five controls cover the Sent. clip and the kept clips. `tests/native/controls/voice-ack-drop.patch` no longer plays the Sent. clip, while still marking it, so the speaker holds nothing for the turn, and `small-talk-is-sent-to-voyager-and-says-sent` fails on it. `tests/native/controls/voice-sent-first.patch` plays the Sent. clip before the send, so its mark comes before the `sent` mark, and `request-says-sent-after-it-is-sent` fails on it. `tests/native/controls/voice-sent-on-refusal.patch` plays the Sent. clip when the send is refused, and `refusal-is-in-the-chat` fails on it. `tests/native/controls/voice-kept-clip.patch` drops the length check on a kept clip, so the planted run-on clip is kept as it is, and `small-talk-is-sent-to-voyager-and-says-sent` fails on it. `tests/native/controls/voice-trim-late.patch` trims a kept clip from 145 ms after its first sound instead of 145 ms before it, so every kept clip opens on its first sound, and `acknowledgement-is-prompt` fails on it.
+`small-talk-is-sent-to-voyager-and-says-sent` and `sent-plays-alone-and-only-after-the-request-is-sent` run right after the Voyager binding setup, before any other turn. A control stops at its first failing case, so in that order each control fails its own case first instead of an older case that its break also reaches. Five controls cover the Sent. clip and the kept clips. `tests/native/controls/voice-ack-drop.patch` no longer plays the Sent. clip, while still marking it, so the speaker holds nothing for the turn, and `small-talk-is-sent-to-voyager-and-says-sent` fails on it. `tests/native/controls/voice-sent-first.patch` plays the Sent. clip before the send, so its mark comes before the `sent` mark, and `sent-plays-alone-and-only-after-the-request-is-sent` fails on it. `tests/native/controls/voice-sent-on-refusal.patch` plays the Sent. clip when the send is refused, and `a-request-to-a-gone-voyager-is-refused-aloud-and-in-chat` fails on it. `tests/native/controls/voice-kept-clip.patch` drops the length check on a kept clip, so the planted run-on clip is kept as it is, and `small-talk-is-sent-to-voyager-and-says-sent` fails on it. `tests/native/controls/voice-trim-late.patch` trims a kept clip from 145 ms after its first sound instead of 145 ms before it, so every kept clip opens on its first sound, and `sent-plays-within-2100-ms-of-the-request-at-the-median` fails on it.
 
-`auto-on-speakers-keeps-the-microphone-paused` runs right after the two cases above. `tests/native/controls/voice-talk-over-auto.patch` reads Auto as headphones whatever the output is, so the microphone stays open while a reply plays. The fed speech then cuts the reply and becomes a turn, and `auto-on-speakers-keeps-the-microphone-paused` fails on it. The cases before it feed no speech while a reply plays, so an open microphone does not change what they observe.
+`on-speakers-speech-over-a-reply-never-cuts-it-or-is-sent` runs right after the two cases above. `tests/native/controls/voice-talk-over-auto.patch` reads Auto as headphones whatever the output is, so the microphone stays open while a reply plays. The fed speech then cuts the reply and becomes a turn, and `on-speakers-speech-over-a-reply-never-cuts-it-or-is-sent` fails on it. The cases before it feed no speech while a reply plays, so an open microphone does not change what they observe.
 
 A case that checks what the chat gained reads the chat lines drawn before and after it.
 The inspection frame lists elements by key text, not in the order drawn, and the chat's
@@ -1791,7 +1791,7 @@ checks what Voyager received reads the stand-in's terminal. The terminal echoes 
 prompt before the stand-in prints what it heard, so each request is read only up to
 the next echoed `[spoken]` or the next stand-in line.
 
-When `voice` or `voice-talk-over` ends, pass or fail, it keeps the last 4000 lines of the engine program's own terminal in `voice-engine.log` in the evidence, so a slow or odd turn can be read against the engine's requests. The words-reach-voyager case already holds that scrollback free of audio payloads. The journey does not cover a stalled engine. The battery does not run `voice` or `voice-talk-over`, because it has no engine folder to give them. The sandbox launches Voyager as the verifier's stand-in `claude`, which reports idle to Core when it starts, working while it handles a line and idle again when it is done, through the OSC 7501 report that a foreground program prints, as real Claude does. It answers a prompt that starts with the spoken marker with a typed turn and then a spoken turn through the hooks in its launch settings, and the sandbox binds the `voyager` command beside the candidate so those settings carry the reply hooks.
+When `voice` or `voice-talk-over` ends, pass or fail, it keeps the last 4000 lines of the engine program's own terminal in `voice-engine.log` in the evidence, so a slow or odd turn can be read against the engine's requests. The spoken-words-reach-voyager-exactly-and-no-audio-is-logged case already holds that scrollback free of audio payloads. The journey does not cover a stalled engine. The battery does not run `voice` or `voice-talk-over`, because it has no engine folder to give them. The sandbox launches Voyager as the verifier's stand-in `claude`, which reports idle to Core when it starts, working while it handles a line and idle again when it is done, through the OSC 7501 report that a foreground program prints, as real Claude does. It answers a prompt that starts with the spoken marker with a typed turn and then a spoken turn through the hooks in its launch settings, and the sandbox binds the `voyager` command beside the candidate so those settings carry the reply hooks.
 
 ### Talking over a reply
 
@@ -1814,11 +1814,11 @@ look it records the control's drawn label and whether the app records the microp
 
 | Case | What it shows |
 | --- | --- |
-| `engine-ready` (setup) | As in `voice`. |
-| `voyager-is-bound` (setup) | As in `voice`. |
-| `wave-is-green-while-a-reply-plays` | "Dock on this fleet." is fed, and the stand-in's reply of two sentences plays. While it plays, the control reads Listening while speaking at least once and never Busy, the app records the microphone at every look, and the reply plays to its end. This is the control case. |
+| `the-voice-engine-loads-and-the-control-reads-start-voice` (setup) | As in `voice`. |
+| `the-app-binds-a-live-voyager-at-launch` (setup) | As in `voice`. |
+| `the-microphone-stays-open-and-shown-listening-while-a-reply-plays` | "Dock on this fleet." is fed, and the stand-in's reply of two sentences plays. While it plays, the control reads Listening while speaking at least once and never Busy, the app records the microphone at every look, and the reply plays to its end. This is the control case. |
 | `a-cut-reply-stays-stopped-with-the-rest-in-the-chat` | "Open the roadmap." gets the 117-word reply, and "Stop." is fed while it plays. The reply is cut, no piece of it plays again, and the speaker goes quiet for 1 s after the fed speech's onset. "Stop." is an ordinary new turn, so the stand-in's answer to it may play after that. The opened chat holds the whole reply, and its last sentence was never spoken. If the request is not heard as the roadmap, or "Stop." is heard as other words, the case ends inconclusive with the blame on hearing. It runs right after the wave case, so each of the three cut controls below fails its own case first. |
-| `a-backchannel-cuts-the-reply-and-is-sent-as-a-new-turn` | "Yeah." is fed while the reply plays. The reply is cut, no piece of it plays again before the words are sent, and the app marks `sent` once. The time from the onset of the fed speech to the start of the first 1 s of quiet at the speaker is recorded, and so is the time to the app's `speech-cut` mark. Both count from the start of the feed plus the clip's own lead of quiet, so they include the time the player takes to start. If the words are not heard as "Yeah.", the case ends inconclusive with the blame on hearing. |
+| `saying-yeah-over-a-reply-cuts-it-and-sends-a-new-turn` | "Yeah." is fed while the reply plays. The reply is cut, no piece of it plays again before the words are sent, and the app marks `sent` once. The time from the onset of the fed speech to the start of the first 1 s of quiet at the speaker is recorded, and so is the time to the app's `speech-cut` mark. Both count from the start of the feed plus the clip's own lead of quiet, so they include the time the player takes to start. If the words are not heard as "Yeah.", the case ends inconclusive with the blame on hearing. |
 | `words-over-a-reply-reach-voyager-as-a-new-turn` | "What about the tests?" is fed while the reply plays. The stand-in prints exactly one more `[spoken] <the words heard>` line than before the case, and no `[cut off]` prompt. The app marks `sent` once, and no piece of the cut reply starts again before the answer. The stand-in's screen is compared with its whitespace removed, so a wrapped line still matches. |
 | `speech-during-the-acknowledgement-cuts-it-and-gets-both-replies` | "Is the roadmap still open?" is fed, and "Dock on this fleet." is fed once the question's Sent. clip starts. The clip stops. The stand-in receives the question and then the second request as two plain `[spoken]` messages, with no `[whole]` marker, and the app sends twice. Both replies are spoken, the long reply to the question and then "Docked on this fleet. The Fleet was already open.", and the chat gains both in that order. If the Sent. clip never starts, nothing is fed during it and the case is inconclusive. |
 
@@ -1826,11 +1826,11 @@ Each case has its control, and each control changes only the branch that its cas
 so the cases before it still pass.
 `tests/native/controls/voice-talk-over.patch` reads `on` as Auto, so the fixture's
 speakers pause the microphone. The control then reads Busy while the reply plays and the
-app stops recording, and `wave-is-green-while-a-reply-plays` fails.
+app stops recording, and `the-microphone-stays-open-and-shown-listening-while-a-reply-plays` fails.
 `tests/native/controls/voice-no-cut.patch` lets speech over a reply leave it playing, and
 `a-cut-reply-stays-stopped-with-the-rest-in-the-chat` fails.
 `tests/native/controls/voice-cut-unsent.patch` sends nothing for words heard right after
-a cut, and `a-backchannel-cuts-the-reply-and-is-sent-as-a-new-turn` fails.
+a cut, and `saying-yeah-over-a-reply-cuts-it-and-sends-a-new-turn` fails.
 `tests/native/controls/voice-cut-off.patch` sends words heard right after a cut with a
 `[cut off]` mark, and `words-over-a-reply-reach-voyager-as-a-new-turn` fails.
 `tests/native/controls/voice-ack-listens.patch` returns a heard turn without keeping the
@@ -1854,7 +1854,7 @@ or a room.
 
 ### Daily start
 
-`daily-start` starts the app the way a person does each day, through `voyager start`
+`starting-and-switching-builds` starts the app the way a person does each day, through `voyager start`
 from an install. It needs `--second-binary`. The run lays out an install in its
 evidence folder. `builds/local-<hash>` holds the candidate and its `voyager` command,
 `current` points at it and `start.json` names the run's profile and session. It runs
@@ -1866,7 +1866,7 @@ the evidence keeps every launch and not only the last `launch.json`.
 
 The run plants a `.bashrc` in its own home whose loop prints `count N` every half
 second, so the first shell started in the profile starts counting. A fresh
-profile's first shell is the Home terminal's, so `daily-start` and `release-update`
+profile's first shell is the Home terminal's, so `starting-and-switching-builds` and `release-update`
 find the one placed terminal printing the count with `Terminal::counting` and use
 that terminal. The fixture's Core
 client has no input operation, and an app started by `voyager start` writes no
@@ -1886,30 +1886,30 @@ exits 1 before it is ready.
 
 | Case | What it shows |
 | --- | --- |
-| `starts-installed-build` (setup) | `voyager start` exits 0, launches the installed build and nothing else, and the app shows its window with a live program in the first Vessel. `current` names A, and no `previous` or `next` is set. |
-| `second-start-focuses` | While A runs, a second `voyager start` exits 0 and launches nothing, no second app runs from the install, A keeps its process and window, and it asks the window manager to activate its window. |
-| `update-and-restart-keeps-programs` | `voyager update --from` stages B as `next`. After a quit, `voyager start` runs B, `current` names B and `previous` A, the same Voyage is selected, and the first Vessel runs the same live program with the same pid. |
-| `rollback-runs-the-previous-build` | After the update, `voyager rollback` stages A as `next`, and `voyager start` runs A with `previous` naming B. The programs carry on with the same pids. |
-| `failed-build-returns` | While A is current, after an update to the stand-in, `voyager start` launches the stand-in, then A. It prints the stand-in's log, `previous` still names B, and Core's terminals and the layout document do not change before A is ready. This is the control case. |
+| `voyager-start-launches-only-the-installed-build` (setup) | `voyager start` exits 0, launches the installed build and nothing else, and the app shows its window with a live program in the first Vessel. `current` names A, and no `previous` or `next` is set. |
+| `a-second-voyager-start-focuses-the-running-app-and-launches-nothing` | While A runs, a second `voyager start` exits 0 and launches nothing, no second app runs from the install, A keeps its process and window, and it asks the window manager to activate its window. |
+| `updating-to-a-second-build-keeps-every-program-and-the-voyage` | `voyager update --from` stages B as `next`. After a quit, `voyager start` runs B, `current` names B and `previous` A, the same Voyage is selected, and the first Vessel runs the same live program with the same pid. |
+| `rollback-returns-to-the-first-build-and-keeps-every-program` | After the update, `voyager rollback` stages A as `next`, and `voyager start` runs A with `previous` naming B. The programs carry on with the same pids. |
+| `a-build-that-fails-to-start-returns-to-the-current-build` | While A is current, after an update to the stand-in, `voyager start` launches the stand-in, then A. It prints the stand-in's log, `previous` still names B, and Core's terminals and the layout document do not change before A is ready. This is the control case. |
 | `starts-with-core-only-where-the-installer-put-it` | After A quits, the sandbox's Core is copied to `~/.local/bin/herdr-core` only, and `voyager start` runs with `PATH=/usr/bin:/bin`. Start exits 0, one app runs, and its Core connection is that copy. The fixture's own Core server was already running from `/voyager/bin/hc`, so this shows the app's connection came from the copy, not a Core server started cold from it. |
 
 Each plant fails one case. Every start runs the `voyager` command of the build
-`current` names, so `failed-build-returns` runs while A is current, after the update
+`current` names, so `a-build-that-fails-to-start-returns-to-the-current-build` runs while A is current, after the update
 cases, and the failed start and its fall-back run in A. Only
-`starts-with-core-only-where-the-installer-put-it` runs after it, and it starts A again. `tests/native/controls/daily-start.patch`
-treats every exit before ready as a failure, so `failed-build-returns` fails.
-`daily-start-installed.patch` launches the build `previous` names, which a first start
-lacks. `daily-start-update.patch` clears `next` without moving `current`.
-`daily-start-focus.patch` answers a raise without activating the window. The second
-start runs before the update, so a plant in A alone fails `second-start-focuses`
+`starts-with-core-only-where-the-installer-put-it` runs after it, and it starts A again. `tests/native/controls/starting-and-switching-builds.patch`
+treats every exit before ready as a failure, so `a-build-that-fails-to-start-returns-to-the-current-build` fails.
+`starting-and-switching-builds-installed.patch` launches the build `previous` names, which a first start
+lacks. `starting-and-switching-builds-update.patch` clears `next` without moving `current`.
+`starting-and-switching-builds-focus.patch` answers a raise without activating the window. The second
+start runs before the update, so a plant in A alone fails `a-second-voyager-start-focuses-the-running-app-and-launches-nothing`
 with any distinct B.
-`daily-start-rollback.patch` leaves `previous` alone when a failed start falls back,
-so `failed-build-returns` fails on `previous`. No plant reaches A's rollback,
-because `rollback-runs-the-previous-build` runs `voyager rollback` from B.
-`daily-start-counter.patch` kills every Core terminal when the app quits and keeps the
+`starting-and-switching-builds-rollback.patch` leaves `previous` alone when a failed start falls back,
+so `a-build-that-fails-to-start-returns-to-the-current-build` fails on `previous`. No plant reaches A's rollback,
+because `rollback-returns-to-the-first-build-and-keeps-every-program` runs `voyager rollback` from B.
+`starting-and-switching-builds-counter.patch` kills every Core terminal when the app quits and keeps the
 session, so the first Vessel's counter stops at the update restart and
-`update-and-restart-keeps-programs` fails on the counter and the same pid.
-`daily-start-core.patch` starts the app with the caller's environment and no Core
+`updating-to-a-second-build-keeps-every-program-and-the-voyage` fails on the counter and the same pid.
+`starting-and-switching-builds-core.patch` starts the app with the caller's environment and no Core
 lookup, so `starts-with-core-only-where-the-installer-put-it` fails on the app's Core
 connection. The app opens to "Core is not connected" instead.
 
@@ -1917,7 +1917,7 @@ connection. The app opens to "Core is not connected" instead.
 
 `release-update` shows the app's own update. That covers the check, the quiet download,
 the Restart card and the restart onto the newer build. It needs `--second-binary`, and
-the two builds differ from the `daily-start` pair. The candidate is a release build,
+the two builds differ from the `starting-and-switching-builds` pair. The candidate is a release build,
 built with `VOYAGER_RELEASE=1`. The second build is a source build whose crate versions
 are one patch higher. The run checks that the second build reports a newer version and
 stops with verifier blame when it does not. Build the pair from one commit:
@@ -1931,7 +1931,7 @@ mkdir -p "$pair/source" && cp target/release/voyager-shell target/release/voyage
 git checkout Cargo.toml Cargo.lock
 ```
 
-The run lays out an install in its evidence folder as `daily-start` does, but the
+The run lays out an install in its evidence folder as `starting-and-switching-builds` does, but the
 candidate goes into `builds/<its version>`, the name a release install gives it. It
 writes a stand-in release site beside the install. `latest.json` there names the second
 build's version, and its archive packs the second build and its `voyager` command. A
@@ -1947,36 +1947,36 @@ or from any other machine. The run launches the candidate itself from
 `builds/<version>/voyager-shell` with its inspection, because the run clicks the card
 and an app started by `voyager start` writes no inspection. Restart's relaunch is
 handed to the verifier as a child subreaper, and the build it starts becomes the viewer,
-as in `daily-start`. `src/native/install.rs` owns the site and the restart, and
+as in `starting-and-switching-builds`. `src/native/install.rs` owns the site and the restart, and
 `src/native/loopback.rs` owns the listener and the interface read.
 
 | Case | What it shows |
 | --- | --- |
-| `offers-restart` (setup) | The release build stages the second build as `next` and leaves `current` on itself, with no `.part` folder left. The card names the newer version, says the programs keep running and offers Restart and Later. The first Vessel's program keeps its pid and keeps counting. |
-| `card-clears-the-avatar` | The card and the avatar are drawn apart, with Restart and Later both drawn. The case checks this at the starting size with the avatar at home and docked on a bottom-right Vessel made by two splits, and at 900x700 with it docked there, parked in the status row while a new Fleet is shown, and at home. While the avatar is held over the card, the card stays where it was across two reads. At 600x600 with the avatar at home there is no room beside or above it, and the card is at the top-right corner, 12 px from the right and 8 px from the top. There the card is drawn over the avatar. The case reads the window's pixels where the middle of the avatar, inset by 30% of its side, lies under the card, and at least 90% of them must have each colour channel between the card's background and its text colour, which the card's subpixel-smoothed text keeps. Back at the starting size the card is where it began. The captures `card-home-narrow`, `card-docked-narrow`, `card-parked-narrow` and `card-no-room` are the stills of those places. |
-| `bad-checksum-changes-nothing` | With a `latest.json` whose sha256 does not match, `voyager update` exits 1 and says the download is damaged. The links, the builds folder, the running app and the program are as they were. |
-| `failed-download-changes-nothing` | With a `latest.json` whose archive is missing, `voyager update` exits 1 and says the download failed. Nothing else changes. |
-| `restart-runs-the-newer-build` | A click on Restart quits and keeps, then runs `voyager start` once. It launches the second build and nothing else. `current` names it and `previous` the first, the same Voyage is selected and the program keeps its pid and keeps counting. This is the control case. |
-| `source-build-stages-nothing` | With the source build running and a newer `latest.json` published, `voyager update` from the source build exits 1 and prints only "This is a source build, so voyager update won't replace it with a release. Update it with git, or run voyager update --from a folder." The run then quits and keeps, and relaunches the source build with its inspection. 25 seconds later, more than twice the 10 second wait before a release build's first check, it shows no Restart card. The listener has received no request since the case began, the sandbox has no interface but `lo`, nothing is staged and no folder appears. Last, `voyager update --from` the stand-in folder, run from the source build, exits 0 and stages that build as `next`. |
+| `a-staged-release-shows-a-restart-card-and-keeps-programs` (setup) | The release build stages the second build as `next` and leaves `current` on itself, with no `.part` folder left. The card names the newer version, says the programs keep running and offers Restart and Later. The first Vessel's program keeps its pid and keeps counting. |
+| `the-restart-card-clears-the-avatar-wherever-the-window-has-room` | The card and the avatar are drawn apart, with Restart and Later both drawn. The case checks this at the starting size with the avatar at home and docked on a bottom-right Vessel made by two splits, and at 900x700 with it docked there, parked in the status row while a new Fleet is shown, and at home. While the avatar is held over the card, the card stays where it was across two reads. At 600x600 with the avatar at home there is no room beside or above it, and the card is at the top-right corner, 12 px from the right and 8 px from the top. There the card is drawn over the avatar. The case reads the window's pixels where the middle of the avatar, inset by 30% of its side, lies under the card, and at least 90% of them must have each colour channel between the card's background and its text colour, which the card's subpixel-smoothed text keeps. Back at the starting size the card is where it began. The captures `card-home-narrow`, `card-docked-narrow`, `card-parked-narrow` and `card-no-room` are the stills of those places. |
+| `a-damaged-download-is-refused-and-changes-nothing` | With a `latest.json` whose sha256 does not match, `voyager update` exits 1 and says the download is damaged. The links, the builds folder, the running app and the program are as they were. |
+| `a-failed-download-is-reported-and-changes-nothing` | With a `latest.json` whose archive is missing, `voyager update` exits 1 and says the download failed. Nothing else changes. |
+| `pressing-restart-runs-the-newer-build-and-keeps-every-program` | A click on Restart quits and keeps, then runs `voyager start` once. It launches the second build and nothing else. `current` names it and `previous` the first, the same Voyage is selected and the program keeps its pid and keeps counting. This is the control case. |
+| `a-source-build-refuses-release-updates-but-accepts-a-folder-update` | With the source build running and a newer `latest.json` published, `voyager update` from the source build exits 1 and prints only "This is a source build, so voyager update won't replace it with a release. Update it with git, or run voyager update --from a folder." The run then quits and keeps, and relaunches the source build with its inspection. 25 seconds later, more than twice the 10 second wait before a release build's first check, it shows no Restart card. The listener has received no request since the case began, the sandbox has no interface but `lo`, nothing is staged and no folder appears. Last, `voyager update --from` the stand-in folder, run from the source build, exits 0 and stages that build as `next`. |
 
 `tests/native/controls/release-update.patch` makes Restart's relaunch do nothing, so
-`restart-runs-the-newer-build` fails. `release-update-checksum.patch` skips the sha256
-comparison, so `bad-checksum-changes-nothing` stages the stand-in and fails.
+`pressing-restart-runs-the-newer-build-and-keeps-every-program` fails. `release-update-checksum.patch` skips the sha256
+comparison, so `a-damaged-download-is-refused-and-changes-nothing` stages the stand-in and fails.
 `release-update-refusal.patch` removes the source build's refusal. Apply it to the
-second build only, and `source-build-stages-nothing` fails on the refusal line. Without
+second build only, and `a-source-build-refuses-release-updates-but-accepts-a-folder-update` fails on the refusal line. Without
 the refusal, a source build reads the default GitHub address, which the sandbox cannot
 reach, so the listener still receives nothing. The unit test
 `a_source_build_refuses_update_and_asks_a_serving_stand_in_nothing` in
 `app/src/release_tests.rs` hands the address to the update directly, and it counts the
 requests that reach its stand-in. `release-update-source.patch` treats every build as
-a release build. Apply it to the second build only, and `source-build-stages-nothing`
+a release build. Apply it to the second build only, and `a-source-build-refuses-release-updates-but-accepts-a-folder-update`
 fails. The listener records the source build's request, and the source build stages
 the stand-in. `release-update-card.patch` makes the card
-ignore the avatar, so `card-clears-the-avatar` fails at the starting size with the
+ignore the avatar, so `the-restart-card-clears-the-avatar-wherever-the-window-has-room` fails at the starting size with the
 avatar docked and at 900x700. `release-update-card-drag.patch` makes the avatar record
 its rectangle during a drag, so the card moves from under the held avatar and
-`card-clears-the-avatar` fails. `release-update-card-order.patch` draws the fallback card
-under the avatar, so the 600x600 pixels are the avatar's and `card-clears-the-avatar`
+`the-restart-card-clears-the-avatar-wherever-the-window-has-room` fails. `release-update-card-order.patch` draws the fallback card
+under the avatar, so the 600x600 pixels are the avatar's and `the-restart-card-clears-the-avatar-wherever-the-window-has-room`
 fails. The battery does not run this journey, because it needs this pair.
 
 `--video on` records the owned display with `ffmpeg` into `recording.webm` in the
@@ -1993,7 +1993,7 @@ no longer applies to the current tree. The verifier never applies a patch.
 
 To run a control, use a checkout that you can discard:
 
-1. Apply the patch with `git apply tests/native/controls/terminal-scrolling.patch`.
+1. Apply the patch with `git apply tests/native/controls/terminal-scrolling-and-exit.patch`.
    A patch that changes a canvas script changes its compiled `.js` file too,
    so no generation step is needed.
 2. Build the candidate with the release command in Build and inspect below.
@@ -2006,9 +2006,9 @@ To run a control, use a checkout that you can discard:
 row gives its patch, the case it must fail and, where recorded, the failure text.
 `tests/native/src/journey/controls.rs` holds them as typed rows.
 
-The `voyager-command` journey runs the app in a sandbox that holds no `voyager`
+The `missing-voyager-command` journey runs the app in a sandbox that holds no `voyager`
 command beside the candidate, which every other journey has. Its patch makes the
-launch bring up Voyager without checking for the command. `command-missing-line-drawn`
+launch bring up Voyager without checking for the command. `the-status-line-says-voyager-cannot-reply-without-its-command`
 then fails, because the status line never says Voyager cannot reply.
 
 The `settings` journey runs with a Claude Voyager live and opens Settings from the Home menu.
@@ -2023,7 +2023,7 @@ entry is Codex, which is the agent the defaults resolve to, so a forgotten last
 good shows Codex. The case refuses to run without `--codex`.
 
 Its three restart cases press Restart Voyager after this turn in the dialog.
-`restart-waits-for-the-turn` types an `hc send` into the first shell Vessel. Its
+`restart-voyager-waits-for-the-running-turn-to-end` types an `hc send` into the first shell Vessel. Its
 request has the words "crew" and "working", which the Claude stand-in needs
 before it takes a slow turn. Without both, the stand-in answers within a few
 milliseconds and the case cannot see the wait. It presses the button while Core
@@ -2032,7 +2032,7 @@ ended terminal. It waits for that terminal to end for `SLOW_TURN_ENDED` in
 `src/native/settle.rs`, which follows the slow turn's length.
 
 The slow turn, `SLOW_TURN` in `src/agent.rs`, lasts 16 s from the moment the
-stand-in reads the line. `a-rest-while-voyager-works-stops-it-and-gets-one-reply`
+stand-in reads the line. `speech-resumed-mid-turn-stops-the-turn-and-gets-one-reply`
 needs the rest's Escape to land inside it. Core replies to a send only after it
 types the text, waits its 200 ms paste gap and then sees the program report
 working, for up to 5 s (Herdr Core's `PASTE_GAP` and `started_window` in
@@ -2092,23 +2092,23 @@ Codex, and `a-broken-hand-edit-shows-its-error-and-keeps-the-last-good`, which
 needs Codex as the defaults. That input also writes a `voyager` entry of kind `codex`
 into `launches.json`. Without the Codex package, pick
 `choosing-an-agent-writes-the-file-and-stops-nothing` and
-`restart-waits-for-the-turn` with `--case`. The battery does not run this
+`restart-voyager-waits-for-the-running-turn-to-end` with `--case`. The battery does not run this
 journey, because it does not supply the Codex package.
 
-The `socket-dock` journey also covers typing right after an avatar dock and the home dock and the click on the avatar at home. `typing-right-after-a-dock-reaches-the-vessel` drags the avatar onto the Fleet, reads the inspection frame every 5 ms until it shows the avatar docked there, waits until 50 ms after that first sight and sends one probe key, `Q`. The key must reach the shell that took the keyboard, which holds the property that the keyboard is back within 50 ms of the dock. The inspection frame carries no timestamp, so the 50 ms runs from the harness's first sight of the dock, and the 5 ms poll is reported in the result as `framePollMs`. If the probe went out more than 60 ms after that first sight, the run ends inconclusive and blames the fixture, so load can waste a run but never turn the old build green. A line typed afterwards must also reach the shell. Keys typed while the drag is still held go to the avatar, which keeps the keyboard so that Escape can cancel the drag. This case runs plain. A niced run is slower, so the typing lands after the keyboard is back and the bug hides, and the case ends inconclusive when the verifier runs niced. `dock-home-keeps-keyboard` shows the Fleet, clicks the first shell and drags the avatar onto the home dock, and expects the view, the selected Voyage and Fleet and the keyboard to stay where they were. It then opens Home, creates two shells in the Home fleet, clicks the second, drags the avatar onto the home dock and expects the canvas focus and the typed line to stay on the second shell and the status line to hold no render error. It closes its two shells before it ends. `avatar-click-at-home-opens-home` relaunches under client decorations and expects a click on the avatar at home to show the Home view and to send no minimise request. `avatar-click-away-changes-nothing` docks the avatar on a Fleet, waits for the keyboard to be back on a Vessel, records the layout and the canvas focus, clicks the avatar and expects no request for the window, the same layout, the keyboard still on the same Vessel and the window still drawing. It needs `avatar-click-at-home-opens-home`, whose relaunch under client decorations is what lets the run observe window requests, so a picked run of it also runs that case. `avatar-click-parked-returns-to-dock` drags the avatar onto the second shell, creates a Fleet, which is then shown, and waits until the shell is off screen and the avatar is drawn 38 pixels wide, parked in the status row. It clicks the avatar and expects the shell's Fleet selected again with the shell drawn, the avatar still docked on the shell and drawn 94 pixels wide on it, and no minimise request. It needs `avatar-click-at-home-opens-home` for the same reason as `avatar-click-away-changes-nothing`, so its no-minimise expectation is not vacuous in a picked run. The canvas test checks that the parked status row draws no Go there control, because nothing in the inspection frame names one. `avatar-click-while-docking-home-is-held` docks the avatar on a Fleet, arms a hold on Core's next save, drags the avatar onto the home dock and clicks it at once. The dock home's save is held, so the click comes while the dock is unanswered. A dock home leaves the Fleet view shown, so the click is the only thing that opens Home. The case expects the avatar docked home, the Home view shown after the reply and no minimise request. `voyager-creates-and-maximizes` runs last. A late frame after its maximize request fails it on main, and a failed case ends the journey and skips every case after it.
+The `docking-and-keyboard-focus` journey also covers typing right after an avatar dock and the home dock and the click on the avatar at home. `a-key-typed-50-ms-after-a-dock-reaches-the-docked-vessel` drags the avatar onto the Fleet, reads the inspection frame every 5 ms until it shows the avatar docked there, waits until 50 ms after that first sight and sends one probe key, `Q`. The key must reach the shell that took the keyboard, which holds the property that the keyboard is back within 50 ms of the dock. The inspection frame carries no timestamp, so the 50 ms runs from the harness's first sight of the dock, and the 5 ms poll is reported in the result as `framePollMs`. If the probe went out more than 60 ms after that first sight, the run ends inconclusive and blames the fixture, so load can waste a run but never turn the old build green. A line typed afterwards must also reach the shell. Keys typed while the drag is still held go to the avatar, which keeps the keyboard so that Escape can cancel the drag. This case runs plain. A niced run is slower, so the typing lands after the keyboard is back and the bug hides, and the case ends inconclusive when the verifier runs niced. `docking-home-leaves-the-view-and-keyboard-where-they-were` shows the Fleet, clicks the first shell and drags the avatar onto the home dock, and expects the view, the selected Voyage and Fleet and the keyboard to stay where they were. It then opens Home, creates two shells in the Home fleet, clicks the second, drags the avatar onto the home dock and expects the canvas focus and the typed line to stay on the second shell and the status line to hold no render error. It closes its two shells before it ends. `a-click-on-the-avatar-docked-home-shows-the-home-view` relaunches under client decorations and expects a click on the avatar at home to show the Home view and to send no minimise request. `a-click-on-the-avatar-docked-on-a-fleet-changes-nothing` docks the avatar on a Fleet, waits for the keyboard to be back on a Vessel, records the layout and the canvas focus, clicks the avatar and expects no request for the window, the same layout, the keyboard still on the same Vessel and the window still drawing. It needs `a-click-on-the-avatar-docked-home-shows-the-home-view`, whose relaunch under client decorations is what lets the run observe window requests, so a picked run of it also runs that case. `a-click-on-the-parked-avatar-shows-its-docked-vessel-again` drags the avatar onto the second shell, creates a Fleet, which is then shown, and waits until the shell is off screen and the avatar is drawn 38 pixels wide, parked in the status row. It clicks the avatar and expects the shell's Fleet selected again with the shell drawn, the avatar still docked on the shell and drawn 94 pixels wide on it, and no minimise request. It needs `a-click-on-the-avatar-docked-home-shows-the-home-view` for the same reason as `a-click-on-the-avatar-docked-on-a-fleet-changes-nothing`, so its no-minimise expectation is not vacuous in a picked run. The canvas test checks that the parked status row draws no Go there control, because nothing in the inspection frame names one. `an-avatar-click-made-mid-dock-home-opens-home-once-it-lands` docks the avatar on a Fleet, arms a hold on Core's next save, drags the avatar onto the home dock and clicks it at once. The dock home's save is held, so the click comes while the dock is unanswered. A dock home leaves the Fleet view shown, so the click is the only thing that opens Home. The case expects the avatar docked home, the Home view shown after the reply and no minimise request. `voyager-can-create-and-maximize-a-vessel-and-another-vessel-is-refused` runs last. A late frame after its maximize request fails it on main, and a failed case ends the journey and skips every case after it.
 
-`tool-call-round-trip` and `dock-with-no-chosen-behaviour-adds-no-model-work` run before `voyager-creates-and-maximizes`. `tool-call-round-trip` runs `voyager status` and then a `voyager do workspace` maximize or restore of the docked Vessel 50 times, with Voyager's terminal as the caller. It records the wall time of each call from spawn to exit, with p50, p95, p99 and max, under `status calls` and `do calls`. 19 in 20 calls of each command must finish in under 50 ms, so a single slow call does not fail it. That limit is `CALL_LIMIT_MS` in `src/journey/socket_dock.rs`. It is a share of recorded samples, not a wait, so it is not an `Owed`. It then runs each command 5 more times through `RequestRelay`, which counts the connections, the request lines the command writes and the reply lines it reads. Every change must apply, and each counted call must make one connection, write one request line and read one reply line, which is the one round trip. The 50 timed calls do not pass through the relay, and the counted calls are not timed. `dock-with-no-chosen-behaviour-adds-no-model-work` docks from Voyager's terminal on the Fleet, the first Vessel and the docked Vessel, then drags the avatar onto the Fleet. Over the next 2 s, Voyager's terminal must show no new `Stand-in claude heard:` line. The app hands Voyager a turn as a line sent to that terminal, as the Voyager adapter in `app/src/voyager_adapter.rs` does for a spoken turn, and the stand-in Voyager prints `Stand-in claude heard:` for each line it reads. The dock control, which sends that terminal a line on every applied dock, fails on the heard line. No Vessel type declares a dock behaviour yet, so every dock in the case has none chosen. The case and its control say nothing about a dock whose behaviour the user chose.
+`voyager-status-and-do-calls-finish-within-50-ms-on-one-connection` and `a-dock-sends-voyager-nothing-within-2-s-by-default` run before `voyager-can-create-and-maximize-a-vessel-and-another-vessel-is-refused`. `voyager-status-and-do-calls-finish-within-50-ms-on-one-connection` runs `voyager status` and then a `voyager do workspace` maximize or restore of the docked Vessel 50 times, with Voyager's terminal as the caller. It records the wall time of each call from spawn to exit, with p50, p95, p99 and max, under `status calls` and `do calls`. 19 in 20 calls of each command must finish in under 50 ms, so a single slow call does not fail it. That limit is `CALL_LIMIT_MS` in `src/journey/socket_dock.rs`. It is a share of recorded samples, not a wait, so it is not an `Owed`. It then runs each command 5 more times through `RequestRelay`, which counts the connections, the request lines the command writes and the reply lines it reads. Every change must apply, and each counted call must make one connection, write one request line and read one reply line, which is the one round trip. The 50 timed calls do not pass through the relay, and the counted calls are not timed. `a-dock-sends-voyager-nothing-within-2-s-by-default` docks from Voyager's terminal on the Fleet, the first Vessel and the docked Vessel, then drags the avatar onto the Fleet. Over the next 2 s, Voyager's terminal must show no new `Stand-in claude heard:` line. The app hands Voyager a turn as a line sent to that terminal, as the Voyager adapter in `app/src/voyager_adapter.rs` does for a spoken turn, and the stand-in Voyager prints `Stand-in claude heard:` for each line it reads. The dock control, which sends that terminal a line on every applied dock, fails on the heard line. No Vessel type declares a dock behaviour yet, so every dock in the case has none chosen. The case and its control say nothing about a dock whose behaviour the user chose.
 
-`the-handoff-is-sent-once` runs right after `codex-to-claude-points-at-codexs-rollout`, before any other switch. No restart on the same agent
+`the-handoff-is-sent-once-and-not-again-on-the-next-start` runs right after `switching-from-codex-to-claude-hands-over-codexs-rollout`, before any other switch. No restart on the same agent
 delivers a waiting handoff. Claude drops the first message on a resume, a Voyager terminal that ended starts again with `--resume`, a Claude start
 without `--resume` follows only a switch, and a Codex thread that resumes gets no first message. So a handoff that is never cleared would otherwise
-show first at the next switch, where the carry rule hands it on unchanged, and `claude-to-codex-points-at-claudes-transcript` would fail on the
+show first at the next switch, where the carry rule hands it on unchanged, and `switching-from-claude-to-codex-hands-over-claudes-transcript` would fail on the
 model's message instead. Running first after the switch makes this case's record check the first to meet it. The case then launches the app again
 on Claude and expects a resume of the same session with no `[app]` message and no `--add-dir`, the record still without a handoff, and the stand-in's
 transcript holding the handoff message once, both before and after the new start. The transcript counts what the stand-in received, so a handoff
 delivered again by any path shows there.
 
-`a-missing-transcript-is-said-not-hidden` also has the switched Voyager rename the
+`a-missing-transcript-is-reported-to-the-person-and-the-new-agent` also has the switched Voyager rename the
 selected Fleet with `voyager do`. The canvas reads the workspace again for that
 change, and the reply carries no message. The case reads the status line in the
 first frame that draws the new name, then clicks the status line and waits for the
@@ -2135,23 +2135,23 @@ the stop file, waits up to 2 s for the profiler's end record, and keeps `frames.
 evidence folder. `checks.json` gets a `frames` entry with `frames`, `medianMs`,
 `p95Ms` and `maxMs`, the draw time of each frame in the GPUI foreground journal.
 `ended` is false and `lost`, `capped` and `expired` are null when the candidate ended
-before it wrote its end record, as `terminal-scrolling` does when it closes the app.
+before it wrote its end record, as `terminal-scrolling-and-exit` does when it closes the app.
 
 - The candidate must be built with `--features voyager-desktop/frame-profiler`.
   Without it the run is `inconclusive` and `firstFailingCheck.check` is
   `frame-probe`.
 - A run without `--probe` sets no frame variable and writes no `frames` entry.
 - The profiler creates its file once per process. A journey that starts the app a
-  second time, such as `quit-restore`, records the first launch only.
+  second time, such as `quit-and-restore`, records the first launch only.
 - The record is the observed prefix up to the stop, not the process lifetime.
 
 `tests/native/controls/frame-stall.patch` plants a 50 ms sleep in the terminal
-snapshot. Build with it and run `terminal-scrolling --probe frame`. The run's
+snapshot. Build with it and run `terminal-scrolling-and-exit --probe frame`. The run's
 `maxMs` and `p95Ms` then exceed 50 ms, and a build without the patch does not.
-The limits of `terminal-input/typing-echo`, 19 in 20 echoes under
+The limits of `terminal-input/typed-keys-echo-within-60-ms-and-never-past-100-ms`, 19 in 20 echoes under
 `ECHO_LIMIT_MS` and none over `ECHO_CEILING_MS`, are in `src/journey/input.rs`.
 They count recorded samples rather than bound one wait, so they are not `Owed`
-values. `frame-stall.patch` is also the control for `terminal-input/typing-echo`.
+values. `frame-stall.patch` is also the control for `terminal-input/typed-keys-echo-within-60-ms-and-never-past-100-ms`.
 Built with it, the case fails on the expectation `19 in 20 timed keys were echoed in under 60 ms`.
 The sleep raised the case's `p50Ms` by about 50 ms, which shows that the case
 times the drawn echo.
@@ -2191,7 +2191,7 @@ expected=$(sha256sum "$candidate" | cut -d" " -f1)
 core=$(sha256sum "${VOYAGER_VERIFY_HC:-$(command -v hc)}" | cut -d" " -f1)
 tests/native/target/debug/voyager-verification doctor --binary "$candidate" --sha256 "$expected" --hc-sha256 "$core" --assets "$PWD/desktop/assets"
 run_parent=$(mktemp -d /var/tmp/voyager-verification-XXXXXX)
-tests/native/target/debug/voyager-verification run --journey terminal-scrolling --binary "$candidate" --sha256 "$expected" --hc-sha256 "$core" --assets "$PWD/desktop/assets" --evidence "$run_parent/scrolling"
+tests/native/target/debug/voyager-verification run --journey terminal-scrolling-and-exit --binary "$candidate" --sha256 "$expected" --hc-sha256 "$core" --assets "$PWD/desktop/assets" --evidence "$run_parent/scrolling"
 ```
 
 For a retained candidate, take the expected hash from its reviewed build receipt.
@@ -2353,7 +2353,7 @@ makes it fail a bound. `Stopwatch` times an interval for the evidence. Its
 `Elapsed` gives no number to test against a deadline. It offers `Elapsed::within`
 against a named `Owed` and `Elapsed::under_share_of` a hold that the run set.
 `Elapsed::micros` gives the interval in microseconds only to record a sample, such
-as a call time of `tool-call-round-trip`, whose limit counts a share of the
+as a call time of `voyager-status-and-do-calls-finish-within-50-ms-on-one-connection`, whose limit counts a share of the
 recorded samples rather than bounding one wait.
 
 An `Owed` is a wait that the product or a run option owes the case. Each is
@@ -2364,27 +2364,27 @@ declared once, with its source, and the pull request that adds one names it.
 | `CORE_DEADLINE` | 20 s | The canvas's wait for a Core reply, the `DEADLINE` in `app/src/core_pending.rs`. |
 | `PAST_CORE_DEADLINE` | 24 s | A Core pause longer than that wait. |
 | `CORE_SILENT` | 60 s | Core silent past the owner's read. |
-| `CANVAS_REFRESH` | 3 s | The canvas's observation loop in `docs/terminal.md`. `foreign-exit` holds for it so that the loop has run, and `exit-shown-after-core-pause` stops Core for it. |
-| `AGENTS_ROW` | 1 s | The `core-events` journey's stated bound for the Agents row to name a program that Core reported. |
-| `AVATAR_AT_REST` | 3 s | How long `rests-where-put` holds with the avatar docked before it looks again, longer than the 2 s float an applied dock plays. |
+| `CANVAS_REFRESH` | 3 s | The canvas's observation loop in `docs/terminal.md`. `a-program-outside-the-app-exiting-leaves-the-layout-unchanged` holds for it so that the loop has run, and `an-exited-shells-vessel-closes-within-1-s-after-a-core-pause` stops Core for it. |
+| `AGENTS_ROW` | 1 s | The `agents-list-and-exits` journey's stated bound for the Agents row to name a program that Core reported. |
+| `AVATAR_AT_REST` | 3 s | How long `a-docked-avatar-holds-still-at-rest-and-after-tab-bar-drops` holds with the avatar docked before it looks again, longer than the 2 s float an applied dock plays. |
 | `POPOVER_AFTER_HOVER` | 2 s | How long `hover_popover` holds the pointer on a target before it takes the strips again, which is longer than a popover needs to appear. The reviewer's probe used 3 s. |
 | `STRIPS_AT_REST` | 100 ms | The gap between the two looks that `hover_popover` takes with no pointer on the target, to tell a redraw from a popover. |
-| `VESSEL_CLOSED` | 1 s | The `core-events` journey's stated bound for the layout to hold a finished program's Vessel closed. |
+| `VESSEL_CLOSED` | 1 s | The `agents-list-and-exits` journey's stated bound for the layout to hold a finished program's Vessel closed. |
 | `FLOAT_SPACING` | 90 ms | The pace between two looks at the floating avatar. |
-| `KEY_SPACING` | 100 ms | The least gap between two timed keys in `typing-echo`, measured from one press to the next, so each echo lands before the next key. |
-| `STATUS_AFTER_CLICK` | 600 ms | How long `created-during-avatar-home-click-is-drawn` reads the status line after the click on the avatar at home, long enough for the canvas to show a render error. |
+| `KEY_SPACING` | 100 ms | The least gap between two timed keys in `typed-keys-echo-within-60-ms-and-never-past-100-ms`, measured from one press to the next, so each echo lands before the next key. |
+| `STATUS_AFTER_CLICK` | 600 ms | How long `a-vessel-created-while-an-avatar-click-opens-home-is-drawn` reads the status line after the click on the avatar at home, long enough for the canvas to show a render error. |
 | `CHAT_FOLLOW_LOOK` | 500 ms | How long the chat journey waits after Voyager's terminal shows a held answer's parts, or a typed turn, before it reads the chat. The chat reads the reply store every 100 ms, `LOOK` in `app/src/chat.rs`, so the wait covers five reads. |
-| `PROBE_AFTER_DOCK` | 50 ms | The bar for `typing-right-after-a-dock-reaches-the-vessel`. The probe key goes out this long after the first frame that shows the dock, and the keyboard must be back by then. |
+| `PROBE_AFTER_DOCK` | 50 ms | The bar for `a-key-typed-50-ms-after-a-dock-reaches-the-docked-vessel`. The probe key goes out this long after the first frame that shows the dock, and the keyboard must be back by then. |
 | `PROBE_LATEST` | 60 ms | How late the probe key may go out. A later send ends the run inconclusive. |
-| `MODEL_WORK_WAIT` | 2 s | How long `dock-with-no-chosen-behaviour-adds-no-model-work` watches Voyager's terminal after the docks for a new heard line. The control's line arrived inside it. |
-| `PAST_FIRST_CHECK` | 25 s | How long `source-build-stages-nothing` holds the relaunched source build before it looks for a Restart card. That is more than twice `FIRST_CHECK` in `app/src/release.rs`, the 10 s wait before a release build's first check. |
+| `MODEL_WORK_WAIT` | 2 s | How long `a-dock-sends-voyager-nothing-within-2-s-by-default` watches Voyager's terminal after the docks for a new heard line. The control's line arrived inside it. |
+| `PAST_FIRST_CHECK` | 25 s | How long `a-source-build-refuses-release-updates-but-accepts-a-folder-update` holds the relaunched source build before it looks for a Restart card. That is more than twice `FIRST_CHECK` in `app/src/release.rs`, the 10 s wait before a release build's first check. |
 
 `voyager-verification lint` fails with the rule `check-loosened` on a `Duration`
 constructor (`Duration::new` or `Duration::from_*`), a `sleep`, an
 `Instant::now`, a `SystemTime::now` or an `.elapsed()` in `src/journey.rs` or
 under `src/journey/`. It skips comments, strings and characters, and it names the
 line and the fix. The clock readings are in the rule because the 1 s bound that
-`exit-closes` had before the tick loop was `delay < 1000`, with no `Duration`
+`an-exited-shell-is-saved-closed-within-one-3-s-canvas-refresh` had before the tick loop was `delay < 1000`, with no `Duration`
 literal. Only the reading that started that clock shows in the source. The lint
 test replays it. `lint --root DIR` checks another tree. CI runs the lint before
 the crate tests. A deadline that stays must become an `Owed` in the settle file.
@@ -2403,10 +2403,10 @@ every frame value that the case judges comes from the glance that showed the
 result. The same rule holds for a capture that a later capture is compared
 with. `terminal-input` takes such a capture only once it shows what the
 program drew last. That is the waiting block of the `draw` probe, and the
-prompt below the text to select. `split-vessel` wants the terminals of both Vessels drawn, with the new
-one to the right. `create-fleet` and `create-voyage` want the new tab, row and
+prompt below the text to select. `splitting-a-vessel-right-runs-a-new-shell-beside-it` wants the terminals of both Vessels drawn, with the new
+one to the right. `creating-a-fleet-selects-a-new-fleet-2-with-one-vessel` and `creating-a-voyage-opens-it-in-the-focused-terminals-folder` want the new tab, row and
 Vessel drawn under their saved names, and they read the dock from that glance.
-Before this rule, `create-fleet` waited only for the new Fleet in the document
+Before this rule, `creating-a-fleet-selects-a-new-fleet-2-with-one-vessel` waited only for the new Fleet in the document
 and judged the frame of the first glance that held. On a correct candidate, 2
 of 20 runs on a loaded machine then failed `the new Fleet's tab and Vessel are
 drawn`, on a frame from before the click. A candidate that publishes every
@@ -2457,7 +2457,7 @@ device pixels. The derived width is then short of the app's by up to one pixel
 for each column, so a cell far from the left edge may be off. No run has
 tried another scale. Two observations support `click_cell`, and neither goes through the
 app's selection. The display reports the pointer at the cell's centre, which
-`pointer-at` records. And `drag-selects-text` checks the derivation on every
+`pointer-at` records. And `a-drag-highlights-only-the-dragged-text` checks the derivation on every
 run against the text that the terminal drew. Cell 0 must start where the
 drawn box starts, and a text of seven cells must end between cell 6 and
 cell 7. A mismatch ends the run `inconclusive`, blamed on the fixture.
@@ -2503,12 +2503,12 @@ characters, and the terminal showed `Core output queue is full; frame was not
 queued`. A piece that the shell does not echo is never typed again. It ends
 the journey `failed`, blamed on the product, with the typed text beside the
 screen's text. A terminal that has lost the keyboard fails the same way. After
-`drag-selects-text`, `terminal-input` types with `echoed` and `press` on the
+`a-drag-highlights-only-the-dragged-text`, `terminal-input` types with `echoed` and `press` on the
 terminal that already holds the keyboard, because a click would start a new
 selection.
 
-The `workspace` journey judges the avatar's sharpness in `avatar-sharp`,
-`avatar-float` and `avatar-small`. `native/avatar.rs` reduces the shipped
+The `workspace` journey judges the avatar's sharpness in `the-docked-avatar-is-drawn-sharp-at-its-device-size`,
+`an-avatar-docked-on-a-fleet-floats-and-stays-sharp` and `the-compact-avatar-is-sharp-and-docks-back-on-the-vessel`. `native/avatar.rs` reduces the shipped
 `idle.png` to the avatar's device size with Lanczos3 in premultiplied alpha, and
 separately with a two by two bilinear sample, which is what GPUI draws from an
 unreduced source. A case captures the avatar's region, takes the best fit over a few
@@ -2650,8 +2650,8 @@ Each picked case still gets what it needs:
 - A journey that declares no needs for a case does not guess. If a picked case never runs
   because an earlier case that it depends on was left out, the run fails and names the
   picked case and the earlier cases that were left out. Declare the need in the journey, or
-  pick the earlier case too. The `socket-dock`, `profile`, `portals`, `chat`, `agent-split`,
-  `terminal-input` and `adopt-by-label` journeys declare the needs of the cases that use state
+  pick the earlier case too. The `docking-and-keyboard-focus`, `profile-theme`, `portals`, `chat`, `vessels-placed-by-agents`,
+  `terminal-input` and `adopted-terminals` journeys declare the needs of the cases that use state
   an earlier case made. Other journeys declare theirs when a crew needs a case alone.
 - A new case's needs are part of its pull request. The table test in `journey.rs` has a row
   for every declared need, fails when a need is removed, and fails when a declared need has no row.
@@ -2664,11 +2664,11 @@ copies the selection into `verdict.json`, so a partial run is never cited as a f
 
 With every need of a journey declared, a pick never runs a case without the setup it
 uses. A case behind an early exit that an earlier case's result controls, such as the cases
-after the `open-portal` case, is reported as not run and fails the run when its earlier case is
-left out, so the run says so and never passes. Picking `seeded-core-document-kept` pulls in
-`second-build-keeps-voyage` and `live-edit-recolours`, because that case reads Core after the
+after the `the-portals-button-opens-a-terminal-portal-without-changing-the-fleet` case, is reported as not run and fails the run when its earlier case is
+left out, so the run says so and never passes. Picking `a-second-build-leaves-other-core-documents-unchanged` pulls in
+`a-second-build-opens-the-same-voyage-with-the-edited-theme` and `editing-the-theme-file-recolours-the-window-without-a-relaunch`, because that case reads Core after the
 second build's relaunch, and read alone it would pass on a profile that no build had changed.
-Picking `relaunch-restores-portal` pulls in the cases that hide, show, close and reopen the
+Picking `relaunch-restores-the-portal-with-its-dock-and-shell` pulls in the cases that hide, show, close and reopen the
 Portal, because its check compares the layout from before the relaunch with the layout from after
 it, and the layout those cases leave behind is the one that needs restoring.
 
@@ -2677,23 +2677,23 @@ A partial run says so on its own summary line. It prints
 listed, to the error stream after the report, and `checks.json` carries the same text as
 `"summary"`. A partial run alone never covers a journey for `status`. Passing partial runs on
 the same build cover it only when together they leave out no case, which is how
-`claude-voyager`, whose cases need two homes, is covered, as [Claude stand-in](#claude-stand-in)
+`voyager-on-claude`, whose cases need two homes, is covered, as [Claude stand-in](#claude-stand-in)
 says. A picked case can be cited as the case it is, with the run marked partial.
 
-The `socket-dock` journey declares that `redock-takes-keyboard` needs
-`reread-keeps-clicked-pane`. The reread case clicks the first Vessel, so the focus is off
+The `docking-and-keyboard-focus` journey declares that `a-second-dock-on-the-same-vessel-takes-the-keyboard-back` needs
+`a-rename-from-voyager-leaves-the-keyboard-on-the-clicked-vessel`. The reread case clicks the first Vessel, so the focus is off
 the docked Vessel when the redock starts. The redock case records that focus first and
 expects it to be on the first Vessel, because a repeated dock that did nothing would
 otherwise pass its focus and typing checks on a Vessel that already had the keyboard.
 
-The `portals` journey declares that `closed-portal-keeps-the-voyager-command` needs
-`close-portal`. Before the Portal closes, its shell waits for a flag file. After the
+The `portals` journey declares that `the-voyager-command-still-works-in-a-closed-portals-shell` needs
+`closing-a-portal-hides-it-and-keeps-its-shell-running`. Before the Portal closes, its shell waits for a flag file. After the
 close the case writes the flag, and `voyager status` run from the closed Portal's
 shell must exit 0.
 
-The `quit-restore` journey declares that
-`a-live-voyager-is-kept-through-the-home-portal-removal` needs
-`relaunch-adopts-and-attaches`. The case quits, adds a Voyager Portal on Home to the
+The `quit-and-restore` journey declares that
+`relaunch-removes-the-old-voyager-home-portal-and-keeps-voyager-running` needs
+`a-program-labelled-while-quit-appears-as-a-vessel-after-relaunch`. The case quits, adds a Voyager Portal on Home to the
 saved layout as an earlier version wrote it, and relaunches. The Portal must be gone,
 the same Voyager program must run on the same terminal with the same launch line,
 `voyager.json` and the saved Voyager Vessel must name that terminal, and Voyager's
@@ -2877,31 +2877,31 @@ distance lower. Every one that lands at or above the lowest line either capture
 draws must be drawn there, so a terminal that leaves its lower rows blank fails.
 At least one line must be drawn above them, and in shell history every line
 above must be one the live capture does not draw, so a terminal that repeats the
-live screen as its history fails. Wheel down must restore the exact live capture. In `arrows` and `mouse`,
+live screen as its history fails. Wheel down must restore the exact live capture. In `wheel-in-a-full-screen-program-without-mouse-mode-sends-arrow-keys` and `wheel-in-a-full-screen-program-with-mouse-mode-sends-wheel-reports`,
 the probe draws `SCROLL` lines from its position, so its lines must move by as
-many rows as its position changed. `reattached-history` first prints 60 short
+many rows as its position changed. `after-a-relaunch-the-terminal-redraws-its-screen-and-keeps-scrollback` first prints 60 short
 `REATTACH` lines, so the live screen holds only lines that the journey printed,
 and after the relaunch the live screen must draw the same lines at the same
 places. A capture that holds still for 150 ms is not proof that the app drew
 what Core already holds. Under load the app can go longer than that without
 painting. The journey therefore keeps the shell's first prompt line as a
-reference. Before `normal-history` and `reattached-history` type their
+reference. Before `wheel-up-shows-earlier-output-and-wheel-down-returns-to-live-output` and `after-a-relaunch-the-terminal-redraws-its-screen-and-keeps-scrollback` type their
 `printf`, each holds a capture whose last drawn line is that prompt. The live
 screen that each case keeps must differ from that capture and again end with
 the prompt, which the shell prints only after the last line of output. A
 screen that still shows the earlier commands, the half-typed command or only
-part of the output therefore never stands as the live screen. In `arrows` and
-`mouse`, the capture taken before the first wheel must draw exactly the
+part of the output therefore never stands as the live screen. In `wheel-in-a-full-screen-program-without-mouse-mode-sends-arrow-keys` and
+`wheel-in-a-full-screen-program-with-mouse-mode-sends-wheel-reports`, the capture taken before the first wheel must draw exactly the
 probe's 30 `SCROLL` lines and the cursor on the row below them, so the shell
 with the probe command still being typed, or a probe screen drawn only in
 part, is never taken as the probe's screen. The checks do not claim a scroll distance for shell history or the cell
 that a wheel report names; both are gaps.
 
-`foreign-exit` types `hc run --no-parent` for `/usr/bin/true` into the placed
+`a-program-outside-the-app-exiting-leaves-the-layout-unchanged` types `hc run --no-parent` for `/usr/bin/true` into the placed
 shell, so a program outside the app starts in the run's Core session, and waits
 until Core reports it finished. The saved layout version must
 stay the same and the placed terminal must stay shown with no new Vessel.
-`exit-closes` then proves that the placed shell's exit closes its Vessel
+`an-exited-shell-is-saved-closed-within-one-3-s-canvas-refresh` then proves that the placed shell's exit closes its Vessel
 through Core's finished event, not through the canvas's observation. The
 canvas observes the workspace, waits 3 s and observes again, and an observation
 also closes an exited panel. The case writes a loop to `~/tick` in the run's
@@ -2921,12 +2921,12 @@ that closes on the event. The case records `observed tick`, `refresh margin ms`,
 poll) and `exit to closed ms` (from `stop` to the drawn closure, at its 80 ms
 glance). `exit to closed ms` is the exit-to-shown delay. The case assumes that
 nothing else saves the layout or observes the workspace in that interval, which
-holds after `foreign-exit` because that case leaves the layout unchanged.
+holds after `a-program-outside-the-app-exiting-leaves-the-layout-unchanged` because that case leaves the layout unchanged.
 
-The native Rust probe accepts only SGR wheel buttons 64 and 65 with two nonempty decimal coordinates. Other mouse buttons and malformed reports cannot move its counter. The probe counts the wheel reports and the cursor keys that move it, and it writes both counts to its state file. The `arrows` case expects cursor keys and no wheel reports, and the `mouse` case expects wheel reports and no cursor keys. The focused parser regression was observed failing before this correction; both crate regression tests pass afterward.
+The native Rust probe accepts only SGR wheel buttons 64 and 65 with two nonempty decimal coordinates. Other mouse buttons and malformed reports cannot move its counter. The probe counts the wheel reports and the cursor keys that move it, and it writes both counts to its state file. The `wheel-in-a-full-screen-program-without-mouse-mode-sends-arrow-keys` case expects cursor keys and no wheel reports, and the `wheel-in-a-full-screen-program-with-mouse-mode-sends-wheel-reports` case expects wheel reports and no cursor keys. The focused parser regression was observed failing before this correction; both crate regression tests pass afterward.
 
 The probe has five modes, parsed into `Mode` in `src/probe.rs`. `arrows` and
-`mouse` serve `terminal-scrolling`. `keys`, `draw` and `line` serve `terminal-input`.
+`mouse` serve `terminal-scrolling-and-exit`. `keys`, `draw` and `line` serve `terminal-input`.
 Every mode puts the terminal in raw mode and restores its modes when it ends.
 In raw mode Ctrl+C arrives as a byte and raises no signal. `keys` enters the
 alternate screen, asks for application cursor keys with `--application-cursor`

@@ -10,15 +10,15 @@ use serde_json::{Value, json};
 use voyager_contract::FleetId;
 
 cases! {
-    InstalledDefault serves Principle::AgnosticOfAgentAndWorkflow => "on-the-installed-claude-codes-own-default-the-voyager-command-runs-without-a-prompt",
+    InstalledDefault serves Principle::AgnosticOfAgentAndWorkflow => "in-claude-codes-own-auto-mode-the-voyager-command-runs-unprompted",
     ByName serves Principle::AgnosticOfAgentAndWorkflow => "in-default-mode-the-voyager-command-runs-without-a-prompt",
-    ByPath serves Principle::AgnosticOfAgentAndWorkflow => "in-default-mode-the-voyager-command-by-its-full-path-runs-without-a-prompt",
+    ByPath serves Principle::AgnosticOfAgentAndWorkflow => "in-default-mode-voyager-by-its-full-path-runs-without-a-prompt",
     CompoundAsks serves Principle::AuthorityIsThePersons => "in-default-mode-a-compound-command-still-asks",
     SubstitutionAsks serves Principle::AuthorityIsThePersons => "in-default-mode-a-substituted-command-still-asks",
 }
 
 pub const CONTROL: Case = Case::CompoundAsks;
-pub const ALLOW_CONTROL: (&str, Case) = ("claude-voyager-allow", Case::ByName);
+pub const ALLOW_CONTROL: (&str, Case) = ("voyager-on-claude-allow", Case::ByName);
 
 const ASKED: &str = "Do you want to proceed?";
 const AUTO_MODE: &str = "auto mode on";
@@ -272,7 +272,7 @@ fn still_asks(native: &Native, terminal: &str, ask: &str, file: &str) -> Result<
 pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
     ensure!(
         native.claude,
-        "The claude-voyager journey needs --claude and --claude-sha256"
+        "The voyager-on-claude journey needs --claude and --claude-sha256"
     );
     native.system.record(json!({
         "event": "claude-home",

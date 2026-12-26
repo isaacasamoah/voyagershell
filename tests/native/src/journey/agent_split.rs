@@ -19,21 +19,21 @@ use voyager_contract::{
 };
 
 cases! {
-    LabelSplitsEachSide serves Principle::ArrangementIsThePersons => "label-splits-each-side",
-    CreateVesselSplitsBeside serves Principle::ArrangementIsThePersons => "create-vessel-splits-beside",
-    BadSplitPlacesNothing serves Principle::ArrangementIsThePersons => "bad-split-places-nothing",
-    AgentStartsPlain serves Principle::AuthorityIsThePersons => "agent-starts-plain",
-    PersonKeepsTableDefault serves Principle::AuthorityIsThePersons => "person-keeps-table-default",
-    VoyagerResizesASplit serves Principle::AuthorityIsThePersons => "voyager-resizes-a-split",
-    AgentResizeRefused serves Principle::AuthorityIsThePersons => "agent-resize-refused",
-    AgentSplitKeepsMaximize serves Principle::ArrangementIsThePersons => "agent-split-keeps-maximize",
-    NewPieceShowsAfterUnmaximize serves Principle::ArrangementIsThePersons => "new-piece-shows-after-unmaximize",
-    VoyagerSplitClearsMaximize serves Principle::ArrangementIsThePersons => "voyager-split-clears-maximize";
-    "voyager-resizes-a-split" needs "bad-split-places-nothing",
-    "agent-resize-refused" needs "voyager-resizes-a-split",
-    "agent-split-keeps-maximize" needs "voyager-resizes-a-split",
-    "new-piece-shows-after-unmaximize" needs "agent-split-keeps-maximize",
-    "voyager-split-clears-maximize" needs "voyager-resizes-a-split",
+    LabelSplitsEachSide serves Principle::ArrangementIsThePersons => "a-labelled-shell-opens-on-the-named-side-of-a-placement",
+    CreateVesselSplitsBeside serves Principle::ArrangementIsThePersons => "an-agent-adds-a-vessel-below-a-placement-in-that-placements-folder",
+    BadSplitPlacesNothing serves Principle::ArrangementIsThePersons => "a-misplaced-label-or-unknown-placement-adds-no-vessel",
+    AgentStartsPlain serves Principle::AuthorityIsThePersons => "an-agent-created-codex-starts-without-the-permission-bypass-flag",
+    PersonKeepsTableDefault serves Principle::AuthorityIsThePersons => "a-persons-create-codex-uses-the-launch-settings-including-the-bypass-flag",
+    VoyagerResizesASplit serves Principle::AuthorityIsThePersons => "voyager-can-resize-a-split-to-the-requested-share",
+    AgentResizeRefused serves Principle::AuthorityIsThePersons => "an-agent-other-than-voyager-is-refused-a-split-resize",
+    AgentSplitKeepsMaximize serves Principle::ArrangementIsThePersons => "an-agents-new-vessel-leaves-the-maximized-vessel-maximized",
+    NewPieceShowsAfterUnmaximize serves Principle::ArrangementIsThePersons => "after-restore-the-agents-new-vessel-is-drawn-beside-the-maximized-one",
+    VoyagerSplitClearsMaximize serves Principle::ArrangementIsThePersons => "a-split-by-voyager-ends-the-maximize-and-draws-both-vessels";
+    "voyager-can-resize-a-split-to-the-requested-share" needs "a-misplaced-label-or-unknown-placement-adds-no-vessel",
+    "an-agent-other-than-voyager-is-refused-a-split-resize" needs "voyager-can-resize-a-split-to-the-requested-share",
+    "an-agents-new-vessel-leaves-the-maximized-vessel-maximized" needs "voyager-can-resize-a-split-to-the-requested-share",
+    "after-restore-the-agents-new-vessel-is-drawn-beside-the-maximized-one" needs "an-agents-new-vessel-leaves-the-maximized-vessel-maximized",
+    "a-split-by-voyager-ends-the-maximize-and-draws-both-vessels" needs "voyager-can-resize-a-split-to-the-requested-share",
 }
 
 pub const CONTROL: Case = Case::CreateVesselSplitsBeside;
@@ -575,7 +575,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
                 },
             )?);
         }
-        native.keep_window("label-splits-each-side")?;
+        native.keep_window("a-labelled-shell-opens-on-the-named-side-of-a-placement")?;
         let saved = landed.iter().all(|item| {
             item.held.as_ref() == Some(&split_beside(item.side, &item.placement, &anchor))
         });
@@ -648,7 +648,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
         )?;
         let (refusal, refused_code) = answered(&refusal_output);
         let (_, after) = native.document()?.context("Missing saved layout")?;
-        native.keep_window("create-vessel-splits-beside")?;
+        native.keep_window("an-agent-adds-a-vessel-below-a-placement-in-that-placements-folder")?;
         Verdict::new()
             .expect(
                 "the caller is a Vessel other than the bound Voyager",
@@ -753,7 +753,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
         let drawn_after = native.observe("the Fleet drawn after the bad splits", |seen| {
             Some(drawn_terminals(seen))
         })?;
-        native.keep_window("bad-split-places-nothing")?;
+        native.keep_window("a-misplaced-label-or-unknown-placement-adds-no-vessel")?;
         Verdict::new()
             .expect(
                 "no misplaced terminal became a Vessel",
@@ -800,7 +800,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             Some(Permissions::ReadOnly),
             "split-agent-read-only",
         )?;
-        native.keep_window("agent-starts-plain")?;
+        native.keep_window("an-agent-created-codex-starts-without-the-permission-bypass-flag")?;
         let launch_of = |started: &Started| started.created.as_ref().and_then(|made| made.launch.clone());
         let table: Vec<String> = READ_ONLY.iter().map(|argument| (*argument).to_owned()).collect();
         Verdict::new()
@@ -841,7 +841,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
         let seeded = create_codex(native, &fleet, &left)?;
         native.edit_profile_file("launches.json", UNNAMED_CODEX)?;
         let unnamed = create_codex(native, &fleet, &left)?;
-        native.keep_window("person-keeps-table-default")?;
+        native.keep_window("a-persons-create-codex-uses-the-launch-settings-including-the-bypass-flag")?;
         let table: Vec<String> = TABLE_DEFAULT.iter().map(|argument| (*argument).to_owned()).collect();
         let saved = |started: &Started| started.created.as_ref().and_then(|made| made.launch.clone()) == Some(Launch::Program { argv: table.clone() });
         let got = |started: &Started| {
@@ -897,7 +897,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             |seen| divided(seen, &second, &left, &right),
             |divided| at_share(divided, RESIZED),
         )?;
-        native.keep_window("voyager-resizes-a-split")?;
+        native.keep_window("voyager-can-resize-a-split-to-the-requested-share")?;
         let verdict = Verdict::new()
             .expect(
                 "the split was drawn at an even share before the resize",
@@ -938,7 +938,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
                 .find(|item| item.id == second)
                 .and_then(|item| item.root.clone())
         };
-        native.keep_window("agent-resize-refused")?;
+        native.keep_window("an-agent-other-than-voyager-is-refused-a-split-resize")?;
         Verdict::new()
             .expect(
                 "resize-placement-split from a Vessel other than Voyager was refused and exited 1",
@@ -1013,7 +1013,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
         let child = settled(native, &second, &child_placed, KEPT, |view| {
             view.kept(&left, &area)
         })?;
-        native.keep_window("agent-split-keeps-maximize")?;
+        native.keep_window("an-agents-new-vessel-leaves-the-maximized-vessel-maximized")?;
         let views: Vec<&View> = [&side, &plain, &child].into_iter().chain(&made).collect();
         let every =
             |holds: &dyn Fn(&View) -> bool| views.len() == 4 && views.iter().all(|&view| holds(view));
@@ -1086,7 +1086,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             }
             None => false,
         };
-        native.keep_window("new-piece-shows-after-unmaximize")?;
+        native.keep_window("after-restore-the-agents-new-vessel-is-drawn-beside-the-maximized-one")?;
         Verdict::new()
             .expect(
                 "voyager do workspace applied the restore from Voyager's terminal and exited 0",
@@ -1130,7 +1130,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             }
             _ => None,
         };
-        native.keep_window("voyager-split-clears-maximize")?;
+        native.keep_window("a-split-by-voyager-ends-the-maximize-and-draws-both-vessels")?;
         Verdict::new()
             .expect(
                 "voyager do workspace applied create-vessel beside a placement from Voyager's terminal and exited 0",

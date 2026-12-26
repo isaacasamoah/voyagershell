@@ -33,23 +33,23 @@ Before the first case the journey runs `git init` and one empty commit in the
 fixture's second project folder, `cd`s the first shell there and creates that
 folder's Voyage.
 
-- `new-worktree-escape-cancels` opens the dialog with a context click on the
+- `escape-in-the-new-worktree-dialog-makes-no-voyage-folder-or-branch` opens the dialog with a context click on the
   repository's row and the `new-worktree` menu entry, waits for
   `worktree-confirm`, and presses Escape. The dialog must close, no Voyage
   must be born, and neither `.worktrees/demo-proof` nor the branch
   `demo/proof` may exist.
-- `new-worktree-creates-checkout-and-voyage` opens the dialog again, types
+- `a-new-worktree-gets-its-checkout-branch-and-voyage-with-a-shell` opens the dialog again, types
   `demo/proof` and presses Enter. The dialog closes. The folder
   `.worktrees/demo-proof` exists and `git branch --show-current` there prints
   `demo/proof`. Exactly one Voyage is born, open and selected, with that folder
   as its directory and one Fleet holding one terminal Vessel in that folder.
   Its shell runs and its terminal is drawn.
-- `remove-refused-while-shell-runs` (the control case) opens Remove worktree
+- `removing-a-worktree-is-refused-while-its-shell-runs` (the control case) opens Remove worktree
   on the worktree's row and confirms while the worktree's shell runs. The
   dialog stays open and its `worktree-status` label names a live process in
   the checkout. The shell is the same running program, the folder and the
   branch stay, and the worktree's Voyage stays open. Cancel closes the dialog.
-- `remove-after-shell-exit-keeps-branch` types `exit` in the worktree's shell.
+- `removing-a-worktree-after-its-shell-exits-keeps-only-the-branch` types `exit` in the worktree's shell.
   The Vessel closes, so the Fleet has no split tree, and its terminal is no
   longer drawn. Only then does the journey open Remove worktree and confirm. The dialog closes, the worktree's Voyage is closed, the folder is
   gone, `refs/heads/demo/proof` still exists and the repository's Voyage stays
