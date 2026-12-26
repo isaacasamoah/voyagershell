@@ -724,7 +724,7 @@ debug = "none"
     #[test]
     fn only_paths_outside_the_app_need_no_journey() {
         for file in [
-            "docs/workspace.md",
+            "CHANGELOG.md",
             "README.md",
             ".github/workflows/checks.yml",
             "tests/architecture/gate.cjs",

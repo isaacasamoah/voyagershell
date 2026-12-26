@@ -179,7 +179,6 @@ const RULE_FILE_KINDS = [
   "CONTRIBUTING.md",
   "tests/native/README.md",
   "tests/native/declared-invariants.toml",
-  "docs/workspace.md",
   ".agents/skills/verify/SKILL.md",
   ".agents/skills/verify/features/workspace.md",
 ];
