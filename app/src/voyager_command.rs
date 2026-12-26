@@ -1,19 +1,23 @@
-use crate::vessel_socket::offered;
+use crate::vessel_socket::{offered, offered_request};
 use voyager_contract::{
     Action, ContentDestination, Context, CoreTerminalId, DirectorySource, FleetId, PlacementId,
     PlacementInsertion, PlacementOwner, RenameTarget, Side, SplitShare, VesselId, VoyageId,
     canvas::Canvas,
+    content,
+    place::Place,
+    socket::{SocketRequest, VesselRequest},
+    worktree,
 };
 
 const GUIDE: &str = include_str!("voyager_command.md");
 const TABLE: &str = "{operations}";
 const EXAMPLE: &str = "{flag-manifest}";
-pub(crate) const FLAG: &str = include_str!("../../content/examples/flag.json");
+const FLAG: &str = include_str!("../../content/examples/flag.json");
 
 enum Way {
-    Core,
+    Label(fn() -> Place),
     Workspace(fn() -> Vec<Action>),
-    OnlyVoyager,
+    Tool(fn() -> SocketRequest),
 }
 
 struct Row {
@@ -38,18 +42,64 @@ fn in_fleet() -> PlacementOwner {
     PlacementOwner::Fleet { id: fleet() }
 }
 
-fn vessel(owner: PlacementOwner, insertion: PlacementInsertion) -> Action {
-    Action::CreateVessel {
-        type_id: "terminal".into(),
-        destination: ContentDestination::Placement { owner, insertion },
-        launch: None,
-    }
+fn owners() -> Vec<PlacementOwner> {
+    vec![in_fleet(), PlacementOwner::Portals { voyage: voyage() }]
 }
 
 fn beside() -> PlacementInsertion {
     PlacementInsertion::Beside {
         id: placement(),
         side: Side::Right,
+    }
+}
+
+fn insertions() -> Vec<PlacementInsertion> {
+    vec![PlacementInsertion::Empty, beside()]
+}
+
+fn vessels(
+    owner: fn(&PlacementOwner) -> bool,
+    insertion: fn(&PlacementInsertion) -> bool,
+) -> Vec<Action> {
+    owners()
+        .into_iter()
+        .filter(owner)
+        .flat_map(|owner| {
+            insertions()
+                .into_iter()
+                .filter(insertion)
+                .map(move |insertion| Action::CreateVessel {
+                    type_id: "terminal".into(),
+                    destination: ContentDestination::Placement {
+                        owner: owner.clone(),
+                        insertion,
+                    },
+                    launch: None,
+                })
+        })
+        .collect()
+}
+
+fn rename_targets() -> Vec<RenameTarget> {
+    vec![
+        RenameTarget::Voyage { id: voyage() },
+        RenameTarget::Fleet { id: fleet() },
+        RenameTarget::Vessel { id: placement() },
+        RenameTarget::Portal { id: placement() },
+    ]
+}
+
+fn fleet_label() -> Place {
+    Place::Fleet {
+        id: fleet(),
+        beside: None,
+    }
+}
+
+fn split_label() -> Place {
+    Place::Fleet {
+        id: fleet(),
+        beside: Some((Side::Right, placement())),
     }
 }
 
@@ -64,12 +114,12 @@ const ROWS: &[Row] = &[
     Row {
         want: "Add a terminal or agent Vessel to a Fleet",
         uses: "`hc run --label voyager.place=fleet:<fleet id>`",
-        way: Way::Core,
+        way: Way::Label(fleet_label),
     },
     Row {
         want: "Split a placement with a terminal or agent Vessel",
         uses: "`hc run --label voyager.place=fleet:<fleet id>:<side>:<placement id>`",
-        way: Way::Core,
+        way: Way::Label(split_label),
     },
     Row {
         want: "Read the whole workspace",
@@ -80,16 +130,15 @@ const ROWS: &[Row] = &[
         want: "Make an empty Fleet, or rename a Voyage, Fleet, Vessel or Portal",
         uses: "`create-fleet`, `rename`",
         way: Way::Workspace(|| {
-            vec![
-                Action::CreateFleet {
-                    voyage: voyage(),
-                    name: "Review".into(),
-                },
-                Action::Rename {
-                    target: RenameTarget::Fleet { id: fleet() },
-                    name: "Review".into(),
-                },
-            ]
+            std::iter::once(Action::CreateFleet {
+                voyage: voyage(),
+                name: "Review".into(),
+            })
+            .chain(rename_targets().into_iter().map(|target| Action::Rename {
+                target,
+                name: "Review".into(),
+            }))
+            .collect()
         }),
     },
     Row {
@@ -122,8 +171,13 @@ const ROWS: &[Row] = &[
     },
     Row {
         want: "Split a placement with a Vessel of any ready type",
-        uses: "`create-vessel` with a `beside` insertion",
-        way: Way::Workspace(|| vec![vessel(in_fleet(), beside())]),
+        uses: "`create-vessel` with a `fleet` owner and a `beside` insertion",
+        way: Way::Workspace(|| {
+            vessels(
+                |owner| matches!(owner, PlacementOwner::Fleet { .. }),
+                |insertion| matches!(insertion, PlacementInsertion::Beside { .. }),
+            )
+        }),
     },
     Row {
         want: "Open a Fleet or Voyage",
@@ -150,8 +204,13 @@ const ROWS: &[Row] = &[
     },
     Row {
         want: "Add a Vessel of any ready type to a Fleet without naming a placement",
-        uses: "`create-vessel` with an `empty` insertion",
-        way: Way::Workspace(|| vec![vessel(in_fleet(), PlacementInsertion::Empty)]),
+        uses: "`create-vessel` with a `fleet` owner and an `empty` insertion",
+        way: Way::Workspace(|| {
+            vessels(
+                |owner| matches!(owner, PlacementOwner::Fleet { .. }),
+                |insertion| matches!(insertion, PlacementInsertion::Empty),
+            )
+        }),
     },
     Row {
         want: "Maximize or restore a placement",
@@ -187,10 +246,10 @@ const ROWS: &[Row] = &[
         want: "Add a Vessel to a Portal column",
         uses: "`create-vessel` with a `portals` owner",
         way: Way::Workspace(|| {
-            vec![vessel(
-                PlacementOwner::Portals { voyage: voyage() },
-                PlacementInsertion::Empty,
-            )]
+            vessels(
+                |owner| matches!(owner, PlacementOwner::Portals { .. }),
+                |_| true,
+            )
         }),
     },
     Row {
@@ -276,17 +335,34 @@ const ROWS: &[Row] = &[
     Row {
         want: "Look at a part of the workspace without moving the person",
         uses: "`voyager do peek`",
-        way: Way::OnlyVoyager,
+        way: Way::Tool(|| SocketRequest::Peek {
+            target: Context::Workspace,
+        }),
     },
     Row {
         want: "Read or act on a Vessel's content",
         uses: "`voyager do vessel`",
-        way: Way::OnlyVoyager,
+        way: Way::Tool(|| SocketRequest::Vessel {
+            request: Box::new(VesselRequest {
+                request_id: "vessel-1".into(),
+                expected_version: 1,
+                action: content::Action::Describe {
+                    vessel_id: VesselId("vessel-1".into()),
+                },
+            }),
+        }),
     },
     Row {
         want: "List, create, open or remove a Git worktree",
         uses: "`voyager do worktree`",
-        way: Way::OnlyVoyager,
+        way: Way::Tool(|| SocketRequest::Worktree {
+            request: Box::new(worktree::Request {
+                request_id: "worktree-1".into(),
+                expected_version: 1,
+                voyage: voyage(),
+                action: worktree::Action::List,
+            }),
+        }),
     },
     Row {
         want: "Confirm or cancel a Voyage close, or move the view to a placement",
@@ -307,20 +383,31 @@ const ROWS: &[Row] = &[
     },
 ];
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 enum Who {
-    AnyVessel,
-    Voyager,
     Person,
+    Voyager,
+    AnyVessel,
 }
 
 impl Who {
-    fn of(action: &Action) -> Self {
-        match (offered(action, false), offered(action, true)) {
+    fn offered(to_any_vessel: bool, to_voyager: bool) -> Self {
+        match (to_any_vessel, to_voyager) {
             (true, _) => Self::AnyVessel,
             (false, true) => Self::Voyager,
             (false, false) => Self::Person,
         }
+    }
+
+    fn of(action: &Action) -> Self {
+        Self::offered(offered(action, false), offered(action, true))
+    }
+
+    fn of_request(request: &SocketRequest) -> Self {
+        Self::offered(
+            offered_request(request, false),
+            offered_request(request, true),
+        )
     }
 
     fn words(self) -> &'static str {
@@ -335,10 +422,23 @@ impl Who {
 impl Row {
     fn who(&self) -> Who {
         match &self.way {
-            Way::Core => Who::AnyVessel,
-            Way::OnlyVoyager => Who::Voyager,
-            Way::Workspace(actions) => actions().first().map_or(Who::Person, Who::of),
+            Way::Label(_) => Who::AnyVessel,
+            Way::Tool(request) => Who::of_request(&request()),
+            Way::Workspace(actions) => actions().iter().map(Who::of).min().unwrap_or(Who::Person),
         }
+    }
+}
+
+pub(crate) fn offered_to_every_vessel() -> String {
+    let operations = ROWS
+        .iter()
+        .filter(|row| matches!(row.way, Way::Workspace(_)) && row.who() == Who::AnyVessel)
+        .map(|row| row.uses.replace('`', ""))
+        .collect::<Vec<_>>()
+        .join(", ");
+    match operations.rsplit_once(", ") {
+        Some((first, last)) => format!("{first} and {last}"),
+        None => operations,
     }
 }
 

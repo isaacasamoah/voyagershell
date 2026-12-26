@@ -393,7 +393,7 @@ fn the_bound_voyager_is_offered_every_action_but_focus_and_the_persons_confirmat
         assert_eq!(
             refused,
             SocketReply::Refused {
-                message: NOT_OFFERED.into()
+                message: not_offered()
             },
             "{action:?}"
         );

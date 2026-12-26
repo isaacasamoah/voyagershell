@@ -2,11 +2,11 @@
 
 `voyager` is the agent command for VoyagerShell. Run it inside a terminal or
 agent Vessel, which is a terminal that VoyagerShell shows on its canvas.
-[Create and navigate Vessels](#create-and-navigate-vessels) lists who may use
-each operation. Voyager, the app's own assistant, can also look at one part of the
-workspace without moving the person, read and act on a Vessel's content, and
-manage Git worktrees. Herdr Core owns programs and terminals, so start, read,
-send to and stop programs with `hc` (`hc --skill`).
+[Create and navigate Vessels](#create-and-navigate-vessels) says who may use
+each operation. The command can also look at one part of the workspace without
+moving the person, read and act on a Vessel's content, and manage Git
+worktrees. Herdr Core owns programs and terminals, so start, read, send to and
+stop programs with `hc` (`hc --skill`).
 You can also add a Vessel type while the app runs ([Make a Vessel type](#make-a-vessel-type)).
 
 A Voyage is a space. A Fleet is a tab in a Voyage. A Vessel is one piece of
@@ -37,8 +37,6 @@ then `on screen` when it is drawn now and `you` for your own piece. A Voyage or
 Fleet marked `open` is the one shown. `Portals visible` says the column is
 shown, which says nothing about whether its Voyage is open, so check the
 pieces' `on screen`. A piece that is not placed is listed without `on screen`.
-Any Vessel gets the same picture, because `inspect` already shows every Vessel
-the whole layout.
 
 ## Start a program as a Vessel
 
@@ -56,7 +54,7 @@ hc run --bg --name review --label voyager.place=fleet:<fleet id>:right:<placemen
   and puts the program on the chosen side of it. `<side>` is `left`, `right`,
   `top` or `bottom`. The placement must belong to that Fleet. Ids hold only
   letters, digits, `.`, `_` and `-`, so a colon always separates the parts.
-  Splitting does not resize anything. Only Voyager and the person resize.
+  Splitting does not resize anything.
 - When the person has maximized a placement in that Fleet, your new Vessel
   does not change their view. It joins the split and shows when they restore
   the view. Every placement made through the label counts as a working
@@ -81,6 +79,23 @@ voyager focus
 
 The reply is the generated `Focus` the app holds now. It has the dock's scope, its
 path of names, its working directory and the workspace revision. It is open to every Vessel and changes nothing in the workspace.
+
+```sh
+voyager focus --hook claude
+```
+
+This form is for Claude Code's `UserPromptSubmit` hook. It prints the focus in
+the hook output shape, so Claude sees the dock with every prompt and needs no
+tool call. It always exits 0 and prints nothing when the app is not running,
+the Vessel has no socket or the app does not answer within 200 ms, so it never
+holds or blocks a prompt. It never writes the agent's configuration. Pass it at
+launch with `--settings`, for example:
+
+```sh
+claude --settings '{"hooks":{"UserPromptSubmit":[{"hooks":[{"type":"command","command":"<full path>/voyager focus --hook claude"}]}]}}'
+```
+
+An app older than this request refuses it, and the hook then prints nothing.
 
 ## Carry a reply to the app
 
@@ -143,10 +158,9 @@ voyager do workspace '{"requestId":"crew-1","expectedVersion":"<version>","actio
 Every operation acts on the target its request names, so a request reaches
 anywhere in the workspace. Where the avatar is docked is the default. The dock
 note at each prompt says where the person is, so act there unless the request
-names somewhere else. Confirming or cancelling a Voyage close stays the
-person's. The command refuses both, from Voyager too, and queues nothing.
+names somewhere else.
 
-`dock` is offered only to Voyager. It takes `"context"` as the generated `Context` type and
+`dock` takes `"context"` as the generated `Context` type and
 works as a dock from the avatar does. It takes the user to the target, and a
 Vessel target gets the keyboard unless a chat, a rename or a dialog is open.
 `docs/workspace.md` describes how the canvas follows it.
@@ -155,10 +169,7 @@ Vessel target gets the keyboard unless a chat, a rename or a dialog is open.
 voyager do workspace '{"requestId":"dock-1","expectedVersion":"<version>","action":{"operation":"dock","context":{"kind":"vessel","id":"<placement id>"}}}'
 ```
 
-From any other Vessel it is refused with "dock is offered only to Voyager",
-the exit code is 1 and nothing is queued.
-
-`create-fleet-with-vessel` is offered only to Voyager too. It makes a Fleet
+`create-fleet-with-vessel` makes a Fleet
 for the person with a first Vessel. That Vessel is a terminal running the named
 `launch`, or the default terminal when none is named. Select the Voyage first, because the
 request is refused unless its Voyage is the selected one on the Fleet view.
@@ -169,14 +180,11 @@ directory. A Fleet for an agent stays `create-fleet`, which opens empty.
 voyager do workspace '{"requestId":"fleet-1","expectedVersion":"<version>","action":{"operation":"create-fleet-with-vessel","voyage":"<voyage id>","name":"Review","source":{"kind":"voyage","voyageId":"<voyage id>","cwd":"<voyage cwd>"},"typeId":"terminal"}}'
 ```
 
-`set-placement-maximized` and `resize-placement-split` are offered only to
-Voyager too. `create-vessel` with a `beside` insertion in a Fleet is offered to
-every Vessel, and without one only to Voyager. `create-vessel` adds a Vessel of the named `typeId` to a Fleet. Its
+`create-vessel` adds a Vessel of the named `typeId` to a Fleet. Its
 `destination` names the owner as `{"kind":"placement","owner":{"kind":"fleet","id":"<fleet id>"},"insertion":...}`.
 `insertion` is `{"kind":"empty"}` for an empty Fleet, or
 `{"kind":"beside","id":"<placement id>","side":"<side>"}` beside a placement.
-The current Fleet is the one `voyager status` and the focus reply show. Only
-Voyager may name the Portals as the owner. An agent `launch` from a Vessel other
+The current Fleet is the one `voyager status` and the focus reply show. An agent `launch` from a Vessel other
 than Voyager that names no `permissions` starts the agent in its plain mode,
 with the arguments a plain `hc run` of it would carry and no bypass flag. Name
 `permissions` to get the matching row of the agent table. `set-placement-maximized` takes
@@ -192,11 +200,6 @@ voyager do workspace '{"requestId":"vessel-1","expectedVersion":"<version>","act
 voyager do workspace '{"requestId":"max-1","expectedVersion":"<version>","action":{"operation":"set-placement-maximized","id":"<placement id>","maximized":true}}'
 voyager do workspace '{"requestId":"resize-1","expectedVersion":"<version>","action":{"operation":"resize-placement-split","owner":{"kind":"fleet","id":"<fleet id>"},"path":[],"share":6000}}'
 ```
-
-From any other Vessel each is refused with "<operation> is offered only to
-Voyager", the exit code is 1 and nothing is queued. `create-vessel` is offered
-to any Vessel when its insertion is `beside` a placement of a Fleet, as shown
-below.
 
 `remove-placement` takes `"id":"<placement id>"` from `voyager status`. It
 takes that placement off the canvas and nothing else. The Vessel's content,
@@ -268,8 +271,7 @@ reply of the create request or from the `picture` of `voyager status`. The sente
 Run `voyager focus` to read it back. Its `scope` names the placement you docked
 on.
 
-Add a Vessel of the type `flag` beside a placement of a Fleet. Any Vessel may
-do this. From a working agent it keeps the person's maximized placement, and the
+Add a Vessel of the type `flag` beside a placement of a Fleet. From a working agent it keeps the person's maximized placement, and the
 new Vessel shows when they restore the view. From Voyager it clears the
 maximize, as the person's own split does. Take the Fleet
 id and the placement id from the reply of the create request above, or from
@@ -406,9 +408,7 @@ voyager do worktree '{"requestId":"worktree-2","expectedVersion":"<version>","vo
 The reply's `status` is `applied`, `rejected` or `uncertain`, with exit code 0,
 1 or 2.
 
-From any other Vessel, `peek`, `vessel` and `worktree` are refused with
-"<name> is offered only to Voyager", exit code 1, and nothing is read or
-queued. A request travels on one line of at most 1 MiB.
+A request travels on one line of at most 1 MiB.
 
 ## Authority
 

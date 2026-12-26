@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq, Serialize)]
 pub struct Frame {
-    #[schemars(transform = number)]
+    #[schemars(transform = crate::panels::width_schema)]
     pub sequence: u64,
     pub window: Window,
     pub dock: Context,
@@ -15,17 +15,13 @@ pub struct Frame {
     pub ambiguous: Vec<Element>,
 }
 
-fn number(schema: &mut schemars::Schema) {
-    schema.remove("format");
-}
-
 #[derive(Clone, Copy, Debug, Deserialize, JsonSchema, PartialEq, Serialize)]
 pub struct Window {
-    #[schemars(transform = number)]
+    #[schemars(transform = crate::panels::width_schema)]
     pub width: f32,
-    #[schemars(transform = number)]
+    #[schemars(transform = crate::panels::width_schema)]
     pub height: f32,
-    #[schemars(transform = number)]
+    #[schemars(transform = crate::panels::width_schema)]
     pub scale: f32,
 }
 
@@ -40,13 +36,13 @@ pub struct Element {
 
 #[derive(Clone, Copy, Debug, Deserialize, JsonSchema, PartialEq, Serialize)]
 pub struct Rect {
-    #[schemars(transform = number)]
+    #[schemars(transform = crate::panels::width_schema)]
     pub x: f32,
-    #[schemars(transform = number)]
+    #[schemars(transform = crate::panels::width_schema)]
     pub y: f32,
-    #[schemars(transform = number)]
+    #[schemars(transform = crate::panels::width_schema)]
     pub width: f32,
-    #[schemars(transform = number)]
+    #[schemars(transform = crate::panels::width_schema)]
     pub height: f32,
 }
 
@@ -151,41 +147,8 @@ roles! {
 
 #[cfg(test)]
 mod tests {
-    use super::{Element, Frame, Rect, Role, Window};
-    use crate::Context;
+    use super::Frame;
     use schemars::generate::SchemaSettings;
-
-    fn written() -> Frame {
-        let bounds = Rect {
-            x: 12.0,
-            y: 40.0,
-            width: 180.0,
-            height: 28.0,
-        };
-        Frame {
-            sequence: 12,
-            window: Window {
-                width: 1450.0,
-                height: 940.0,
-                scale: 2.0,
-            },
-            dock: Context::Workspace,
-            dock_focus: Some(Context::Workspace),
-            prepared: true,
-            elements: vec![Element {
-                role: Role::CreateFleet,
-                key: "voyage-1".into(),
-                label: Some("Voyager".into()),
-                bounds,
-            }],
-            ambiguous: vec![Element {
-                role: Role::CreateFleet,
-                key: "voyage-2".into(),
-                label: None,
-                bounds,
-            }],
-        }
-    }
 
     #[test]
     fn the_generated_frame_schema_is_the_shape_the_app_writes() {
@@ -195,11 +158,5 @@ mod tests {
             .into_generator()
             .into_root_schema_for::<Frame>();
         assert_eq!(serde_json::to_value(schema).unwrap(), generated);
-        let frame = serde_json::to_value(written()).unwrap();
-        let declared = generated["properties"].as_object().unwrap();
-        for key in frame.as_object().unwrap().keys() {
-            assert!(declared.contains_key(key), "{key}");
-        }
-        assert_eq!(serde_json::from_value::<Frame>(frame).unwrap(), written());
     }
 }

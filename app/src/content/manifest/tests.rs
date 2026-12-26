@@ -390,8 +390,8 @@ fn a_package_that_was_never_good_is_unavailable_with_every_problem() {
 
 #[test]
 fn the_guide_example_passes_the_checker() {
-    let loaded =
-        environment(|environment| load(crate::voyager_command::FLAG.as_bytes(), environment));
+    let flag = include_str!("../../../../content/examples/flag.json");
+    let loaded = environment(|environment| load(flag.as_bytes(), environment));
     let manifest = loaded.unwrap_or_else(|problems| panic!("{problems:?}"));
     assert_eq!(manifest.id, "flag");
     assert!(manifest.actions.contains_key("flip"));
