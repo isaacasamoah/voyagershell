@@ -9,10 +9,10 @@ use std::fs;
 use voyager_contract::{Action, RenameTarget, VesselId};
 
 cases! {
-    Listed => "the-declared-type-is-listed-in-the-picker" setup,
-    Opens => "the-declared-type-opens-and-shows-its-state" setup,
+    Listed => "a-type-declared-by-a-vessel-package-is-listed-in-the-picker" setup,
+    Opens => "the-packaged-type-opens-at-revision-0-with-its-declared-state" setup,
     Acts => "a-declared-action-changes-the-shown-state" setup,
-    Restored serves Principle::WorkIsNeverLost => "a-removed-type-restored-keeps-its-vessels-state",
+    Restored serves Principle::WorkIsNeverLost => "removing-and-restoring-a-vessel-package-keeps-its-vessels-and-their-state",
     LastGood serves Principle::WorkIsNeverLost => "a-broken-manifest-keeps-the-last-good-type-listed",
 }
 
@@ -92,7 +92,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             .observed("state label", shown)
     })?;
     cases.check(native, Case::Restored, |native| {
-        let voyager = Voyager::bound(native, "manifest-vessel")?;
+        let voyager = Voyager::bound(native, "vessel-packages")?;
         let data = native.profile_path(&format!("data/{}.json", vessel.0));
         let saved = fs::read(&data).context("The flag Vessel saved no data after its action")?;
         let (_, placed) = native

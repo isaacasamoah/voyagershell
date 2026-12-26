@@ -16,17 +16,17 @@ the shell exit.
 ## Driving it with the maintained fixture
 
 Follow the exact doctor and run commands in ../SKILL.md with
-`--journey slow-list`. The Rust journey in
+`--journey slow-core-terminal-list`. The Rust journey in
 tests/native/src/journey/slow_list.rs owns the recipe. The journey declares
 `terminal.list=2000`, so no `--core-delay` is needed. A `--core-delay` that
 holds `terminal.list` for at least 1000 ms replaces it.
 
-- `inspect-answered-during-held-list` shows an Agents Vessel, so the canvas
+- `every-voyager-inspect-is-answered-while-core-holds-the-terminal-list` shows an Agents Vessel, so the canvas
   asks the app for the process list every few seconds and each of Core's
   replies is held. The journey then runs 16 inspects from Voyager's terminal
   with `voyager do workspace`, 500 ms apart. Every inspect must return Applied, and every round trip must be
   under a quarter of the hold. `round trips ms` records them.
-- `exit-closes-during-held-list` types `exit` in the terminal. The saved layout
+- `an-exited-shell-closes-its-vessel-while-core-holds-the-terminal-list` types `exit` in the terminal. The saved layout
   must hold the Vessel closed in under half of the hold, and the canvas must
   draw it closed.
 

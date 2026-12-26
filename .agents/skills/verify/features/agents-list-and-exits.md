@@ -16,18 +16,18 @@ the terminal and stop it again. Then let the shell exit.
 ## Driving it with the maintained fixture
 
 Follow the exact doctor and run commands in ../SKILL.md with
-`--journey core-events`. The Rust journey in
+`--journey agents-list-and-exits`. The Rust journey in
 tests/native/src/journey/core_events.rs owns the recipe. The Core reader in
 app/src/activity.rs queues each report, and the owner in app/src/client_owner.rs
 applies it.
 
-- `foreground-reaches-agents-list` runs `sleep 30` three times and stops it
+- `the-agents-row-follows-the-foreground-program-within-1-s` runs `sleep 30` three times and stops it
   with Ctrl+C each time. The driver reads Core directly until Core names the
   new foreground program, then reads the `agents-row` control of the terminal
   until its program field names it. Each of the six changes must reach the row
   within 1 s of the driver seeing Core report it. The observed values are the
   six delays.
-- `exit-shown-after-core-pause` types `sleep 2; exit`, waits until Core names
+- `an-exited-shells-vessel-closes-within-1-s-after-a-core-pause` types `sleep 2; exit`, waits until Core names
   `sleep` as the foreground program, and stops Core for 3 s with
   `Native::with_core_paused`, so the shell exits while Core is stopped. Then
   it lets Core run again. The driver reads Core until it reports the program

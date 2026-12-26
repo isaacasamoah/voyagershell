@@ -15,24 +15,24 @@ use voyager_contract::{
 type Held = (PlacementId, VesselId, String);
 
 cases! {
-    AgentInFleet serves Principle::ArrangementIsThePersons => "agent-in-fleet",
-    DockAgent serves Principle::ArrangementIsThePersons => "dock-agent",
-    AgentInPortal serves Principle::ArrangementIsThePersons => "agent-in-portal",
-    UnplacedStayHidden => "unplaced-stay-hidden",
-    CommandCreatesFleet => "command-creates-fleet",
-    CommandFleetHoldsOnlyItsAgent serves Principle::ArrangementIsThePersons => "command-fleet-holds-only-its-agent",
-    CommandRemovesPlacement => "command-removes-placement",
-    FocusCommandPrintsDock => "focus-command-prints-dock",
-    FocusHookNamesDock => "focus-hook-names-dock",
-    FocusHookFailsQuietly => "focus-hook-fails-quietly",
-    FocusHookTime => "focus-hook-time",
-    ReopenRestartsOwnTerminal serves Principle::ProgramsOutliveViews => "reopen-restarts-own-terminal",
-    ReopenClosesEndedAdopted serves Principle::ProgramsOutliveViews | Principle::ArrangementIsThePersons => "reopen-closes-ended-adopted",
-    EndedAwayAdoptedRemovedWhenShown serves Principle::ProgramsOutliveViews | Principle::ArrangementIsThePersons => "ended-away-adopted-removed-when-shown",
-    AgentExitInOwnShellKeepsShell serves Principle::ProgramsOutliveViews => "agent-exit-in-own-shell-keeps-shell",
-    UserStartedAgentVesselKeepsShell serves Principle::ProgramsOutliveViews => "user-started-agent-vessel-keeps-shell",
-    TypedExitClosesVessel serves Principle::ProgramsOutliveViews => "typed-exit-closes-vessel";
-    "command-fleet-holds-only-its-agent" needs "command-creates-fleet",
+    AgentInFleet serves Principle::ArrangementIsThePersons => "a-terminal-labelled-for-a-fleet-is-adopted-into-that-fleet",
+    DockAgent serves Principle::ArrangementIsThePersons => "the-avatar-docks-on-an-adopted-agent-vessel",
+    AgentInPortal serves Principle::ArrangementIsThePersons => "a-terminal-labelled-for-a-portal-becomes-a-portal-of-its-voyage",
+    UnplacedStayHidden => "unlabelled-and-misplaced-terminals-stay-hidden-and-the-misplaced-one-is-named",
+    CommandCreatesFleet => "the-voyager-command-creates-a-fleet-and-status-names-the-caller",
+    CommandFleetHoldsOnlyItsAgent serves Principle::ArrangementIsThePersons => "a-fleet-the-voyager-command-created-holds-only-its-labelled-agent",
+    CommandRemovesPlacement => "the-voyager-command-removes-a-placement-and-its-terminal-keeps-running",
+    FocusCommandPrintsDock => "voyager-focus-prints-a-focus-reply-and-exits-0",
+    FocusHookNamesDock => "the-focus-hook-puts-the-docked-vessel-first-in-each-agent-prompt",
+    FocusHookFailsQuietly => "the-focus-hook-exits-0-silently-without-a-socket-or-core-session",
+    FocusHookTime => "each-of-15-focus-hook-runs-finishes-within-200-ms",
+    ReopenRestartsOwnTerminal serves Principle::ProgramsOutliveViews => "a-relaunch-restarts-the-persons-ended-terminal-as-a-fresh-shell",
+    ReopenClosesEndedAdopted serves Principle::ProgramsOutliveViews | Principle::ArrangementIsThePersons => "a-relaunch-drops-an-adopted-agent-whose-program-ended",
+    EndedAwayAdoptedRemovedWhenShown serves Principle::ProgramsOutliveViews | Principle::ArrangementIsThePersons => "an-adopted-program-that-ends-leaves-its-fleet-and-starts-no-terminal",
+    AgentExitInOwnShellKeepsShell serves Principle::ProgramsOutliveViews => "an-agent-ending-inside-a-shell-leaves-that-shell-running",
+    UserStartedAgentVesselKeepsShell serves Principle::ProgramsOutliveViews => "ending-an-agent-the-person-started-leaves-a-shell-in-its-vessel",
+    TypedExitClosesVessel serves Principle::ProgramsOutliveViews => "exiting-a-shell-closes-its-vessel-and-starts-no-terminal";
+    "a-fleet-the-voyager-command-created-holds-only-its-labelled-agent" needs "the-voyager-command-creates-a-fleet-and-status-names-the-caller",
 }
 
 const HOOK_SETTINGS: &str = r#"{"hooks":{"UserPromptSubmit":[{"hooks":[{"type":"command","command":"/voyager/bin/voyager focus --hook claude"}]}]}}"#;
@@ -222,7 +222,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
         })?;
         let agent = Terminal::bind(native, &placed.placement)?;
         let heard = agent.printed(native, "Stand-in claude took the task: Review x.rs")?;
-        native.keep_window("agent-in-fleet")?;
+        native.keep_window("a-terminal-labelled-for-a-fleet-is-adopted-into-that-fleet")?;
         let verdict = Verdict::new()
             .expect(
                 "the terminal started with voyager.place=fleet:<id> is drawn as a Vessel in that Fleet",
@@ -259,7 +259,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             |seen| (seen.document.context == docked).then(|| avatar_on_dock(seen)),
             |on| *on,
         )?;
-        native.keep_window("dock-agent")?;
+        native.keep_window("the-avatar-docks-on-an-adopted-agent-vessel")?;
         Verdict::new()
             .expect("the avatar docked on the adopted agent Vessel", landed)
             .observed("dock", &docked)
@@ -284,7 +284,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             })
             .filter(|found| found.drawn)
         })?;
-        native.keep_window("agent-in-portal")?;
+        native.keep_window("a-terminal-labelled-for-a-portal-becomes-a-portal-of-its-voyage")?;
         Verdict::new()
             .expect(
                 "the terminal started with voyager.place=portal:<voyage id> is drawn as a Portal of that Voyage",
@@ -313,7 +313,9 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             })?;
         let (_, layout) = native.document()?.context("Missing saved layout")?;
         let hidden = bound_to(&layout, &plain).is_none() && bound_to(&layout, &typo).is_none();
-        native.keep_window("unplaced-stay-hidden")?;
+        native.keep_window(
+            "unlabelled-and-misplaced-terminals-stay-hidden-and-the-misplaced-one-is-named",
+        )?;
         Verdict::new()
             .expect(
                 "neither the unlabelled nor the misplaced terminal became a Vessel",
@@ -354,7 +356,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
                 .filter(|drawn| *drawn)
         })?;
         let applied = first.printed(native, "voyager-exit=0")?;
-        native.keep_window("command-creates-fleet")?;
+        native.keep_window("the-voyager-command-creates-a-fleet-and-status-names-the-caller")?;
         Verdict::new()
             .expect("voyager status names the calling Vessel", named)
             .expect(
@@ -410,7 +412,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
                     .filter(|found| found.selected && found.drawn)
             },
         )?;
-        native.keep_window("command-fleet-holds-only-its-agent")?;
+        native.keep_window("a-fleet-the-voyager-command-created-holds-only-its-labelled-agent")?;
         Verdict::new()
             .expect(
                 "before its agent starts, the Fleet the command created holds no Vessel",
@@ -455,7 +457,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             ),
         )?;
         let applied = first.printed(native, "remove-exit=0")?;
-        native.keep_window("command-removes-placement")?;
+        native.keep_window("the-voyager-command-removes-a-placement-and-its-terminal-keeps-running")?;
         let removed = native.observe("the removed placement gone from the canvas", |seen| {
             let placed = fleets(seen.document)
                 .filter(|item| item.id == fleet)
@@ -502,7 +504,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
         typed(&first, native, "voyager focus; echo focus-exit=$?")?;
         let kind = first.printed(native, "\"kind\": \"focus\"")?;
         let applied = first.printed(native, "focus-exit=0")?;
-        native.keep_window("focus-command-prints-dock")?;
+        native.keep_window("voyager-focus-prints-a-focus-reply-and-exits-0")?;
         Ok(Verdict::new()
             .expect("voyager focus returns the generated Focus reply", kind)
             .expect("the command exited 0, the applied code", applied))
@@ -567,7 +569,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
         )?;
         typed(&agent, native, "and now")?;
         let named_first = dock_line_first(&agent, native, "and now", &shell)?;
-        native.keep_window("focus-hook-names-dock")?;
+        native.keep_window("the-focus-hook-puts-the-docked-vessel-first-in-each-agent-prompt")?;
         Verdict::new()
             .expect(
                 "the hook gave the agent's prompt the name of the docked Vessel as its first line",
@@ -600,7 +602,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
         let nosocket = first.printed(native, "nosocket-exit=0 bytes=0")?;
         let unset = first.printed(native, "unset-exit=0 bytes=0")?;
         let refused = first.printed(native, "badhook-exit=1")?;
-        native.keep_window("focus-hook-fails-quietly")?;
+        native.keep_window("the-focus-hook-exits-0-silently-without-a-socket-or-core-session")?;
         Ok(Verdict::new()
             .expect(
                 "the hook exits 0 and prints nothing when its Vessel has no socket",
@@ -648,7 +650,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             millis.get(millis.len() / 2).copied(),
             millis.last().copied(),
         );
-        native.keep_window("focus-hook-time")?;
+        native.keep_window("each-of-15-focus-hook-runs-finishes-within-200-ms")?;
         Verdict::new()
             .expect(
                 "every hook run exited 0",
@@ -748,7 +750,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             .unwrap_or_default();
         let (_, after) = native.document()?.context("Missing saved layout")?;
         let still = live_adopted(&after, &live_addresses(native)?);
-        native.keep_window("reopen-restarts-own-terminal")?;
+        native.keep_window("a-relaunch-restarts-the-persons-ended-terminal-as-a-fresh-shell")?;
         let verdict = Verdict::new()
             .expect(
                 "the terminal Isaac opened and then ended comes back as a fresh shell in its Vessel",
@@ -781,7 +783,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
         let drawn = native.observe("the Fleet drawn after the reopen", |seen| {
             Some(seen.shows(&Target::terminal(&placed)))
         })?;
-        native.keep_window("reopen-closes-ended-adopted")?;
+        native.keep_window("a-relaunch-drops-an-adopted-agent-whose-program-ended")?;
         Verdict::new()
             .expect(
                 "the adopted agent whose program ended is gone from its Fleet after the reopen",
@@ -838,7 +840,8 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             .filter(|address| !known.contains(address))
             .collect();
         let (_, layout) = native.document()?.context("Missing saved layout")?;
-        native.keep_window("ended-away-adopted-removed-when-shown")?;
+        native
+            .keep_window("an-adopted-program-that-ends-leaves-its-fleet-and-starts-no-terminal")?;
         Verdict::new()
             .expect("the program that ended is gone from its Fleet", removed)
             .expect(
@@ -865,7 +868,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             .filter(|item| item.id == fleet)
             .any(|item| on_canvas(item.root.as_ref(), &shell_placement));
         let program = own.program(native)?;
-        native.keep_window("agent-exit-in-own-shell-keeps-shell")?;
+        native.keep_window("an-agent-ending-inside-a-shell-leaves-that-shell-running")?;
         Verdict::new()
             .expect("the Vessel stays after the agent ends", kept)
             .expect(
@@ -917,7 +920,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             .into_iter()
             .filter(|address| !started_before.contains(address))
             .collect();
-        native.keep_window("user-started-agent-vessel-keeps-shell")?;
+        native.keep_window("ending-an-agent-the-person-started-leaves-a-shell-in-its-vessel")?;
         Verdict::new()
             .expect("the Vessel the user started runs the agent", started_agent)
             .expect("the Vessel stays where the user started it", kept)
@@ -957,7 +960,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             .filter(|address| !before.contains(address))
             .collect();
         let (_, layout) = native.document()?.context("Missing saved layout")?;
-        native.keep_window("typed-exit-closes-vessel")?;
+        native.keep_window("exiting-a-shell-closes-its-vessel-and-starts-no-terminal")?;
         Verdict::new()
             .expect("a typed exit closes the Vessel", removed)
             .expect(

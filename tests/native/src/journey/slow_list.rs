@@ -9,8 +9,8 @@ use std::fs;
 use voyager_contract::{Layout, PlacementId};
 
 cases! {
-    InspectDuringList serves Principle::ResponsiveAtAnyLoad => "inspect-answered-during-held-list",
-    ExitClosesDuringList => "exit-closes-during-held-list",
+    InspectDuringList serves Principle::ResponsiveAtAnyLoad => "every-voyager-inspect-is-answered-while-core-holds-the-terminal-list",
+    ExitClosesDuringList => "an-exited-shell-closes-its-vessel-while-core-holds-the-terminal-list",
 }
 
 pub const CONTROL: Case = Case::ExitClosesDuringList;
@@ -73,10 +73,10 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
         .map_or(0, |hold| hold.as_millis() as u64);
     ensure!(
         hold >= LEAST_HOLD_MS,
-        "The slow-list journey needs Core's {METHOD} replies held for at least {LEAST_HOLD_MS} ms, and this run holds them for {hold} ms"
+        "The slow-core-terminal-list journey needs Core's {METHOD} replies held for at least {LEAST_HOLD_MS} ms, and this run holds them for {hold} ms"
     );
     let terminal = Terminal::first(native)?;
-    let voyager = Voyager::bound(native, "slow-list")?;
+    let voyager = Voyager::bound(native, "slow-core-terminal-list")?;
     cases.check(native, Case::InspectDuringList, |native| {
         agents_beside(native, terminal.placement())?;
         let called = inspects(native, &voyager)?;

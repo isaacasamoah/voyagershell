@@ -1,4 +1,4 @@
-use super::{Case as _, Cases, Verdict, cases};
+use super::{Cases, Verdict, cases};
 use crate::inspection::Target;
 use crate::native::{
     CANVAS_REFRESH, Lines, Native, Stopwatch, Terminal, Wheel, after_entry, clock, epoch_millis,
@@ -13,12 +13,12 @@ use std::fs;
 use voyager_contract::RenameTarget;
 
 cases! {
-    NormalHistory => "normal-history",
-    Arrows => "arrows",
-    Mouse => "mouse",
-    ReattachedHistory => "reattached-history",
-    ForeignExit => "foreign-exit",
-    ExitCloses => "exit-closes",
+    NormalHistory => "wheel-up-shows-earlier-output-and-wheel-down-returns-to-live-output",
+    Arrows => "wheel-in-a-full-screen-program-without-mouse-mode-sends-arrow-keys",
+    Mouse => "wheel-in-a-full-screen-program-with-mouse-mode-sends-wheel-reports",
+    ReattachedHistory => "after-a-relaunch-the-terminal-redraws-its-screen-and-keeps-scrollback",
+    ForeignExit => "a-program-outside-the-app-exiting-leaves-the-layout-unchanged",
+    ExitCloses => "an-exited-shell-is-saved-closed-within-one-3-s-canvas-refresh",
 }
 
 pub const CONTROL: Case = Case::NormalHistory;
@@ -52,20 +52,21 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
     let encodings = [
         (
             Case::Arrows,
+            "arrows",
             "keys",
             "wheel",
             "the program received cursor keys and no wheel reports",
         ),
         (
             Case::Mouse,
+            "mouse",
             "wheel",
             "keys",
             "the program received wheel reports and no cursor keys",
         ),
     ];
-    for (case, sent, withheld, encoded) in encodings {
+    for (case, mode, sent, withheld, encoded) in encodings {
         cases.check(native, case, |native| {
-            let mode = case.name();
             let path = native.system.evidence.join(format!("{mode}-state.json"));
             terminal.line(
                 native,
@@ -186,7 +187,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
         let shown = native.observe("the placed terminal after a foreign exit", |seen| {
             Some(seen.shows(&terminal.target()))
         })?;
-        native.keep_window("foreign-exit")?;
+        native.keep_window("a-program-outside-the-app-exiting-leaves-the-layout-unchanged")?;
         Verdict::new()
             .expect(
                 "a program outside the app exiting in the same Core session leaves the saved layout unchanged",
@@ -230,7 +231,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             (!seen.shows(&terminal.target()) && seen.version > before).then_some(())
         })?;
         let delay = stopped.lap();
-        native.keep_window("exit-closes")?;
+        native.keep_window("an-exited-shell-is-saved-closed-within-one-3-s-canvas-refresh")?;
         let entered: u64 = fs::read_to_string(ticks.join(format!("at-{tick}")))?
             .trim()
             .parse()

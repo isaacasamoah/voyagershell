@@ -17,18 +17,18 @@ use voyager_contract::{
 };
 
 cases! {
-    RefusedReason serves Principle::EveryEffectIsKnown => "refused-shows-reason",
-    ToolRefused serves Principle::EveryEffectIsKnown => "tool-refusal-carries-reason",
-    SaveStalled serves Principle::EveryEffectIsKnown => "rename-stalled-applied",
-    SaveDropped serves Principle::EveryEffectIsKnown => "rename-dropped-retried",
-    CloseRefused serves Principle::EveryEffectIsKnown => "close-refused-says-why",
+    RefusedReason serves Principle::EveryEffectIsKnown => "an-over-long-fleet-name-is-refused-with-its-reason-shown",
+    ToolRefused serves Principle::EveryEffectIsKnown => "voyager-renaming-a-fleet-to-empty-is-refused-with-its-reason",
+    SaveStalled serves Principle::EveryEffectIsKnown => "a-rename-saved-while-core-is-paused-applies-without-saying-uncertain",
+    SaveDropped serves Principle::EveryEffectIsKnown => "a-rename-whose-save-core-drops-is-retried-once-and-applies",
+    CloseRefused serves Principle::EveryEffectIsKnown => "closing-a-voyage-after-the-layout-changed-is-refused-with-its-reason",
     CloseRefusedKeepsLayout serves Principle::EveryEffectIsKnown => "close-refused-leaves-the-layout-unchanged",
-    StopDropped serves Principle::EveryEffectIsKnown => "stop-dropped-retried",
-    StopHeld serves Principle::EveryEffectIsKnown => "stop-held-closed",
-    RenameUncertain serves Principle::EveryEffectIsKnown => "rename-uncertain-declines-second-enter",
-    CloseUnanswered serves Principle::EveryEffectIsKnown => "close-unanswered-stops-nothing",
-    StartHeld serves Principle::EveryEffectIsKnown => "start-held-adopted",
-    StartStalled serves Principle::EveryEffectIsKnown => "start-stalled-not-repeated",
+    StopDropped serves Principle::EveryEffectIsKnown => "closing-a-voyage-stops-every-program-when-core-drops-the-stop",
+    StopHeld serves Principle::EveryEffectIsKnown => "closing-a-voyage-stops-every-program-while-core-holds-the-stop",
+    RenameUncertain serves Principle::EveryEffectIsKnown => "an-uncertain-rename-refuses-a-second-enter-of-the-same-name",
+    CloseUnanswered serves Principle::EveryEffectIsKnown => "a-close-while-core-is-paused-is-refused-and-stops-no-program",
+    StartHeld serves Principle::EveryEffectIsKnown => "a-new-fleet-whose-start-core-holds-gets-exactly-one-terminal",
+    StartStalled serves Principle::EveryEffectIsKnown => "the-status-line-says-a-stalled-terminal-start-was-not-repeated",
 }
 
 pub const CONTROL: Case = Case::RefusedReason;
@@ -106,7 +106,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             .observed("savedName", &after)
     })?;
 
-    let voyager = Voyager::bound(native, "outcomes")?;
+    let voyager = Voyager::bound(native, "core-failures-and-refusals")?;
 
     cases.check(native, Case::ToolRefused, |native| {
         let before = fleet_name(&saved(native)?, &fleet);

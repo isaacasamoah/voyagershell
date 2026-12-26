@@ -13,19 +13,19 @@ use std::fs;
 use voyager_contract::{Action, Context};
 
 cases! {
-    ServerAndScreen serves Principle::AgnosticOfAgentAndWorkflow => "server-and-screen-run-on-core",
+    ServerAndScreen serves Principle::AgnosticOfAgentAndWorkflow => "core-runs-the-codex-server-and-its-screen-without-api-keys",
     RulesFirst => "rules-and-skills-reach-the-first-turn" setup,
-    Authority serves Principle::AuthorityIsThePersons => "voyager-commands-on-the-server-keep-authority",
-    DockNote serves Principle::ContextIsExplicit => "dock-note-reaches-the-next-turn",
-    ChatSteers serves Principle::VoiceIsThePersons => "chat-message-steers-the-running-turn",
+    Authority serves Principle::AuthorityIsThePersons => "a-voyager-command-the-codex-model-runs-acts-as-the-bound-voyager",
+    DockNote serves Principle::ContextIsExplicit => "the-next-turn-tells-the-model-where-the-avatar-is-docked",
+    ChatSteers serves Principle::VoiceIsThePersons => "a-second-chat-message-joins-the-running-turn-without-stopping-it",
     SpokenReachesVoyager serves Principle::AgnosticOfAgentAndWorkflow => "spoken-words-reach-the-codex-voyager-and-its-reply-is-spoken",
-    SpeechStopsTheSpokenTurn serves Principle::VoiceIsThePersons => "speech-while-the-codex-voyager-works-on-a-spoken-turn-stops-it-and-starts-a-new-turn",
+    SpeechStopsTheSpokenTurn serves Principle::VoiceIsThePersons => "more-speech-during-a-spoken-turn-replaces-it-with-one-new-turn",
     Relaunch serves Principle::ProgramsOutliveViews | Principle::WorkIsNeverLost => "relaunch-resumes-the-same-conversation";
-    "dock-note-reaches-the-next-turn" needs "voyager-commands-on-the-server-keep-authority",
+    "the-next-turn-tells-the-model-where-the-avatar-is-docked" needs "a-voyager-command-the-codex-model-runs-acts-as-the-bound-voyager",
 }
 
 pub const CONTROL: Case = Case::Authority;
-pub const CHAT_HOLD_CONTROL: (&str, Case) = ("codex-voyager-chat-hold", Case::ChatSteers);
+pub const CHAT_HOLD_CONTROL: (&str, Case) = ("voyager-on-codex-chat-hold", Case::ChatSteers);
 
 pub(super) const SERVER_LABEL: &str = "voyager-codex-server";
 const SESSION_LINE: &str = "This is the app's background Voyager session";
@@ -140,7 +140,7 @@ fn model(native: &Native) -> Result<&crate::codex::voyager::Model> {
 pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
     ensure!(
         native.codex,
-        "The codex-voyager journey needs --codex and --codex-sha256"
+        "The voyager-on-codex journey needs --codex and --codex-sha256"
     );
     let started = native
         .watch(ready)?
@@ -213,7 +213,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
         let request = super::socket_dock::request_line(
             native,
             &format!("HC_TERMINAL_ID={screen}"),
-            "codex-voyager-dock",
+            "voyager-on-codex-dock",
             Action::Dock {
                 context: target.clone(),
             },

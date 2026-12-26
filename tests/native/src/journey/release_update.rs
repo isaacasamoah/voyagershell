@@ -12,16 +12,16 @@ use voyager_contract::inspection::Rect;
 use voyager_contract::{Context, PlacementId, RenameTarget};
 
 cases! {
-    OffersRestart serves Principle::ProgramsOutliveViews => "offers-restart" setup,
-    CardClear => "card-clears-the-avatar",
-    BadChecksum serves Principle::ProgramsOutliveViews => "bad-checksum-changes-nothing",
-    FailedDownload serves Principle::ProgramsOutliveViews => "failed-download-changes-nothing",
-    NewerCore serves Principle::ProgramsOutliveViews => "newer-core-changes-nothing",
-    Restart serves Principle::ProgramsOutliveViews => "restart-runs-the-newer-build",
-    SourceBuild serves Principle::ProgramsOutliveViews => "source-build-stages-nothing",
-    RollbackHolds serves Principle::ProgramsOutliveViews => "rollback-keeps-the-older-build";
-    "source-build-stages-nothing" needs "restart-runs-the-newer-build",
-    "rollback-keeps-the-older-build" needs "restart-runs-the-newer-build",
+    OffersRestart serves Principle::ProgramsOutliveViews => "a-staged-release-shows-a-restart-card-and-keeps-programs" setup,
+    CardClear => "the-restart-card-clears-the-avatar-wherever-the-window-has-room",
+    BadChecksum serves Principle::ProgramsOutliveViews => "a-damaged-download-is-refused-and-changes-nothing",
+    FailedDownload serves Principle::ProgramsOutliveViews => "a-failed-download-is-reported-and-changes-nothing",
+    NewerCore serves Principle::ProgramsOutliveViews => "a-release-needing-a-newer-core-is-refused-and-changes-nothing",
+    Restart serves Principle::ProgramsOutliveViews => "pressing-restart-runs-the-newer-build-and-keeps-every-program",
+    SourceBuild serves Principle::ProgramsOutliveViews => "a-source-build-refuses-release-updates-but-accepts-a-folder-update",
+    RollbackHolds serves Principle::ProgramsOutliveViews => "after-a-rollback-the-older-build-does-not-update-itself-again";
+    "a-source-build-refuses-release-updates-but-accepts-a-folder-update" needs "pressing-restart-runs-the-newer-build-and-keeps-every-program",
+    "after-a-rollback-the-older-build-does-not-update-itself-again" needs "pressing-restart-runs-the-newer-build-and-keeps-every-program",
 }
 
 pub const CONTROL: Case = Case::Restart;

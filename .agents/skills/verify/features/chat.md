@@ -32,48 +32,48 @@ a failed turn. The
 chat owner is app/src/chat.rs, the host module is desktop/src/chat.rs and the
 panel is desktop/canvas/chat.ts.
 
-- `open-chat` clicks `chat-toggle`. The app has bound a live Voyager, the
+- `opening-the-chat-shows-an-empty-composer-and-sends-nothing` clicks `chat-toggle`. The app has bound a live Voyager, the
   composer is drawn and empty, the send control reads Send, no message is drawn
   and nothing was sent to Voyager.
-- `send-message` types a message and presses Return. Voyager's terminal hears
+- `a-sent-message-reaches-voyager-once-and-its-answer-is-drawn-below` types a message and presses Return. Voyager's terminal hears
   `[chat] <message>` once, the composer clears, and the message and the answer
   are each drawn once.
-- `scroll-and-follow` gets a 30-line answer, drawn at the end of the chat with
+- `the-chat-follows-new-answers-and-the-wheel-scrolls-back` gets a 30-line answer, drawn at the end of the chat with
   the first message scrolled out. The wheel brings the first message back
   without changing the workspace, and the next answer is drawn at the end again.
-- `answer-drawn-whole` (the control case) holds Voyager's answer after two
+- `a-streaming-answer-is-hidden-under-thinking-until-drawn-whole` (the control case) holds Voyager's answer after two
   parts. While it streams, no part is drawn and the chat shows Thinking and
   Send. When the turn ends, the whole answer is drawn once and Thinking is gone.
-- `message-while-voyager-works-goes-at-once` sends a second message while an
+- `a-message-sent-mid-turn-reaches-voyager-and-gets-its-own-answer` sends a second message while an
   answer is held. Voyager reads it while the first answer still runs, nothing
   stops that answer, and it is drawn whole. The chat then shows Thinking again
   while a turn of its own answers the second message, and that answer is drawn
   after the first.
-- `message-taken-into-the-running-turn` sends a second message while a `fold`
+- `a-message-folded-into-the-running-turn-gets-one-answer-for-both` sends a second message while a `fold`
   answer is held. Voyager reads it mid-turn, one answer covering both is drawn
   once after both messages, nothing follows it, and Thinking is gone.
-- `collapse-and-reopen` types a draft and collapses the sidebar, closes and
+- `collapsing-the-sidebar-or-reopening-the-chat-keeps-the-draft` types a draft and collapses the sidebar, closes and
   reopens the chat and expands the sidebar. The draft and the latest message are
   kept each time.
-- `home-with-chat-open` opens Home. The chat stays open with the same draft and
+- `opening-home-keeps-the-chat-draft-and-the-dock-unchanged` opens Home. The chat stays open with the same draft and
   latest message, and the dock does not move. It then clears the draft.
-- `failed-turn-is-drawn` gets a failed turn, drawn once as "That didn't work."
+- `a-failed-turn-is-drawn-with-its-error-and-send-returns` gets a failed turn, drawn once as "That didn't work."
   and its error.
-- `rename-while-voyager-works` holds an answer and renames the selected Fleet.
+- `renaming-a-fleet-mid-turn-saves-at-once-and-sends-voyager-nothing` holds an answer and renames the selected Fleet.
   The saved name is the typed name while the answer is still in progress, and
   the rename sends nothing to Voyager.
-- `typed-reply-only-in-chat` types a line into Voyager's terminal with `hc send`.
+- `answers-to-lines-typed-in-voyagers-terminal-stay-out-of-the-chat` types a line into Voyager's terminal with `hc send`.
   Voyager answers it, and the chat does not change.
-- `peek-stays-here` creates a second Fleet, goes back to the first and runs
+- `voyager-peeking-another-fleet-leaves-the-selection-and-dock-unchanged` creates a second Fleet, goes back to the first and runs
   `voyager do peek` twice from Voyager's terminal. Each read names the other
   Fleet, and the selected Fleet, the dock, the view and the remembered Vessels
   do not change.
 
-`send-message` observes `sendToHeardMs`, from Return to Voyager's terminal
+`a-sent-message-reaches-voyager-once-and-its-answer-is-drawn-below` observes `sendToHeardMs`, from Return to Voyager's terminal
 showing the message. It includes the terminal read, so it compares builds, not
 absolute latency.
 
-The `codex-voyager` journey's `chat-message-steers-the-running-turn` covers chat
+The `voyager-on-codex` journey's `a-second-chat-message-joins-the-running-turn-without-stopping-it` covers chat
 messages sent while a Codex Voyager's turn runs a command.
 
 ## Gotchas
@@ -81,7 +81,7 @@ messages sent while a Codex Voyager's turn runs a command.
 The stand-in Voyager reads its terminal byte by byte, so a bare Escape reaches
 it at once, as it reaches Claude. Ctrl-D on an empty line still ends it. The
 chat window's refusal when the `voyager`
-command is missing is driven by the voyager-command journey's
+command is missing is driven by the missing-voyager-command journey's
 `chat-says-why-nothing-was-sent`, because only that journey starts the app
 without the command. No real model is called. Linux evidence does not
 establish another platform.

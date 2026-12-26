@@ -8,8 +8,8 @@ use voyager_contract::RenameTarget;
 use voyager_contract::layout_document::DOCUMENT;
 
 cases! {
-    NewerLayoutOpens serves Principle::WorkIsNeverLost => "newer-layout-opens",
-    RenameKeepsAddedFields serves Principle::WorkIsNeverLost => "rename-keeps-added-fields",
+    NewerLayoutOpens serves Principle::WorkIsNeverLost => "a-layout-a-newer-build-wrote-opens-its-voyage-and-fleet",
+    RenameKeepsAddedFields serves Principle::WorkIsNeverLost => "renaming-a-fleet-keeps-every-field-a-newer-build-added",
 }
 
 pub const CONTROL: Case = Case::RenameKeepsAddedFields;

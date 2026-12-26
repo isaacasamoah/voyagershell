@@ -578,7 +578,7 @@ removed. That gave 500 bytes of room over the 4,032 bytes of the session line, t
 rule and the guide. The app-message rule is 48 bytes and adds 49 with the space before it,
 so 451 bytes are left. Wording past the bound fails the test and is timed
 again before the bound moves. The guide grew from a 3,130-byte hook text, and the voice
-model and the small-talk router, since removed, read it too. On the voice journey's `acknowledgement-is-prompt`
+model and the small-talk router, since removed, read it too. On the voice journey's `sent-plays-within-2100-ms-of-the-request-at-the-median`
 case, the longer guide measured a first-sound median of 236 ms against 254 ms for the
 shorter one, and a heard-to-routed median of 885.5 ms against 886 ms.
 
@@ -590,7 +590,7 @@ check that a spoken, typed or app prompt's text carries the background-session l
 marker rule, the app-message rule and the guide, and no whole-request, unfinished or cut-off
 rule, and that a chat prompt's text carries the app-message rule, the chat rule and every
 guide section but "By voice".
-The `adopt-by-label` journey's `focus-hook-names-dock` case reads the stand-in
+The `adopted-terminals` journey's `the-focus-hook-puts-the-docked-vessel-first-in-each-agent-prompt` case reads the stand-in
 agent's scrollback and requires the docked Vessel's name to end the first line of
 the hook's context, so the dock still comes first ahead of the longer guide.
 
@@ -790,7 +790,7 @@ words, unless its letters and digits, in order, match the words spoken, ignoring
 punctuation and case. A run heard "Open the road map." for "Open the roadmap.", which is 2 word errors in 3 words.
 Those errors still count toward the word error rate. The first three rows send the app's request straight to a CPU engine. The
 last two feed the same 40 through the microphone in the voice journey's
-`requests-are-written-down` case, with the app's own live names. That case fails
+`spoken-questions-and-commands-are-written-down-within-5-percent-word-error` case, with the app's own live names. That case fails
 when any request is answered.
 
 | Run | System message | Answered | Word error | Exact |
@@ -828,7 +828,7 @@ distinct speech took it from 1.75 GB to 3.19 GB, and with the flag it stayed at 
 2.0 GB. Routing, since removed, reused its shared opening from the engine's own slots,
 so the flag cost no time there. Over 40 turns, routing took a median of 0.500 s with it
 and 0.498 s without. The acknowledgement medians stayed within their run-to-run spread. The
-`engine-memory-stays-flat-across-requests` voice case checks that the engine's memory
+`engine-memory-grows-under-43-mb-over-20-requests` voice case checks that the engine's memory
 stops growing.
 
 This lookup is interim. The shipping choice is the Vulkan or CPU build, downloaded

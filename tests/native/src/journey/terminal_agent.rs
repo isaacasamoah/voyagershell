@@ -12,8 +12,8 @@ use std::path::{Path, PathBuf};
 use voyager_contract::launch::Launch;
 
 cases! {
-    TypedAgentRunsUnderTheRetainedShell serves Principle::ProgramsOutliveViews => "typed-agent-runs-under-the-retained-shell",
-    CreatedAgentSitsBesideTheRetainedShell serves Principle::ProgramsOutliveViews | Principle::AuthorityIsThePersons => "created-agent-sits-beside-the-retained-shell",
+    TypedAgentRunsUnderTheRetainedShell serves Principle::ProgramsOutliveViews => "typing-an-agent-in-a-shell-runs-it-as-the-shells-child",
+    CreatedAgentSitsBesideTheRetainedShell serves Principle::ProgramsOutliveViews | Principle::AuthorityIsThePersons => "create-codex-adds-a-new-agent-vessel-beside-the-shell",
 }
 
 pub const CONTROL: Case = Case::TypedAgentRunsUnderTheRetainedShell;
@@ -133,7 +133,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             };
             let after = first.program(native)?;
             let saved = layout_value(native)?;
-            native.keep_window("typed-agent-runs-under-the-retained-shell")?;
+            native.keep_window("typing-an-agent-in-a-shell-runs-it-as-the-shells-child")?;
             Verdict::new()
                 .expect(
                     "the retained shell is still the Vessel's Program after the agent started",
@@ -198,7 +198,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
                 both.then_some(both)
             })?;
             let table: Vec<String> = TABLE_DEFAULT.iter().map(|word| (*word).to_owned()).collect();
-            native.keep_window("created-agent-sits-beside-the-retained-shell")?;
+            native.keep_window("create-codex-adds-a-new-agent-vessel-beside-the-shell")?;
             Verdict::new()
                 .expect(
                     "the retained shell is still its Vessel's Program after Create Codex",
