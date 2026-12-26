@@ -388,6 +388,7 @@ name = "Verification environment"
 path = "Run the verifier's own unit tests and the journey battery and get a verdict that leaves nothing behind."
 sources = ["tests/native/src/**"]
 journeys = []
+check = "verifier-tests"
 platforms = ["linux"]
 behavior = "none"
 performance = "none"
