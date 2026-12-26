@@ -50,13 +50,15 @@ const SKILLS: [(&str, &str); 2] = [
 ];
 const SKILL_PLUGIN: &str = "pstack@";
 
-pub fn claude_output(focus: &Focus, kind: Kind) -> String {
+pub fn claude_output(focus: &Focus, voyager: Option<Kind>) -> String {
     let record = serde_json::to_string(focus).unwrap_or_default();
-    let text = format!(
-        "VoyagerShell focus at this prompt: The user is docked on {}. This is the app's dock context now, so no tool call is needed to learn it.\n{record}\n{}",
-        focus.path.join(" > "),
-        prompt_rules(kind)
+    let mut text = format!(
+        "VoyagerShell focus at this prompt: The user is docked on {}. This is the app's dock context now, so no tool call is needed to learn it.\n{record}",
+        focus.path.join(" > ")
     );
+    if let Some(kind) = voyager {
+        text = format!("{text}\n{}", prompt_rules(kind));
+    }
     json!({"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":text}})
         .to_string()
 }
@@ -209,7 +211,7 @@ mod tests {
     #[test]
     fn the_output_is_a_user_prompt_submit_context_that_names_the_dock() {
         let output: serde_json::Value =
-            serde_json::from_str(&claude_output(&focus(), Kind::Typed)).unwrap();
+            serde_json::from_str(&claude_output(&focus(), Some(Kind::Typed))).unwrap();
         let hook = &output["hookSpecificOutput"];
         assert_eq!(hook["hookEventName"], "UserPromptSubmit");
         let text = hook["additionalContext"].as_str().unwrap();
@@ -315,7 +317,7 @@ mod tests {
     fn typed_reply() -> SocketReply {
         SocketReply::Focus {
             focus: focus(),
-            source: Kind::Typed,
+            source: Some(Kind::Typed),
         }
     }
 
@@ -436,7 +438,7 @@ mod tests {
                 move |_| {
                     Some(SocketReply::Focus {
                         focus: focus(),
-                        source: kind,
+                        source: Some(kind),
                     })
                 },
             );
@@ -466,11 +468,18 @@ mod tests {
             serde_json::to_value(typed_reply()).unwrap()["kind"],
             json!("focus")
         );
+        assert_eq!(
+            serde_json::to_value(typed_reply()).unwrap()["source"],
+            json!("typed")
+        );
         assert!(
-            serde_json::to_value(typed_reply())
-                .unwrap()
-                .get("source")
-                .is_none()
+            serde_json::to_value(SocketReply::Focus {
+                focus: focus(),
+                source: None
+            })
+            .unwrap()
+            .get("source")
+            .is_none()
         );
     }
 

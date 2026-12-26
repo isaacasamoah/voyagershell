@@ -10,7 +10,7 @@ export type SocketReply =
   | {
       focus: Focus;
       kind: "focus";
-      source?: TurnKind;
+      source?: TurnKind | null;
     }
   | {
       kind: "noted";
