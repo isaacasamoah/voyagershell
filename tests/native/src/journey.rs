@@ -555,7 +555,7 @@ impl Outcomes {
                 .flatten()
         })?;
         Some(
-            json!({"check":case.case,"blame":"host","detail":format!("The machine stalled while the case timed the expectation: {}. Inside the late samples, tasks in the run waited for a CPU while other processes on the machine used it, for long enough to cover the miss, so the run proves nothing about the product's speed. Rerun it on a quiet machine.", stalled.expected),"timed":stalled.timed,"observed":case.verdict.observed}),
+            json!({"check":case.case,"blame":"host","detail":format!("The machine stalled while the case timed the expectation: {}. Inside the late samples, tasks in the run waited for a CPU while other processes on the machine used it, for long enough to cover the miss, so the run proves nothing about the product's speed. Rerun it on a quiet machine. Only a result from a quiet machine decides this case.", stalled.expected),"timed":stalled.timed,"observed":case.verdict.observed}),
         )
     }
 
@@ -1848,6 +1848,19 @@ mod tests {
         let mut slow = outcomes();
         judge(&mut slow, first, Some(echo_ceiling(&[])))?;
         assert_eq!(run_verdict(&slow)?, "failed");
+        Ok(())
+    }
+
+    #[test]
+    fn a_stalled_case_beside_an_interrupted_one_is_never_green() -> Result<()> {
+        let [first, second, ..] = JOURNEY.cases() else {
+            bail!("The journey declares fewer than two cases");
+        };
+        let mut both = outcomes();
+        judge(&mut both, first, Some(echo_ceiling(&[(1_040, 1_070)])))?;
+        judge(&mut both, second, None)?;
+        assert_ne!(run_verdict(&both)?, "passed");
+        assert!(!both.passed());
         Ok(())
     }
 

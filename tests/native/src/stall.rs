@@ -58,7 +58,7 @@ struct Task {
 struct Reading {
     at: Instant,
     host_busy_ns: u64,
-    ours_ns: u64,
+    ours_ns: Option<u64>,
     tasks: Vec<Task>,
 }
 
@@ -67,15 +67,15 @@ impl Reading {
         let at = Instant::now();
         let host_busy_ns = host_busy_ns(&fs::read_to_string("/proc/stat")?, cpus)
             .context("/proc/stat has no line for the CPUs this run may use")?;
-        let (mut tasks, mut ours_ns) = (Vec::new(), 0);
+        let (mut tasks, mut ours_ns) = (Vec::new(), Some(0));
         let processes = fs::read_dir("/proc")?
             .flatten()
             .filter(|entry| entry.file_name().to_str().is_some_and(is_process));
         for process in processes {
-            ours_ns += fs::read_to_string(process.path().join("stat"))
+            let own = fs::read_to_string(process.path().join("stat"))
                 .ok()
-                .and_then(|text| process_ns(&text))
-                .unwrap_or_default();
+                .and_then(|text| process_ns(&text));
+            ours_ns = ours_ns.zip(own).map(|(sum, own)| sum + own);
             let Ok(threads) = fs::read_dir(process.path().join("task")) else {
                 continue;
             };
@@ -270,9 +270,14 @@ impl Stalls {
             waits.iter().copied().max().unwrap_or_default(),
             waits.iter().sum::<u64>(),
         );
+        let (Some(before), Some(after)) = (first.ours_ns, last.ours_ns) else {
+            return Held::default();
+        };
+        let Some(ours) = after.checked_sub(before) else {
+            return Held::default();
+        };
         let cores = self.cores.max(1);
         let window = u64::try_from((last.at - first.at).as_nanos()).unwrap_or(u64::MAX);
-        let ours = last.ours_ns.saturating_sub(first.ours_ns);
         let foreign = last
             .host_busy_ns
             .saturating_sub(first.host_busy_ns)
@@ -446,7 +451,7 @@ fn contended(began: Instant, stalls: &[(u64, u64)], foreign: bool) -> Stalls {
             Reading {
                 at: began + Duration::from_millis(at + tick),
                 host_busy_ns: busy,
-                ours_ns: if foreign { 0 } else { busy },
+                ours_ns: Some(if foreign { 0 } else { busy }),
                 tasks: vec![Task {
                     id: 7,
                     waited_ns: waited,
@@ -518,7 +523,7 @@ mod tests {
                 Reading {
                     at: began + ms(at + 10),
                     host_busy_ns: busy,
-                    ours_ns: ours,
+                    ours_ns: Some(ours),
                     tasks: vec![Task {
                         id: 7,
                         waited_ns: waited,
@@ -671,7 +676,7 @@ mod tests {
         let reading = |at, busy_ms: u64, ours_ms: u64, tasks| Reading {
             at: began + ms(at),
             host_busy_ns: busy_ms * 1_000_000,
-            ours_ns: ours_ms * 1_000_000,
+            ours_ns: Some(ours_ms * 1_000_000),
             tasks,
         };
         let stalls = Stalls {
@@ -695,6 +700,100 @@ mod tests {
             )
             .outcome(),
             Outcome::Missed
+        );
+    }
+
+    #[test]
+    fn a_reading_that_could_not_count_every_run_process_excuses_nothing() {
+        let began = Instant::now();
+        let reading = |at, busy_ms: u64, ours_ms: Option<u64>, waited_ms: u64| Reading {
+            at: began + ms(at),
+            host_busy_ns: busy_ms * 1_000_000,
+            ours_ns: ours_ms.map(|ours| ours * 1_000_000),
+            tasks: vec![Task {
+                id: 7,
+                waited_ns: waited_ms * 1_000_000,
+            }],
+        };
+        let stalls = |last| Stalls {
+            began,
+            wall: UNIX_EPOCH,
+            ended: began + ms(400),
+            cores: 4,
+            readings: vec![reading(0, 1_000, Some(1_000), 0), last],
+        };
+        let span = Span::new(began, ms(200));
+        let counted = stalls(reading(200, 1_600, Some(1_600), 80));
+        assert_eq!(counted.held(span).excused(), Duration::ZERO);
+        let missed = stalls(reading(200, 1_600, None, 80));
+        assert_eq!(missed.held(span), Held::default());
+        let shrank = stalls(reading(200, 1_600, Some(900), 80));
+        assert_eq!(shrank.held(span), Held::default());
+    }
+
+    #[test]
+    fn a_sample_with_fewer_than_two_readings_inside_it_excuses_nothing() {
+        let began = Instant::now();
+        let stalls = probed(began, &[(0, 10_000)]);
+        assert_eq!(
+            stalls.held(Span::new(began + ms(12), ms(9))),
+            Held::default()
+        );
+        let none = Stalls {
+            began,
+            wall: UNIX_EPOCH,
+            ended: began,
+            cores: 4,
+            readings: Vec::new(),
+        };
+        assert_eq!(none.held(Span::new(began, ms(500))), Held::default());
+        assert_eq!(none.summary().longest_excused_ms, None);
+    }
+
+    #[test]
+    fn with_no_outside_work_no_sample_is_ever_excused_whatever_the_run_waits() {
+        let began = Instant::now();
+        for cores in [1, 4, 24] {
+            for ours_ms in [0, 5, 10, 40, 240] {
+                for wait_ms in [0, 1, 5, 10, 100, 1_000] {
+                    let quiet = layout(began, cores, (1_000, 1_130), (ours_ms, 0, wait_ms));
+                    let held = quiet.held(Span::new(began + ms(1_000), ms(130)));
+                    assert_eq!(
+                        held.excused(),
+                        Duration::ZERO,
+                        "{cores} {ours_ms} {wait_ms}"
+                    );
+                    assert_ne!(
+                        judge(&quiet, &late_key(began), under_limit).outcome(),
+                        Outcome::HostStalled
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn known_limit_an_unrelated_run_thread_waiting_under_outside_load_excuses_a_slow_sleep() {
+        let began = Instant::now();
+        let loaded = layout(began, 4, (1_000, 1_085), (2, 38, 5));
+        let slept = Samples::judged(vec![Span::new(began + ms(1_000), ms(85))]);
+        let under = |took: &[Elapsed], _: &[Elapsed]| {
+            took.iter()
+                .all(|took| took.under(crate::native::ECHO_LIMIT))
+        };
+        assert_eq!(
+            judge(&loaded, &slept, under).outcome(),
+            Outcome::HostStalled
+        );
+    }
+
+    #[test]
+    fn known_limit_run_threads_stacked_on_one_cpu_beside_outside_work_on_another_are_excused() {
+        let began = Instant::now();
+        let stacked = layout(began, 4, (1_000, 1_130), (10, 10, 5));
+        assert_eq!(
+            judge(&stacked, &late_key(began), under_limit).outcome(),
+            Outcome::HostStalled
         );
     }
 

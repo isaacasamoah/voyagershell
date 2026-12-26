@@ -468,7 +468,7 @@ fn stalled(verdict: &Value, absent: &[&str]) -> String {
         return String::new();
     }
     format!(
-        ". The machine stalled during a timed check of {}, so that run is inconclusive and counts as no pass; rerun it on a quiet machine",
+        ". The machine stalled during a timed check of {}, so that run is inconclusive and counts as no pass; rerun it on a quiet machine, because only a result from a quiet machine decides it",
         stalled.into_iter().collect::<Vec<_>>().join(", ")
     )
 }
