@@ -1,13 +1,14 @@
 use crate::native::Elapsed;
-use anyhow::{Result, anyhow};
+use anyhow::{Context, Result, anyhow};
 use serde::Serialize;
+use std::fs;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-const PERIOD: Duration = Duration::from_millis(1);
-const FLOOR: Duration = Duration::from_millis(1);
+const PERIOD: Duration = Duration::from_millis(10);
+const TICK_NS: u64 = 10_000_000;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Span {
@@ -29,31 +30,94 @@ impl Span {
     }
 }
 
-#[derive(Clone, Copy, Debug)]
-struct Stall {
-    due: Instant,
-    woke: Instant,
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+struct Task {
+    id: u32,
+    ran_ns: u64,
+    waited_ns: u64,
 }
 
-impl Stall {
-    fn within(self, span: Span) -> Duration {
-        self.woke
-            .min(span.ended())
-            .saturating_duration_since(self.due.max(span.began))
+#[derive(Clone, Debug)]
+struct Reading {
+    at: Instant,
+    host_busy_ns: u64,
+    tasks: Vec<Task>,
+}
+
+impl Reading {
+    fn take() -> Result<Self> {
+        let at = Instant::now();
+        let host_busy_ns = host_busy_ns(&fs::read_to_string("/proc/stat")?)
+            .context("/proc/stat has no cpu line")?;
+        let mut tasks = Vec::new();
+        for process in fs::read_dir("/proc")?.flatten() {
+            let Ok(threads) = fs::read_dir(process.path().join("task")) else {
+                continue;
+            };
+            for thread in threads.flatten() {
+                let id = thread.file_name().to_str().and_then(|id| id.parse().ok());
+                let counts = fs::read_to_string(thread.path().join("schedstat"))
+                    .ok()
+                    .and_then(|text| scheduled(&text));
+                if let (Some(id), Some((ran_ns, waited_ns))) = (id, counts) {
+                    tasks.push(Task {
+                        id,
+                        ran_ns,
+                        waited_ns,
+                    });
+                }
+            }
+        }
+        tasks.sort_unstable_by_key(|task| task.id);
+        Ok(Self {
+            at,
+            host_busy_ns,
+            tasks,
+        })
     }
+
+    fn since<'a>(&'a self, earlier: &'a Reading) -> impl Iterator<Item = (Task, Task)> + 'a {
+        self.tasks.iter().filter_map(|task| {
+            let before = earlier
+                .tasks
+                .binary_search_by_key(&task.id, |old| old.id)
+                .ok()?;
+            Some((earlier.tasks[before], *task))
+        })
+    }
+}
+
+fn host_busy_ns(stat: &str) -> Option<u64> {
+    let line = stat.lines().find(|line| line.starts_with("cpu "))?;
+    let ticks: Vec<u64> = line
+        .split_whitespace()
+        .skip(1)
+        .map(|field| field.parse().ok())
+        .collect::<Option<_>>()?;
+    let busy = [0, 1, 2, 5, 6, 7]
+        .iter()
+        .map(|index| ticks.get(*index).copied().unwrap_or_default())
+        .sum::<u64>();
+    Some(busy * TICK_NS)
+}
+
+fn scheduled(schedstat: &str) -> Option<(u64, u64)> {
+    let mut fields = schedstat.split_whitespace().map(str::parse::<u64>);
+    Some((fields.next()?.ok()?, fields.next()?.ok()?))
 }
 
 pub struct Probe {
     began: Instant,
     wall: SystemTime,
     stop: Arc<AtomicBool>,
-    worker: JoinHandle<(u64, Vec<Stall>)>,
+    worker: JoinHandle<Result<Vec<Reading>>>,
 }
 
 impl Probe {
     pub fn start() -> Result<Self> {
         let stop = Arc::new(AtomicBool::new(false));
         let asked = Arc::clone(&stop);
+        Reading::take().context("The stall probe cannot read the scheduler's counts")?;
         let (began, wall) = (Instant::now(), SystemTime::now());
         let worker = thread::Builder::new()
             .name("stall-probe".into())
@@ -68,43 +132,56 @@ impl Probe {
 
     pub fn stop(self) -> Result<Stalls> {
         self.stop.store(true, Ordering::Relaxed);
-        let (wakes, stalls) = self
+        let readings = self
             .worker
             .join()
-            .map_err(|_| anyhow!("The stall probe thread panicked"))?;
+            .map_err(|_| anyhow!("The stall probe thread panicked"))??;
         Ok(Stalls {
             began: self.began,
             wall: self.wall,
             ended: Instant::now(),
-            wakes,
-            stalls,
+            cores: cores(),
+            readings,
         })
     }
 }
 
-fn watch(began: Instant, stop: &AtomicBool) -> (u64, Vec<Stall>) {
-    let mut due = began + PERIOD;
-    let (mut wakes, mut stalls) = (0, Vec::new());
+fn cores() -> u64 {
+    thread::available_parallelism().map_or(1, |cores| cores.get() as u64)
+}
+
+fn watch(began: Instant, stop: &AtomicBool) -> Result<Vec<Reading>> {
+    let mut due = began;
+    let mut readings = Vec::new();
     while !stop.load(Ordering::Relaxed) {
         if let Some(wait) = due.checked_duration_since(Instant::now()) {
             thread::sleep(wait);
         }
-        let woke = Instant::now();
-        wakes += 1;
-        if woke.saturating_duration_since(due) >= FLOOR {
-            stalls.push(Stall { due, woke });
-        }
-        due = woke + PERIOD;
+        readings.push(Reading::take()?);
+        due += PERIOD;
     }
-    (wakes, stalls)
+    readings.push(Reading::take()?);
+    Ok(readings)
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+struct Held {
+    waited: Duration,
+    foreign: Duration,
+}
+
+impl Held {
+    fn excused(self) -> Duration {
+        self.waited.min(self.foreign)
+    }
 }
 
 pub struct Stalls {
     began: Instant,
     wall: SystemTime,
     ended: Instant,
-    wakes: u64,
-    stalls: Vec<Stall>,
+    cores: u64,
+    readings: Vec<Reading>,
 }
 
 impl Stalls {
@@ -124,34 +201,52 @@ impl Stalls {
         Span::new(began, Duration::from_millis(end.saturating_sub(start)))
     }
 
-    fn covered(&self, span: Span) -> Duration {
-        self.stalls
-            .iter()
-            .map(|stall| stall.within(span))
-            .max()
-            .unwrap_or_default()
+    fn between(&self, first: &Reading, last: &Reading) -> Held {
+        let (mut waited, mut ours) = (0, 0);
+        for (before, after) in last.since(first) {
+            waited = waited.max(after.waited_ns.saturating_sub(before.waited_ns));
+            ours += after.ran_ns.saturating_sub(before.ran_ns);
+        }
+        let foreign = last
+            .host_busy_ns
+            .saturating_sub(first.host_busy_ns)
+            .saturating_sub(ours)
+            / self.cores.max(1);
+        Held {
+            waited: Duration::from_nanos(waited),
+            foreign: Duration::from_nanos(foreign),
+        }
     }
 
-    fn total(&self, span: Span) -> Duration {
-        self.stalls.iter().map(|stall| stall.within(span)).sum()
+    fn held(&self, span: Span) -> Held {
+        let first = self.readings.iter().find(|reading| reading.at >= span.began);
+        let last = self
+            .readings
+            .iter()
+            .rev()
+            .find(|reading| reading.at <= span.ended());
+        match (first, last) {
+            (Some(first), Some(last)) if first.at < last.at => self.between(first, last),
+            _ => Held::default(),
+        }
     }
 
     fn summary(&self) -> Summary {
-        let mut late: Vec<f64> = self
-            .stalls
-            .iter()
-            .map(|stall| millis(stall.woke - stall.due))
+        let held: Vec<Held> = self
+            .readings
+            .windows(2)
+            .map(|pair| self.between(&pair[0], &pair[1]))
             .collect();
-        late.sort_by(f64::total_cmp);
+        let longest = |pick: fn(&Held) -> Duration| held.iter().map(pick).max().map(millis);
         Summary {
             period_ms: millis(PERIOD),
-            floor_ms: millis(FLOOR),
+            readings: self.readings.len(),
+            cores: self.cores,
             watched_ms: millis(self.ended - self.began),
-            wakes: self.wakes,
-            stalls: late.len(),
-            stalled_ms: late.iter().sum(),
-            longest_ms: late.last().copied(),
-            longest_five_ms: late.iter().rev().take(5).copied().collect(),
+            foreign_ms: millis(held.iter().map(|held| held.foreign).sum()),
+            longest_wait_ms: longest(|held| held.waited),
+            longest_foreign_ms: longest(|held| held.foreign),
+            longest_excused_ms: longest(|held| held.excused()),
         }
     }
 
@@ -176,13 +271,13 @@ pub enum Outcome {
 #[serde(rename_all = "camelCase")]
 struct Summary {
     period_ms: f64,
-    floor_ms: f64,
+    readings: usize,
+    cores: u64,
     watched_ms: f64,
-    wakes: u64,
-    stalls: usize,
-    stalled_ms: f64,
-    longest_ms: Option<f64>,
-    longest_five_ms: Vec<f64>,
+    foreign_ms: f64,
+    longest_wait_ms: Option<f64>,
+    longest_foreign_ms: Option<f64>,
+    longest_excused_ms: Option<f64>,
 }
 
 #[derive(Debug, Serialize)]
@@ -191,8 +286,9 @@ struct Overlap {
     sample: usize,
     at_ms: f64,
     took_ms: f64,
-    longest_stall_ms: f64,
-    total_stall_ms: f64,
+    waited_ms: f64,
+    foreign_ms: f64,
+    excused_ms: f64,
 }
 
 #[derive(Debug, Serialize)]
@@ -211,10 +307,12 @@ impl Timed {
 }
 
 pub fn judge(stalls: &Stalls, spans: &[Span], holds: impl Fn(&[Elapsed]) -> bool) -> Timed {
+    let held: Vec<Held> = spans.iter().map(|span| stalls.held(*span)).collect();
     let took: Vec<Elapsed> = spans.iter().map(|span| span.took.into()).collect();
     let excused: Vec<Elapsed> = spans
         .iter()
-        .map(|span| span.took.saturating_sub(stalls.covered(*span)).into())
+        .zip(&held)
+        .map(|(span, held)| span.took.saturating_sub(held.excused()).into())
         .collect();
     let outcome = if holds(&took) {
         Outcome::Held
@@ -225,20 +323,20 @@ pub fn judge(stalls: &Stalls, spans: &[Span], holds: impl Fn(&[Elapsed]) -> bool
     };
     Timed {
         outcome,
-        rule: "A missed limit is blamed on the host only when it holds once each sample is shortened by the longest probe stall inside it",
+        rule: "A missed limit is blamed on the host only when it holds once each sample is shortened by the time it was excused: the longest any task in the run waited for a CPU inside the sample, capped by the CPU time other processes on the machine used inside it, per core",
         probe: stalls.summary(),
         overlapping: spans
             .iter()
+            .zip(&held)
             .enumerate()
-            .filter_map(|(sample, span)| {
-                let total = stalls.total(*span);
-                (total > Duration::ZERO).then(|| Overlap {
-                    sample,
-                    at_ms: stalls.offset(span.began),
-                    took_ms: millis(span.took),
-                    longest_stall_ms: millis(stalls.covered(*span)),
-                    total_stall_ms: millis(total),
-                })
+            .filter(|(_, (_, held))| held.excused() > Duration::ZERO)
+            .map(|(sample, (span, held))| Overlap {
+                sample,
+                at_ms: stalls.offset(span.began),
+                took_ms: millis(span.took),
+                waited_ms: millis(held.waited),
+                foreign_ms: millis(held.foreign),
+                excused_ms: millis(held.excused()),
             })
             .collect(),
     }
@@ -246,19 +344,38 @@ pub fn judge(stalls: &Stalls, spans: &[Span], holds: impl Fn(&[Elapsed]) -> bool
 
 #[cfg(test)]
 pub fn probed(began: Instant, stalls: &[(u64, u64)]) -> Stalls {
-    let ms = Duration::from_millis;
+    contended(began, stalls, true)
+}
+
+#[cfg(test)]
+fn contended(began: Instant, stalls: &[(u64, u64)], foreign: bool) -> Stalls {
+    let tick = PERIOD.as_millis() as u64;
+    let cores = 4;
+    let (mut waited, mut busy) = (0, 0);
+    let readings = (0..1_000)
+        .map(|step| {
+            let at = step * tick;
+            if stalls.iter().any(|(from, to)| (*from..*to).contains(&at)) {
+                waited += tick * 1_000_000;
+                busy += cores * tick * 1_000_000;
+            }
+            Reading {
+                at: began + Duration::from_millis(at + tick),
+                host_busy_ns: if foreign { busy } else { 0 },
+                tasks: vec![Task {
+                    id: 7,
+                    ran_ns: 0,
+                    waited_ns: waited,
+                }],
+            }
+        })
+        .collect();
     Stalls {
         began,
-        wall: UNIX_EPOCH + ms(1_000_000),
-        ended: began + ms(10_000),
-        wakes: 10_000,
-        stalls: stalls
-            .iter()
-            .map(|(from, to)| Stall {
-                due: began + ms(*from),
-                woke: began + ms(*to),
-            })
-            .collect(),
+        wall: UNIX_EPOCH + Duration::from_millis(1_000_000),
+        ended: began + Duration::from_millis(10_000),
+        cores,
+        readings,
     }
 }
 
@@ -276,7 +393,6 @@ pub fn sampled(stalls: &[(u64, u64)], samples: &[(u64, u64)]) -> (Stalls, Vec<Sp
 #[cfg(test)]
 mod tests {
     use super::*;
-
     use crate::native::ECHO_CEILING;
 
     fn ms(value: u64) -> Duration {
@@ -290,55 +406,50 @@ mod tests {
     fn late_key(began: Instant) -> Vec<Span> {
         vec![
             Span::new(began + ms(100), ms(40)),
-            Span::new(began + ms(1_000), ms(127)),
+            Span::new(began + ms(1_000), ms(130)),
             Span::new(began + ms(2_000), ms(45)),
         ]
+    }
+
+    fn outcome(stalls: &[(u64, u64)]) -> Outcome {
+        let began = Instant::now();
+        judge(&probed(began, stalls), &late_key(began), under_limit).outcome()
     }
 
     #[test]
     fn a_stall_inside_the_late_sample_that_covers_the_miss_blames_the_host() {
         let began = Instant::now();
-        let stalls = probed(began, &[(1_050, 1_080)]);
-        let timed = judge(&stalls, &late_key(began), under_limit);
+        let timed = judge(&probed(began, &[(1_040, 1_080)]), &late_key(began), under_limit);
         assert_eq!(timed.outcome(), Outcome::HostStalled);
         let value = serde_json::to_value(&timed).unwrap();
         assert_eq!(value["outcome"], "host-stalled");
         assert_eq!(value["overlapping"][0]["sample"], 1);
-        assert_eq!(value["overlapping"][0]["longestStallMs"], 30.0);
+        assert_eq!(value["overlapping"][0]["excusedMs"], 40.0);
     }
 
     #[test]
     fn a_stall_inside_the_late_sample_shorter_than_the_miss_blames_the_product() {
-        let began = Instant::now();
-        let stalls = probed(began, &[(1_050, 1_070)]);
-        assert_eq!(
-            judge(&stalls, &late_key(began), under_limit).outcome(),
-            Outcome::Missed
-        );
+        assert_eq!(outcome(&[(1_040, 1_060)]), Outcome::Missed);
     }
 
     #[test]
     fn a_long_stall_outside_the_late_sample_blames_the_product() {
-        let began = Instant::now();
-        let stalls = probed(began, &[(500, 900), (1_127, 1_400)]);
-        assert_eq!(
-            judge(&stalls, &late_key(began), under_limit).outcome(),
-            Outcome::Missed
-        );
+        assert_eq!(outcome(&[(500, 900), (1_200, 1_600)]), Outcome::Missed);
     }
 
     #[test]
     fn only_the_part_of_a_stall_inside_the_sample_counts() {
+        assert_eq!(outcome(&[(950, 1_020)]), Outcome::Missed);
+        assert_eq!(outcome(&[(950, 1_050)]), Outcome::HostStalled);
+    }
+
+    #[test]
+    fn waiting_for_a_cpu_the_run_itself_keeps_busy_blames_the_product() {
         let began = Instant::now();
-        let stalls = probed(began, &[(950, 1_020)]);
+        let own = contended(began, &[(1_000, 1_130)], false);
         assert_eq!(
-            judge(&stalls, &late_key(began), under_limit).outcome(),
+            judge(&own, &late_key(began), under_limit).outcome(),
             Outcome::Missed
-        );
-        let stalls = probed(began, &[(950, 1_030)]);
-        assert_eq!(
-            judge(&stalls, &late_key(began), under_limit).outcome(),
-            Outcome::HostStalled
         );
     }
 
@@ -346,8 +457,10 @@ mod tests {
     fn a_held_limit_holds_whatever_the_probe_saw() {
         let began = Instant::now();
         let quick = [Span::new(began, ms(40))];
-        let stalls = probed(began, &[(0, 40)]);
-        assert_eq!(judge(&stalls, &quick, under_limit).outcome(), Outcome::Held);
+        assert_eq!(
+            judge(&probed(began, &[(0, 40)]), &quick, under_limit).outcome(),
+            Outcome::Held
+        );
     }
 
     #[test]
@@ -356,7 +469,7 @@ mod tests {
         let stalls = probed(began, &[(2_000, 2_600)]);
         let run = stalls.at_epoch_millis(1_001_900, 1_003_100);
         assert_eq!(run.took(), ms(1_200));
-        assert_eq!(stalls.covered(run), ms(600));
+        assert_eq!(stalls.held(run).excused(), ms(600));
         assert_eq!(
             stalls.at_epoch_millis(999_000, 999_500).began,
             began - ms(1_000)
@@ -364,13 +477,25 @@ mod tests {
     }
 
     #[test]
-    fn the_probe_records_a_stall_when_its_thread_cannot_run() -> Result<()> {
+    fn the_counts_parse_from_the_kernel_s_text() {
+        let stat = "cpu  10 2 3 400 5 6 7 8 0 0\ncpu0 1 1 1 1 1 1 1 1 0 0\n";
+        assert_eq!(host_busy_ns(stat), Some((10 + 2 + 3 + 6 + 7 + 8) * TICK_NS));
+        assert_eq!(host_busy_ns("intr 1 2\n"), None);
+        assert_eq!(scheduled("123 456 7\n"), Some((123, 456)));
+        assert_eq!(scheduled("garbled"), None);
+    }
+
+    #[test]
+    fn the_probe_reads_this_process_and_the_machine() -> Result<()> {
         let probe = Probe::start()?;
-        thread::sleep(ms(30));
+        thread::sleep(ms(60));
         let stalls = probe.stop()?;
         let summary = stalls.summary();
-        assert!(summary.wakes > 5, "{summary:?}");
-        assert!(summary.watched_ms >= 30.0, "{summary:?}");
+        assert!(summary.readings >= 3, "{summary:?}");
+        assert!(
+            stalls.readings[0].tasks.iter().any(|task| task.id == std::process::id()),
+            "{summary:?}"
+        );
         Ok(())
     }
 }
