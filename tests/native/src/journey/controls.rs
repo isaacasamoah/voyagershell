@@ -134,7 +134,9 @@ pub(super) fn adopt_by_label() -> Controls<super::adopt_by_label::Case> {
     type K = j::Case;
     const ROWS: Controls<K> = Controls {
         control: Control::of("adopted-terminals", j::CONTROL),
-        more: &[],
+        more: &[Control::of("focus-hook-voyagers-rules", K::FocusHookNamesDock).on(&[
+            "the hook gave the agent, which is not Voyager, neither Voyager's session line nor its reply marker",
+        ])],
     };
     ROWS
 }
