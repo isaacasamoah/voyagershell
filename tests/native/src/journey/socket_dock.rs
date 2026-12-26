@@ -4,11 +4,12 @@ use crate::core_relay::Fault;
 use crate::frames::rank;
 use crate::inspection::Target;
 use crate::native::{
-    CANVAS_REFRESH, Decorations, Elapsed, FRAME_POLL, LOOK, MODEL_WORK_WAIT, Native,
+    CALL_LIMIT, CANVAS_REFRESH, Decorations, Elapsed, FRAME_POLL, LOOK, MODEL_WORK_WAIT, Native,
     PROBE_AFTER_DOCK, PROBE_LATEST, Seen, Stopwatch, Terminal, bound_terminal, fleets, now_millis,
 };
 use crate::request_relay::{RequestRelay, Traffic};
 use crate::sandbox::COMMAND;
+use crate::stall::{self, Span};
 use crate::system::poll;
 use crate::x11::Key;
 use crate::x11::{Observed, Request};
@@ -58,7 +59,6 @@ const HELD_MS: u64 = 1_500;
 const RENAMED: &str = "Renamed by Voyager";
 const TIMED_CALLS: usize = 50;
 const COUNTED_CALLS: usize = 5;
-const CALL_LIMIT_MS: f64 = 50.;
 const HEARD: &str = "Stand-in claude heard:";
 const PARKED_SIZE: f32 = 38.0;
 const DOCKED_SIZE: f32 = 94.0;
@@ -978,6 +978,7 @@ fn tool_call_round_trip(
     show_fleet(native)?;
     let caller = voyager_caller(voyager);
     let (mut inspect, mut change, mut applied) = (Vec::new(), Vec::new(), 0);
+    let probe = stall::Probe::start()?;
     for index in 0..TIMED_CALLS {
         let began = Stopwatch::start();
         let line = request_line(
@@ -986,12 +987,13 @@ fn tool_call_round_trip(
             &format!("round-trip-{index}"),
             set_maximized(placed, index % 2 == 0),
         )?;
-        inspect.push(began.lap());
+        inspect.push(began.span());
         let began = Stopwatch::start();
         let reply = send_line(native, &caller, &line)?;
-        change.push(began.lap());
+        change.push(began.span());
         applied += usize::from(reply["reply"]["status"] == "applied");
     }
+    let stalls = probe.stop()?;
     let relay = RequestRelay::vessel(&native.system.session, voyager)?;
     let mut requests = Vec::new();
     for index in 0..COUNTED_CALLS {
@@ -1041,9 +1043,17 @@ fn tool_call_round_trip(
             "each counted voyager status and voyager do call made one connection, wrote one request line and read one reply line on the Vessel socket",
             single,
         )
-        .expect(
-            "19 in 20 voyager status calls and 19 in 20 voyager do calls finished in under 50 ms",
-            [&status, &done].iter().all(|calls| calls.within(CALL_LIMIT_MS) * 20 >= calls.calls * 19),
+        .expect_timed(
+            "19 in 20 voyager status calls finished in under 50 ms",
+            &stalls,
+            &inspect,
+            nineteen_in_twenty,
+        )
+        .expect_timed(
+            "19 in 20 voyager do calls finished in under 50 ms",
+            &stalls,
+            &change,
+            nineteen_in_twenty,
         )
         .observed(
             "status and do traffic per counted call",
@@ -1072,22 +1082,22 @@ struct Calls {
     samples_ms: Vec<f64>,
 }
 
-impl Calls {
-    fn within(&self, limit_ms: f64) -> usize {
-        self.samples_ms
-            .iter()
-            .filter(|sample| **sample < limit_ms)
-            .count()
-    }
+fn nineteen_in_twenty(took: &[Elapsed]) -> bool {
+    took.iter().filter(|took| took.under(CALL_LIMIT)).count() * 20 >= took.len() * 19
+}
 
-    fn of(durations: &[Elapsed]) -> Self {
-        let mut micros: Vec<u64> = durations.iter().map(|duration| duration.micros()).collect();
+impl Calls {
+    fn of(spans: &[Span]) -> Self {
+        let mut micros: Vec<u64> = spans
+            .iter()
+            .map(|span| Elapsed::from(span.took()).micros())
+            .collect();
         let samples_ms = micros.iter().map(|micros| *micros as f64 / 1e3).collect();
         micros.sort_unstable();
         let at = |fraction: f64| rank(&micros, fraction) as f64 / 1e3;
         Self {
             measure: "Wall time of one voyager command run in the sandbox with Voyager's terminal as caller, from spawn to exit",
-            calls: durations.len(),
+            calls: spans.len(),
             p50_ms: at(0.5),
             p95_ms: at(0.95),
             p99_ms: at(0.99),

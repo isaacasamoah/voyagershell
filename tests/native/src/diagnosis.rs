@@ -122,6 +122,9 @@ impl Findings<'_> {
             let check = self.outcomes.interrupted().unwrap_or("journey");
             return json!({"check":check,"blame":kind,"detail":detail});
         }
+        if let Some(stall) = self.outcomes.first_stall() {
+            return stall;
+        }
         if let Some(error) = self.recording_error {
             return json!({"check":"evidence","blame":"fixture","detail":error});
         }

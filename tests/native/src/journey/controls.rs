@@ -325,6 +325,9 @@ pub(super) fn input() -> Controls<super::input::Case> {
         more: &[
             Control::of("frame-stall", K::TypingEcho)
                 .on(&["19 in 20 timed keys were echoed in under 60 ms"]),
+            Control::of("typing-echo-late", K::TypingEcho)
+                .picking(&[K::TypingEcho])
+                .on(&["19 in 20 timed keys were echoed in under 60 ms"]),
             Control::of("terminal-input-pointer", K::PointerReachesOnlyTheVesselUnderIt)
                 .picking(&[K::PointerReachesOnlyTheVesselUnderIt])
                 .on(&["the click that focused the terminal beside the flag Vessel left it at revision 0 with raised false"]),
@@ -519,7 +522,7 @@ pub(super) fn socket_dock() -> Controls<super::socket_dock::Case> {
         more: &[
             Control::of("docking-and-keyboard-focus-home", K::DockHomeKeepsKeyboard).on(&["the canvas focus stayed on the Home Vessel the user had clicked"]),
             Control::of("tool-call-round-trip", K::ToolCallRoundTrip).on(&["each counted voyager status and voyager do call made one connection, wrote one request line and read one reply line on the Vessel socket"]),
-            Control::of("tool-call-round-trip-slow", K::ToolCallRoundTrip).on(&["19 in 20 voyager status calls and 19 in 20 voyager do calls finished in under 50 ms"]),
+            Control::of("tool-call-round-trip-slow", K::ToolCallRoundTrip).on(&["19 in 20 voyager status calls finished in under 50 ms"]),
             Control::of("dock-with-no-chosen-behaviour-adds-no-model-work", K::DockWithNoChosenBehaviourAddsNoModelWork).on(&["Voyager's terminal heard no new line in the 2 s after the docks"]),
             Control::of("avatar-click-home", K::AvatarClickAtHomeOpensHome).on(&["a click on the avatar at home showed the Home view"]),
             Control::of("avatar-click-wait", K::AvatarClickWhileDockingHomeIsHeld).predicted().on(&["the click made while the dock waited was kept and opened the Home view once the reply landed"]),

@@ -37,6 +37,7 @@ pub enum Ended {
 pub enum Blame {
     Product,
     Fixture,
+    Host,
     Unknown,
 }
 
@@ -45,7 +46,8 @@ impl Blame {
         match attempt.blame {
             Some(Self::Product) => 0,
             Some(Self::Fixture) => 1,
-            _ => 2,
+            Some(Self::Host) => 2,
+            _ => 3,
         }
     }
 
@@ -53,6 +55,7 @@ impl Blame {
         match text {
             Some("product") => Self::Product,
             Some("fixture") => Self::Fixture,
+            Some("host") => Self::Host,
             _ => Self::Unknown,
         }
     }
@@ -205,7 +208,7 @@ fn cases_of(attempts: &[&Attempt]) -> BTreeMap<String, String> {
     fn rank(status: &str) -> u8 {
         match status {
             "failed" => 4,
-            "interrupted" => 3,
+            "interrupted" | "inconclusive" => 3,
             "skipped" => 2,
             _ => 1,
         }
@@ -1221,6 +1224,21 @@ mod tests {
         }
         all.remove(2);
         let judged = judge(&all, &[J], 0.15, &[]).expect("a judgement");
+        assert_eq!(judged.reports[0].verdict, "inconclusive");
+        assert_eq!(overall(&judged.reports), "inconclusive");
+    }
+
+    #[test]
+    fn a_head_the_machine_stalled_twice_is_inconclusive_not_red() {
+        let mut all = both(J, &[20.0, 21.0], &[20.0, 21.0]);
+        for number in [1, 2] {
+            let mut stalled = run_of(J, Side::Head, 0, number, Ended::Inconclusive, 5.0);
+            stalled.blame = Some(Blame::parse(Some("host")));
+            all.push(stalled);
+        }
+        all.remove(2);
+        let judged = judge(&all, &[J], 0.15, &[]).expect("a judgement");
+        assert_eq!(judged.reports[0].head.blame, Some(Blame::Host));
         assert_eq!(judged.reports[0].verdict, "inconclusive");
         assert_eq!(overall(&judged.reports), "inconclusive");
     }

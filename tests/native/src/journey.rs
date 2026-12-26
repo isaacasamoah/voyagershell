@@ -37,7 +37,9 @@ mod voyager_do;
 mod workspace;
 mod worktrees;
 
+use crate::lifecycle::Event;
 use crate::native::{Native, Sidebar, TalkOver};
+use crate::stall;
 use crate::system::save;
 use anyhow::{Context as _, Result, bail, ensure};
 use serde::{Deserialize, Serialize};
@@ -367,6 +369,18 @@ pub struct Verdict {
 struct Expectation {
     expected: &'static str,
     held: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    timed: Option<stall::Timed>,
+}
+
+impl Expectation {
+    fn outcome(&self) -> stall::Outcome {
+        match &self.timed {
+            Some(timed) => timed.outcome(),
+            None if self.held => stall::Outcome::Held,
+            None => stall::Outcome::Missed,
+        }
+    }
 }
 
 impl Verdict {
@@ -375,7 +389,27 @@ impl Verdict {
     }
 
     pub fn expect(mut self, expected: &'static str, held: bool) -> Self {
-        self.expectations.push(Expectation { expected, held });
+        self.expectations.push(Expectation {
+            expected,
+            held,
+            timed: None,
+        });
+        self
+    }
+
+    pub fn expect_timed(
+        mut self,
+        expected: &'static str,
+        stalls: &stall::Stalls,
+        spans: &[stall::Span],
+        holds: impl Fn(&[crate::native::Elapsed]) -> bool,
+    ) -> Self {
+        let timed = stall::judge(stalls, spans, holds);
+        self.expectations.push(Expectation {
+            expected,
+            held: timed.outcome() == stall::Outcome::Held,
+            timed: Some(timed),
+        });
         self
     }
 
@@ -391,10 +425,26 @@ impl Verdict {
     }
 
     pub fn first_unmet(&self) -> Option<&'static str> {
+        self.first(stall::Outcome::Missed)
+    }
+
+    fn first_stalled(&self) -> Option<&Expectation> {
         self.expectations
             .iter()
-            .find(|item| !item.held)
+            .find(|item| item.outcome() == stall::Outcome::HostStalled)
+    }
+
+    fn first(&self, outcome: stall::Outcome) -> Option<&'static str> {
+        self.expectations
+            .iter()
+            .find(|item| item.outcome() == outcome)
             .map(|item| item.expected)
+    }
+
+    fn timed(&self) -> impl Iterator<Item = (&'static str, &stall::Timed)> {
+        self.expectations
+            .iter()
+            .filter_map(|item| Some((item.expected, item.timed.as_ref()?)))
     }
 }
 
@@ -403,6 +453,7 @@ impl Verdict {
 enum Status {
     Passed,
     Failed,
+    Inconclusive,
     Interrupted,
     Skipped,
     LeftOut,
@@ -497,6 +548,48 @@ impl Outcomes {
         )
     }
 
+    pub fn first_stall(&self) -> Option<Value> {
+        let (case, stalled) = self.cases.iter().find_map(|case| {
+            (case.status == Status::Inconclusive)
+                .then(|| Some((case, case.verdict.first_stalled()?)))
+                .flatten()
+        })?;
+        Some(
+            json!({"check":case.case,"blame":"host","detail":format!("The machine stalled while the case timed the expectation: {}. The probe saw a stall inside the late samples long enough to cover the miss, so the run proves nothing about the product's speed. Rerun it on a quiet machine.", stalled.expected),"timed":stalled.timed,"observed":case.verdict.observed}),
+        )
+    }
+
+    pub fn observation(&self) -> Event {
+        if self.passed() {
+            Event::Match
+        } else if self.host_stalled() {
+            Event::Unavailable
+        } else {
+            Event::Mismatch
+        }
+    }
+
+    fn host_stalled(&self) -> bool {
+        !self.failed()
+            && self
+                .cases
+                .iter()
+                .any(|case| case.status == Status::Inconclusive)
+    }
+
+    pub fn timed(&self) -> Value {
+        Value::Array(
+            self.cases
+                .iter()
+                .flat_map(|case| {
+                    case.verdict.timed().map(|(expected, timed)| {
+                        json!({"case":case.case,"expected":expected,"timed":timed})
+                    })
+                })
+                .collect(),
+        )
+    }
+
     pub fn save(&self, error: Option<&str>) -> Result<()> {
         save(
             &self.path,
@@ -544,6 +637,7 @@ impl Outcomes {
         outcome.status = match &verdict {
             Some(verdict) if verdict.passed() => Status::Passed,
             Some(verdict) if verdict.first_unmet().is_some() => Status::Failed,
+            Some(verdict) if verdict.first_stalled().is_some() => Status::Inconclusive,
             _ => Status::Interrupted,
         };
         let judged = outcome.status != Status::Interrupted;
@@ -1686,6 +1780,105 @@ mod tests {
         );
         assert_eq!(failure["observed"]["after"], "NATIVE FLEET");
         assert!(!outcomes.passed());
+        Ok(())
+    }
+
+    fn echo_ceiling(stalls: &[(u64, u64)]) -> Verdict {
+        let (stalls, keys) = stall::sampled(stalls, &[(100, 140), (1_000, 1_127)]);
+        Verdict::new()
+            .expect("the key reached cat", true)
+            .expect_timed(
+                "no timed key took over 100 ms to echo",
+                &stalls,
+                &keys,
+                |took| {
+                    took.iter()
+                        .all(|took| took.within(crate::native::ECHO_CEILING))
+                },
+            )
+    }
+
+    #[test]
+    fn a_timing_miss_inside_a_machine_stall_is_inconclusive_blamed_on_the_host() -> Result<()> {
+        let mut outcomes = outcomes();
+        let [first, second, ..] = JOURNEY.cases() else {
+            bail!("The journey declares fewer than two cases");
+        };
+        judge(&mut outcomes, first, Some(echo_ceiling(&[(1_040, 1_070)])))?;
+        judge(&mut outcomes, second, held())?;
+        assert_eq!(
+            statuses(&outcomes)[..2],
+            [format!("{first}:inconclusive"), format!("{second}:passed")]
+        );
+        assert!(!outcomes.passed() && outcomes.host_stalled());
+        assert!(outcomes.first_failure().is_none());
+        let stall = outcomes.first_stall().expect("a stalled case");
+        assert_eq!(stall["check"], *first);
+        assert_eq!(stall["blame"], "host");
+        assert!(
+            stall["detail"]
+                .as_str()
+                .unwrap()
+                .contains("Rerun it on a quiet machine")
+        );
+        assert_eq!(stall["timed"]["outcome"], "host-stalled");
+        assert_eq!(stall["timed"]["overlapping"][0]["longestStallMs"], 30.0);
+        assert_eq!(outcomes.timed()[0]["case"], *first);
+        Ok(())
+    }
+
+    fn run_verdict(outcomes: &Outcomes) -> Result<&'static str> {
+        let mut gate = crate::lifecycle::Run::default();
+        for event in [Event::Ready, Event::Dispatch, Event::Acknowledge] {
+            gate.step(event)?;
+        }
+        gate.step(outcomes.observation())?;
+        for event in [Event::Evidence, Event::Clean, Event::Finish] {
+            gate.step(event)?;
+        }
+        Ok(gate.verdict())
+    }
+
+    #[test]
+    fn a_run_whose_only_miss_was_a_machine_stall_ends_inconclusive_not_passed() -> Result<()> {
+        let first = JOURNEY.cases()[0];
+        let mut stalled = outcomes();
+        judge(&mut stalled, first, Some(echo_ceiling(&[(1_040, 1_070)])))?;
+        assert_eq!(run_verdict(&stalled)?, "inconclusive");
+        let mut slow = outcomes();
+        judge(&mut slow, first, Some(echo_ceiling(&[])))?;
+        assert_eq!(run_verdict(&slow)?, "failed");
+        Ok(())
+    }
+
+    #[test]
+    fn a_timing_miss_the_stalls_do_not_cover_fails_the_product() -> Result<()> {
+        for stalls in [&[(1_040, 1_060)][..], &[(1_200, 1_600)][..]] {
+            let mut outcomes = outcomes();
+            let first = JOURNEY.cases()[0];
+            judge(&mut outcomes, first, Some(echo_ceiling(stalls)))?;
+            assert_eq!(statuses(&outcomes)[0], format!("{first}:failed"));
+            assert!(!outcomes.host_stalled() && outcomes.first_stall().is_none());
+            assert_eq!(outcomes.first_failure().unwrap()["blame"], "product");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn a_product_miss_beside_a_stalled_timing_fails_the_product() -> Result<()> {
+        let mut outcomes = outcomes();
+        let first = JOURNEY.cases()[0];
+        let verdict = echo_ceiling(&[(1_040, 1_070)]).expect("the line was drawn", false);
+        judge(&mut outcomes, first, Some(verdict))?;
+        assert_eq!(statuses(&outcomes)[0], format!("{first}:failed"));
+        let failure = outcomes.first_failure().unwrap();
+        assert_eq!(failure["blame"], "product");
+        assert!(
+            failure["detail"]
+                .as_str()
+                .unwrap()
+                .ends_with("the line was drawn")
+        );
         Ok(())
     }
 
