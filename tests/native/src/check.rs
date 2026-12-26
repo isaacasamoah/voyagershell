@@ -19,8 +19,43 @@ pub const AMBIENT: [&str; 7] = [
 
 const DEFAULT_BASE: &str = "HEAD^1";
 
+macro_rules! jobs {
+    ($($variant:ident => $name:literal),+ $(,)?) => {
+        #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+        pub enum Job {
+            $($variant),+
+        }
+
+        impl Job {
+            pub const ALL: &'static [Job] = &[$(Job::$variant),+];
+
+            pub const fn name(self) -> &'static str {
+                match self {
+                    $(Job::$variant => $name),+
+                }
+            }
+
+            pub fn names() -> String {
+                Self::ALL
+                    .iter()
+                    .map(|job| job.name())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            }
+        }
+    };
+}
+
+jobs! {
+    Node => "node",
+    Rust => "rust",
+    Verifier => "verifier",
+    Model => "model",
+}
+
 pub struct Check {
     pub id: &'static str,
+    job: Job,
     run: &'static [&'static str],
     base: bool,
     pub serves: &'static [Principle],
@@ -29,6 +64,7 @@ pub struct Check {
 pub const CHECKS: &[Check] = &[
     Check {
         id: "hook-tests",
+        job: Job::Node,
         run: &[
             "python3",
             "-m",
@@ -44,30 +80,35 @@ pub const CHECKS: &[Check] = &[
     },
     Check {
         id: "format",
+        job: Job::Node,
         run: &["npm", "run", "format:check"],
         base: false,
         serves: &[],
     },
     Check {
         id: "node-tests",
+        job: Job::Node,
         run: &["npm", "test"],
         base: false,
         serves: &[Principle::ChecksTellTheTruth],
     },
     Check {
         id: "contract",
+        job: Job::Node,
         run: &["npm", "run", "contract:check"],
         base: false,
         serves: &[Principle::OneSourceForEachFact],
     },
     Check {
         id: "architecture",
+        job: Job::Node,
         run: &["npm", "run", "architecture:check"],
         base: false,
         serves: &[Principle::OneSourceForEachFact],
     },
     Check {
         id: "feature-map",
+        job: Job::Verifier,
         run: &[
             "cargo",
             "run",
@@ -83,42 +124,49 @@ pub const CHECKS: &[Check] = &[
     },
     Check {
         id: "notices",
+        job: Job::Node,
         run: &["npm", "run", "notices:check", "--"],
         base: true,
         serves: &[Principle::OneSourceForEachFact],
     },
     Check {
         id: "core-schema",
+        job: Job::Node,
         run: &["npm", "run", "core-schema:check"],
         base: false,
         serves: &[Principle::OneSourceForEachFact],
     },
     Check {
         id: "comments",
+        job: Job::Node,
         run: &["npm", "run", "comments:check", "--"],
         base: true,
         serves: &[Principle::OneSourceForEachFact],
     },
     Check {
         id: "prose",
+        job: Job::Node,
         run: &["npm", "run", "prose:check", "--"],
         base: true,
         serves: &[Principle::OneSourceForEachFact],
     },
     Check {
         id: "rust-format",
+        job: Job::Rust,
         run: &["cargo", "fmt", "--all", "--check"],
         base: false,
         serves: &[],
     },
     Check {
         id: "rust-tests",
+        job: Job::Rust,
         run: &["cargo", "test", "--workspace", "--locked"],
         base: false,
         serves: &[],
     },
     Check {
         id: "rust-lints",
+        job: Job::Rust,
         run: &[
             "cargo",
             "clippy",
@@ -134,6 +182,7 @@ pub const CHECKS: &[Check] = &[
     },
     Check {
         id: "verifier-format",
+        job: Job::Verifier,
         run: &[
             "cargo",
             "fmt",
@@ -146,6 +195,7 @@ pub const CHECKS: &[Check] = &[
     },
     Check {
         id: "verifier-lints",
+        job: Job::Verifier,
         run: &[
             "cargo",
             "clippy",
@@ -162,6 +212,7 @@ pub const CHECKS: &[Check] = &[
     },
     Check {
         id: "journey-deadlines",
+        job: Job::Verifier,
         run: &[
             "cargo",
             "run",
@@ -176,6 +227,7 @@ pub const CHECKS: &[Check] = &[
     },
     Check {
         id: "verifier-tests",
+        job: Job::Verifier,
         run: &[
             "cargo",
             "test",
@@ -188,6 +240,7 @@ pub const CHECKS: &[Check] = &[
     },
     Check {
         id: "core-viewers-model",
+        job: Job::Model,
         run: &["sh", "tests/formal/core-viewers/check.sh"],
         base: false,
         serves: &[Principle::ProgramsOutliveViews],
@@ -198,11 +251,13 @@ pub const CHECKS: &[Check] = &[
 struct Options {
     base: String,
     only: Option<Vec<String>>,
+    job: Option<Job>,
 }
 
 fn parse(args: &[String], table: &[Check]) -> Result<Options> {
     let mut base = None;
     let mut only = None;
+    let mut job = None;
     let mut rest = args.iter();
     while let Some(flag) = rest.next() {
         match flag.as_str() {
@@ -216,7 +271,19 @@ fn parse(args: &[String], table: &[Check]) -> Result<Options> {
                         .collect::<Vec<_>>(),
                 );
             }
-            other => bail!("check takes --base REV and --only ID[,ID], not {other}"),
+            "--job" => {
+                let name = rest.next().context("--job needs a job name")?;
+                job = Some(
+                    Job::ALL
+                        .iter()
+                        .copied()
+                        .find(|job| job.name() == name)
+                        .with_context(|| {
+                            format!("unknown job {name}; the jobs are {}", Job::names())
+                        })?,
+                );
+            }
+            other => bail!("check takes --base REV, --only ID[,ID] and --job NAME, not {other}"),
         }
     }
     if let Some(ids) = &only {
@@ -235,6 +302,7 @@ fn parse(args: &[String], table: &[Check]) -> Result<Options> {
     Ok(Options {
         base: base.unwrap_or_else(|| DEFAULT_BASE.to_owned()),
         only,
+        job,
     })
 }
 
@@ -297,10 +365,11 @@ fn execute(
     let selected: Vec<&Check> = table
         .iter()
         .filter(|check| {
-            options
-                .only
-                .as_ref()
-                .is_none_or(|ids| ids.iter().any(|id| id == check.id))
+            options.job.is_none_or(|job| job == check.job)
+                && options
+                    .only
+                    .as_ref()
+                    .is_none_or(|ids| ids.iter().any(|id| id == check.id))
         })
         .collect();
     let began = Instant::now();
@@ -349,30 +418,35 @@ mod tests {
 
     const PASSES: Check = Check {
         id: "passes",
+        job: Job::Node,
         run: &["sh", "-c", "exit 0"],
         base: false,
         serves: &[],
     };
     const FAILS: Check = Check {
         id: "fails",
+        job: Job::Rust,
         run: &["sh", "-c", "exit 3"],
         base: false,
         serves: &[],
     };
     const LATER: Check = Check {
         id: "later",
+        job: Job::Rust,
         run: &["sh", "-c", "exit 0"],
         base: false,
         serves: &[],
     };
     const WITH_BASE: Check = Check {
         id: "with-base",
+        job: Job::Node,
         run: &["sh", "-c", "test \"$0 $1\" = '--base some-rev'"],
         base: true,
         serves: &[],
     };
     const WITHOUT_BASE: Check = Check {
         id: "without-base",
+        job: Job::Node,
         run: &["sh", "-c", "test \"$#\" -eq 0 && test \"$0\" != --base"],
         base: false,
         serves: &[],
@@ -422,6 +496,7 @@ mod tests {
     fn a_program_that_cannot_start_fails_its_check_and_names_the_program() {
         const MISSING: Check = Check {
             id: "missing",
+            job: Job::Node,
             run: &["voyager-no-such-program"],
             base: false,
             serves: &[],
@@ -439,6 +514,7 @@ mod tests {
     fn a_check_stopped_by_a_signal_fails_and_names_the_signal() {
         const KILLED: Check = Check {
             id: "killed",
+            job: Job::Node,
             run: &["sh", "-c", "kill -9 $$"],
             base: false,
             serves: &[],
@@ -469,8 +545,52 @@ mod tests {
     }
 
     #[test]
+    fn a_job_runs_only_its_checks_in_table_order() {
+        let (code, lines) = go(&[PASSES, FAILS, LATER], &["--job", "rust"]);
+        assert_eq!(code.unwrap(), 1);
+        assert!(lines[0].starts_with("FAIL fails (exit 3, "), "{lines:?}");
+        assert!(lines[1].starts_with("PASS later ("), "{lines:?}");
+        assert!(
+            lines[2].starts_with("1 of 2 checks failed (") && lines[2].ends_with("): fails"),
+            "{lines:?}"
+        );
+        let (code, lines) = go(&[PASSES, FAILS, LATER], &["--job", "node"]);
+        assert_eq!(code.unwrap(), 0);
+        assert!(lines[0].starts_with("PASS passes ("), "{lines:?}");
+        assert!(lines[1].starts_with("1 checks passed ("), "{lines:?}");
+    }
+
+    #[test]
+    fn a_job_and_an_id_together_run_only_the_checks_that_match_both() {
+        let (code, lines) = go(
+            &[PASSES, FAILS, LATER],
+            &["--job", "rust", "--only", "later"],
+        );
+        assert_eq!(code.unwrap(), 0);
+        assert!(lines[0].starts_with("PASS later ("), "{lines:?}");
+        assert!(lines[1].starts_with("1 checks passed ("), "{lines:?}");
+    }
+
+    #[test]
+    fn an_unknown_job_is_refused_before_any_check_runs() {
+        let (code, lines) = go(&[PASSES, FAILS], &["--job", "nope"]);
+        let error = code.unwrap_err().to_string();
+        assert_eq!(
+            error,
+            "unknown job nope; the jobs are node, rust, verifier, model"
+        );
+        assert!(lines.is_empty(), "{lines:?}");
+    }
+
+    #[test]
     fn an_unknown_option_or_a_missing_value_is_refused() {
-        for args in [&["--bsae", "x"][..], &["--only"], &["--only", ""]] {
+        for args in [
+            &["--bsae", "x"][..],
+            &["--only"],
+            &["--only", ""],
+            &["--job"],
+            &["--job", ""],
+        ] {
             let (code, lines) = go(&[PASSES], args);
             assert!(code.is_err(), "{args:?}");
             assert!(lines.is_empty(), "{args:?} {lines:?}");
@@ -488,6 +608,7 @@ mod tests {
         let options = parse(&[], CHECKS).unwrap();
         assert_eq!(options.base, "HEAD^1");
         assert_eq!(options.only, None);
+        assert_eq!(options.job, None);
         let (code, lines) = go(&[WITH_BASE], &[]);
         assert_eq!(code.unwrap(), 1, "{lines:?}");
     }
@@ -508,6 +629,7 @@ mod tests {
             }
             let sees_none = Check {
                 id: "sees-none",
+                job: Job::Node,
                 run,
                 base: false,
                 serves: &[],
@@ -540,15 +662,161 @@ mod tests {
         }
     }
 
+    #[test]
+    fn every_job_has_a_distinct_kebab_case_name_and_at_least_one_check() {
+        let mut seen = Vec::new();
+        for &job in Job::ALL {
+            let name = job.name();
+            assert!(
+                !name.is_empty() && name.bytes().all(|byte| byte.is_ascii_lowercase()),
+                "{name}"
+            );
+            assert!(!seen.contains(&name), "{name} is listed twice");
+            seen.push(name);
+            assert!(
+                CHECKS.iter().any(|check| check.job == job),
+                "{name} has no check, so check --job {name} would pass for nothing"
+            );
+        }
+    }
+
     fn workflow() -> String {
         std::fs::read_to_string(root().join("../../.github/workflows/checks.yml")).unwrap()
     }
 
+    struct WorkflowJob {
+        id: String,
+        keys: Vec<String>,
+        steps: Vec<Vec<String>>,
+        lines: Vec<String>,
+    }
+
+    impl WorkflowJob {
+        fn new(id: &str) -> Self {
+            Self {
+                id: id.to_owned(),
+                keys: Vec::new(),
+                steps: Vec::new(),
+                lines: Vec::new(),
+            }
+        }
+
+        fn push(&mut self, line: &str) {
+            let line = line.trim_end();
+            self.lines.push(line.to_owned());
+            if let Some(key) = line
+                .strip_prefix("    ")
+                .filter(|rest| !rest.starts_with(' ') && !rest.starts_with('-'))
+            {
+                self.keys
+                    .push(key.split(':').next().unwrap_or(key).to_owned());
+            } else if line.starts_with("      - ") {
+                self.steps.push(vec![line.to_owned()]);
+            } else if let Some(step) = self.steps.last_mut() {
+                step.push(line.to_owned());
+            }
+        }
+
+        fn text(&self) -> String {
+            self.lines.join("\n")
+        }
+    }
+
+    fn jobs(text: &str) -> Vec<WorkflowJob> {
+        let mut jobs: Vec<WorkflowJob> = Vec::new();
+        let mut inside = false;
+        for line in text.lines() {
+            if line == "jobs:" {
+                inside = true;
+                continue;
+            }
+            if !inside || line.trim().is_empty() {
+                continue;
+            }
+            if !line.starts_with(' ') {
+                inside = false;
+                continue;
+            }
+            let id = line
+                .strip_prefix("  ")
+                .and_then(|rest| rest.strip_suffix(':'))
+                .filter(|id| {
+                    !id.is_empty()
+                        && id.bytes().all(|byte| {
+                            byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-'
+                        })
+                });
+            match (id, jobs.last_mut()) {
+                (Some(id), _) => jobs.push(WorkflowJob::new(id)),
+                (None, Some(job)) => job.push(line),
+                (None, None) => {}
+            }
+        }
+        jobs
+    }
+
+    fn call(job: Job) -> String {
+        format!(
+            "      - run: cargo run --locked --manifest-path tests/native/Cargo.toml -- check --job {} --base HEAD^1",
+            job.name()
+        )
+    }
+
+    const GATE: &str = r#"    needs: [NAMES]
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Every job passed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "job results: $RESULTS"
+          for result in $RESULTS; do
+            [ "$result" = success ] || exit 1
+          done"#;
+
     #[test]
-    fn the_workflow_runs_every_check_through_the_one_step() {
+    fn the_workflow_has_one_job_per_group_and_the_checks_job() {
         let text = workflow();
-        let one_step = "- run: cargo run --locked --manifest-path tests/native/Cargo.toml -- check --base HEAD^1";
-        assert_eq!(text.matches(one_step).count(), 1);
+        let mut ids: Vec<String> = jobs(&text).into_iter().map(|job| job.id).collect();
+        let mut expected: Vec<String> = Job::ALL.iter().map(|job| job.name().to_owned()).collect();
+        expected.push("checks".to_owned());
+        ids.sort();
+        expected.sort();
+        assert_eq!(ids, expected);
+    }
+
+    #[test]
+    fn each_group_job_makes_its_one_call_as_a_step_with_nothing_else_on_it() {
+        let text = workflow();
+        let jobs = jobs(&text);
+        for &job in Job::ALL {
+            let found = jobs
+                .iter()
+                .find(|found| found.id == job.name())
+                .unwrap_or_else(|| panic!("checks.yml has no job {}", job.name()));
+            let mut keys = found.keys.clone();
+            keys.sort();
+            assert_eq!(
+                keys,
+                ["runs-on", "steps", "timeout-minutes"],
+                "{}",
+                job.name()
+            );
+            let calls: Vec<&Vec<String>> = found
+                .steps
+                .iter()
+                .filter(|step| step[0].contains("-- check "))
+                .collect();
+            assert_eq!(calls, [&vec![call(job)]], "{}", job.name());
+        }
+        assert_eq!(text.matches("-- check ").count(), Job::ALL.len());
+    }
+
+    #[test]
+    fn the_workflow_runs_no_check_command_directly() {
+        let text = workflow();
         for line in text.lines() {
             for forbidden in ["npm run", "cargo test", "cargo clippy", "cargo fmt"] {
                 assert!(!line.contains(forbidden), "{line}");
@@ -565,10 +833,39 @@ mod tests {
     }
 
     #[test]
+    fn the_checks_job_fails_unless_every_group_succeeded() {
+        let text = workflow();
+        let jobs = jobs(&text);
+        let gate = jobs
+            .iter()
+            .find(|found| found.id == "checks")
+            .expect("checks.yml has no job named checks, which branch protection requires");
+        let expected = GATE.replace("NAMES", &Job::names());
+        assert_eq!(gate.text(), expected);
+    }
+
+    #[test]
+    fn the_journey_status_step_is_in_exactly_one_job() {
+        let text = workflow();
+        assert_eq!(text.matches("status --no-app-change").count(), 1);
+    }
+
+    #[test]
     fn the_sandbox_setup_runs_before_the_checks_that_need_it() {
         let text = workflow();
-        let sandbox = text.find("kernel.apparmor_restrict_unprivileged_userns=0");
-        let checks = text.find("-- check --base");
+        let jobs = jobs(&text);
+        let verifier = jobs
+            .iter()
+            .find(|found| found.id == Job::Verifier.name())
+            .unwrap();
+        let body = verifier.text();
+        let sandbox = body.find("kernel.apparmor_restrict_unprivileged_userns=0");
+        let checks = body.find(&call(Job::Verifier));
         assert!(sandbox.is_some() && sandbox < checks);
+        assert_eq!(
+            text.matches("kernel.apparmor_restrict_unprivileged_userns=0")
+                .count(),
+            1
+        );
     }
 }
