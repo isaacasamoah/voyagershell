@@ -27,7 +27,7 @@ function build(
 function release(
   directory,
   version,
-  { banner, corrupt = false, coreMin = "0.1.18", shell } = {},
+  { banner, corrupt = false, coreMin = "0.1.18", shell, latest = true } = {},
 ) {
   const staging = path.join(directory, "staging", "voyagershell");
   fs.rmSync(path.join(directory, "staging"), { recursive: true, force: true });
@@ -37,11 +37,8 @@ function release(
     write(path.join(staging, name), text, 0o755);
   }
   write(path.join(staging, "LICENSE"), "license\n");
-  const archive = path.join(
-    directory,
-    "site",
-    `voyagershell-${version}.tar.gz`,
-  );
+  const published = path.join(directory, "site", "download", `v${version}`);
+  const archive = path.join(published, "voyagershell-linux-x86_64.tar.gz");
   fs.mkdirSync(path.dirname(archive), { recursive: true });
   const packed = spawnSync("tar", [
     "-czf",
@@ -61,10 +58,14 @@ function release(
     sha256,
   });
   document.targets["linux-x86_64"].url = `file://${archive}`;
-  write(
-    path.join(directory, "site", "latest.json"),
-    `${JSON.stringify(document, null, 2)}\n`,
-  );
+  const text = `${JSON.stringify(document, null, 2)}\n`;
+  write(path.join(published, "latest.json"), text);
+  if (latest) {
+    write(
+      path.join(directory, "site", "latest", "download", "latest.json"),
+      text,
+    );
+  }
 }
 
 function fixture() {
@@ -116,7 +117,7 @@ function fixture() {
         env: {
           PATH: `${path.join(home, ".local", "bin")}:${bin}`,
           HOME: home,
-          VOYAGER_RELEASES_URL: `file://${path.join(root, "site")}`,
+          VOYAGER_RELEASES_URL: `file://${path.join(root, "site", "latest", "download")}`,
           HERDR_RELEASES_URL: `file://${path.join(root, "herdr")}`,
           ...env,
         },
@@ -341,5 +342,125 @@ test("a Core as new as core_min is not called old", () => {
     const result = f.install();
     assert.strictEqual(result.status, 0);
     assert.doesNotMatch(result.stdout, /older than/);
+  });
+});
+
+test("VOYAGER_VERSION installs exactly that release while a newer one is the latest", () => {
+  withFixture((f) => {
+    release(f.root, "0.1.0");
+    release(f.root, "0.1.1");
+    f.fakeHc("0.1.21");
+    const result = f.install({ VOYAGER_VERSION: "0.1.0" });
+    assert.strictEqual(result.status, 0, result.stderr);
+    const install = path.join(f.data, "voyagershell");
+    assert.deepStrictEqual(fs.readdirSync(path.join(install, "builds")), [
+      "0.1.0",
+    ]);
+    assert.strictEqual(
+      fs.readlinkSync(path.join(install, "current")),
+      "builds/0.1.0",
+    );
+  });
+});
+
+test("with no VOYAGER_VERSION the latest release is installed", () => {
+  withFixture((f) => {
+    release(f.root, "0.1.0", { latest: false });
+    release(f.root, "0.1.1");
+    f.fakeHc("0.1.21");
+    const result = f.install();
+    assert.strictEqual(result.status, 0, result.stderr);
+    assert.deepStrictEqual(
+      fs.readdirSync(path.join(f.data, "voyagershell", "builds")),
+      ["0.1.1"],
+    );
+  });
+});
+
+test("a pin that is not a plain version is refused before anything is fetched or written", () => {
+  for (const pin of ["v0.1.0", "latest", "0.1.0/../x", "0.1.", "1..2"]) {
+    withFixture((f) => {
+      release(f.root, "0.1.0");
+      const result = f.install({ VOYAGER_VERSION: pin });
+      assert.strictEqual(result.status, 1, pin);
+      assert.match(result.stderr, /VOYAGER_VERSION must look like 0.1.0/, pin);
+      assert.ok(!fs.existsSync(f.data), pin);
+    });
+  }
+});
+
+test("a pin to a release that does not exist installs nothing and says so", () => {
+  withFixture((f) => {
+    release(f.root, "0.1.0");
+    const result = f.install({ VOYAGER_VERSION: "9.9.9" });
+    assert.strictEqual(result.status, 1);
+    assert.match(result.stderr, /is 9.9.9 a released version\?/);
+    assert.ok(!fs.existsSync(path.join(f.data, "voyagershell", "current")));
+  });
+});
+
+test("a pin is refused when the release it reaches names another version", () => {
+  withFixture((f) => {
+    release(f.root, "0.1.1");
+    fs.cpSync(
+      path.join(f.root, "site", "download", "v0.1.1"),
+      path.join(f.root, "site", "download", "v0.1.0"),
+      { recursive: true },
+    );
+    f.fakeHc("0.1.21");
+    const result = f.install({ VOYAGER_VERSION: "0.1.0" });
+    assert.strictEqual(result.status, 1);
+    assert.match(
+      result.stderr,
+      /the manifest says 0.1.1, not the 0.1.0 you asked for/,
+    );
+    assert.ok(!fs.existsSync(path.join(f.data, "voyagershell", "current")));
+  });
+});
+
+test("a pinned release whose archive does not match its checksum installs nothing", () => {
+  withFixture((f) => {
+    release(f.root, "0.1.0", { corrupt: true });
+    release(f.root, "0.1.1");
+    f.fakeHc("0.1.21");
+    const result = f.install({ VOYAGER_VERSION: "0.1.0" });
+    assert.strictEqual(result.status, 1);
+    assert.match(result.stderr, /checksum mismatch/);
+    assert.ok(!fs.existsSync(path.join(f.data, "voyagershell", "current")));
+    assert.ok(
+      !fs.existsSync(path.join(f.data, "voyagershell", "builds", "0.1.0")),
+    );
+  });
+});
+
+function footprint(home) {
+  const found = [];
+  const walk = (folder) => {
+    for (const entry of fs.readdirSync(folder, { withFileTypes: true })) {
+      const file = path.join(folder, entry.name);
+      const inside = path.relative(home, file);
+      if (entry.isDirectory() && path.basename(folder) !== "builds") {
+        walk(file);
+      } else {
+        found.push(inside);
+      }
+    }
+  };
+  walk(home);
+  return found.sort();
+}
+
+test("the files install.sh creates are the files voyager uninstall removes", () => {
+  withFixture((f) => {
+    release(f.root, "0.1.0");
+    f.fakeHc("0.1.21");
+    assert.strictEqual(f.install().status, 0);
+    assert.deepStrictEqual(footprint(f.home), [
+      ".local/bin/voyager",
+      ".local/share/applications/voyagershell.desktop",
+      ".local/share/voyagershell/builds/0.1.0",
+      ".local/share/voyagershell/current",
+      ".local/share/voyagershell/start.json",
+    ]);
   });
 });
