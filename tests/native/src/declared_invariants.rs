@@ -305,7 +305,7 @@ confidence = "stated"
     #[test]
     fn a_principle_refuses_a_check_a_types_or_a_gap_field() {
         for field in [
-            "check = [\"journey:quit-restore/quit-and-keep\"]",
+            "check = [\"journey:quit-and-restore/quitting-the-app-leaves-core-and-every-shell-running\"]",
             "types = [\"app/src/core_viewer.rs#Lease\"]",
             "gap = \"No check yet.\"",
             "type_gap = \"A Run can finish with nothing observed.\"",

@@ -12,24 +12,24 @@ use voyager_contract::inspection::{Frame, Role};
 use voyager_contract::{Context, Layout, Placement};
 
 cases! {
-    VoyagerStartsAtLaunch => "voyager-starts-at-launch" setup,
-    QuitAndKeep serves Principle::ProgramsOutliveViews => "quit-and-keep",
-    RelaunchReattaches serves Principle::ProgramsOutliveViews | Principle::WorkIsNeverLost => "relaunch-reattaches",
-    RelaunchAdoptsAndAttaches serves Principle::ProgramsOutliveViews | Principle::EveryEffectIsKnown => "relaunch-adopts-and-attaches",
-    VoyagerRebindsAfterRelaunch => "voyager-rebinds-after-relaunch" setup,
-    VoyagerKeptThroughThePortalRemoval serves Principle::AgnosticOfAgentAndWorkflow => "a-live-voyager-is-kept-through-the-home-portal-removal",
-    VoyagerResumesWhenEnded => "voyager-resumes-when-ended" setup,
-    QuitBusy serves Principle::ProgramsOutliveViews => "quit-busy-keeps-output",
-    CloseWindow serves Principle::ProgramsOutliveViews => "close-window-keeps",
+    VoyagerStartsAtLaunch => "launch-starts-exactly-one-voyager-with-a-fresh-session" setup,
+    QuitAndKeep serves Principle::ProgramsOutliveViews => "quitting-the-app-leaves-core-and-every-shell-running",
+    RelaunchReattaches serves Principle::ProgramsOutliveViews | Principle::WorkIsNeverLost => "relaunching-reattaches-to-the-same-shells-with-their-earlier-output",
+    RelaunchAdoptsAndAttaches serves Principle::ProgramsOutliveViews | Principle::EveryEffectIsKnown => "a-program-labelled-while-quit-appears-as-a-vessel-after-relaunch",
+    VoyagerRebindsAfterRelaunch => "relaunch-rebinds-to-the-real-voyager-when-its-saved-terminal-is-wrong" setup,
+    VoyagerKeptThroughThePortalRemoval serves Principle::AgnosticOfAgentAndWorkflow => "relaunch-removes-the-old-voyager-home-portal-and-keeps-voyager-running",
+    VoyagerResumesWhenEnded => "an-ended-voyager-resumes-its-session-on-the-next-launch" setup,
+    QuitBusy serves Principle::ProgramsOutliveViews => "quitting-mid-output-lets-the-command-finish-in-the-same-shell",
+    CloseWindow serves Principle::ProgramsOutliveViews => "closing-the-window-leaves-shells-running-and-relaunch-restores-them",
     WindowButtons => "window-buttons-send-minimise-and-maximise-requests",
     CornerGrip => "bottom-right-grip-sends-resize-request",
-    CloseButton serves Principle::ProgramsOutliveViews => "close-button-keeps",
-    ControlsAbsent => "controls-absent-under-server-decorations",
-    ColdRestart serves Principle::ProgramsOutliveViews => "cold-restart-restores",
-    StopSession serves Principle::ProgramsOutliveViews => "stop-session";
-    "relaunch-reattaches" needs "quit-and-keep",
-    "relaunch-adopts-and-attaches" needs "relaunch-reattaches",
-    "a-live-voyager-is-kept-through-the-home-portal-removal" needs "relaunch-adopts-and-attaches",
+    CloseButton serves Principle::ProgramsOutliveViews => "the-close-button-leaves-shells-running-and-relaunch-restores-them",
+    ControlsAbsent => "server-drawn-title-bars-hide-the-apps-own-window-buttons",
+    ColdRestart serves Principle::ProgramsOutliveViews => "a-core-restart-keeps-the-layout-and-starts-new-shells",
+    StopSession serves Principle::ProgramsOutliveViews => "stop-session-exits-the-app-and-ends-every-core-program";
+    "relaunching-reattaches-to-the-same-shells-with-their-earlier-output" needs "quitting-the-app-leaves-core-and-every-shell-running",
+    "a-program-labelled-while-quit-appears-as-a-vessel-after-relaunch" needs "relaunching-reattaches-to-the-same-shells-with-their-earlier-output",
+    "relaunch-removes-the-old-voyager-home-portal-and-keeps-voyager-running" needs "a-program-labelled-while-quit-appears-as-a-vessel-after-relaunch",
 }
 
 pub const CONTROL: Case = Case::RelaunchReattaches;
@@ -258,7 +258,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
                 |(picture, adopted)| *adopted && picture.whole() && picture.bound(),
             )
             .ok();
-        native.keep_window("relaunch-adopts-and-attaches")?;
+        native.keep_window("a-program-labelled-while-quit-appears-as-a-vessel-after-relaunch")?;
         let first = terminal.printed(native, "QUIT-42")?;
         Verdict::new()
             .expect(

@@ -301,7 +301,9 @@ mod tests {
                 "{principle} is not listed"
             );
         }
-        assert!(report.text.contains("  journey:quit-restore/quit-and-keep"));
+        assert!(report.text.contains(
+            "  journey:quit-and-restore/quitting-the-app-leaves-core-and-every-shell-running"
+        ));
         assert!(report.text.contains("  gate:one-vocabulary"));
         assert!(
             report.text.contains(

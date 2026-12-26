@@ -55,7 +55,7 @@ features:
     state: {behavior: covered, performance: none, visual: none, debug: covered}
     platforms: [linux]
     checks: []
-    native_journeys: [arrangement]
+    native_journeys: [splits-and-arrangements]
     docs: [docs/arrangement.md, docs/terminal.md, docs/workspace.md]
     sources: [app/src/panels.rs, desktop/src/arrangement.rs, docs/arrangement.md, 'desktop/canvas/panel-view.*']
     code: [app/src/panels.rs, desktop/canvas/panel-view.js, desktop/canvas/panel-view.ts, desktop/src/arrangement.rs, docs/arrangement.md]
@@ -105,7 +105,7 @@ features:
     state: {behavior: covered, performance: none, visual: none, debug: none}
     platforms: [linux]
     checks: []
-    native_journeys: [terminal-agent]
+    native_journeys: [starting-agents-from-a-terminal]
     docs: [docs/terminal.md, docs/workspace.md]
     sources: [app/src/launch.rs, desktop/canvas/agents.ts, desktop/canvas/processes.ts]
     code: [app/src/launch.rs, desktop/canvas/agents.ts, desktop/canvas/processes.ts]
@@ -158,7 +158,7 @@ features:
     state: {behavior: covered, performance: none, visual: none, debug: covered}
     platforms: [linux]
     checks: []
-    native_journeys: [arrangement]
+    native_journeys: [splits-and-arrangements]
     docs: [docs/terminal.md, docs/workspace.md]
     sources: [desktop/src/split.rs, 'desktop/canvas/panel-view.*', 'desktop/canvas/main.*', app/src/panels.rs]
     code: [app/src/panels.rs, desktop/canvas/main.js, desktop/canvas/main.ts, desktop/canvas/panel-view.js, desktop/canvas/panel-view.ts, desktop/src/split.rs]
@@ -198,7 +198,7 @@ features:
     state: {behavior: covered, performance: none, visual: covered, debug: covered}
     platforms: [linux]
     checks: []
-    native_journeys: [terminal-scrolling]
+    native_journeys: [terminal-scrolling-and-exit]
     docs: ['.agents/skills/verify/features/terminal-scrolling.md', docs/terminal.md]
     sources: [desktop/src/terminal_scroll.rs, desktop/src/terminal.rs, desktop/src/terminal_screen.rs, desktop/src/terminal_view.rs]
     code: [desktop/src/terminal.rs, desktop/src/terminal_screen.rs, desktop/src/terminal_scroll.rs, desktop/src/terminal_view.rs]
@@ -237,7 +237,7 @@ features:
     state: {behavior: none, performance: none, visual: none, debug: none}
     platforms: [linux]
     checks: []
-    native_journeys: [avatar-drag, socket-dock]
+    native_journeys: [avatar-drag, docking-and-keyboard-focus]
     docs: [docs/terminal.md]
     sources: [desktop/src/avatar.rs, 'desktop/src/avatar/*.rs', desktop/src/avatar_motion.rs, desktop/src/avatar_pack.rs, 'desktop/src/avatar_pack/*.rs', contract/src/avatar_animation.rs]
     code:
@@ -320,7 +320,7 @@ features:
     state: {behavior: covered, performance: none, visual: none, debug: none}
     platforms: [linux]
     checks: []
-    native_journeys: [arrangement]
+    native_journeys: [splits-and-arrangements]
     docs: [docs/layouts.md, docs/terminal.md]
     sources: [desktop/canvas/navigation-view.ts, desktop/canvas/menu.ts, docs/layouts.md]
     code: [desktop/canvas/menu.ts, desktop/canvas/navigation-view.ts, docs/layouts.md]
@@ -348,7 +348,7 @@ features:
     state: {behavior: covered, performance: none, visual: none, debug: covered}
     platforms: [linux]
     checks: []
-    native_journeys: [quit-restore, voyage-close, daily-start, release-update]
+    native_journeys: [quit-and-restore, close-and-reopen-voyages, starting-and-switching-builds, release-update]
     docs: [docs/terminal.md, docs/workspace.md]
     sources:
       - desktop/src/quit.rs
@@ -408,7 +408,7 @@ features:
     state: {behavior: covered, performance: none, visual: none, debug: covered}
     platforms: [linux]
     checks: []
-    native_journeys: [profile]
+    native_journeys: [profile-theme]
     docs: [docs/terminal.md]
     sources: [desktop/themes/voyager.json, desktop/src/lib.rs, desktop/src/host.rs]
     code: [desktop/src/host.rs, desktop/src/lib.rs, desktop/themes/voyager.json]
@@ -436,7 +436,7 @@ features:
     state: {behavior: covered, performance: none, visual: none, debug: none}
     platforms: [linux]
     checks: []
-    native_journeys: [manifest-vessel]
+    native_journeys: [vessel-packages]
     docs: [docs/content.md, docs/terminal.md]
     sources:
       - app/src/content/manifest.rs
@@ -476,7 +476,7 @@ features:
     state: {behavior: covered, performance: none, visual: covered, debug: none}
     platforms: [linux]
     checks: []
-    native_journeys: [canvas-stack]
+    native_journeys: [canvas-updates-by-voyager]
     docs: [docs/terminal.md, docs/workspace.md]
     sources: [desktop/canvas/main.ts, contract/src/operations.rs, desktop/src/bridge.rs, desktop/script-types.json]
     code: [contract/src/operations.rs, desktop/canvas/main.ts, desktop/script-types.json, desktop/src/bridge.rs]
@@ -490,7 +490,7 @@ features:
     state: {behavior: covered, performance: none, visual: none, debug: covered}
     platforms: [linux]
     checks: []
-    native_journeys: [layout-compat, layout-refused, layout-corrupt]
+    native_journeys: [layout-from-a-newer-build, layout-needing-a-newer-build, unreadable-layout]
     docs: [docs/workspace.md]
     sources: [contract/src/layout_document.rs, app/src/layout_store.rs]
     code: [app/src/layout_store.rs, contract/src/layout_document.rs]
@@ -504,7 +504,7 @@ features:
     state: {behavior: covered, performance: none, visual: none, debug: covered}
     platforms: [linux]
     checks: []
-    native_journeys: [slow-save]
+    native_journeys: [slow-core-save]
     docs: [docs/terminal.md, docs/workspace.md]
     sources: [app/src/front_door.rs, app/src/client.rs, app/src/client_core.rs, app/src/client_owner.rs, app/src/client_structure.rs]
     code: [app/src/client.rs, app/src/client_core.rs, app/src/client_owner.rs, app/src/client_structure.rs, app/src/front_door.rs]
@@ -518,7 +518,7 @@ features:
     state: {behavior: covered, performance: none, visual: none, debug: covered}
     platforms: [linux]
     checks: []
-    native_journeys: [outcomes]
+    native_journeys: [core-failures-and-refusals]
     docs: ['.agents/skills/verify/features/outcomes.md', docs/terminal.md, docs/workspace.md]
     sources: [app/src/client_reply.rs, desktop/canvas/status.ts, desktop/canvas/voyage-close.ts, contract/generated/workspace.ts]
     code: [app/src/client_reply.rs, contract/generated/workspace.ts, desktop/canvas/status.ts, desktop/canvas/voyage-close.ts]
@@ -532,7 +532,7 @@ features:
     state: {behavior: covered, performance: none, visual: none, debug: covered}
     platforms: [linux]
     checks: []
-    native_journeys: [core-events, slow-list]
+    native_journeys: [agents-list-and-exits, slow-core-terminal-list]
     docs: [docs/terminal.md, docs/workspace.md]
     sources: [app/src/activity.rs, app/src/activity_fact.rs, app/src/client.rs, app/src/client_core.rs, app/src/families/terminal.rs, 'desktop/canvas/agents.*', app/src/client_owner.rs]
     code: [app/src/activity.rs, app/src/activity_fact.rs, app/src/client.rs, app/src/client_core.rs, app/src/client_owner.rs, app/src/families/terminal.rs, desktop/canvas/agents.js, desktop/canvas/agents.ts]
@@ -546,7 +546,7 @@ features:
     state: {behavior: covered, performance: none, visual: none, debug: covered}
     platforms: [linux]
     checks: []
-    native_journeys: [adopt-by-label, socket-dock, agent-split, home-create]
+    native_journeys: [adopted-terminals, docking-and-keyboard-focus, vessels-placed-by-agents, home-and-vessel-creation]
     docs: [docs/terminal.md, docs/voyager-command.md, docs/workspace.md]
     sources:
       - contract/src/caller.rs
@@ -585,7 +585,7 @@ features:
     state: {behavior: covered, performance: none, visual: none, debug: covered}
     platforms: [linux]
     checks: []
-    native_journeys: [voyager-command]
+    native_journeys: [missing-voyager-command]
     docs: [docs/voice.md, docs/workspace.md]
     sources: [app/src/client_voyager.rs, app/src/launch.rs, docs/voice.md]
     code: [app/src/client_voyager.rs, app/src/launch.rs, docs/voice.md]
@@ -613,7 +613,7 @@ features:
     state: {behavior: covered, performance: none, visual: none, debug: covered}
     platforms: [linux]
     checks: []
-    native_journeys: [codex-voyager]
+    native_journeys: [voyager-on-codex]
     docs: [docs/voice.md, docs/workspace.md, tests/native/README.md]
     sources:
       - app/src/voyager_agent/codex.rs
@@ -645,7 +645,7 @@ features:
     state: {behavior: covered, performance: none, visual: none, debug: covered}
     platforms: [linux]
     checks: []
-    native_journeys: [claude-voyager]
+    native_journeys: [voyager-on-claude]
     docs: [docs/workspace.md, tests/native/README.md]
     sources: [app/src/voyager_agent/claude.rs, tests/native/src/claude.rs, tests/native/src/claude/voyager.rs]
     code: [app/src/voyager_agent/claude.rs, tests/native/src/claude.rs, tests/native/src/claude/voyager.rs]
@@ -659,7 +659,7 @@ features:
     state: {behavior: covered, performance: none, visual: none, debug: covered}
     platforms: [linux]
     checks: []
-    native_journeys: [agent-switch]
+    native_journeys: [voyager-agent-switch]
     docs: [docs/terminal.md, docs/workspace.md, tests/native/README.md]
     sources:
       - app/src/voyager_handoff.rs

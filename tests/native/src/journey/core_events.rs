@@ -11,12 +11,12 @@ use voyager_contract::inspection::Role;
 use voyager_contract::{RenameTarget, VoyageId};
 
 cases! {
-    ForegroundReachesAgentsList => "foreground-reaches-agents-list",
-    SilentProgramIsUnknown serves Principle::EveryEffectIsKnown => "silent-program-is-unknown",
-    ReportStaysUntilReplaced serves Principle::EveryEffectIsKnown => "report-stays-until-replaced",
-    ExitShownAfterCorePause => "exit-shown-after-core-pause";
-    "silent-program-is-unknown" needs "foreground-reaches-agents-list",
-    "report-stays-until-replaced" needs "foreground-reaches-agents-list",
+    ForegroundReachesAgentsList => "the-agents-row-follows-the-foreground-program-within-1-s",
+    SilentProgramIsUnknown serves Principle::EveryEffectIsKnown => "an-agent-that-never-reported-shows-no-status-or-popover",
+    ReportStaysUntilReplaced serves Principle::EveryEffectIsKnown => "a-reported-working-status-stays-for-3-s-of-silence",
+    ExitShownAfterCorePause => "an-exited-shells-vessel-closes-within-1-s-after-a-core-pause";
+    "an-agent-that-never-reported-shows-no-status-or-popover" needs "the-agents-row-follows-the-foreground-program-within-1-s",
+    "a-reported-working-status-stays-for-3-s-of-silence" needs "the-agents-row-follows-the-foreground-program-within-1-s",
 }
 
 pub const CONTROL: Case = Case::ForegroundReachesAgentsList;

@@ -7,12 +7,12 @@ use serde_json::json;
 use std::fs;
 
 cases! {
-    SeededTheme => "seeded-theme-drawn",
-    LiveEdit serves Principle::WorkIsNeverLost => "live-edit-recolours",
-    SecondBuild serves Principle::WorkIsNeverLost => "second-build-keeps-voyage",
-    SeededDocument => "seeded-core-document-kept";
-    "second-build-keeps-voyage" needs "live-edit-recolours",
-    "seeded-core-document-kept" needs "second-build-keeps-voyage",
+    SeededTheme => "the-window-draws-the-profile-theme-and-leaves-its-file-unchanged",
+    LiveEdit serves Principle::WorkIsNeverLost => "editing-the-theme-file-recolours-the-window-without-a-relaunch",
+    SecondBuild serves Principle::WorkIsNeverLost => "a-second-build-opens-the-same-voyage-with-the-edited-theme",
+    SeededDocument => "a-second-build-leaves-other-core-documents-unchanged";
+    "a-second-build-opens-the-same-voyage-with-the-edited-theme" needs "editing-the-theme-file-recolours-the-window-without-a-relaunch",
+    "a-second-build-leaves-other-core-documents-unchanged" needs "a-second-build-opens-the-same-voyage-with-the-edited-theme",
 }
 
 pub const CONTROL: Case = Case::SeededTheme;

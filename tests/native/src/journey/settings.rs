@@ -13,13 +13,13 @@ use voyager_contract::settings::RESTART_WAITING;
 cases! {
     ChoosingAnAgent serves Principle::ProgramsOutliveViews => "choosing-an-agent-writes-the-file-and-stops-nothing",
     BrokenHandEdit serves Principle::WorkIsNeverLost => "a-broken-hand-edit-shows-its-error-and-keeps-the-last-good",
-    RestartWaits serves Principle::ProgramsOutliveViews => "restart-waits-for-the-turn",
+    RestartWaits serves Principle::ProgramsOutliveViews => "restart-voyager-waits-for-the-running-turn-to-end",
     RestartStopsOnlyVoyager serves Principle::ProgramsOutliveViews => "restart-stops-only-voyager-and-starts-the-chosen-agent",
     RestartResumes serves Principle::WorkIsNeverLost => "restart-on-the-same-agent-resumes-the-same-conversation",
     BrokenStart serves Principle::WorkIsNeverLost => "a-file-broken-before-the-next-start-starts-the-last-good-agent",
     BadEntryStart serves Principle::EveryEffectIsKnown => "a-voyager-entry-that-cannot-start-says-why-in-plain-words";
     "a-broken-hand-edit-shows-its-error-and-keeps-the-last-good" needs "choosing-an-agent-writes-the-file-and-stops-nothing",
-    "restart-stops-only-voyager-and-starts-the-chosen-agent" needs "restart-waits-for-the-turn",
+    "restart-stops-only-voyager-and-starts-the-chosen-agent" needs "restart-voyager-waits-for-the-running-turn-to-end",
     "restart-on-the-same-agent-resumes-the-same-conversation" needs "restart-stops-only-voyager-and-starts-the-chosen-agent",
     "a-file-broken-before-the-next-start-starts-the-last-good-agent" needs "restart-stops-only-voyager-and-starts-the-chosen-agent",
     "a-voyager-entry-that-cannot-start-says-why-in-plain-words" needs "a-file-broken-before-the-next-start-starts-the-last-good-agent",

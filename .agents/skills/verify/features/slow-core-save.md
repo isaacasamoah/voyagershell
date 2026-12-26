@@ -16,19 +16,19 @@ workspace, or renames a Fleet, with `voyager do workspace`.
 ## Driving it with the maintained fixture
 
 Follow the exact doctor and run commands in ../SKILL.md with
-`--journey slow-save`. The Rust journey in
+`--journey slow-core-save`. The Rust journey in
 tests/native/src/journey/slow_save.rs owns the recipe. The journey declares
 `doc.set=1500`, so no `--core-delay` is needed. A `--core-delay` that holds
 `doc.set` for at least 1000 ms replaces it. The app admits requests in
 app/src/front_door.rs and sends the save from the owner in app/src/client_structure.rs.
 
-- `inspect-answered-during-held-save` creates a Fleet from the canvas and reads
+- `a-voyager-inspect-is-answered-while-core-holds-a-fleet-save` creates a Fleet from the canvas and reads
   Core directly until Core holds it. The relay still holds Core's reply, so the
   app's save is in flight. The journey then runs one inspect from Voyager's
   terminal with `voyager do workspace`. The app must return Applied, and the
   driver must have that reply before the relay's `releasedAtMs` for the save
   and in under a quarter of the hold. `inspect` records the round trip.
-- `effect-answered-after-held-save` inspects first, creates a second Fleet the
+- `a-voyager-rename-waits-for-the-held-fleet-save-then-applies` inspects first, creates a second Fleet the
   same way, then sends Voyager's rename of the inspected Fleet with the version
   from that inspect. The driver must have the reply at or after
   `releasedAtMs`. The rename must apply, because the new Fleet changed only its

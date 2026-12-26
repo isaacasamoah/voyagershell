@@ -5,7 +5,7 @@ content chooser opens when you split a panel or choose content for an empty
 Fleet.
 
 The native `workspace` journey chooses Terminal in the chooser, and the
-`adopt-by-label` journey chooses a `launches.json` entry.
+`adopted-terminals` journey chooses a `launches.json` entry.
 
 ## Personal defaults
 

@@ -22,31 +22,31 @@ use voyager_contract::{
 };
 
 cases! {
-    SocketDockTakesKeyboard serves Principle::ArrangementIsThePersons | Principle::ContextIsExplicit => "socket-dock-takes-keyboard",
-    RereadKeepsClickedPane serves Principle::ContextIsExplicit => "reread-keeps-clicked-pane",
-    RedockTakesKeyboard serves Principle::ContextIsExplicit => "redock-takes-keyboard",
-    TypingRightAfterADockReachesTheVessel serves Principle::ContextIsExplicit => "typing-right-after-a-dock-reaches-the-vessel",
-    DockHomeKeepsKeyboard serves Principle::ContextIsExplicit => "dock-home-keeps-keyboard",
-    AvatarClickAtHomeOpensHome serves Principle::ContextIsExplicit => "avatar-click-at-home-opens-home",
-    AvatarClickWhileDockingHomeIsHeld serves Principle::ContextIsExplicit => "avatar-click-while-docking-home-is-held",
-    AvatarClickAwayChangesNothing serves Principle::ContextIsExplicit => "avatar-click-away-changes-nothing",
-    ToolCallRoundTrip serves Principle::EveryEffectIsKnown | Principle::ResponsiveAtAnyLoad => "tool-call-round-trip",
-    DockWithNoChosenBehaviourAddsNoModelWork serves Principle::ResponsiveAtAnyLoad => "dock-with-no-chosen-behaviour-adds-no-model-work",
-    AvatarClickParkedReturnsToDock serves Principle::ContextIsExplicit => "avatar-click-parked-returns-to-dock",
-    VoyagerCreatesAndMaximizes serves Principle::ArrangementIsThePersons | Principle::AuthorityIsThePersons => "voyager-creates-and-maximizes";
-    "reread-keeps-clicked-pane" needs "socket-dock-takes-keyboard",
-    "redock-takes-keyboard" needs "reread-keeps-clicked-pane",
-    "typing-right-after-a-dock-reaches-the-vessel" needs "socket-dock-takes-keyboard",
-    "dock-home-keeps-keyboard" needs "socket-dock-takes-keyboard",
-    "avatar-click-at-home-opens-home" needs "socket-dock-takes-keyboard",
-    "avatar-click-while-docking-home-is-held" needs "socket-dock-takes-keyboard",
-    "avatar-click-away-changes-nothing" needs "socket-dock-takes-keyboard",
-    "avatar-click-away-changes-nothing" needs "avatar-click-at-home-opens-home",
-    "avatar-click-parked-returns-to-dock" needs "socket-dock-takes-keyboard",
-    "avatar-click-parked-returns-to-dock" needs "avatar-click-at-home-opens-home",
-    "voyager-creates-and-maximizes" needs "socket-dock-takes-keyboard",
-    "tool-call-round-trip" needs "socket-dock-takes-keyboard",
-    "dock-with-no-chosen-behaviour-adds-no-model-work" needs "socket-dock-takes-keyboard",
+    SocketDockTakesKeyboard serves Principle::ArrangementIsThePersons | Principle::ContextIsExplicit => "a-dock-from-voyagers-terminal-gives-the-vessel-the-keyboard",
+    RereadKeepsClickedPane serves Principle::ContextIsExplicit => "a-rename-from-voyager-leaves-the-keyboard-on-the-clicked-vessel",
+    RedockTakesKeyboard serves Principle::ContextIsExplicit => "a-second-dock-on-the-same-vessel-takes-the-keyboard-back",
+    TypingRightAfterADockReachesTheVessel serves Principle::ContextIsExplicit => "a-key-typed-50-ms-after-a-dock-reaches-the-docked-vessel",
+    DockHomeKeepsKeyboard serves Principle::ContextIsExplicit => "docking-home-leaves-the-view-and-keyboard-where-they-were",
+    AvatarClickAtHomeOpensHome serves Principle::ContextIsExplicit => "a-click-on-the-avatar-docked-home-shows-the-home-view",
+    AvatarClickWhileDockingHomeIsHeld serves Principle::ContextIsExplicit => "an-avatar-click-made-mid-dock-home-opens-home-once-it-lands",
+    AvatarClickAwayChangesNothing serves Principle::ContextIsExplicit => "a-click-on-the-avatar-docked-on-a-fleet-changes-nothing",
+    ToolCallRoundTrip serves Principle::EveryEffectIsKnown | Principle::ResponsiveAtAnyLoad => "voyager-status-and-do-calls-finish-within-50-ms-on-one-connection",
+    DockWithNoChosenBehaviourAddsNoModelWork serves Principle::ResponsiveAtAnyLoad => "a-dock-sends-voyager-nothing-within-2-s-by-default",
+    AvatarClickParkedReturnsToDock serves Principle::ContextIsExplicit => "a-click-on-the-parked-avatar-shows-its-docked-vessel-again",
+    VoyagerCreatesAndMaximizes serves Principle::ArrangementIsThePersons | Principle::AuthorityIsThePersons => "voyager-can-create-and-maximize-a-vessel-and-another-vessel-is-refused";
+    "a-rename-from-voyager-leaves-the-keyboard-on-the-clicked-vessel" needs "a-dock-from-voyagers-terminal-gives-the-vessel-the-keyboard",
+    "a-second-dock-on-the-same-vessel-takes-the-keyboard-back" needs "a-rename-from-voyager-leaves-the-keyboard-on-the-clicked-vessel",
+    "a-key-typed-50-ms-after-a-dock-reaches-the-docked-vessel" needs "a-dock-from-voyagers-terminal-gives-the-vessel-the-keyboard",
+    "docking-home-leaves-the-view-and-keyboard-where-they-were" needs "a-dock-from-voyagers-terminal-gives-the-vessel-the-keyboard",
+    "a-click-on-the-avatar-docked-home-shows-the-home-view" needs "a-dock-from-voyagers-terminal-gives-the-vessel-the-keyboard",
+    "an-avatar-click-made-mid-dock-home-opens-home-once-it-lands" needs "a-dock-from-voyagers-terminal-gives-the-vessel-the-keyboard",
+    "a-click-on-the-avatar-docked-on-a-fleet-changes-nothing" needs "a-dock-from-voyagers-terminal-gives-the-vessel-the-keyboard",
+    "a-click-on-the-avatar-docked-on-a-fleet-changes-nothing" needs "a-click-on-the-avatar-docked-home-shows-the-home-view",
+    "a-click-on-the-parked-avatar-shows-its-docked-vessel-again" needs "a-dock-from-voyagers-terminal-gives-the-vessel-the-keyboard",
+    "a-click-on-the-parked-avatar-shows-its-docked-vessel-again" needs "a-click-on-the-avatar-docked-home-shows-the-home-view",
+    "voyager-can-create-and-maximize-a-vessel-and-another-vessel-is-refused" needs "a-dock-from-voyagers-terminal-gives-the-vessel-the-keyboard",
+    "voyager-status-and-do-calls-finish-within-50-ms-on-one-connection" needs "a-dock-from-voyagers-terminal-gives-the-vessel-the-keyboard",
+    "a-dock-sends-voyager-nothing-within-2-s-by-default" needs "a-dock-from-voyagers-terminal-gives-the-vessel-the-keyboard",
 }
 
 pub const CONTROL: Case = Case::RedockTakesKeyboard;
@@ -234,7 +234,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
         let arrived = docked.printed(native, &format!("\n{marker}"))?;
         let docked_screen = docked.screen(native)?;
         let first_screen = first.screen(native)?;
-        native.keep_window("socket-dock-takes-keyboard")?;
+        native.keep_window("a-dock-from-voyagers-terminal-gives-the-vessel-the-keyboard")?;
         let verdict = Verdict::new()
             .expect("the chat was closed when Voyager docked", !before)
             .expect(
@@ -308,7 +308,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
         let first_screen = first.screen(native)?;
         let docked_screen = docked.screen(native)?;
         let (_, layout) = native.document()?.context("Missing saved layout")?;
-        native.keep_window("reread-keeps-clicked-pane")?;
+        native.keep_window("a-rename-from-voyager-leaves-the-keyboard-on-the-clicked-vessel")?;
         Verdict::new()
             .expect(
                 "voyager do workspace applied the rename",
@@ -359,7 +359,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
         let arrived = docked.printed(native, &format!("\n{marker}"))?;
         let docked_screen = docked.screen(native)?;
         let first_screen = first.screen(native)?;
-        native.keep_window("redock-takes-keyboard")?;
+        native.keep_window("a-second-dock-on-the-same-vessel-takes-the-keyboard-back")?;
         Verdict::new()
             .expect(
                 "voyager do workspace applied the second dock on the same Vessel",
@@ -433,7 +433,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             let marker = typed_into(native, "socket-typed-after-dock")?;
             let arrived = target.printed(native, &format!("\n{marker}"))?;
             let screen = target.screen(native)?;
-            native.keep_window("typing-right-after-a-dock-reaches-the-vessel")?;
+            native.keep_window("a-key-typed-50-ms-after-a-dock-reaches-the-docked-vessel")?;
             Verdict::new()
                 .expect(
                     "a key sent 50 ms after the dock showed in the frame reached the Vessel that took the keyboard",
@@ -550,7 +550,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
         let arrived = other.printed(native, &format!("\n{marker}"))?;
         let other_screen = other.screen(native)?;
         let left_screen = left.screen(native)?;
-        native.keep_window("dock-home-keeps-keyboard")?;
+        native.keep_window("docking-home-leaves-the-view-and-keyboard-where-they-were")?;
         for shell in &shells {
             shell.line(native, "exit")?;
         }
@@ -640,7 +640,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
         let still_up = native.observe("the window still drawing the workspace", |seen| {
             seen.shows(&Target::HOME).then_some(())
         });
-        native.keep_window("avatar-click-at-home-opens-home")?;
+        native.keep_window("a-click-on-the-avatar-docked-home-shows-the-home-view")?;
         Verdict::new()
             .expect(
                 "a click on the avatar at home showed the Home view",
@@ -699,7 +699,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             .ok();
         let released = held_release(native, &arm)?;
         let sent = native.requests_through_quiet(requests)?;
-        native.keep_window("avatar-click-while-docking-home-is-held")?;
+        native.keep_window("an-avatar-click-made-mid-dock-home-opens-home-once-it-lands")?;
         Verdict::new()
             .expect(
                 "the Core relay held the dock home's save, so the click came while the dock was unanswered",
@@ -763,7 +763,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
         let still_up = native.observe("the window still drawing the avatar", |seen| {
             seen.shows(&Target::AVATAR).then_some(())
         });
-        native.keep_window("avatar-click-away-changes-nothing")?;
+        native.keep_window("a-click-on-the-avatar-docked-on-a-fleet-changes-nothing")?;
         Verdict::new()
             .expect("the avatar docked on the Fleet", docked)
             .expect(
@@ -848,7 +848,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             )
             .ok();
         let sent = native.requests_through_quiet(requests)?;
-        native.keep_window("avatar-click-parked-returns-to-dock")?;
+        native.keep_window("a-click-on-the-parked-avatar-shows-its-docked-vessel-again")?;
         Verdict::new()
             .expect("the avatar docked on the second shell", docked)
             .expect(
@@ -937,7 +937,9 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
                 && seen.shows(&Target::terminal(&added)))
             .then_some(())
         });
-        native.keep_window("voyager-creates-and-maximizes")?;
+        native.keep_window(
+            "voyager-can-create-and-maximize-a-vessel-and-another-vessel-is-refused",
+        )?;
         Verdict::new()
             .expect(
                 "voyager do workspace applied the create-vessel from Voyager's terminal",

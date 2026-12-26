@@ -57,7 +57,7 @@ and its negative controls. For scrolling:
 
 ```sh
 run_parent=$(mktemp -d /var/tmp/voyager-verification-XXXXXX)
-tests/native/target/debug/voyager-verification run --journey terminal-scrolling --binary "$candidate" --sha256 "$expected" --hc-sha256 "$core" --assets "$PWD/desktop/assets" --evidence "$run_parent/scrolling"
+tests/native/target/debug/voyager-verification run --journey terminal-scrolling-and-exit --binary "$candidate" --sha256 "$expected" --hc-sha256 "$core" --assets "$PWD/desktop/assets" --evidence "$run_parent/scrolling"
 ```
 
 For Voyages, Fleets and Vessels, run `--journey workspace` the same way and
@@ -103,7 +103,7 @@ run is never a full pass. List it in the manifest input with `"partial": true`. 
 case did not run, the run fails and names the earlier cases it left out. A partial run
 prints a `PARTIAL: N cases left out, not a journey pass` summary line that lists the cases left
 out. For `status`, passing partial runs on one build cover a journey only when together they
-leave out no case, as `claude-voyager`'s bare and installed-default runs do. A new case's needs are part of its pull request, and the table test in
+leave out no case, as `voyager-on-claude`'s bare and installed-default runs do. A new case's needs are part of its pull request, and the table test in
 `journey.rs` checks them. The README section "Running chosen cases"
 has the rest.
 

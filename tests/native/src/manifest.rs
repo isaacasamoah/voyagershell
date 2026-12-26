@@ -545,20 +545,26 @@ mod tests {
 
     #[test]
     fn partial_runs_on_one_build_cover_a_journey_only_together() {
-        let one = passed("claude-voyager", "b1", &["installed-default"]);
-        let other = passed("claude-voyager", "b1", &["bare"]);
-        assert_eq!(missing(&["claude-voyager"], &[one]), ["claude-voyager"]);
-        let one = passed("claude-voyager", "b1", &["installed-default"]);
-        assert!(missing(&["claude-voyager"], &[one, other]).is_empty());
+        let one = passed("voyager-on-claude", "b1", &["installed-default"]);
+        let other = passed("voyager-on-claude", "b1", &["bare"]);
+        assert_eq!(
+            missing(&["voyager-on-claude"], &[one]),
+            ["voyager-on-claude"]
+        );
+        let one = passed("voyager-on-claude", "b1", &["installed-default"]);
+        assert!(missing(&["voyager-on-claude"], &[one, other]).is_empty());
     }
 
     #[test]
     fn partial_runs_on_different_builds_do_not_combine() {
         let runs = [
-            passed("claude-voyager", "b1", &["installed-default"]),
-            passed("claude-voyager", "b2", &["bare"]),
+            passed("voyager-on-claude", "b1", &["installed-default"]),
+            passed("voyager-on-claude", "b2", &["bare"]),
         ];
-        assert_eq!(missing(&["claude-voyager"], &runs), ["claude-voyager"]);
+        assert_eq!(
+            missing(&["voyager-on-claude"], &runs),
+            ["voyager-on-claude"]
+        );
     }
     use crate::scratch::Scratch;
     use serde_json::json;
@@ -627,7 +633,8 @@ mod tests {
     fn checks(folder: &Path, path: &str, role: Option<&str>) {
         let run = folder.join(path);
         fs::create_dir_all(&run).unwrap();
-        let mut value = json!({"journey":"quit-restore","runtimeResult":"passed","sha256":"ab"});
+        let mut value =
+            json!({"journey":"quit-and-restore","runtimeResult":"passed","sha256":"ab"});
         if let Some(role) = role {
             value["role"] = json!(role);
         }
@@ -653,7 +660,7 @@ mod tests {
     fn partial_checks(folder: &Path, path: &str) {
         let run = folder.join(path);
         fs::create_dir_all(&run).unwrap();
-        let value = json!({"journey":"socket-dock","runtimeResult":"passed","sha256":"ab","role":"head","selection":{"partial":true,"picked":["redock-takes-keyboard"],"included":["socket-dock-takes-keyboard"],"leftOut":["reread-keeps-clicked-pane"]}});
+        let value = json!({"journey":"docking-and-keyboard-focus","runtimeResult":"passed","sha256":"ab","role":"head","selection":{"partial":true,"picked":["a-second-dock-on-the-same-vessel-takes-the-keyboard-back"],"included":["a-dock-from-voyagers-terminal-gives-the-vessel-the-keyboard"],"leftOut":["a-rename-from-voyager-leaves-the-keyboard-on-the-clicked-vessel"]}});
         fs::write(run.join("checks.json"), value.to_string()).unwrap();
     }
 
@@ -675,7 +682,7 @@ mod tests {
         assert_eq!(manifest["runs"][0]["partial"], true);
         assert_eq!(
             manifest["runs"][0]["selection"]["leftOut"],
-            json!(["reread-keeps-clicked-pane"])
+            json!(["a-rename-from-voyager-leaves-the-keyboard-on-the-clicked-vessel"])
         );
     }
 

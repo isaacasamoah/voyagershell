@@ -12,13 +12,13 @@ use voyager_contract::{
 };
 
 cases! {
-    SecondVoyage => "second-voyage",
-    CloseAsks serves Principle::ProgramsOutliveViews => "close-voyage-asks",
-    CloseCancel serves Principle::ProgramsOutliveViews => "close-voyage-cancel",
-    CloseConfirm serves Principle::ProgramsOutliveViews => "close-voyage-confirm",
-    ReopenVoyage serves Principle::ProgramsOutliveViews => "reopen-voyage",
-    ClosedAfterRestart serves Principle::WorkIsNeverLost => "closed-after-restart",
-    ReopenAfterRestart serves Principle::ProgramsOutliveViews => "reopen-after-restart",
+    SecondVoyage => "a-new-voyage-is-selected-and-its-split-runs-two-shells",
+    CloseAsks serves Principle::ProgramsOutliveViews => "closing-a-voyage-first-lists-its-programs-and-stops-nothing",
+    CloseCancel serves Principle::ProgramsOutliveViews => "cancelling-the-close-dialog-leaves-the-voyage-and-its-shells-running",
+    CloseConfirm serves Principle::ProgramsOutliveViews => "confirming-close-stops-every-program-and-keeps-its-fleets-and-vessels",
+    ReopenVoyage serves Principle::ProgramsOutliveViews => "reopening-a-closed-voyage-restores-its-vessels-with-new-shells",
+    ClosedAfterRestart serves Principle::WorkIsNeverLost => "a-closed-voyage-stays-closed-with-no-programs-after-a-core-restart",
+    ReopenAfterRestart serves Principle::ProgramsOutliveViews => "reopening-after-a-core-restart-starts-new-shells-on-the-new-core",
 }
 
 pub const CONTROL: Case = Case::CloseConfirm;

@@ -14,19 +14,19 @@ use voyager_contract::{
 };
 
 cases! {
-    SplitBelow => "split-below",
-    LayoutSaveLoadThenHome serves Principle::ProgramsOutliveViews => "layout-save-load-then-home",
-    SplitRightShortcut => "split-right-shortcut",
-    ResizeDividers => "resize-dividers",
-    MaximizeButton => "maximize-button",
-    RestoreShortcut => "restore-shortcut",
-    MoveVessel => "move-vessel",
-    MoveCancelled => "move-cancelled",
-    RelaunchKeepsArrangement serves Principle::WorkIsNeverLost => "relaunch-keeps-arrangement",
-    WindowResizeFitsGrid => "window-resize-fits-grid",
-    MaximizeShortcutRestoreButton => "maximize-shortcut-restore-button",
-    SplitBelowShortcut => "split-below-shortcut";
-    "layout-save-load-then-home" needs "split-below",
+    SplitBelow => "split-below-stacks-a-new-shell-under-the-vessel",
+    LayoutSaveLoadThenHome serves Principle::ProgramsOutliveViews => "loading-a-saved-arrangement-restores-a-closed-vessel-and-its-shell",
+    SplitRightShortcut => "ctrl-shift-o-splits-the-focused-vessel-right",
+    ResizeDividers => "dragged-dividers-follow-the-pointer-and-change-only-their-own-share",
+    MaximizeButton => "the-maximize-button-shows-only-that-vessel-and-gives-it-the-keyboard",
+    RestoreShortcut => "ctrl-shift-z-restores-every-vessel-to-its-place-before-maximize",
+    MoveVessel => "dragging-a-vessel-moves-it-and-keeps-its-shell-running",
+    MoveCancelled => "a-cancelled-or-missed-vessel-drag-saves-nothing",
+    RelaunchKeepsArrangement serves Principle::WorkIsNeverLost => "relaunch-draws-every-terminal-where-it-was-before-quit",
+    WindowResizeFitsGrid => "shrinking-the-window-shrinks-the-shell-grid",
+    MaximizeShortcutRestoreButton => "ctrl-shift-z-maximizes-and-the-restore-button-restores",
+    SplitBelowShortcut => "ctrl-shift-e-splits-the-focused-vessel-below";
+    "loading-a-saved-arrangement-restores-a-closed-vessel-and-its-shell" needs "split-below-stacks-a-new-shell-under-the-vessel",
 }
 
 pub const CONTROL: Case = Case::RestoreShortcut;

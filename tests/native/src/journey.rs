@@ -165,39 +165,39 @@ macro_rules! journeys {
 }
 
 journeys! {
-    TerminalScrolling => "terminal-scrolling" in scrolling, sidebar: None, window: None;
+    TerminalScrolling => "terminal-scrolling-and-exit" in scrolling, sidebar: None, window: None;
     Workspace => "workspace" in workspace, sidebar: Some(Sidebar::Open), window: Some((1180, 1000));
-    QuitRestore => "quit-restore" in quit_restore, sidebar: None, window: None;
-    VoyageClose => "voyage-close" in voyage_close, sidebar: Some(Sidebar::Open), window: Some((1180, 1000));
-    Arrangement => "arrangement" in arrangement, sidebar: Some(Sidebar::Open), window: None;
+    QuitRestore => "quit-and-restore" in quit_restore, sidebar: None, window: None;
+    VoyageClose => "close-and-reopen-voyages" in voyage_close, sidebar: Some(Sidebar::Open), window: Some((1180, 1000));
+    Arrangement => "splits-and-arrangements" in arrangement, sidebar: Some(Sidebar::Open), window: None;
     Portals => "portals" in portals, sidebar: Some(Sidebar::Open), window: Some((1800, 1000));
     Chat => "chat" in chat, sidebar: Some(Sidebar::Open), window: Some((1180, 1000));
     TerminalInput => "terminal-input" in input, sidebar: None, window: None;
-    Profile => "profile" in profile, sidebar: None, window: None;
+    Profile => "profile-theme" in profile, sidebar: None, window: None;
     ProfileUpdates => "profile-updates" in profile_updates, sidebar: None, window: None;
-    LayoutCompat => "layout-compat" in layout_compat, sidebar: Some(Sidebar::Open), window: Some((1180, 1000));
-    LayoutRefused => "layout-refused" in layout_refused, sidebar: None, window: None;
-    LayoutCorrupt => "layout-corrupt" in layout_corrupt, sidebar: None, window: None;
-    SlowSave => "slow-save" in slow_save, sidebar: Some(Sidebar::Open), window: Some((1180, 1000));
-    Outcomes => "outcomes" in outcomes, sidebar: Some(Sidebar::Open), window: Some((1180, 1000));
-    CoreEvents => "core-events" in core_events, sidebar: None, window: None;
-    SlowList => "slow-list" in slow_list, sidebar: Some(Sidebar::Open), window: Some((1180, 1000));
-    AdoptByLabel => "adopt-by-label" in adopt_by_label, sidebar: Some(Sidebar::Open), window: Some((1800, 1000));
-    SocketDock => "socket-dock" in socket_dock, sidebar: Some(Sidebar::Open), window: Some((1180, 1000));
-    AgentSplit => "agent-split" in agent_split, sidebar: Some(Sidebar::Open), window: Some((1800, 1000));
-    TerminalAgent => "terminal-agent" in terminal_agent, sidebar: Some(Sidebar::Open), window: Some((1800, 1000));
-    HomeCreate => "home-create" in home_create, sidebar: Some(Sidebar::Open), window: Some((1180, 1000));
+    LayoutCompat => "layout-from-a-newer-build" in layout_compat, sidebar: Some(Sidebar::Open), window: Some((1180, 1000));
+    LayoutRefused => "layout-needing-a-newer-build" in layout_refused, sidebar: None, window: None;
+    LayoutCorrupt => "unreadable-layout" in layout_corrupt, sidebar: None, window: None;
+    SlowSave => "slow-core-save" in slow_save, sidebar: Some(Sidebar::Open), window: Some((1180, 1000));
+    Outcomes => "core-failures-and-refusals" in outcomes, sidebar: Some(Sidebar::Open), window: Some((1180, 1000));
+    CoreEvents => "agents-list-and-exits" in core_events, sidebar: None, window: None;
+    SlowList => "slow-core-terminal-list" in slow_list, sidebar: Some(Sidebar::Open), window: Some((1180, 1000));
+    AdoptByLabel => "adopted-terminals" in adopt_by_label, sidebar: Some(Sidebar::Open), window: Some((1800, 1000));
+    SocketDock => "docking-and-keyboard-focus" in socket_dock, sidebar: Some(Sidebar::Open), window: Some((1180, 1000));
+    AgentSplit => "vessels-placed-by-agents" in agent_split, sidebar: Some(Sidebar::Open), window: Some((1800, 1000));
+    TerminalAgent => "starting-agents-from-a-terminal" in terminal_agent, sidebar: Some(Sidebar::Open), window: Some((1800, 1000));
+    HomeCreate => "home-and-vessel-creation" in home_create, sidebar: Some(Sidebar::Open), window: Some((1180, 1000));
     Worktrees => "worktrees" in worktrees, sidebar: Some(Sidebar::Open), window: Some((1180, 1000));
-    ManifestVessel => "manifest-vessel" in manifest_vessel, sidebar: Some(Sidebar::Open), window: Some((1180, 1000));
-    CanvasStack => "canvas-stack" in canvas_stack, sidebar: Some(Sidebar::Open), window: Some((1180, 1000));
+    ManifestVessel => "vessel-packages" in manifest_vessel, sidebar: Some(Sidebar::Open), window: Some((1180, 1000));
+    CanvasStack => "canvas-updates-by-voyager" in canvas_stack, sidebar: Some(Sidebar::Open), window: Some((1180, 1000));
     Voice => "voice" in voice, sidebar: Some(Sidebar::Open), window: Some((1180, 1000));
-    VoyagerCommand => "voyager-command" in voyager_command, sidebar: None, window: None;
-    CodexVoyager => "codex-voyager" in codex_voyager, sidebar: None, window: None;
-    ClaudeVoyager => "claude-voyager" in claude_voyager, sidebar: None, window: None;
-    AgentSwitch => "agent-switch" in agent_switch, sidebar: None, window: None;
+    VoyagerCommand => "missing-voyager-command" in voyager_command, sidebar: None, window: None;
+    CodexVoyager => "voyager-on-codex" in codex_voyager, sidebar: None, window: None;
+    ClaudeVoyager => "voyager-on-claude" in claude_voyager, sidebar: None, window: None;
+    AgentSwitch => "voyager-agent-switch" in agent_switch, sidebar: None, window: None;
     AvatarDrag => "avatar-drag" in avatar_drag, sidebar: Some(Sidebar::Open), window: Some((1800, 1000));
     VoiceTalkOver => "voice-talk-over" in voice_talk_over, sidebar: Some(Sidebar::Open), window: Some((1180, 1000));
-    DailyStart => "daily-start" in daily_start, sidebar: None, window: None;
+    DailyStart => "starting-and-switching-builds" in daily_start, sidebar: None, window: None;
     ReleaseUpdate => "release-update" in release_update, sidebar: None, window: None;
     Settings => "settings" in settings, sidebar: None, window: None;
 }
@@ -806,7 +806,7 @@ mod tests {
         let refusal = picked(Journey::SocketDock, &["no-such-case"])
             .unwrap_err()
             .to_string();
-        assert!(refusal.contains("no-such-case") && refusal.contains("socket-dock"));
+        assert!(refusal.contains("no-such-case") && refusal.contains("docking-and-keyboard-focus"));
         for case in Journey::SocketDock.cases() {
             assert!(refusal.contains(case), "{refusal}");
         }
@@ -824,21 +824,31 @@ mod tests {
 
     #[test]
     fn a_picked_case_pulls_in_the_case_it_needs_and_leaves_the_rest_out() -> Result<()> {
-        let selection = picked(Journey::SocketDock, &["avatar-click-away-changes-nothing"])?;
+        let selection = picked(
+            Journey::SocketDock,
+            &["a-click-on-the-avatar-docked-on-a-fleet-changes-nothing"],
+        )?;
         assert!(selection.partial);
-        assert_eq!(selection.picked, ["avatar-click-away-changes-nothing"]);
+        assert_eq!(
+            selection.picked,
+            ["a-click-on-the-avatar-docked-on-a-fleet-changes-nothing"]
+        );
         assert_eq!(
             selection.included,
             [
-                "socket-dock-takes-keyboard",
-                "avatar-click-at-home-opens-home"
+                "a-dock-from-voyagers-terminal-gives-the-vessel-the-keyboard",
+                "a-click-on-the-avatar-docked-home-shows-the-home-view"
             ]
         );
         assert_eq!(
             selection.left_out.len(),
             Journey::SocketDock.cases().len() - 3
         );
-        assert!(!selection.left_out.contains(&"socket-dock-takes-keyboard"));
+        assert!(
+            !selection
+                .left_out
+                .contains(&"a-dock-from-voyagers-terminal-gives-the-vessel-the-keyboard")
+        );
         Ok(())
     }
 
@@ -847,494 +857,592 @@ mod tests {
         let table: &[(Journey, &str, &[&str])] = &[
             (
                 Journey::Workspace,
-                "new-vessel-shows-folder-at-once",
-                &["split-vessel"],
-            ),
-            (Journey::Workspace, "dock-vessel", &["split-vessel"]),
-            (
-                Journey::Workspace,
-                "avatar-float",
-                &["split-vessel", "dock-vessel"],
+                "a-new-vessel-shows-its-folder-and-branch-within-1-s",
+                &["splitting-a-vessel-right-runs-a-new-shell-beside-it"],
             ),
             (
                 Journey::Workspace,
-                "avatar-small",
-                &["split-vessel", "dock-vessel", "avatar-float"],
+                "dragging-the-avatar-onto-a-vessel-docks-it-there",
+                &["splitting-a-vessel-right-runs-a-new-shell-beside-it"],
             ),
             (
                 Journey::Workspace,
-                "rests-where-put",
+                "an-avatar-docked-on-a-fleet-floats-and-stays-sharp",
                 &[
-                    "split-vessel",
-                    "dock-vessel",
-                    "avatar-float",
-                    "avatar-small",
+                    "splitting-a-vessel-right-runs-a-new-shell-beside-it",
+                    "dragging-the-avatar-onto-a-vessel-docks-it-there",
                 ],
             ),
             (
                 Journey::Workspace,
-                "create-fleet",
+                "the-compact-avatar-is-sharp-and-docks-back-on-the-vessel",
                 &[
-                    "split-vessel",
-                    "dock-vessel",
-                    "avatar-float",
-                    "avatar-small",
+                    "splitting-a-vessel-right-runs-a-new-shell-beside-it",
+                    "dragging-the-avatar-onto-a-vessel-docks-it-there",
+                    "an-avatar-docked-on-a-fleet-floats-and-stays-sharp",
                 ],
             ),
             (
                 Journey::Workspace,
-                "switch-fleet",
+                "a-docked-avatar-holds-still-at-rest-and-after-tab-bar-drops",
                 &[
-                    "split-vessel",
-                    "dock-vessel",
-                    "avatar-float",
-                    "avatar-small",
-                    "create-fleet",
+                    "splitting-a-vessel-right-runs-a-new-shell-beside-it",
+                    "dragging-the-avatar-onto-a-vessel-docks-it-there",
+                    "an-avatar-docked-on-a-fleet-floats-and-stays-sharp",
+                    "the-compact-avatar-is-sharp-and-docks-back-on-the-vessel",
                 ],
             ),
             (
                 Journey::Workspace,
-                "fleet-tab-gives-keyboard",
+                "creating-a-fleet-selects-a-new-fleet-2-with-one-vessel",
                 &[
-                    "split-vessel",
-                    "dock-vessel",
-                    "avatar-float",
-                    "avatar-small",
-                    "create-fleet",
-                    "switch-fleet",
+                    "splitting-a-vessel-right-runs-a-new-shell-beside-it",
+                    "dragging-the-avatar-onto-a-vessel-docks-it-there",
+                    "an-avatar-docked-on-a-fleet-floats-and-stays-sharp",
+                    "the-compact-avatar-is-sharp-and-docks-back-on-the-vessel",
                 ],
             ),
             (
                 Journey::Workspace,
-                "create-voyage",
+                "switching-fleets-keeps-the-avatar-docked-on-the-vessel",
                 &[
-                    "split-vessel",
-                    "dock-vessel",
-                    "avatar-float",
-                    "avatar-small",
-                    "create-fleet",
-                    "switch-fleet",
+                    "splitting-a-vessel-right-runs-a-new-shell-beside-it",
+                    "dragging-the-avatar-onto-a-vessel-docks-it-there",
+                    "an-avatar-docked-on-a-fleet-floats-and-stays-sharp",
+                    "the-compact-avatar-is-sharp-and-docks-back-on-the-vessel",
+                    "creating-a-fleet-selects-a-new-fleet-2-with-one-vessel",
                 ],
             ),
             (
                 Journey::Workspace,
-                "switch-voyage",
+                "a-fleet-tab-click-sends-keys-to-its-last-focused-vessel",
                 &[
-                    "split-vessel",
-                    "dock-vessel",
-                    "avatar-float",
-                    "avatar-small",
-                    "create-fleet",
-                    "switch-fleet",
-                    "create-voyage",
+                    "splitting-a-vessel-right-runs-a-new-shell-beside-it",
+                    "dragging-the-avatar-onto-a-vessel-docks-it-there",
+                    "an-avatar-docked-on-a-fleet-floats-and-stays-sharp",
+                    "the-compact-avatar-is-sharp-and-docks-back-on-the-vessel",
+                    "creating-a-fleet-selects-a-new-fleet-2-with-one-vessel",
+                    "switching-fleets-keeps-the-avatar-docked-on-the-vessel",
                 ],
             ),
             (
                 Journey::Workspace,
-                "voyage-switch-gives-keyboard",
+                "creating-a-voyage-opens-it-in-the-focused-terminals-folder",
                 &[
-                    "split-vessel",
-                    "dock-vessel",
-                    "avatar-float",
-                    "avatar-small",
-                    "create-fleet",
-                    "switch-fleet",
-                    "create-voyage",
-                    "switch-voyage",
+                    "splitting-a-vessel-right-runs-a-new-shell-beside-it",
+                    "dragging-the-avatar-onto-a-vessel-docks-it-there",
+                    "an-avatar-docked-on-a-fleet-floats-and-stays-sharp",
+                    "the-compact-avatar-is-sharp-and-docks-back-on-the-vessel",
+                    "creating-a-fleet-selects-a-new-fleet-2-with-one-vessel",
+                    "switching-fleets-keeps-the-avatar-docked-on-the-vessel",
                 ],
             ),
             (
                 Journey::Workspace,
-                "views-leave-avatar-put",
+                "switching-voyages-keeps-the-avatar-docked-on-the-vessel",
                 &[
-                    "split-vessel",
-                    "dock-vessel",
-                    "avatar-float",
-                    "avatar-small",
-                    "create-fleet",
-                    "switch-fleet",
-                    "create-voyage",
-                    "switch-voyage",
+                    "splitting-a-vessel-right-runs-a-new-shell-beside-it",
+                    "dragging-the-avatar-onto-a-vessel-docks-it-there",
+                    "an-avatar-docked-on-a-fleet-floats-and-stays-sharp",
+                    "the-compact-avatar-is-sharp-and-docks-back-on-the-vessel",
+                    "creating-a-fleet-selects-a-new-fleet-2-with-one-vessel",
+                    "switching-fleets-keeps-the-avatar-docked-on-the-vessel",
+                    "creating-a-voyage-opens-it-in-the-focused-terminals-folder",
                 ],
             ),
             (
                 Journey::Workspace,
-                "fleet-without-input-takes-no-keyboard",
+                "a-voyage-click-sends-keys-to-its-fleets-last-focused-vessel",
                 &[
-                    "split-vessel",
-                    "dock-vessel",
-                    "avatar-float",
-                    "avatar-small",
-                    "create-fleet",
-                    "switch-fleet",
-                    "create-voyage",
-                    "switch-voyage",
+                    "splitting-a-vessel-right-runs-a-new-shell-beside-it",
+                    "dragging-the-avatar-onto-a-vessel-docks-it-there",
+                    "an-avatar-docked-on-a-fleet-floats-and-stays-sharp",
+                    "the-compact-avatar-is-sharp-and-docks-back-on-the-vessel",
+                    "creating-a-fleet-selects-a-new-fleet-2-with-one-vessel",
+                    "switching-fleets-keeps-the-avatar-docked-on-the-vessel",
+                    "creating-a-voyage-opens-it-in-the-focused-terminals-folder",
+                    "switching-voyages-keeps-the-avatar-docked-on-the-vessel",
                 ],
             ),
             (
                 Journey::Workspace,
-                "fleet-tab-keeps-chat-keyboard",
+                "other-views-park-the-avatar-and-return-it-to-its-vessel-unchanged",
                 &[
-                    "split-vessel",
-                    "dock-vessel",
-                    "avatar-float",
-                    "avatar-small",
-                    "create-fleet",
-                    "switch-fleet",
-                    "create-voyage",
-                    "switch-voyage",
+                    "splitting-a-vessel-right-runs-a-new-shell-beside-it",
+                    "dragging-the-avatar-onto-a-vessel-docks-it-there",
+                    "an-avatar-docked-on-a-fleet-floats-and-stays-sharp",
+                    "the-compact-avatar-is-sharp-and-docks-back-on-the-vessel",
+                    "creating-a-fleet-selects-a-new-fleet-2-with-one-vessel",
+                    "switching-fleets-keeps-the-avatar-docked-on-the-vessel",
+                    "creating-a-voyage-opens-it-in-the-focused-terminals-folder",
+                    "switching-voyages-keeps-the-avatar-docked-on-the-vessel",
+                ],
+            ),
+            (
+                Journey::Workspace,
+                "opening-a-fleet-with-only-an-agents-vessel-sends-keys-nowhere",
+                &[
+                    "splitting-a-vessel-right-runs-a-new-shell-beside-it",
+                    "dragging-the-avatar-onto-a-vessel-docks-it-there",
+                    "an-avatar-docked-on-a-fleet-floats-and-stays-sharp",
+                    "the-compact-avatar-is-sharp-and-docks-back-on-the-vessel",
+                    "creating-a-fleet-selects-a-new-fleet-2-with-one-vessel",
+                    "switching-fleets-keeps-the-avatar-docked-on-the-vessel",
+                    "creating-a-voyage-opens-it-in-the-focused-terminals-folder",
+                    "switching-voyages-keeps-the-avatar-docked-on-the-vessel",
+                ],
+            ),
+            (
+                Journey::Workspace,
+                "a-fleet-tab-click-leaves-keys-in-the-open-chat",
+                &[
+                    "splitting-a-vessel-right-runs-a-new-shell-beside-it",
+                    "dragging-the-avatar-onto-a-vessel-docks-it-there",
+                    "an-avatar-docked-on-a-fleet-floats-and-stays-sharp",
+                    "the-compact-avatar-is-sharp-and-docks-back-on-the-vessel",
+                    "creating-a-fleet-selects-a-new-fleet-2-with-one-vessel",
+                    "switching-fleets-keeps-the-avatar-docked-on-the-vessel",
+                    "creating-a-voyage-opens-it-in-the-focused-terminals-folder",
+                    "switching-voyages-keeps-the-avatar-docked-on-the-vessel",
                 ],
             ),
             (
                 Journey::ReleaseUpdate,
-                "source-build-stages-nothing",
-                &["offers-restart", "restart-runs-the-newer-build"],
+                "a-source-build-refuses-release-updates-but-accepts-a-folder-update",
+                &[
+                    "a-staged-release-shows-a-restart-card-and-keeps-programs",
+                    "pressing-restart-runs-the-newer-build-and-keeps-every-program",
+                ],
             ),
             (
                 Journey::ReleaseUpdate,
-                "rollback-keeps-the-older-build",
-                &["offers-restart", "restart-runs-the-newer-build"],
-            ),
-            (
-                Journey::SocketDock,
-                "reread-keeps-clicked-pane",
-                &["socket-dock-takes-keyboard"],
-            ),
-            (
-                Journey::SocketDock,
-                "redock-takes-keyboard",
-                &["socket-dock-takes-keyboard", "reread-keeps-clicked-pane"],
-            ),
-            (
-                Journey::SocketDock,
-                "typing-right-after-a-dock-reaches-the-vessel",
-                &["socket-dock-takes-keyboard"],
-            ),
-            (
-                Journey::SocketDock,
-                "dock-home-keeps-keyboard",
-                &["socket-dock-takes-keyboard"],
-            ),
-            (
-                Journey::SocketDock,
-                "avatar-click-at-home-opens-home",
-                &["socket-dock-takes-keyboard"],
-            ),
-            (
-                Journey::SocketDock,
-                "avatar-click-while-docking-home-is-held",
-                &["socket-dock-takes-keyboard"],
-            ),
-            (
-                Journey::SocketDock,
-                "avatar-click-away-changes-nothing",
+                "after-a-rollback-the-older-build-does-not-update-itself-again",
                 &[
-                    "socket-dock-takes-keyboard",
-                    "avatar-click-at-home-opens-home",
+                    "a-staged-release-shows-a-restart-card-and-keeps-programs",
+                    "pressing-restart-runs-the-newer-build-and-keeps-every-program",
                 ],
             ),
             (
                 Journey::SocketDock,
-                "avatar-click-parked-returns-to-dock",
+                "a-rename-from-voyager-leaves-the-keyboard-on-the-clicked-vessel",
+                &["a-dock-from-voyagers-terminal-gives-the-vessel-the-keyboard"],
+            ),
+            (
+                Journey::SocketDock,
+                "a-second-dock-on-the-same-vessel-takes-the-keyboard-back",
                 &[
-                    "socket-dock-takes-keyboard",
-                    "avatar-click-at-home-opens-home",
+                    "a-dock-from-voyagers-terminal-gives-the-vessel-the-keyboard",
+                    "a-rename-from-voyager-leaves-the-keyboard-on-the-clicked-vessel",
                 ],
             ),
             (
                 Journey::SocketDock,
-                "voyager-creates-and-maximizes",
-                &["socket-dock-takes-keyboard"],
+                "a-key-typed-50-ms-after-a-dock-reaches-the-docked-vessel",
+                &["a-dock-from-voyagers-terminal-gives-the-vessel-the-keyboard"],
             ),
             (
                 Journey::SocketDock,
-                "tool-call-round-trip",
-                &["socket-dock-takes-keyboard"],
+                "docking-home-leaves-the-view-and-keyboard-where-they-were",
+                &["a-dock-from-voyagers-terminal-gives-the-vessel-the-keyboard"],
             ),
             (
                 Journey::SocketDock,
-                "dock-with-no-chosen-behaviour-adds-no-model-work",
-                &["socket-dock-takes-keyboard"],
+                "a-click-on-the-avatar-docked-home-shows-the-home-view",
+                &["a-dock-from-voyagers-terminal-gives-the-vessel-the-keyboard"],
+            ),
+            (
+                Journey::SocketDock,
+                "an-avatar-click-made-mid-dock-home-opens-home-once-it-lands",
+                &["a-dock-from-voyagers-terminal-gives-the-vessel-the-keyboard"],
+            ),
+            (
+                Journey::SocketDock,
+                "a-click-on-the-avatar-docked-on-a-fleet-changes-nothing",
+                &[
+                    "a-dock-from-voyagers-terminal-gives-the-vessel-the-keyboard",
+                    "a-click-on-the-avatar-docked-home-shows-the-home-view",
+                ],
+            ),
+            (
+                Journey::SocketDock,
+                "a-click-on-the-parked-avatar-shows-its-docked-vessel-again",
+                &[
+                    "a-dock-from-voyagers-terminal-gives-the-vessel-the-keyboard",
+                    "a-click-on-the-avatar-docked-home-shows-the-home-view",
+                ],
+            ),
+            (
+                Journey::SocketDock,
+                "voyager-can-create-and-maximize-a-vessel-and-another-vessel-is-refused",
+                &["a-dock-from-voyagers-terminal-gives-the-vessel-the-keyboard"],
+            ),
+            (
+                Journey::SocketDock,
+                "voyager-status-and-do-calls-finish-within-50-ms-on-one-connection",
+                &["a-dock-from-voyagers-terminal-gives-the-vessel-the-keyboard"],
+            ),
+            (
+                Journey::SocketDock,
+                "a-dock-sends-voyager-nothing-within-2-s-by-default",
+                &["a-dock-from-voyagers-terminal-gives-the-vessel-the-keyboard"],
             ),
             (
                 Journey::Profile,
-                "second-build-keeps-voyage",
-                &["live-edit-recolours"],
+                "a-second-build-opens-the-same-voyage-with-the-edited-theme",
+                &["editing-the-theme-file-recolours-the-window-without-a-relaunch"],
             ),
             (
                 Journey::Profile,
-                "seeded-core-document-kept",
-                &["live-edit-recolours", "second-build-keeps-voyage"],
-            ),
-            (Journey::Portals, "dock-portal", &["open-portal"]),
-            (
-                Journey::Portals,
-                "portal-across-fleets",
-                &["open-portal", "dock-portal"],
+                "a-second-build-leaves-other-core-documents-unchanged",
+                &[
+                    "editing-the-theme-file-recolours-the-window-without-a-relaunch",
+                    "a-second-build-opens-the-same-voyage-with-the-edited-theme",
+                ],
             ),
             (
                 Journey::Portals,
-                "portal-stays-in-its-voyage",
-                &["open-portal", "dock-portal", "portal-across-fleets"],
+                "dragging-the-avatar-onto-a-portal-docks-it-at-full-size",
+                &["the-portals-button-opens-a-terminal-portal-without-changing-the-fleet"],
             ),
             (
                 Journey::Portals,
-                "hide-portals",
-                &["open-portal", "dock-portal", "portal-across-fleets"],
+                "a-portal-stays-shown-with-the-same-shell-on-every-fleet",
+                &[
+                    "the-portals-button-opens-a-terminal-portal-without-changing-the-fleet",
+                    "dragging-the-avatar-onto-a-portal-docks-it-at-full-size",
+                ],
+            ),
+            (
+                Journey::Portals,
+                "a-portal-is-hidden-in-other-voyages-and-keeps-the-dock",
+                &[
+                    "the-portals-button-opens-a-terminal-portal-without-changing-the-fleet",
+                    "dragging-the-avatar-onto-a-portal-docks-it-at-full-size",
+                    "a-portal-stays-shown-with-the-same-shell-on-every-fleet",
+                ],
+            ),
+            (
+                Journey::Portals,
+                "ctrl-alt-p-hides-the-portal-column-and-keeps-its-shell-running",
+                &[
+                    "the-portals-button-opens-a-terminal-portal-without-changing-the-fleet",
+                    "dragging-the-avatar-onto-a-portal-docks-it-at-full-size",
+                    "a-portal-stays-shown-with-the-same-shell-on-every-fleet",
+                ],
             ),
             (
                 Journey::Portals,
                 "avatar-click-beside-hidden-portals-changes-nothing",
                 &[
-                    "open-portal",
-                    "dock-portal",
-                    "portal-across-fleets",
-                    "hide-portals",
+                    "the-portals-button-opens-a-terminal-portal-without-changing-the-fleet",
+                    "dragging-the-avatar-onto-a-portal-docks-it-at-full-size",
+                    "a-portal-stays-shown-with-the-same-shell-on-every-fleet",
+                    "ctrl-alt-p-hides-the-portal-column-and-keeps-its-shell-running",
                 ],
             ),
             (
                 Journey::Portals,
-                "show-portals",
+                "the-portals-button-shows-the-hidden-portal-again",
                 &[
-                    "open-portal",
-                    "dock-portal",
-                    "portal-across-fleets",
-                    "hide-portals",
+                    "the-portals-button-opens-a-terminal-portal-without-changing-the-fleet",
+                    "dragging-the-avatar-onto-a-portal-docks-it-at-full-size",
+                    "a-portal-stays-shown-with-the-same-shell-on-every-fleet",
+                    "ctrl-alt-p-hides-the-portal-column-and-keeps-its-shell-running",
                 ],
             ),
             (
                 Journey::Portals,
-                "close-portal",
+                "closing-a-portal-hides-it-and-keeps-its-shell-running",
                 &[
-                    "open-portal",
-                    "dock-portal",
-                    "portal-across-fleets",
-                    "hide-portals",
-                    "show-portals",
+                    "the-portals-button-opens-a-terminal-portal-without-changing-the-fleet",
+                    "dragging-the-avatar-onto-a-portal-docks-it-at-full-size",
+                    "a-portal-stays-shown-with-the-same-shell-on-every-fleet",
+                    "ctrl-alt-p-hides-the-portal-column-and-keeps-its-shell-running",
+                    "the-portals-button-shows-the-hidden-portal-again",
                 ],
             ),
             (
                 Journey::Portals,
-                "closed-portal-keeps-the-voyager-command",
+                "the-voyager-command-still-works-in-a-closed-portals-shell",
                 &[
-                    "open-portal",
-                    "dock-portal",
-                    "portal-across-fleets",
-                    "hide-portals",
-                    "show-portals",
-                    "close-portal",
+                    "the-portals-button-opens-a-terminal-portal-without-changing-the-fleet",
+                    "dragging-the-avatar-onto-a-portal-docks-it-at-full-size",
+                    "a-portal-stays-shown-with-the-same-shell-on-every-fleet",
+                    "ctrl-alt-p-hides-the-portal-column-and-keeps-its-shell-running",
+                    "the-portals-button-shows-the-hidden-portal-again",
+                    "closing-a-portal-hides-it-and-keeps-its-shell-running",
                 ],
             ),
             (
                 Journey::QuitRestore,
-                "relaunch-reattaches",
+                "relaunching-reattaches-to-the-same-shells-with-their-earlier-output",
                 &[
-                    "voyager-starts-at-launch",
-                    "quit-and-keep",
-                    "voyager-rebinds-after-relaunch",
-                    "voyager-resumes-when-ended",
+                    "launch-starts-exactly-one-voyager-with-a-fresh-session",
+                    "quitting-the-app-leaves-core-and-every-shell-running",
+                    "relaunch-rebinds-to-the-real-voyager-when-its-saved-terminal-is-wrong",
+                    "an-ended-voyager-resumes-its-session-on-the-next-launch",
                 ],
             ),
             (
                 Journey::QuitRestore,
-                "relaunch-adopts-and-attaches",
+                "a-program-labelled-while-quit-appears-as-a-vessel-after-relaunch",
                 &[
-                    "voyager-starts-at-launch",
-                    "quit-and-keep",
-                    "relaunch-reattaches",
-                    "voyager-rebinds-after-relaunch",
-                    "voyager-resumes-when-ended",
+                    "launch-starts-exactly-one-voyager-with-a-fresh-session",
+                    "quitting-the-app-leaves-core-and-every-shell-running",
+                    "relaunching-reattaches-to-the-same-shells-with-their-earlier-output",
+                    "relaunch-rebinds-to-the-real-voyager-when-its-saved-terminal-is-wrong",
+                    "an-ended-voyager-resumes-its-session-on-the-next-launch",
                 ],
             ),
             (
                 Journey::QuitRestore,
-                "a-live-voyager-is-kept-through-the-home-portal-removal",
+                "relaunch-removes-the-old-voyager-home-portal-and-keeps-voyager-running",
                 &[
-                    "voyager-starts-at-launch",
-                    "quit-and-keep",
-                    "relaunch-reattaches",
-                    "relaunch-adopts-and-attaches",
-                    "voyager-rebinds-after-relaunch",
-                    "voyager-resumes-when-ended",
+                    "launch-starts-exactly-one-voyager-with-a-fresh-session",
+                    "quitting-the-app-leaves-core-and-every-shell-running",
+                    "relaunching-reattaches-to-the-same-shells-with-their-earlier-output",
+                    "a-program-labelled-while-quit-appears-as-a-vessel-after-relaunch",
+                    "relaunch-rebinds-to-the-real-voyager-when-its-saved-terminal-is-wrong",
+                    "an-ended-voyager-resumes-its-session-on-the-next-launch",
                 ],
             ),
             (
                 Journey::Portals,
-                "reopen-portal",
+                "reopening-a-closed-portal-shows-the-same-running-shell",
                 &[
-                    "open-portal",
-                    "dock-portal",
-                    "portal-across-fleets",
-                    "hide-portals",
-                    "show-portals",
-                    "close-portal",
+                    "the-portals-button-opens-a-terminal-portal-without-changing-the-fleet",
+                    "dragging-the-avatar-onto-a-portal-docks-it-at-full-size",
+                    "a-portal-stays-shown-with-the-same-shell-on-every-fleet",
+                    "ctrl-alt-p-hides-the-portal-column-and-keeps-its-shell-running",
+                    "the-portals-button-shows-the-hidden-portal-again",
+                    "closing-a-portal-hides-it-and-keeps-its-shell-running",
                 ],
             ),
             (
                 Journey::Portals,
-                "relaunch-restores-portal",
+                "relaunch-restores-the-portal-with-its-dock-and-shell",
                 &[
-                    "open-portal",
-                    "dock-portal",
-                    "portal-across-fleets",
-                    "hide-portals",
-                    "show-portals",
-                    "close-portal",
-                    "reopen-portal",
+                    "the-portals-button-opens-a-terminal-portal-without-changing-the-fleet",
+                    "dragging-the-avatar-onto-a-portal-docks-it-at-full-size",
+                    "a-portal-stays-shown-with-the-same-shell-on-every-fleet",
+                    "ctrl-alt-p-hides-the-portal-column-and-keeps-its-shell-running",
+                    "the-portals-button-shows-the-hidden-portal-again",
+                    "closing-a-portal-hides-it-and-keeps-its-shell-running",
+                    "reopening-a-closed-portal-shows-the-same-running-shell",
                 ],
             ),
-            (Journey::Chat, "open-chat-look", &["open-chat"]),
-            (Journey::Chat, "send-message", &["open-chat"]),
-            (Journey::Chat, "long-answer-look", &["open-chat"]),
             (
                 Journey::Chat,
-                "scroll-and-follow",
-                &["open-chat", "send-message"],
-            ),
-            (Journey::Chat, "answer-drawn-whole", &["open-chat"]),
-            (
-                Journey::Chat,
-                "message-while-voyager-works-goes-at-once",
-                &["open-chat"],
+                "the-open-chat-draws-messages-above-an-outlined-composer",
+                &["opening-the-chat-shows-an-empty-composer-and-sends-nothing"],
             ),
             (
                 Journey::Chat,
-                "message-taken-into-the-running-turn",
-                &["open-chat"],
+                "a-sent-message-reaches-voyager-once-and-its-answer-is-drawn-below",
+                &["opening-the-chat-shows-an-empty-composer-and-sends-nothing"],
             ),
-            (Journey::Chat, "collapsed-chat-look", &["open-chat"]),
-            (Journey::Chat, "collapse-and-reopen", &["open-chat"]),
             (
                 Journey::Chat,
-                "home-with-chat-open",
-                &["open-chat", "collapse-and-reopen"],
+                "a-long-answer-stays-inside-the-chat-with-a-clean-margin",
+                &["opening-the-chat-shows-an-empty-composer-and-sends-nothing"],
             ),
-            (Journey::Chat, "failed-turn-is-drawn", &["open-chat"]),
             (
                 Journey::Chat,
-                "failed-turn-look",
-                &["open-chat", "failed-turn-is-drawn"],
+                "the-chat-follows-new-answers-and-the-wheel-scrolls-back",
+                &[
+                    "opening-the-chat-shows-an-empty-composer-and-sends-nothing",
+                    "a-sent-message-reaches-voyager-once-and-its-answer-is-drawn-below",
+                ],
             ),
-            (Journey::Chat, "rename-while-voyager-works", &["open-chat"]),
             (
                 Journey::Chat,
-                "typed-reply-only-in-chat",
-                &["open-chat", "send-message"],
+                "a-streaming-answer-is-hidden-under-thinking-until-drawn-whole",
+                &["opening-the-chat-shows-an-empty-composer-and-sends-nothing"],
             ),
-            (Journey::Chat, "peek-stays-here", &["open-chat"]),
+            (
+                Journey::Chat,
+                "a-message-sent-mid-turn-reaches-voyager-and-gets-its-own-answer",
+                &["opening-the-chat-shows-an-empty-composer-and-sends-nothing"],
+            ),
+            (
+                Journey::Chat,
+                "a-message-folded-into-the-running-turn-gets-one-answer-for-both",
+                &["opening-the-chat-shows-an-empty-composer-and-sends-nothing"],
+            ),
+            (
+                Journey::Chat,
+                "beside-a-collapsed-sidebar-the-chat-fits-with-a-clean-margin",
+                &["opening-the-chat-shows-an-empty-composer-and-sends-nothing"],
+            ),
+            (
+                Journey::Chat,
+                "collapsing-the-sidebar-or-reopening-the-chat-keeps-the-draft",
+                &["opening-the-chat-shows-an-empty-composer-and-sends-nothing"],
+            ),
+            (
+                Journey::Chat,
+                "opening-home-keeps-the-chat-draft-and-the-dock-unchanged",
+                &[
+                    "opening-the-chat-shows-an-empty-composer-and-sends-nothing",
+                    "collapsing-the-sidebar-or-reopening-the-chat-keeps-the-draft",
+                ],
+            ),
+            (
+                Journey::Chat,
+                "a-failed-turn-is-drawn-with-its-error-and-send-returns",
+                &["opening-the-chat-shows-an-empty-composer-and-sends-nothing"],
+            ),
+            (
+                Journey::Chat,
+                "a-failed-turns-long-error-wraps-at-the-end-of-the-chat",
+                &[
+                    "opening-the-chat-shows-an-empty-composer-and-sends-nothing",
+                    "a-failed-turn-is-drawn-with-its-error-and-send-returns",
+                ],
+            ),
+            (
+                Journey::Chat,
+                "renaming-a-fleet-mid-turn-saves-at-once-and-sends-voyager-nothing",
+                &["opening-the-chat-shows-an-empty-composer-and-sends-nothing"],
+            ),
+            (
+                Journey::Chat,
+                "answers-to-lines-typed-in-voyagers-terminal-stay-out-of-the-chat",
+                &[
+                    "opening-the-chat-shows-an-empty-composer-and-sends-nothing",
+                    "a-sent-message-reaches-voyager-once-and-its-answer-is-drawn-below",
+                ],
+            ),
+            (
+                Journey::Chat,
+                "voyager-peeking-another-fleet-leaves-the-selection-and-dock-unchanged",
+                &["opening-the-chat-shows-an-empty-composer-and-sends-nothing"],
+            ),
             (
                 Journey::Chat,
                 "copy-from-the-chat-box-puts-the-selection-on-the-clipboard",
-                &["open-chat"],
+                &["opening-the-chat-shows-an-empty-composer-and-sends-nothing"],
             ),
             (
                 Journey::CanvasStack,
-                "applied-equals-proposal",
-                &["voyager-creates-a-voyage-and-vessel", "quit"],
-            ),
-            (
-                Journey::CanvasStack,
-                "applied-update-is-drawn",
+                "voyagers-canvas-update-is-saved-exactly-as-proposed-and-changes-nothing-else",
                 &[
-                    "voyager-creates-a-voyage-and-vessel",
-                    "applied-equals-proposal",
-                    "quit",
+                    "voyager-creates-a-voyage-and-a-vessel-each-exactly-once",
+                    "quitting-leaves-core-running",
                 ],
             ),
             (
                 Journey::CanvasStack,
-                "selection-after-relaunch",
+                "the-window-draws-the-updated-canvas-without-a-relaunch",
                 &[
-                    "voyager-creates-a-voyage-and-vessel",
-                    "applied-equals-proposal",
-                    "quit",
+                    "voyager-creates-a-voyage-and-a-vessel-each-exactly-once",
+                    "voyagers-canvas-update-is-saved-exactly-as-proposed-and-changes-nothing-else",
+                    "quitting-leaves-core-running",
+                ],
+            ),
+            (
+                Journey::CanvasStack,
+                "relaunch-draws-the-canvas-with-the-same-view-selected",
+                &[
+                    "voyager-creates-a-voyage-and-a-vessel-each-exactly-once",
+                    "voyagers-canvas-update-is-saved-exactly-as-proposed-and-changes-nothing-else",
+                    "quitting-leaves-core-running",
                 ],
             ),
             (
                 Journey::AgentSplit,
-                "voyager-resizes-a-split",
-                &["bad-split-places-nothing"],
+                "voyager-can-resize-a-split-to-the-requested-share",
+                &["a-misplaced-label-or-unknown-placement-adds-no-vessel"],
             ),
             (
                 Journey::AgentSplit,
-                "agent-resize-refused",
-                &["bad-split-places-nothing", "voyager-resizes-a-split"],
-            ),
-            (
-                Journey::AgentSplit,
-                "agent-split-keeps-maximize",
-                &["bad-split-places-nothing", "voyager-resizes-a-split"],
-            ),
-            (
-                Journey::AgentSplit,
-                "new-piece-shows-after-unmaximize",
+                "an-agent-other-than-voyager-is-refused-a-split-resize",
                 &[
-                    "bad-split-places-nothing",
-                    "voyager-resizes-a-split",
-                    "agent-split-keeps-maximize",
+                    "a-misplaced-label-or-unknown-placement-adds-no-vessel",
+                    "voyager-can-resize-a-split-to-the-requested-share",
+                ],
+            ),
+            (
+                Journey::AgentSplit,
+                "an-agents-new-vessel-leaves-the-maximized-vessel-maximized",
+                &[
+                    "a-misplaced-label-or-unknown-placement-adds-no-vessel",
+                    "voyager-can-resize-a-split-to-the-requested-share",
+                ],
+            ),
+            (
+                Journey::AgentSplit,
+                "after-restore-the-agents-new-vessel-is-drawn-beside-the-maximized-one",
+                &[
+                    "a-misplaced-label-or-unknown-placement-adds-no-vessel",
+                    "voyager-can-resize-a-split-to-the-requested-share",
+                    "an-agents-new-vessel-leaves-the-maximized-vessel-maximized",
                 ],
             ),
             (
                 Journey::CoreEvents,
-                "silent-program-is-unknown",
-                &["foreground-reaches-agents-list"],
+                "an-agent-that-never-reported-shows-no-status-or-popover",
+                &["the-agents-row-follows-the-foreground-program-within-1-s"],
             ),
             (
                 Journey::CoreEvents,
-                "report-stays-until-replaced",
-                &["foreground-reaches-agents-list"],
+                "a-reported-working-status-stays-for-3-s-of-silence",
+                &["the-agents-row-follows-the-foreground-program-within-1-s"],
             ),
             (
                 Journey::AgentSplit,
-                "voyager-split-clears-maximize",
-                &["bad-split-places-nothing", "voyager-resizes-a-split"],
+                "a-split-by-voyager-ends-the-maximize-and-draws-both-vessels",
+                &[
+                    "a-misplaced-label-or-unknown-placement-adds-no-vessel",
+                    "voyager-can-resize-a-split-to-the-requested-share",
+                ],
             ),
             (
                 Journey::TerminalInput,
-                "a-drag-released-over-another-terminal-does-not-copy-that-terminals-older-selection",
+                "a-drag-released-over-another-terminal-leaves-its-older-selection-uncopied",
                 &["input-reaches-one-terminal-while-another-floods"],
             ),
             (
                 Journey::TerminalInput,
-                "a-click-reaches-only-the-vessel-under-it-between-a-terminal-and-a-declared-vessel",
+                "a-click-reaches-only-the-vessel-under-it-not-its-neighbour",
                 &[
-                    "drag-selects-text",
+                    "a-drag-highlights-only-the-dragged-text",
                     "input-reaches-one-terminal-while-another-floods",
                 ],
             ),
             (
                 Journey::AdoptByLabel,
-                "command-fleet-holds-only-its-agent",
-                &["command-creates-fleet"],
+                "a-fleet-the-voyager-command-created-holds-only-its-labelled-agent",
+                &["the-voyager-command-creates-a-fleet-and-status-names-the-caller"],
             ),
             (
                 Journey::Arrangement,
-                "layout-save-load-then-home",
-                &["split-below"],
+                "loading-a-saved-arrangement-restores-a-closed-vessel-and-its-shell",
+                &["split-below-stacks-a-new-shell-under-the-vessel"],
             ),
             (
                 Journey::CodexVoyager,
-                "dock-note-reaches-the-next-turn",
+                "the-next-turn-tells-the-model-where-the-avatar-is-docked",
                 &[
                     "rules-and-skills-reach-the-first-turn",
-                    "voyager-commands-on-the-server-keep-authority",
+                    "a-voyager-command-the-codex-model-runs-acts-as-the-bound-voyager",
                 ],
             ),
             (
                 Journey::DailyStart,
-                "rollback-runs-the-previous-build",
+                "rollback-returns-to-the-first-build-and-keeps-every-program",
                 &[
-                    "starts-installed-build",
-                    "update-and-restart-keeps-programs",
+                    "voyager-start-launches-only-the-installed-build",
+                    "updating-to-a-second-build-keeps-every-program-and-the-voyage",
                 ],
             ),
             (
                 Journey::DailyStart,
-                "failed-build-returns",
+                "a-build-that-fails-to-start-returns-to-the-current-build",
                 &[
-                    "starts-installed-build",
-                    "update-and-restart-keeps-programs",
-                    "rollback-runs-the-previous-build",
+                    "voyager-start-launches-only-the-installed-build",
+                    "updating-to-a-second-build-keeps-every-program-and-the-voyage",
+                    "rollback-returns-to-the-first-build-and-keeps-every-program",
                 ],
             ),
             (
@@ -1345,39 +1453,39 @@ mod tests {
             (
                 Journey::Settings,
                 "restart-stops-only-voyager-and-starts-the-chosen-agent",
-                &["restart-waits-for-the-turn"],
+                &["restart-voyager-waits-for-the-running-turn-to-end"],
             ),
             (
                 Journey::Settings,
                 "restart-on-the-same-agent-resumes-the-same-conversation",
                 &[
-                    "restart-waits-for-the-turn",
+                    "restart-voyager-waits-for-the-running-turn-to-end",
                     "restart-stops-only-voyager-and-starts-the-chosen-agent",
                 ],
             ),
             (
                 Journey::AgentSwitch,
-                "claude-to-codex-points-at-claudes-transcript",
-                &["codex-to-claude-points-at-codexs-rollout"],
+                "switching-from-claude-to-codex-hands-over-claudes-transcript",
+                &["switching-from-codex-to-claude-hands-over-codexs-rollout"],
             ),
             (
                 Journey::AgentSwitch,
-                "a-missing-transcript-is-said-not-hidden",
+                "a-missing-transcript-is-reported-to-the-person-and-the-new-agent",
                 &[
-                    "codex-to-claude-points-at-codexs-rollout",
-                    "claude-to-codex-points-at-claudes-transcript",
+                    "switching-from-codex-to-claude-hands-over-codexs-rollout",
+                    "switching-from-claude-to-codex-hands-over-claudes-transcript",
                 ],
             ),
             (
                 Journey::AgentSwitch,
-                "the-handoff-is-sent-once",
-                &["codex-to-claude-points-at-codexs-rollout"],
+                "the-handoff-is-sent-once-and-not-again-on-the-next-start",
+                &["switching-from-codex-to-claude-hands-over-codexs-rollout"],
             ),
             (
                 Journey::Settings,
                 "a-file-broken-before-the-next-start-starts-the-last-good-agent",
                 &[
-                    "restart-waits-for-the-turn",
+                    "restart-voyager-waits-for-the-running-turn-to-end",
                     "restart-stops-only-voyager-and-starts-the-chosen-agent",
                 ],
             ),
@@ -1385,7 +1493,7 @@ mod tests {
                 Journey::Settings,
                 "a-voyager-entry-that-cannot-start-says-why-in-plain-words",
                 &[
-                    "restart-waits-for-the-turn",
+                    "restart-voyager-waits-for-the-running-turn-to-end",
                     "restart-stops-only-voyager-and-starts-the-chosen-agent",
                     "a-file-broken-before-the-next-start-starts-the-last-good-agent",
                 ],
@@ -1423,7 +1531,10 @@ mod tests {
     #[test]
     fn a_partial_run_says_in_its_summary_that_it_is_not_a_journey_pass() -> Result<()> {
         let journey = Journey::SocketDock;
-        let selection = picked(journey, &["avatar-click-away-changes-nothing"])?;
+        let selection = picked(
+            journey,
+            &["a-click-on-the-avatar-docked-on-a-fleet-changes-nothing"],
+        )?;
         let summary = selection.summary().expect("a partial run has a summary");
         assert!(
             summary.starts_with(&format!(
@@ -1486,27 +1597,42 @@ mod tests {
     #[test]
     fn left_out_cases_are_skipped_in_order_and_the_partial_run_says_what_ran() -> Result<()> {
         let journey = Journey::SocketDock;
-        let selection = picked(journey, &["typing-right-after-a-dock-reaches-the-vessel"])?;
+        let selection = picked(
+            journey,
+            &["a-key-typed-50-ms-after-a-dock-reaches-the-docked-vessel"],
+        )?;
         let mut outcomes = Outcomes::new(journey, PathBuf::from("unsaved"), selection);
         for case in journey.cases() {
             judge(&mut outcomes, case, held())?;
         }
         assert!(outcomes.passed() && outcomes.unrun().is_none());
         let statuses = statuses(&outcomes);
-        assert_eq!(statuses[0], "socket-dock-takes-keyboard:passed");
-        assert_eq!(statuses[1], "reread-keeps-clicked-pane:left-out");
-        assert_eq!(statuses[2], "redock-takes-keyboard:left-out");
+        assert_eq!(
+            statuses[0],
+            "a-dock-from-voyagers-terminal-gives-the-vessel-the-keyboard:passed"
+        );
+        assert_eq!(
+            statuses[1],
+            "a-rename-from-voyager-leaves-the-keyboard-on-the-clicked-vessel:left-out"
+        );
+        assert_eq!(
+            statuses[2],
+            "a-second-dock-on-the-same-vessel-takes-the-keyboard-back:left-out"
+        );
         assert_eq!(
             statuses[3],
-            "typing-right-after-a-dock-reaches-the-vessel:passed"
+            "a-key-typed-50-ms-after-a-dock-reaches-the-docked-vessel:passed"
         );
         let saved = serde_json::to_value(outcomes.selection())?;
         assert_eq!(saved["partial"], true);
         assert_eq!(
             saved["picked"],
-            json!(["typing-right-after-a-dock-reaches-the-vessel"])
+            json!(["a-key-typed-50-ms-after-a-dock-reaches-the-docked-vessel"])
         );
-        assert_eq!(saved["included"], json!(["socket-dock-takes-keyboard"]));
+        assert_eq!(
+            saved["included"],
+            json!(["a-dock-from-voyagers-terminal-gives-the-vessel-the-keyboard"])
+        );
         assert_eq!(
             saved["leftOut"].as_array().map(Vec::len),
             Some(journey.cases().len() - 2)
@@ -1523,7 +1649,8 @@ mod tests {
         assert_eq!(outcomes.unrun(), Some(last));
         let message = outcomes.unrun_message(last);
         assert!(
-            message.contains(last) && message.contains("split-vessel"),
+            message.contains(last)
+                && message.contains("splitting-a-vessel-right-runs-a-new-shell-beside-it"),
             "{message}"
         );
         assert!(!outcomes.passed());
