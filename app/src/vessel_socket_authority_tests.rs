@@ -1,4 +1,4 @@
-use super::tests::{recorded, services, terminal};
+use super::tests::{answering, recorded, services, terminal, workspace};
 use super::*;
 use voyager_principles::serves;
 
@@ -628,6 +628,51 @@ fn confirming_or_cancelling_a_voyage_close_is_refused_to_voyager_and_every_vesse
     assert!(seen.lock().unwrap().is_empty());
 }
 
+#[test]
+fn every_focus_hook_gets_the_dock_and_only_voyagers_gets_voyagers_rules() {
+    let call = answering(workspace());
+    let binding = Binding::unbound();
+    binding.bind(terminal("t1")).unwrap();
+    let printed = |id: &str| {
+        let reply = answer(
+            &services(&call),
+            &binding,
+            &Mutex::default(),
+            &Replies::default(),
+            &VesselId("vessel-1".into()),
+            &terminal(id),
+            r#"{"command":"focus"}"#,
+        );
+        let words = ["focus", "--hook", "claude"].map(String::from);
+        let Some(crate::voyager_agent::Hooked::Printed(output)) =
+            crate::voyager_agent::hook(&words, String::new, move |_| Some(reply))
+        else {
+            panic!("the focus hook printed nothing for {id}");
+        };
+        let output: serde_json::Value = serde_json::from_str(&output).unwrap();
+        output["hookSpecificOutput"]["additionalContext"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    let session = "This is the app's background Voyager session";
+    let voyager = printed("t1");
+    assert!(voyager.starts_with("VoyagerShell focus at this prompt"));
+    assert!(voyager.contains(session));
+    assert!(voyager.contains(&crate::spoken::reply_rule()));
+    for other in ["t2", "t9"] {
+        let text = printed(other);
+        assert!(
+            text.starts_with("VoyagerShell focus at this prompt"),
+            "{other}"
+        );
+        assert!(text.contains("\"revision\""), "{other}");
+        assert!(!text.contains(session), "{other}");
+        assert!(!text.contains(&crate::spoken::reply_rule()), "{other}");
+        assert!(!text.contains(crate::spoken::REPLY_MARKER), "{other}");
+    }
+}
+
 serves!(
     Principle::ArrangementIsThePersons,
     focus_vessel_is_refused_even_to_voyager_and_points_to_peek,
@@ -637,6 +682,7 @@ serves!(
 serves!(
     Principle::AuthorityIsThePersons,
     another_vessels_workspace_calls_keep_no_scope,
+    every_focus_hook_gets_the_dock_and_only_voyagers_gets_voyagers_rules,
     confirming_or_cancelling_a_voyage_close_is_refused_to_voyager_and_every_vessel_with_nothing_queued,
     creating_a_vessel_with_no_placement_to_sit_beside_and_maximizing_one_are_offered_only_to_the_bound_terminal,
     focus_vessel_is_refused_even_to_voyager_and_points_to_peek,

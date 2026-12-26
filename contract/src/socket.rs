@@ -46,12 +46,6 @@ pub enum TurnKind {
     Typed,
 }
 
-impl TurnKind {
-    pub fn is_typed(&self) -> bool {
-        *self == Self::Typed
-    }
-}
-
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct VesselRequest {
@@ -141,8 +135,8 @@ pub enum SocketReply {
     },
     Focus {
         focus: Focus,
-        #[serde(default, skip_serializing_if = "TurnKind::is_typed")]
-        source: TurnKind,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        source: Option<TurnKind>,
     },
     Noted,
     Workspace {
