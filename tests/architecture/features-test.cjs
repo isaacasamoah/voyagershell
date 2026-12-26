@@ -48,7 +48,7 @@ const INPUTS = {
     features: [clipboard, chat, verification-environment]
 checks:
   - feature: verification-environment
-    run: cargo test --locked --manifest-path tests/native/Cargo.toml
+    check: verifier-tests
 `,
   "tests/architecture/vocabulary.yaml": `settings:
   generated:
@@ -64,11 +64,24 @@ contexts:
     guide: README.md
     owns: [tests/native/]
 `,
-  ".github/workflows/checks.yml": `jobs:
-  checks:
-    steps:
-      - run: npm test
-      - run: cargo test --locked --manifest-path tests/native/Cargo.toml
+  "tests/native/src/check.rs": `pub const CHECKS: &[Check] = &[
+    Check {
+        id: "node-tests",
+        run: &["npm", "test"],
+    },
+    Check {
+        id: "verifier-tests",
+        run: &["cargo", "test"],
+    },
+];
+
+#[cfg(test)]
+mod tests {
+    const PASSES: Check = Check {
+        id: "passes",
+        run: &["sh", "-c", "exit 0"],
+    };
+}
 `,
   "tests/native/src/journey.rs": `Journey::Portals => "portals" in "portals.rs",
 Journey::Workspace => "workspace" in "workspace.rs",
@@ -316,18 +329,29 @@ test("a feature with every tier none and no check no longer passes", () => {
   );
   fails(
     check(files),
-    "FAIL verification-environment has no journey, name one in tests/native/features.toml or a CI check in architecture/atlas-features.yaml",
+    "FAIL verification-environment has no journey, name one in tests/native/features.toml or a check in architecture/atlas-features.yaml",
   );
 });
 
-test("a named check that CI does not run fails", () => {
+test("a named check that is not in the check table fails", () => {
   const files = scratch();
   edit(files, "architecture/atlas-features.yaml", (text) =>
-    text.replace("cargo test --locked", "cargo test"),
+    text.replace("verifier-tests", "verifier-test"),
   );
   fails(
     check(files),
-    'verification-environment: check "cargo test --manifest-path tests/native/Cargo.toml" is not a run step',
+    'verification-environment: check "verifier-test" is not a check in tests/native/src/check.rs',
+  );
+});
+
+test("a check that only the table's own unit tests define does not count", () => {
+  const files = scratch();
+  edit(files, "architecture/atlas-features.yaml", (text) =>
+    text.replace("verifier-tests", "passes"),
+  );
+  fails(
+    check(files),
+    'verification-environment: check "passes" is not a check in tests/native/src/check.rs',
   );
 });
 
@@ -339,17 +363,17 @@ test("an empty atlas file reports its groups cleanly", () => {
   assert.ok(!result.out.includes("Cannot read properties"), result.out);
 });
 
-test("a CI check on a feature that names a journey fails", () => {
+test("a check on a feature that names a journey fails", () => {
   const files = scratch();
   edit(files, "architecture/atlas-features.yaml", (text) =>
     text.replace(
       "checks:\n",
-      "checks:\n  - feature: portals\n    run: npm test\n",
+      "checks:\n  - feature: portals\n    check: node-tests\n",
     ),
   );
   fails(
     check(files),
-    "FAIL portals names a journey, so it cannot take a CI check in architecture/atlas-features.yaml",
+    "FAIL portals names a journey, so it cannot take a check in architecture/atlas-features.yaml",
   );
 });
 

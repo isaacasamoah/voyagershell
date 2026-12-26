@@ -4,20 +4,18 @@ Use the Node, Rust, Zig and Herdr Core versions that `.github/workflows/checks.y
 
 ## Checks
 
-Prepare the pinned SDK in each worktree, then run the CI steps locally. `ci:local` runs `npm test` and every step from `features:check` on, so the four checks before it are listed separately.
+Prepare the pinned SDK in each worktree, then run every check CI runs. One command runs them all, in CI's order, from the repository root and without the Core and display variables.
 
 ```sh
 python3 desktop/prepare-sdk.py
 npm ci --ignore-scripts
-python3 -m unittest discover -s .claude/hooks -p 'test_*.py'
-npm run format:check
-npm run contract:check
-npm run architecture:check
 npm run ci:local
 cargo build --release --locked -p voyager-desktop -p voyager-app --bin voyager-shell --bin voyager
 ```
 
-Run `npm run ci:local` before you call a change code-ready, inside your own load control such as `heavy`, because it starts the cargo builds. It and the comment and prose checks read the diff from the merge base with `origin/main`, so commit first, or pass `--base <rev>`.
+`npm run ci:local` is `voyager-verification check --base origin/main`. It prints `PASS` or `FAIL` and the time for each check, keeps going after a failure and ends with the failed ids. `npm run ci:local -- --only rust-lints,prose` runs just those, and `npm run ci:local -- --base <rev>` changes the revision that the notices, comments and prose checks diff against.
+
+Run it before you call a change code-ready, inside your own load control such as `heavy`, because it starts the cargo builds. It reads the diff from the base, so commit first. CI runs the same command, with `--base HEAD^1`.
 
 Keep the prepared SDK checkout and installed dependency checkouts intact. Keep X11 presentation and the monitor clock in the platform patches in `desktop/patches/`, and application contracts, terminals and avatar timing in their owners. Record the selected patches with any measured release artifact.
 

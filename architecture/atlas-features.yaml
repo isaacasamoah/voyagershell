@@ -58,4 +58,4 @@ groups:
 
 checks:
   - feature: verification-environment
-    run: cargo test --locked --manifest-path tests/native/Cargo.toml
+    check: verifier-tests
