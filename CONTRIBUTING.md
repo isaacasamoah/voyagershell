@@ -29,8 +29,8 @@ Performance measurements use `target/release/voyager-shell` from a release build
 
 Every change passes one verification chain. Unit tests check one owner at a time. Native journeys in `tests/native`
 drive the real app with `voyager-verification`. The feature map in
-`tests/native/features.toml` and `architecture/features.yaml` ties each feature
-to its sources and journeys, and a pull request that changes any file the app
+`tests/native/features.toml` ties each feature to its sources and to the
+journeys or check that prove it, and a pull request that changes any file the app
 is built or tested from needs the `journeys/merge` status that `voyager-verification status`
 posts after its journeys pass. The architecture checks in
 `tests/architecture` keep each file with one owner, as
