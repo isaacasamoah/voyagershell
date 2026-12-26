@@ -21,7 +21,7 @@ const VESSEL_VARIABLES: [&str; 4] = [
 const READY_LIMIT: Duration = Duration::from_secs(60);
 const CORE: &str = "VOYAGER_HC";
 const CORE_NAMES: [&str; 2] = ["herdr-core", "hc"];
-const INSTALLED_CORE: &str = ".local/bin";
+const INSTALLED_CORE: &str = crate::install::BIN;
 const CORE_ANSWER: Duration = Duration::from_secs(2);
 const POLL: Duration = Duration::from_millis(50);
 
@@ -209,7 +209,7 @@ fn launch(
         .linked(Link::Current)
         .map_err(|error| NotStarted::Refused(error.to_string()))?
         .ok_or_else(|| NotStarted::Refused("No build is installed as current".into()))?;
-    let logs = install.root().join("logs");
+    let logs = install.root().join(crate::install::LOGS);
     fs::create_dir_all(&logs).map_err(|error| NotStarted::Refused(error.to_string()))?;
     let stamp = SystemTime::now()
         .duration_since(UNIX_EPOCH)
