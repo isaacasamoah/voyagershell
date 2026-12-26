@@ -56,9 +56,9 @@ features:
     platforms: [linux]
     checks: []
     native_journeys: [splits-and-arrangements]
-    docs: [docs/arrangement.md, docs/terminal.md, docs/workspace.md]
-    sources: [app/src/panels.rs, desktop/src/arrangement.rs, docs/arrangement.md, 'desktop/canvas/panel-view.*']
-    code: [app/src/panels.rs, desktop/canvas/panel-view.js, desktop/canvas/panel-view.ts, desktop/src/arrangement.rs, docs/arrangement.md]
+    docs: [docs/terminal.md, docs/workspace.md]
+    sources: [app/src/panels.rs, desktop/src/arrangement.rs, 'desktop/canvas/panel-view.*']
+    code: [app/src/panels.rs, desktop/canvas/panel-view.js, desktop/canvas/panel-view.ts, desktop/src/arrangement.rs]
   - id: vessels
     name: Vessels
     summary: 'Split a terminal Vessel beside another through the chooser, see its shell run and rename it.'
@@ -321,9 +321,9 @@ features:
     platforms: [linux]
     checks: []
     native_journeys: [splits-and-arrangements]
-    docs: [docs/layouts.md, docs/terminal.md]
-    sources: [desktop/canvas/navigation-view.ts, desktop/canvas/menu.ts, docs/layouts.md]
-    code: [desktop/canvas/menu.ts, desktop/canvas/navigation-view.ts, docs/layouts.md]
+    docs: [docs/terminal.md]
+    sources: [desktop/canvas/navigation-view.ts, desktop/canvas/menu.ts]
+    code: [desktop/canvas/menu.ts, desktop/canvas/navigation-view.ts]
   - id: worktrees
     name: Worktrees
     summary: 'Create and switch git worktrees from a Vessel.'

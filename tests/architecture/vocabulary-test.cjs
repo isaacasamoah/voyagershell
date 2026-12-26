@@ -519,9 +519,7 @@ test("the gate names a planted retired form end to end", () => {
   assert.doesNotMatch(result.out, /NaN/);
 });
 
-const TABLE_TEXT = `settings:
-  skip: ['docs/glossary.md']
-contexts:
+const TABLE_TEXT = `contexts:
   - id: placement
     name: Placement
     summary: 'Decides where each Vessel sits.'
@@ -576,11 +574,11 @@ test("the vocabulary check passes a consistent table and tree", () => {
   assert.deepStrictEqual(problems(), []);
 });
 
-test("the vocabulary check names a stale glossary", () => {
+test("the vocabulary check names a stale context map", () => {
   const tree = consistent();
-  tree["docs/glossary.md"] += "\nextra\n";
+  tree["docs/context-map.md"] += "\nextra\n";
   assert.deepStrictEqual(problems(TABLE_TEXT, tree), [
-    STALE("docs/glossary.md"),
+    STALE("docs/context-map.md"),
   ]);
 });
 
@@ -694,7 +692,7 @@ test("the vocabulary check names a code name that is gone", () => {
   ]);
 });
 
-test("renaming a glossary code name out of the product makes the check fail", () => {
+test("renaming a term's code name out of the product makes the check fail", () => {
   const tree = consistent();
   for (const name of Object.keys(tree))
     if (!name.startsWith("docs/"))
@@ -712,9 +710,9 @@ test("the vocabulary check names a deleted document as stale", () => {
   ]);
 });
 
-test("the gate names a stale glossary and a gone code name", () => {
+test("the gate names a stale context map and a gone code name", () => {
   const tree = consistent();
-  tree["docs/glossary.md"] += "\nextra\n";
+  tree["docs/context-map.md"] += "\nextra\n";
   tree["app/src/workspace.rs"] = "pub struct VoyageId;\n";
   const result = run(tree, {
     rules: rulesOf("one-vocabulary"),
@@ -722,7 +720,7 @@ test("the gate names a stale glossary and a gone code name", () => {
   });
   expectFailure(
     result,
-    `NEW one-vocabulary: ${STALE("docs/glossary.md")}`,
+    `NEW one-vocabulary: ${STALE("docs/context-map.md")}`,
     "NEW one-vocabulary: term Fleet names code FleetId, which is gone",
   );
 });

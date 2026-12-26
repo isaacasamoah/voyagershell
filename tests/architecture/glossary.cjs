@@ -4,10 +4,7 @@ const { parse } = require("./yaml.cjs");
 const { nested } = require("./owners.cjs");
 const { phrases, isText } = require("./vocabulary.cjs");
 
-const DOCS = {
-  glossary: "docs/glossary.md",
-  map: "docs/context-map.md",
-};
+const MAP = "docs/context-map.md";
 const SOURCE = "tests/architecture/vocabulary.yaml";
 const TABLE_PREFIX = "tests/architecture/";
 const GENERATE = "npm run vocabulary:generate";
@@ -105,33 +102,6 @@ function retiredUse(rules, table) {
   return problems;
 }
 
-function glossary(table) {
-  const { terms, retired, contexts } = model(table);
-  const name = new Map(contexts.map((context) => [context.id, context.name]));
-  const lines = [
-    "# Glossary",
-    "",
-    `Generated from \`${SOURCE}\` by \`${GENERATE}\`. Edit the table, then regenerate.`,
-    "",
-    "Each word has one meaning and one owning context. Use these words in code,",
-    "docs and UI. The [context map](context-map.md) lists the files each context owns.",
-    "Retired words fail `npm run vocabulary:check`.",
-    "",
-    "| Word | Meaning | Owner | Retired words |",
-    "| --- | --- | --- | --- |",
-  ];
-  for (const term of [...terms].sort((a, b) => a.term.localeCompare(b.term))) {
-    const old = retired
-      .filter((entry) => entry.term === term.term)
-      .map((entry) => `\`${entry.words}\``)
-      .join(", ");
-    lines.push(
-      `| ${term.term} | ${term.meaning} | ${name.get(term.context)} | ${old} |`,
-    );
-  }
-  return `${lines.join("\n")}\n`;
-}
-
 function contextMap(table) {
   const { terms, contexts } = model(table);
   const lines = [
@@ -143,7 +113,6 @@ function contextMap(table) {
     "app with its own files and its own words. Each context below owns the files",
     "and the words listed with it. A context defines its own words and may use the",
     "words of another context that it lists.",
-    "The [glossary](glossary.md) defines every word.",
   ];
   for (const context of contexts) {
     const own = terms.filter((term) => term.context === context.id);
@@ -172,10 +141,7 @@ function contextMap(table) {
 }
 
 function documents(table) {
-  return new Map([
-    [DOCS.glossary, glossary(table)],
-    [DOCS.map, contextMap(table)],
-  ]);
+  return new Map([[MAP, contextMap(table)]]);
 }
 
 function stale(table, snapshot) {

@@ -4,9 +4,9 @@ This guide explains how the workspace of the native candidate works under the
 canvas. The native candidate is the Rust and GPUI app. It is not yet an accepted
 replacement for the retained Electron reference. It
 covers who owns each change, how programs and agents reach the app, how the app
-reports and settles the result of a request, and how it stores the layout. Read
-[Learn VoyagerShell by running it](README.md) first. The [glossary](glossary.md)
-defines Voyage, Fleet, Vessel, Portal and the other terms used here.
+reports and settles the result of a request, and how it stores the layout. The
+vocabulary table in `tests/architecture/vocabulary.yaml` defines Voyage, Fleet,
+Vessel, Portal and the other terms used here.
 
 ## Libraries and entry points
 

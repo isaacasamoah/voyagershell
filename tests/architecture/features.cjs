@@ -9,7 +9,6 @@ const REGISTRY = "tests/native/features.toml";
 const VOCABULARY = "tests/architecture/vocabulary.yaml";
 const GROUPS = "architecture/atlas-features.yaml";
 const MAP = "architecture/features.yaml";
-const PAGE = "docs/features.md";
 const JOURNEYS = "tests/native/src/journey.rs";
 const VERIFY = ".agents/skills/verify/features";
 const TIERS = ["behavior", "performance", "visual", "debug"];
@@ -248,36 +247,6 @@ function mapText(model) {
   return stringify({ features: model.features });
 }
 
-function pageText(model) {
-  const link = (doc) => `[${doc}](${path.posix.relative("docs", doc)})`;
-  const rows = model.features.map((feature) =>
-    [
-      feature.name,
-      model.groups.find((group) => group.id === feature.group).name,
-      feature.owner,
-      feature.proof,
-      feature.native_journeys.join(", ") || "-",
-      feature.docs.map(link).join(", ") || "-",
-    ].join(" | "),
-  );
-  return `# Feature map
-
-Generated from \`${REGISTRY}\`, \`${GROUPS}\` and the context owners in \`${VOCABULARY}\` by \`npm run features:generate\`. Edit those inputs, then regenerate. The complete map with code paths and state is \`${MAP}\`.
-
-The feature map ties each feature of the app to its source files and the journeys that prove it. A journey is a test that drives the real app.
-
-The \`proof\` column says how a feature is proven. It is \`native\` when a native journey covers the feature. It is \`tests\` when the feature has no journey and a check named in \`${GROUPS}\` is its proof. Such a feature is shown as proven by its tests. Only a feature with no journey may take such a check.
-
-## Before merge
-
-A pull request that changes any file the app is built or tested from needs a \`journeys/merge\` status on its head commit. \`voyager-verification status --folder <verdict folder>\` posts it after the journeys that \`voyager-verification features --changed <base>..HEAD --journeys\` lists have passed on that commit. A pull request that changes only files outside the app, as \`OUTSIDE_APP\` in \`tests/native/src/features.rs\` lists them, gets the status from CI. [How a change is verified](../tests/native/README.md#how-a-change-is-verified) has the steps.
-
-| Feature | Group | Owner | Proof | Native journeys | Docs |
-| --- | --- | --- | --- | --- | --- |
-${rows.map((row) => `| ${row} |`).join("\n")}
-`;
-}
-
 function options(argv) {
   const chosen = { write: false, repository: path.join(__dirname, "../..") };
   for (let at = 0; at < argv.length; at++) {
@@ -293,10 +262,7 @@ function options(argv) {
 }
 
 function outputs(model) {
-  return [
-    [MAP, mapText(model)],
-    [PAGE, pageText(model)],
-  ];
+  return [[MAP, mapText(model)]];
 }
 
 function verify(tree, out) {
@@ -346,7 +312,7 @@ function main(argv, out = (text) => process.stdout.write(`${text}\n`)) {
   }
   for (const [file, text] of outputs(model))
     fs.writeFileSync(path.join(repository, file), text);
-  out(`wrote ${MAP} and ${PAGE} for ${model.features.length} features`);
+  out(`wrote ${MAP} for ${model.features.length} features`);
   return 0;
 }
 
@@ -373,11 +339,9 @@ module.exports = {
   build,
   verify,
   mapText,
-  pageText,
   matcher,
   main,
   MAP,
-  PAGE,
   GROUPS,
   REGISTRY,
 };
