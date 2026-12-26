@@ -1,0 +1,565 @@
+use crate::manifest;
+use anyhow::{Context, Result, bail, ensure};
+use std::io::{self, Write};
+use std::os::unix::process::ExitStatusExt;
+use std::path::Path;
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
+use voyager_principles::Principle;
+
+pub const AMBIENT: [&str; 7] = [
+    "HC_SOCKET",
+    "HC_SESSION",
+    "HC_TERMINAL_ID",
+    "HC_SCOPE",
+    "HC_TERMINAL_SOCKET",
+    "DISPLAY",
+    "WAYLAND_DISPLAY",
+];
+
+const DEFAULT_BASE: &str = "HEAD^1";
+
+pub struct Check {
+    pub id: &'static str,
+    run: &'static [&'static str],
+    base: bool,
+    pub serves: &'static [Principle],
+}
+
+pub const CHECKS: &[Check] = &[
+    Check {
+        id: "hook-tests",
+        run: &[
+            "python3",
+            "-m",
+            "unittest",
+            "discover",
+            "-s",
+            ".claude/hooks",
+            "-p",
+            "test_*.py",
+        ],
+        base: false,
+        serves: &[Principle::ChecksTellTheTruth],
+    },
+    Check {
+        id: "format",
+        run: &["npm", "run", "format:check"],
+        base: false,
+        serves: &[],
+    },
+    Check {
+        id: "node-tests",
+        run: &["npm", "test"],
+        base: false,
+        serves: &[Principle::ChecksTellTheTruth],
+    },
+    Check {
+        id: "contract",
+        run: &["npm", "run", "contract:check"],
+        base: false,
+        serves: &[Principle::OneSourceForEachFact],
+    },
+    Check {
+        id: "architecture",
+        run: &["npm", "run", "architecture:check"],
+        base: false,
+        serves: &[Principle::OneSourceForEachFact],
+    },
+    Check {
+        id: "feature-map",
+        run: &["npm", "run", "features:check"],
+        base: false,
+        serves: &[Principle::OneSourceForEachFact],
+    },
+    Check {
+        id: "notices",
+        run: &["npm", "run", "notices:check", "--"],
+        base: true,
+        serves: &[Principle::OneSourceForEachFact],
+    },
+    Check {
+        id: "core-schema",
+        run: &["npm", "run", "core-schema:check"],
+        base: false,
+        serves: &[Principle::OneSourceForEachFact],
+    },
+    Check {
+        id: "comments",
+        run: &["npm", "run", "comments:check", "--"],
+        base: true,
+        serves: &[Principle::OneSourceForEachFact],
+    },
+    Check {
+        id: "prose",
+        run: &["npm", "run", "prose:check", "--"],
+        base: true,
+        serves: &[Principle::OneSourceForEachFact],
+    },
+    Check {
+        id: "rust-format",
+        run: &["cargo", "fmt", "--all", "--check"],
+        base: false,
+        serves: &[],
+    },
+    Check {
+        id: "rust-tests",
+        run: &["cargo", "test", "--workspace", "--locked"],
+        base: false,
+        serves: &[],
+    },
+    Check {
+        id: "rust-lints",
+        run: &[
+            "cargo",
+            "clippy",
+            "--workspace",
+            "--all-targets",
+            "--locked",
+            "--",
+            "-D",
+            "warnings",
+        ],
+        base: false,
+        serves: &[],
+    },
+    Check {
+        id: "verifier-format",
+        run: &[
+            "cargo",
+            "fmt",
+            "--check",
+            "--manifest-path",
+            "tests/native/Cargo.toml",
+        ],
+        base: false,
+        serves: &[],
+    },
+    Check {
+        id: "verifier-lints",
+        run: &[
+            "cargo",
+            "clippy",
+            "--all-targets",
+            "--locked",
+            "--manifest-path",
+            "tests/native/Cargo.toml",
+            "--",
+            "-D",
+            "warnings",
+        ],
+        base: false,
+        serves: &[],
+    },
+    Check {
+        id: "journey-deadlines",
+        run: &[
+            "cargo",
+            "run",
+            "--locked",
+            "--manifest-path",
+            "tests/native/Cargo.toml",
+            "--",
+            "lint",
+        ],
+        base: false,
+        serves: &[Principle::ChecksTellTheTruth],
+    },
+    Check {
+        id: "verifier-tests",
+        run: &[
+            "cargo",
+            "test",
+            "--locked",
+            "--manifest-path",
+            "tests/native/Cargo.toml",
+        ],
+        base: false,
+        serves: &[Principle::ChecksTellTheTruth],
+    },
+    Check {
+        id: "core-viewers-model",
+        run: &["sh", "tests/formal/core-viewers/check.sh"],
+        base: false,
+        serves: &[Principle::ProgramsOutliveViews],
+    },
+];
+
+#[derive(Debug, Eq, PartialEq)]
+struct Options {
+    base: String,
+    only: Option<Vec<String>>,
+}
+
+fn parse(args: &[String], table: &[Check]) -> Result<Options> {
+    let mut base = None;
+    let mut only = None;
+    let mut rest = args.iter();
+    while let Some(flag) = rest.next() {
+        match flag.as_str() {
+            "--base" => base = Some(rest.next().context("--base needs a revision")?.clone()),
+            "--only" => {
+                only = Some(
+                    rest.next()
+                        .context("--only needs a check id or a comma-separated list")?
+                        .split(',')
+                        .map(str::to_owned)
+                        .collect::<Vec<_>>(),
+                );
+            }
+            other => bail!("check takes --base REV and --only ID[,ID], not {other}"),
+        }
+    }
+    if let Some(ids) = &only {
+        for id in ids {
+            ensure!(
+                table.iter().any(|check| check.id == id),
+                "unknown check {id}; the checks are {}",
+                table
+                    .iter()
+                    .map(|check| check.id)
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            );
+        }
+    }
+    Ok(Options {
+        base: base.unwrap_or_else(|| DEFAULT_BASE.to_owned()),
+        only,
+    })
+}
+
+fn command(check: &Check, base: &str, root: &Path) -> Command {
+    let (program, arguments) = check
+        .run
+        .split_first()
+        .expect("every check names a program");
+    let mut command = Command::new(program);
+    command
+        .args(arguments)
+        .current_dir(root)
+        .stdin(Stdio::null());
+    if check.base {
+        command.args(["--base", base]);
+    }
+    for name in AMBIENT {
+        command.env_remove(name);
+    }
+    command
+}
+
+#[derive(Debug, Eq, PartialEq)]
+enum Outcome {
+    Passed,
+    Exited(i32),
+    Signaled(i32),
+    NotStarted(String),
+}
+
+fn run_one(check: &Check, base: &str, root: &Path) -> (Outcome, Duration) {
+    let started = Instant::now();
+    let outcome = match command(check, base, root).status() {
+        Ok(status) if status.success() => Outcome::Passed,
+        Ok(status) => match (status.code(), status.signal()) {
+            (Some(code), _) => Outcome::Exited(code),
+            (None, signal) => Outcome::Signaled(signal.unwrap_or_default()),
+        },
+        Err(error) => Outcome::NotStarted(format!("could not start {}: {error}", check.run[0])),
+    };
+    (outcome, started.elapsed())
+}
+
+fn line(id: &str, outcome: &Outcome, took: Duration) -> String {
+    let seconds = took.as_secs_f64();
+    match outcome {
+        Outcome::Passed => format!("PASS {id} ({seconds:.1} s)"),
+        Outcome::Exited(code) => format!("FAIL {id} (exit {code}, {seconds:.1} s)"),
+        Outcome::Signaled(signal) => format!("FAIL {id} (signal {signal}, {seconds:.1} s)"),
+        Outcome::NotStarted(reason) => format!("FAIL {id} ({reason}, {seconds:.1} s)"),
+    }
+}
+
+fn execute(
+    table: &[Check],
+    options: &Options,
+    root: &Path,
+    out: &mut impl Write,
+) -> io::Result<Vec<&'static str>> {
+    let selected: Vec<&Check> = table
+        .iter()
+        .filter(|check| {
+            options
+                .only
+                .as_ref()
+                .is_none_or(|ids| ids.iter().any(|id| id == check.id))
+        })
+        .collect();
+    let began = Instant::now();
+    let mut failed = Vec::new();
+    for check in &selected {
+        let (outcome, took) = run_one(check, &options.base, root);
+        writeln!(out, "{}", line(check.id, &outcome, took))?;
+        if outcome != Outcome::Passed {
+            failed.push(check.id);
+        }
+    }
+    let total = began.elapsed().as_secs_f64();
+    if failed.is_empty() {
+        writeln!(out, "{} checks passed ({total:.1} s)", selected.len())?;
+    } else {
+        writeln!(
+            out,
+            "{} of {} checks failed ({total:.1} s): {}",
+            failed.len(),
+            selected.len(),
+            failed.join(", ")
+        )?;
+    }
+    Ok(failed)
+}
+
+fn check_with(table: &[Check], args: &[String], root: &Path, out: &mut impl Write) -> Result<i32> {
+    let options = parse(args, table)?;
+    let failed = execute(table, &options, root, out)?;
+    Ok(i32::from(!failed.is_empty()))
+}
+
+pub fn run(args: &[String]) -> Result<i32> {
+    check_with(
+        CHECKS,
+        args,
+        &manifest::repository()?,
+        &mut io::stdout().lock(),
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::alone::alone_with;
+
+    const PASSES: Check = Check {
+        id: "passes",
+        run: &["sh", "-c", "exit 0"],
+        base: false,
+        serves: &[],
+    };
+    const FAILS: Check = Check {
+        id: "fails",
+        run: &["sh", "-c", "exit 3"],
+        base: false,
+        serves: &[],
+    };
+    const LATER: Check = Check {
+        id: "later",
+        run: &["sh", "-c", "exit 0"],
+        base: false,
+        serves: &[],
+    };
+    const WITH_BASE: Check = Check {
+        id: "with-base",
+        run: &["sh", "-c", "test \"$0 $1\" = '--base some-rev'"],
+        base: true,
+        serves: &[],
+    };
+    const WITHOUT_BASE: Check = Check {
+        id: "without-base",
+        run: &["sh", "-c", "test \"$#\" -eq 0 && test \"$0\" != --base"],
+        base: false,
+        serves: &[],
+    };
+
+    fn root() -> &'static Path {
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+    }
+
+    fn arguments(args: &[&str]) -> Vec<String> {
+        args.iter().map(|arg| (*arg).to_owned()).collect()
+    }
+
+    fn go(table: &[Check], args: &[&str]) -> (Result<i32>, Vec<String>) {
+        let mut out = Vec::new();
+        let code = check_with(table, &arguments(args), root(), &mut out);
+        let lines = String::from_utf8(out)
+            .unwrap()
+            .lines()
+            .map(str::to_owned)
+            .collect();
+        (code, lines)
+    }
+
+    #[test]
+    fn a_failing_check_exits_one_names_its_id_and_leaves_the_rest_running() {
+        let (code, lines) = go(&[PASSES, FAILS, LATER], &[]);
+        assert_eq!(code.unwrap(), 1);
+        assert_eq!(lines.len(), 4, "{lines:?}");
+        assert!(lines[0].starts_with("PASS passes ("), "{lines:?}");
+        assert!(lines[1].starts_with("FAIL fails (exit 3, "), "{lines:?}");
+        assert!(lines[2].starts_with("PASS later ("), "{lines:?}");
+        assert!(
+            lines[3].starts_with("1 of 3 checks failed (") && lines[3].ends_with("): fails"),
+            "{lines:?}"
+        );
+    }
+
+    #[test]
+    fn checks_that_all_pass_exit_zero() {
+        let (code, lines) = go(&[PASSES, LATER], &[]);
+        assert_eq!(code.unwrap(), 0);
+        assert!(lines[2].starts_with("2 checks passed ("), "{lines:?}");
+    }
+
+    #[test]
+    fn a_program_that_cannot_start_fails_its_check_and_names_the_program() {
+        const MISSING: Check = Check {
+            id: "missing",
+            run: &["voyager-no-such-program"],
+            base: false,
+            serves: &[],
+        };
+        let (code, lines) = go(&[MISSING, LATER], &[]);
+        assert_eq!(code.unwrap(), 1);
+        assert!(
+            lines[0].starts_with("FAIL missing (could not start voyager-no-such-program: "),
+            "{lines:?}"
+        );
+        assert!(lines[1].starts_with("PASS later ("), "{lines:?}");
+    }
+
+    #[test]
+    fn a_check_stopped_by_a_signal_fails_and_names_the_signal() {
+        const KILLED: Check = Check {
+            id: "killed",
+            run: &["sh", "-c", "kill -9 $$"],
+            base: false,
+            serves: &[],
+        };
+        let (code, lines) = go(&[KILLED], &[]);
+        assert_eq!(code.unwrap(), 1);
+        assert!(lines[0].starts_with("FAIL killed (signal 9, "), "{lines:?}");
+    }
+
+    #[test]
+    fn only_runs_the_named_checks_in_table_order() {
+        let (code, lines) = go(&[PASSES, FAILS, LATER], &["--only", "later,passes"]);
+        assert_eq!(code.unwrap(), 0);
+        assert!(lines[0].starts_with("PASS passes ("), "{lines:?}");
+        assert!(lines[1].starts_with("PASS later ("), "{lines:?}");
+        assert!(lines[2].starts_with("2 checks passed ("), "{lines:?}");
+    }
+
+    #[test]
+    fn an_unknown_only_id_is_refused_before_any_check_runs() {
+        let (code, lines) = go(&[PASSES, FAILS], &["--only", "passes,nope"]);
+        let error = code.unwrap_err().to_string();
+        assert!(
+            error.starts_with("unknown check nope; the checks are passes, fails"),
+            "{error}"
+        );
+        assert!(lines.is_empty(), "{lines:?}");
+    }
+
+    #[test]
+    fn an_unknown_option_or_a_missing_value_is_refused() {
+        for args in [&["--bsae", "x"][..], &["--only"], &["--only", ""]] {
+            let (code, lines) = go(&[PASSES], args);
+            assert!(code.is_err(), "{args:?}");
+            assert!(lines.is_empty(), "{args:?} {lines:?}");
+        }
+    }
+
+    #[test]
+    fn the_base_is_appended_only_to_checks_that_take_one() {
+        let (code, lines) = go(&[WITH_BASE, WITHOUT_BASE], &["--base", "some-rev"]);
+        assert_eq!(code.unwrap(), 0, "{lines:?}");
+    }
+
+    #[test]
+    fn the_base_defaults_to_the_first_parent_of_head() {
+        let options = parse(&[], CHECKS).unwrap();
+        assert_eq!(options.base, "HEAD^1");
+        assert_eq!(options.only, None);
+        let (code, lines) = go(&[WITH_BASE], &[]);
+        assert_eq!(code.unwrap(), 1, "{lines:?}");
+    }
+
+    #[test]
+    fn no_check_inherits_an_ambient_variable() -> Result<()> {
+        let script: &'static str = Box::leak(
+            format!("test -z \"$(env | grep -E '^({})=')\"", AMBIENT.join("|")).into_boxed_str(),
+        );
+        let run: &'static [&'static str] = Box::leak(Box::new(["sh", "-c", script]));
+        let leaked: Vec<(&str, &str)> = AMBIENT.iter().map(|name| (*name, "leaked")).collect();
+        alone_with(&leaked, || {
+            for name in AMBIENT {
+                ensure!(
+                    std::env::var_os(name).is_some(),
+                    "{name} is not set in this process, so the check would pass for nothing"
+                );
+            }
+            let sees_none = Check {
+                id: "sees-none",
+                run,
+                base: false,
+                serves: &[],
+            };
+            let (code, lines) = go(&[sees_none], &[]);
+            ensure!(
+                code? == 0,
+                "a check inherited an ambient variable: {lines:?}"
+            );
+            Ok(())
+        })
+    }
+
+    #[test]
+    fn the_table_has_unique_kebab_case_ids_and_a_program_each() {
+        let mut seen = Vec::new();
+        for check in CHECKS {
+            assert!(
+                check
+                    .id
+                    .split('-')
+                    .all(|word| !word.is_empty()
+                        && word.bytes().all(|byte| byte.is_ascii_lowercase())),
+                "{}",
+                check.id
+            );
+            assert!(!seen.contains(&check.id), "{} is listed twice", check.id);
+            seen.push(check.id);
+            assert!(!check.run.is_empty(), "{} runs nothing", check.id);
+        }
+    }
+
+    fn workflow() -> String {
+        std::fs::read_to_string(root().join("../../.github/workflows/checks.yml")).unwrap()
+    }
+
+    #[test]
+    fn the_workflow_runs_every_check_through_the_one_step() {
+        let text = workflow();
+        let one_step = "- run: cargo run --locked --manifest-path tests/native/Cargo.toml -- check --base HEAD^1";
+        assert_eq!(text.matches(one_step).count(), 1);
+        for line in text.lines() {
+            for forbidden in ["npm run", "cargo test", "cargo clippy", "cargo fmt"] {
+                assert!(!line.contains(forbidden), "{line}");
+            }
+        }
+        for check in CHECKS {
+            let command = check.run.join(" ");
+            assert!(
+                !text.contains(&command),
+                "{} is a step of its own",
+                check.id
+            );
+        }
+    }
+
+    #[test]
+    fn the_sandbox_setup_runs_before_the_checks_that_need_it() {
+        let text = workflow();
+        let sandbox = text.find("kernel.apparmor_restrict_unprivileged_userns=0");
+        let checks = text.find("-- check --base");
+        assert!(sandbox.is_some() && sandbox < checks);
+    }
+}

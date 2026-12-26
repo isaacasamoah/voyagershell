@@ -4,7 +4,7 @@ Generated from `tests/native/features.toml`, `architecture/atlas-features.yaml` 
 
 The feature map ties each feature of the app to its source files and the journeys that prove it. A journey is a test that drives the real app.
 
-The `proof` column says how a feature is proven. It is `native` when a native journey covers the feature. It is `tests` when the feature has no journey and a CI step named in `architecture/atlas-features.yaml` is its proof. Such a feature is shown as proven by its tests. Only a feature with no journey may take such a step.
+The `proof` column says how a feature is proven. It is `native` when a native journey covers the feature. It is `tests` when the feature has no journey and a check named in `architecture/atlas-features.yaml` is its proof. Such a feature is shown as proven by its tests. Only a feature with no journey may take such a check.
 
 ## Before merge
 

@@ -46,9 +46,9 @@ hold the full mechanism.
    gate](../../docs/architecture-gate.md) explains how to read the result and
    record a known violation.
 
-`npm run ci:local` runs every CI step after the feature map gate on your
-machine, so one run shows every fault. Run it before you call a change ready.
-It starts cargo builds, so wrap it in your own load control.
+`npm run ci:local` runs every check CI runs on your machine, through
+`voyager-verification check`, so one run shows every fault. Run it before you
+call a change ready. It starts cargo builds, so wrap it in your own load control.
 
 ## Environment scope and maintenance
 

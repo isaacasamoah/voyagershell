@@ -693,7 +693,7 @@ features:
     proof: tests
     state: {behavior: none, performance: none, visual: none, debug: none}
     platforms: [linux]
-    checks: ['cargo test --locked --manifest-path tests/native/Cargo.toml']
+    checks: [verifier-tests]
     native_journeys: []
     docs: [tests/native/README.md]
     sources: ['tests/native/src/**']
@@ -709,6 +709,7 @@ features:
       - tests/native/src/audio/speech.rs
       - tests/native/src/audio/voice.rs
       - tests/native/src/battery.rs
+      - tests/native/src/check.rs
       - tests/native/src/claude.rs
       - tests/native/src/claude/selftest.rs
       - tests/native/src/claude/voyager.rs

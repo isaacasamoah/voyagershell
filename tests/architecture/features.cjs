@@ -23,7 +23,7 @@ const FIELDS = [
   "platforms",
   ...TIERS,
 ];
-const WORKFLOW = ".github/workflows/checks.yml";
+const CHECKS = "tests/native/src/check.rs";
 
 class Missing extends Error {}
 
@@ -132,9 +132,9 @@ function nativeJourneys(tree) {
 function build(tree) {
   const rows = loadRegistry(tree);
   const { groups, checks } = loadGroups(tree);
-  const workflow = read(tree, WORKFLOW);
-  const runs = new Set(
-    [...workflow.matchAll(/^\s*- run: (.+)$/gm)].map((m) => m[1].trim()),
+  const [table] = read(tree, CHECKS).split("#[cfg(test)]");
+  const checkIds = new Set(
+    [...table.matchAll(/^\s+id: "([a-z-]+)",$/gm)].map((m) => m[1]),
   );
   const vocabulary = parse(read(tree, VOCABULARY));
   const contexts = vocabulary.contexts;
@@ -143,9 +143,9 @@ function build(tree) {
   const native = nativeJourneys(tree);
   const problems = [];
   for (const check of checks)
-    if (!rows.some((row) => row.id === check.feature) || !check.run)
+    if (!rows.some((row) => row.id === check.feature) || !check.check)
       problems.push(
-        `${GROUPS}: a check needs a feature in ${REGISTRY} and a run, got ${JSON.stringify(check)}`,
+        `${GROUPS}: a check needs a feature in ${REGISTRY} and a check id, got ${JSON.stringify(check)}`,
       );
 
   const groupOf = new Map();
@@ -195,17 +195,17 @@ function build(tree) {
         );
     const own = checks.filter((check) => check.feature === id);
     for (const check of own)
-      if (!runs.has(check.run))
+      if (!checkIds.has(check.check))
         problems.push(
-          `${id}: check "${check.run}" is not a run step in ${WORKFLOW}`,
+          `${id}: check "${check.check}" is not a check in ${CHECKS}`,
         );
     if (own.length && row.journeys.length)
       problems.push(
-        `${id} names a journey, so it cannot take a CI check in ${GROUPS}`,
+        `${id} names a journey, so it cannot take a check in ${GROUPS}`,
       );
     if (!row.journeys.length && !own.length)
       problems.push(
-        `${id} has no journey, name one in ${REGISTRY} or a CI check in ${GROUPS}`,
+        `${id} has no journey, name one in ${REGISTRY} or a check in ${GROUPS}`,
       );
     const proof = row.journeys.length ? "native" : "tests";
     const docs = new Set();
@@ -233,7 +233,7 @@ function build(tree) {
       proof,
       state: Object.fromEntries(TIERS.map((tier) => [tier, row[tier]])),
       platforms: row.platforms,
-      checks: own.map((check) => check.run),
+      checks: own.map((check) => check.check),
       native_journeys: row.journeys,
       docs: [...docs].sort(),
       sources: row.sources,
@@ -266,7 +266,7 @@ Generated from \`${REGISTRY}\`, \`${GROUPS}\` and the context owners in \`${VOCA
 
 The feature map ties each feature of the app to its source files and the journeys that prove it. A journey is a test that drives the real app.
 
-The \`proof\` column says how a feature is proven. It is \`native\` when a native journey covers the feature. It is \`tests\` when the feature has no journey and a CI step named in \`${GROUPS}\` is its proof. Such a feature is shown as proven by its tests. Only a feature with no journey may take such a step.
+The \`proof\` column says how a feature is proven. It is \`native\` when a native journey covers the feature. It is \`tests\` when the feature has no journey and a check named in \`${GROUPS}\` is its proof. Such a feature is shown as proven by its tests. Only a feature with no journey may take such a check.
 
 ## Before merge
 

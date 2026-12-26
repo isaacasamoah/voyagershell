@@ -1,5 +1,6 @@
 mod source;
 
+use crate::check::CHECKS;
 use crate::journey::Journey;
 use crate::journey::controls::Basis;
 use crate::manifest;
@@ -19,6 +20,7 @@ pub enum Link {
     Journey { journey: Journey, case: String },
     Test { path: String, name: String },
     Gate(String),
+    Check(&'static str),
 }
 
 impl fmt::Display for Link {
@@ -27,6 +29,7 @@ impl fmt::Display for Link {
             Self::Journey { journey, case } => write!(f, "journey:{}/{case}", journey.name()),
             Self::Test { path, name } => write!(f, "test:{path}#{name}"),
             Self::Gate(id) => write!(f, "gate:{id}"),
+            Self::Check(id) => write!(f, "check:{id}"),
         }
     }
 }
@@ -124,6 +127,11 @@ pub fn from_code(root: &Path) -> Result<Code> {
             }
         }
     }
+    for check in CHECKS {
+        for principle in check.serves {
+            links.add(*principle, Link::Check(check.id));
+        }
+    }
     for path in rust_files(root)? {
         let text = fs::read_to_string(root.join(&path))?;
         if !text.contains("serves") {
@@ -205,7 +213,7 @@ pub fn report(code: &Code) -> Report {
             .iter()
             .map(|link| match link {
                 Link::Journey { journey, case } => control_of(*journey, case),
-                Link::Test { .. } | Link::Gate(_) => None,
+                Link::Test { .. } | Link::Gate(_) | Link::Check(_) => None,
             })
             .collect();
         let judged = marks
@@ -214,11 +222,12 @@ pub fn report(code: &Code) -> Report {
             .count();
         let _ = writeln!(
             text,
-            "{principle}: {} checks ({} journey cases, {} tests, {} rules), {judged} with a judged control",
+            "{principle}: {} checks ({} journey cases, {} tests, {} rules, {} verifier checks), {judged} with a judged control",
             links.len(),
             count(|link| matches!(link, Link::Journey { .. })),
             count(|link| matches!(link, Link::Test { .. })),
             count(|link| matches!(link, Link::Gate(_))),
+            count(|link| matches!(link, Link::Check(_))),
         );
         if links.is_empty() {
             holds = false;
@@ -328,7 +337,7 @@ mod tests {
         );
         assert!(report.text.contains("  no checks\n"), "{}", report.text);
         assert!(
-            report.text.contains("one-source-for-each-fact: 1 checks (0 journey cases, 0 tests, 1 rules), 0 with a judged control\n  no judged control case\n  gate:file-size"),
+            report.text.contains("one-source-for-each-fact: 1 checks (0 journey cases, 0 tests, 1 rules, 0 verifier checks), 0 with a judged control\n  no judged control case\n  gate:file-size"),
             "{}",
             report.text
         );
@@ -363,7 +372,7 @@ mod tests {
             "{}",
             report.text
         );
-        assert!(report.text.contains("every-effect-is-known: 1 checks (1 journey cases, 0 tests, 0 rules), 1 with a judged control"));
+        assert!(report.text.contains("every-effect-is-known: 1 checks (1 journey cases, 0 tests, 0 rules, 0 verifier checks), 1 with a judged control"));
         assert!(report.text.contains("problem: a problem\n"));
         assert!(!report.holds);
     }

@@ -9,6 +9,10 @@ use std::{
 };
 
 pub fn alone(body: impl FnOnce() -> Result<()>) -> Result<()> {
+    alone_with(&[], body)
+}
+
+pub fn alone_with(environment: &[(&str, &str)], body: impl FnOnce() -> Result<()>) -> Result<()> {
     if alone_process() {
         return body();
     }
@@ -24,6 +28,7 @@ pub fn alone(body: impl FnOnce() -> Result<()>) -> Result<()> {
             "1",
             "--nocapture",
         ])
+        .envs(environment.iter().copied())
         .output()
         .context("The test binary starts again")?;
     let printed = String::from_utf8_lossy(&output.stdout);

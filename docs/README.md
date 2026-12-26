@@ -254,8 +254,7 @@ cargo clippy --workspace --all-targets --locked -- -D warnings
 
 CONTRIBUTING.md lists more, and `.github/workflows/checks.yml` runs the hosted
 checks. A change to the app's files also needs a `journeys/merge` status, which
-a local journey run posts. `npm run ci:local` runs the CI steps from
-`npm run features:check` on, plus `npm test`, and reports every failure in one
+a local journey run posts. `npm run ci:local` runs every check CI runs and reports every failure in one
 run.
 
 These checks do not prove that the app works on screen. Native journeys drive
