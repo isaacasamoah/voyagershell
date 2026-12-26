@@ -16,22 +16,6 @@ if [ ! -f "$jar" ]; then
 fi
 echo "$digest  $jar" | sha256sum -c --quiet
 
-sync=$(sed -n 's/^Sync commit is `\([0-9a-f]\{40\}\)`\.$/\1/p' "$skill")
-if [ -z "$sync" ]; then
-    echo "$skill has no line like: Sync commit is \`<40 hex digits>\`."
-    exit 1
-fi
-if ! git -C "$root" cat-file -e "$sync^{commit}" 2>/dev/null; then
-    git -C "$root" fetch --no-tags --depth=1 origin "$sync"
-fi
-covered=$(sed -n 's/^| `\([^`]*\)` |.*/\1/p' "$skill" | sort -u)
-drift=0
-if ! git -C "$root" diff --quiet "$sync" -- $covered; then
-    echo "Covered code changed since sync commit $sync:"
-    git -C "$root" diff --stat "$sync" -- $covered
-    drift=1
-fi
-
 scratch="${TMPDIR:-$cache/work}"
 mkdir -p "$scratch"
 work=$(mktemp -d "$scratch/core-viewers.XXXXXX")
@@ -63,12 +47,6 @@ for config in CoreViewers; do
     fi
 done
 
-if [ "$drift" = 1 ]; then
-    echo "Review the covered code against the model before advancing the sync commit."
-fi
 if [ "$failed" = 1 ]; then
     exit 1
-fi
-if [ "$drift" = 1 ]; then
-    exit 2
 fi

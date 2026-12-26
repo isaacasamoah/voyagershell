@@ -13,9 +13,9 @@ npm run ci:local
 cargo build --release --locked -p voyager-desktop -p voyager-app --bin voyager-shell --bin voyager
 ```
 
-`npm run ci:local` is `voyager-verification check --base origin/main`. It prints `PASS` or `FAIL` and the time for each check, keeps going after a failure and ends with the failed ids. `npm run ci:local -- --only rust-lints,prose` runs just those, `npm run ci:local -- --job model` runs one of the four groups CI runs as parallel jobs (node, rust, verifier, model), and `npm run ci:local -- --base <rev>` changes the revision that the notices, comments and prose checks diff against.
+`npm run ci:local` is `voyager-verification check --base origin/main`. It prints `PASS` or `FAIL` and the time for each check, keeps going after a failure and ends with the failed ids. `npm run ci:local -- --only rust-lints,prose` runs just those, `npm run ci:local -- --job model` runs one of the four groups CI runs as parallel jobs (node, rust, verifier, model), and `npm run ci:local -- --base <rev>` changes the revision that the notices, comments and prose checks diff against. The model check prints `SKIP` when the diff touches neither the model, its skill nor a file the model covers, and `--only core-viewers-model` runs it anyway.
 
-Run it before you call a change code-ready, inside your own load control such as `heavy`, because it starts the cargo builds. It reads the diff from the base, so commit first. CI runs the same command once per group, as `--job NAME --base HEAD^1`.
+Run it before you call a change code-ready, inside your own load control such as `heavy`, because it starts the cargo builds. It reads the diff from the base, so commit first. CI runs the same command once per group, as `--job NAME`. Its `--base` is the first parent on a pull request and the commit a push to main replaced, so a push is judged as a whole. A manual run passes none and runs every check.
 
 Keep the prepared SDK checkout and installed dependency checkouts intact. Keep X11 presentation and the monitor clock in the platform patches in `desktop/patches/`, and application contracts, terminals and avatar timing in their owners. Record the selected patches with any measured release artifact.
 
