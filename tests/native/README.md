@@ -71,7 +71,7 @@ The environment is not yet accepted as a complete implementation of that design.
 | Portal, chat, content and authority journeys | The `portals` and `chat` journeys are native. No journey covers content and authority beyond them. |
 | Client decorations and window-manager requests (move, resize, minimise, maximise) | Implemented as `--decorations client` and the observer. `quit-and-restore` asserts the window buttons, the corner grip and the close button, and `workspace` asserts the drag, the double-click and the tab drag. See Client decorations and window requests below. |
 | Speech in and speech out on Linux | Implemented by `audio-selftest` and `run --audio on`. Samples only, no microphone or speaker. See Audio below. |
-| The real Codex program against a stand-in model | Implemented by `codex-selftest`, and by a `run` given `--codex`, which the `voyager-on-codex` and `voyager-agent-switch` journeys need and the `settings` journey needs for its cases that run Codex. See Codex stand-in below. |
+| The real Codex program against a stand-in model | Implemented by `codex-selftest`, and by a `run` given `--codex`, which the `voyager-on-codex` journey needs with `--voice-engine`, the `voyager-agent-switch` journey needs and the `settings` journey needs for its cases that run Codex. See Codex stand-in below. |
 | The real Claude Code against a stand-in model | Implemented by `claude-selftest`, and by a `run` given `--claude`, which the `voyager-on-claude` journey needs. See Claude stand-in below. |
 | Window-manager behavior, IME, other OS and performance | Not established by this pilot. Coordinate existing repair and input ownership. |
 | Configurable architecture YAML and typed Jev review | Separate later work. |
@@ -1995,14 +1995,43 @@ To run a control, use a checkout that you can discard:
    A patch that changes a canvas script changes its compiled `.js` file too,
    so no generation step is needed.
 2. Build the candidate with the release command in Build and inspect below.
-3. Run the journey against that candidate with a new evidence directory.
-4. Confirm that the run exits 1 and that `firstFailingCheck.check` in
-   `checks.json` is the control case.
+3. Run the journey against that candidate with a new evidence directory and
+   `--control PATCH`. Give the row's own `--case` list, or none for a row that runs
+   the whole journey.
+4. Read `control` in `checks.json`. `caught` is true when the row's own case failed
+   as a product failure, by an unmet expectation or an error the case raised, and the
+   failure detail holds one of the row's texts. A row with no text is caught by its
+   case alone. A candidate that exited, stopped responding or lost Core is not caught.
+   `verdict` is `caught`, or the reason it was not, which is `passed`, `another-case`,
+   `fixture`, `missing-text`, `product-down` or `inconclusive`.
 5. Revert the patch with `git apply -R` and build again before any other run.
 
 `voyager-verification journeys` prints every control of each journey. Each
 row gives its patch, the case it must fail and, where recorded, the failure text.
-`tests/native/src/journey/controls.rs` holds them as typed rows.
+`tests/native/src/journey/controls.rs` holds them as typed rows, and its `judge`
+function decides `caught`. `run --control` refuses a `--case` list that is not the
+row's. `manifest` refuses a run with role `control` that was not caught.
+
+`battery --controls` runs every row once, which is the way to run them all.
+
+```sh
+tests/native/target/debug/voyager-verification battery --controls --checkout "$checkout" --evidence /var/tmp/controls-NEW --voice-engine "$engine" --codex "$codex" --codex-sha256 "$codex_sha" --claude "$claude" --claude-sha256 "$claude_sha"
+```
+
+`$checkout` is a prepared checkout with no uncommitted changes, whose `tests/native`
+is the source the verifier was built from. For each patch the battery applies it,
+builds with `cargo build --release --locked` into the checkout's own `target`, puts
+the patch back, runs each row that uses the patch and deletes the build. A patch
+that does not apply or a build that fails leaves its rows not run, with the reason.
+A patch that cannot be put back stops the battery with an error that names it. A journey with a
+second build gets a clean source build for it. `release-update` gets a release build
+with `VOYAGER_RELEASE=1` and a source build one patch higher. A row whose journey
+needs `--voice-engine`, `--codex` or `--claude` is not run when the option is missing.
+
+`controls/` holds one folder for each row, with its `checks.json`. `controls.json`
+and `controls.md` list the rows caught, uncaught and not run, and the rows caught on
+their case alone with the detail each run showed, so a missing text can be filled in.
+Exit 0 means every row ran and was caught.
 
 The `missing-voyager-command` journey runs the app in a sandbox that holds no `voyager`
 command beside the candidate, which every other journey has. Its patch makes the

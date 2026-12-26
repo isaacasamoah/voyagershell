@@ -37,6 +37,7 @@ mod voyager_do;
 mod workspace;
 mod worktrees;
 
+use crate::diagnosis::Failure;
 use crate::lifecycle::Event;
 use crate::native::{Native, Sidebar, TalkOver};
 use crate::stall;
@@ -125,15 +126,9 @@ macro_rules! journeys {
                 }
             }
 
-            pub fn control(self) -> controls::Registered {
+            pub fn controls(self) -> Vec<controls::Registered> {
                 match self {
-                    $(Journey::$variant => controls::primary(controls::$module())),+
-                }
-            }
-
-            pub fn more_controls(self) -> Vec<controls::Registered> {
-                match self {
-                    $(Journey::$variant => controls::more(controls::$module())),+
+                    $(Journey::$variant => controls::registered(controls::$module())),+
                 }
             }
 
@@ -303,26 +298,17 @@ impl Journey {
         }
     }
 
-    #[cfg(test)]
-    pub fn controls(self) -> Vec<controls::Registered> {
-        let mut rows = vec![self.control()];
-        rows.extend(self.more_controls());
-        rows
-    }
-
     pub fn listing() -> Value {
         Self::ALL
             .iter()
             .map(|journey| {
-                let more = journey.more_controls();
-                let primary = journey.control();
                 let external: Vec<_> = journey
                     .inputs()
                     .external
                     .iter()
                     .map(|input| json!({"input":input,"asksFor":input.asks_for()}))
                     .collect();
-                json!({"journey":journey,"cases":journey.cases(),"setup":journey.setup(),"needs":journey.needs(),"externalInputs":external,"sidebar":journey.sidebar(),"smallestWindow":journey.window(),"coreDelay":journey.core_delay(),"talkOver":journey.talk_over(),"control":primary,"moreControls":more})
+                json!({"journey":journey,"cases":journey.cases(),"setup":journey.setup(),"needs":journey.needs(),"externalInputs":external,"sidebar":journey.sidebar(),"smallestWindow":journey.window(),"coreDelay":journey.core_delay(),"talkOver":journey.talk_over(),"controls":journey.controls()})
             })
             .collect()
     }
@@ -544,7 +530,7 @@ impl Outcomes {
             .find(|case| case.status == Status::Failed)?;
         let unmet = failed.verdict.first_unmet()?;
         Some(
-            json!({"check":failed.case,"blame":"product","detail":format!("The product did not meet the expectation: {unmet}"),"observed":failed.verdict.observed}),
+            json!({"check":failed.case,"blame":"product","kind":Failure::Expectation,"detail":format!("The product did not meet the expectation: {unmet}"),"observed":failed.verdict.observed}),
         )
     }
 
@@ -1773,6 +1759,7 @@ mod tests {
         let failure = outcomes.first_failure().expect("a failed case");
         assert_eq!(failure["check"], *first);
         assert_eq!(failure["blame"], "product");
+        assert_eq!(failure["kind"], "expectation");
         assert!(
             failure["detail"]
                 .as_str()
@@ -1945,7 +1932,7 @@ mod tests {
         assert!(outcomes.first_failure().is_none());
         let cause = native.diagnose(&hang);
         assert!(
-            matches!(&cause, Cause::Product(detail) if detail.contains("stopped")),
+            matches!(&cause, Cause::Down(detail) if detail.contains("stopped")),
             "A stopped candidate was not blamed on the product"
         );
         assert!(native.cleanup(true).is_empty());
