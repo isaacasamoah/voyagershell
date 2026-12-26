@@ -25,7 +25,7 @@ env:
   SAVE_CACHES: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
 
 jobs:
-  checks:
+  node:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -37,6 +37,75 @@ jobs:
         with:
           node-version: 24
           cache: npm
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
+        with:
+          version: ${{ env.ZIG_VERSION }}
+      - name: Runner image version
+        id: image
+        run: echo "version=${ImageVersion:?}" >> "$GITHUB_OUTPUT"
+      - name: Restore native library packages
+        id: apt-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/apt-archives
+          key: apt-${{ runner.os }}-${{ steps.image.outputs.version }}-${{ hashFiles('.github/native-apt-packages.txt') }}
+      - name: Native build libraries from cache
+        id: apt-hit
+        if: steps.apt-cache.outputs.cache-hit == 'true'
+        continue-on-error: true
+        timeout-minutes: 10
+        run: sudo apt-get install -y --no-install-recommends --no-download -o Dir::Cache::archives="$HOME/apt-archives/" "$HOME"/apt-archives/*.deb
+      - name: Native build libraries from mirror
+        if: steps.apt-cache.outputs.cache-hit != 'true' || steps.apt-hit.outcome == 'failure'
+        timeout-minutes: 20
+        run: |
+          set -euo pipefail
+          archives="$HOME/apt-archives"
+          mkdir -p "$archives/partial"
+          apt_options=(-o Acquire::Retries=5 -o Acquire::http::Timeout=30 -o Dir::Cache::archives="$archives")
+          sudo apt-get "${apt_options[@]}" update
+          for attempt in 1 2; do
+            xargs -a .github/native-apt-packages.txt sudo apt-get install -y --no-install-recommends --download-only "${apt_options[@]}" && break
+            [ "$attempt" = 2 ] && exit 1
+          done
+          xargs -a .github/native-apt-packages.txt sudo apt-get install -y --no-install-recommends "${apt_options[@]}"
+          sudo chown -R "$USER" "$archives"
+      - name: Restore prepared SDK
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/voyagershell
+          key: sdk-${{ runner.os }}-${{ hashFiles('desktop/prepare-sdk.py', 'desktop/patches/**') }}
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: |
+            .
+            tests/native
+          cache-bin: false
+          save-if: ${{ env.SAVE_CACHES }}
+      - run: python3 desktop/prepare-sdk.py
+      - run: npm ci --ignore-scripts
+      - name: Restore cargo-about
+        id: about-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cargo/bin/cargo-about
+          key: cargo-about-${{ runner.os }}-0.9.3-${{ env.RUST_TOOLCHAIN }}
+      - name: Install cargo-about 0.9.3
+        if: steps.about-cache.outputs.cache-hit != 'true'
+        run: cargo install --locked --version 0.9.3 --features cli cargo-about
+      - run: cargo run --locked --manifest-path tests/native/Cargo.toml -- check --job node --base HEAD^1
+
+  rust:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
         with:
           toolchain: ${{ env.RUST_TOOLCHAIN }}
@@ -93,26 +162,115 @@ jobs:
           key: sdk-${{ runner.os }}-${{ hashFiles('desktop/prepare-sdk.py', 'desktop/patches/**') }}
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
+          workspaces: |
+            .
+            tests/native
           cache-bin: false
           save-if: ${{ env.SAVE_CACHES }}
       - run: python3 desktop/prepare-sdk.py
-      - run: npm ci --ignore-scripts
-      - name: Restore cargo-about
-        id: about-cache
+      - run: cargo run --locked --manifest-path tests/native/Cargo.toml -- check --job rust --base HEAD^1
+
+  verifier:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+          components: clippy, rustfmt
+      - name: Runner image version
+        id: image
+        run: echo "version=${ImageVersion:?}" >> "$GITHUB_OUTPUT"
+      - name: Restore native library packages
+        id: apt-cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ~/.cargo/bin/cargo-about
-          key: cargo-about-${{ runner.os }}-0.9.3-${{ env.RUST_TOOLCHAIN }}
-      - name: Install cargo-about 0.9.3
-        if: steps.about-cache.outputs.cache-hit != 'true'
-        run: cargo install --locked --version 0.9.3 --features cli cargo-about
+          path: ~/apt-archives
+          key: apt-${{ runner.os }}-${{ steps.image.outputs.version }}-${{ hashFiles('.github/native-apt-packages.txt') }}
+      - name: Native build libraries from cache
+        id: apt-hit
+        if: steps.apt-cache.outputs.cache-hit == 'true'
+        continue-on-error: true
+        timeout-minutes: 10
+        run: sudo apt-get install -y --no-install-recommends --no-download -o Dir::Cache::archives="$HOME/apt-archives/" "$HOME"/apt-archives/*.deb
+      - name: Native build libraries from mirror
+        if: steps.apt-cache.outputs.cache-hit != 'true' || steps.apt-hit.outcome == 'failure'
+        timeout-minutes: 20
+        run: |
+          set -euo pipefail
+          archives="$HOME/apt-archives"
+          mkdir -p "$archives/partial"
+          apt_options=(-o Acquire::Retries=5 -o Acquire::http::Timeout=30 -o Dir::Cache::archives="$archives")
+          sudo apt-get "${apt_options[@]}" update
+          for attempt in 1 2; do
+            xargs -a .github/native-apt-packages.txt sudo apt-get install -y --no-install-recommends --download-only "${apt_options[@]}" && break
+            [ "$attempt" = 2 ] && exit 1
+          done
+          xargs -a .github/native-apt-packages.txt sudo apt-get install -y --no-install-recommends "${apt_options[@]}"
+          sudo chown -R "$USER" "$archives"
+      - name: Install Herdr Core ${{ env.HC_VERSION }}
+        run: |
+          set -euo pipefail
+          url="https://releases.herdr.dev/core/${HC_VERSION}/herdr-core-linux-x86_64.tar.gz"
+          curl -fsSL "$url" -o "$RUNNER_TEMP/hc.tar.gz"
+          echo "${HC_SHA256}  $RUNNER_TEMP/hc.tar.gz" | sha256sum --check -
+          mkdir -p "$HOME/.local/bin"
+          tar -xzf "$RUNNER_TEMP/hc.tar.gz" -C "$RUNNER_TEMP" herdr-core
+          install -m 755 "$RUNNER_TEMP/herdr-core" "$HOME/.local/bin/herdr-core"
+          ln -sf herdr-core "$HOME/.local/bin/hc"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          "$HOME/.local/bin/hc" --version
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: |
+            tests/native
+          cache-bin: false
+          save-if: ${{ env.SAVE_CACHES }}
       - name: Sandbox tools for the native crate tests
         run: |
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-      - run: cargo run --locked --manifest-path tests/native/Cargo.toml -- check --base HEAD^1
+      - run: cargo run --locked --manifest-path tests/native/Cargo.toml -- check --job verifier --base HEAD^1
       - name: Journey status when no app source changed
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
         env:
           GH_TOKEN: ${{ github.token }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: cargo run --locked --manifest-path tests/native/Cargo.toml -- status --no-app-change HEAD^1..HEAD --commit "$HEAD_SHA"
+
+  model:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: |
+            tests/native
+          cache-bin: false
+          save-if: ${{ env.SAVE_CACHES }}
+      - run: cargo run --locked --manifest-path tests/native/Cargo.toml -- check --job model --base HEAD^1
+
+  checks:
+    needs: [node, rust, verifier, model]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Every job passed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "job results: $RESULTS"
+          for result in $RESULTS; do
+            [ "$result" = success ] || exit 1
+          done
