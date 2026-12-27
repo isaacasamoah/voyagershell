@@ -157,17 +157,17 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
         Verdict::new()
             .expect("the Agents row shows the reported Working", shown.is_ok())
             .expect(
-                "hovering the Working row draws its hover text, so the check can see a popover",
-                popover.drawn(),
-            )
-            .observed("popoverPixels", popover)?
-            .expect(
                 "the row keeps showing Working for 3 s while the agent stays silent",
                 !drawn.is_empty()
                     && drawn
                         .iter()
                         .all(|label| status_in(label) == Some("Working")),
             )
+            .expect(
+                "hovering the Working row draws its hover text, so the check can see a popover",
+                popover.drawn(),
+            )
+            .observed("popoverPixels", popover)?
             .observed("rows", &drawn)
     })?;
     cases.check(native, Case::ExitShownAfterCorePause, |native| {

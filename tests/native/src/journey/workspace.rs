@@ -359,16 +359,16 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
         }
         Verdict::new()
             .expect(
+                "no header or footer says unavailable while the new Vessel opens",
+                !unavailable(&opening),
+            )
+            .expect(
                 "the new Vessel's header shows its folder and the footer its branch within a second of the click",
                 shown_at.is_some_and(|at| at.within(FOLDER_SHOWN)),
             )
             .expect(
                 "once shown, the folder and branch stay shown while the canvas reads them again",
                 stayed,
-            )
-            .expect(
-                "no header or footer says unavailable while the new Vessel opens",
-                !unavailable(&opening),
             )
             .expect(
                 "each click saved its Vessel as the Fleet's last used one, a layout change",

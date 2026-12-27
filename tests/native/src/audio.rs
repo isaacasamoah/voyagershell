@@ -16,6 +16,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use speech::{Samples, Speech};
 use std::fs;
+use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::Duration;
@@ -203,6 +204,10 @@ impl Stack {
             folder,
         };
         let runtime = Path::new(sandbox::RUNTIME);
+        fs::DirBuilder::new()
+            .recursive(true)
+            .mode(0o700)
+            .create(runtime.join("pulse"))?;
         for daemon in DAEMONS {
             let owned = system.spawn(
                 &Path::new("/usr/bin").join(daemon),

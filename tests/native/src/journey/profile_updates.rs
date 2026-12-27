@@ -167,7 +167,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
     cases.check(native, Case::KeptEditDraws, |native| {
         native.close()?;
         native.edit_profile_file(KEPT_CANVAS, KEPT_CANVAS_BYTES)?;
-        native.launch()?;
+        native.launch_unprepared()?;
         let drawn = native.observe(
             "the workspace drawn with a kept file that cannot load",
             |seen| seen.shows(&Target::HOME).then_some(()),

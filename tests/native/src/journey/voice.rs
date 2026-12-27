@@ -64,7 +64,12 @@ cases! {
     PausesBetweenSentencesReachVoyagerWhole serves Principle::VoiceIsThePersons => "a-request-with-pauses-only-between-sentences-reaches-voyager-whole",
     UnheardPieceIsMarked serves Principle::VoiceIsThePersons => "an-unheard-piece-is-marked-and-the-rest-arrives",
     ClickMidPieceSendsEveryWord serves Principle::VoiceIsThePersons => "a-click-off-mid-sentence-sends-every-word-spoken-before-it",
-    BackstopPieceIsWrittenWhole serves Principle::VoiceIsThePersons => "run-on-speech-is-cut-at-60-s-and-written-down-whole",
+    BackstopPieceIsWrittenWhole serves Principle::VoiceIsThePersons => "run-on-speech-is-cut-at-60-s-and-written-down-whole";
+    "only-the-spoken-turn-gets-a-spoken-reply" needs "voyagers-whole-final-message-is-spoken-after-the-words-are-sent",
+    "a-sentence-over-25-words-splits-at-its-last-comma" needs "a-long-reply-is-heard-with-at-most-10-percent-word-errors",
+    "a-comma-free-sentence-over-25-words-is-cut-at-25-words" needs "a-long-reply-is-heard-with-at-most-10-percent-word-errors",
+    "numbers-are-spoken-as-words" needs "a-long-reply-is-heard-with-at-most-10-percent-word-errors",
+    "a-long-reply-pauses-at-most-700-ms-except-while-rendering" needs "a-long-reply-is-heard-with-at-most-10-percent-word-errors",
 }
 
 pub const CONTROL: Case = Case::NoCaptureWithoutClick;
@@ -664,7 +669,7 @@ fn drive_cases(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             .observed("standInScreen", screen)?
             .observed("textScan", text)
     })?;
-    let Some(said) = cases.make(native, Case::ReplyIsSpoken, |native| {
+    let said = cases.make(native, Case::ReplyIsSpoken, |native| {
         let said = voice::converse(native, &DOCK_ON_THIS_FLEET, "reply")?;
         let judged = voice::judge_reply(native, "reply", SPOKEN_AS, OTHER)?;
         let verdict = Verdict::new()
@@ -687,11 +692,9 @@ fn drive_cases(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             .observed("conversation", json!(said))?
             .observed("judgement", json!(judged))?;
         Ok((verdict, Some(said)))
-    })?
-    else {
-        return Ok(());
-    };
+    })?;
     cases.check(native, Case::TypedReplyIsSilent, |native| {
+        let said = said.as_ref().context("No spoken reply was judged")?;
         let ever = voice::spoken_ever(native)?;
         Verdict::new()
             .expect(
@@ -705,7 +708,7 @@ fn drive_cases(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             .observed("spokenTexts", &said.spoken_texts)?
             .observed("spokenEver", ever)
     })?;
-    let Some(long) = cases.make(native, Case::LongReplyIsClear, |native| {
+    let long = cases.make(native, Case::LongReplyIsClear, |native| {
         let said = voice::converse_long(native, &OPEN_THE_ROADMAP, "long-reply")?;
         anyhow::ensure!(
             said.spoken_texts.iter().any(|text| text.starts_with(LONG_START)),
@@ -729,11 +732,10 @@ fn drive_cases(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             .observed("pieceStartsMs", piece_starts(&said.marks))?
             .observed("conversation", json!(said))?;
         Ok((verdict, Some(said)))
-    })?
-    else {
-        return Ok(());
-    };
-    let pieces = pieces_of(&long.marks);
+    })?;
+    let pieces = long
+        .as_ref()
+        .map_or_else(Vec::new, |long| pieces_of(&long.marks));
     cases.check(native, Case::LongSentenceSplitsAtAComma, |_| {
         Verdict::new()
             .expect(
@@ -765,6 +767,7 @@ fn drive_cases(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             .observed("loggedCuts", logged)
     })?;
     cases.check(native, Case::NumbersAreSpokenAsWords, |_| {
+        let long = long.as_ref().context("No long reply was judged")?;
         Verdict::new()
             .expect(
                 "the reply's numbers, percent and decimal are spoken as words",
@@ -787,13 +790,14 @@ fn drive_cases(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             .observed("spokenTexts", &long.spoken_texts)
     })?;
     cases.check(native, Case::LongReplyWaitsOnlyForRendering, |native| {
+        let long = long.as_ref().context("No long reply was judged")?;
         let opened = voice::marks_between(
             &long.marks,
             "speaker-opened",
             "speech-started",
             "speech-ended",
         );
-        let pauses = voice::pauses(native, "long-reply", &long, PAUSE_FLOOR_MS)?;
+        let pauses = voice::pauses(native, "long-reply", long, PAUSE_FLOOR_MS)?;
         let rendered: Vec<u64> = long
             .marks
             .iter()

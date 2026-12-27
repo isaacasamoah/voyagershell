@@ -1578,6 +1578,51 @@ mod tests {
                     "a-file-broken-before-the-next-start-starts-the-last-good-agent",
                 ],
             ),
+            (
+                Journey::Voice,
+                "only-the-spoken-turn-gets-a-spoken-reply",
+                &[
+                    "the-voice-engine-loads-and-the-control-reads-start-voice",
+                    "the-app-binds-a-live-voyager-at-launch",
+                    "voyagers-whole-final-message-is-spoken-after-the-words-are-sent",
+                ],
+            ),
+            (
+                Journey::Voice,
+                "a-sentence-over-25-words-splits-at-its-last-comma",
+                &[
+                    "the-voice-engine-loads-and-the-control-reads-start-voice",
+                    "the-app-binds-a-live-voyager-at-launch",
+                    "a-long-reply-is-heard-with-at-most-10-percent-word-errors",
+                ],
+            ),
+            (
+                Journey::Voice,
+                "a-comma-free-sentence-over-25-words-is-cut-at-25-words",
+                &[
+                    "the-voice-engine-loads-and-the-control-reads-start-voice",
+                    "the-app-binds-a-live-voyager-at-launch",
+                    "a-long-reply-is-heard-with-at-most-10-percent-word-errors",
+                ],
+            ),
+            (
+                Journey::Voice,
+                "numbers-are-spoken-as-words",
+                &[
+                    "the-voice-engine-loads-and-the-control-reads-start-voice",
+                    "the-app-binds-a-live-voyager-at-launch",
+                    "a-long-reply-is-heard-with-at-most-10-percent-word-errors",
+                ],
+            ),
+            (
+                Journey::Voice,
+                "a-long-reply-pauses-at-most-700-ms-except-while-rendering",
+                &[
+                    "the-voice-engine-loads-and-the-control-reads-start-voice",
+                    "the-app-binds-a-live-voyager-at-launch",
+                    "a-long-reply-is-heard-with-at-most-10-percent-word-errors",
+                ],
+            ),
         ];
         for (journey, later, earlier) in table {
             let selection = picked(*journey, &[*later])?;

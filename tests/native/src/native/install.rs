@@ -2,9 +2,9 @@ use super::loopback::{self, Loopback};
 use super::{Defect, Native, REQUEST_PATIENCE};
 use crate::inspection::Target;
 use crate::sandbox;
-use crate::system::{Identity, Owned, Pinned, TimedOut, digest, parent, stamp};
+use crate::system::{Identity, Owned, PATIENCE, Pinned, TimedOut, digest, parent, poll, stamp};
 use crate::x11::Observed;
-use anyhow::{Context, Result, ensure};
+use anyhow::{Context, Result, bail, ensure};
 use serde::Serialize;
 use serde_json::json;
 use std::fs::{self, File};
@@ -21,6 +21,7 @@ const BUILDS: &str = "builds";
 const START_PATIENCE: Duration = Duration::from_secs(150);
 const UPDATE_PATIENCE: Duration = Duration::from_secs(60);
 const POLL: Duration = Duration::from_millis(50);
+const CHILD_LOOK: Duration = Duration::from_millis(5);
 const COUNTER: &str = "if [ -z \"$BASH_EXECUTION_STRING\" ] && mkdir ~/.counting 2>/dev/null; then\n  i=0\n  while :; do echo \"count $i\"; i=$((i+1)); sleep 0.5; done\nfi\n";
 pub const STAND_IN_LINE: &str = "stand-in: exiting before it is ready";
 const SITE: &str = "site";
@@ -54,6 +55,29 @@ struct Release {
     site: PathBuf,
     loopback: Loopback,
     versions: Versions,
+}
+
+fn runs_from(builds: &Path, pid: u32) -> bool {
+    fs::read_link(format!("/proc/{pid}/exe")).is_ok_and(|executable| executable.starts_with(builds))
+}
+
+fn handed_over(builds: &Path, pid: u32) -> Result<Option<Owned>> {
+    let me = std::process::id();
+    let handed = poll(PATIENCE, CHILD_LOOK, true, || {
+        if !runs_from(builds, pid) {
+            return Ok(Some(false));
+        }
+        Ok(parent(pid).is_ok_and(|parent| parent == me).then_some(true))
+    })?;
+    match handed {
+        Some(true) => Owned::adopt(pid).map(Some),
+        Some(false) => Ok(None),
+        None => bail!(
+            "Process {pid} still runs from {} under process {}, so it was not handed to the verifier",
+            builds.display(),
+            parent(pid)?
+        ),
+    }
 }
 
 fn reported(path: &Path) -> Result<String> {
@@ -359,8 +383,7 @@ impl Install {
             .flatten()
             .filter_map(|entry| {
                 let pid = entry.file_name().to_str()?.parse().ok()?;
-                let executable = fs::read_link(entry.path().join("exe")).ok()?;
-                executable.starts_with(&builds).then_some(pid)
+                runs_from(&builds, pid).then_some(pid)
             })
             .collect()
     }
@@ -591,6 +614,7 @@ impl Native {
             .into_iter()
             .filter(|pid| !shells.contains(pid))
             .collect();
+        let builds = install.root.join(BUILDS);
         let launched = install
             .logs()?
             .into_iter()
@@ -609,7 +633,9 @@ impl Native {
         let mut strays = Vec::new();
         let mut taken = None;
         for pid in fresh {
-            let owned = Owned::adopt(pid)?;
+            let Some(owned) = handed_over(&builds, pid)? else {
+                continue;
+            };
             if taken.is_none() {
                 taken = Some(owned);
             } else {
@@ -777,6 +803,7 @@ impl Native {
             .into_iter()
             .filter(|pid| !apps.contains(pid))
             .collect();
+        let builds = install.root.join(BUILDS);
         let launched = install
             .logs()?
             .into_iter()
@@ -795,7 +822,9 @@ impl Native {
         let mut strays = Vec::new();
         let mut taken = None;
         for pid in fresh {
-            let owned = Owned::adopt(pid)?;
+            let Some(owned) = handed_over(&builds, pid)? else {
+                continue;
+            };
             if self.viewer.is_none() && taken.is_none() {
                 taken = Some(owned);
             } else {
@@ -848,5 +877,42 @@ impl Native {
             self.bind_core()?;
         }
         self.present()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::scratch::Scratch;
+    use std::io::{BufRead, BufReader, Write};
+
+    #[test]
+    fn a_program_the_app_is_still_starting_is_not_taken_for_a_second_app() -> Result<()> {
+        let scratch = Scratch::new("handed-over")?;
+        let builds = fs::canonicalize(scratch.path())?;
+        let shell = builds.join(SHELL);
+        fs::copy("/bin/bash", &shell)?;
+        let mut app = Command::new(&shell)
+            .args([
+                "-c",
+                "exec 3<&0; (read -r _ <&3; exec /bin/sleep 1) & echo $!; wait",
+            ])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()?;
+        let mut line = String::new();
+        BufReader::new(app.stdout.take().context("No output")?).read_line(&mut line)?;
+        let starting: u32 = line.trim().parse()?;
+        ensure!(runs_from(&builds, starting) && parent(starting)? == app.id());
+        let mut release = app.stdin.take().context("No input")?;
+        let released = std::thread::spawn(move || {
+            sleep(POLL);
+            release.write_all(b"\n")
+        });
+        let child = handed_over(&builds, starting)?;
+        released.join().expect("the release thread ended")?;
+        assert!(child.is_none());
+        assert!(handed_over(&builds, app.id())?.is_some());
+        Ok(())
     }
 }
