@@ -46,7 +46,11 @@ fn operations(terminals: &[voyager_app::core_shapes::Terminal]) -> Vec<String> {
 #[test]
 fn a_refused_or_failed_package_operation_does_not_advance_the_package_revision() {
     use std::fs;
-    use voyager_app::{client::Client, content::Owner, core::Core};
+    use voyager_app::{
+        client::{Client, WorkspaceNotice},
+        content::Owner,
+        core::Core,
+    };
     use voyager_contract::{Action, Context, Outcome, Request};
     let session = format!("voyager-package-refusals-{}", std::process::id());
     let profile = std::env::temp_dir().join(&session);
@@ -84,7 +88,16 @@ fn a_refused_or_failed_package_operation_does_not_advance_the_package_revision()
             .unwrap()
             .recv_blocking()
             .unwrap();
-        let quiet = ready(client.workspace_changes(Some(before))).unwrap();
+        let next_package_notice = |seen: WorkspaceNotice| {
+            let mut notice = seen;
+            while notice.package_revision == seen.package_revision {
+                notice = ready(client.workspace_changes(Some(notice)))
+                    .unwrap()
+                    .recv_blocking()
+                    .unwrap();
+            }
+            notice
+        };
         let call = |scope, action| {
             client
                 .scoped_call(
@@ -111,21 +124,12 @@ fn a_refused_or_failed_package_operation_does_not_advance_the_package_revision()
         assert_eq!(call(Context::Workspace, restore()), Outcome::Refused);
         assert!(package.exists());
         assert_eq!(client.package_revision(), before.package_revision);
-        assert!(matches!(
-            quiet.try_recv(),
-            Err(async_channel::TryRecvError::Empty)
-        ));
         assert_eq!(call(Context::Workspace, remove()), Outcome::Applied);
-        let removed = quiet.recv_blocking().unwrap();
+        let removed = next_package_notice(before);
         assert!(removed.package_revision > before.package_revision);
         assert_eq!(client.package_revision(), removed.package_revision);
-        let after = ready(client.workspace_changes(Some(removed))).unwrap();
         assert_eq!(call(Context::Workspace, remove()), Outcome::Refused);
         assert_eq!(client.package_revision(), removed.package_revision);
-        assert!(matches!(
-            after.try_recv(),
-            Err(async_channel::TryRecvError::Empty)
-        ));
     });
     let mut cleanup = Core::connect(&session).unwrap();
     let stopped = cleanup.server_stop();

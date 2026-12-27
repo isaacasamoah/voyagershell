@@ -17,7 +17,7 @@ as separate evidence. Missing proof is not a pass.
 Work in the selected checkout. Prepare the pinned SDK and build once:
 
 ```sh
-python3 desktop/prepare-sdk.py
+desktop/prepare-sdk
 CARGO_BUILD_JOBS=1 cargo build --manifest-path tests/native/Cargo.toml --locked --offline
 ```
 

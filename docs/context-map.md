@@ -255,6 +255,7 @@ Draws the Canvas and the Avatar and binds the native window to the application o
 Owns files:
 
 - `desktop/build.rs`
+- `desktop/sdk/`
 - `desktop/src/`
 - `desktop/canvas/`
 - `contract/src/avatar_animation.rs`

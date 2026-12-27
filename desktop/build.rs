@@ -1,5 +1,6 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use voyager_sdk::{Host, Mode, PINS, Sdk};
 
 const APP_INPUTS: &[&str] = &[
     "app",
@@ -14,21 +15,11 @@ const APP_INPUTS: &[&str] = &[
 fn main() {
     let manifest = std::env::var_os("CARGO_MANIFEST_DIR").expect("cargo sets CARGO_MANIFEST_DIR");
     let root = Path::new(&manifest).parent().expect("workspace root");
-    for input in [
-        ".cargo/config.toml",
-        "desktop/prepare-sdk.py",
-        "desktop/patches",
-    ] {
+    for input in [".cargo/config.toml", "desktop/patches"] {
         println!("cargo:rerun-if-changed={}", root.join(input).display());
     }
-    let status = Command::new("python3")
-        .arg(root.join("desktop/prepare-sdk.py"))
-        .arg("--check")
-        .current_dir(root)
-        .status()
-        .expect("python3 is required to verify the native SDK");
-    if !status.success() {
-        panic!("native SDK check failed; run python3 desktop/prepare-sdk.py");
+    if let Err(error) = check_sdk(root) {
+        panic!("native SDK check failed; run desktop/prepare-sdk: {error:#}");
     }
     for input in APP_INPUTS {
         println!("cargo:rerun-if-changed={}", root.join(input).display());
@@ -37,6 +28,11 @@ fn main() {
         println!("cargo:rerun-if-changed={}", watched.display());
     }
     println!("cargo:rustc-env=VOYAGER_SOURCE={}", source(root));
+}
+
+fn check_sdk(root: &Path) -> anyhow::Result<()> {
+    let host = Host::current(root)?;
+    Sdk::new(&PINS, &host)?.prepare(Mode::Check)
 }
 
 fn git(root: &Path, args: &[&str]) -> Option<String> {

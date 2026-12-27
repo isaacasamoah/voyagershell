@@ -29,7 +29,7 @@ not replace checking that the stated properties still describe the changed code.
 From the selected checkout:
 
 ```sh
-python3 desktop/prepare-sdk.py
+desktop/prepare-sdk
 CARGO_BUILD_JOBS=1 cargo build --manifest-path tests/native/Cargo.toml --locked --offline
 tests/native/target/debug/voyager-verification check-lifecycle
 ```

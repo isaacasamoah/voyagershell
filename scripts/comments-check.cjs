@@ -2,6 +2,7 @@ const { runCli } = require("./changed.cjs");
 
 const SCOPE = [
   "app/",
+  "desktop/sdk/",
   "desktop/src/",
   "contract/src/",
   "desktop/canvas/",

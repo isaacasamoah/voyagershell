@@ -152,6 +152,7 @@ retired:
     term: Vessel package
     allow:
       - '\b(?:pub(?:\([^)]*\))?\s+)?mod\s+[a-z_][a-z0-9_]*\s*[;{]'
+      - {pattern: '\b(?:ItemMod|visit_item_mod)\b', files: ['desktop/sdk/src/test_names.rs']}
       - {pattern: '\b(?:Mods|set_mods)\b', files: ['desktop/src/terminal.rs']}
       - {pattern: 'FT_Mod_Err', files: ['THIRD-PARTY-NOTICES']}
       - '\bmod\.rs\b'
@@ -198,7 +199,7 @@ contexts:
   - id: desktop-presentation
     name: Desktop presentation
     summary: 'Draws the Canvas and the Avatar and binds the native window to the application owners.'
-    owns: [desktop/build.rs, desktop/src/, desktop/canvas/, contract/src/avatar_animation.rs, contract/src/inspection.rs]
+    owns: [desktop/build.rs, desktop/sdk/, desktop/src/, desktop/canvas/, contract/src/avatar_animation.rs, contract/src/inspection.rs]
     uses: [Placement, Portal, Vessel, Context, Operation, Core terminal, Region]
   - id: verification
     name: Verification

@@ -9,7 +9,7 @@ view after cached application content and before sheets/dialogs/tooltips.
 Voyager uses it for the existing avatar. The SDK owns drawing order; Voyager
 owns motion, placement, context, input and sound.
 
-Run `python3 desktop/prepare-sdk.py` from the repository root. It prepares the
+Run `desktop/prepare-sdk` from the repository root. It prepares the
 exact source and shared crate overrides. The upstream checkout retains its
 licences and notices. No installed dependency checkout is modified or upstream
 implementation copied into the application.
@@ -42,3 +42,29 @@ The preparer verifies the registry archive, applies these patches in a separate
 digest-named source cache and checks the complete prepared tree. It preserves
 installed registry sources and unrelated build configuration. Measured performance, native UX and supported
 platforms require their own recorded evidence.
+
+## The preparer
+
+`desktop/prepare-sdk` runs the Rust library in `desktop/sdk`. It needs `git` and
+`tar`, and `curl` when Cargo has not cached the platform crate. `--check`
+changes nothing and fails when the SDK is not prepared. `--test` runs the
+patched SDK's own tests. `desktop/build.rs` calls the same check as a library.
+
+The workspace does not resolve until the SDK is prepared, so the script builds
+the library through `desktop/sdk/bootstrap`, a program with its own workspace and
+lock file. The workspace also has the library as a member, which is how its tests
+and lints run. The `patch-tests` feature holds the `--test` mode. App builds turn
+it off, so they don't compile its parser. The script starts Cargo from `/`, because Cargo reads `.cargo/config.toml` from the folder
+it starts in and refuses to run anything when that file names an SDK folder that
+is gone.
+
+A new checkout is cloned and patched in a `.unfinished` folder beside its final
+place and then renamed, so another build sees either no checkout or a complete
+one. Runs that must create something take turns on `.prepare.lock` in the same
+folder. A run that finds everything prepared writes nothing there. A checkout
+that an older preparer left unpatched is refused, with the folder to delete.
+
+`--test` names each test that a patch adds by its full module path, and fails
+when one is missing, ignored or did not pass. It also fails when a patch ignores
+a test that ran upstream, or adds a test outside the `gpui-shell` library, because
+no other tests run. A test that a macro writes is not seen.
