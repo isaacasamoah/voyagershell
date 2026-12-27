@@ -111,10 +111,10 @@ fn a_core_that_cannot_list_its_terminals_at_launch_keeps_every_saved_vessel_and_
     script.seed_document(DOCUMENT, saved.clone());
     let client = Client::open(session.into(), "/tmp".into());
     let inspected = client.inspect().unwrap();
-    assert_ne!(inspected.status, Outcome::Applied, "{inspected:?}");
     assert!(!script.requests("terminal.list").is_empty());
     assert!(script.requests("doc.set").is_empty());
     assert_eq!(script.document(DOCUMENT), saved);
+    assert_ne!(inspected.status, Outcome::Applied, "{inspected:?}");
 }
 
 #[test]
