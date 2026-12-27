@@ -243,6 +243,36 @@ mod tests {
     }
 
     #[test]
+    fn a_write_that_cannot_be_staged_leaves_the_last_file_whole() {
+        let profile = profile("staged");
+        let binding = Binding::load(&profile);
+        binding.bind(terminal("t7")).unwrap();
+        let before = fs::read(profile.join(FILE)).unwrap();
+        fs::create_dir(profile.join("voyager.json.tmp")).unwrap();
+        assert!(binding.bind(terminal("t8")).is_err());
+        assert_eq!(fs::read(profile.join(FILE)).unwrap(), before);
+        assert!(binding.names(&terminal("t7")));
+        assert!(!binding.names(&terminal("t8")));
+        assert!(Binding::load(&profile).names(&terminal("t7")));
+        fs::remove_dir_all(profile).unwrap();
+    }
+
+    #[test]
+    fn an_edit_to_the_file_while_the_app_runs_changes_nothing_until_the_apps_next_write() {
+        let profile = profile("edited");
+        let binding = Binding::load(&profile);
+        binding.bind(terminal("t7")).unwrap();
+        fs::write(profile.join(FILE), r#"{"terminal":"t8"}"#).unwrap();
+        assert!(binding.names(&terminal("t7")));
+        assert!(!binding.names(&terminal("t8")));
+        assert_eq!(binding.terminal(), Some(terminal("t7")));
+        binding.bind(terminal("t9")).unwrap();
+        assert!(!binding.names(&terminal("t8")));
+        assert!(Binding::load(&profile).names(&terminal("t9")));
+        fs::remove_dir_all(profile).unwrap();
+    }
+
+    #[test]
     fn a_handle_without_a_profile_holds_its_binding_in_memory_only() {
         let binding = Binding::unbound();
         binding.bind(terminal("t2")).unwrap();
