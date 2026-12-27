@@ -28,7 +28,7 @@ CHECKOUT = (
     f"{hashlib.sha256(b''.join(p.read_bytes() for p in PATCHES)).hexdigest()[:12]}"
 )
 CONFIG = ROOT / ".cargo" / "config.toml"
-TEST_TARGET = ROOT / "target" / "sdk"
+TARGETS = ROOT / "target"
 HERMETIC_GIT = {"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_SYSTEM": os.devnull}
 PACKAGES = {
     "gpui-base": "base",
@@ -219,10 +219,14 @@ def shipped_features():
 
 def test():
     prepare(True)
+    target = TARGETS / f"sdk-{CHECKOUT.name}"
+    for other in TARGETS.glob("sdk-*"):
+        if other != target:
+            shutil.rmtree(other)
     return subprocess.run(
         ["cargo", "test", "--locked", "-p", "gpui-shell", *shipped_features()],
         cwd=CHECKOUT,
-        env={**os.environ, **HERMETIC_GIT, "CARGO_TARGET_DIR": str(TEST_TARGET)},
+        env={**os.environ, **HERMETIC_GIT, "CARGO_TARGET_DIR": str(target)},
     ).returncode
 
 
