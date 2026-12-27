@@ -1,5 +1,4 @@
 use crate::agent::SLOW_TURN;
-use crate::stall::Span;
 use crate::system::poll;
 use anyhow::Result;
 use serde::{Serialize, Serializer};
@@ -114,10 +113,6 @@ impl Stopwatch {
 
     pub fn lap(&self) -> Elapsed {
         Elapsed(self.0.elapsed())
-    }
-
-    pub fn span(&self) -> Span {
-        Span::new(self.0, self.0.elapsed())
     }
 
     pub fn until(&self, later: Stopwatch) -> Elapsed {
