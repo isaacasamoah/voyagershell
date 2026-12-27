@@ -11,6 +11,7 @@ You may edit these when the person asks:
 
 - `vessels/`: one folder for each Vessel type. `voyager --skill` shows how to add one.
 - `settings.json`: the settings, described by `settings.schema.json`. Create it if it is missing.
+- `launches.json`: the programs that the new Vessel menu offers, and how Voyager starts.
 - `themes/voyager.json`: the colours. The window follows an edit.
 - `canvas/`: the canvas's own code. Read `canvas/AGENTS.md` first.
 
