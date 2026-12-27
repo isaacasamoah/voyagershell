@@ -28,7 +28,7 @@ known:
     limit: 1
     owner: isaac
     reason: 'One of Core''s error kinds, which shares its spelling with the terminal state word.'
-  - id: 'terminal-state-words-compared-in-one-place: "finished" in app/src/speech.rs'
+  - id: 'terminal-state-words-compared-in-one-place: "finished" in app/src/voice/speech.rs'
     limit: 1
     owner: isaac
     reason: 'One of Core''s error kinds, which shares its spelling with the terminal state word.'

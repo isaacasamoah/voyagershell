@@ -1,7 +1,7 @@
-diff --git a/app/src/voice_layer_decide.rs b/app/src/voice_layer_decide.rs
+diff --git a/app/src/voice/layer/decide.rs b/app/src/voice/layer/decide.rs
 index 590033cb..a157d3b6 100644
---- a/app/src/voice_layer_decide.rs
-+++ b/app/src/voice_layer_decide.rs
+--- a/app/src/voice/layer/decide.rs
++++ b/app/src/voice/layer/decide.rs
 @@ -16,7 +16,7 @@ impl Exchange<'_> {
              self.trace.mark("dropped");
              return Decided::Nothing;

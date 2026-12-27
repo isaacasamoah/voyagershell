@@ -1,7 +1,7 @@
 use crate::{
-    audio_io::{Capture, Playing, SpeechDetector},
-    silero::Silero,
-    speech::{Clip, Phrase, Refusal, SpokenText},
+    voice::audio_io::{Capture, Playing, SpeechDetector},
+    voice::silero::Silero,
+    voice::speech::{Clip, Phrase, Refusal, SpokenText},
 };
 use std::{
     collections::VecDeque,
@@ -170,7 +170,7 @@ impl Audio for System {
     }
 
     fn headphones(&self) -> bool {
-        crate::audio_io::headphones_in_use()
+        crate::voice::audio_io::headphones_in_use()
     }
 }
 

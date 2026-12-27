@@ -1,9 +1,9 @@
 use super::*;
 use crate::{
-    audio_io::{FRAME, PAUSE_FRAMES, SpeechDetector},
-    speech::{Piece, SpokenText, Standing, Utterance},
-    voice_adapter::{Shared, Snapshot},
-    voice_parts::{Clips, Frames, SendFailure},
+    voice::adapter::{Shared, Snapshot},
+    voice::audio_io::{FRAME, PAUSE_FRAMES, SpeechDetector},
+    voice::parts::{Clips, Frames, SendFailure},
+    voice::speech::{Piece, SpokenText, Standing, Utterance},
     voyager_adapter::{Claude, Terminal},
 };
 use std::{
@@ -19,10 +19,8 @@ use voyager_principles::serves;
 
 const TURN_END: usize = PAUSE_FRAMES + 5;
 
-#[path = "voice_layer_talk_over_tests.rs"]
 mod talk_over;
 
-#[path = "voice_layer_piece_tests.rs"]
 mod pieces;
 
 enum Step {
@@ -181,7 +179,7 @@ impl Audio for Fake {
     }
 
     fn detector(&self) -> Box<dyn SpeechDetector> {
-        Box::new(crate::audio_io::Loudness)
+        Box::new(crate::voice::audio_io::Loudness)
     }
 }
 
@@ -239,7 +237,7 @@ impl Terminal for Standin {
 fn loud() -> Vec<i16> {
     (0..FRAME)
         .map(|i| {
-            let at = i as f32 / crate::speech::SAMPLE_RATE as f32;
+            let at = i as f32 / crate::voice::speech::SAMPLE_RATE as f32;
             (4000.0 * (std::f32::consts::TAU * 1000.0 * at).sin()) as i16
         })
         .collect()
@@ -756,7 +754,7 @@ impl Audio for Silent {
     }
 
     fn detector(&self) -> Box<dyn SpeechDetector> {
-        Box::new(crate::audio_io::Loudness)
+        Box::new(crate::voice::audio_io::Loudness)
     }
 }
 
@@ -868,10 +866,8 @@ fn every_request_is_sent_to_voyager_and_then_the_voice_says_sent() {
     }
 }
 
-#[path = "voice_layer_line_tests.rs"]
 mod lines;
 
-#[path = "voice_layer_busy_tests.rs"]
 mod busy;
 
 #[test]

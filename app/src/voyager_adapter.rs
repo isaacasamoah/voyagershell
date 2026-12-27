@@ -1,9 +1,9 @@
 use crate::{
     client::{Client, ProgramError, ProgramReply, ProgramRequest, Restart, Turn, TurnRead},
     core::MAX_INPUT_BYTES,
-    speech::{Refusal, Standing},
     spoken::{self, TurnLedger},
-    voice_parts::SendFailure,
+    voice::parts::SendFailure,
+    voice::speech::{Refusal, Standing},
     voyager_agent::Served,
     voyager_binding::Binding,
     workspace::VOYAGER_VESSEL,

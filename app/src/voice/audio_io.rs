@@ -1,4 +1,4 @@
-use crate::speech::{Clip, SAMPLE_RATE};
+use crate::voice::speech::{Clip, SAMPLE_RATE};
 use std::{
     collections::VecDeque,
     io::{self, Read, Write},

@@ -4,7 +4,7 @@ use std::{cell::RefCell, rc::Rc};
 use voyager_app::{
     client::{Client, Lifecycle},
     core::Error,
-    voice_adapter::Layer,
+    voice::adapter::Layer,
 };
 
 fn restart_failed(error: &std::io::Error) -> String {

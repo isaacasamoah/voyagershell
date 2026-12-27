@@ -1,7 +1,7 @@
-diff --git a/app/src/omni.rs b/app/src/omni.rs
+diff --git a/app/src/voice/omni.rs b/app/src/voice/omni.rs
 index 905d8f38..063e8eef 100644
---- a/app/src/omni.rs
-+++ b/app/src/omni.rs
+--- a/app/src/voice/omni.rs
++++ b/app/src/voice/omni.rs
 @@ -464,7 +464,6 @@ impl Clips {
      pub fn load(&self, phrase: Phrase) -> Option<Clip> {
          parse_wav(&fs::read(self.file(phrase)).ok()?)

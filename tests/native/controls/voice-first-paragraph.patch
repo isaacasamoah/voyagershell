@@ -1,7 +1,7 @@
-diff --git a/app/src/speech.rs b/app/src/speech.rs
+diff --git a/app/src/voice/speech.rs b/app/src/voice/speech.rs
 index 37eb6719..8979d16e 100644
---- a/app/src/speech.rs
-+++ b/app/src/speech.rs
+--- a/app/src/voice/speech.rs
++++ b/app/src/voice/speech.rs
 @@ -240,6 +240,7 @@ fn speakable_lines(reply: &str) -> Vec<(String, bool)> {
          }
          lines.push((trimmed.to_owned(), is_item(trimmed)));

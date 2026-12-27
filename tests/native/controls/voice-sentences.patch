@@ -1,7 +1,7 @@
-diff --git a/app/src/speech.rs b/app/src/speech.rs
+diff --git a/app/src/voice/speech.rs b/app/src/voice/speech.rs
 index 3847bd51..5def0721 100644
---- a/app/src/speech.rs
-+++ b/app/src/speech.rs
+--- a/app/src/voice/speech.rs
++++ b/app/src/voice/speech.rs
 @@ -260,7 +260,9 @@ impl SpokenText {
          let mut cut_at_limit = false;
          let pieces = sentences(&words)

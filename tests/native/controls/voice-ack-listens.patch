@@ -1,7 +1,7 @@
-diff --git a/app/src/voice_layer.rs b/app/src/voice_layer.rs
+diff --git a/app/src/voice/layer.rs b/app/src/voice/layer.rs
 index c2fc252f..b53d7e52 100644
---- a/app/src/voice_layer.rs
-+++ b/app/src/voice_layer.rs
+--- a/app/src/voice/layer.rs
++++ b/app/src/voice/layer.rs
 @@ -180,6 +180,9 @@ impl Exchange<'_> {
                          decided: self.hear(hearer, &mut microphone),
                          speaker: speaker.take(),

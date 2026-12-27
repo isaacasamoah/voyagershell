@@ -5,7 +5,7 @@ use gpui::{
 };
 use gpui_base::{Button, Theme, Tooltip};
 use std::time::Duration;
-use voyager_app::voice_adapter::{Layer, Phase, Snapshot};
+use voyager_app::voice::adapter::{Layer, Phase, Snapshot};
 use voyager_contract::inspection::Role;
 
 struct Controller(Entity<Speech>);

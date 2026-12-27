@@ -871,5 +871,4 @@ mod tests {
 }
 
 #[cfg(test)]
-#[path = "speech_ack_tests.rs"]
 mod ack_tests;

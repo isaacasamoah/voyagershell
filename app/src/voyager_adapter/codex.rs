@@ -1,6 +1,6 @@
 use super::contract::{Server, Voyager};
-use crate::speech::{Refusal, Standing};
-use crate::voice_parts::SendFailure;
+use crate::voice::parts::SendFailure;
+use crate::voice::speech::{Refusal, Standing};
 use crate::voyager_agent::{Sent, Served};
 
 pub(crate) struct Codex<S>(pub(crate) S);

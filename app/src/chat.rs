@@ -1,7 +1,7 @@
 use crate::{
     replies::{Ending, Replies, Turn},
     spoken,
-    voice_parts::SendFailure,
+    voice::parts::SendFailure,
     voyager_adapter::Voyager,
 };
 use std::{

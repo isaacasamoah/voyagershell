@@ -1,5 +1,5 @@
-use crate::speech::Standing;
-use crate::voice_parts::SendFailure;
+use crate::voice::parts::SendFailure;
+use crate::voice::speech::Standing;
 use crate::voyager_agent::Served;
 use std::sync::Arc;
 
