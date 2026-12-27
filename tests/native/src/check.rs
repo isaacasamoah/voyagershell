@@ -54,10 +54,31 @@ jobs! {
     Model => "model",
 }
 
+struct Watch {
+    path: String,
+    lines: Option<&'static str>,
+}
+
+impl Watch {
+    fn file(path: impl Into<String>) -> Self {
+        Self {
+            path: path.into(),
+            lines: None,
+        }
+    }
+
+    fn lines(path: &str, matching: &'static str) -> Self {
+        Self {
+            path: path.to_owned(),
+            lines: Some(matching),
+        }
+    }
+}
+
 #[derive(Clone, Copy)]
 enum Needed {
     Always,
-    WhenChanged(fn(&Path) -> Result<Vec<String>>),
+    WhenChanged(fn(&Path) -> Result<Vec<Watch>>),
 }
 
 pub struct Check {
@@ -71,20 +92,36 @@ pub struct Check {
 
 const MODEL_RECORD: &str = "tests/formal/core-viewers/covered.sha256";
 
-fn core_viewers_watched(root: &Path) -> Result<Vec<String>> {
+fn core_viewers_watched(root: &Path) -> Result<Vec<Watch>> {
     let record = std::fs::read_to_string(root.join(MODEL_RECORD))
         .with_context(|| format!("could not read {MODEL_RECORD}"))?;
     let mut watched = vec![
-        "tests/formal/core-viewers".to_owned(),
-        ".agents/skills/core-viewers".to_owned(),
+        Watch::file("tests/formal/core-viewers"),
+        Watch::file(".agents/skills/core-viewers"),
     ];
     for line in record.lines() {
         let (_, path) = line.split_once("  ").with_context(|| {
             format!("{MODEL_RECORD} has a line that is not a digest and a path: {line}")
         })?;
-        watched.push(path.to_owned());
+        watched.push(Watch::file(path));
     }
     Ok(watched)
+}
+
+fn sdk_inputs_watched(_: &Path) -> Result<Vec<Watch>> {
+    Ok(vec![
+        Watch::file("desktop/patches/gpui-shell-native-overlay.patch"),
+        Watch::file("desktop/patches/gpui-shell-engine-limits.patch"),
+        Watch::file("desktop/patches/gpui-shell-window-drag.patch"),
+        Watch::file("desktop/prepare-sdk.py"),
+        Watch::lines("desktop/Cargo.toml", "gpui-shell"),
+        Watch::lines(
+            ".github/workflows/checks.yml",
+            r"^\s*(RUST_TOOLCHAIN|ZIG_VERSION):",
+        ),
+        Watch::file(".github/native-apt-packages.txt"),
+        Watch::file("tests/native/src/check.rs"),
+    ])
 }
 
 pub const CHECKS: &[Check] = &[
@@ -201,6 +238,14 @@ pub const CHECKS: &[Check] = &[
         base: false,
         needed: Needed::Always,
         serves: &[],
+    },
+    Check {
+        id: "sdk-patch-tests",
+        job: Job::Rust,
+        run: &["python3", "desktop/prepare-sdk.py", "--test"],
+        base: false,
+        needed: Needed::WhenChanged(sdk_inputs_watched),
+        serves: &[Principle::ChecksTellTheTruth],
     },
     Check {
         id: "rust-lints",
@@ -401,10 +446,16 @@ fn needed(check: &Check, options: &Options, root: &Path) -> Result<bool> {
     if options.everything || options.only.is_some() {
         return Ok(true);
     }
-    let paths = watched(root)?;
-    let mut args = vec!["diff", "--name-only", options.base.as_str(), "--"];
-    args.extend(paths.iter().map(String::as_str));
-    Ok(!git(root, &args)?.trim().is_empty())
+    for watch in watched(root)? {
+        let pickaxe = watch.lines.map(|lines| format!("-G{lines}"));
+        let mut args = vec!["diff", "--name-only"];
+        args.extend(pickaxe.as_deref());
+        args.extend([options.base.as_str(), "--", watch.path.as_str()]);
+        if !git(root, &args)?.trim().is_empty() {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 fn run_one(check: &Check, options: &Options, root: &Path) -> (Outcome, Duration) {
@@ -756,8 +807,8 @@ mod tests {
         })
     }
 
-    fn watches_the_watched_folder(_: &Path) -> Result<Vec<String>> {
-        Ok(vec!["watched".to_owned()])
+    fn watches_the_watched_folder(_: &Path) -> Result<Vec<Watch>> {
+        Ok(vec![Watch::file("watched")])
     }
 
     const GATED: Check = Check {
@@ -904,16 +955,151 @@ mod tests {
             "app/src/core.rs",
             "desktop/src/terminal.rs",
         ] {
-            assert!(watched.iter().any(|found| found == path), "{path}");
+            assert!(watched.iter().any(|found| found.path == path), "{path}");
         }
-        for path in &watched {
-            assert!(repository().join(path).exists(), "{path} is not a file");
+        for watch in &watched {
+            assert!(
+                repository().join(&watch.path).exists(),
+                "{} is not a file",
+                watch.path
+            );
         }
         let fingerprint = CHECKS
             .iter()
             .find(|check| check.id == "core-viewers-fingerprint")
             .unwrap();
         assert!(matches!(fingerprint.needed, Needed::Always));
+    }
+
+    fn sdk_row() -> &'static Check {
+        CHECKS
+            .iter()
+            .find(|check| check.id == "sdk-patch-tests")
+            .unwrap()
+    }
+
+    #[test]
+    fn the_sdk_check_runs_the_test_mode_in_the_rust_job_and_watches_every_patch_the_preparer_applies()
+     {
+        let sdk = sdk_row();
+        assert_eq!(sdk.job, Job::Rust);
+        assert_eq!(sdk.run, ["python3", "desktop/prepare-sdk.py", "--test"]);
+        assert!(!sdk.base);
+        let Needed::WhenChanged(watched) = sdk.needed else {
+            panic!("the sdk check runs on every diff");
+        };
+        let watched = watched(&repository()).unwrap();
+        let watched: Vec<(&str, Option<&str>)> = watched
+            .iter()
+            .map(|watch| (watch.path.as_str(), watch.lines))
+            .collect();
+        for (path, _) in &watched {
+            assert!(repository().join(path).exists(), "{path} does not exist");
+        }
+        let preparer =
+            std::fs::read_to_string(repository().join("desktop/prepare-sdk.py")).unwrap();
+        let applied: Vec<String> = preparer
+            .split("\nPATCHES = (")
+            .nth(1)
+            .and_then(|rest| rest.split("\n)").next())
+            .unwrap()
+            .split('"')
+            .filter(|piece| piece.ends_with(".patch"))
+            .map(|name| format!("desktop/patches/{name}"))
+            .collect();
+        assert!(
+            !applied.is_empty(),
+            "no patch found in the preparer's PATCHES"
+        );
+        for patch in &applied {
+            assert!(
+                watched.contains(&(patch.as_str(), None)),
+                "{patch} is applied by the preparer but not watched"
+            );
+        }
+        assert_eq!(
+            watched,
+            [
+                ("desktop/patches/gpui-shell-native-overlay.patch", None),
+                ("desktop/patches/gpui-shell-engine-limits.patch", None),
+                ("desktop/patches/gpui-shell-window-drag.patch", None),
+                ("desktop/prepare-sdk.py", None),
+                ("desktop/Cargo.toml", Some("gpui-shell")),
+                (
+                    ".github/workflows/checks.yml",
+                    Some(r"^\s*(RUST_TOOLCHAIN|ZIG_VERSION):")
+                ),
+                (".github/native-apt-packages.txt", None),
+                ("tests/native/src/check.rs", None),
+            ]
+        );
+    }
+
+    #[test]
+    fn the_sdk_check_runs_for_each_edit_that_can_change_its_result_and_for_no_other() {
+        const CARGO: &str = "gpui-shell = { features = [\"quickjs\"] }\nserde = \"1\"\n";
+        const WORKFLOW: &str = "  RUST_TOOLCHAIN: 1.99.1\n  ZIG_VERSION: 0.17.0\n  HC_VERSION: 1\n";
+        const CARGO_FILE: &str = "desktop/Cargo.toml";
+        const WORKFLOW_FILE: &str = ".github/workflows/checks.yml";
+        let mut edits: Vec<(String, &str, String, bool)> = Vec::new();
+        for (name, runs) in [
+            ("gpui-shell-native-overlay.patch", true),
+            ("gpui-shell-engine-limits.patch", true),
+            ("gpui-shell-window-drag.patch", true),
+            ("gpui-linux-mailbox.patch", false),
+            ("gpui-linux-monitor-clock.patch", false),
+            ("README.md", false),
+        ] {
+            edits.push((format!("desktop/patches/{name}"), "1", "2".to_owned(), runs));
+        }
+        for path in [
+            "desktop/prepare-sdk.py",
+            ".github/native-apt-packages.txt",
+            "tests/native/src/check.rs",
+        ] {
+            edits.push((path.to_owned(), "1", "2".to_owned(), true));
+        }
+        for (path, original, edited, runs) in [
+            (CARGO_FILE, CARGO, CARGO.replace("quickjs", "other"), true),
+            (CARGO_FILE, CARGO, CARGO.replace("\"1\"", "\"2\""), false),
+            (
+                WORKFLOW_FILE,
+                WORKFLOW,
+                WORKFLOW.replace("1.99.1", "1.99.2"),
+                true,
+            ),
+            (
+                WORKFLOW_FILE,
+                WORKFLOW,
+                WORKFLOW.replace("0.17.0", "0.17.1"),
+                true,
+            ),
+            (
+                WORKFLOW_FILE,
+                WORKFLOW,
+                WORKFLOW.replace("HC_VERSION: 1", "HC_VERSION: 2"),
+                false,
+            ),
+        ] {
+            edits.push((path.to_owned(), original, edited, runs));
+        }
+        let folder = Scratch::new("check-sdk-gate").unwrap();
+        git(folder.path(), &["init", "-q"]).unwrap();
+        let before: Vec<(&str, &str)> = edits
+            .iter()
+            .map(|(path, text, ..)| (path.as_str(), *text))
+            .collect();
+        commit(&folder, &before);
+        for (path, original, edited, runs) in edits {
+            let stands_in = Check {
+                run: &["sh", "-c", "exit 3"],
+                ..*sdk_row()
+            };
+            std::fs::write(folder.path().join(&path), &edited).unwrap();
+            let (code, lines) = go_in(folder.path(), &[stands_in], &["--base", "HEAD"]);
+            std::fs::write(folder.path().join(&path), original).unwrap();
+            assert_eq!(code.unwrap() == 1, runs, "{path} {edited:?} {lines:?}");
+        }
     }
 
     fn fingerprint(folder: &Scratch, arguments: &[&str]) -> Output {
