@@ -45,7 +45,7 @@ bans:
   - id: canvas-host-type
     group: canvas-package
     pattern: '\bHeader\b'
-    files: ['desktop/src/*.rs']
+    files: ['desktop/src/**/*.rs']
     example: Header
   - {id: canvas-regions-function, group: canvas-package, pattern: '\bcomposeCanvas\b', example: composeCanvas}
   - {id: panel-frame-function, group: canvas-package, pattern: '\bvesselFrame\b', example: vesselFrame}

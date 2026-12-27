@@ -18,8 +18,8 @@ down, exit the probe, close the viewer and reopen the same isolated profile.
 
 Follow the exact doctor and run commands in ../SKILL.md. The Rust journey in
 tests/native/src/journey/scrolling.rs owns the recipe. Terminal product behavior is owned
-by desktop/src/terminal.rs, terminal_screen.rs and terminal_view.rs in the selected
-candidate. The retained fixed replay also uses terminal_scroll.rs. Source identity
+by desktop/src/terminal.rs, terminal/screen.rs and terminal/view.rs in the selected
+candidate. The retained fixed replay also uses terminal/scroll.rs. Source identity
 and hash come from the candidate receipt, not the current checkout's file list.
 
 The expected full-screen probe positions are 100, then 82 after six upward wheel

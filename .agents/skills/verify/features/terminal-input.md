@@ -25,8 +25,8 @@ terminal and type into the second.
 Follow the exact doctor and run commands in ../SKILL.md with
 `--journey terminal-input`. The Rust journey in
 tests/native/src/journey/input.rs owns the recipe. Terminal product behavior
-is owned by desktop/src/terminal.rs, terminal_screen.rs, terminal_view.rs and
-terminal_input.rs in the selected candidate. The journey needs no sidebar
+is owned by desktop/src/terminal.rs, terminal/screen.rs, terminal/view.rs and
+terminal/input.rs in the selected candidate. The journey needs no sidebar
 state and no window size.
 
 Before its first case the journey checks three things about the fixture. The
@@ -188,7 +188,7 @@ journey claims it.
   covers a release with no text to copy, which no journey case drives.
 - A click while the program has scrolled back, during a selection or an input
   method composition, across a hard newline, or while prompt marks show a
-  running command. Desktop unit tests in `desktop/src/terminal_click.rs` cover
+  running command. Desktop unit tests in `desktop/src/terminal/click.rs` cover
   each of them, and no journey case drives them.
 - A click on the cursor's row of a program that reads a line without line
   editing, such as `cat`. The app sends it the arrow bytes, and no case reads
