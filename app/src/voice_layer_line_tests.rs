@@ -91,6 +91,8 @@ fn a_blocked_voyager_is_told_and_receives_nothing() {
     rig.serve("open the roadmap");
     assert!(rig.said().is_empty());
     assert_eq!(rig.played(), vec![mark(Phrase::NeedsYou)]);
+    assert!(rig.notes().is_empty());
+    assert_eq!(rig.snapshot().notice, None);
 }
 
 #[test]
@@ -107,6 +109,8 @@ fn a_gone_or_ended_voyager_is_told_it_is_not_running_and_receives_nothing() {
     rig.serve("open the roadmap");
     assert!(rig.said().is_empty());
     assert_eq!(rig.played(), vec![mark(Phrase::Gone)]);
+    assert!(rig.notes().is_empty());
+    assert_eq!(rig.snapshot().notice, None);
 }
 
 #[test]

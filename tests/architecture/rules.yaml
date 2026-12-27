@@ -46,6 +46,24 @@ rules:
     check: forbid_text
     pattern: 'pub\s*\(\s*(super|in)\b'
     roots: ['app/src/families/**']
+  - id: captured-voice-is-never-written-to-disk
+    principle: voice-is-the-persons
+    check: forbid_text
+    pattern: '\b(File|OpenOptions)\b|\bfs\s*::\s*(write|create_dir|create_dir_all|copy|rename)\b'
+    roots: ['app/src/audio_io.rs', 'app/src/silero.rs', 'app/src/voice_adapter.rs', 'app/src/voice_layer*.rs', 'app/src/voice_pieces.rs', 'app/src/voice_talk_over.rs']
+  - id: only-the-person-asks-for-a-voice-trace
+    principle: voice-is-the-persons
+    check: forbid_literal
+    literals: [VOYAGER_VOICE_TRACE]
+    owner: app/src/voice_parts.rs
+    roots: ['app/src/**', 'contract/src/**', 'desktop/src/**']
+    tests: skip
+  - id: voice-reaches-voyager-through-its-adapter
+    principle: agnostic-of-agent-and-workflow
+    check: forbid_code
+    from: ['rs:voyager_app::voice_*', 'rs:voyager_app::audio_io*', 'rs:voyager_app::speech*', 'rs:voyager_app::omni*', 'rs:voyager_app::silero*']
+    to: ['rs:voyager_app::voyager_agent*', 'rs:voyager_app::core', 'rs:voyager_app::core::*']
+    kinds: [uses]
   - id: no-module-cycles
     principle: one-source-for-each-fact
     check: acyclic

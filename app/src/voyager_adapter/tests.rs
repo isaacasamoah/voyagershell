@@ -854,6 +854,32 @@ fn hooked(refuse: bool) -> Handed<Hooked> {
 }
 
 #[test]
+fn a_request_at_the_input_limit_goes_as_it_is_and_one_byte_more_goes_through_the_spoken_folder() {
+    let handed = handed("limit", Standing::Idle);
+    let at_limit = spoken_request(65_536);
+    handed.say(&at_limit).unwrap();
+    assert!(spoken_files(&handed).is_empty());
+    handed.say(&spoken_request(65_537)).unwrap();
+    assert_eq!(spoken_files(&handed).len(), 1);
+    assert_eq!(said(&handed)[0], at_limit);
+    assert!(handed.spoken.ends_with("voyager/spoken"));
+    let _ = fs::remove_dir_all(handed.spoken.ancestors().nth(2).unwrap());
+}
+
+#[test]
+fn a_request_that_cannot_be_written_down_is_refused_and_nothing_is_sent() {
+    let handed = handed("unwritable", Standing::Idle);
+    let profile = handed.spoken.ancestors().nth(2).unwrap();
+    fs::write(profile, b"a file where the folder should be").unwrap();
+    assert_eq!(
+        handed.say(&spoken_request(MAX_INPUT_BYTES + 1)),
+        Err(SendFailure::Refused(Refusal::NotRunning))
+    );
+    assert!(said(&handed).is_empty());
+    fs::remove_file(profile).unwrap();
+}
+
+#[test]
 fn a_send_is_recorded_before_it_reaches_the_agent() {
     let handed = hooked(false);
     handed
@@ -878,6 +904,10 @@ fn a_refused_send_leaves_nothing_to_claim() {
     assert_eq!(kind, crate::spoken::Kind::Typed);
 }
 
+serves!(
+    Principle::EveryEffectIsKnown,
+    a_request_that_cannot_be_written_down_is_refused_and_nothing_is_sent
+);
 serves!(
     Principle::VoiceIsThePersons,
     a_handoff_while_voyager_is_idle_keeps_only_the_five_latest_spoken_files,

@@ -790,6 +790,58 @@ mod tests {
     }
 
     #[test]
+    fn a_long_sentence_splits_at_a_semicolon_or_a_colon_and_never_waits_for_a_comma_past_the_limit()
+    {
+        let words = |count: usize| vec!["word"; count].join(" ");
+        for mark in [";", ":"] {
+            let reply = format!("{}{mark} then {}.", words(18), words(14));
+            let text = SpokenText::from_reply(&reply).unwrap();
+            assert_eq!(
+                piece_texts(&text)[0],
+                format!("{}{mark}", words(18)),
+                "{mark}"
+            );
+            assert!(!text.cut_at_limit(), "{mark}");
+        }
+        let late = format!("{}, then {}.", words(26), words(5));
+        let text = SpokenText::from_reply(&late).unwrap();
+        assert_eq!(piece_texts(&text)[0], words(25));
+        assert!(text.cut_at_limit());
+    }
+
+    #[test]
+    fn each_line_the_app_says_has_these_words() {
+        let said: Vec<(&str, &str)> = Phrase::ALL
+            .into_iter()
+            .map(|phrase| (phrase.key(), phrase.words()))
+            .collect();
+        assert_eq!(
+            said,
+            [
+                ("sent", "Sent."),
+                (
+                    "needs-you",
+                    "Voyager is waiting for an answer I can't show you."
+                ),
+                ("not-running", "I couldn't pass that to Voyager."),
+                ("missed", "I didn't catch that."),
+                ("failed", "That didn't work."),
+                ("gone", "Voyager isn't running."),
+                (
+                    "busy",
+                    "Voyager can't take that right now. Try again in a moment."
+                ),
+                ("disconnected", "I lost the connection to Voyager."),
+                (
+                    "unconfirmed",
+                    "I can't tell whether that reached Voyager, so I didn't send it again."
+                ),
+                ("no-microphone", "I can't hear your microphone."),
+            ]
+        );
+    }
+
+    #[test]
     fn a_four_hundred_word_reply_is_spoken_whole_in_pieces_with_every_sentence_in_order() {
         let sentences: Vec<String> = [
             "alpha", "bravo", "charlie", "delta", "echo", "foxtrot", "golf", "hotel", "india",

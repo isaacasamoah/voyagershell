@@ -12,6 +12,8 @@ mod linux {
         client::{Client, Lifecycle},
         core::Core,
         core_shapes::Terminal,
+        speech::{Refusal, Standing},
+        voice_parts::SendFailure,
     };
     use voyager_contract::{Action, Request};
 
@@ -88,6 +90,12 @@ mod linux {
                 "the line shows while the command is missing"
             );
             assert!(voyagers(&mut core).is_empty(), "no Voyager starts");
+            let voyager = voyager_app::voyager_adapter::bound(missing.clone(), profile.clone());
+            assert_eq!(voyager.standing(), Standing::NotRunning);
+            assert_eq!(
+                voyager.say("[spoken] open the roadmap"),
+                Err(SendFailure::Refused(Refusal::Gone))
+            );
             assert!(
                 !profile.join("voyager.json").exists(),
                 "no Voyager is bound"

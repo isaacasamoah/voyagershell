@@ -29,24 +29,24 @@ impl Speaker for Live {
     }
 }
 
-const SHORT: usize = 20;
+pub(super) const SHORT: usize = 20;
 const LONG: usize = 120_000;
-const LAST: usize = 30;
-const REPLY: &str = "One. Two. Three.";
-const NEXT: &str = "Four. Five.";
+pub(super) const LAST: usize = 30;
+pub(super) const REPLY: &str = "One. Two. Three.";
+pub(super) const NEXT: &str = "Four. Five.";
 
-fn piece(length: usize) -> Clip {
+pub(super) fn piece(length: usize) -> Clip {
     Clip {
         rate: 1000,
         pcm: vec![0; length],
     }
 }
 
-fn reply_of(rendered: &[usize]) -> (Reply, Sender<Rendered>) {
+pub(super) fn reply_of(rendered: &[usize]) -> (Reply, Sender<Rendered>) {
     reply_from(REPLY, rendered)
 }
 
-fn reply_from(text: &str, rendered: &[usize]) -> (Reply, Sender<Rendered>) {
+pub(super) fn reply_from(text: &str, rendered: &[usize]) -> (Reply, Sender<Rendered>) {
     let (rendering, rest) = mpsc::channel();
     for length in &rendered[1..] {
         rendering.send(Ok((piece(*length), String::new()))).unwrap();
@@ -60,7 +60,7 @@ fn reply_from(text: &str, rendered: &[usize]) -> (Reply, Sender<Rendered>) {
     (reply, rendering)
 }
 
-fn reaches(ready: impl Fn() -> bool) -> bool {
+pub(super) fn reaches(ready: impl Fn() -> bool) -> bool {
     let until = Instant::now() + Duration::from_secs(3);
     while !ready() && Instant::now() < until {
         thread::sleep(Duration::from_millis(5));
@@ -81,7 +81,7 @@ fn spoken_over(replies: Vec<Reply>, seen: &Arc<Mutex<Vec<Phase>>>) -> Vec<Mic> {
     vec![Mic::Opens(steps)]
 }
 
-fn talking_over(mics: Vec<Mic>) -> Rig {
+pub(super) fn talking_over(mics: Vec<Mic>) -> Rig {
     let mut rig = Rig::new(mics, Standing::Idle, false);
     rig.audio.live = true;
     rig.talk_over = TalkOver::On;
@@ -230,12 +230,16 @@ fn a_click_off_while_a_reply_plays_with_the_microphone_open_lets_every_piece_fin
     steps.extend(sentence());
     let rig = talking_over(vec![Mic::Opens(steps)]);
     rig.shared.update(|state| state.snapshot.on = true);
+    let mut closed = 0;
+    let mut noted = Vec::new();
     thread::scope(|scope| {
         scope.spawn(|| rig.serve_with(&Arc::new(Heard("open the roadmap"))));
         let paused = reaches(|| {
             let snapshot = rig.snapshot();
             !snapshot.on && snapshot.phase == Phase::Speaking && rig.played().len() == 2
         });
+        closed = rig.audio.closed.load(Ordering::SeqCst);
+        noted = rig.notes();
         rendering.send(Ok((piece(LAST), String::new()))).unwrap();
         drop(rendering);
         let off = reaches(|| rig.snapshot().phase == Phase::Ready);
@@ -243,6 +247,8 @@ fn a_click_off_while_a_reply_plays_with_the_microphone_open_lets_every_piece_fin
         assert!(paused, "the reply did not go on with the microphone paused");
         assert!(off, "voice did not turn off after the reply");
     });
+    assert_eq!(closed, 1, "the microphone stayed open after the click");
+    assert_eq!(noted, vec![REPLY], "the chat waited for the reply's end");
     assert_eq!(rig.played(), vec![SHORT, LONG, LAST]);
     assert_eq!(rig.audio.cut.lock().unwrap().clone(), vec![false]);
     assert!(rig.said().is_empty());
@@ -283,7 +289,7 @@ impl Hearing for Hears {
     }
 }
 
-fn paused_then_resumed() -> Vec<Step> {
+pub(super) fn paused_then_resumed() -> Vec<Step> {
     let mut steps = frames(quiet, 20);
     steps.extend(spoken(20));
     steps.extend(frames(quiet, PAUSE_FRAMES));
@@ -380,7 +386,7 @@ impl Audio for Lasting<'_> {
     }
 }
 
-fn during_the_clip(gap: Option<Duration>) -> Vec<Step> {
+pub(super) fn during_the_clip(gap: Option<Duration>) -> Vec<Step> {
     let mut steps = frames(quiet, 20);
     steps.extend(spoken(20));
     steps.extend(frames(quiet, PAUSE_FRAMES));
@@ -426,13 +432,20 @@ impl Rig {
 }
 
 fn clip_turn(words: &'static str, gap: Option<Duration>) -> Rig {
-    let mut rig = Rig::new(
-        vec![Mic::Opens(during_the_clip(gap))],
-        Standing::Idle,
-        false,
-    );
-    rig.talk_over = TalkOver::On;
-    let hearing = Arc::new(Hears::new(&["open the roadmap", words], Duration::ZERO));
+    let hearing = Hears::new(&["open the roadmap", words], Duration::ZERO);
+    clip_turn_with(hearing, during_the_clip(gap), TalkOver::On, false)
+}
+
+pub(super) fn clip_turn_with(
+    hearing: Hears,
+    steps: Vec<Step>,
+    talk_over: TalkOver,
+    headphones: bool,
+) -> Rig {
+    let mut rig = Rig::new(vec![Mic::Opens(steps)], Standing::Idle, false);
+    rig.talk_over = talk_over;
+    rig.headphones = Headphones::fixed(headphones);
+    let hearing = Arc::new(hearing);
     let vocabulary: Vocabulary = Arc::new(Vec::new);
     rig.shared.update(|state| state.snapshot.on = true);
     let lasting = Lasting(&rig.audio);

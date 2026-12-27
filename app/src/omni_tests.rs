@@ -437,6 +437,139 @@ fn a_kept_clip_with_a_long_silence_before_its_sound_is_trimmed_on_load_and_when_
     assert_eq!(fresh.load(Phrase::Sent), Some(opening(135, 10, 600)));
 }
 
+type Requests = std::thread::JoinHandle<(Vec<(String, Value)>, TcpListener)>;
+
+fn engine(answers: Vec<(u16, Vec<u8>)>) -> (u16, Requests) {
+    use std::io::{BufRead, BufReader, Read, Write};
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let server = std::thread::spawn(move || {
+        let mut requests = Vec::new();
+        for (status, answer) in answers {
+            let (socket, _) = listener.accept().unwrap();
+            let mut reader = BufReader::new(socket);
+            let mut head = Vec::new();
+            loop {
+                let mut line = String::new();
+                reader.read_line(&mut line).unwrap();
+                if line == "\r\n" {
+                    break;
+                }
+                head.push(line);
+            }
+            let length = head
+                .iter()
+                .find_map(|line| line.strip_prefix("Content-Length: "))
+                .unwrap()
+                .trim()
+                .parse()
+                .unwrap();
+            let mut body = vec![0; length];
+            reader.read_exact(&mut body).unwrap();
+            requests.push((
+                head[0].trim().to_owned(),
+                serde_json::from_slice(&body).unwrap(),
+            ));
+            let mut socket = reader.into_inner();
+            let head = format!(
+                "HTTP/1.1 {status} X\r\nContent-Length: {}\r\n\r\n",
+                answer.len()
+            );
+            socket.write_all(head.as_bytes()).unwrap();
+            socket.write_all(&answer).unwrap();
+        }
+        listener.set_nonblocking(true).unwrap();
+        (requests, listener)
+    });
+    (port, server)
+}
+
+fn half_a_second() -> Utterance {
+    Utterance {
+        samples: vec![7; 8_000],
+    }
+}
+
+#[test]
+fn a_hearing_request_carries_only_the_recording_and_asks_the_local_engine_once() {
+    let heard = json!({"choices":[{"message":{"content":"open the roadmap"}}]});
+    let (port, server) = engine(vec![(200, heard.to_string().into_bytes())]);
+    let words = Omni::new(port).hear(&half_a_second(), &["Harbor".into()]);
+    assert_eq!(words, Ok("open the roadmap".into()));
+    let (requests, _) = server.join().unwrap();
+    let (line, body) = &requests[0];
+    assert_eq!(line, "POST /v1/chat/completions HTTP/1.1");
+    let messages = body["messages"].as_array().unwrap();
+    assert_eq!(messages.len(), 2);
+    let content = messages[1]["content"].as_array().unwrap();
+    assert_eq!(content.len(), 1);
+    assert_eq!(content[0]["type"], "input_audio");
+    assert_eq!(
+        content[0]["input_audio"]["data"],
+        base64(&samples_wav(&half_a_second().samples))
+    );
+}
+
+#[test]
+fn a_reply_piece_is_spoken_whole_in_the_one_voice_however_long_its_audio_is() {
+    let sound = vec![1; 24_000 * 2 * 10];
+    let (port, server) = engine(vec![(200, crate::audio_io::wav(24_000, &sound))]);
+    let text = crate::speech::SpokenText::from_reply("Done.").unwrap();
+    let clip = Omni::new(port).speak(text.pieces().next().unwrap());
+    assert_eq!(clip.unwrap().pcm.len(), sound.len());
+    let (requests, _) = server.join().unwrap();
+    assert_eq!(
+        requests,
+        [(
+            "POST /v1/audio/speech HTTP/1.1".to_owned(),
+            json!({"input": "Done.", "voice": "female", "stream": true})
+        )]
+    );
+}
+
+#[test]
+fn a_refused_request_is_a_failure_and_no_other_request_follows() {
+    let (port, server) = engine(vec![(500, Vec::new()), (500, Vec::new())]);
+    let omni = Omni::new(port);
+    assert!(omni.hear(&half_a_second(), &[]).is_err());
+    assert!(omni.render(Phrase::Sent).is_err());
+    let (requests, listener) = server.join().unwrap();
+    assert_eq!(requests.len(), 2);
+    assert_eq!(
+        listener.accept().unwrap_err().kind(),
+        std::io::ErrorKind::WouldBlock
+    );
+}
+
+#[test]
+fn a_clip_may_last_one_and_a_half_times_what_its_letters_take_after_its_silence_is_cut() {
+    assert_eq!(longest("Mm-hm."), Duration::from_millis(2_436));
+    struct Late;
+    impl Speaking for Late {
+        fn render(&self, _: Phrase) -> Result<Clip, Fault> {
+            Ok(opening(20_000, 0, 600))
+        }
+        fn speak(&self, _: Piece<'_>) -> Result<Clip, Fault> {
+            Err(Fault::Unavailable("unused".into()))
+        }
+    }
+    assert_eq!(
+        render_fitting(&Late, Phrase::Sent),
+        Ok(Some(opening(145, 0, 600)))
+    );
+}
+
+#[test]
+fn a_clip_that_never_fits_is_rendered_five_times() {
+    let renders = Renders::one_sec(&[]);
+    assert_eq!(render_fitting(&renders, Phrase::Sent), Ok(None));
+    assert_eq!(renders.of(Phrase::Sent), 5);
+}
+
+serves!(
+    Principle::VoiceIsThePersons,
+    a_hearing_request_carries_only_the_recording_and_asks_the_local_engine_once
+);
 serves!(
     Principle::ResponsiveAtAnyLoad,
     the_engine_keeps_no_prompt_cache_in_memory_so_distinct_requests_never_grow_it

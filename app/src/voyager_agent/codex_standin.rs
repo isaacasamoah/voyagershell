@@ -61,6 +61,7 @@ enum Input {
     Complete,
     Approval,
     Swallow,
+    AnswerNext(Value),
     Forget,
     Close,
 }
@@ -92,6 +93,7 @@ struct Server {
     running: Option<String>,
     turns: u32,
     swallow: bool,
+    next: Option<Value>,
 }
 
 impl Server {
@@ -132,6 +134,13 @@ impl Server {
             return;
         };
         let params = message["params"].clone();
+        if matches!(method, "turn/start" | "turn/steer")
+            && let Some(mut answer) = self.next.take()
+        {
+            answer["id"] = id;
+            write_frame(&mut self.stream, &answer);
+            return;
+        }
         match method {
             "turn/start" => {
                 let (turn, fresh) = match self.running.clone() {
@@ -187,6 +196,7 @@ impl Server {
                     &json!({"id":"a1","method":"item/commandExecution/requestApproval","params":{}}),
                 ),
                 Input::Swallow => self.swallow = true,
+                Input::AnswerNext(answer) => self.next = Some(answer),
                 Input::Forget => self.running = None,
                 Input::Close | Input::Gone => {
                     let _ = self.stream.shutdown(std::net::Shutdown::Both);
@@ -224,6 +234,7 @@ impl Turns {
                 running: None,
                 turns: 0,
                 swallow: false,
+                next: None,
             }
             .serve(&inputs, &call);
         });
@@ -257,6 +268,10 @@ impl Turns {
 
     pub(crate) fn swallow(&self) {
         let _ = self.input.send(Input::Swallow);
+    }
+
+    pub(crate) fn answers_next(&self, answer: Value) {
+        let _ = self.input.send(Input::AnswerNext(answer));
     }
 
     pub(crate) fn forget(&self) {

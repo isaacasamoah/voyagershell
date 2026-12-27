@@ -130,6 +130,14 @@ mod tests {
     }
 
     #[test]
+    fn the_final_part_of_a_message_is_its_last() {
+        assert!(matches!(
+            claude_event(&display(json!({"final": true}))),
+            Some(ReplyEvent::Text { last: true, .. })
+        ));
+    }
+
+    #[test]
     fn stop_and_stop_failure_become_turn_ends() {
         let stop =
             json!({"hook_event_name":"Stop","prompt_id":"p1","last_assistant_message":"All done."});

@@ -247,6 +247,18 @@ impl Trace {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use voyager_principles::serves;
+
+    #[test]
+    fn a_session_started_without_the_trace_variable_records_no_words() {
+        assert_eq!(std::env::var_os(TRACE_VARIABLE), None);
+        assert!(Trace::from_environment().0.is_none());
+    }
+
+    serves!(
+        Principle::VoiceIsThePersons,
+        a_session_started_without_the_trace_variable_records_no_words
+    );
 
     #[test]
     fn marks_from_many_threads_each_land_as_one_whole_line() {

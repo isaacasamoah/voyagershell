@@ -542,6 +542,28 @@ mod tests {
     }
 
     #[test]
+    fn a_spoken_prompt_that_joins_a_chat_or_app_turn_is_still_answered_aloud_in_the_next_turn() {
+        for running in [Kind::Chat, Kind::App] {
+            let (mut ledger, voyager) = (TurnLedger::default(), vessel("v1"));
+            ledger.marked_prompt(&voyager, "p1", running);
+            ledger.marked_prompt(&voyager, "p1", Kind::Spoken);
+            assert_eq!(ledger.observe(&voyager, "p1"), running);
+            assert_eq!(ledger.observe(&voyager, "q1"), Kind::Spoken, "{running:?}");
+        }
+    }
+
+    #[test]
+    fn a_typed_prompt_that_joins_a_turn_takes_its_own_place_before_a_later_spoken_one() {
+        let (mut ledger, voyager) = (TurnLedger::default(), vessel("v1"));
+        ledger.marked_prompt(&voyager, "p1", Kind::Spoken);
+        ledger.marked_prompt(&voyager, "p1", Kind::Typed);
+        ledger.marked_prompt(&voyager, "p1", Kind::Spoken);
+        assert_eq!(ledger.observe(&voyager, "p1"), Kind::Spoken);
+        assert_eq!(ledger.observe(&voyager, "q1"), Kind::Typed);
+        assert_eq!(ledger.observe(&voyager, "q2"), Kind::Spoken);
+    }
+
+    #[test]
     fn a_chat_prompt_sent_during_a_spoken_or_typed_turn_marks_the_new_turn_that_answers_it_chat() {
         for running in [Kind::Spoken, Kind::Typed] {
             let (mut ledger, voyager) = (TurnLedger::default(), vessel("v1"));

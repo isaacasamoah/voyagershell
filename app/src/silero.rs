@@ -348,6 +348,20 @@ mod tests {
     const REFERENCE: &str = include_str!("../models/silero_vad_v6_reference.tsv");
     const TOLERANCE: f32 = 1e-4;
 
+    #[test]
+    fn the_shipped_model_is_the_measured_one() {
+        use sha2::Digest as _;
+        let digest: String = sha2::Sha256::digest(MODEL)
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect();
+        assert_eq!(MODEL.len(), 1_245_151);
+        assert_eq!(
+            digest,
+            "4cbf549b8326f60f80f2536d9eefeb450a9abe83365a098031c89719f1be17d2"
+        );
+    }
+
     fn through_the_gate_frames(detector: &mut Silero, clip: &[i16]) -> Vec<f32> {
         let mut probabilities = Vec::new();
         let mut fed = 0;

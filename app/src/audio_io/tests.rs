@@ -531,7 +531,7 @@ fn sinks(form: &str, active: &str) -> String {
 
 #[test]
 fn the_default_output_counts_as_headphones_by_its_form_or_its_active_port() {
-    for form in HEADPHONE_FORMS {
+    for form in ["headset", "headphone", "hands-free"] {
         let listed = sinks(&format!(r#""device.form_factor": "{form}""#), "speaker");
         let worn = default_sink_is_headphones(SERVER.as_bytes(), listed.as_bytes());
         assert_eq!(worn, Some(true), "{form}");
@@ -567,8 +567,148 @@ fn base64_matches_the_standard_vectors() {
     assert_eq!(base64(b"foobar"), "Zm9vYmFy");
 }
 
+struct Rated(std::rc::Rc<std::cell::Cell<f32>>);
+
+impl SpeechDetector for Rated {
+    fn probability(&mut self, _: &[i16]) -> f32 {
+        self.0.get()
+    }
+
+    fn reset(&mut self) {}
+}
+
+struct Rating {
+    probability: std::rc::Rc<std::cell::Cell<f32>>,
+    gate: Gate,
+}
+
+impl Rating {
+    fn settled() -> Self {
+        let probability = std::rc::Rc::new(std::cell::Cell::new(0.0));
+        let gate = Gate::new(Box::new(Rated(probability.clone())));
+        let mut rating = Self { probability, gate };
+        assert_eq!(rating.feed(0.0, quiet, 15), [Heard::Settled]);
+        rating
+    }
+
+    fn feed(&mut self, probability: f32, frame: fn() -> Vec<i16>, count: usize) -> Vec<Heard> {
+        self.probability.set(probability);
+        (0..count).filter_map(|_| self.gate.push(frame())).collect()
+    }
+}
+
+const FIFTIETH_OF_A_SECOND: usize = 16_000 / 50;
+
+#[test]
+fn a_turn_starts_after_a_tenth_of_a_second_at_three_tenths_and_keeps_the_second_before() {
+    assert_eq!(FRAME, FIFTIETH_OF_A_SECOND);
+    let mut rating = Rating::settled();
+    rating.feed(0.29, loud, 100);
+    assert!(!rating.gate.speaking());
+    rating.feed(0.3, quiet, 4);
+    assert!(!rating.gate.speaking());
+    rating.feed(0.0, quiet, 1);
+    rating.feed(0.3, quiet, 4);
+    assert!(!rating.gate.speaking());
+    rating.feed(0.3, quiet, 1);
+    assert!(rating.gate.speaking());
+    assert_eq!(rating.gate.take().len(), (50 + 1) * FIFTIETH_OF_A_SECOND);
+}
+
+#[test]
+fn a_turn_ends_after_two_and_a_half_seconds_under_fifteen_hundredths_however_loud_the_room() {
+    let mut rating = Rating::settled();
+    rating.feed(0.3, loud, 5);
+    assert_eq!(rating.feed(0.15, quiet, 200), []);
+    assert_eq!(rating.feed(0.149, loud, 124), []);
+    assert_eq!(rating.feed(0.149, loud, 1), [Heard::Ended]);
+}
+
+#[test]
+fn a_piece_closes_after_fifteen_seconds_of_speech_and_three_tenths_of_a_second_without_any() {
+    let mut rating = Rating::settled();
+    rating.feed(0.3, loud, 749);
+    assert_eq!(rating.feed(0.0, loud, 20), []);
+    assert_eq!(rating.feed(0.3, loud, 1), []);
+    assert_eq!(rating.feed(0.0, loud, 14), []);
+    assert_eq!(rating.feed(0.0, loud, 1), [Heard::Piece]);
+    let mut unbroken = Rating::settled();
+    unbroken.feed(0.3, loud, 5);
+    assert_eq!(unbroken.feed(0.3, loud, 2_994), []);
+    assert_eq!(unbroken.feed(0.3, loud, 1), [Heard::Piece]);
+}
+
+#[test]
+fn a_level_sounds_over_three_times_the_quietest_of_two_seconds_and_never_under_two_hundred() {
+    let mut still = VecDeque::from(vec![10.0; 100]);
+    assert!(!above_floor(&mut still, 200.0));
+    assert!(above_floor(&mut still, 201.0));
+    let mut humming = VecDeque::from(vec![100.0; 100]);
+    assert!(!above_floor(&mut humming, 300.0));
+    assert!(above_floor(&mut humming, 301.0));
+    let mut older = VecDeque::from(vec![10.0]);
+    older.extend([150.0; 98]);
+    assert!(above_floor(&mut older, 450.0));
+    assert!(!above_floor(&mut older, 450.0));
+}
+
+fn player(script: &str) -> Playing {
+    let mut child = Command::new("sh")
+        .args(["-c", script])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let input = child.stdin.take();
+    Playing {
+        child,
+        input,
+        writer: None,
+    }
+}
+
+#[test]
+fn a_cut_ends_the_player_at_once_though_its_reply_is_not_all_written() {
+    let mut playing = player("exec sleep 30");
+    let running = std::path::PathBuf::from(format!("/proc/{}", playing.child.id()));
+    let (rendering, rest) = std::sync::mpsc::channel::<Vec<u8>>();
+    playing.play(rest.into_iter());
+    assert!(running.exists());
+    let began = std::time::Instant::now();
+    playing.finish(&|| true).unwrap();
+    assert!(!running.exists());
+    assert!(began.elapsed() < Duration::from_secs(5));
+    drop(rendering);
+}
+
+#[test]
+fn each_clip_reaches_the_player_as_soon_as_it_is_rendered() {
+    let mut playing = player("exec cat");
+    let mut heard = playing.child.stdout.take().unwrap();
+    let (rendering, rest) = std::sync::mpsc::channel::<Vec<u8>>();
+    playing.play(rest.into_iter());
+    let (hears, heard_first) = std::sync::mpsc::channel();
+    thread::spawn(move || {
+        let mut first = [0; 4];
+        let _ = heard.read_exact(&mut first);
+        let _ = hears.send(first);
+        let _ = io::copy(&mut heard, &mut io::sink());
+    });
+    rendering.send(vec![1, 2, 3, 4]).unwrap();
+    assert_eq!(
+        heard_first.recv_timeout(Duration::from_secs(5)),
+        Ok([1, 2, 3, 4])
+    );
+    rendering.send(vec![5, 6]).unwrap();
+    drop(rendering);
+    playing.finish(&|| false).unwrap();
+}
+
 serves!(
     Principle::VoiceIsThePersons,
+    a_cut_ends_the_player_at_once_though_its_reply_is_not_all_written,
+    a_turn_ends_after_two_and_a_half_seconds_under_fifteen_hundredths_however_loud_the_room,
+    a_turn_starts_after_a_tenth_of_a_second_at_three_tenths_and_keeps_the_second_before,
     a_low_thud_like_a_distant_door_is_not_speech,
     a_pause_just_under_the_end_of_turn_silence_does_not_end_it,
     a_steady_loud_hiss_is_never_speech,

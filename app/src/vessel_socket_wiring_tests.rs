@@ -144,6 +144,20 @@ fn a_spoken_turn_with_no_stop_or_no_reply_does_not_pass_its_mark_to_a_typed_turn
 }
 
 #[test]
+fn a_typed_prompt_with_no_id_after_a_folded_spoken_one_is_not_answered_aloud() {
+    let wiring = Wiring::new();
+    wiring.from("t8", "voyager", &focus_line("p1", true));
+    wiring.from("t8", "voyager", &focus_line("p1", true));
+    wiring.from("t8", "voyager", &reply_line("p1", "answer"));
+    wiring.from("t8", "voyager", &focus_line("typed", false));
+    wiring.from("t8", "voyager", &reply_line("typed", "answer"));
+    assert_eq!(
+        wiring.spoken(),
+        vec![("p1".into(), true), ("typed".into(), false)]
+    );
+}
+
+#[test]
 fn a_spoken_focus_request_with_no_prompt_id_marks_nothing() {
     let wiring = Wiring::new();
     wiring.from(
