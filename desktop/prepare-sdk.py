@@ -29,6 +29,11 @@ CHECKOUT = (
 )
 CONFIG = ROOT / ".cargo" / "config.toml"
 TARGETS = ROOT / "target"
+SOURCE = "crates/shell/src"
+ADDED_TEST = re.compile(
+    r"#\[(?:\w+::)?test\b[^\]]*\](?:\s*#\[[^\]]*\])*\s*(?:async\s+)?fn\s+(\w+)"
+)
+RESULT = re.compile(r"^test (.+) \.\.\. (\w+)")
 HERMETIC_GIT = {"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_SYSTEM": os.devnull}
 PACKAGES = {
     "gpui-base": "base",
@@ -217,17 +222,89 @@ def shipped_features():
     return [*defaults, "--features", ",".join(shell.get("features", []))]
 
 
+def patched_files_and_added_tests():
+    tree = reviewed_tree()
+    added = "\n".join(
+        line[1:]
+        for line in git("diff", "-U0", REVISION, tree).splitlines()
+        if line.startswith("+") and not line.startswith("+++")
+    )
+    return git("diff", "--name-only", REVISION, tree).split(), set(
+        ADDED_TEST.findall(added)
+    )
+
+
+def defining_file(test):
+    modules = test.split("::")[:-1]
+    for end in range(len(modules), 0, -1):
+        base = f"{SOURCE}/{'/'.join(modules[:end])}"
+        for candidate in (f"{base}.rs", f"{base}/mod.rs"):
+            if (CHECKOUT / candidate).exists():
+                return candidate
+    return f"{SOURCE}/lib.rs"
+
+
+def bare(test):
+    return test.rsplit("::", 1)[-1]
+
+
+def libtest(target, *arguments, echo=False):
+    cargo = ["cargo", "test", "--locked", "-p", "gpui-shell", *shipped_features()]
+    target_dir = TARGETS / f"sdk-{CHECKOUT.name}"
+    with subprocess.Popen(
+        [*cargo, target, "--", *arguments],
+        cwd=CHECKOUT,
+        env={**os.environ, **HERMETIC_GIT, "CARGO_TARGET_DIR": str(target_dir)},
+        stdout=subprocess.PIPE,
+        text=True,
+    ) as process:
+        lines = []
+        for line in process.stdout:
+            lines.append(line)
+            if echo:
+                sys.stdout.write(line)
+    return process.returncode, lines
+
+
 def test():
     prepare(True)
-    target = TARGETS / f"sdk-{CHECKOUT.name}"
+    files, added = patched_files_and_added_tests()
+    unmapped = [
+        name
+        for name in files
+        if not (name.startswith(SOURCE + "/") and name.endswith(".rs"))
+    ]
+    if unmapped:
+        raise RuntimeError(f"--test cannot map these patched files: {unmapped}")
     for other in TARGETS.glob("sdk-*"):
-        if other != target:
+        if other.name != f"sdk-{CHECKOUT.name}":
             shutil.rmtree(other)
-    return subprocess.run(
-        ["cargo", "test", "--locked", "-p", "gpui-shell", *shipped_features()],
-        cwd=CHECKOUT,
-        env={**os.environ, **HERMETIC_GIT, "CARGO_TARGET_DIR": str(target)},
-    ).returncode
+    code, lines = libtest("--lib", "--list")
+    if code:
+        return code
+    listed = [
+        line.removesuffix(": test\n") for line in lines if line.endswith(": test\n")
+    ]
+    selected = [name for name in listed if defining_file(name) in files]
+    missing = added - {bare(name) for name in selected}
+    if not selected or missing:
+        raise RuntimeError(
+            f"The patches add tests that the listing lacks: {sorted(missing)}"
+        )
+    code, lines = libtest("--lib", "--exact", *selected, echo=True)
+    if code:
+        return code
+    results = dict(found.groups() for found in map(RESULT.match, lines) if found)
+    unproven = [
+        name
+        for name in selected
+        if results.get(name) != "ok"
+        and (bare(name) in added or results.get(name) != "ignored")
+    ]
+    if unproven:
+        raise RuntimeError(f"These patched tests did not pass: {unproven}")
+    print(f"Patched tests passed: {len(selected)} in {len(files)} files")
+    return libtest("--doc", echo=True)[0]
 
 
 if __name__ == "__main__":
