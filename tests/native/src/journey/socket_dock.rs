@@ -5,7 +5,7 @@ use crate::frames::rank;
 use crate::inspection::Target;
 use crate::native::{
     CALL_LIMIT, CANVAS_REFRESH, Decorations, Elapsed, FRAME_POLL, LOOK, MODEL_WORK_WAIT, Native,
-    PROBE_AFTER_DOCK, PROBE_LATEST, Seen, Stopwatch, Terminal, bound_terminal, fleets, now_millis,
+    PROBE_AFTER_DOCK, PROBE_LATEST, Seen, Terminal, bound_terminal, fleets, now_millis,
 };
 use crate::request_relay::{RequestRelay, Traffic};
 use crate::sandbox::COMMAND;
@@ -96,6 +96,10 @@ pub(super) fn request_line(
         &[caller, COMMAND, "status"],
         None,
     )?)?;
+    request_after(&status, id, action)
+}
+
+fn request_after(status: &Value, id: &str, action: Action) -> Result<String> {
     let version = status["status"]["version"]
         .as_str()
         .context("voyager status names no version")?;
@@ -980,17 +984,15 @@ fn tool_call_round_trip(
     let (mut inspect, mut change, mut applied) = (Vec::new(), Vec::new(), 0);
     let probe = stall::Probe::start()?;
     for index in 0..TIMED_CALLS {
-        let began = Stopwatch::start();
-        let line = request_line(
-            native,
-            &caller,
+        let (status, took) = timed_call(native, &[&caller, COMMAND, "status"])?;
+        inspect.push(took);
+        let line = request_after(
+            &status,
             &format!("round-trip-{index}"),
             set_maximized(placed, index % 2 == 0),
         )?;
-        inspect.push(began.span());
-        let began = Stopwatch::start();
-        let reply = send_line(native, &caller, &line)?;
-        change.push(began.span());
+        let (reply, took) = timed_call(native, &[&caller, COMMAND, "do", "workspace", &line])?;
+        change.push(took);
         applied += usize::from(reply["reply"]["status"] == "applied");
     }
     let stalls = probe.stop()?;
@@ -1061,6 +1063,11 @@ fn tool_call_round_trip(
         )?
         .observed("status calls", &status)?
         .observed("do calls", &done)
+}
+
+fn timed_call(native: &Native, arguments: &[&str]) -> Result<(Value, Span)> {
+    let (output, took) = native.system.execute_timed("env", arguments, None)?;
+    Ok((serde_json::from_str(&output)?, took))
 }
 
 fn requests_of(native: &Native, relay: &RequestRelay, arguments: &[&str]) -> Result<Traffic> {
