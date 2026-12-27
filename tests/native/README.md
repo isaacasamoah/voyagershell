@@ -2385,7 +2385,7 @@ declared once, with its source, and the pull request that adds one names it.
 
 | Owed | Wait | What it stands for |
 | --- | --- | --- |
-| `CORE_DEADLINE` | 20 s | The canvas's wait for a Core reply, the `DEADLINE` in `app/src/core_pending.rs`. |
+| `CORE_DEADLINE` | 20 s | The canvas's wait for a Core reply, the `DEADLINE` in `app/src/core/pending.rs`. |
 | `PAST_CORE_DEADLINE` | 24 s | A Core pause longer than that wait. |
 | `CORE_SILENT` | 60 s | Core silent past the owner's read. |
 | `CANVAS_REFRESH` | 3 s | The canvas's observation loop in `docs/terminal.md`. `a-program-outside-the-app-exiting-leaves-the-layout-unchanged` holds for it so that the loop has run, and `an-exited-shells-vessel-closes-within-1-s-after-a-core-pause` stops Core for it. |

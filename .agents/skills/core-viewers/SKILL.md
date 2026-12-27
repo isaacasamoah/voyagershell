@@ -1,6 +1,6 @@
 ---
 name: core-viewers
-description: Model-check VoyagerShell's Core terminal viewer slots and output buffers with TLA+. Use when a change touches Viewer, WeakViewer or Lease in app/src/core_viewer.rs, Stream or Streams in app/src/core.rs, the terminal receipt in app/src/client.rs that the front door ledger keeps, the Core reader in app/src/core_reader.rs, the Core writer thread, terminal_attach, Core::begin, Pending::wait, install_viewer in desktop/src/host.rs or the take/credit pump in desktop/src/terminal.rs. It does not cover terminal rendering, input bytes or Herdr Core itself.
+description: Model-check VoyagerShell's Core terminal viewer slots and output buffers with TLA+. Use when a change touches Viewer, WeakViewer or Lease in app/src/core/viewer.rs, Stream or Streams in app/src/core/connection.rs, the terminal receipt in app/src/client.rs that the front door ledger keeps, the Core reader in app/src/core/reader.rs, the Core writer thread, terminal_attach, Core::begin, Pending::wait, install_viewer in desktop/src/host.rs or the take/credit pump in desktop/src/terminal.rs. It does not cover terminal rendering, input bytes or Herdr Core itself.
 ---
 
 # Core viewer slots
@@ -68,16 +68,18 @@ path back fails the check.
 
 | File | Items | Model |
 |---|---|---|
-| `app/src/core.rs` | `Stream::occupied`, `Streams::occupied` | `Occupied`, `OccupiedCount` |
-| `app/src/core.rs` | `VIEW_LIMIT`, `TOTAL_LIMIT`, `VIEWER_LIMIT` | `ViewLimit`, `TotalLimit`, `ViewerLimit` |
-| `app/src/core.rs` | `enqueue`, control queue capacity 64 | `Enqueue`, `TryEnqueue`, `ControlCapacity` |
-| `app/src/core_viewer.rs` | `Viewer::send` | `Enqueue` |
+| `app/src/core/connection.rs` | `Stream::occupied`, `Streams::occupied` | `Occupied`, `OccupiedCount` |
+| `app/src/core/connection.rs` | `VIEW_LIMIT`, `TOTAL_LIMIT` | `ViewLimit`, `TotalLimit` |
+| `app/src/core.rs` | `VIEWER_LIMIT` | `ViewerLimit` |
+| `app/src/core/connection.rs` | `enqueue` | `Enqueue`, `TryEnqueue` |
+| `app/src/core.rs` | control queue capacity 64 | `ControlCapacity` |
+| `app/src/core/viewer.rs` | `Viewer::send` | `Enqueue` |
 | `app/src/core.rs` | `Core::terminal_attach` slot check, `Core::begin` and its `attaches` set | `Attach` |
-| `app/src/core_viewer.rs` | `Lease::close`, `Lease::release`, `Drop for Lease`, `WeakViewer::upgrade` | `Replace`, `InstallFails` |
-| `app/src/core_viewer.rs` | `Viewer::take`, `Viewer::credit`, `Viewer::close`, `Viewer::ensure_open` | `Take`, `GiveCredit`, `Replace`, `Install`, `InstallFails` |
+| `app/src/core/viewer.rs` | `Lease::close`, `Lease::release`, `Drop for Lease`, `WeakViewer::upgrade` | `Replace`, `InstallFails` |
+| `app/src/core/viewer.rs` | `Viewer::take`, `Viewer::credit`, `Viewer::close`, `Viewer::ensure_open` | `Take`, `GiveCredit`, `Replace`, `Install`, `InstallFails` |
 | `app/src/core.rs` | `Core::viewer` | `Install`, `InstallFails` |
-| `app/src/core_reader.rs` | `Reader::receive`, `Reader::reply`, `Reader::output`, `Reader::ended` | `Read`, `ReadReply`, `ReadData`, `ReadEnd` |
-| `app/src/core_pending.rs` | `Pending::wait` timeout and its recheck under the replies lock, `Drop for Pending` | `TimeOut`, the `waiting` check in `ReadReply` |
+| `app/src/core/reader.rs` | `Reader::receive`, `Reader::reply`, `Reader::output`, `Reader::ended` | `Read`, `ReadReply`, `ReadData`, `ReadEnd` |
+| `app/src/core/pending.rs` | `Pending::wait` timeout and its recheck under the replies lock, `Drop for Pending` | `TimeOut`, the `waiting` check in `ReadReply` |
 | `app/src/client.rs` | `Receipt::Terminal`, the terminal answer of `WeakViewer` that the front door ledger keeps | `InstallFails` frees the slot because no other strong `Viewer` exists |
 | `app/src/client/owner.rs` | `Owner::terminal`, which records `Receipt::Terminal` and replies with the `Viewer` | `InstallFails` frees the slot because no other strong `Viewer` exists |
 | `app/src/client/terminal_start.rs` | `open_terminal`, which calls `Core::terminal_attach` and then `Core::viewer` | `Attach`, `Install` |

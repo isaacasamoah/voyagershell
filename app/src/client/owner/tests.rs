@@ -819,3 +819,73 @@ fn each_applied_dock_moves_the_dock_notice_and_only_a_vessel_programs_dock_moves
         std::panic::resume_unwind(error);
     }
 }
+
+#[test]
+fn a_landed_save_is_installed_only_when_its_revision_is_newer_than_the_layout_the_owner_holds() {
+    let session = "offline-owner".to_owned();
+    let client = Client::start_held(
+        session.clone(),
+        "/tmp".into(),
+        None,
+        None,
+        super::super::ready::Readiness::held(),
+    );
+    let mut owner = Owner::new(
+        session,
+        "/tmp".into(),
+        None,
+        None,
+        client.clone(),
+        client.sender.clone(),
+        Arc::default(),
+    );
+    let newer = Layout {
+        next_id: 9,
+        ..Layout::default()
+    };
+    let saved = Layout {
+        next_id: 8,
+        ..Layout::default()
+    };
+    owner.layout = Arc::new(newer.clone());
+    owner.version = LayoutRevision {
+        document: 7,
+        structure: 7,
+    };
+    let mut land = |id: &str, candidate: Layout, revision: u64| {
+        owner.door.depart();
+        let (reply, landed) = std::sync::mpsc::sync_channel(1);
+        owner.flight = Some(Flight {
+            request: Request {
+                request_id: id.into(),
+                expected_version: 5,
+                action: Action::CreateVoyage {
+                    name: "Crew".into(),
+                    cwd: "/tmp".into(),
+                },
+            },
+            scope: None,
+            program: None,
+            reply,
+            departure: Box::new(Departure {
+                before: Arc::new(Layout::default()),
+                candidate,
+                expected: LayoutRevision {
+                    document: 5,
+                    structure: 5,
+                },
+                reopening: Vec::new(),
+            }),
+        });
+        owner.saved(Ok(revision));
+        let landed = landed.recv().unwrap();
+        assert_eq!(landed.status, Outcome::Applied, "{:?}", landed.message);
+        (*landed.layout).clone()
+    };
+    assert_eq!(land("save-1", saved, 6), newer);
+    let newest = Layout {
+        next_id: 10,
+        ..Layout::default()
+    };
+    assert_eq!(land("save-2", newest.clone(), 8), newest);
+}

@@ -1,9 +1,9 @@
-use super::{Core, Error};
+use super::connection::{Core, Error};
 use crate::core_shapes::{HelloParams, HelloResult};
 use serde_json::{Value, json};
 use std::io::{BufRead, Read, Write};
 
-const CORE_VERSION: &str = include_str!("../../distribution/core-version");
+const CORE_VERSION: &str = include_str!("../../../distribution/core-version");
 pub const MINIMUM_CORE: (u64, u64, u64) = parse_release(CORE_VERSION);
 
 pub(super) const fn parse_release(text: &str) -> (u64, u64, u64) {

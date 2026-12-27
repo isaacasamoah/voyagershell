@@ -43,6 +43,23 @@ mod linux {
     }
 
     #[test]
+    fn the_skill_flag_prints_the_full_path_of_the_command_when_voyager_is_not_on_path() {
+        let output = Command::new(COMMAND)
+            .arg("--skill")
+            .env_clear()
+            .env("HOME", "/nonexistent")
+            .output()
+            .unwrap();
+        assert!(output.status.success());
+        let said = String::from_utf8_lossy(&output.stdout);
+        let full = fs::canonicalize(COMMAND).unwrap();
+        assert!(
+            said.starts_with(&format!("This command is at {}. ", full.display())),
+            "{said}"
+        );
+    }
+
+    #[test]
     fn uninstall_run_from_the_command_link_removes_the_install_and_leaves_the_profile() {
         let home = scratch("uninstall");
         let data = home.join(".local/share");

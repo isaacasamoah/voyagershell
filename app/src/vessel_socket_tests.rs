@@ -558,3 +558,21 @@ fn a_prompt_whose_focus_read_fails_still_counts_as_arrived() {
     assert!(matches!(reply, SocketReply::Workspace { .. }));
     assert_eq!(replies.arrivals(), 1);
 }
+
+#[test]
+fn voyagers_reply_text_arrives_through_its_socket_and_never_through_the_owner_queue() {
+    let (call, seen) = recorded();
+    let replies = Replies::default();
+    let reply = ask_with(
+        &call,
+        &replies,
+        &reply_line(serde_json::json!(
+            {"kind":"text","turn":"turn-1","message":"m1","index":0,"last":true,"text":"Done."}
+        )),
+    );
+    assert_eq!(reply, SocketReply::Noted);
+    assert!(seen.lock().unwrap().is_empty());
+    let turns = replies.snapshot().turns;
+    assert_eq!(turns.len(), 1);
+    assert_eq!(turns[0].messages[0].text, "Done.");
+}

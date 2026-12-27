@@ -592,7 +592,7 @@ test("the literal in its owner, in comments and inside longer strings passes", (
 
 test("rule scope skips the literal in test files and test modules", () => {
   const tree = scratch();
-  append(tree, "app/src/core_slot_tests.rs", PLANTED_FUNCTION);
+  append(tree, "app/src/core/slot_tests.rs", PLANTED_FUNCTION);
   append(
     tree,
     "app/src/panels.rs",

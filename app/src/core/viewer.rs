@@ -1,4 +1,4 @@
-use super::{Error, MAX_INPUT_BYTES, Streams, enqueue};
+use super::connection::{Error, MAX_INPUT_BYTES, Streams, enqueue};
 use crate::wire::Frame;
 use serde_json::json;
 use std::sync::{Arc, Mutex, OnceLock, Weak, mpsc::SyncSender};
