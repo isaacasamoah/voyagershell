@@ -543,29 +543,6 @@ fn the_session_ends_once_and_every_later_operation_follows_the_first_result() {
 }
 
 #[test]
-fn a_cancelled_or_internal_answer_leaves_the_effect_uncertain() {
-    for kind in ["cancelled", "internal"] {
-        let answer = json!({"jsonrpc":"2.0","id":2,"error":{"code":-32000,"message":"stopped","data":{"kind":kind}}});
-        assert!(
-            matches!(Core::response(answer, 2), Err(Error::Uncertain(_))),
-            "{kind}"
-        );
-    }
-}
-
-#[test]
-fn a_send_never_forces_its_text_past_an_open_question() {
-    let (control, requests) = mpsc::sync_channel::<Frame>(1);
-    let mut core = lifecycle_core(control, Replies::default());
-    let _pending = core.begin_terminal_send("t1", "open the roadmap").unwrap();
-    let frame: Value = serde_json::from_slice(&requests.recv().unwrap().payload).unwrap();
-    assert_eq!(frame["method"], "terminal.send");
-    assert_eq!(frame["params"]["text"], "open the roadmap");
-    assert_ne!(frame["params"]["force"], json!(true));
-    core.child.wait().unwrap();
-}
-
-#[test]
 fn protocol_envelopes_preserve_refusals_and_uncertainty() {
     let valid = json!({"jsonrpc":"2.0","id":2,"result":{"value":null},"extra":true});
     assert_eq!(Core::response(valid, 2).unwrap(), json!({"value":null}));

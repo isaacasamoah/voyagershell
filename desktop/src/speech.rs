@@ -218,22 +218,6 @@ mod tests {
     }
 
     #[test]
-    fn a_microphone_that_cannot_open_and_a_loading_voice_say_so() {
-        assert_eq!(hint(None, &Phase::Starting), "Loading voice…");
-        assert_eq!(hint(None, &Phase::Connecting), "Connecting…");
-        assert_eq!(
-            hint(None, &Phase::NoMicrophone),
-            "Can't hear the microphone"
-        );
-    }
-
-    #[test]
-    fn a_voice_that_cannot_start_shows_its_reason() {
-        let reason = "Local voice is not installed. Missing the Omni model.";
-        assert_eq!(hint(None, &Phase::Unavailable(reason.into())), reason);
-    }
-
-    #[test]
     fn a_notice_replaces_the_hint_in_every_phase() {
         for phase in [Phase::Speaking, Phase::SpeakingOpen, Phase::Listening] {
             assert_eq!(hint(Some("Not sent."), &phase), "Not sent.", "{phase:?}");

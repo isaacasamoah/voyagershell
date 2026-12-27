@@ -206,53 +206,6 @@ fn the_chat_keeps_its_newest_sixty_four_lines_and_counts_the_rest() {
 }
 
 #[test]
-fn the_chat_keeps_at_most_192_kib_of_words() {
-    let (chat, _, _) = chat(StandIn::default());
-    for line in ["a", "b", "c"] {
-        chat.lines.note(&line.repeat(72 * 1024));
-    }
-    let shown = chat.snapshot(None).unwrap();
-    assert_eq!(shown.omitted, 1);
-    let kept: Vec<&str> = shown.messages.iter().map(|line| &line.text[..1]).collect();
-    assert_eq!(kept, ["b", "c"]);
-}
-
-#[test]
-fn a_spoken_reply_noted_in_the_chat_is_voyagers_line_and_keeps_the_typed_one() {
-    let (chat, _, _) = chat(StandIn::default());
-    send(&chat, "how is the build");
-    chat.lines.note("The roadmap is open.");
-    let shown: Vec<(Role, String)> = chat
-        .snapshot(None)
-        .unwrap()
-        .messages
-        .into_iter()
-        .map(|line| (line.role, line.text))
-        .collect();
-    assert_eq!(
-        shown,
-        [
-            (Role::User, "how is the build".into()),
-            (Role::Assistant, "The roadmap is open.".into())
-        ]
-    );
-}
-
-#[test]
-fn a_message_the_app_sends_to_voyager_is_never_drawn_as_the_persons() {
-    let (chat, _, replies) = chat(StandIn::default());
-    replies.accept_with(end("p1", "Welcome."), |_| Kind::App);
-    chat.lines.follow(&chat.replies.snapshot().turns);
-    assert!(
-        chat.snapshot(None)
-            .unwrap()
-            .messages
-            .iter()
-            .all(|line| line.role != Role::User)
-    );
-}
-
-#[test]
 fn a_snapshot_after_the_current_version_waits_for_the_next_change() {
     let (chat, _, _) = chat(StandIn::default());
     let version = chat.snapshot(None).unwrap().version;

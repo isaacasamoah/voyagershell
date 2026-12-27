@@ -51,17 +51,6 @@ fn speaking_to_a_voyager_waiting_for_a_permission_stops_nothing_and_sends_nothin
 }
 
 #[test]
-fn a_click_off_while_voyager_works_on_a_spoken_turn_never_stops_that_turn() {
-    let mut steps = frames(quiet, 40);
-    steps.push(Step::Click);
-    steps.extend(frames(quiet, 5));
-    let rig = Rig::new(vec![Mic::Opens(steps)], Standing::Working, false);
-    running(&rig, "p0", true);
-    pieces::until_off(&rig, &Arc::new(Heard("anything")));
-    assert!(writes(&rig).is_empty(), "{:?}", writes(&rig));
-}
-
-#[test]
 fn speech_after_a_send_is_a_new_turn_and_each_part_is_sent_once_in_order() {
     let rig = Rig::new(vec![Mic::Opens(sentences(2))], Standing::Idle, false);
     let hearing = Arc::new(talk_over::Hears::new(

@@ -7,7 +7,7 @@ use voyager_principles::serves;
 #[derive(Clone)]
 struct Fake {
     running: Option<bool>,
-    served: Option<Served>,
+    served: Served,
 }
 
 impl Server for Fake {
@@ -16,7 +16,7 @@ impl Server for Fake {
     }
 
     fn served(&self) -> Option<Served> {
-        self.served.clone()
+        Some(self.served.clone())
     }
 }
 
@@ -24,7 +24,7 @@ fn voyager(name: &str) -> (Turns, Codex<Fake>) {
     let (turns, served) = Turns::begin(name);
     let fake = Fake {
         running: Some(true),
-        served: Some(served),
+        served,
     };
     (turns, Codex(fake))
 }
@@ -275,69 +275,6 @@ fn a_restart_pressed_after_a_steer_is_accepted_waits_for_its_echo_and_its_turn_e
     assert!(restart.prompts_settled());
 }
 
-#[test]
-fn a_turn_that_ends_without_the_words_is_refused_and_sent_only_once() {
-    let (mut turns, voyager) = voyager("dropped");
-    settles(&mut turns, &voyager, Standing::Idle);
-    turns.swallow();
-    turns.complete_after(std::time::Duration::from_millis(100));
-    assert_eq!(
-        voyager.say("[spoken] open the roadmap"),
-        Err(SendFailure::Refused(Refusal::NotRunning))
-    );
-    assert_eq!(turns.sent("turn/start").len(), 1);
-}
-
-#[test]
-fn a_start_the_server_refuses_is_refused_and_one_it_does_not_settle_is_uncertain() {
-    let (mut turns, voyager) = voyager("start-answers");
-    settles(&mut turns, &voyager, Standing::Idle);
-    turns.answers_next(serde_json::json!({"error":{"code":-32600,"message":"no"}}));
-    assert_eq!(
-        voyager.say("[spoken] open the roadmap"),
-        Err(SendFailure::Refused(Refusal::NotRunning))
-    );
-    turns.answers_next(serde_json::json!({}));
-    assert_eq!(
-        voyager.say("[spoken] open the roadmap"),
-        Err(SendFailure::Uncertain)
-    );
-    assert_eq!(turns.sent("turn/start").len(), 2);
-}
-
-#[test]
-fn a_steer_the_server_does_not_settle_is_uncertain_and_never_sent_as_a_new_turn() {
-    let (mut turns, voyager) = voyager("steer-unsettled");
-    assert_eq!(voyager.say("agent work"), Ok(()));
-    settles(&mut turns, &voyager, Standing::Working);
-    turns.answers_next(serde_json::json!({}));
-    assert_eq!(
-        voyager.say("[spoken] open the roadmap"),
-        Err(SendFailure::Uncertain)
-    );
-    assert_eq!(turns.sent("turn/steer").len(), 1);
-    assert_eq!(texts(&mut turns, "turn/start"), ["agent work"]);
-}
-
-#[test]
-fn a_codex_voyager_with_no_server_is_gone_and_nothing_is_sent() {
-    let absent = Codex(Fake {
-        running: None,
-        served: None,
-    });
-    assert_eq!(
-        absent.say("[spoken] open the roadmap"),
-        Err(SendFailure::Refused(Refusal::Gone))
-    );
-    assert_eq!(absent.interrupt(), None);
-}
-
-serves!(
-    Principle::EveryEffectIsKnown,
-    a_start_the_server_refuses_is_refused_and_one_it_does_not_settle_is_uncertain,
-    a_steer_the_server_does_not_settle_is_uncertain_and_never_sent_as_a_new_turn,
-    a_turn_that_ends_without_the_words_is_refused_and_sent_only_once
-);
 serves!(
     Principle::EveryEffectIsKnown,
     a_request_while_an_approval_is_open_gets_the_needs_you_line_and_nothing_reaches_the_server

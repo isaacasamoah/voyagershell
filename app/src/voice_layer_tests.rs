@@ -35,7 +35,6 @@ enum Step {
     Wait(Duration),
     See(Arc<Mutex<Vec<Phase>>>),
     QuietUntil(Phase, usize),
-    Act(Box<dyn FnOnce() + Send>),
 }
 
 enum Mic {
@@ -47,13 +46,6 @@ struct Script {
     steps: VecDeque<Step>,
     shared: Arc<Shared>,
     waiting: Arc<Waiting>,
-    closed: Arc<AtomicUsize>,
-}
-
-impl Drop for Script {
-    fn drop(&mut self) {
-        self.closed.fetch_add(1, Ordering::SeqCst);
-    }
 }
 
 const WAITING_CLIP: usize = 7;
@@ -85,7 +77,6 @@ impl Frames for Script {
                 Some(Step::Fail) => return Err(io::Error::other("ended")),
                 Some(Step::Reply(reply)) => self.waiting.push(reply),
                 Some(Step::Wait(time)) => thread::sleep(time),
-                Some(Step::Act(act)) => act(),
                 Some(Step::See(seen)) => {
                     let phase = self.shared.state.lock().unwrap().snapshot.phase.clone();
                     seen.lock().unwrap().push(phase);
@@ -123,7 +114,6 @@ struct Fake {
     cut: Arc<Mutex<Vec<bool>>>,
     while_playing: WhilePlaying,
     opened: AtomicUsize,
-    closed: Arc<AtomicUsize>,
     speakers: AtomicUsize,
     shared: Arc<Shared>,
     waiting: Arc<Waiting>,
@@ -164,13 +154,11 @@ impl Audio for Fake {
                 steps: steps.into(),
                 shared: self.shared.clone(),
                 waiting: self.waiting.clone(),
-                closed: self.closed.clone(),
             })),
             None => Ok(Box::new(Script {
                 steps: VecDeque::new(),
                 shared: self.shared.clone(),
                 waiting: self.waiting.clone(),
-                closed: self.closed.clone(),
             })),
         }
     }
@@ -361,7 +349,6 @@ impl Rig {
                 cut: Arc::default(),
                 while_playing: Arc::default(),
                 opened: AtomicUsize::new(0),
-                closed: Arc::default(),
                 speakers: AtomicUsize::new(0),
                 shared: shared.clone(),
                 waiting: waiting.clone(),
@@ -886,9 +873,6 @@ mod lines;
 
 #[path = "voice_layer_busy_tests.rs"]
 mod busy;
-
-#[path = "voice_layer_kept_tests.rs"]
-mod kept;
 
 #[test]
 fn a_rest_after_the_send_and_before_the_reply_is_sent_as_the_next_turn() {

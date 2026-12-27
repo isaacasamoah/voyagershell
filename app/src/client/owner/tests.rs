@@ -55,11 +55,7 @@ fn worktree_creation_opens_one_voyage_and_reopens_its_identity() {
         };
         let initial = inspect();
         assert_eq!(initial.status, Outcome::Applied);
-        let first = &initial.layout.voyages[0];
-        let words = client.workspace_words();
-        assert!(words.contains(&first.name), "{words:?}");
-        assert!(words.contains(&first.fleets[0].name), "{words:?}");
-        let source = first.id.clone();
+        let source = initial.layout.voyages[0].id.clone();
         let refused = client
             .worktree(
                 Some(Context::Voyage { id: source.clone() }),

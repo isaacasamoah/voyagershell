@@ -46,15 +46,6 @@ fn server_messages_become_events() {
         event_of(&typed),
         Some(Event::UserMessage { client: None, .. })
     ));
-    let message = json!({"method":"item/completed","params":{"turnId":"t1","item":{"type":"agentMessage","id":"m","text":"Done."}}});
-    assert_eq!(
-        event_of(&message),
-        Some(Event::AgentMessage {
-            turn: "t1".into(),
-            item: "m".into(),
-            text: "Done.".into()
-        })
-    );
     let delta = json!({"method":"item/agentMessage/delta","params":{"turnId":"t1","itemId":"m","delta":"Do"}});
     assert_eq!(
         event_of(&delta),

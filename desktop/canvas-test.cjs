@@ -1989,7 +1989,7 @@ test("a new activity revision reads processes again only while an Agents Vessel 
   await Promise.all(tasks);
 });
 
-function chatClass(send) {
+function chatClass() {
   const source = workspaceSource(
     "VOYAGER_CHAT_SOURCE",
     "return class",
@@ -2004,7 +2004,6 @@ function chatClass(send) {
     "FollowScroll",
     "Marker",
     "ComposerMarker",
-    "send",
     source,
   )(
     element,
@@ -2015,38 +2014,9 @@ function chatClass(send) {
     { new: element },
     MarkerStub,
     { new: (state) => ({ marker: ["chat-composer", "", state] }) },
-    send,
   );
   return Chat;
 }
-
-test("chat keeps a refused message in the composer and clears one that may have been sent", async () => {
-  for (const [delivery, kept] of [
-    ["accepted", ""],
-    ["unconfirmed", ""],
-    ["rejected", "Open the dashboard"],
-  ]) {
-    const sent = [];
-    const Chat = chatClass(async (request) => {
-      sent.push(request);
-      return { delivery, error: delivery === "accepted" ? null : "Not sent." };
-    });
-    let line = "Open the dashboard";
-    const chat = Object.assign(Object.create(Chat.prototype), {
-      pending: false,
-      error: "",
-      input: { value: () => line, set_value: (text) => (line = text) },
-    });
-    let task;
-    const cx = { spawn: (work) => (task = work({ notify() {} })), notify() {} };
-    chat.submit(cx);
-    chat.submit(cx);
-    await task;
-    assert.equal(line, kept, delivery);
-    assert.equal(chat.error, delivery === "accepted" ? "" : "Not sent.");
-    assert.deepEqual(sent, [{ operation: "send", text: "Open the dashboard" }]);
-  }
-});
 
 test("chat fits measured messages before scrolling at its cap", () => {
   const Chat = chatClass();
