@@ -56,7 +56,7 @@ source = "AGENTS.md contract and vocabulary rules; declared invariants design, a
 [[principle]]
 id = "checks-tell-the-truth"
 says = "A check passes only when what it checks was observed, and every journey has a control that fails it. Only the person loosens or removes a check. Verification never touches the person's live session."
-source = "AGENTS.md: do not weaken the written checks; #169 and #171 verdicts; the verification-lifecycle skill"
+source = "AGENTS.md: do not weaken the written checks; #169 and #171 verdicts"
 
 # Usage envelope. Leave measured empty until a real measurement exists.
 

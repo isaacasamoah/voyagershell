@@ -269,8 +269,6 @@ It uses the words Placement, Portal, Vessel, Context, Operation, Core terminal, 
 
 Drives the real app on an owned display and keeps the architecture checks.
 
-Its guide is [tests/native/README.md](../tests/native/README.md).
-
 Owns files:
 
 - `tests/native/`

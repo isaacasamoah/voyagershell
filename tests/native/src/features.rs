@@ -9,7 +9,6 @@ use std::path::Path;
 use std::process::Command;
 
 pub const REGISTRY: &str = "tests/native/features.toml";
-pub const TABLE_FILE: &str = ".agents/skills/verify/features/README.md";
 pub const AFTER_MERGE_CORE: &[&str] = &[
     "quit-and-restore",
     "workspace",
@@ -19,8 +18,6 @@ pub const AFTER_MERGE_CORE: &[&str] = &[
     "canvas-updates-by-voyager",
     "vessels-placed-by-agents",
 ];
-const BEGIN: &str = "<!-- features:begin -->";
-const END: &str = "<!-- features:end -->";
 
 #[derive(Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
 #[serde(rename_all = "kebab-case")]
@@ -335,21 +332,6 @@ pub fn after_merge(root: &Path, registry: &Registry, range: &str) -> Result<Afte
     })
 }
 
-pub fn splice(readme: &str, table: &str) -> Result<String> {
-    let begin = readme
-        .find(BEGIN)
-        .context("README lacks the features:begin marker")?;
-    let end = readme
-        .find(END)
-        .context("README lacks the features:end marker")?;
-    ensure!(begin < end, "README markers are out of order");
-    Ok(format!(
-        "{}{BEGIN}\n{table}{}",
-        &readme[..begin],
-        &readme[end..]
-    ))
-}
-
 pub fn git(root: &Path, args: &[&str]) -> Result<String> {
     let output = Command::new("git")
         .arg("-C")
@@ -382,24 +364,13 @@ pub fn run(args: &[String]) -> Result<i32> {
     let root = Path::new(root.trim());
     let registry = load(root)?;
     let model = declared_invariants::load(root)?;
-    let readme_path = root.join(TABLE_FILE);
     match args {
         [] => {
             print!("{}", registry.table());
             eprintln!("{}", registry.counts());
             eprintln!("{}", model.counts());
         }
-        [flag] if flag == "--check" => {
-            let readme = std::fs::read_to_string(&readme_path)?;
-            if splice(&readme, &registry.table())? != readme {
-                bail!("{TABLE_FILE} is stale; run `voyager-verification features --write`");
-            }
-            println!("{TABLE_FILE} matches {REGISTRY}");
-        }
-        [flag] if flag == "--write" => {
-            let readme = std::fs::read_to_string(&readme_path)?;
-            std::fs::write(&readme_path, splice(&readme, &registry.table())?)?;
-        }
+        [flag] if flag == "--check" => println!("{REGISTRY} is valid"),
         [flag, range] if flag == "--changed" => {
             ensure!(!range.starts_with('-'), "Unsupported git range {range}");
             let changed: Vec<String> = git(root, &["diff", "--name-only", range])?
@@ -418,7 +389,7 @@ pub fn run(args: &[String]) -> Result<i32> {
             ensure!(!range.starts_with('-'), "Unsupported git range {range}");
             print!("{}", after_merge(root, &registry, range)?.lines());
         }
-        _ => bail!("Usage: features [--check | --write | --changed GIT_RANGE [--journeys]]"),
+        _ => bail!("Usage: features [--check | --changed GIT_RANGE [--journeys]]"),
     }
     Ok(0)
 }
@@ -581,20 +552,6 @@ debug = "none"
         assert!(table.contains("| Clipboard | none | none | none | none |"));
     }
 
-    fn readme(table: &str) -> String {
-        format!("Intro\n\n{BEGIN}\n{table}{END}\n\nOutro\n")
-    }
-
-    #[test]
-    fn stale_table_fails_and_fresh_passes() {
-        let registry = Registry::parse(SEED).unwrap();
-        let fresh = splice(&readme("old\n"), &registry.table()).unwrap();
-        assert_eq!(splice(&fresh, &registry.table()).unwrap(), fresh);
-        let stale = fresh.replace("| Clipboard | none", "| Clipboard | covered");
-        assert_ne!(splice(&stale, &registry.table()).unwrap(), stale);
-        assert!(splice("no markers", &registry.table()).is_err());
-    }
-
     #[test]
     fn scroll_source_selects_terminal_scrolling() {
         let registry = Registry::parse(SEED).unwrap();
@@ -618,7 +575,7 @@ debug = "none"
     }
 
     #[test]
-    fn committed_registry_validates_and_table_is_current() {
+    fn the_committed_registry_validates() {
         assert_eq!(run(&["--check".to_string()]).unwrap(), 0);
     }
 

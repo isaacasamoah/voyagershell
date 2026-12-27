@@ -177,10 +177,8 @@ const RULE_FILE_KINDS = [
   "desktop/canvas/AGENTS.md",
   "CONSTRAINTS.md",
   "CONTRIBUTING.md",
-  "tests/native/README.md",
   "tests/native/declared-invariants.toml",
   ".agents/skills/verify/SKILL.md",
-  ".agents/skills/verify/features/workspace.md",
 ];
 
 function trackedRuleFiles() {
