@@ -1,5 +1,5 @@
 use super::*;
-use crate::voyager_agent::codex_standin::{read_frame, write_frame};
+use crate::voyager_agent::codex_standin::{Turns, read_frame, write_frame};
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::UnixListener;
 use std::sync::mpsc::{self, Sender};
@@ -202,7 +202,7 @@ fn a_send_while_the_server_holds_an_approval_is_refused_and_never_reaches_the_se
     let listener = UnixListener::bind(&socket).unwrap();
     let (seen, methods) = mpsc::channel();
     std::thread::spawn(move || holding_an_approval(listener, seen));
-    let voyager = CodexVoyager::resume(&socket, "th").unwrap();
+    let voyager = CodexVoyager::resume(&socket, "th", Arc::new(String::new)).unwrap();
     let deadline = Instant::now() + Duration::from_secs(5);
     while !voyager.link.approval_pending() {
         assert!(
@@ -226,6 +226,58 @@ fn a_send_while_the_server_holds_an_approval_is_refused_and_never_reaches_the_se
             .all(|method| method != "turn/start" && method != "turn/steer"),
         "the refused send reached the server: {methods:?}"
     );
+}
+
+fn carried(call: &crate::voyager_agent::codex_standin::Call) -> Vec<(String, String)> {
+    call.params["additionalContext"]
+        .as_object()
+        .unwrap()
+        .iter()
+        .map(|(key, entry)| {
+            assert_eq!(entry["kind"], "application");
+            (key.clone(), entry["value"].as_str().unwrap().to_owned())
+        })
+        .collect()
+}
+
+#[test]
+fn every_turn_carries_the_instructions_as_they_read_at_that_moment() {
+    let text = Arc::new(Mutex::new(String::from("You are Ada.")));
+    let reading = Arc::clone(&text);
+    let (mut server, voyager) = Turns::begin_with(
+        "instructions",
+        Arc::new(move || reading.lock().unwrap().clone()),
+    );
+    let wait = Duration::from_secs(5);
+    voyager.send("one", wait, false);
+    server.compact();
+    let era = voyager.link.era();
+    let deadline = Instant::now() + wait;
+    while voyager.link.era() == era {
+        assert!(Instant::now() < deadline, "the compaction never arrived");
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    voyager.say("two");
+    *text.lock().unwrap() = "é".repeat(CONTEXT_VALUE_LIMIT);
+    voyager.say("three");
+    let calls: Vec<_> = server
+        .calls()
+        .into_iter()
+        .filter(|call| call.params.get("input").is_some())
+        .collect();
+    let first = carried(&calls[0]);
+    let second = carried(&calls[1]);
+    assert_eq!(first[0].1, "You are Ada.");
+    assert_eq!(second[0].1, "You are Ada.");
+    assert_ne!(first[0].0, second[0].0, "a compaction must send it again");
+    let long = carried(&calls[2]);
+    assert!(long.len() > 1);
+    assert!(
+        long.iter()
+            .all(|(_, piece)| piece.len() <= CONTEXT_VALUE_LIMIT)
+    );
+    let joined: String = long.iter().map(|(_, piece)| piece.as_str()).collect();
+    assert_eq!(joined, *text.lock().unwrap());
 }
 
 #[derive(Clone, Copy)]
@@ -276,7 +328,7 @@ fn docking_voyager(name: &str, inject: Inject) -> (CodexVoyager, mpsc::Receiver<
     let listener = UnixListener::bind(&socket).unwrap();
     let (seen, messages) = mpsc::channel();
     std::thread::spawn(move || docking_server(listener, seen, inject));
-    let voyager = CodexVoyager::resume(&socket, "th").unwrap();
+    let voyager = CodexVoyager::resume(&socket, "th", Arc::new(String::new)).unwrap();
     let _ = std::fs::remove_dir_all(&folder);
     (voyager, messages)
 }

@@ -725,6 +725,8 @@ fn every_focus_hook_gets_the_dock_and_only_voyagers_gets_voyagers_rules() {
     assert!(voyager.starts_with("VoyagerShell focus at this prompt"));
     assert!(voyager.contains(session));
     assert!(voyager.contains(&crate::spoken::reply_rule()));
+    assert!(voyager.contains("You are Voyager."));
+    assert!(voyager.contains("## By voice"));
     for other in ["t2", "t9"] {
         let text = printed(other);
         assert!(
@@ -735,6 +737,7 @@ fn every_focus_hook_gets_the_dock_and_only_voyagers_gets_voyagers_rules() {
         assert!(!text.contains(session), "{other}");
         assert!(!text.contains(&crate::spoken::reply_rule()), "{other}");
         assert!(!text.contains(crate::spoken::REPLY_MARKER), "{other}");
+        assert!(!text.contains("You are Voyager."), "{other}");
     }
 }
 

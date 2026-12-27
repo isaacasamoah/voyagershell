@@ -216,6 +216,7 @@ impl Owner {
             sockets: Sockets::new(
                 &session,
                 crate::vessel_socket::Services {
+                    settings: client.settings.clone(),
                     call,
                     activities,
                     tools: Arc::new(client.clone()),

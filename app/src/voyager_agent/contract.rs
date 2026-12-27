@@ -8,6 +8,8 @@ use voyager_contract::{
 
 pub const BACKGROUND: &str = "VOYAGER_BACKGROUND";
 
+pub(crate) type Instructions = std::sync::Arc<dyn Fn() -> String + Send + Sync>;
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct Opening {
     pub(crate) prompt: String,

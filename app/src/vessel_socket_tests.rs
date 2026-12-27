@@ -119,6 +119,7 @@ pub(super) fn services(call: &Call) -> Services {
         activities: Arc::new(Default::default),
         tools: Arc::new(Refusing),
         profile: None,
+        settings: crate::settings::Store::unbound(),
     }
 }
 

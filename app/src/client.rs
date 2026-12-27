@@ -370,8 +370,8 @@ impl Client {
         self.settings.change(revision, key, value)
     }
 
-    pub fn write_settings_schema(&self) -> std::io::Result<()> {
-        self.settings.write_schema()
+    pub fn write_profile_files(&self) -> std::io::Result<()> {
+        self.settings.write_profile_files()
     }
 
     pub fn reload_settings(&self) -> bool {

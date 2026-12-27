@@ -17,31 +17,20 @@ pub const PROMPT_WAIT: Duration = Duration::from_millis(50);
 const SESSION_LINE: &str =
     "This is the app's background Voyager session, which runs with VOYAGER_BACKGROUND=1.";
 pub(crate) fn rules() -> String {
-    format!(
-        "{SESSION_LINE} {} {} {}\n{}",
-        crate::spoken::reply_rule(),
-        crate::spoken::app_rule(),
-        crate::spoken::chat_rule(),
-        crate::spoken::guide()
-    )
+    prompt_rules(Kind::Chat)
 }
 
 fn prompt_rules(kind: Kind) -> String {
-    match kind {
-        Kind::Chat => format!(
-            "{SESSION_LINE} {} {} {}\n{}",
-            crate::spoken::reply_rule(),
-            crate::spoken::app_rule(),
-            crate::spoken::chat_rule(),
-            crate::spoken::written_guide()
-        ),
-        Kind::Spoken | Kind::Typed | Kind::App => format!(
-            "{SESSION_LINE} {} {}\n{}",
-            crate::spoken::reply_rule(),
-            crate::spoken::app_rule(),
-            crate::spoken::guide()
-        ),
-    }
+    let chat = match kind {
+        Kind::Chat => format!(" {}", crate::spoken::chat_rule()),
+        Kind::Spoken | Kind::Typed | Kind::App => String::new(),
+    };
+    format!(
+        "{SESSION_LINE} {} {}{chat} {}",
+        crate::spoken::reply_rule(),
+        crate::spoken::app_rule(),
+        crate::spoken::COMMANDS
+    )
 }
 
 const SKILLS: [(&str, &str); 2] = [
@@ -50,7 +39,7 @@ const SKILLS: [(&str, &str); 2] = [
 ];
 const SKILL_PLUGIN: &str = "pstack@";
 
-pub fn claude_output(focus: &Focus, voyager: Option<Kind>) -> String {
+pub fn claude_output(focus: &Focus, voyager: Option<Kind>, instructions: Option<&str>) -> String {
     let record = serde_json::to_string(focus).unwrap_or_default();
     let mut text = format!(
         "VoyagerShell focus at this prompt: The user is docked on {}. This is the app's dock context now, so no tool call is needed to learn it.\n{record}",
@@ -58,6 +47,9 @@ pub fn claude_output(focus: &Focus, voyager: Option<Kind>) -> String {
     );
     if let Some(kind) = voyager {
         text = format!("{text}\n{}", prompt_rules(kind));
+    }
+    if let Some(instructions) = instructions {
+        text = format!("{text}\n{instructions}");
     }
     json!({"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":text}})
         .to_string()
@@ -97,7 +89,11 @@ pub fn claude_hook(
         let _ = sender.send(ask(SocketRequest::Focus { prompt, text }));
     });
     match receiver.recv_timeout(DEADLINE.saturating_sub(started.elapsed())) {
-        Ok(Some(SocketReply::Focus { focus, source })) => claude_output(&focus, source),
+        Ok(Some(SocketReply::Focus {
+            focus,
+            source,
+            instructions,
+        })) => claude_output(&focus, source, instructions.as_deref()),
         _ => String::new(),
     }
 }
@@ -194,9 +190,7 @@ mod tests {
     use super::*;
     use voyager_principles::serves;
 
-    const REMINDER_BOUND: usize = 4532;
-    const SPOKEN_RULES_BYTES: usize = 4081;
-    const CHAT_RULES_BYTES: usize = 4020;
+    const HOOK_CONTEXT_LIMIT: usize = 10_000;
     use voyager_contract::Context;
 
     fn focus() -> Focus {
@@ -210,20 +204,24 @@ mod tests {
 
     #[test]
     fn the_output_is_a_user_prompt_submit_context_that_names_the_dock() {
-        let output: serde_json::Value =
-            serde_json::from_str(&claude_output(&focus(), Some(Kind::Typed))).unwrap();
+        let output: serde_json::Value = serde_json::from_str(&claude_output(
+            &focus(),
+            Some(Kind::Typed),
+            Some("own words"),
+        ))
+        .unwrap();
         let hook = &output["hookSpecificOutput"];
         assert_eq!(hook["hookEventName"], "UserPromptSubmit");
         let text = hook["additionalContext"].as_str().unwrap();
         assert!(text.contains("Home > Crew > crew"));
         assert!(text.contains("\"revision\":\"7\""));
-        assert!(text.ends_with(&prompt_rules(Kind::Typed)));
+        assert!(text.ends_with(&format!("{}\nown words", prompt_rules(Kind::Typed))));
     }
 
     #[test]
     fn the_focus_hook_answers_every_vessel_and_gives_voyagers_rules_to_voyager_alone() {
-        let others = claude_output(&focus(), None);
-        let voyager = claude_output(&focus(), Some(Kind::Typed));
+        let others = claude_output(&focus(), None, None);
+        let voyager = claude_output(&focus(), Some(Kind::Typed), None);
         for rule in [SESSION_LINE.to_owned(), crate::spoken::reply_rule()] {
             assert!(!others.contains(&rule), "{rule}");
             assert!(voyager.contains(&rule), "{rule}");
@@ -238,7 +236,7 @@ mod tests {
     }
 
     #[test]
-    fn the_per_prompt_rules_carry_the_session_line_the_marker_rule_and_the_guide() {
+    fn the_per_prompt_rules_carry_the_session_line_the_marker_rule_and_the_commands() {
         for kind in [Kind::Spoken, Kind::Typed, Kind::App] {
             let text = prompt_rules(kind);
             assert!(text.starts_with(SESSION_LINE));
@@ -248,67 +246,40 @@ mod tests {
             assert!(!text.contains("[whole]"));
             assert!(!text.contains("[unfinished]"));
             assert!(!text.contains(&crate::spoken::chat_rule()));
-            assert!(text.ends_with(&crate::spoken::guide()));
             assert!(text.contains("Run voyager --skill"));
             assert!(!text.to_lowercase().contains("oru"));
         }
     }
 
     #[test]
-    fn a_chat_prompt_gets_the_chat_rule_in_place_of_the_spoken_reply_rules() {
-        let text = prompt_rules(Kind::Chat);
-        assert!(text.starts_with(SESSION_LINE));
-        assert!(text.contains(&crate::spoken::reply_rule()));
-        assert!(text.contains(&crate::spoken::app_rule()));
-        assert!(text.contains(&crate::spoken::chat_rule()));
-        assert!(!text.contains("[cut off]"));
-        assert!(!text.contains("[whole]"));
-        assert!(!text.contains("[unfinished]"));
-        assert!(!text.contains("came by voice"));
-        assert!(text.ends_with(&crate::spoken::written_guide()));
-        for kept in [
-            "## Who you are",
-            "## How you talk",
-            "## What matters",
-            "## How long",
-            "## Truth and actions",
-            "## Examples",
-        ] {
-            assert!(text.contains(kept), "{kept}");
-        }
-        assert!(text.contains("Run voyager --skill"));
-        assert!(!text.to_lowercase().contains("oru"));
-    }
-
-    #[test]
-    fn each_prompt_kind_gets_its_own_rules_inside_the_reminder_bound() {
-        let sizes =
-            [Kind::Spoken, Kind::Chat, Kind::Typed, Kind::App].map(|kind| prompt_rules(kind).len());
-        assert_eq!(
-            sizes,
-            [
-                SPOKEN_RULES_BYTES,
-                CHAT_RULES_BYTES,
-                SPOKEN_RULES_BYTES,
-                SPOKEN_RULES_BYTES
-            ]
-        );
-        assert!(sizes.iter().all(|size| *size < REMINDER_BOUND), "{sizes:?}");
-    }
-
-    #[test]
-    fn the_launch_rules_carry_every_rule_for_every_kind() {
+    fn the_launch_rules_are_the_apps_own_and_carry_none_of_the_persons_text() {
         let text = rules();
+        assert_eq!(text, prompt_rules(Kind::Chat));
         for rule in [
             crate::spoken::reply_rule(),
             crate::spoken::app_rule(),
             crate::spoken::chat_rule(),
+            crate::spoken::COMMANDS.to_owned(),
         ] {
             assert!(text.contains(&rule), "{rule}");
         }
-        assert!(!text.contains("[cut off]"));
-        assert!(!text.contains("[unfinished]"));
-        assert!(text.ends_with(&crate::spoken::guide()));
+        for theirs in ["You are Voyager", "## How you talk", "## By voice"] {
+            assert!(!text.contains(theirs), "{theirs}");
+        }
+    }
+
+    #[test]
+    fn the_longest_files_still_fit_in_one_hook_context() {
+        use crate::prompts::{VOICE, VOYAGER, compose};
+        let longest = compose(&"a".repeat(VOYAGER.limit), Some(&"b".repeat(VOICE.limit)));
+        for kind in [Kind::Spoken, Kind::Chat] {
+            let output: serde_json::Value =
+                serde_json::from_str(&claude_output(&focus(), Some(kind), Some(&longest))).unwrap();
+            let text = output["hookSpecificOutput"]["additionalContext"]
+                .as_str()
+                .unwrap();
+            assert!(text.len() < HOOK_CONTEXT_LIMIT, "{}", text.len());
+        }
     }
 
     #[test]
@@ -335,6 +306,7 @@ mod tests {
         SocketReply::Focus {
             focus: focus(),
             source: Some(Kind::Typed),
+            instructions: None,
         }
     }
 
@@ -446,21 +418,24 @@ mod tests {
     }
 
     #[test]
-    fn a_wrapped_spoken_prompt_gets_the_rules_for_the_kind_the_app_answers() {
+    fn the_hook_prints_the_instructions_the_app_answers_after_its_own_rules() {
         let words = pasted(&crate::spoken::prompt("what have I missed there?"));
-        for (kind, by_voice) in [(Kind::Spoken, true), (Kind::Chat, false)] {
-            let input = submitted(&words);
-            let output = claude_hook(
-                move || input,
-                move |_| {
-                    Some(SocketReply::Focus {
-                        focus: focus(),
-                        source: Some(kind),
-                    })
-                },
-            );
-            assert_eq!(output.contains("## By voice"), by_voice, "{kind:?}");
-        }
+        let input = submitted(&words);
+        let output = claude_hook(
+            move || input,
+            |_| {
+                Some(SocketReply::Focus {
+                    focus: focus(),
+                    source: Some(Kind::Spoken),
+                    instructions: Some("own words".into()),
+                })
+            },
+        );
+        let output: serde_json::Value = serde_json::from_str(&output).unwrap();
+        let text = output["hookSpecificOutput"]["additionalContext"]
+            .as_str()
+            .unwrap();
+        assert!(text.ends_with(&format!("{}\nown words", prompt_rules(Kind::Spoken))));
     }
 
     #[test]
@@ -492,7 +467,8 @@ mod tests {
         assert!(
             serde_json::to_value(SocketReply::Focus {
                 focus: focus(),
-                source: None
+                source: None,
+                instructions: None
             })
             .unwrap()
             .get("source")

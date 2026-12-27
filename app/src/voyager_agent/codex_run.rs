@@ -1,6 +1,8 @@
 use super::codex::Settings;
 use super::codex_link::{ANSWER_WAIT, Answer, Event, Link};
+use super::contract::Instructions;
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -156,6 +158,7 @@ pub(crate) struct CodexVoyager {
     sends: Arc<AtomicU64>,
     dock: Arc<Mutex<Dock>>,
     dock_wait: Duration,
+    instructions: Instructions,
 }
 
 impl CodexVoyager {
@@ -167,20 +170,25 @@ impl CodexVoyager {
         &self.thread
     }
 
-    fn over(link: Link, thread: String) -> Self {
+    fn over(link: Link, thread: String, instructions: Instructions) -> Self {
         Self {
             link,
             thread,
             sends: Arc::default(),
             dock: Arc::default(),
             dock_wait: ANSWER_WAIT,
+            instructions,
         }
     }
 
-    pub(crate) fn resume(socket: &Path, thread: &str) -> Result<Self, String> {
+    pub(crate) fn resume(
+        socket: &Path,
+        thread: &str,
+        prompts: Instructions,
+    ) -> Result<Self, String> {
         let link = Link::connect(socket)?;
         match link.call("thread/resume", json!({"threadId":thread})) {
-            Answer::Result(_) => Ok(Self::over(link, thread.into())),
+            Answer::Result(_) => Ok(Self::over(link, thread.into(), prompts)),
             Answer::Refused(error) | Answer::Unanswered(error) => Err(format!(
                 "Voyager's Codex conversation {thread} did not resume: {error}"
             )),
@@ -192,6 +200,7 @@ impl CodexVoyager {
         settings: &Settings,
         cwd: &str,
         instructions: &str,
+        prompts: Instructions,
         first: &str,
     ) -> Result<Self, String> {
         let link = Link::connect(socket)?;
@@ -207,7 +216,7 @@ impl CodexVoyager {
                 ));
             }
         };
-        let voyager = Self::over(link, thread);
+        let voyager = Self::over(link, thread, prompts);
         match voyager.send(first, FIRST_TURN_WAIT, true) {
             Sent::Delivered { .. } => Ok(voyager),
             Sent::Refused(error) | Sent::Uncertain(error) => Err(format!(
@@ -257,6 +266,9 @@ impl CodexVoyager {
         params["threadId"] = json!(self.thread);
         params["clientUserMessageId"] = json!(client);
         params["input"] = json!([{"type":"text","text":text}]);
+        if let Some(context) = context(&(self.instructions)(), self.link.era()) {
+            params["additionalContext"] = context;
+        }
         let events = self.link.subscribe();
         let turn = match self.link.call(method, params) {
             Answer::Result(result) => result
@@ -330,6 +342,33 @@ impl CodexVoyager {
         );
         std::thread::spawn(move || docking(&link, &thread, &dock, wait));
     }
+}
+
+const CONTEXT_VALUE_LIMIT: usize = 4000;
+
+fn pieces(mut text: &str) -> Vec<&str> {
+    let mut pieces = Vec::new();
+    while !text.is_empty() {
+        let at = text.floor_char_boundary(CONTEXT_VALUE_LIMIT);
+        let (piece, rest) = text.split_at(at);
+        pieces.push(piece);
+        text = rest;
+    }
+    pieces
+}
+
+fn context(text: &str, era: u64) -> Option<Value> {
+    if text.is_empty() {
+        return None;
+    }
+    let digest = format!("{:x}", Sha256::digest(text.as_bytes()));
+    let entries = pieces(text).into_iter().enumerate().map(|(at, piece)| {
+        (
+            format!("voyager-{era}-{}-{}", &digest[..8], at + 1),
+            json!({"kind":"application","value":piece}),
+        )
+    });
+    Some(Value::Object(entries.collect()))
 }
 
 struct Asked {

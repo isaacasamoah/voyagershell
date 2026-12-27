@@ -39,6 +39,7 @@ pub(crate) struct Services {
     pub(crate) activities: Activities,
     pub(crate) tools: Arc<dyn Tools>,
     pub(crate) profile: Option<PathBuf>,
+    pub(crate) settings: crate::settings::Store,
 }
 
 pub fn directory(session: &str) -> Option<PathBuf> {
@@ -405,6 +406,7 @@ fn focus(call: &Call, vessel: &VesselId) -> SocketReply {
             Ok(focus) => SocketReply::Focus {
                 focus,
                 source: None,
+                instructions: None,
             },
             Err(message) => SocketReply::Refused { message },
         },
@@ -466,7 +468,12 @@ fn answer(
                 }
             };
             match reply {
-                SocketReply::Focus { focus, .. } => SocketReply::Focus { focus, source },
+                SocketReply::Focus { focus, .. } => SocketReply::Focus {
+                    focus,
+                    source,
+                    instructions: source
+                        .map(|kind| services.settings.instructions(kind != Kind::Chat)),
+                },
                 other => other,
             }
         }

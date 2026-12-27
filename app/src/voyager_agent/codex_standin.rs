@@ -1,4 +1,5 @@
 use super::codex_run::CodexVoyager;
+use super::contract::Instructions;
 use serde_json::{Value, json};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::net::{UnixListener, UnixStream};
@@ -62,6 +63,7 @@ enum Input {
     Approval,
     Swallow,
     Forget,
+    Compact,
     Close,
 }
 
@@ -188,6 +190,10 @@ impl Server {
                 ),
                 Input::Swallow => self.swallow = true,
                 Input::Forget => self.running = None,
+                Input::Compact => self.notify(
+                    "item/completed",
+                    json!({"item":{"type":"contextCompaction","id":"c1"}}),
+                ),
                 Input::Close | Input::Gone => {
                     let _ = self.stream.shutdown(std::net::Shutdown::Both);
                     return;
@@ -199,6 +205,10 @@ impl Server {
 
 impl Turns {
     pub(crate) fn begin(name: &str) -> (Self, CodexVoyager) {
+        Self::begin_with(name, std::sync::Arc::new(String::new))
+    }
+
+    pub(crate) fn begin_with(name: &str, instructions: Instructions) -> (Self, CodexVoyager) {
         let folder =
             std::env::temp_dir().join(format!("codex-turns-{name}-{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
@@ -227,7 +237,7 @@ impl Turns {
             }
             .serve(&inputs, &call);
         });
-        let voyager = CodexVoyager::resume(&socket, "th").unwrap();
+        let voyager = CodexVoyager::resume(&socket, "th", instructions).unwrap();
         (
             Self {
                 input,
@@ -257,6 +267,10 @@ impl Turns {
 
     pub(crate) fn swallow(&self) {
         let _ = self.input.send(Input::Swallow);
+    }
+
+    pub(crate) fn compact(&self) {
+        let _ = self.input.send(Input::Compact);
     }
 
     pub(crate) fn forget(&self) {

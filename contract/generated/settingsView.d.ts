@@ -43,4 +43,12 @@ export interface VoyagerSettings {
    * The id of the agent Voyager runs on, one of the choices Settings shows. It takes effect at Voyager's next start. Without it, the kind of the voyager entry in launches.json decides, and then the default agent.
    */
   agent?: string | null;
+  /**
+   * The file that says who Voyager is and how it talks, at most 6000 bytes. A relative path starts in this file's folder. Without it, voyager.md. An edit applies from the next message.
+   */
+  prompt?: string | null;
+  /**
+   * The file that says how Voyager answers out loud, at most 2000 bytes. A relative path starts in this file's folder. Without it, voice.md. An edit applies from the next message.
+   */
+  voicePrompt?: string | null;
 }
