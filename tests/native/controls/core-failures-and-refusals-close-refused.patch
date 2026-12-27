@@ -1,7 +1,7 @@
-diff --git a/app/src/client_structure.rs b/app/src/client_structure.rs
+diff --git a/app/src/client/owner/structure_calls.rs b/app/src/client/owner/structure_calls.rs
 index a01c4154..bcd93d2f 100644
---- a/app/src/client_structure.rs
-+++ b/app/src/client_structure.rs
+--- a/app/src/client/owner/structure_calls.rs
++++ b/app/src/client/owner/structure_calls.rs
 @@ -523,6 +523,20 @@ impl Owner {
          if matches!(request.action, Action::Inspect) {
              return self.inspect(scope, response);

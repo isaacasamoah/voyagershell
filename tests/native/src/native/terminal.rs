@@ -1174,7 +1174,7 @@ mod tests {
         core.child.wait()?;
         native.core = Some(core.identity.clone());
         ensure!(
-            matches!(native.diagnose(&error), Cause::Product(detail) if detail.contains("Core exited")),
+            matches!(native.diagnose(&error), Cause::Down(detail) if detail.contains("Core exited")),
             "A Core that exited was not blamed on the product"
         );
         Ok(())

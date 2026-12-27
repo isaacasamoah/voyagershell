@@ -122,9 +122,10 @@ registry section says what it refuses.
 ## Negative control
 
 `voyager-verification journeys` names each control's patch, the case it must
-fail and the expected text. Run it by the steps in Negative controls in
-tests/native/README.md. If the control run passes, the journey cannot detect
-that defect. Report a fixture defect.
+fail and the expected text. Run it with `run --control PATCH` by the steps in
+Negative controls in tests/native/README.md. `control.caught` in checks.json is
+the verdict. If the control run passes, the journey cannot detect that defect.
+Report a fixture defect.
 
 ## Cleanup
 

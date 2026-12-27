@@ -466,5 +466,4 @@ pub(crate) fn served_event(
 }
 
 #[cfg(test)]
-#[path = "client_voyager_tests.rs"]
 mod tests;

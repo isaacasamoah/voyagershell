@@ -111,7 +111,7 @@ applied its arm, because the case then did not reach the state it judges.
   `voyager do workspace` use the same ask in `app/src/client.rs`, but no case
   drives them through a late reply.
 - A request that was still queued when its caller's wait ended is cancelled and
-  refused. Unit tests in `app/src/client_reply.rs` cover that. No case queues a
+  refused. Unit tests in `app/src/client/reply.rs` cover that. No case queues a
   request behind a stalled save on the real surface.
 - Program input is never settled, because a read cannot show whether bytes
   arrived. No case drives a late reply to input.

@@ -1,7 +1,7 @@
-diff --git a/app/src/client_owner.rs b/app/src/client_owner.rs
+diff --git a/app/src/client/owner.rs b/app/src/client/owner.rs
 index c32d8770..aa4b763d 100644
---- a/app/src/client_owner.rs
-+++ b/app/src/client_owner.rs
+--- a/app/src/client/owner.rs
++++ b/app/src/client/owner.rs
 @@ -199,11 +199,6 @@ impl Owner {
          let activities: crate::vessel_socket::Activities =
              Arc::new(move || observer.reported_activity().terminals);

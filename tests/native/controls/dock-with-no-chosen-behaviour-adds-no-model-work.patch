@@ -1,7 +1,7 @@
-diff --git a/app/src/client_structure.rs b/app/src/client_structure.rs
+diff --git a/app/src/client/owner/structure_calls.rs b/app/src/client/owner/structure_calls.rs
 index 6db7993e..af5945b3 100644
---- a/app/src/client_structure.rs
-+++ b/app/src/client_structure.rs
+--- a/app/src/client/owner/structure_calls.rs
++++ b/app/src/client/owner/structure_calls.rs
 @@ -435,6 +435,12 @@ impl Owner {
          response.close_plan = self.closing.projected(&self.layout, scope.as_ref());
          let docked = matches!(request.action, Action::Dock { .. })

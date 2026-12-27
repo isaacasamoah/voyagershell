@@ -1,6 +1,6 @@
-diff --git a/app/src/client_terminal.rs b/app/src/client_terminal.rs
---- a/app/src/client_terminal.rs
-+++ b/app/src/client_terminal.rs
+diff --git a/app/src/client/terminal_start.rs b/app/src/client/terminal_start.rs
+--- a/app/src/client/terminal_start.rs
++++ b/app/src/client/terminal_start.rs
 @@ -145,7 +145,7 @@ pub(super) fn start_with(
              "Terminal start {pending} is unconfirmed. Inspect Core terminals with voyager-operation={pending}; no start was repeated"
          )));

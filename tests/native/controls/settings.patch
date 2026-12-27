@@ -19,10 +19,10 @@ index 08eaa8c0..2444f8c9 100644
      }
  
      pub fn write_settings_schema(&self) -> std::io::Result<()> {
-diff --git a/app/src/client_service.rs b/app/src/client_service.rs
+diff --git a/app/src/client/service.rs b/app/src/client/service.rs
 index 715b0a61..718afa25 100644
---- a/app/src/client_service.rs
-+++ b/app/src/client_service.rs
+--- a/app/src/client/service.rs
++++ b/app/src/client/service.rs
 @@ -143,7 +143,7 @@ fn perform_now(core: &mut Core, request: ProgramRequest) -> Result<ProgramReply,
              program,
          } => {

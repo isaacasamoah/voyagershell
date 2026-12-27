@@ -12,22 +12,15 @@ use std::{
 use voyager_contract::administrator::{ProcessRequest, ProcessResponse};
 use voyager_contract::{Action, Context, CoreTerminalId, Request, Response, VesselId};
 
-#[path = "client_core.rs"]
 mod core_calls;
-#[path = "client_owner.rs"]
 mod owner;
 #[cfg(test)]
 pub(crate) use owner::served_event;
-#[path = "client_ready.rs"]
 mod ready;
 pub use ready::FirstConnect;
-#[path = "client_reply.rs"]
 mod reply;
-#[path = "client_restart.rs"]
 mod restart;
-#[path = "client_service.rs"]
 mod service;
-#[path = "client_terminal.rs"]
 mod terminal_start;
 use crate::activity::Activity;
 use crate::front_door::{Claim, Envelope, WAITING};
@@ -772,5 +765,4 @@ fn check_content_size(request: &voyager_contract::content::Request) -> Result<()
 }
 
 #[cfg(test)]
-#[path = "client_admission_tests.rs"]
 mod content_admission_tests;

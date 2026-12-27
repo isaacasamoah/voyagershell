@@ -313,5 +313,4 @@ pub(crate) fn stop(
 }
 
 #[cfg(test)]
-#[path = "client_restart_tests.rs"]
 mod tests;

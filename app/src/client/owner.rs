@@ -32,15 +32,11 @@ use voyager_contract::{
 
 const UNREADY: usize = 1;
 
-#[path = "client_restart_calls.rs"]
 mod restart_calls;
-#[path = "client_structure.rs"]
 mod structure_calls;
-#[path = "client_voyager.rs"]
 mod voyager_calls;
 #[cfg(test)]
 pub(crate) use voyager_calls::served_event;
-#[path = "client_worktree.rs"]
 mod worktree_calls;
 
 struct Departure {
@@ -887,5 +883,4 @@ fn settle_created_content(
 }
 
 #[cfg(test)]
-#[path = "client_owner_tests.rs"]
 mod tests;
