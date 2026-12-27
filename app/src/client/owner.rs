@@ -187,6 +187,9 @@ impl Owner {
                 let _ = wake.try_send(Message::CoreReported);
             }));
         }
+        let folder = profile
+            .as_deref()
+            .and_then(|profile| std::path::absolute(profile).ok());
         let mut core = connect(&session, client.activity.clone());
         client
             .readiness
@@ -207,9 +210,7 @@ impl Owner {
         }
         Self {
             cwd,
-            launches: profile
-                .as_ref()
-                .map(|profile| profile.join("launches.json")),
+            launches: profile.map(|profile| profile.join("launches.json")),
             content,
             adoptions: Adoptions::new(client.placement_notice.clone()),
             sockets: Sockets::new(
@@ -218,7 +219,7 @@ impl Owner {
                     call,
                     activities,
                     tools: Arc::new(client.clone()),
-                    profile: profile.and_then(|profile| std::path::absolute(profile).ok()),
+                    profile: folder,
                 },
                 binding,
                 client.replies(),
