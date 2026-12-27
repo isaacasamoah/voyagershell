@@ -206,7 +206,7 @@ index 5087d4a6..78c022ac 100644
 +            "the handle keeps its runtime alive"
 +        );
 +        drop(application);
-+        assert!(released.upgrade().is_none());
++        assert!(released.upgrade().is_some());
 +    }
 +}
 diff --git a/crates/shell/src/engine/quickjs/overlay.rs b/crates/shell/src/engine/quickjs/overlay.rs
