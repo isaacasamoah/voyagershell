@@ -189,7 +189,6 @@ contexts:
   - id: content
     name: Content
     summary: 'Owns Vessel types, Vessel packages, Vessel data and the link from a Vessel to its backend.'
-    guide: docs/content.md
     owns: [app/src/content.rs, app/src/content/, app/src/vessel_type.rs, contract/src/content.rs, content/, app/tests/content.rs]
     uses: [Placement, Core terminal]
   - id: conversation-provider
