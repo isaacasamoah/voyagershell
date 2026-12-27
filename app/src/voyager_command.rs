@@ -127,7 +127,7 @@ fn from_voyage() -> DirectorySource {
 
 const ROWS: &[Row] = &[
     Row {
-        want: "Add a terminal or agent Vessel to a Fleet",
+        want: "Add a terminal or agent Vessel to a Fleet. A maximized view stays maximized, even for Voyager",
         uses: "`hc run --label voyager.place=fleet:<fleet id>`",
         way: Way::Label,
     },
@@ -137,7 +137,7 @@ const ROWS: &[Row] = &[
         way: Way::Label,
     },
     Row {
-        want: "Split a placement with a terminal or agent Vessel",
+        want: "Split a placement with a terminal or agent Vessel. A maximized view stays maximized, even for Voyager",
         uses: "`hc run --label voyager.place=fleet:<fleet id>:<side>:<placement id>`",
         way: Way::Label,
     },
@@ -392,7 +392,7 @@ const ROWS: &[Row] = &[
         }),
     },
     Row {
-        want: "List, create, open or remove a Git worktree. Removing one never forces, deletes a branch or stops a program",
+        want: "List, create, open or remove a Git worktree. Creating or opening one also opens its Voyage, and makes the Voyage if there is none. Removing one never forces, deletes a branch or stops a program",
         uses: "`voyager do worktree`",
         way: Way::Tool(|| {
             [

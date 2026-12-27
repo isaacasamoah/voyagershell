@@ -242,7 +242,7 @@ terms:
     code: [REPLY_MARKER]
   - term: VOYAGER_BACKGROUND
     context: application-queue
-    meaning: 'The environment variable the app sets to 1 in Voyager''s launch settings. It tells the user''s own agent instructions that this session has no human reader, so they skip their personal reply prefix.'
+    meaning: 'The environment variable the app sets to 1 for Voyager, in its Claude launch settings and on its Codex server. It tells the user''s own agent instructions that this session has no human reader, so they skip their personal reply prefix. It also makes `voyager --skill` print the full guide for Voyager.'
     code: [BACKGROUND]
   - term: Settings
     context: application-queue

@@ -45,7 +45,7 @@ Stop a program. `picture` shows its terminal id, such as `t7`.
 hc kill <terminal id>
 ```
 
-`voyager do --help` shows every other change, with an example of each and who may make it.
+`voyager do --help` shows every other change, with examples and who may make it.
 
 ## Make a Vessel type
 
