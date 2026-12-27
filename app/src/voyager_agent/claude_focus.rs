@@ -58,7 +58,7 @@ pub fn claude_output(focus: &Focus, voyager: Option<Kind>, instructions: Option<
         .map(|part| format!("\n{part}"))
         .collect();
     let mut text = format!("{docked}\n{record}{rest}");
-    if text.chars().count() > HOOK_CONTEXT_LIMIT {
+    if text.encode_utf16().count() > HOOK_CONTEXT_LIMIT {
         text = format!("{docked}{rest}");
     }
     json!({"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":text}})
@@ -294,9 +294,9 @@ mod tests {
                     .as_str()
                     .unwrap();
                 assert!(
-                    text.chars().count() <= HOOK_CONTEXT_LIMIT,
+                    text.encode_utf16().count() <= HOOK_CONTEXT_LIMIT,
                     "{}",
-                    text.chars().count()
+                    text.encode_utf16().count()
                 );
                 assert!(text.contains(&dock.path.join(" > ")));
                 assert!(text.ends_with(&longest));

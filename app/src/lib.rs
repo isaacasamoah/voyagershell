@@ -30,6 +30,7 @@ mod layout_store;
 pub mod observation;
 mod offered;
 mod panels;
+mod profile_agents;
 pub mod profile_lock;
 mod prompts;
 #[cfg(unix)]

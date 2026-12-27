@@ -8,7 +8,7 @@ rules:
     principle: checks-tell-the-truth
     check: forbid_files
     roots: ['*.py']
-    fix: 'write it in Rust, and extend the native environment in tests/native for a check of the app'
+    fix: 'write it in Rust or TypeScript, and extend the native environment in tests/native for a check of the app'
   - id: no-unresolved-includes
     principle: one-source-for-each-fact
     check: forbid_unresolved
