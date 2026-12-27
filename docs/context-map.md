@@ -195,6 +195,7 @@ Owns files:
 - `contract/src/content.rs`
 - `content/`
 - `app/tests/content.rs`
+- `app/tests/vessel_packages.rs`
 
 It owns the words Vessel, Vessel type, Vessel package, Backend, Description.
 
