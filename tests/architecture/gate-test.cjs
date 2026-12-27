@@ -868,6 +868,39 @@ test("a forbid_text pattern inside a comment does not count", () => {
   expectFailure(run(tree, { rules: WIDENED }), WIDENED_LINE);
 });
 
+for (const [name, rule, file, planted, line] of [
+  [
+    "voice code that reaches one agent",
+    "voice-reaches-voyager-through-its-adapter",
+    "app/src/voice_layer.rs",
+    "use crate::voyager_agent::Sent as _Planted;\n",
+    "uses(rs:voyager_app::voice_layer,rs:voyager_app::voyager_agent",
+  ],
+  [
+    "voice code that calls Core itself",
+    "voice-reaches-voyager-through-its-adapter",
+    "app/src/omni.rs",
+    "use crate::core::Core as _Planted;\n",
+    "uses(rs:voyager_app::omni,rs:voyager_app::core",
+  ],
+])
+  test(`${name} fails`, () => {
+    const tree = scratch({
+      "app/src/core.rs": "pub struct Core;\n",
+      "app/src/omni.rs": "",
+      "app/src/voice_layer.rs": "",
+      "app/src/voyager_agent.rs": "pub struct Sent;\n",
+    });
+    append(
+      tree,
+      "app/src/lib.rs",
+      "pub mod core;\npub mod omni;\npub mod voice_layer;\npub mod voyager_agent;\n",
+    );
+    expectPass(run(tree, { rules: rulesOf(rule) }));
+    append(tree, file, planted);
+    expectFailure(run(tree, { rules: rulesOf(rule) }), `NEW ${rule}: ${line}`);
+  });
+
 test("a file matched by a forbid_literal exclude is not reported", () => {
   const tree = scratch();
   append(tree, "app/src/content/requests.rs", PLANTED_FUNCTION);
