@@ -228,7 +228,7 @@ mod tests {
             assert!(!others.contains(&rule), "{rule}");
             assert!(voyager.contains(&rule), "{rule}");
         }
-        assert!(crate::vessel_socket::offered_request(
+        assert!(crate::offered::offered_request(
             &SocketRequest::Focus {
                 prompt: None,
                 text: None

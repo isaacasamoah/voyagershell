@@ -1,4 +1,5 @@
 use super::*;
+use crate::offered::offered;
 
 #[test]
 fn a_vessel_socket_sits_beside_its_core_session_and_names_one_local_terminal() {

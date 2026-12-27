@@ -224,8 +224,7 @@ not change.
 
 A Vessel socket whose own terminal equals that field is Voyager's. It offers
 every workspace operation except `focus-vessel`, `confirm-voyage-close` and
-`cancel-voyage-close`, and `peek`, `vessel` and `worktree`. `offered` and
-`refusal` in `app/src/vessel_socket.rs` hold the lists. Confirming or
+`cancel-voyage-close`, and `peek`, `vessel` and `worktree`. Confirming or
 cancelling a Voyage close is the person's, so every socket refuses both and
 queues nothing. Voyager's requests go to the owner at whole-workspace scope, so
 the owner's scope check applies as it does to any agent. `native` in

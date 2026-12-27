@@ -28,6 +28,7 @@ pub mod launch;
 mod layout_parts;
 mod layout_store;
 pub mod observation;
+mod offered;
 mod panels;
 pub mod profile_lock;
 #[cfg(unix)]

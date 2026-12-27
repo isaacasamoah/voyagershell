@@ -1,4 +1,4 @@
-use crate::vessel_socket::{offered, offered_request};
+use crate::offered::{offered, offered_request};
 use voyager_contract::{
     Action, ContentDestination, Context, CoreTerminalId, DirectorySource, FleetId, PlacementId,
     PlacementInsertion, PlacementOwner, RenameTarget, Side, SplitShare, VesselId, VoyageId,
