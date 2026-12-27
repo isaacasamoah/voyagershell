@@ -53,3 +53,62 @@ fn a_manifest_package_is_admitted_kept_through_a_bad_edit_and_removed_without_to
     assert_eq!(fs::read(&data).unwrap(), b"kept");
     fs::remove_dir_all(profile).unwrap();
 }
+
+#[test]
+fn an_oversize_catalogue_marks_each_entry_with_state_unavailable_and_keeps_the_built_in_types() {
+    use voyager_app::content::ENVELOPE_LIMIT;
+    use voyager_contract::content::Availability;
+    let profile =
+        std::env::temp_dir().join(format!("voyager-oversize-catalogue-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&profile);
+    let padding = "x".repeat(ENVELOPE_LIMIT / 2);
+    let add = |name: &str| {
+        let package = profile.join("vessels").join(name);
+        fs::create_dir_all(&package).unwrap();
+        let mut manifest: serde_json::Value = serde_json::from_str(MANIFEST).unwrap();
+        manifest["id"] = name.into();
+        manifest["state"]["schema"]["description"] = padding.as_str().into();
+        fs::write(package.join("manifest.json"), manifest.to_string()).unwrap();
+        fs::write(package.join("view.vx"), "<column/>").unwrap();
+    };
+    add("tally-a");
+    let small = discover_all(&open_registry(profile.join("vessels"))).unwrap();
+    let alone = small
+        .types
+        .iter()
+        .find(|kind| kind.type_id == "tally-a")
+        .unwrap();
+    assert_eq!(alone.availability, Availability::Ready);
+    assert!(alone.state.is_some() && alone.actions.is_some());
+    add("tally-b");
+    add("tally-c");
+    let catalog = discover_all(&open_registry(profile.join("vessels"))).unwrap();
+    let ids: Vec<&str> = catalog
+        .types
+        .iter()
+        .map(|kind| kind.type_id.as_str())
+        .collect();
+    assert_eq!(
+        ids,
+        [
+            "terminal", "agent", "agents", "tally-a", "tally-b", "tally-c"
+        ]
+    );
+    for kind in &catalog.types[..3] {
+        assert_eq!(kind.availability, Availability::Ready, "{}", kind.type_id);
+        assert!(kind.actions.is_some(), "{}", kind.type_id);
+    }
+    for kind in &catalog.types[3..] {
+        assert!(
+            matches!(kind.availability, Availability::Unavailable { .. }),
+            "{}",
+            kind.type_id
+        );
+        assert!(
+            kind.state.is_none() && kind.actions.is_none(),
+            "{}",
+            kind.type_id
+        );
+    }
+    fs::remove_dir_all(profile).unwrap();
+}

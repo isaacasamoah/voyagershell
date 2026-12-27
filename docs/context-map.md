@@ -187,8 +187,6 @@ It uses the words Vessel.
 
 Owns Vessel types, Vessel packages, Vessel data and the link from a Vessel to its backend.
 
-Its guide is [docs/content.md](content.md).
-
 Owns files:
 
 - `app/src/content.rs`
@@ -197,6 +195,7 @@ Owns files:
 - `contract/src/content.rs`
 - `content/`
 - `app/tests/content.rs`
+- `app/tests/vessel_packages.rs`
 
 It owns the words Vessel, Vessel type, Vessel package, Backend, Description.
 
