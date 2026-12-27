@@ -1,4 +1,4 @@
-use super::connection::{Core, Stream, Streams, TOTAL_LIMIT, VIEW_LIMIT};
+use super::connection::{Core, Stream, Streams, TOTAL_LIMIT, VIEW_LIMIT, lost};
 use super::pending::Replies;
 use crate::{
     activity::{Activity, Lapse},
@@ -7,7 +7,8 @@ use crate::{
 use serde_json::Value;
 use std::{
     collections::HashSet,
-    sync::{Arc, Mutex, mpsc::SyncSender},
+    io::Read,
+    sync::{Arc, Mutex, OnceLock, mpsc::SyncSender},
 };
 
 pub(super) type Attaches = Arc<Mutex<HashSet<u64>>>;
@@ -21,6 +22,23 @@ pub(super) struct Reader {
 }
 
 impl Reader {
+    pub(super) fn run(&self, link: &OnceLock<String>, mut output: impl Read) {
+        let reason = loop {
+            if let Some(reason) = link.get() {
+                break reason.clone();
+            }
+            let frame = match Frame::read_from(&mut output) {
+                Ok(frame) => frame,
+                Err(error) => break format!("read failed: {:?}", error.kind()),
+            };
+            if let Err(reason) = self.receive(frame) {
+                break reason;
+            }
+        };
+        lost(link, reason);
+        self.fail();
+    }
+
     pub(super) fn receive(&self, frame: Frame) -> Result<(), String> {
         let terminal_channel = self
             .streams

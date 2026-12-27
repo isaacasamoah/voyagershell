@@ -288,6 +288,73 @@ fn stop_session_refuses_a_changed_core_without_sending_server_stop() {
     core.close().unwrap();
 }
 
+fn attachable(address: &str) -> Terminal {
+    serde_json::from_value(json!({"address":address,"argv":[],"cwd":"/tmp","cols":80,"rows":24,"state":"live","created_ms":0,"labels":{},"screen":"exact"})).unwrap()
+}
+
+#[test]
+fn attach_checks_the_occupied_slots_before_sending_anything_to_core() {
+    let (control, requests) = mpsc::sync_channel::<Frame>(2);
+    let replies = Replies::default();
+    let responses = replies.clone();
+    let worker = thread::spawn(move || {
+        let request = requests.recv_timeout(Duration::from_millis(300)).ok()?;
+        let value: Value = serde_json::from_slice(&request.payload).unwrap();
+        let id = value["id"].as_u64().unwrap();
+        responses.lock().unwrap().remove(&id).unwrap().send(json!({"jsonrpc":"2.0","id":id,"error":{"code":-32000,"message":"fixture refusal","data":{"kind":"blocked"}}})).unwrap();
+        Some(value["method"].clone())
+    });
+    let mut core = lifecycle_core(control, replies);
+    for channel in 1..=64 {
+        core.streams
+            .lock()
+            .unwrap()
+            .buffers
+            .insert(channel, Stream::default());
+    }
+    let refused = core.terminal_attach(&attachable("t1"));
+    assert!(
+        matches!(&refused, Err(Error::Rejected { kind, .. }) if kind == "viewer_limit"),
+        "{refused:?}"
+    );
+    assert_eq!(
+        worker.join().unwrap(),
+        None,
+        "a request reached Core before the slot check"
+    );
+    core.close().unwrap();
+}
+
+#[test]
+fn an_attach_reply_for_another_terminal_is_uncertain_and_is_not_repeated() {
+    let (control, requests) = mpsc::sync_channel::<Frame>(4);
+    let replies = Replies::default();
+    let responses = replies.clone();
+    let worker = thread::spawn(move || {
+        let request = requests.recv().unwrap();
+        let value: Value = serde_json::from_slice(&request.payload).unwrap();
+        let id = value["id"].as_u64().unwrap();
+        let terminal = serde_json::to_value(attachable("other")).unwrap();
+        let result = json!({"channel":7,"resize_notifications":false,"automatic_input":false,"terminal":terminal});
+        responses
+            .lock()
+            .unwrap()
+            .remove(&id)
+            .unwrap()
+            .send(json!({"jsonrpc":"2.0","id":id,"result":result}))
+            .unwrap();
+        let later = requests.recv_timeout(Duration::from_millis(300)).ok();
+        (value["method"].clone(), later.is_some())
+    });
+    let mut core = lifecycle_core(control, replies);
+    let result = core.terminal_attach(&attachable("t1"));
+    let (first, repeated) = worker.join().unwrap();
+    assert_eq!(first, "terminal.attach");
+    assert!(matches!(result, Err(Error::Uncertain(_))), "{result:?}");
+    assert!(!repeated, "the attachment was sent again");
+    core.close().unwrap();
+}
+
 #[test]
 fn protocol_envelopes_preserve_refusals_and_uncertainty() {
     let valid = json!({"jsonrpc":"2.0","id":2,"result":{"value":null},"extra":true});
@@ -309,6 +376,17 @@ fn protocol_envelopes_preserve_refusals_and_uncertainty() {
         json!({"jsonrpc":"2.0","id":2}),
     ] {
         assert!(matches!(Core::response(value, 2), Err(Error::Uncertain(_))));
+    }
+}
+
+#[test]
+fn an_internal_core_error_stays_uncertain_even_when_it_names_a_known_refusal() {
+    for kind in ["conflict", "blocked"] {
+        let internal = json!({"jsonrpc":"2.0","id":2,"error":{"code":-32603,"message":"internal failure","data":{"kind":kind}}});
+        assert!(
+            matches!(Core::response(internal, 2), Err(Error::Uncertain(message)) if message.contains(kind)),
+            "{kind}"
+        );
     }
 }
 
@@ -384,6 +462,55 @@ fn hello_requires_consumed_capabilities_not_exact_version_or_extra_fields() {
     hello["result"]["features"] = json!(["framed", "attach", "shell"]);
     hello["result"]["methods"] = json!(["hello"]);
     assert!(Core::validate_hello(hello).is_err());
+}
+
+fn hello_reply(framed: bool, core_id: &str) -> Value {
+    json!({"jsonrpc":"2.0","id":1,"result":{"framed":framed,"generation":1,"version":"0.1.18","core":{"id":core_id,"name":"test"},"methods":Core::REQUIRED_METHODS,"features":["framed","attach","shell"]}})
+}
+
+#[test]
+fn hello_refuses_a_core_that_is_not_framed() {
+    assert_eq!(
+        Core::validate_hello(hello_reply(true, "stable")).unwrap(),
+        "stable"
+    );
+    let refused = Core::validate_hello(hello_reply(false, "stable"));
+    assert!(
+        matches!(&refused, Err(Error::Rejected { kind, message }) if kind == "unsupported_core" && message.contains("framed")),
+        "{refused:?}"
+    );
+}
+
+#[test]
+fn hello_refuses_a_core_with_an_empty_identity() {
+    let refused = Core::validate_hello(hello_reply(true, ""));
+    assert!(
+        matches!(&refused, Err(Error::Rejected { kind, message }) if kind == "unsupported_core" && message.contains("Core identity")),
+        "{refused:?}"
+    );
+}
+
+#[test]
+fn every_method_the_adapter_requires_exists_in_the_minimum_core_schema() {
+    let schema: Value =
+        serde_json::from_str(include_str!("../../core-schema-0.1.18.json")).unwrap();
+    let (major, minor, patch) = MINIMUM_CORE;
+    assert_eq!(
+        schema["info"]["version"],
+        format!("{major}.{minor}.{patch}")
+    );
+    let released: Vec<&str> = schema["methods"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|method| method["name"].as_str())
+        .collect();
+    for required in Core::REQUIRED_METHODS {
+        assert!(
+            released.contains(required),
+            "{required} is not in the {major}.{minor}.{patch} schema"
+        );
+    }
 }
 
 #[test]
