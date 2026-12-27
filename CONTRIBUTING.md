@@ -46,6 +46,6 @@ says what each link is, where it lives, what checks it and how you use it.
 4. Merge verified increments with the owner's approval as they finish. Check that main contains the selected source and reconcile the PR stack before starting another independent feature.
 5. Link superseded PRs to their replacement. Archive finished task records and experiments, keeping experiment branches. Delete a merged feature branch only after checking its changes are on main. Keep any checkout a running session or build still uses.
 6. Run the full release checks on the integrated main revision, and resolve or report remaining gates. Merging, installing and replacing a demo are separate owner decisions.
-7. Release with `scripts/release x.y.z` once the CHANGELOG.md entry is on main. It opens the release pull request. Post `journeys/full` on its head with `voyager-verification status --folder VERDICT_FOLDER --full`, then merge. The merge tags and publishes. [Release a version](docs/workspace.md#release-a-version) has the details.
+7. Release with `scripts/release x.y.z` once the CHANGELOG.md entry is on main. It opens the release pull request. Post `journeys/full` on its head with `voyager-verification status --folder VERDICT_FOLDER --full`, then merge. The merge tags and publishes.
 
 Keep the MIT license and source attribution.

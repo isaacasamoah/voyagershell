@@ -3,7 +3,7 @@
 A Vessel is one piece of content on the canvas. The built-in types are
 `terminal`, `agent` and `agents`. Every other type comes from a manifest
 package, as [Vessel type manifests](#vessel-type-manifests) describes. To make a
-type step by step, read [Make a Vessel type](voyager-command.md#make-a-vessel-type).
+type step by step, read [Make a Vessel type](../app/src/voyager_command.md#make-a-vessel-type).
 
 `agent` is one type for every coding agent. The program is the Vessel's launch,
 not its type. A Vessel of a type without a terminal backend never enters
@@ -179,14 +179,14 @@ expression, and text is quoted.
 
 ### The checker
 
-[Make a Vessel type](voyager-command.md#make-a-vessel-type) lists the rules an
+[Make a Vessel type](../app/src/voyager_command.md#make-a-vessel-type) lists the rules an
 author must meet. The tests in `app/src/content/manifest/tests.rs` hold the
 checker's rules.
 
 ### Last good manifest
 
 A broken edit keeps the last good manifest, as
-[See problems and keep the last good version](voyager-command.md#see-problems-and-keep-the-last-good-version)
+[See problems and keep the last good version](../app/src/voyager_command.md#see-problems-and-keep-the-last-good-version)
 shows. A catalogue read costs one directory listing and a few file stats for
 each package.
 The registry parses a manifest again only when its modification time, its length

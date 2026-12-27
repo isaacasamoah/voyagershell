@@ -519,6 +519,97 @@ fn workspace_terminal_binding_is_persisted_before_attach() {
 }
 
 #[test]
+fn a_stored_layout_that_parses_but_fails_the_workspace_checks_is_backed_up_and_refused() {
+    use voyager_app::{client::Client, core::Core};
+    use voyager_contract::{Action, Outcome, Request, layout_document::BACKUP};
+    let session = format!("voyager-invalid-layout-test-{}", std::process::id());
+    let client = Client::open(session.clone(), "/tmp".into());
+    let inspect = || {
+        client
+            .call(Request {
+                request_id: client.request_id(),
+                expected_version: 0,
+                action: Action::Inspect,
+            })
+            .unwrap()
+    };
+    let initial = inspect();
+    let mut invalid = (*initial.layout).clone();
+    let home = invalid.home.as_mut().unwrap();
+    let mut second = home.fleets[0].clone();
+    second.id = voyager_contract::FleetId("fleet-second-home".into());
+    home.fleets.push(second);
+    let mut observer = Core::connect(&session).unwrap();
+    observer
+        .document_set("voyager-layout-v2", &invalid, initial.version)
+        .unwrap();
+    let refused = inspect();
+    let backup = observer.document_get(BACKUP).unwrap().value;
+    let stored = observer.document_get("voyager-layout-v2").unwrap().value;
+    let stopped = observer.server_stop();
+    observer.close().unwrap();
+    assert_eq!(refused.status, Outcome::Refused, "{:?}", refused.message);
+    let message = refused.message.unwrap_or_default();
+    assert!(message.contains("Stored workspace is invalid"), "{message}");
+    assert!(message.contains(BACKUP), "{message}");
+    assert_eq!(backup, serde_json::to_value(&invalid).unwrap());
+    assert_eq!(stored, backup, "the refused document is left as it was");
+    assert!(stopped.is_ok());
+}
+
+#[test]
+fn an_uncertain_terminal_answer_is_kept_and_its_request_is_never_run_again() {
+    use voyager_app::{
+        client::Client,
+        core::{Core, Error},
+    };
+    use voyager_contract::{Action, Request};
+    let session = format!("voyager-uncertain-receipt-test-{}", std::process::id());
+    let client = Client::open(session.clone(), "/tmp".into());
+    let inspect = || {
+        client
+            .call(Request {
+                request_id: client.request_id(),
+                expected_version: 0,
+                action: Action::Inspect,
+            })
+            .unwrap()
+    };
+    let initial = inspect();
+    let content = initial.layout.vessels[0].id.clone();
+    let mut marked = (*initial.layout).clone();
+    marked.vessels[0].start_pending = Some("voyager-start-uncertain-proof".into());
+    let mut observer = Core::connect(&session).unwrap();
+    observer
+        .document_set("voyager-layout-v2", &marked, initial.version)
+        .unwrap();
+    let seen = inspect();
+    let first = client.terminal(content.clone(), "uncertain-once".into(), seen.version);
+    observer
+        .document_set("voyager-layout-v2", &*initial.layout, seen.version)
+        .unwrap();
+    let cleared = inspect();
+    let repeated = client.terminal(content.clone(), "uncertain-once".into(), seen.version);
+    let fresh = client.terminal(content, client.request_id(), cleared.version);
+    let stopped = observer.server_stop();
+    observer.close().unwrap();
+    let Err(Error::Uncertain(message)) = &first else {
+        panic!("the marked start is uncertain: {:?}", first.as_ref().err());
+    };
+    assert!(
+        matches!(&repeated, Err(Error::Uncertain(again)) if again == message),
+        "the repeat is answered from the kept answer: {:?}",
+        repeated.as_ref().err()
+    );
+    assert!(
+        fresh.is_ok(),
+        "a new request runs: {:?}",
+        fresh.as_ref().err()
+    );
+    assert!(stopped.is_ok());
+}
+
+#[test]
 fn controlled_lost_start_reply_remains_pending_after_reopen() {
     use voyager_app::{client::Client, core::Core};
     use voyager_contract::{Action, Request};

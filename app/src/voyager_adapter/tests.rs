@@ -247,6 +247,17 @@ fn a_restart_that_is_stopping_or_starting_refuses_prompts_with_the_not_running_n
 }
 
 #[test]
+fn no_escape_is_pressed_while_the_restart_is_stopping_or_starting() {
+    let starting = stopping();
+    starting.starting("TWO");
+    for restart in [stopping(), starting] {
+        let voyager = restarting(&restart);
+        assert_eq!(voyager.interrupt(), None);
+        assert!(written(&voyager).is_empty());
+    }
+}
+
+#[test]
 fn prompts_pass_again_once_the_restart_has_started_voyager() {
     let restart = stopping();
     restart.starting("TWO");

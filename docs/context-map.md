@@ -38,8 +38,6 @@ It uses no words.
 
 Takes every request from a view, a Vessel or an agent, orders the effects and reports each outcome.
 
-Its guide is [docs/workspace.md](workspace.md).
-
 Owns files:
 
 - `app/src/client.rs`
@@ -71,6 +69,9 @@ Owns files:
 - `app/src/vessel_socket_tests.rs`
 - `app/src/vessel_socket_wiring_tests.rs`
 - `app/src/vessel_socket_authority_tests.rs`
+- `app/src/offered.rs`
+- `app/src/voyager_command.rs`
+- `app/src/voyager_command_tests.rs`
 - `app/src/vessel_overview.rs`
 - `app/src/voyager_binding.rs`
 - `app/src/voyager_start.rs`
@@ -145,8 +146,6 @@ It uses the words Placement, Vessel, Context, Core terminal, Program.
 ## Placement
 
 Decides where each Vessel sits and which Context a request carries.
-
-Its guide is [docs/workspace.md](workspace.md).
 
 Owns files:
 

@@ -6,8 +6,6 @@ use voyager_contract::{
     worktree,
 };
 
-const GUIDE: &str = include_str!("../../../docs/voyager-command.md");
-
 const USAGE: &str = "Usage: voyager status
        voyager focus [--hook <agent>]
        voyager reply --hook <agent>
@@ -303,7 +301,7 @@ fn main() -> ExitCode {
             ),
             None => print!(""),
         }
-        print!("{GUIDE}");
+        print!("{}", voyager_app::voyager_command::guide());
         return ExitCode::SUCCESS;
     }
     if matches!(arguments.as_slice(), [flag] if flag == "--version") {
