@@ -507,9 +507,20 @@ impl System {
         arguments: &[&str],
         input: Option<&str>,
     ) -> Result<String> {
+        self.execute_timed(program, arguments, input)
+            .map(|(output, _)| output)
+    }
+
+    pub fn execute_timed(
+        &self,
+        program: &str,
+        arguments: &[&str],
+        input: Option<&str>,
+    ) -> Result<(String, crate::stall::Span)> {
         self.act(
             json!({"program":program,"arguments":arguments,"input":input}),
             || {
+                let began = Instant::now();
                 let mut child = self
                     .command("timeout")
                     .args(["--kill-after=2s", "8s", program])
@@ -528,6 +539,7 @@ impl System {
                     drop(child.stdin.take());
                 }
                 let output = child.wait_with_output()?;
+                let span = crate::stall::Span::new(began, began.elapsed());
                 ensure!(
                     !matches!(output.status.code(), Some(124 | 137)),
                     "The host tool {program} {} did not finish within 8 s",
@@ -539,7 +551,7 @@ impl System {
                     output.status,
                     String::from_utf8_lossy(&output.stderr).trim()
                 );
-                Ok(String::from_utf8_lossy(&output.stdout).trim().into())
+                Ok((String::from_utf8_lossy(&output.stdout).trim().into(), span))
             },
         )
     }
