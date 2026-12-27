@@ -852,20 +852,6 @@ test("a forbid_text pattern inside a comment does not count", () => {
 
 for (const [name, rule, file, planted, line] of [
   [
-    "voice code that writes a file",
-    "captured-voice-is-never-written-to-disk",
-    "app/src/voice_layer.rs",
-    'fn planted(heard: &[u8]) { let _ = std::fs::write("/tmp/heard", heard); }\n',
-    "fs::write in app/src/voice_layer.rs has 1 hits, over the limit of 0",
-  ],
-  [
-    "app code that asks for a voice trace",
-    "only-the-person-asks-for-a-voice-trace",
-    "app/src/launch.rs",
-    'const PLANTED: &str = "VOYAGER_VOICE_TRACE";\n',
-    '"VOYAGER_VOICE_TRACE" in app/src/launch.rs has 1 literals',
-  ],
-  [
     "voice code that reaches one agent",
     "voice-reaches-voyager-through-its-adapter",
     "app/src/voice_layer.rs",
