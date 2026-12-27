@@ -21,6 +21,10 @@ use voyager_contract::{
 };
 
 pub(super) fn connect(session: &str, activity: Arc<Mutex<Activity>>) -> Result<Core, Error> {
+    #[cfg(test)]
+    if let Some(core) = crate::core::scripted::take(session, &activity) {
+        return Ok(core);
+    }
     Core::connect_activity(session, activity).map_err(|error| match error {
         Error::Uncertain(message) => Error::Rejected {
             kind: "disconnected".into(),

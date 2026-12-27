@@ -25,6 +25,7 @@ Owns files:
 - `app/src/core/viewer.rs`
 - `app/src/wire.rs`
 - `app/src/core/adapter_tests.rs`
+- `app/src/core/scripted.rs`
 - `app/src/core/slot_tests.rs`
 - `app/tests/core_slots.rs`
 - `app/tests/viewer_streams.rs`
@@ -57,6 +58,7 @@ Owns files:
 - `app/src/client/core_calls.rs`
 - `app/src/client/owner.rs`
 - `app/src/client/owner/tests.rs`
+- `app/src/client/owner/scripted_tests.rs`
 - `app/src/core_session.rs`
 - `app/src/client/owner/structure_calls.rs`
 - `app/src/client/owner/worktree_calls.rs`

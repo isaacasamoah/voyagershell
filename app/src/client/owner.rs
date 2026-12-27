@@ -879,3 +879,6 @@ fn settle_created_content(
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod scripted_tests;

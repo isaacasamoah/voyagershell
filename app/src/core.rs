@@ -804,6 +804,9 @@ pub fn program() -> std::ffi::OsString {
 mod adapter_tests;
 
 #[cfg(test)]
+pub(crate) mod scripted;
+
+#[cfg(test)]
 mod slot_tests;
 
 #[cfg(test)]

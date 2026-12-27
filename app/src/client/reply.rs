@@ -393,6 +393,33 @@ mod tests {
     }
 
     #[test]
+    fn a_caller_whose_ask_also_goes_unanswered_stays_uncertain_and_asks_no_third_time() {
+        let (client, queue) = detached();
+        let owner = thread::spawn(move || {
+            let mut asked = Vec::new();
+            while let Ok(Message::Workspace {
+                claim,
+                request,
+                reply,
+                ..
+            }) = queue.recv_blocking()
+            {
+                assert!(claim.take());
+                asked.push(request.request_id);
+                drop(reply);
+            }
+            asked
+        });
+        let unanswered = client.call(inspect("twice")).unwrap_err();
+        drop(client);
+        assert_eq!(
+            unanswered,
+            Unanswered::uncertain("twice".into(), SILENT.into())
+        );
+        assert_eq!(owner.join().unwrap(), ["twice", "twice"]);
+    }
+
+    #[test]
     fn the_owners_answer_arrives_with_the_status_it_gave() {
         for status in [Outcome::Applied, Outcome::Refused, Outcome::Uncertain] {
             let (client, queue) = detached();
