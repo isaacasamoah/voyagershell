@@ -627,9 +627,9 @@ fn a_turn_ends_after_two_and_a_half_seconds_under_fifteen_hundredths_however_lou
 #[test]
 fn a_piece_closes_after_fifteen_seconds_of_speech_and_three_tenths_of_a_second_without_any() {
     let mut rating = Rating::settled();
-    rating.feed(0.3, loud, 749);
+    rating.feed(0.3, quiet, 749);
     assert_eq!(rating.feed(0.0, loud, 20), []);
-    assert_eq!(rating.feed(0.3, loud, 1), []);
+    assert_eq!(rating.feed(0.3, quiet, 1), []);
     assert_eq!(rating.feed(0.0, loud, 14), []);
     assert_eq!(rating.feed(0.0, loud, 1), [Heard::Piece]);
     let mut unbroken = Rating::settled();
