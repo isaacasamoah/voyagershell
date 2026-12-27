@@ -1,6 +1,9 @@
 mod click;
+#[cfg(test)]
+mod controller_tests;
 mod drag;
 mod paint;
+mod receipt;
 mod view;
 
 use crate::avatar_motion::Motion;
@@ -271,18 +274,12 @@ impl Avatar {
                 .await;
             let _ = avatar.update(cx, |avatar, cx| {
                 avatar.animation_reload = None;
-                match loaded {
-                    Ok(pack) => {
-                        let retired = avatar.motion.replace(pack);
-                        retired.release_images(cx);
-                        cx.refresh_windows();
-                        *avatar.animation_notice.borrow_mut() = Some(String::new());
-                    }
-                    Err(error) => {
-                        *avatar.animation_notice.borrow_mut() =
-                            Some(format!("Avatar animations: {error:#}"))
-                    }
+                let (retired, notice) = avatar.motion.reloaded(loaded);
+                if let Some(retired) = retired {
+                    retired.release_images(cx);
+                    cx.refresh_windows();
                 }
+                *avatar.animation_notice.borrow_mut() = Some(notice);
                 cx.emit(Changed);
                 cx.notify();
             });
@@ -308,11 +305,13 @@ impl Avatar {
     }
 
     fn applied_dock(&mut self, request_id: &str, expected_epoch: u64, cx: &mut Context<Self>) {
-        if request_id.is_empty() || request_id == self.dock_receipt {
-            return;
-        }
-        self.dock_receipt = request_id.to_owned();
-        if self.window_epoch.get() != expected_epoch {
+        if !receipt::admit_dock(
+            &mut self.dock_receipt,
+            self.window_epoch.get(),
+            request_id,
+            expected_epoch,
+            &mut self.motion,
+        ) {
             return;
         }
         self.drag = None;
@@ -336,7 +335,6 @@ impl Avatar {
             self.update_dock_visibility(cx);
         }
         crate::platform::tone(true);
-        self.motion.trigger(Trigger::Dock);
         cx.notify();
     }
 

@@ -109,3 +109,48 @@ impl Drag {
         });
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gpui::AppContext as _;
+
+    struct Pane;
+
+    #[test]
+    fn a_pane_redrawn_during_the_hold_is_notified_once_when_the_hold_ends() {
+        let count = Rc::new(Cell::new(0));
+        let during = Rc::new(Cell::new(usize::MAX));
+        let after = Rc::new(Cell::new(usize::MAX));
+        let (counted, saw_during, saw_after) =
+            (Rc::clone(&count), Rc::clone(&during), Rc::clone(&after));
+        gpui_platform::headless()
+            .with_quit_mode(gpui::QuitMode::Explicit)
+            .run(move |cx| {
+                let (release, held) = async_channel::bounded::<()>(1);
+                cx.default_global::<DragHold>().0.replace(Some(held));
+                let redraw = RedrawAtRest::new(cx);
+                assert!(redraw.holding());
+                let pane = cx.new(|_| Pane);
+                let observed = Rc::clone(&counted);
+                cx.observe(&pane, move |_, _| observed.set(observed.get() + 1))
+                    .detach();
+                for _ in 0..3 {
+                    pane.update(cx, |_, cx| redraw.notify(cx));
+                }
+                saw_during.set(counted.get());
+                cx.spawn(async move |cx| {
+                    let _pane = pane;
+                    drop(release);
+                    cx.background_executor()
+                        .timer(Duration::from_millis(100))
+                        .await;
+                    saw_after.set(counted.get());
+                    cx.update(|cx| cx.quit());
+                })
+                .detach();
+            });
+        assert_eq!(during.get(), 0);
+        assert_eq!(after.get(), 1);
+    }
+}
