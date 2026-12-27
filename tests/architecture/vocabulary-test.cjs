@@ -40,7 +40,6 @@ const WORDS = stringify({
       id: "words",
       name: "Words",
       summary: "The retired words.",
-      guide: "docs/words.md",
       owns: ["app/src/lib.rs"],
       uses: [],
     },
@@ -523,13 +522,11 @@ const TABLE_TEXT = `contexts:
   - id: placement
     name: Placement
     summary: 'Decides where each Vessel sits.'
-    guide: docs/workspace.md
     owns: [app/src/workspace.rs]
     uses: []
   - id: content
     name: Content
     summary: 'Owns Vessel types.'
-    guide: docs/content.md
     owns: [app/src/content/]
     uses: [Voyage]
 terms:
@@ -621,7 +618,7 @@ const TABLE_PROBLEMS = [
     (text) =>
       text.replace(
         "terms:\n",
-        "  - id: content\n    name: Again\n    summary: 'Twice.'\n    guide: docs/content.md\n    owns: [app/src/workspace.rs]\nterms:\n",
+        "  - id: content\n    name: Again\n    summary: 'Twice.'\n    owns: [app/src/workspace.rs]\nterms:\n",
       ),
     "context content is defined twice",
   ],
@@ -629,11 +626,6 @@ const TABLE_PROBLEMS = [
     "a context that owns no files",
     (text) => text.replace("owns: [app/src/content/]", "owns: []"),
     "context content owns no files",
-  ],
-  [
-    "a context whose guide is missing",
-    (text) => text.replace("guide: docs/content.md", "guide: docs/gone.md"),
-    "context content guide docs/gone.md is missing",
   ],
   [
     "a term without a meaning",

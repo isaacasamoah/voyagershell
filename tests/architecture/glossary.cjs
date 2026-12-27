@@ -36,8 +36,6 @@ function validate(table, snapshot) {
     contextIds.add(context.id);
     if (!(context.owns ?? []).length)
       problems.push(`context ${context.id} owns no files`);
-    if (context.guide && !names.includes(context.guide))
-      problems.push(`context ${context.id} guide ${context.guide} is missing`);
     for (const entry of context.owns ?? []) {
       if (!owns(entry, names).length)
         problems.push(`context ${context.id} owns ${entry}, which has no file`);
@@ -122,12 +120,6 @@ function contextMap(table) {
       "",
       context.summary,
       "",
-      ...(context.guide
-        ? [
-            `Its guide is [${context.guide}](${path.posix.relative("docs", context.guide)}).`,
-            "",
-          ]
-        : []),
       "Owns files:",
       "",
       ...context.owns.map((entry) => `- \`${entry}\``),
