@@ -572,6 +572,7 @@ pub(super) fn socket_dock() -> Controls<super::socket_dock::Case> {
             Control::of("avatar-click-home", K::AvatarClickAtHomeOpensHome).on(&["a click on the avatar at home showed the Home view"]),
             Control::of("avatar-click-wait", K::AvatarClickWhileDockingHomeIsHeld).on(&["the click made while the dock waited was kept and opened the Home view once the reply landed"]),
             Control::of("dock-home-view", K::DockHomeKeepsKeyboard).on(&["a dock home from the Fleet view left the view where it was"]),
+            Control::of("docking-and-keyboard-focus-home-drawn", K::DockHomeKeepsKeyboard).picking(&[K::SocketDockTakesKeyboard, K::DockHomeKeepsKeyboard]).on(&["the new Home Vessel drawn"]),
             Control::of("avatar-click-away", K::AvatarClickAwayChangesNothing).on(&["a click on the avatar docked away from home sent no request for the window"]),
             Control::of("avatar-click-parked", K::AvatarClickParkedReturnsToDock).on(&["a click on the parked avatar showed the docked shell's Fleet with the shell drawn"]),
     ];
