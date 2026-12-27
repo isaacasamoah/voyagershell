@@ -1,14 +1,11 @@
 [package]
 name = "voyager-sdk"
-version = "0.1.0"
+version.workspace = true
 edition = "2024"
 publish = false
 
-[workspace]
-
 [dependencies]
 anyhow = "=1.0.103"
-proc-macro2 = "1"
 sha2 = "0.10"
 syn = { version = "3", default-features = false, features = ["full", "parsing", "visit"] }
 tempfile = "3"

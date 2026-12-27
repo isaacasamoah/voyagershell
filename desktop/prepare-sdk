@@ -2,4 +2,4 @@
 set -eu
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 cd /
-exec cargo run --quiet --locked --manifest-path "$root/desktop/sdk/Cargo.toml" --target-dir "$root/target/prepare-sdk" -- "$@"
+exec cargo run --quiet --locked --manifest-path "$root/desktop/sdk/bootstrap/Cargo.toml" --target-dir "$root/target/prepare-sdk" -- "$@"

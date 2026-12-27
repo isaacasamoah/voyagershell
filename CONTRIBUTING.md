@@ -21,6 +21,8 @@ Keep the prepared SDK checkout and installed dependency checkouts intact. Keep X
 
 Performance measurements use `target/release/voyager-shell` from a release build, and record the exact artifact, workload and helper processes. Debug timings and dependency preparation do not establish release performance.
 
+VoyagerShell takes no new Python. The architecture check fails on any `.py` file that `tests/architecture/known-violations.yaml` does not list, and on a listed file that is gone, so delete the entry with the file.
+
 ## Tests that start a child process
 
 `cargo test` runs a crate's tests as threads of one process, and a child holds a copy of every open file and socket until it runs its own program. A test that runs a file its own process just wrote, or drops a lock or listener and checks it is gone, can fail with `Text file busy` or a held lock. Wrap that test's body in `alone`, from `app/src/alone.rs` or `tests/native/src/alone.rs`, which reruns it in a process of its own. The guards catch executable bits in test code and the app's lock, socket and install helpers. Nothing catches a test that binds, drops and checks its own listener, so wrap that one yourself.

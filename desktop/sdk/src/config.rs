@@ -27,23 +27,6 @@ pub struct Config {
     cache: String,
 }
 
-fn quoted(path: &Path) -> Result<String> {
-    let path = path
-        .to_str()
-        .with_context(|| format!("{} is not UTF-8", path.display()))?;
-    let mut quoted = String::from("\"");
-    for character in path.chars() {
-        match (character, u32::from(character)) {
-            ('"' | '\\', _) => quoted.extend(['\\', character]),
-            (' '..='~', _) => quoted.push(character),
-            (_, code @ ..=0xffff) => write!(quoted, "\\u{code:04x}")?,
-            (_, code) => write!(quoted, "\\U{code:08x}")?,
-        }
-    }
-    quoted.push('"');
-    Ok(quoted)
-}
-
 fn without_cache_names(text: &str, cache: &str) -> String {
     let mut pieces = text.split(cache);
     let mut shape = pieces.next().unwrap_or_default().to_owned();
@@ -66,19 +49,18 @@ impl Config {
     pub fn new(repository: &str, checkout: &Path, linux_source: &Path) -> Result<Self> {
         let mut without_linux = format!("[patch.\"{repository}\"]\n");
         for (package, folder) in PACKAGES {
-            let path = quoted(&checkout.join("crates").join(folder))?;
-            writeln!(without_linux, "{package} = {{ path = {path} }}")?;
+            let path = checkout.join("crates").join(folder);
+            writeln!(without_linux, "{package} = {{ path = {path:?} }}")?;
         }
         let cache = checkout
             .parent()
             .context("the SDK checkout has no parent folder")?;
         Ok(Self {
             text: format!(
-                "{without_linux}\n[patch.crates-io]\ngpui-pre-linux = {{ path = {} }}\n",
-                quoted(linux_source)?
+                "{without_linux}\n[patch.crates-io]\ngpui-pre-linux = {{ path = {linux_source:?} }}\n"
             ),
             without_linux,
-            cache: format!("{}/", quoted(cache)?.trim_end_matches('"')),
+            cache: format!("{}/", cache.display()),
         })
     }
 
@@ -98,8 +80,11 @@ impl Config {
         if now == Found::Current {
             return Ok(());
         }
-        let changed = || format!("Preserving changed Cargo configuration: {}", file.display());
-        ensure!(now == *found, changed());
+        ensure!(
+            now == *found,
+            "Preserving changed Cargo configuration: {}",
+            file.display()
+        );
         let folder = file
             .parent()
             .context("the Cargo configuration has no parent folder")?;
@@ -109,14 +94,7 @@ impl Config {
             .permissions(Permissions::from_mode(0o666))
             .tempfile_in(folder)?;
         fresh.write_all(self.text.as_bytes())?;
-        if now != Found::Missing {
-            fresh.persist(file)?;
-            return Ok(());
-        }
-        match fresh.persist_noclobber(file) {
-            Ok(_) => Ok(()),
-            Err(_) if self.find(file)? == Found::Current => Ok(()),
-            Err(error) => Err(error).with_context(changed),
-        }
+        fresh.persist(file)?;
+        Ok(())
     }
 }

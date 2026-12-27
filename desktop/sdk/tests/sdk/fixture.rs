@@ -1,30 +1,21 @@
 use sha2::{Digest, Sha256};
-use std::collections::BTreeMap;
 use std::ffi::OsString;
-use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::time::SystemTime;
 use tempfile::TempDir;
 use voyager_sdk::{FLAKY, Host, LinuxPins, Mode, Pins, Sdk};
 
 pub const SHELL_BEFORE: &str = "mod old {\n    #[test]\n    fn kept() {}\n    #[test]\n    #[ignore = \"slow\"]\n    fn slow() {}\n}\n";
-const LINUX_BEFORE: &str = "fn one() {}\n";
-const LINUX_AFTER: &str = "fn two() {}\n";
+pub const LINUX_AFTER: &str = "fn two() {}\n";
 const PACKAGE: &str = "gpui-pre-linux-0.0.0";
 const PATCHES: [&str; 1] = ["patches/shell.patch"];
 const LINUX_PATCHES: [&str; 1] = ["patches/linux.patch"];
-
-#[derive(Clone, Copy, PartialEq)]
-pub enum Start {
-    Empty,
-    Prepared,
-}
+const NEW_COMMIT: &str = "git init -q && git add . && git -c user.name=test -c user.email=test@example.invalid -c commit.gpgsign=false -c core.hooksPath=/dev/null commit -qm base";
 
 pub struct Fixture {
     base: TempDir,
-    pub host: Host,
+    host: Host,
     revision: String,
     archive_digest: String,
 }
@@ -34,123 +25,59 @@ fn put(file: &Path, text: &str) {
     fs::write(file, text).unwrap();
 }
 
-fn run(folder: &Path, program: &str, arguments: &[&str]) -> Vec<u8> {
-    let output = Command::new(program)
-        .args(arguments)
-        .current_dir(folder)
-        .env("GIT_CONFIG_GLOBAL", "/dev/null")
-        .env("GIT_CONFIG_SYSTEM", "/dev/null")
-        .output()
-        .unwrap();
-    assert!(
-        output.status.success(),
-        "{program} {arguments:?}: {output:?}"
-    );
+fn sh(folder: &Path, script: &str) -> Vec<u8> {
+    let mut command = Command::new("sh");
+    command.args(["-c", script]).current_dir(folder);
+    let output = command.output().unwrap();
+    assert!(output.status.success(), "{script}: {output:?}");
     output.stdout
 }
 
-fn repository(folder: &Path, files: &[(&str, &str)]) {
-    for (name, text) in files {
-        put(&folder.join(name), text);
-    }
-    run(folder, "git", &["init", "-q"]);
-    run(folder, "git", &["add", "."]);
-    run(
-        folder,
-        "git",
-        &[
-            "-c",
-            "user.name=test",
-            "-c",
-            "user.email=test@example.invalid",
-            "commit",
-            "-q",
-            "-m",
-            "base",
-        ],
-    );
-}
-
-fn patch(folder: &Path, changes: &[(&str, &str)]) -> String {
+fn patch(folder: &Path, changes: &[(&str, &str)], patch: &Path) {
     for (name, text) in changes {
         put(&folder.join(name), text);
     }
-    let patch = String::from_utf8(run(folder, "git", &["diff"])).unwrap();
-    run(folder, "git", &["checkout", "-q", "."]);
-    patch
-}
-
-fn collect(folder: &Path, found: &mut BTreeMap<PathBuf, SystemTime>) {
-    for entry in fs::read_dir(folder).unwrap() {
-        let entry = entry.unwrap();
-        if entry.file_name() == ".git" {
-            continue;
-        }
-        if entry.file_type().unwrap().is_dir() {
-            collect(&entry.path(), found);
-        }
-        found.insert(entry.path(), entry.metadata().unwrap().modified().unwrap());
-    }
+    let diff = String::from_utf8(sh(folder, "git diff && git checkout -q .")).unwrap();
+    put(patch, &diff);
 }
 
 impl Fixture {
-    pub fn new(start: Start) -> Self {
-        let fixture = Self::build(SHELL_BEFORE, LINUX_AFTER);
-        if start == Start::Prepared {
-            fixture.with_sdk(|sdk| sdk.prepare(Mode::Prepare).unwrap());
-        }
-        fixture
-    }
-
-    pub fn patched_with(shell: &str, linux: Option<&str>) -> Self {
-        let fixture = Self::build(shell, linux.unwrap_or(LINUX_AFTER));
+    pub fn patched_with(shell: &str, linux: &str) -> Self {
+        let fixture = Self::empty(shell, linux);
         fixture.with_sdk(|sdk| sdk.prepare(Mode::Prepare).unwrap());
         fixture
     }
 
-    fn build(shell: &str, linux: &str) -> Self {
+    pub fn empty(shell: &str, linux: &str) -> Self {
         let base = tempfile::tempdir().unwrap();
         let at = |name: &str| base.path().join(name);
-        run(base.path(), "git", &["init", "-q"]);
-        let upstream = at("upstream");
-        repository(
-            &upstream,
-            &[
-                ("notes.txt", "one\n"),
-                ("crates/shell/src/lib.rs", SHELL_BEFORE),
-            ],
-        );
-        let revision = String::from_utf8(run(&upstream, "git", &["rev-parse", "HEAD"])).unwrap();
-        let root = at("root");
+        sh(base.path(), "git init -q");
+        let (root, upstream, package) = (at("root"), at("upstream"), at(PACKAGE));
+
+        put(&upstream.join("notes.txt"), "one\n");
+        put(&upstream.join("crates/shell/src/lib.rs"), SHELL_BEFORE);
+        sh(&upstream, NEW_COMMIT);
+        let revision = String::from_utf8(sh(&upstream, "git rev-parse HEAD")).unwrap();
+        let changes = [("notes.txt", "two\n"), ("crates/shell/src/lib.rs", shell)];
+        patch(&upstream, &changes, &root.join(PATCHES[0]));
+
+        put(&package.join("src/linux.rs"), "fn one() {}\n");
+        sh(&package, NEW_COMMIT);
+        let changes = [("src/linux.rs", linux)];
+        patch(&package, &changes, &root.join(LINUX_PATCHES[0]));
+        let archive = sh(base.path(), &format!("tar --exclude=.git -czf - {PACKAGE}"));
+
+        put(&at("lib/libxkbcommon.so"), "");
+        put(&at("lib/libxkbcommon-x11.so"), "");
         put(
-            &root.join(PATCHES[0]),
-            &patch(
-                &upstream,
-                &[("notes.txt", "two\n"), ("crates/shell/src/lib.rs", shell)],
-            ),
+            &root.join(".github/workflows/checks.yml"),
+            "env:\n  ZIG_VERSION: 0.0.0\n",
         );
-        let package = at("package").join(PACKAGE);
-        repository(&package, &[("src/linux.rs", LINUX_BEFORE)]);
-        put(
-            &root.join(LINUX_PATCHES[0]),
-            &patch(&package, &[("src/linux.rs", linux)]),
-        );
-        fs::remove_dir_all(package.join(".git")).unwrap();
-        let archive = run(&at("package"), "tar", &["-czf", "-", PACKAGE]);
-        let registry = at("cargo/registry/cache/index");
-        fs::create_dir_all(&registry).unwrap();
-        fs::write(registry.join(format!("{PACKAGE}.crate")), &archive).unwrap();
-        for library in ["libxkbcommon.so", "libxkbcommon-x11.so"] {
-            put(&at("lib").join(library), "");
-        }
         put(
             &root.join("desktop/Cargo.toml"),
-            "[dependencies.gpui-shell]\ndefault-features = false\nfeatures = [\n  \"quickjs\",\n]\n",
+            "[dependencies.gpui-shell]\nfeatures = [\"quickjs\"]\n",
         );
-        fs::create_dir_all(root.join("answers")).unwrap();
-        let tools = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/sdk/tools");
-        let mut path = OsString::from(tools);
-        path.push(":");
+        let mut path = OsString::from(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/sdk/tools:"));
         path.push(std::env::var_os("PATH").unwrap());
         let fixture = Self {
             host: Host {
@@ -164,15 +91,9 @@ impl Fixture {
             archive_digest: format!("{:x}", Sha256::digest(&archive)),
             base,
         };
-        fixture.pin_zig("0.0.0");
+        put(&fixture.archive(), "");
+        fs::write(fixture.archive(), archive).unwrap();
         fixture
-    }
-
-    pub fn pin_zig(&self, version: &str) {
-        put(
-            &self.host.root.join(".github/workflows/checks.yml"),
-            &format!("env:\n  ZIG_VERSION: {version}\n"),
-        );
     }
 
     pub fn with_sdk<T>(&self, body: impl FnOnce(&Sdk) -> T) -> T {
@@ -191,49 +112,18 @@ impl Fixture {
     }
 
     pub fn archive(&self) -> PathBuf {
-        self.host
-            .cargo_home
-            .join("registry/cache/index")
-            .join(format!("{PACKAGE}.crate"))
-    }
-
-    pub fn expected_config(&self, sdk: &Sdk) -> String {
-        let mut config = format!("[patch.\"{}/upstream\"]\n", self.base.path().display());
-        for name in ["base", "fps", "kit", "shell"] {
-            writeln!(
-                config,
-                "gpui-{name} = {{ path = \"{}/crates/{name}\" }}",
-                sdk.checkout().display()
-            )
-            .unwrap();
-        }
-        format!(
-            "{config}\n[patch.crates-io]\ngpui-pre-linux = {{ path = \"{}\" }}\n",
-            sdk.linux_source().display()
-        )
-    }
-
-    pub fn cache_state(&self) -> BTreeMap<PathBuf, SystemTime> {
-        let mut found = BTreeMap::new();
-        collect(&self.host.cache, &mut found);
-        found
-    }
-
-    pub fn answers(&self) -> PathBuf {
-        self.host.root.join("answers")
+        let registry = self.host.cargo_home.join("registry/cache/index");
+        registry.join(format!("{PACKAGE}.crate"))
     }
 
     pub fn answer(&self, tests: &[(&str, &str)]) {
-        let mut listed = String::new();
-        let mut ran = String::new();
-        for name in FLAKY {
-            writeln!(listed, "{name}: test").unwrap();
-        }
-        for (name, result) in tests {
-            writeln!(listed, "{name}: test").unwrap();
-            writeln!(ran, "test {name} ... {result}").unwrap();
-        }
-        put(&self.answers().join("listed"), &listed);
-        put(&self.answers().join("ran"), &ran);
+        let names = FLAKY.iter().chain(tests.iter().map(|(name, _)| name));
+        let listed: String = names.map(|name| format!("{name}: test\n")).collect();
+        let ran: String = tests
+            .iter()
+            .map(|(name, result)| format!("test {name} ... {result}\n"))
+            .collect();
+        put(&self.host.root.join("answers/listed"), &listed);
+        put(&self.host.root.join("answers/ran"), &ran);
     }
 }

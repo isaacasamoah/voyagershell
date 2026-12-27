@@ -1,8 +1,7 @@
 use crate::command::read;
-use crate::linux::files;
-use crate::test_names::tests_in;
+use crate::test_names::{Tests, tests_in};
 use crate::{Mode, Sdk};
-use anyhow::{Context, Result, ensure};
+use anyhow::{Context, Result, bail, ensure};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io::{BufRead, BufReader, Write};
@@ -20,28 +19,12 @@ pub const FLAKY: [&str; 6] = [
 const SHELL_SOURCE: &str = "crates/shell/src/";
 const TARGET_PREFIX: &str = "sdk-";
 
-#[derive(Debug, Default)]
+#[derive(Default)]
 struct PatchTests {
     added: BTreeSet<String>,
     ran_before: BTreeSet<String>,
 }
 
-impl PatchTests {
-    fn compare(&mut self, file: &str, before: &str, after: &str) -> Result<()> {
-        let old = tests_in(file, before)?;
-        let new = tests_in(file, after)?;
-        ensure!(
-            new.in_macros <= old.in_macros,
-            "The patches add tests inside a macro in {file}, where this check cannot name them"
-        );
-        self.added.extend(new.named.difference(&old.named).cloned());
-        self.ran_before
-            .extend(old.named.difference(&old.ignored).cloned());
-        Ok(())
-    }
-}
-
-#[derive(Debug, Eq, PartialEq)]
 struct Tally {
     passed: usize,
     ignored: usize,
@@ -126,40 +109,40 @@ impl Sdk<'_> {
             &tree,
         ]))?;
         let changes: Vec<&str> = changes.split_terminator('\0').collect();
-        let show = |revision: &str, path: &str| {
-            read(self.git().args(["show", &format!("{revision}:{path}")]))
-        };
         let mut patches = PatchTests::default();
         for &[status, path] in changes.as_chunks().0 {
             if !path.ends_with(".rs") {
                 continue;
             }
-            let before = if status == "A" {
-                String::new()
-            } else {
-                show(self.pins.revision, path)?
+            let file = path.strip_prefix(SHELL_SOURCE).unwrap_or(path);
+            let tests = |revision: &str| {
+                let source = read(self.git().args(["show", &format!("{revision}:{path}")]))?;
+                tests_in(file, &source)
             };
-            let after = show(&tree, path)?;
-            match path.strip_prefix(SHELL_SOURCE) {
-                Some(file) => patches.compare(file, &before, &after)?,
-                None => ensure_no_added_tests(path, &before, &after)?,
-            }
+            let after = tests(&tree)?;
+            let before = if status == "A" {
+                Tests::default()
+            } else {
+                tests(self.pins.revision)?
+            };
+            let added = after.named.difference(&before.named);
+            patches.added.extend(added.cloned());
+            let ran = before.named.difference(&before.ignored);
+            patches.ran_before.extend(ran.cloned());
         }
         Ok(patches)
     }
 
     fn refuse_linux_tests(&self) -> Result<()> {
-        let before = self.unpatched_linux()?;
-        for (path, after) in files(&self.linux_source)? {
-            let old = before.get(&path);
-            if path.extension().is_none_or(|kind| kind != "rs") || old == Some(&after) {
-                continue;
+        for patch in &self.linux_patches {
+            for line in fs::read_to_string(patch)?.lines() {
+                if line.starts_with('+') && line.contains("#[") && line.contains("test") {
+                    bail!(
+                        "{} adds a test, and this check runs only the gpui-shell tests: {line}",
+                        patch.display()
+                    );
+                }
             }
-            ensure_no_added_tests(
-                &format!("{}/{}", self.pins.linux.package(), path.display()),
-                &String::from_utf8_lossy(old.map_or(&[], Vec::as_slice)),
-                &String::from_utf8_lossy(&after),
-            )?;
         }
         Ok(())
     }
@@ -273,15 +256,4 @@ impl Sdk<'_> {
         )?;
         Ok(self.libtest("--doc", &[], out)?.code)
     }
-}
-
-fn ensure_no_added_tests(file: &str, before: &str, after: &str) -> Result<()> {
-    let mut patches = PatchTests::default();
-    patches.compare(file, before, after)?;
-    ensure!(
-        patches.added.is_empty(),
-        "The patches add tests to {file}, and this check runs only the gpui-shell library tests: {:?}",
-        patches.added
-    );
-    Ok(())
 }

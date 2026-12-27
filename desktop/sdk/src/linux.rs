@@ -6,9 +6,8 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use tempfile::TempDir;
 
-pub type Files = BTreeMap<PathBuf, Vec<u8>>;
+type Files = BTreeMap<PathBuf, Vec<u8>>;
 
 impl LinuxPins<'_> {
     pub fn package(&self) -> String {
@@ -16,7 +15,7 @@ impl LinuxPins<'_> {
     }
 }
 
-pub fn files(root: &Path) -> Result<Files> {
+fn files(root: &Path) -> Result<Files> {
     let mut files = Files::new();
     let mut folders = vec![root.to_owned()];
     while let Some(folder) = folders.pop() {
@@ -95,7 +94,9 @@ impl Sdk<'_> {
                 self.unpack_patched(&archive, folder)
             })?;
         }
-        let folder = temporary()?;
+        let folder = tempfile::Builder::new()
+            .prefix("voyager-platform-")
+            .tempdir()?;
         let expected = folder.path().join("patched");
         self.unpack_patched(&archive, &expected)?;
         ensure!(
@@ -104,17 +105,4 @@ impl Sdk<'_> {
         );
         Ok(())
     }
-
-    pub(crate) fn unpatched_linux(&self) -> Result<Files> {
-        let folder = temporary()?;
-        let source = folder.path().join("unpatched");
-        unpack(&self.linux_archive()?, &source)?;
-        files(&source)
-    }
-}
-
-fn temporary() -> Result<TempDir> {
-    Ok(tempfile::Builder::new()
-        .prefix("voyager-platform-")
-        .tempdir()?)
 }

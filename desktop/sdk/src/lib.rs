@@ -1,4 +1,5 @@
 mod command;
+mod command_line;
 mod config;
 mod linux;
 mod patch_tests;
@@ -6,6 +7,7 @@ mod publish;
 mod test_names;
 mod toolchain;
 
+pub use command_line::command_line;
 pub use patch_tests::FLAKY;
 
 use anyhow::{Context, Result, bail, ensure};

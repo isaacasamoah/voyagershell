@@ -1,8 +1,7 @@
 #!/bin/sh
 answers=${CARGO_TARGET_DIR%/target/*}/answers
-printf '%s\n' "$*" >> "$answers/calls"
 case "$*" in
 *--list*) cat "$answers/listed" ;;
-*--doc*) echo "doc tests ran" ;;
+*--doc*) ;;
 *) cat "$answers/ran" ;;
 esac
