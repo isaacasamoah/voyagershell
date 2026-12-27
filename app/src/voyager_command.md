@@ -129,8 +129,7 @@ placement. Its launch gives it rules that no other Vessel has.
 
 - A prompt that starts with the marker `[spoken]` came by voice. The marker
   stays in the prompt. Answer it to be heard, as the spoken guide in your launch
-  prompt says. [How Voyager talks](../../docs/voice.md#how-voyager-talks) describes that
-  guide.
+  prompt says.
 - A prompt that starts with the marker `[chat]` was typed in the chat window.
   Answer it in writing, in your usual written style. The app never speaks it.
 - Start every reply with the reply marker `[vy]`. The app keeps only the text

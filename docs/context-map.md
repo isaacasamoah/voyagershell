@@ -205,8 +205,6 @@ It uses the words Placement, Core terminal.
 
 Hears and speaks for the person and carries their words to Voyager through its adapter. The chat window's record lives here too.
 
-Its guide is [docs/voice.md](voice.md).
-
 Owns files:
 
 - `app/src/chat.rs`
