@@ -433,7 +433,7 @@ mod tests {
 id = "terminal-scrolling"
 name = "Terminal scroll"
 path = "Wheel through history."
-sources = ["desktop/src/terminal_scroll.rs"]
+sources = ["desktop/src/terminal/scroll.rs"]
 journeys = ["terminal-scrolling-and-exit"]
 platforms = ["linux"]
 behavior = "covered"
@@ -457,7 +457,7 @@ debug = "none"
 
     fn files() -> Vec<String> {
         [
-            "desktop/src/terminal_scroll.rs",
+            "desktop/src/terminal/scroll.rs",
             "desktop/src/text.rs",
             "docs/a.md",
         ]
@@ -599,7 +599,7 @@ debug = "none"
     fn scroll_source_selects_terminal_scrolling() {
         let registry = Registry::parse(SEED).unwrap();
         let picked = registry
-            .select(&["desktop/src/terminal_scroll.rs".to_string()])
+            .select(&["desktop/src/terminal/scroll.rs".to_string()])
             .unwrap();
         assert_eq!(picked.len(), 1);
         assert_eq!(picked[0].feature.id, "terminal-scrolling");
@@ -691,8 +691,8 @@ debug = "none"
     #[test]
     fn a_range_touching_a_features_code_names_its_journey() {
         let repo = Repo::new();
-        let base = repo.commit(&[("desktop/src/terminal_scroll.rs", "a\n")]);
-        let head = repo.commit(&[("desktop/src/terminal_scroll.rs", "b\n")]);
+        let base = repo.commit(&[("desktop/src/terminal/scroll.rs", "a\n")]);
+        let head = repo.commit(&[("desktop/src/terminal/scroll.rs", "b\n")]);
         let selected = repo.after_merge(&base, &head);
         assert!(
             selected.journeys.contains(&"terminal-scrolling-and-exit"),
@@ -706,8 +706,8 @@ debug = "none"
     #[test]
     fn a_range_touching_a_feature_needs_the_after_merge_list_before_merge() {
         let repo = Repo::new();
-        let base = repo.commit(&[("desktop/src/terminal_scroll.rs", "a\n")]);
-        let head = repo.commit(&[("desktop/src/terminal_scroll.rs", "b\n")]);
+        let base = repo.commit(&[("desktop/src/terminal/scroll.rs", "a\n")]);
+        let head = repo.commit(&[("desktop/src/terminal/scroll.rs", "b\n")]);
         let selected = repo.after_merge(&base, &head);
         assert_eq!(selected.before_merge(), selected.journeys.as_slice());
     }

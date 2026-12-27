@@ -1,4 +1,5 @@
-use super::{Cell, cursor_offset, paint_colors};
+use super::cell_paint::{cursor_offset, paint_colors};
+use super::screen::Cell;
 use gpui::{
     BorderStyle, Bounds, Font, FontStyle, FontWeight, ParentElement as _, Pixels, ShapedLine,
     StrikethroughStyle, Styled as _, TextAlign, TextRun, UnderlineStyle, Window, canvas, div, fill,
