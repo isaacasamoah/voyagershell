@@ -23,16 +23,12 @@ use std::{
     time::{Duration, Instant},
 };
 
-#[path = "core_hello.rs"]
 mod hello;
 pub use hello::{Incompatible, MINIMUM_CORE};
-#[path = "core_pending.rs"]
 mod pending;
 pub(crate) use pending::Pending;
 pub(crate) use pending::{DEADLINE, PROCESS_EFFECTS, PROCESS_READS};
-#[path = "core_reader.rs"]
 mod reader;
-#[path = "core_viewer.rs"]
 mod viewer;
 use pending::Replies;
 use reader::{Attaches, Reader};
@@ -925,11 +921,9 @@ pub fn program() -> std::ffi::OsString {
 }
 
 #[cfg(test)]
-#[path = "core_adapter_tests.rs"]
 mod adapter_tests;
 
 #[cfg(test)]
-#[path = "core_slot_tests.rs"]
 mod slot_tests;
 
 #[cfg(test)]
