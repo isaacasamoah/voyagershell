@@ -13,8 +13,8 @@ mod transcript;
 
 pub(crate) use claude_focus::{rules, skills_text};
 use contract::Hook;
-pub use contract::Hooked;
 pub(crate) use contract::{Agent, Opening};
+pub use contract::{BACKGROUND, Hooked};
 
 pub(crate) use codex::{Settings, serves, with_thread};
 pub(crate) use codex_link::Event as ServedEvent;
@@ -23,8 +23,6 @@ pub(crate) use codex_run::{
 };
 pub(crate) use contract::Server;
 pub(crate) use transcript::Lookup;
-
-pub const BACKGROUND: &str = "VOYAGER_BACKGROUND";
 
 pub(crate) const PROGRAM_LAUNCH_REFUSED: &str = "Voyager's entry in launches.json is a program launch of codex. Set it to {\"kind\":\"codex\"} to run Voyager on Codex.";
 

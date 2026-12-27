@@ -1,4 +1,7 @@
-use crate::offered::{offered, offered_request};
+use crate::{
+    agent_programs,
+    offered::{offered, offered_request},
+};
 use voyager_contract::{
     Action, ContentDestination, Context, CoreTerminalId, DirectorySource, FleetId, PlacementId,
     PlacementInsertion, PlacementOwner, RenameTarget, Request, Side, SplitShare, VesselId,
@@ -89,7 +92,7 @@ fn vessels(
                         owner: owner.clone(),
                         insertion,
                     },
-                    launch: Some(agent()),
+                    launch: agent(),
                 })
         })
         .collect()
@@ -104,14 +107,15 @@ fn rename_targets() -> Vec<RenameTarget> {
     ]
 }
 
-fn agent() -> LaunchSpec {
-    LaunchSpec::Agent {
-        kind: "claude".into(),
+fn agent() -> Option<LaunchSpec> {
+    let program = agent_programs::table().agents.first()?;
+    Some(LaunchSpec::Agent {
+        kind: program.id.clone(),
         model: None,
         effort: None,
         permissions: None,
         network: false,
-    }
+    })
 }
 
 fn from_voyage() -> DirectorySource {

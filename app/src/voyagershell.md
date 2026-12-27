@@ -47,7 +47,7 @@ hc kill <terminal id>
 
 ## Make a Vessel type
 
-A Vessel type is one JSON file. It needs no build and no restart. Today a custom Vessel draws its data, and a button for each action that takes no parameters. It draws nothing else. The person presses the buttons, and you cannot.
+A Vessel type is one JSON file. It needs no build and no restart. Today a custom Vessel draws its data, and a button for each action that takes no parameters. It draws nothing else. The person presses the buttons, and you cannot, so ask them to try a new type.
 
 1. In `vessels` in the profile folder, make a folder with the same name as the type's `id`.
 2. In that folder, save an empty file named `view.vx`, and save this as `manifest.json`:

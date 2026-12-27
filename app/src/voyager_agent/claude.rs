@@ -1,6 +1,6 @@
-use super::contract::{Agent, Ask, Hook, Hooked, Opening, Read, Server};
+use super::contract::{Agent, Ask, BACKGROUND, Hook, Hooked, Opening, Read, Server};
 use super::transcript::{self, Lookup};
-use super::{BACKGROUND, claude_focus, claude_reply};
+use super::{claude_focus, claude_reply};
 use serde_json::json;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
