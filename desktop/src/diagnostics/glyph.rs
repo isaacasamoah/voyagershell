@@ -1,4 +1,3 @@
-use crate::terminal_screen::Grid;
 use std::sync::LazyLock;
 
 const EXPECTED: &[u8] = b"xvqzjkmnprst";
@@ -69,13 +68,15 @@ pub(crate) fn observe_parsed(terminal: &libghostty_vt::Terminal<'_, '_>) {
     }
 }
 
-pub(crate) fn observe(grid: Option<&Grid>) -> Option<usize> {
+pub(crate) fn observe<'a>(
+    rows: impl Iterator<Item = impl Iterator<Item = &'a str>>,
+) -> Option<usize> {
     if !*ENABLED {
         return None;
     }
     let mut found = None;
-    for row in &grid?.rows {
-        if let Some(count) = prefix(row.iter().map(|cell| cell.text.as_ref()))
+    for row in rows {
+        if let Some(count) = prefix(row)
             && found.replace(count).is_some()
         {
             return None;
@@ -91,7 +92,7 @@ pub(crate) fn observe(grid: Option<&Grid>) -> Option<usize> {
 mod tests {
     #[test]
     fn parsed_probe_reads_the_real_viewport_without_cleaning_render_state() {
-        let mut screen = crate::terminal_screen::Screen::new(145, 39).unwrap();
+        let mut screen = crate::terminal::screen::Screen::new(145, 39).unwrap();
         for count in 1..=12 {
             screen.write(format!("\x1b[36;1H› {}", &"xvqzjkmnprst"[..count]).as_bytes());
             assert_eq!(super::parsed_prefix(&screen.terminal), Some(count));
@@ -110,7 +111,7 @@ mod tests {
         assert_eq!(super::parsed_prefix(&screen.terminal), None);
         assert_eq!(
             super::parsed_prefix(
-                &crate::terminal_screen::Screen::new(144, 39)
+                &crate::terminal::screen::Screen::new(144, 39)
                     .unwrap()
                     .terminal
             ),

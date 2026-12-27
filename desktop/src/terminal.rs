@@ -1,21 +1,15 @@
-use crate::terminal_screen::{Cell, Grid, Screen, Select};
 use anyhow::Result;
+use screen::{Cell, Grid, Screen, Select};
 use std::rc::Rc;
 
-#[path = "terminal_background.rs"]
 mod background;
-#[path = "terminal_click.rs"]
 mod click;
-#[path = "terminal_font.rs"]
 mod font;
-#[path = "terminal_input.rs"]
 mod input;
 pub(crate) use input::key_bindings;
-#[path = "terminal_rows.rs"]
 mod row_paint;
-#[path = "terminal_scroll.rs"]
+pub(crate) mod screen;
 mod scroll;
-#[path = "terminal_view.rs"]
 mod view;
 
 fn faint(
@@ -666,7 +660,6 @@ pub(crate) fn holds_keyboard(focus: &gpui::FocusHandle, window: &gpui::Window) -
 }
 
 #[cfg(test)]
-#[path = "terminal_pane_tests.rs"]
 mod pane_tests;
 
 #[cfg(test)]
@@ -702,7 +695,7 @@ mod tests {
 
     #[test]
     fn selection_and_copy_use_terminal_unicode_and_keep_cached_cells() {
-        use crate::terminal_screen::Select;
+        use crate::terminal::screen::Select;
         use libghostty_vt::{selection::gesture::Geometry, terminal::PointCoordinate};
         let mut screen = Screen::new(20, 3).unwrap();
         screen.write("alpha β界\r\nsecond".as_bytes());

@@ -64,7 +64,12 @@ impl Render for Pane {
         let terminal_bounds = self.bounds.clone();
         let weak = entity.downgrade();
         #[cfg(feature = "frame-profiler")]
-        let glyph = crate::diagnostics::glyph::observe(self.grid.as_ref());
+        let glyph = crate::diagnostics::glyph::observe(
+            self.grid
+                .iter()
+                .flat_map(|grid| &grid.rows)
+                .map(|row| row.iter().map(|cell| cell.text.as_ref())),
+        );
         let measure = canvas(
             move |bounds, window, cx| {
                 if bounds.size.width <= px(16.) || bounds.size.height <= px(16.) {

@@ -251,8 +251,8 @@ edges:
   - {from: 'rs:voyager_desktop::split', to: 'rs:voyager_contract', from_owner: desktop-presentation, to_owner: placement}
   - {from: 'rs:voyager_desktop::terminal', to: 'rs:voyager_app::core', from_owner: desktop-presentation, to_owner: core-adapter}
   - {from: 'rs:voyager_desktop::terminal::input', to: 'rs:voyager_app::core', from_owner: desktop-presentation, to_owner: core-adapter}
+  - {from: 'rs:voyager_desktop::terminal::screen', to: 'rs:voyager_app::core', from_owner: desktop-presentation, to_owner: core-adapter}
   - {from: 'rs:voyager_desktop::terminal::scroll', to: 'rs:voyager_app::core', from_owner: desktop-presentation, to_owner: core-adapter}
-  - {from: 'rs:voyager_desktop::terminal_screen', to: 'rs:voyager_app::core', from_owner: desktop-presentation, to_owner: core-adapter}
   - {from: 'ts:desktop/canvas/chat.ts', to: 'ts:contract/generated/conversation.ts', from_owner: desktop-presentation, to_owner: conversation-provider}
   - {from: 'ts:desktop/canvas/main.ts', to: 'ts:contract/generated/workspace.ts', from_owner: desktop-presentation, to_owner: placement}
   - {from: 'ts:desktop/canvas/menu.ts', to: 'ts:content/ui.ts', from_owner: desktop-presentation, to_owner: content}
