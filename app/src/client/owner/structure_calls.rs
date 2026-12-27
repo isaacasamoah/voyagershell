@@ -228,7 +228,7 @@ impl Owner {
     }
 
     pub(super) fn saved(&mut self, result: Result<u64, Error>) {
-        let before = (self.version, self.closing.revision);
+        let close = self.closing.revision;
         self.door.land();
         let Some(Flight {
             request,
@@ -294,7 +294,7 @@ impl Owner {
             program,
             ..Resume::default()
         };
-        self.decide(request, scope, reply, resume, before);
+        self.decide(request, scope, reply, resume, (expected, close));
     }
 
     pub(super) fn close_done(
