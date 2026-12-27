@@ -49,7 +49,7 @@ hc kill <terminal id>
 
 ## Make a Vessel type
 
-A Vessel type is one JSON file. It needs no build and no restart. Today a custom Vessel draws its data, and a button for each action that takes no parameters. It draws nothing else. The person presses the buttons, and you cannot, so ask them to try a new type.
+A Vessel type is one JSON file. It needs no build and no restart. Today a custom Vessel draws only its data, and a button for each action that takes no parameters. Only the person and Voyager can use the buttons, so ask the person to try a new type.
 
 1. In `vessels` in the profile folder, make a folder with the same name as the type's `id`.
 2. In that folder, save an empty file named `view.vx`, and save this as `manifest.json`:
@@ -71,10 +71,10 @@ If the manifest has problems, the change is refused and the message lists them a
 
 ## Rules
 
-- Give each change a new `requestId`. A repeated id returns the first result and changes nothing.
+- Give each change a new `requestId`, and each retry after a refusal too. A repeated id changes nothing.
 - Read `expectedVersion` from `voyager status` just before each change. A change is refused if something it touches has changed since that version.
 - Exit code 0 means that the change is done.
-- Exit code 1 means that it was refused and nothing changed. `message`, at the end of the reply on standard output, says why. If the version is out of date, read the new one and send the change again with a new `requestId`.
+- Exit code 1 means that it was refused and nothing changed. `message`, at the end of the reply on standard output, says why. If the version is out of date, read the new one and try again.
 - Exit code 2 means that the result is unknown. Read `voyager status` before you repeat anything.
 - `hc run` succeeds even when its label is wrong, so check `voyager status` for the new Vessel.
 - Some changes are only for the person, or for Voyager, their assistant. Ask the person when you need one, and do not work round a refusal.
