@@ -7,7 +7,7 @@ Use the Node, Rust, Zig and Herdr Core versions that `.github/workflows/checks.y
 Prepare the pinned SDK in each worktree, then run every check CI runs. One command runs them all, in CI's order, from the repository root and without the Core and display variables.
 
 ```sh
-python3 desktop/prepare-sdk.py
+desktop/prepare-sdk
 npm ci --ignore-scripts
 npm run ci:local
 cargo build --release --locked -p voyager-desktop -p voyager-app --bin voyager-shell --bin voyager
@@ -20,6 +20,8 @@ Run it before you call a change code-ready, inside your own load control such as
 Keep the prepared SDK checkout and installed dependency checkouts intact. Keep X11 presentation and the monitor clock in the platform patches in `desktop/patches/`, and application contracts, terminals and avatar timing in their owners. Record the selected patches with any measured release artifact.
 
 Performance measurements use `target/release/voyager-shell` from a release build, and record the exact artifact, workload and helper processes. Debug timings and dependency preparation do not establish release performance.
+
+VoyagerShell takes no new Python. The architecture check fails on any `.py` file that `tests/architecture/known-violations.yaml` does not list, and on a listed file that is gone, so delete the entry with the file.
 
 ## Tests that start a child process
 

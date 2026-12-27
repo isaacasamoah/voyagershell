@@ -7,6 +7,7 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 use voyager_principles::Principle;
+use voyager_sdk::PINS;
 
 pub const AMBIENT: [&str; 7] = [
     "HC_SOCKET",
@@ -54,25 +55,57 @@ jobs! {
     Model => "model",
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Part {
+    Whole,
+    Lines(&'static str),
+    Dependency(&'static str),
+}
+
 struct Watch {
     path: String,
-    lines: Option<&'static str>,
+    part: Part,
 }
 
 impl Watch {
     fn file(path: impl Into<String>) -> Self {
         Self {
             path: path.into(),
-            lines: None,
+            part: Part::Whole,
         }
     }
 
-    fn lines(path: &str, matching: &'static str) -> Self {
+    fn part(path: &str, part: Part) -> Self {
         Self {
             path: path.to_owned(),
-            lines: Some(matching),
+            part,
         }
     }
+
+    fn changed(&self, base: &str, root: &Path) -> Result<bool> {
+        let pickaxe = match self.part {
+            Part::Whole => None,
+            Part::Lines(lines) => Some(format!("-G{lines}")),
+            Part::Dependency(name) => {
+                let before = git(root, &["show", &format!("{base}:{}", self.path)])?;
+                let after = std::fs::read_to_string(root.join(&self.path))
+                    .with_context(|| format!("could not read {}", self.path))?;
+                return Ok(dependency(&before, name)? != dependency(&after, name)?);
+            }
+        };
+        let mut args = vec!["diff", "--name-only"];
+        args.extend(pickaxe.as_deref());
+        args.extend([base, "--", self.path.as_str()]);
+        Ok(!git(root, &args)?.trim().is_empty())
+    }
+}
+
+fn dependency(manifest: &str, name: &str) -> Result<Option<toml::Value>> {
+    let manifest: toml::Table = manifest.parse()?;
+    Ok(manifest
+        .get("dependencies")
+        .and_then(|dependencies| dependencies.get(name))
+        .cloned())
 }
 
 #[derive(Clone, Copy)]
@@ -109,19 +142,20 @@ fn core_viewers_watched(root: &Path) -> Result<Vec<Watch>> {
 }
 
 fn sdk_inputs_watched(_: &Path) -> Result<Vec<Watch>> {
-    Ok(vec![
-        Watch::file("desktop/patches/gpui-shell-native-overlay.patch"),
-        Watch::file("desktop/patches/gpui-shell-engine-limits.patch"),
-        Watch::file("desktop/patches/gpui-shell-window-drag.patch"),
-        Watch::file("desktop/prepare-sdk.py"),
-        Watch::lines("desktop/Cargo.toml", "gpui-shell"),
-        Watch::lines(
+    let patches = PINS.patches.iter().chain(PINS.linux.patches);
+    let mut watched: Vec<Watch> = patches.map(|patch| Watch::file(*patch)).collect();
+    watched.extend([
+        Watch::file("desktop/sdk"),
+        Watch::file("desktop/prepare-sdk"),
+        Watch::part("desktop/Cargo.toml", Part::Dependency("gpui-shell")),
+        Watch::part(
             ".github/workflows/checks.yml",
-            r"^\s*(RUST_TOOLCHAIN|ZIG_VERSION):",
+            Part::Lines(r"^\s*(RUST_TOOLCHAIN|ZIG_VERSION):"),
         ),
         Watch::file(".github/native-apt-packages.txt"),
         Watch::file("tests/native/src/check.rs"),
-    ])
+    ]);
+    Ok(watched)
 }
 
 pub const CHECKS: &[Check] = &[
@@ -242,7 +276,7 @@ pub const CHECKS: &[Check] = &[
     Check {
         id: "sdk-patch-tests",
         job: Job::Rust,
-        run: &["python3", "desktop/prepare-sdk.py", "--test"],
+        run: &["sh", "desktop/prepare-sdk", "--test"],
         base: false,
         needed: Needed::WhenChanged(sdk_inputs_watched),
         serves: &[Principle::ChecksTellTheTruth],
@@ -447,11 +481,7 @@ fn needed(check: &Check, options: &Options, root: &Path) -> Result<bool> {
         return Ok(true);
     }
     for watch in watched(root)? {
-        let pickaxe = watch.lines.map(|lines| format!("-G{lines}"));
-        let mut args = vec!["diff", "--name-only"];
-        args.extend(pickaxe.as_deref());
-        args.extend([options.base.as_str(), "--", watch.path.as_str()]);
-        if !git(root, &args)?.trim().is_empty() {
+        if watch.changed(&options.base, root)? {
             return Ok(true);
         }
     }
@@ -983,61 +1013,53 @@ mod tests {
      {
         let sdk = sdk_row();
         assert_eq!(sdk.job, Job::Rust);
-        assert_eq!(sdk.run, ["python3", "desktop/prepare-sdk.py", "--test"]);
+        assert_eq!(sdk.run, ["sh", "desktop/prepare-sdk", "--test"]);
         assert!(!sdk.base);
         let Needed::WhenChanged(watched) = sdk.needed else {
             panic!("the sdk check runs on every diff");
         };
         let watched = watched(&repository()).unwrap();
-        let watched: Vec<(&str, Option<&str>)> = watched
+        let watched: Vec<(&str, Part)> = watched
             .iter()
-            .map(|watch| (watch.path.as_str(), watch.lines))
+            .map(|watch| (watch.path.as_str(), watch.part))
             .collect();
         for (path, _) in &watched {
             assert!(repository().join(path).exists(), "{path} does not exist");
         }
-        let preparer =
-            std::fs::read_to_string(repository().join("desktop/prepare-sdk.py")).unwrap();
-        let applied: Vec<String> = preparer
-            .split("\nPATCHES = (")
-            .nth(1)
-            .and_then(|rest| rest.split("\n)").next())
-            .unwrap()
-            .split('"')
-            .filter(|piece| piece.ends_with(".patch"))
-            .map(|name| format!("desktop/patches/{name}"))
-            .collect();
-        assert!(
-            !applied.is_empty(),
-            "no patch found in the preparer's PATCHES"
-        );
-        for patch in &applied {
-            assert!(
-                watched.contains(&(patch.as_str(), None)),
-                "{patch} is applied by the preparer but not watched"
-            );
-        }
         assert_eq!(
             watched,
             [
-                ("desktop/patches/gpui-shell-native-overlay.patch", None),
-                ("desktop/patches/gpui-shell-engine-limits.patch", None),
-                ("desktop/patches/gpui-shell-window-drag.patch", None),
-                ("desktop/prepare-sdk.py", None),
-                ("desktop/Cargo.toml", Some("gpui-shell")),
+                (
+                    "desktop/patches/gpui-shell-native-overlay.patch",
+                    Part::Whole
+                ),
+                (
+                    "desktop/patches/gpui-shell-engine-limits.patch",
+                    Part::Whole
+                ),
+                ("desktop/patches/gpui-shell-window-drag.patch", Part::Whole),
+                ("desktop/patches/gpui-linux-mailbox.patch", Part::Whole),
+                (
+                    "desktop/patches/gpui-linux-monitor-clock.patch",
+                    Part::Whole
+                ),
+                ("desktop/sdk", Part::Whole),
+                ("desktop/prepare-sdk", Part::Whole),
+                ("desktop/Cargo.toml", Part::Dependency("gpui-shell")),
                 (
                     ".github/workflows/checks.yml",
-                    Some(r"^\s*(RUST_TOOLCHAIN|ZIG_VERSION):")
+                    Part::Lines(r"^\s*(RUST_TOOLCHAIN|ZIG_VERSION):")
                 ),
-                (".github/native-apt-packages.txt", None),
-                ("tests/native/src/check.rs", None),
+                (".github/native-apt-packages.txt", Part::Whole),
+                ("tests/native/src/check.rs", Part::Whole),
             ]
         );
     }
 
     #[test]
     fn the_sdk_check_runs_for_each_edit_that_can_change_its_result_and_for_no_other() {
-        const CARGO: &str = "gpui-shell = { features = [\"quickjs\"] }\nserde = \"1\"\n";
+        const CARGO: &str = "[dependencies]\nserde = \"1\"\ngpui-shell = { features = [\n  \"quickjs\",\n] }\n[dependencies.other]\nversion = \"3\"\n";
+        const TABLE: &str = "[dependencies]\nserde = \"1\"\n[dependencies.gpui-shell]\nfeatures = [\"quickjs\"]\n[dependencies.other]\nversion = \"3\"\n";
         const WORKFLOW: &str = "  RUST_TOOLCHAIN: 1.99.1\n  ZIG_VERSION: 0.17.0\n  HC_VERSION: 1\n";
         const CARGO_FILE: &str = "desktop/Cargo.toml";
         const WORKFLOW_FILE: &str = ".github/workflows/checks.yml";
@@ -1046,14 +1068,15 @@ mod tests {
             ("gpui-shell-native-overlay.patch", true),
             ("gpui-shell-engine-limits.patch", true),
             ("gpui-shell-window-drag.patch", true),
-            ("gpui-linux-mailbox.patch", false),
-            ("gpui-linux-monitor-clock.patch", false),
+            ("gpui-linux-mailbox.patch", true),
+            ("gpui-linux-monitor-clock.patch", true),
             ("README.md", false),
         ] {
             edits.push((format!("desktop/patches/{name}"), "1", "2".to_owned(), runs));
         }
         for path in [
-            "desktop/prepare-sdk.py",
+            "desktop/sdk/src/lib.rs",
+            "desktop/prepare-sdk",
             ".github/native-apt-packages.txt",
             "tests/native/src/check.rs",
         ] {
@@ -1062,6 +1085,9 @@ mod tests {
         for (path, original, edited, runs) in [
             (CARGO_FILE, CARGO, CARGO.replace("quickjs", "other"), true),
             (CARGO_FILE, CARGO, CARGO.replace("\"1\"", "\"2\""), false),
+            (CARGO_FILE, CARGO, CARGO.replace("\"3\"", "\"4\""), false),
+            (CARGO_FILE, CARGO, TABLE.to_owned(), false),
+            (CARGO_FILE, CARGO, TABLE.replace("quickjs", "other"), true),
             (
                 WORKFLOW_FILE,
                 WORKFLOW,

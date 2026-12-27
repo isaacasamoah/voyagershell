@@ -10,7 +10,7 @@ Never touch the user's running app or Core sessions. Drive only the app that `ru
 Commit, then run every check CI runs with `npm run ci:local`. To drive the app, build it and the verifier. The steps below use the names this defines, so define them again in each new shell.
 
 ```sh
-python3 desktop/prepare-sdk.py
+desktop/prepare-sdk
 cargo build --locked --manifest-path tests/native/Cargo.toml
 cargo build --release --locked -p voyager-desktop -p voyager-app --bin voyager-shell --bin voyager
 vv=$PWD/tests/native/target/debug/voyager-verification
