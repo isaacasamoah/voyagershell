@@ -16,22 +16,15 @@ use voyager_app::{
     voyager_adapter::Voyager,
 };
 
-const SERVER: &str = r#"#!/usr/bin/env python3
-import http.server, sys
-port = int(sys.argv[sys.argv.index("--port") + 1])
-class Handler(http.server.BaseHTTPRequestHandler):
-    def do_GET(self):
-        self.send_response(200)
-        self.send_header("Content-Length", "2")
-        self.end_headers()
-        self.wfile.write(b"ok")
-    def do_POST(self):
-        self.send_response(500)
-        self.send_header("Content-Length", "0")
-        self.end_headers()
-    def log_message(self, *arguments):
-        pass
-http.server.HTTPServer(("127.0.0.1", port), Handler).serve_forever()
+const SERVER: &str = r#"#!/usr/bin/env node
+const port = Number(process.argv[process.argv.indexOf("--port") + 1]);
+require("node:http")
+  .createServer((request, response) => {
+    request.resume().on("end", () => {
+      response.writeHead(request.method === "GET" ? 200 : 500).end();
+    });
+  })
+  .listen(port, "127.0.0.1");
 "#;
 
 struct Absent;
