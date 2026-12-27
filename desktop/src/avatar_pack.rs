@@ -401,4 +401,202 @@ mod tests {
         assert!(image(open(), &mut budget).is_err());
         fs::remove_file(path).unwrap();
     }
+
+    fn scratch(name: &str) -> PathBuf {
+        let directory =
+            std::env::temp_dir().join(format!("voyager-avatar-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&directory);
+        directory
+    }
+
+    fn grey_png(width: u32, height: u32) -> Vec<u8> {
+        use image::codecs::png::{CompressionType, FilterType, PngEncoder};
+        let mut bytes = Vec::new();
+        image::GrayImage::new(width, height)
+            .write_with_encoder(PngEncoder::new_with_quality(
+                &mut bytes,
+                CompressionType::Fast,
+                FilterType::NoFilter,
+            ))
+            .unwrap();
+        bytes
+    }
+
+    fn pack_of_images(files: &[(&str, &str)]) -> (Configuration, Pack) {
+        let (mut configuration, mut pack) = defaults::pack();
+        configuration.triggers = Default::default();
+        pack.images = files
+            .iter()
+            .map(|(id, file)| ((*id).into(), (*file).into()))
+            .collect();
+        pack.poses = [(
+            "rest".to_owned(),
+            Pose {
+                image: files[0].0.into(),
+                rect: [0, 0, 1, 1],
+                anchor: [0., 0.],
+                scale: 1.,
+            },
+        )]
+        .into();
+        pack.clips.clear();
+        (configuration, pack)
+    }
+
+    fn modified(path: &Path) -> std::time::SystemTime {
+        fs::metadata(path).unwrap().modified().unwrap()
+    }
+
+    fn files_in(directory: &Path) -> Vec<PathBuf> {
+        let mut files: Vec<_> = fs::read_dir(directory)
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .collect();
+        files.sort();
+        files
+    }
+
+    #[test]
+    fn a_second_start_writes_none_of_the_seeded_files_again() {
+        let directory = scratch("seed-once");
+        assert!(prepare(&directory).unwrap().error.is_none());
+        let seeded = files_in(&directory);
+        assert!(seeded.len() >= 8);
+        let old = std::time::UNIX_EPOCH + Duration::from_secs(1_000_000);
+        for path in &seeded {
+            File::options()
+                .write(true)
+                .open(path)
+                .unwrap()
+                .set_modified(old)
+                .unwrap();
+        }
+        let bytes: Vec<_> = seeded.iter().map(|path| fs::read(path).unwrap()).collect();
+        assert!(prepare(&directory).unwrap().error.is_none());
+        assert_eq!(files_in(&directory), seeded);
+        for (path, bytes) in seeded.iter().zip(bytes) {
+            assert_eq!(modified(path), old, "{} was written again", path.display());
+            assert_eq!(fs::read(path).unwrap(), bytes);
+        }
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn a_personal_edit_keeps_its_bytes_at_the_next_start_even_when_it_cannot_load() {
+        let directory = scratch("personal-edit");
+        prepare(&directory).unwrap();
+        let pack = directory.join("pack.json");
+        let edited = fs::read_to_string(&pack)
+            .unwrap()
+            .replace("voyager-default", "mine");
+        fs::write(&pack, &edited).unwrap();
+        let second = prepare(&directory).unwrap();
+        assert!(second.error.is_none());
+        assert_eq!(second.pack.id, "mine");
+        assert_eq!(fs::read_to_string(&pack).unwrap(), edited);
+        let configuration = directory.join("configuration.json");
+        fs::write(&configuration, b"not json").unwrap();
+        let third = prepare(&directory).unwrap();
+        assert!(third.error.is_some());
+        assert_eq!(third.pack.id, "voyager-default");
+        assert_eq!(fs::read(&configuration).unwrap(), b"not json");
+        assert_eq!(fs::read_to_string(&pack).unwrap(), edited);
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn an_animation_document_may_be_1_mib_and_no_larger() {
+        let mib = 1024 * 1024_u64;
+        let directory = scratch("document-limit");
+        prepare(&directory).unwrap();
+        for name in ["configuration.json", "pack.json"] {
+            let path = directory.join(name);
+            let original = fs::read(&path).unwrap();
+            let padded = |length: u64| {
+                let mut bytes = original.clone();
+                bytes.resize(length as usize, b' ');
+                bytes
+            };
+            fs::write(&path, padded(mib)).unwrap();
+            load(&directory).unwrap();
+            fs::write(&path, padded(mib + 1)).unwrap();
+            let refusal = load(&directory).err().unwrap().to_string();
+            assert!(refusal.contains("exceeds 1 MiB"), "{name}: {refusal}");
+            fs::write(&path, original).unwrap();
+        }
+        load(&directory).unwrap();
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn png_dimensions_are_limited_to_4096_per_axis() {
+        let decode =
+            |width, height| image(Cursor::new(grey_png(width, height)), &mut (1 << 30)).map(drop);
+        decode(4096, 1).unwrap();
+        decode(1, 4096).unwrap();
+        assert!(decode(4097, 1).is_err());
+        assert!(decode(1, 4097).is_err());
+    }
+
+    #[test]
+    fn distinct_images_share_one_64_mib_decoded_budget() {
+        let half = grey_png(4096, 2048);
+        let tiny = grey_png(1, 1);
+        let decode = |name: &str, remaining: &mut u64| {
+            let bytes = if name == "c.png" { &tiny } else { &half };
+            image(Cursor::new(bytes.clone()), remaining)
+        };
+        let (configuration, pack) = pack_of_images(&[("a", "a.png"), ("b", "b.png")]);
+        compile(&configuration, pack, decode).unwrap();
+        let (configuration, pack) =
+            pack_of_images(&[("a", "a.png"), ("b", "b.png"), ("c", "c.png")]);
+        let refusal = compile(&configuration, pack, decode).err().unwrap();
+        assert!(format!("{refusal:#}").contains("c.png"), "{refusal:#}");
+    }
+
+    #[test]
+    fn a_file_named_by_several_images_is_decoded_once_against_the_budget() {
+        let half = grey_png(4096, 2048);
+        let decoded = std::cell::Cell::new(0);
+        let (configuration, pack) =
+            pack_of_images(&[("a", "a.png"), ("b", "a.png"), ("c", "a.png")]);
+        let loaded = compile(&configuration, pack, |_, remaining| {
+            decoded.set(decoded.get() + 1);
+            image(Cursor::new(half.clone()), remaining)
+        })
+        .unwrap();
+        assert_eq!(decoded.get(), 1);
+        assert_eq!(loaded.poses.len(), 1);
+    }
+
+    #[test]
+    fn only_version_1_of_the_configuration_and_of_the_pack_is_accepted() {
+        let (configuration, pack) = defaults::pack();
+        compile(&configuration, pack.clone(), shipped).unwrap();
+        for version in [0, 2] {
+            let mut bad = configuration.clone();
+            bad.version = version;
+            let refusal = compile(&bad, pack.clone(), shipped).err().unwrap();
+            assert!(refusal.to_string().contains("version 1"), "{refusal}");
+            let mut bad = pack.clone();
+            bad.version = version;
+            let refusal = compile(&configuration, bad, shipped).err().unwrap();
+            assert!(refusal.to_string().contains("version 1"), "{refusal}");
+        }
+    }
+
+    #[test]
+    fn full_image_geometry_must_stay_finite_with_a_256_fold_margin_over_the_native_size() {
+        let (configuration, pack) = defaults::pack();
+        let native = 512_f32;
+        let compiled = |scale: f32| {
+            let mut pack = pack.clone();
+            pack.poses.get_mut("rest").unwrap().scale = scale;
+            compile(&configuration, pack, shipped)
+        };
+        let largest = f32::MAX / (native * 256.);
+        compiled(largest * 0.9).unwrap();
+        let refusal = compiled(largest * 1.5).err().unwrap();
+        assert!(refusal.to_string().contains("rest"), "{refusal}");
+    }
 }
