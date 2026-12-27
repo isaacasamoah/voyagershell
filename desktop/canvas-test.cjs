@@ -876,6 +876,7 @@ test("a dock follows once for each dock revision, once no request is preparing",
     layout: layout({ kind: "vessel", id }, id),
   });
   let result = null;
+  let dialogOpen = false;
   let dockRevision = "0";
   let noticeRevision = "0";
   const {
@@ -901,7 +902,7 @@ test("a dock follows once for each dock revision, once no request is preparing",
       return taken;
     },
     () => true,
-    { has_active_dialog: () => false },
+    { has_active_dialog: () => dialogOpen },
     () => ({
       revision: noticeRevision,
       closeRevision: "0",
@@ -1263,6 +1264,31 @@ test("a dock follows once for each dock revision, once no request is preparing",
     [],
     "a chat opened between the accept and the task keeps its input focus",
   );
+  for (const [what, opens, closes] of [
+    [
+      "a Vessel rename",
+      () => (view.editing = { id: "placement-3" }),
+      () => (view.editing = undefined),
+    ],
+    [
+      "a layout rename",
+      () => (view.layoutName = { name: "Focus" }),
+      () => (view.layoutName = undefined),
+    ],
+    ["a dialog", () => (dialogOpen = true), () => (dialogOpen = false)],
+  ]) {
+    moveFocus(view, { placement: "placement-9" }, cx);
+    focusCalls.length = 0;
+    avatarReply(`avatar-hides-the-focused-vessel-before-${what}`);
+    opens();
+    await settle();
+    closes();
+    assert.deepEqual(
+      focusCalls,
+      [],
+      `${what} opened between the accept and the task keeps its input focus`,
+    );
+  }
   next = reply("placement-3");
   result = JSON.stringify(reply("placement-3"));
   dockRevision = "5";

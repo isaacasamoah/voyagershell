@@ -31,8 +31,10 @@ pub use service::{ProgramError, ProgramReply, ProgramRequest, ProgramSpec};
 
 pub use crate::layout_store::CHANGED;
 pub(crate) const WORKSPACE_WAIT: Duration = Duration::from_secs(22);
+const REPLY_WAIT: Duration = Duration::from_secs(25);
 const BUSY: &str = "Workspace busy or unavailable; nothing was queued";
 const _: () = assert!(crate::core::DEADLINE.as_secs() < WORKSPACE_WAIT.as_secs());
+const _: () = assert!(crate::core::DEADLINE.as_secs() < REPLY_WAIT.as_secs());
 const _: () = assert!(service::WAIT.as_secs() < WORKSPACE_WAIT.as_secs());
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -573,7 +575,7 @@ impl Client {
             .map_err(|_| {
                 CallError::Rejected("Workspace busy; no content operation was queued".into())
             })?;
-        receive.recv_timeout(Duration::from_secs(25)).map_err(|_| {
+        receive.recv_timeout(REPLY_WAIT).map_err(|_| {
             CallError::Unconfirmed("Content result unconfirmed; do not repeat the request".into())
         })
     }
@@ -657,7 +659,7 @@ impl Client {
                     "Workspace busy or unavailable; no worktree request was queued".into(),
                 )
             })?;
-        receive.recv_timeout(Duration::from_secs(25)).map_err(|_| {
+        receive.recv_timeout(REPLY_WAIT).map_err(|_| {
             CallError::Unconfirmed("Worktree result unconfirmed; do not repeat the request".into())
         })
     }
@@ -694,7 +696,7 @@ impl Client {
                     "Workspace busy or unavailable; no process request was queued".into(),
                 )
             })?;
-        answer(&receive, Duration::from_secs(25), &claim, "Process")
+        answer(&receive, REPLY_WAIT, &claim, "Process")
     }
 
     fn queue_workspace(
@@ -745,7 +747,7 @@ impl Client {
                         "Workspace busy or unavailable; no terminal was started".into(),
                     )
                 })?;
-            answer(&receive, Duration::from_secs(25), &claim, "Terminal")
+            answer(&receive, REPLY_WAIT, &claim, "Terminal")
         };
         let first = open();
         let answered = if matches!(first, Err(CallError::Unconfirmed(_))) {
