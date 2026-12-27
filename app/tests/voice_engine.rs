@@ -176,11 +176,11 @@ fn one_engine_runs_at_a_time_and_a_stop_ends_only_the_engine_it_names() {
         let first = start();
         let second = start();
         assert_ne!(first, second);
-        assert_eq!(live_engines(core), [second.clone()]);
+        assert_eq!(live_engines(core), std::slice::from_ref(&second));
         let engine = core.terminal_get(&second).unwrap();
         assert_eq!(engine.labels.len(), 1, "{:?}", engine.labels);
         stop(&second, "/bin/other");
-        assert_eq!(live_engines(core), [second.clone()]);
+        assert_eq!(live_engines(core), std::slice::from_ref(&second));
         stop(&second, "/bin/sleep");
         assert_eq!(live_engines(core), Vec::<String>::new());
     });
