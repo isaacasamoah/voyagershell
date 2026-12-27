@@ -203,7 +203,6 @@ contexts:
   - id: verification
     name: Verification
     summary: 'Drives the real app on an owned display and keeps the architecture checks.'
-    guide: tests/native/README.md
     owns: [tests/native/, tests/architecture/]
     uses: [Voyage, Fleet, Vessel, Placement, Portal, Canvas]
 
