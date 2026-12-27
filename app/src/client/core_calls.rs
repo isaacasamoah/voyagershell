@@ -1,4 +1,4 @@
-use super::Message;
+use super::{Message, WorkspaceNotice};
 use crate::layout_store::{LayoutRevision, save};
 use crate::{
     activity::{Activity, Event, Report},
@@ -72,16 +72,6 @@ pub(super) fn reports(
         }
     }
     activity.take_dirty()
-}
-
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-pub struct WorkspaceNotice {
-    pub package_revision: u64,
-    pub revision: u64,
-    pub activity_revision: u64,
-    pub close_revision: u64,
-    pub navigation_revision: u64,
-    pub dock_revision: u64,
 }
 
 pub(super) struct Notices {

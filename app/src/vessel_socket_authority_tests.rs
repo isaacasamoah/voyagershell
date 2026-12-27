@@ -220,6 +220,70 @@ fn any_vessel_may_create_a_vessel_beside_a_placement_of_a_fleet() {
 }
 
 #[test]
+fn a_vessel_other_than_voyager_is_offered_inspect_rename_the_moves_and_select_voyage() {
+    use voyager_contract::{FleetId, PlacementId, RenameTarget, Side, VoyageId};
+    let actions = [
+        Action::Inspect,
+        Action::Rename {
+            target: RenameTarget::Voyage {
+                id: VoyageId("voyage-1".into()),
+            },
+            name: "Crew".into(),
+        },
+        Action::MoveVoyage {
+            id: VoyageId("voyage-1".into()),
+            target: VoyageId("voyage-2".into()),
+            before: true,
+        },
+        Action::MoveFleet {
+            id: FleetId("fleet-2".into()),
+            target: FleetId("fleet-3".into()),
+            before: false,
+        },
+        Action::MovePlacement {
+            id: PlacementId("placement-3".into()),
+            target: PlacementId("placement-4".into()),
+            side: Side::Left,
+        },
+        Action::SelectVoyage {
+            id: VoyageId("voyage-2".into()),
+        },
+    ];
+    for bound in [false, true] {
+        for action in &actions {
+            let (call, seen) = recorded();
+            let binding = Binding::unbound();
+            if bound {
+                binding.bind(terminal("t8")).unwrap();
+            }
+            let reply = answer(
+                &services(&call),
+                &binding,
+                &Mutex::default(),
+                &Replies::default(),
+                &VesselId("vessel-1".into()),
+                &terminal("t9"),
+                &workspace_line("offered", action.clone()),
+            );
+            assert!(
+                matches!(
+                    reply,
+                    SocketReply::Workspace {
+                        reply: Reply::Answered(_)
+                    }
+                ),
+                "{action:?} with bound={bound}: {reply:?}"
+            );
+            assert_eq!(
+                seen.lock().unwrap().as_slice(),
+                std::slice::from_ref(action),
+                "{action:?} with bound={bound}"
+            );
+        }
+    }
+}
+
+#[test]
 fn a_vessel_other_than_voyager_creating_with_no_placement_to_sit_beside_is_told_to_place_beside() {
     let (call, seen) = recorded();
     let binding = Binding::unbound();

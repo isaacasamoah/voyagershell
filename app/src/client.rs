@@ -25,7 +25,6 @@ mod terminal_start;
 use crate::activity::Activity;
 use crate::front_door::{Claim, Envelope, WAITING};
 use crate::layout_store::rejected;
-pub use core_calls::WorkspaceNotice;
 pub(crate) use restart::Restart;
 pub use restart::{Turn, TurnRead};
 pub use service::{ProgramError, ProgramReply, ProgramRequest, ProgramSpec};
@@ -35,6 +34,16 @@ pub(crate) const WORKSPACE_WAIT: Duration = Duration::from_secs(22);
 const BUSY: &str = "Workspace busy or unavailable; nothing was queued";
 const _: () = assert!(crate::core::DEADLINE.as_secs() < WORKSPACE_WAIT.as_secs());
 const _: () = assert!(service::WAIT.as_secs() < WORKSPACE_WAIT.as_secs());
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct WorkspaceNotice {
+    pub package_revision: u64,
+    pub revision: u64,
+    pub activity_revision: u64,
+    pub close_revision: u64,
+    pub navigation_revision: u64,
+    pub dock_revision: u64,
+}
 
 enum Message {
     CloseDone {

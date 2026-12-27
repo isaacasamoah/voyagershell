@@ -16,16 +16,16 @@ Its guide is [docs/terminal.md](terminal.md).
 Owns files:
 
 - `app/src/core.rs`
+- `app/src/core/connection.rs`
 - `app/src/core_endpoint.rs`
-- `app/src/core_hello.rs`
-- `app/src/core_pending.rs`
-- `app/src/core_reader.rs`
+- `app/src/core/hello.rs`
+- `app/src/core/pending.rs`
+- `app/src/core/reader.rs`
 - `app/src/core_state.rs`
-- `app/src/core_viewer.rs`
-- `app/src/client/core_calls.rs`
+- `app/src/core/viewer.rs`
 - `app/src/wire.rs`
-- `app/src/core_adapter_tests.rs`
-- `app/src/core_slot_tests.rs`
+- `app/src/core/adapter_tests.rs`
+- `app/src/core/slot_tests.rs`
 - `app/tests/core_slots.rs`
 - `app/tests/viewer_streams.rs`
 - `app/tests/wire.rs`
@@ -37,8 +37,6 @@ It uses no words.
 ## Application queue and front door
 
 Takes every request from a view, a Vessel or an agent, orders the effects and reports each outcome.
-
-Its guide is [docs/workspace.md](workspace.md).
 
 Owns files:
 
@@ -56,6 +54,7 @@ Owns files:
 - `app/src/voyager_agent/codex_run.rs`
 - `app/src/voyager_agent/codex_run_tests.rs`
 - `app/src/voyager_agent/codex_standin.rs`
+- `app/src/client/core_calls.rs`
 - `app/src/client/owner.rs`
 - `app/src/client/owner/tests.rs`
 - `app/src/core_session.rs`
@@ -147,8 +146,6 @@ It uses the words Placement, Vessel, Context, Core terminal, Program.
 ## Placement
 
 Decides where each Vessel sits and which Context a request carries.
-
-Its guide is [docs/workspace.md](workspace.md).
 
 Owns files:
 

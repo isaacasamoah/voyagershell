@@ -1,4 +1,4 @@
-use super::{Core, Error, disconnected};
+use super::connection::{Core, Error, disconnected};
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 use std::{

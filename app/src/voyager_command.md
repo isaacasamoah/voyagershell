@@ -108,9 +108,7 @@ hooks, which VoyagerShell passes to Voyager at launch with `--settings`. It
 reads the hook's JSON from standard input, sends one `reply` request to the
 Vessel socket, prints nothing and always exits 0. It gives up after 200 ms. The
 app accepts the request only from Voyager's terminal and refuses it from any
-other Vessel. An input from a subagent is ignored. [Voyager's
-replies](../../docs/workspace.md#voyagers-replies) describes how the app orders and closes
-a turn.
+other Vessel. An input from a subagent is ignored.
 
 ## Load the plain-words skills
 
@@ -127,8 +125,7 @@ always exits 0.
 ## If you are Voyager
 
 Voyager is the assistant that the app starts as a hidden Vessel, with no
-placement. Its launch gives it rules that no other Vessel has. [Voyager's
-start](../../docs/workspace.md#voyagers-start) describes the launch.
+placement. Its launch gives it rules that no other Vessel has.
 
 - A prompt that starts with the marker `[spoken]` came by voice. The marker
   stays in the prompt. Answer it to be heard, as the spoken guide in your launch
@@ -146,9 +143,6 @@ start](../../docs/workspace.md#voyagers-start) describes the launch.
   gets the chat rule and the guide without its voice part. Any other prompt
   gets the spoken rules and the whole guide.
 
-[How a turn is marked spoken](../../docs/workspace.md#how-a-turn-is-marked-spoken) describes
-how the app decides which replies to read aloud.
-
 ## Change the workspace
 
 ```sh
@@ -163,7 +157,6 @@ names somewhere else.
 `dock` takes `"context"` as the generated `Context` type and
 works as a dock from the avatar does. It takes the user to the target, and a
 Vessel target gets the keyboard unless a chat, a rename or a dialog is open.
-`docs/workspace.md` describes how the canvas follows it.
 
 ```sh
 voyager do workspace '{"requestId":"dock-1","expectedVersion":"<version>","action":{"operation":"dock","context":{"kind":"vessel","id":"<placement id>"}}}'

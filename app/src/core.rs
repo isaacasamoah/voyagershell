@@ -11,10 +11,10 @@ use crate::{
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 use std::{
-    collections::{HashMap, VecDeque},
+    collections::HashMap,
     env,
     io::{BufReader, Write},
-    process::{Child, Command, Stdio},
+    process::{Command, Stdio},
     sync::{
         Arc, Mutex, OnceLock,
         mpsc::{self, SyncSender},
@@ -23,16 +23,16 @@ use std::{
     time::{Duration, Instant},
 };
 
-#[path = "core_hello.rs"]
+mod connection;
+pub(crate) use connection::LayoutKeep;
+pub use connection::{Core, Error, MAX_INPUT_BYTES};
+use connection::{Streams, enqueue};
 mod hello;
 pub use hello::{Incompatible, MINIMUM_CORE};
-#[path = "core_pending.rs"]
 mod pending;
 pub(crate) use pending::Pending;
 pub(crate) use pending::{DEADLINE, PROCESS_EFFECTS, PROCESS_READS};
-#[path = "core_reader.rs"]
 mod reader;
-#[path = "core_viewer.rs"]
 mod viewer;
 use pending::Replies;
 use reader::{Attaches, Reader};
@@ -44,10 +44,7 @@ pub(crate) struct TerminalList {
     pub(crate) terminals: Vec<Terminal>,
 }
 
-const VIEW_LIMIT: usize = 1024 * 1024;
-const TOTAL_LIMIT: usize = 16 * 1024 * 1024;
 const VIEWER_LIMIT: usize = 64;
-pub const MAX_INPUT_BYTES: usize = 65536;
 
 #[derive(Clone, Debug)]
 pub enum CallError {
@@ -55,110 +52,11 @@ pub enum CallError {
     Unconfirmed(String),
 }
 
-#[derive(Clone, Debug)]
-pub enum Error {
-    Rejected { kind: String, message: String },
-    Uncertain(String),
-}
-
-impl From<std::io::Error> for Error {
-    fn from(error: std::io::Error) -> Self {
-        Self::Uncertain(error.to_string())
-    }
-}
-
-struct Stream {
-    bytes: VecDeque<u8>,
-    closed: bool,
-    wake: async_channel::Sender<()>,
-    ready: async_channel::Receiver<()>,
-}
-
-impl Default for Stream {
-    fn default() -> Self {
-        let (wake, ready) = async_channel::bounded(1);
-        Self {
-            bytes: VecDeque::new(),
-            closed: false,
-            wake,
-            ready,
-        }
-    }
-}
-
-impl Stream {
-    fn occupied(&self) -> bool {
-        !self.closed || !self.bytes.is_empty()
-    }
-}
-
-#[derive(Default)]
-struct Streams {
-    buffers: HashMap<u32, Stream>,
-    total: usize,
-}
-
-impl Streams {
-    fn occupied(&self) -> usize {
-        self.buffers
-            .values()
-            .filter(|stream| stream.occupied())
-            .count()
-    }
-}
-
 fn lost(link: &OnceLock<String>, reason: String) {
     let report = format!("Core bridge disconnected: {reason}");
     if link.set(reason).is_ok() {
         eprintln!("{report}");
     }
-}
-
-fn disconnected(reason: &str, unsent: &str) -> Error {
-    Error::Rejected {
-        kind: "disconnected".into(),
-        message: format!("Core connection ended ({reason}); {unsent}"),
-    }
-}
-
-fn enqueue(
-    link: &OnceLock<String>,
-    queue: &SyncSender<Frame>,
-    frame: Frame,
-    unsent: &str,
-) -> Result<(), Error> {
-    if let Some(reason) = link.get() {
-        return Err(disconnected(reason, unsent));
-    }
-    queue.try_send(frame).map_err(|_| match link.get() {
-        Some(reason) => disconnected(reason, unsent),
-        None => Error::Rejected {
-            kind: "busy".into(),
-            message: format!("Core output queue is full; {unsent}"),
-        },
-    })
-}
-
-#[derive(Default)]
-pub(crate) struct LayoutKeep {
-    pub(crate) kept: voyager_contract::layout_document::Kept,
-    pub(crate) notice: Option<String>,
-}
-
-pub struct Core {
-    child: Child,
-    identity: String,
-    control: SyncSender<Frame>,
-    input: SyncSender<Frame>,
-    replies: Replies,
-    streams: Arc<Mutex<Streams>>,
-    attaches: Attaches,
-    link: Arc<OnceLock<String>>,
-    input_open: Arc<Mutex<bool>>,
-    sequence: u64,
-    activity: Arc<Mutex<Activity>>,
-    activity_supported: bool,
-    pub(crate) layout: LayoutKeep,
 }
 
 impl Core {
@@ -925,11 +823,9 @@ pub fn program() -> std::ffi::OsString {
 }
 
 #[cfg(test)]
-#[path = "core_adapter_tests.rs"]
 mod adapter_tests;
 
 #[cfg(test)]
-#[path = "core_slot_tests.rs"]
 mod slot_tests;
 
 #[cfg(test)]

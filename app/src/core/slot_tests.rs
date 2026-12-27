@@ -1,4 +1,8 @@
-use super::{Lease, Stream, Streams, TOTAL_LIMIT, Viewer, WeakViewer, reader::Reader};
+use super::{
+    Lease, Viewer, WeakViewer,
+    connection::{Stream, Streams, TOTAL_LIMIT},
+    reader::Reader,
+};
 use crate::wire::Frame;
 use serde_json::json;
 use std::sync::{

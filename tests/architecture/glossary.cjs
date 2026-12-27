@@ -29,7 +29,7 @@ function validate(table, snapshot) {
   const contextIds = new Set();
   const claimed = new Map();
   for (const context of contexts) {
-    for (const key of ["id", "name", "summary", "guide"])
+    for (const key of ["id", "name", "summary"])
       if (!context[key]) problems.push(`context ${context.id} needs ${key}`);
     if (contextIds.has(context.id))
       problems.push(`context ${context.id} is defined twice`);
@@ -122,8 +122,12 @@ function contextMap(table) {
       "",
       context.summary,
       "",
-      `Its guide is [${context.guide}](${path.posix.relative("docs", context.guide)}).`,
-      "",
+      ...(context.guide
+        ? [
+            `Its guide is [${context.guide}](${path.posix.relative("docs", context.guide)}).`,
+            "",
+          ]
+        : []),
       "Owns files:",
       "",
       ...context.owns.map((entry) => `- \`${entry}\``),
