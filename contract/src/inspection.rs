@@ -1,8 +1,10 @@
 use crate::Context;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+#[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq, Serialize)]
 pub struct Frame {
+    #[schemars(transform = crate::panels::width_schema)]
     pub sequence: u64,
     pub window: Window,
     pub dock: Context,
@@ -13,14 +15,17 @@ pub struct Frame {
     pub ambiguous: Vec<Element>,
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Deserialize, JsonSchema, PartialEq, Serialize)]
 pub struct Window {
+    #[schemars(transform = crate::panels::width_schema)]
     pub width: f32,
+    #[schemars(transform = crate::panels::width_schema)]
     pub height: f32,
+    #[schemars(transform = crate::panels::width_schema)]
     pub scale: f32,
 }
 
-#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+#[derive(Clone, Debug, Deserialize, JsonSchema, PartialEq, Serialize)]
 pub struct Element {
     pub role: Role,
     pub key: String,
@@ -29,17 +34,21 @@ pub struct Element {
     pub bounds: Rect,
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Deserialize, JsonSchema, PartialEq, Serialize)]
 pub struct Rect {
+    #[schemars(transform = crate::panels::width_schema)]
     pub x: f32,
+    #[schemars(transform = crate::panels::width_schema)]
     pub y: f32,
+    #[schemars(transform = crate::panels::width_schema)]
     pub width: f32,
+    #[schemars(transform = crate::panels::width_schema)]
     pub height: f32,
 }
 
 macro_rules! roles {
     ($($variant:ident => $name:literal),+ $(,)?) => {
-        #[derive(Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
+        #[derive(Clone, Copy, Debug, Deserialize, Eq, JsonSchema, Ord, PartialEq, PartialOrd, Serialize)]
         pub enum Role {
             $(#[serde(rename = $name)] $variant),+
         }
@@ -139,14 +148,15 @@ roles! {
 #[cfg(test)]
 mod tests {
     use super::Frame;
+    use schemars::generate::SchemaSettings;
 
     #[test]
-    fn the_documented_frame_is_the_shape_the_app_writes() {
-        let guide = include_str!("../../docs/inspection.md");
-        let example = guide.split("```json\n").nth(1).unwrap();
-        let example = example.split("```").next().unwrap();
-        let documented: serde_json::Value = serde_json::from_str(example).unwrap();
-        let frame: Frame = serde_json::from_value(documented.clone()).unwrap();
-        assert_eq!(serde_json::to_value(frame).unwrap(), documented);
+    fn the_generated_frame_schema_is_the_shape_the_app_writes() {
+        let generated: serde_json::Value =
+            serde_json::from_str(include_str!("../generated/inspectionFrame.schema.json")).unwrap();
+        let schema = SchemaSettings::draft07()
+            .into_generator()
+            .into_root_schema_for::<Frame>();
+        assert_eq!(serde_json::to_value(schema).unwrap(), generated);
     }
 }

@@ -278,7 +278,6 @@ pub const OUTSIDE_APP: &[&str] = &[
     "tests/native/declared-invariants.toml",
     "LICENSE",
 ];
-pub const READ_BY_APP: &[&str] = &["docs/voyager-command.md"];
 
 pub fn app_input(file: &str) -> bool {
     let outside = OUTSIDE_APP.iter().any(|entry| {
@@ -288,7 +287,7 @@ pub fn app_input(file: &str) -> bool {
             file == *entry
         }
     }) || (!file.contains('/') && file.ends_with(".md"));
-    !outside || READ_BY_APP.contains(&file)
+    !outside
 }
 
 pub fn after_merge(root: &Path, registry: &Registry, range: &str) -> Result<AfterMerge> {
@@ -739,7 +738,7 @@ debug = "none"
             "tests/native/src/native.rs",
             "tests/native/src/declared_invariants.rs",
             "tests/native/declared-invariants.toml.orig",
-            "docs/voyager-command.md",
+            "app/src/voyager_command.md",
             "app/README.md",
         ] {
             assert!(app_input(file), "{file}");
