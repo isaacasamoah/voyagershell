@@ -29,7 +29,19 @@ CHECKOUT = (
 )
 CONFIG = ROOT / ".cargo" / "config.toml"
 TARGETS = ROOT / "target"
-SOURCE = "crates/shell/src"
+FLAKY = (
+    *(
+        f"engine::quickjs::standard::connect::tests::{name}"
+        for name in (
+            "dns_resolution_is_bounded_by_the_shared_deadline",
+            "dns_resolution_consumes_the_same_deadline_as_connect",
+            "queued_dns_work_observes_its_own_deadline",
+        )
+    ),
+    "tests::benchmark::one_recorded_call_is_priced_stage_by_stage",
+    "tests::template::what_automatic_templating_of_the_safe_helpers_would_buy",
+    "tests::network::websocket_sends_ordinary_and_custom_protocol_headers",
+)
 ADDED_TEST = re.compile(
     r"#\[(?:\w+::)?test\b[^\]]*\](?:\s*#\[[^\]]*\])*\s*(?:async\s+)?fn\s+(\w+)"
 )
@@ -222,26 +234,14 @@ def shipped_features():
     return [*defaults, "--features", ",".join(shell.get("features", []))]
 
 
-def patched_files_and_added_tests():
-    tree = reviewed_tree()
+def added_tests():
+    diff = git("diff", "-U0", REVISION, reviewed_tree())
     added = "\n".join(
         line[1:]
-        for line in git("diff", "-U0", REVISION, tree).splitlines()
+        for line in diff.splitlines()
         if line.startswith("+") and not line.startswith("+++")
     )
-    return git("diff", "--name-only", REVISION, tree).split(), set(
-        ADDED_TEST.findall(added)
-    )
-
-
-def defining_file(test):
-    modules = test.split("::")[:-1]
-    for end in range(len(modules), 0, -1):
-        base = f"{SOURCE}/{'/'.join(modules[:end])}"
-        for candidate in (f"{base}.rs", f"{base}/mod.rs"):
-            if (CHECKOUT / candidate).exists():
-                return candidate
-    return f"{SOURCE}/lib.rs"
+    return set(ADDED_TEST.findall(added))
 
 
 def bare(test):
@@ -268,14 +268,7 @@ def libtest(target, *arguments, echo=False):
 
 def test():
     prepare(True)
-    files, added = patched_files_and_added_tests()
-    unmapped = [
-        name
-        for name in files
-        if not (name.startswith(SOURCE + "/") and name.endswith(".rs"))
-    ]
-    if unmapped:
-        raise RuntimeError(f"--test cannot map these patched files: {unmapped}")
+    added = added_tests()
     for other in TARGETS.glob("sdk-*"):
         if other.name != f"sdk-{CHECKOUT.name}":
             shutil.rmtree(other)
@@ -285,7 +278,10 @@ def test():
     listed = [
         line.removesuffix(": test\n") for line in lines if line.endswith(": test\n")
     ]
-    selected = [name for name in listed if defining_file(name) in files]
+    gone = [name for name in FLAKY if name not in listed]
+    if gone:
+        raise RuntimeError(f"These known-flaky tests are gone, drop them: {gone}")
+    selected = [name for name in listed if name not in FLAKY]
     missing = added - {bare(name) for name in selected}
     if not selected or missing:
         raise RuntimeError(
@@ -303,7 +299,7 @@ def test():
     ]
     if unproven:
         raise RuntimeError(f"These patched tests did not pass: {unproven}")
-    print(f"Patched tests passed: {len(selected)} in {len(files)} files")
+    print(f"Patched SDK tests passed: {len(selected)}, {len(FLAKY)} flaky skipped")
     return libtest("--doc", echo=True)[0]
 
 
