@@ -738,7 +738,7 @@ debug = "none"
             "tests/native/src/native.rs",
             "tests/native/src/declared_invariants.rs",
             "tests/native/declared-invariants.toml.orig",
-            "app/src/voyager_command.md",
+            "app/src/voyagershell.md",
             "app/README.md",
         ] {
             assert!(app_input(file), "{file}");

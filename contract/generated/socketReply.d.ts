@@ -202,6 +202,7 @@ export interface VesselPlacement {
   voyage: string;
 }
 export interface Overview {
+  profile?: string | null;
   status: VesselStatus;
   voyages: VoyageOverview[];
 }

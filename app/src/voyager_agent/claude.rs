@@ -1,4 +1,4 @@
-use super::contract::{Agent, Ask, Hook, Hooked, Opening, Read, Server};
+use super::contract::{Agent, Ask, BACKGROUND, Hook, Hooked, Opening, Read, Server};
 use super::transcript::{self, Lookup};
 use super::{claude_focus, claude_reply};
 use serde_json::json;
@@ -13,7 +13,6 @@ const NAME: &str = "voyager";
 const COMMAND: &str = "voyager";
 const DEFAULT_ARGV: [&str; 5] = [PROGRAM, "--model", "claude-sonnet-5-5", "--effort", "low"];
 const TASK_TOOLS: &str = "TaskCreate,TaskUpdate,TaskList,TaskGet,TodoWrite";
-const BACKGROUND: &str = "VOYAGER_BACKGROUND";
 const CONFIG: &str = "CLAUDE_CONFIG_DIR";
 const PROJECTS: &str = "projects";
 

@@ -418,6 +418,7 @@ fn an_inspect_and_a_plain_read_say_nothing() {
                 version: 1,
                 placements: Vec::new(),
             },
+            profile: None,
             voyages: Vec::new(),
         },
     };

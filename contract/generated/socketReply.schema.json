@@ -719,6 +719,12 @@
     "Overview": {
       "additionalProperties": false,
       "properties": {
+        "profile": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "status": {
           "$ref": "#/definitions/VesselStatus"
         },

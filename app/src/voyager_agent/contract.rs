@@ -6,6 +6,8 @@ use voyager_contract::{
     socket::{SocketReply, SocketRequest},
 };
 
+pub const BACKGROUND: &str = "VOYAGER_BACKGROUND";
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct Opening {
     pub(crate) prompt: String,

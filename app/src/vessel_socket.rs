@@ -38,6 +38,7 @@ pub(crate) struct Services {
     pub(crate) call: Call,
     pub(crate) activities: Activities,
     pub(crate) tools: Arc<dyn Tools>,
+    pub(crate) profile: Option<PathBuf>,
 }
 
 pub fn directory(session: &str) -> Option<PathBuf> {
@@ -339,6 +340,10 @@ fn overview(services: &Services, vessel: &VesselId, terminal: &CoreTerminalId) -
         Ok(response) => SocketReply::Overview {
             overview: Overview {
                 status: vessel_status(&response, vessel, terminal),
+                profile: services
+                    .profile
+                    .as_ref()
+                    .map(|folder| folder.to_string_lossy().into_owned()),
                 voyages: crate::vessel_overview::voyages(
                     &response.layout,
                     vessel,

@@ -1,22 +1,27 @@
-use crate::offered::{offered, offered_request};
+use crate::{
+    agent_programs,
+    offered::{offered, offered_request},
+};
 use voyager_contract::{
     Action, ContentDestination, Context, CoreTerminalId, DirectorySource, FleetId, PlacementId,
-    PlacementInsertion, PlacementOwner, RenameTarget, Side, SplitShare, VesselId, VoyageId,
+    PlacementInsertion, PlacementOwner, RenameTarget, Request, Side, SplitShare, VesselId,
+    VoyageId,
     canvas::Canvas,
     content,
+    launch::LaunchSpec,
     socket::{SocketRequest, VesselRequest},
     worktree,
 };
 
-const GUIDE: &str = include_str!("voyager_command.md");
-const TABLE: &str = "{operations}";
+const GUIDE: &str = include_str!("voyagershell.md");
+const NEW: &str = "<new id>";
 const EXAMPLE: &str = "{flag-manifest}";
 const FLAG: &str = include_str!("../../content/examples/flag.json");
 
 enum Way {
     Label,
     Workspace(fn() -> Vec<Action>),
-    Tool(fn() -> SocketRequest),
+    Tool(fn() -> Vec<SocketRequest>),
 }
 
 struct Row {
@@ -26,15 +31,29 @@ struct Row {
 }
 
 fn voyage() -> VoyageId {
-    VoyageId("voyage-1".into())
+    VoyageId("<voyage id>".into())
 }
 
 fn fleet() -> FleetId {
-    FleetId("fleet-1".into())
+    FleetId("<fleet id>".into())
 }
 
 fn placement() -> PlacementId {
-    PlacementId("placement-1".into())
+    PlacementId("<placement id>".into())
+}
+
+fn vessel() -> VesselId {
+    VesselId("<vessel id>".into())
+}
+
+fn contexts() -> Vec<Context> {
+    vec![
+        Context::Workspace,
+        Context::Voyage { id: voyage() },
+        Context::Fleet { id: fleet() },
+        Context::Vessel { id: placement() },
+        Context::Portal { id: placement() },
+    ]
 }
 
 fn in_fleet() -> PlacementOwner {
@@ -68,12 +87,12 @@ fn vessels(
                 .into_iter()
                 .filter(insertion)
                 .map(move |insertion| Action::CreateVessel {
-                    type_id: "terminal".into(),
+                    type_id: "agent".into(),
                     destination: ContentDestination::Placement {
                         owner: owner.clone(),
                         insertion,
                     },
-                    launch: None,
+                    launch: agent(),
                 })
         })
         .collect()
@@ -88,10 +107,21 @@ fn rename_targets() -> Vec<RenameTarget> {
     ]
 }
 
+fn agent() -> Option<LaunchSpec> {
+    let program = agent_programs::table().agents.first()?;
+    Some(LaunchSpec::Agent {
+        kind: program.id.clone(),
+        model: None,
+        effort: None,
+        permissions: None,
+        network: false,
+    })
+}
+
 fn from_voyage() -> DirectorySource {
     DirectorySource::Voyage {
         voyage_id: voyage(),
-        cwd: "/work".into(),
+        cwd: "<voyage cwd>".into(),
     }
 }
 
@@ -99,6 +129,11 @@ const ROWS: &[Row] = &[
     Row {
         want: "Add a terminal or agent Vessel to a Fleet",
         uses: "`hc run --label voyager.place=fleet:<fleet id>`",
+        way: Way::Label,
+    },
+    Row {
+        want: "Add a terminal or agent Vessel as a Portal",
+        uses: "`hc run --label voyager.place=portal:<voyage id>`",
         way: Way::Label,
     },
     Row {
@@ -133,29 +168,29 @@ const ROWS: &[Row] = &[
             vec![
                 Action::MoveVoyage {
                     id: voyage(),
-                    target: VoyageId("voyage-2".into()),
+                    target: VoyageId("<other voyage id>".into()),
                     before: true,
                 },
                 Action::MoveFleet {
                     id: fleet(),
-                    target: FleetId("fleet-2".into()),
+                    target: FleetId("<other fleet id>".into()),
                     before: true,
                 },
                 Action::MovePlacement {
                     id: placement(),
-                    target: PlacementId("placement-2".into()),
+                    target: PlacementId("<other placement id>".into()),
                     side: Side::Right,
                 },
             ]
         }),
     },
     Row {
-        want: "Take a placement off the canvas",
+        want: "Take a placement off the canvas. Its program keeps running",
         uses: "`remove-placement`",
         way: Way::Workspace(|| vec![Action::RemovePlacement { id: placement() }]),
     },
     Row {
-        want: "Split a placement with a Vessel of any ready type",
+        want: "Split a placement with a Vessel of any ready type. A maximized view stays maximized, unless Voyager splits it",
         uses: "`create-vessel` with a `fleet` owner and a `beside` insertion",
         way: Way::Workspace(|| {
             vessels(
@@ -165,7 +200,7 @@ const ROWS: &[Row] = &[
         }),
     },
     Row {
-        want: "Open a Fleet or Voyage",
+        want: "Open a Fleet or Voyage. Home is not one of them",
         uses: "`select-fleet`, `select-voyage`",
         way: Way::Workspace(|| {
             vec![
@@ -175,7 +210,7 @@ const ROWS: &[Row] = &[
         }),
     },
     Row {
-        want: "Make a Fleet that holds one new Vessel of any ready type",
+        want: "Make a Fleet that holds one new Vessel of any ready type. The Voyage must be the open one, and `cwd` is its `cwd` in the `inspect` reply",
         uses: "`create-fleet-with-vessel`",
         way: Way::Workspace(|| {
             vec![Action::CreateFleetWithVessel {
@@ -208,7 +243,7 @@ const ROWS: &[Row] = &[
         }),
     },
     Row {
-        want: "Resize a split",
+        want: "Resize a split. `path` is the `first` and `second` steps to it from the whole Fleet, and `share` is the first part out of 10000",
         uses: "`resize-placement-split`",
         way: Way::Workspace(|| {
             vec![Action::ResizePlacementSplit {
@@ -219,12 +254,13 @@ const ROWS: &[Row] = &[
         }),
     },
     Row {
-        want: "Take the user to a Vessel",
+        want: "Take the person to a Voyage, Fleet, Vessel or Portal, and give a Vessel the keyboard. Do it only when they ask to go there",
         uses: "`dock`",
         way: Way::Workspace(|| {
-            vec![Action::Dock {
-                context: Context::Vessel { id: placement() },
-            }]
+            contexts()
+                .into_iter()
+                .map(|context| Action::Dock { context })
+                .collect()
         }),
     },
     Row {
@@ -257,7 +293,7 @@ const ROWS: &[Row] = &[
             vec![
                 Action::CreateVoyage {
                     name: "Alpha".into(),
-                    cwd: "/work".into(),
+                    cwd: "<folder>".into(),
                 },
                 Action::CloseVoyage { id: voyage() },
                 Action::ReopenVoyage { id: voyage() },
@@ -291,8 +327,8 @@ const ROWS: &[Row] = &[
                     width: None,
                 },
                 Action::StartNewShell {
-                    vessel_id: VesselId("vessel-1".into()),
-                    expected_backend: CoreTerminalId("t1".into()),
+                    vessel_id: vessel(),
+                    expected_backend: CoreTerminalId("<terminal id>".into()),
                 },
                 Action::ReopenPlacement {
                     id: placement(),
@@ -318,35 +354,70 @@ const ROWS: &[Row] = &[
         }),
     },
     Row {
-        want: "Look at a part of the workspace without moving the person",
+        want: "Look at a Voyage, Fleet, Vessel or Portal without moving the person",
         uses: "`voyager do peek`",
-        way: Way::Tool(|| SocketRequest::Peek {
-            target: Context::Workspace,
+        way: Way::Tool(|| {
+            contexts()
+                .into_iter()
+                .map(|target| SocketRequest::Peek { target })
+                .collect()
         }),
     },
     Row {
-        want: "Read or act on a Vessel's content",
+        want: "Read or act on a Vessel's content. `vesselId` is the `vessel` of its placement in the workspace `inspect` reply, and `expectedRevision` is the `revision` in the Vessel's own `inspect` reply. Inspect the Vessel again before you repeat an `invoke` whose result is unknown",
         uses: "`voyager do vessel`",
-        way: Way::Tool(|| SocketRequest::Vessel {
-            request: Box::new(VesselRequest {
-                request_id: "vessel-1".into(),
-                expected_version: 1,
-                action: content::Action::Describe {
-                    vessel_id: VesselId("vessel-1".into()),
+        way: Way::Tool(|| {
+            [
+                content::Action::Describe {
+                    vessel_id: vessel(),
                 },
-            }),
+                content::Action::Inspect {
+                    vessel_id: vessel(),
+                },
+                content::Action::Invoke {
+                    vessel_id: vessel(),
+                    action: "flip".into(),
+                    args: serde_json::json!({}),
+                    expected_revision: "<revision>".into(),
+                },
+            ]
+            .map(|action| SocketRequest::Vessel {
+                request: Box::new(VesselRequest {
+                    request_id: NEW.into(),
+                    expected_version: 1,
+                    action,
+                }),
+            })
+            .into()
         }),
     },
     Row {
-        want: "List, create, open or remove a Git worktree",
+        want: "List, create, open or remove a Git worktree. Removing one never forces, deletes a branch or stops a program",
         uses: "`voyager do worktree`",
-        way: Way::Tool(|| SocketRequest::Worktree {
-            request: Box::new(worktree::Request {
-                request_id: "worktree-1".into(),
-                expected_version: 1,
-                voyage: voyage(),
-                action: worktree::Action::List,
-            }),
+        way: Way::Tool(|| {
+            [
+                worktree::Action::List,
+                worktree::Action::Create {
+                    name: "<name>".into(),
+                    branch: "<branch>".into(),
+                    base: "<base>".into(),
+                },
+                worktree::Action::Open {
+                    path: "<path>".into(),
+                },
+                worktree::Action::Remove {
+                    path: "<path>".into(),
+                },
+            ]
+            .map(|action| SocketRequest::Worktree {
+                request: Box::new(worktree::Request {
+                    request_id: NEW.into(),
+                    expected_version: 1,
+                    voyage: voyage(),
+                    action,
+                }),
+            })
+            .into()
         }),
     },
     Row {
@@ -356,11 +427,11 @@ const ROWS: &[Row] = &[
             vec![
                 Action::ConfirmVoyageClose {
                     id: voyage(),
-                    plan: "plan-1".into(),
+                    plan: "<plan id>".into(),
                 },
                 Action::CancelVoyageClose {
                     id: voyage(),
-                    plan: "plan-1".into(),
+                    plan: "<plan id>".into(),
                 },
                 Action::FocusVessel { id: placement() },
             ]
@@ -395,22 +466,57 @@ impl Who {
         )
     }
 
-    fn words(self) -> &'static str {
+    fn heading(self) -> &'static str {
         match self {
-            Self::AnyVessel => "any Vessel",
-            Self::Voyager => "Voyager only",
-            Self::Person => "the person",
+            Self::AnyVessel => "Any Vessel may",
+            Self::Voyager => "Only Voyager may",
+            Self::Person => "Only the person may",
         }
     }
+}
+
+fn json(value: &impl serde::Serialize) -> String {
+    serde_json::to_string(value).unwrap_or_default()
+}
+
+fn command_line(request: &SocketRequest) -> Option<String> {
+    let (family, body) = match request {
+        SocketRequest::Workspace { request } => ("workspace", json(request)),
+        SocketRequest::Peek { target } => ("peek", json(target)),
+        SocketRequest::Vessel { request } => ("vessel", json(request)),
+        SocketRequest::Worktree { request } => ("worktree", json(request)),
+        SocketRequest::Status
+        | SocketRequest::Overview
+        | SocketRequest::Focus { .. }
+        | SocketRequest::Reply { .. } => return None,
+    };
+    Some(format!("voyager do {family} '{body}'"))
 }
 
 impl Row {
     fn who(&self) -> Who {
         match &self.way {
-            Way::Label => Who::AnyVessel,
-            Way::Tool(request) => Who::of_request(&request()),
-            Way::Workspace(actions) => actions().iter().map(Who::of).min().unwrap_or(Who::Person),
+            Way::Label => Some(Who::AnyVessel),
+            Way::Tool(requests) => requests().iter().map(Who::of_request).min(),
+            Way::Workspace(actions) => actions().iter().map(Who::of).min(),
         }
+        .unwrap_or(Who::Person)
+    }
+
+    fn examples(&self) -> Vec<String> {
+        match &self.way {
+            Way::Label => vec![self.uses.replace('`', "")],
+            Way::Tool(requests) => requests().iter().filter_map(command_line).collect(),
+            Way::Workspace(actions) => actions().iter().map(json).collect(),
+        }
+    }
+
+    fn shown(&self) -> String {
+        let mut lines = vec![format!("{}.", self.want)];
+        if self.who() != Who::Person {
+            lines.extend(self.examples().iter().map(|line| format!("  {line}")));
+        }
+        lines.join("\n")
     }
 }
 
@@ -427,20 +533,45 @@ pub(crate) fn offered_to_every_vessel() -> String {
     }
 }
 
-fn table() -> String {
-    std::iter::once("| You want to | Use | Who may |\n| --- | --- | --- |".to_owned())
-        .chain(
-            ROWS.iter()
-                .map(|row| format!("| {} | {} | {} |", row.want, row.uses, row.who().words())),
-        )
-        .collect::<Vec<_>>()
-        .join("\n")
+const VOYAGER: &str = "## If you are Voyager
+
+- You usually have no place on the canvas, so act where the person is docked, unless they name somewhere else.
+- Each change prints one plain sentence on standard error. Say it to the person as it is.
+
+## Every change";
+
+const HELP: &str = "Send a change with a new `requestId` and the `version` from `voyager status` as `expectedVersion`.
+
+  {inspect}
+
+Where an example below starts with `operation`, put it in `action`. Each change prints one plain sentence for the person on standard error, and its reply as JSON on standard output.";
+
+pub fn help() -> String {
+    let inspect = SocketRequest::Workspace {
+        request: Box::new(Request {
+            request_id: NEW.into(),
+            expected_version: 1,
+            action: Action::Inspect,
+        }),
+    };
+    let lead = HELP.replacen("{inspect}", &command_line(&inspect).unwrap_or_default(), 1);
+    let groups = [Who::AnyVessel, Who::Voyager, Who::Person].map(|who| {
+        let rows = ROWS.iter().filter(|row| row.who() == who).map(Row::shown);
+        std::iter::once(format!("## {}", who.heading()))
+            .chain(rows)
+            .collect::<Vec<_>>()
+            .join("\n\n")
+    });
+    format!("{lead}\n\n{}\n", groups.join("\n\n"))
 }
 
-pub fn guide() -> String {
-    GUIDE
-        .replacen(TABLE, &table(), 1)
-        .replacen(EXAMPLE, FLAG, 1)
+pub fn guide(voyager: bool) -> String {
+    let guide = GUIDE.replacen(EXAMPLE, FLAG, 1);
+    if voyager {
+        format!("{guide}\n{VOYAGER}\n\n{}", help())
+    } else {
+        guide
+    }
 }
 
 #[cfg(test)]

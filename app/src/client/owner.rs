@@ -187,6 +187,9 @@ impl Owner {
                 let _ = wake.try_send(Message::CoreReported);
             }));
         }
+        let folder = profile
+            .as_deref()
+            .and_then(|profile| std::path::absolute(profile).ok());
         let mut core = connect(&session, client.activity.clone());
         client
             .readiness
@@ -216,6 +219,7 @@ impl Owner {
                     call,
                     activities,
                     tools: Arc::new(client.clone()),
+                    profile: folder,
                 },
                 binding,
                 client.replies(),
