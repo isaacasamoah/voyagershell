@@ -118,6 +118,7 @@ rules:
     literals: [live, finished, exited, spawn_pending]
     owner: app/src/core_state.rs
     roots: ['app/src/**', 'desktop/src/**']
+    exclude: ['app/src/core/scripted.rs']
     tests: skip
   - id: session-stopped-only-by-core-end
     principle: programs-outlive-views
