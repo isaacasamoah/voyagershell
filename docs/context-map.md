@@ -104,6 +104,7 @@ Owns files:
 - `app/src/session_name.rs`
 - `app/src/app_socket.rs`
 - `app/src/app_start.rs`
+- `app/src/profile_agents.rs`
 - `app/src/profile_lock.rs`
 - `app/src/alone.rs`
 - `app/src/folders.rs`

@@ -646,7 +646,8 @@ compositor with a GPU and injects moves through RemoteDesktop.
 
 A run's profile is `profile/` in the evidence directory. The app seeds a file
 only when it is missing, so a fixture file wins over the shipped one. The
-exceptions are `settings.schema.json`, which the app rewrites at every start when
+exceptions are `AGENTS.md`, which the app rewrites at every start unless a person
+wrote it, `settings.schema.json`, which the app rewrites at every start when
 it differs from the build's schema, and `settings.last-good.json`, which the app
 replaces with each valid `settings.json` it reads.
 
