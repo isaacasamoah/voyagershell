@@ -1,4 +1,5 @@
 use super::*;
+use crate::offered::offered;
 
 #[test]
 fn a_vessel_socket_sits_beside_its_core_session_and_names_one_local_terminal() {
@@ -39,6 +40,32 @@ fn the_command_offers_only_workspace_arrangement_removal_and_focus() {
         },
         false
     ));
+}
+
+#[test]
+fn a_rename_is_offered_to_every_vessel_whatever_it_renames() {
+    let targets = [
+        voyager_contract::RenameTarget::Voyage {
+            id: voyager_contract::VoyageId("voyage-1".into()),
+        },
+        voyager_contract::RenameTarget::Fleet {
+            id: voyager_contract::FleetId("fleet-2".into()),
+        },
+        voyager_contract::RenameTarget::Vessel {
+            id: voyager_contract::PlacementId("placement-3".into()),
+        },
+        voyager_contract::RenameTarget::Portal {
+            id: voyager_contract::PlacementId("placement-3".into()),
+        },
+    ];
+    for target in targets {
+        let rename = Action::Rename {
+            target: target.clone(),
+            name: "Review".into(),
+        };
+        assert!(offered(&rename, false), "{target:?}");
+        assert!(offered(&rename, true), "{target:?}");
+    }
 }
 
 pub(super) fn recorded() -> (Call, Arc<std::sync::Mutex<Vec<Action>>>) {

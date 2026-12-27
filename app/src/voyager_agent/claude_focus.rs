@@ -221,6 +221,26 @@ mod tests {
     }
 
     #[test]
+    fn the_guide_offers_the_focus_hook_to_every_vessel_only_while_other_vessels_get_no_rules() {
+        let others = claude_output(&focus(), None);
+        let voyager = claude_output(&focus(), Some(Kind::Typed));
+        for rule in [SESSION_LINE.to_owned(), crate::spoken::reply_rule()] {
+            assert!(!others.contains(&rule), "{rule}");
+            assert!(voyager.contains(&rule), "{rule}");
+        }
+        assert!(crate::offered::offered_request(
+            &SocketRequest::Focus {
+                prompt: None,
+                text: None
+            },
+            false
+        ));
+        let guide = crate::voyager_command::guide();
+        assert!(guide.contains("voyager focus --hook claude"));
+        assert!(guide.contains("`UserPromptSubmit` hook"));
+    }
+
+    #[test]
     fn the_per_prompt_rules_carry_the_session_line_the_marker_rule_and_the_guide() {
         for kind in [Kind::Spoken, Kind::Typed, Kind::App] {
             let text = prompt_rules(kind);

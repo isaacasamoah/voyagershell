@@ -144,7 +144,7 @@ missed-event snapshot adopts the terminal if the save did not land.
 
 `voyager` (`app/src/bin/voyager.rs`) is the agent command for workspace
 actions. `voyager --skill` prints its guide,
-[voyager-command.md](voyager-command.md). Core keeps processes, terminals and
+[voyager_command.md](../app/src/voyager_command.md). Core keeps processes, terminals and
 their output, so the command offers none of them.
 
 Voyager's terminal and each terminal Vessel that has a placement, shown or
@@ -224,8 +224,7 @@ not change.
 
 A Vessel socket whose own terminal equals that field is Voyager's. It offers
 every workspace operation except `focus-vessel`, `confirm-voyage-close` and
-`cancel-voyage-close`, and `peek`, `vessel` and `worktree`. `offered` and
-`refusal` in `app/src/vessel_socket.rs` hold the lists. Confirming or
+`cancel-voyage-close`, and `peek`, `vessel` and `worktree`. Confirming or
 cancelling a Voyage close is the person's, so every socket refuses both and
 queues nothing. Voyager's requests go to the owner at whole-workspace scope, so
 the owner's scope check applies as it does to any agent. `native` in

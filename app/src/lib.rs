@@ -28,6 +28,7 @@ pub mod launch;
 mod layout_parts;
 mod layout_store;
 pub mod observation;
+mod offered;
 mod panels;
 pub mod profile_lock;
 #[cfg(unix)]
@@ -43,6 +44,7 @@ pub mod vessel_type;
 pub mod voyager_adapter;
 pub mod voyager_agent;
 pub mod voyager_binding;
+pub mod voyager_command;
 mod voyager_handoff;
 mod voyager_start;
 pub mod workspace;
