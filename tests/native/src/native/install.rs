@@ -883,36 +883,39 @@ impl Native {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::alone::alone;
     use crate::scratch::Scratch;
     use std::io::{BufRead, BufReader, Write};
 
     #[test]
     fn a_program_the_app_is_still_starting_is_not_taken_for_a_second_app() -> Result<()> {
-        let scratch = Scratch::new("handed-over")?;
-        let builds = fs::canonicalize(scratch.path())?;
-        let shell = builds.join(SHELL);
-        fs::copy("/bin/bash", &shell)?;
-        let mut app = Command::new(&shell)
-            .args([
-                "-c",
-                "exec 3<&0; (read -r _ <&3; exec /bin/sleep 1) & echo $!; wait",
-            ])
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .spawn()?;
-        let mut line = String::new();
-        BufReader::new(app.stdout.take().context("No output")?).read_line(&mut line)?;
-        let starting: u32 = line.trim().parse()?;
-        ensure!(runs_from(&builds, starting) && parent(starting)? == app.id());
-        let mut release = app.stdin.take().context("No input")?;
-        let released = std::thread::spawn(move || {
-            sleep(POLL);
-            release.write_all(b"\n")
-        });
-        let child = handed_over(&builds, starting)?;
-        released.join().expect("the release thread ended")?;
-        assert!(child.is_none());
-        assert!(handed_over(&builds, app.id())?.is_some());
-        Ok(())
+        alone(|| {
+            let scratch = Scratch::new("handed-over")?;
+            let builds = fs::canonicalize(scratch.path())?;
+            let shell = builds.join(SHELL);
+            fs::copy("/bin/bash", &shell)?;
+            let mut app = Command::new(&shell)
+                .args([
+                    "-c",
+                    "exec 3<&0; (read -r _ <&3; exec /bin/sleep 1) & echo $!; wait",
+                ])
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .spawn()?;
+            let mut line = String::new();
+            BufReader::new(app.stdout.take().context("No output")?).read_line(&mut line)?;
+            let starting: u32 = line.trim().parse()?;
+            ensure!(runs_from(&builds, starting) && parent(starting)? == app.id());
+            let mut release = app.stdin.take().context("No input")?;
+            let released = std::thread::spawn(move || {
+                sleep(POLL);
+                release.write_all(b"\n")
+            });
+            let child = handed_over(&builds, starting)?;
+            released.join().expect("the release thread ended")?;
+            assert!(child.is_none());
+            assert!(handed_over(&builds, app.id())?.is_some());
+            Ok(())
+        })
     }
 }
