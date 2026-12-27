@@ -93,6 +93,7 @@ fn the_server_drops_api_keys_and_is_known_by_label_argv_and_socket() {
             "{key}"
         );
     }
+    assert!(server.argv.contains(&"VOYAGER_BACKGROUND=1".to_owned()));
     assert!(
         server
             .argv

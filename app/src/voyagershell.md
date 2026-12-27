@@ -24,6 +24,8 @@ hc run --bg --name shell --label voyager.place=fleet:<fleet id>:right:<placement
 hc run --bg --name fix --label voyager.place=fleet:<fleet id>:bottom:<placement id> claude "Fix the test in x.rs."
 ```
 
+A program ends when yours does, unless you add `--outlive-parent`.
+
 Make a Fleet, then put a program in it. The new Fleet opens, so the person sees it. `voyager status` shows its id.
 
 ```sh
@@ -31,7 +33,7 @@ voyager do workspace '{"requestId":"fleet-1","expectedVersion":"<version>","acti
 hc run --bg --name logs --label voyager.place=fleet:<fleet id> bash
 ```
 
-Take a Vessel off the canvas. Its program keeps running.
+Take a Vessel off the canvas. Its program keeps running, and `voyager status` still lists it, without `on screen`.
 
 ```sh
 voyager do workspace '{"requestId":"remove-1","expectedVersion":"<version>","action":{"operation":"remove-placement","id":"<placement id>"}}'
@@ -61,11 +63,11 @@ A Vessel type is one JSON file. It needs no build and no restart. Today a custom
 voyager do workspace '{"requestId":"flag-1","expectedVersion":"<version>","action":{"operation":"create-vessel","typeId":"flag","destination":{"kind":"placement","owner":{"kind":"fleet","id":"<fleet id>"},"insertion":{"kind":"beside","id":"<placement id>","side":"right"}}}}'
 ```
 
-If the manifest has problems, the change is refused and the message lists them all. Fix the file and send the change again. After a later edit, create a new Vessel to see it.
+If the manifest has problems, the change is refused and the message lists them all. Fix the file and send the change again with a new `requestId`. After a later edit, create a new Vessel to see it. If that edit has a problem, the new Vessel shows the last good version, and the reply does not say so.
 
 ## Change a setting
 
-The settings are in `settings.json` in the profile folder. `settings.schema.json` beside it describes each one. Create or edit `settings.json` when the person asks for a change.
+`settings.json` in the profile folder holds one setting today, the agent that Voyager runs on from its next start. `settings.schema.json` beside it describes the setting. Create or edit `settings.json` when the person asks.
 
 ## Rules
 
@@ -75,4 +77,4 @@ The settings are in `settings.json` in the profile folder. `settings.schema.json
 - Exit code 1 means that it was refused and nothing changed. `message`, at the end of the reply on standard output, says why. If the version is out of date, read the new one and send the change again with a new `requestId`.
 - Exit code 2 means that the result is unknown. Read `voyager status` before you repeat anything.
 - `hc run` succeeds even when its label is wrong, so check `voyager status` for the new Vessel.
-- Some changes are only for the person, or for Voyager, their assistant. Ask the person when you need one.
+- Some changes are only for the person, or for Voyager, their assistant. Ask the person when you need one, and do not work round a refusal.

@@ -254,7 +254,7 @@ const ROWS: &[Row] = &[
         }),
     },
     Row {
-        want: "Take the person to a Voyage, Fleet, Vessel or Portal, and give a Vessel the keyboard",
+        want: "Take the person to a Voyage, Fleet, Vessel or Portal, and give a Vessel the keyboard. Do it only when they ask to go there",
         uses: "`dock`",
         way: Way::Workspace(|| {
             contexts()
@@ -364,7 +364,7 @@ const ROWS: &[Row] = &[
         }),
     },
     Row {
-        want: "Read or act on a Vessel's content. Take `expectedRevision` from `inspect`, and inspect again before you repeat an `invoke` whose result is unknown",
+        want: "Read or act on a Vessel's content. `vesselId` is the `vessel` of its placement in the workspace `inspect` reply, and `expectedRevision` is the `revision` in the Vessel's own `inspect` reply. Inspect the Vessel again before you repeat an `invoke` whose result is unknown",
         uses: "`voyager do vessel`",
         way: Way::Tool(|| {
             [
@@ -533,6 +533,13 @@ pub(crate) fn offered_to_every_vessel() -> String {
     }
 }
 
+const VOYAGER: &str = "## If you are Voyager
+
+- You usually have no place on the canvas, so act where the person is docked, unless they name somewhere else.
+- Each change prints one plain sentence on standard error. Say it to the person as it is.
+
+## Every change";
+
 const HELP: &str = "Send a change with a new `requestId` and the `version` from `voyager status` as `expectedVersion`.
 
   {inspect}
@@ -561,7 +568,7 @@ pub fn help() -> String {
 pub fn guide(voyager: bool) -> String {
     let guide = GUIDE.replacen(EXAMPLE, FLAG, 1);
     if voyager {
-        format!("{guide}\n# Every change\n\n{}", help())
+        format!("{guide}\n{VOYAGER}\n\n{}", help())
     } else {
         guide
     }

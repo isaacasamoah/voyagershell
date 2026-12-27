@@ -1,4 +1,4 @@
-use super::contract::{Agent, Ask, Hook, Hooked, Read, Server};
+use super::contract::{Agent, Ask, BACKGROUND, Hook, Hooked, Read, Server};
 use super::transcript::{self, Lookup};
 use crate::core_shapes::Terminal;
 use serde_json::{Value, json};
@@ -269,6 +269,7 @@ impl Agent for CodexCli {
             argv.extend(["-u".into(), key.into()]);
         }
         argv.extend([
+            format!("{BACKGROUND}=1"),
             Self::program(),
             "app-server".into(),
             "--listen".into(),
