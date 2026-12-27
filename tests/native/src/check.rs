@@ -203,6 +203,14 @@ pub const CHECKS: &[Check] = &[
         serves: &[],
     },
     Check {
+        id: "sdk-patch-tests",
+        job: Job::Rust,
+        run: &["python3", "desktop/prepare-sdk.py", "--test"],
+        base: false,
+        needed: Needed::Always,
+        serves: &[Principle::ChecksTellTheTruth],
+    },
+    Check {
         id: "rust-lints",
         job: Job::Rust,
         run: &[

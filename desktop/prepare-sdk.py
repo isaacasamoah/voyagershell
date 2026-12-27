@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import tomllib
 import urllib.request
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -27,6 +28,8 @@ CHECKOUT = (
     f"{hashlib.sha256(b''.join(p.read_bytes() for p in PATCHES)).hexdigest()[:12]}"
 )
 CONFIG = ROOT / ".cargo" / "config.toml"
+TEST_TARGET = ROOT / "target" / "sdk"
+HERMETIC_GIT = {"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_SYSTEM": os.devnull}
 PACKAGES = {
     "gpui-base": "base",
     "gpui-fps": "fps",
@@ -206,10 +209,29 @@ def prepare(check):
     )
 
 
+def shipped_features():
+    shell = tomllib.loads((ROOT / "desktop" / "Cargo.toml").read_text())[
+        "dependencies"
+    ]["gpui-shell"]
+    defaults = [] if shell.get("default-features", True) else ["--no-default-features"]
+    return [*defaults, "--features", ",".join(shell.get("features", []))]
+
+
+def test():
+    prepare(True)
+    return subprocess.run(
+        ["cargo", "test", "--locked", "-p", "gpui-shell", *shipped_features()],
+        cwd=CHECKOUT,
+        env={**os.environ, **HERMETIC_GIT, "CARGO_TARGET_DIR": str(TEST_TARGET)},
+    ).returncode
+
+
 if __name__ == "__main__":
-    if sys.argv[1:] not in ([], ["--check"]):
-        raise SystemExit("Usage: python3 desktop/prepare-sdk.py [--check]")
+    if sys.argv[1:] not in ([], ["--check"], ["--test"]):
+        raise SystemExit("Usage: python3 desktop/prepare-sdk.py [--check | --test]")
     try:
+        if sys.argv[1:] == ["--test"]:
+            raise SystemExit(test())
         prepare(sys.argv[1:] == ["--check"])
     except (OSError, RuntimeError, subprocess.CalledProcessError) as error:
         raise SystemExit(str(error)) from error
