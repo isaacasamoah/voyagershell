@@ -36,8 +36,8 @@ journeys or check that prove it, and a pull request that changes any file the ap
 is built or tested from needs the `journeys/merge` status that `voyager-verification status`
 posts after its journeys pass. The architecture checks in
 `tests/architecture` keep each file with one owner.
-[How a change is verified](tests/native/README.md#how-a-change-is-verified)
-says what each link is, where it lives, what checks it and how you use it.
+The [verify skill](.agents/skills/verify/SKILL.md) says how to pick, run and read
+the journeys.
 
 ## Integration and release sequence
 

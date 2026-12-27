@@ -173,7 +173,6 @@ test("a file listed inside another context's folder fails the vocabulary check",
     id,
     name: id,
     summary: "A context.",
-    guide: `docs/${id}.md`,
     owns,
   });
   const problems = validate(
@@ -188,8 +187,6 @@ test("a file listed inside another context's folder fails the vocabulary check",
       terms: [],
     },
     snapshotOf({
-      "docs/placement.md": "",
-      "docs/content.md": "",
       "app/src/workspace.rs": "",
       "app/src/content/package.rs": "",
     }),
