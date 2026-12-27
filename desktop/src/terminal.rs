@@ -666,6 +666,10 @@ pub(crate) fn holds_keyboard(focus: &gpui::FocusHandle, window: &gpui::Window) -
 }
 
 #[cfg(test)]
+#[path = "terminal_pane_tests.rs"]
+mod pane_tests;
+
+#[cfg(test)]
 mod tests {
     use super::Screen;
 
