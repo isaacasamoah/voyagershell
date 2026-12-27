@@ -112,3 +112,19 @@ rules:
       - app/src/client/owner/structure_calls.rs
     roots: ['app/src/**']
     tests: skip
+  - id: terminal-state-words-compared-in-one-place
+    principle: one-source-for-each-fact
+    check: forbid_literal
+    literals: [live, finished, exited, spawn_pending]
+    owner: app/src/core_state.rs
+    roots: ['app/src/**', 'desktop/src/**']
+    exclude: ['app/src/core/scripted.rs']
+    tests: skip
+  - id: session-stopped-only-by-core-end
+    principle: programs-outlive-views
+    check: forbid_literal
+    terms: [server_stop]
+    owner: app/src/core.rs
+    roots: ['app/src/**', 'desktop/src/**']
+    exclude: ['app/src/core_session.rs']
+    tests: skip

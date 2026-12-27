@@ -69,6 +69,13 @@ pub(super) fn disconnected(reason: &str, unsent: &str) -> Error {
     }
 }
 
+pub(super) fn lost(link: &OnceLock<String>, reason: String) {
+    let report = format!("Core bridge disconnected: {reason}");
+    if link.set(reason).is_ok() {
+        eprintln!("{report}");
+    }
+}
+
 pub(super) fn enqueue(
     link: &OnceLock<String>,
     queue: &SyncSender<Frame>,

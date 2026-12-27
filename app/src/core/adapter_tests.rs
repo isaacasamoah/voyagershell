@@ -288,6 +288,260 @@ fn stop_session_refuses_a_changed_core_without_sending_server_stop() {
     core.close().unwrap();
 }
 
+fn attachable(address: &str) -> Terminal {
+    serde_json::from_value(json!({"address":address,"argv":[],"cwd":"/tmp","cols":80,"rows":24,"state":"live","created_ms":0,"labels":{},"screen":"exact"})).unwrap()
+}
+
+#[test]
+fn attach_checks_the_occupied_slots_before_sending_anything_to_core() {
+    let (control, requests) = mpsc::sync_channel::<Frame>(2);
+    let replies = Replies::default();
+    let responses = replies.clone();
+    let worker = thread::spawn(move || {
+        let request = requests.recv_timeout(Duration::from_millis(300)).ok()?;
+        let value: Value = serde_json::from_slice(&request.payload).unwrap();
+        let id = value["id"].as_u64().unwrap();
+        responses.lock().unwrap().remove(&id).unwrap().send(json!({"jsonrpc":"2.0","id":id,"error":{"code":-32000,"message":"fixture refusal","data":{"kind":"blocked"}}})).unwrap();
+        Some(value["method"].clone())
+    });
+    let mut core = lifecycle_core(control, replies);
+    for channel in 1..=64 {
+        core.streams
+            .lock()
+            .unwrap()
+            .buffers
+            .insert(channel, Stream::default());
+    }
+    let refused = core.terminal_attach(&attachable("t1"));
+    assert!(
+        matches!(&refused, Err(Error::Rejected { kind, .. }) if kind == "viewer_limit"),
+        "{refused:?}"
+    );
+    assert_eq!(
+        worker.join().unwrap(),
+        None,
+        "a request reached Core before the slot check"
+    );
+    core.close().unwrap();
+}
+
+#[test]
+fn an_attach_reply_for_another_terminal_is_uncertain_and_is_not_repeated() {
+    let (control, requests) = mpsc::sync_channel::<Frame>(4);
+    let replies = Replies::default();
+    let responses = replies.clone();
+    let worker = thread::spawn(move || {
+        let request = requests.recv().unwrap();
+        let value: Value = serde_json::from_slice(&request.payload).unwrap();
+        let id = value["id"].as_u64().unwrap();
+        let terminal = serde_json::to_value(attachable("other")).unwrap();
+        let result = json!({"channel":7,"resize_notifications":false,"automatic_input":false,"terminal":terminal});
+        responses
+            .lock()
+            .unwrap()
+            .remove(&id)
+            .unwrap()
+            .send(json!({"jsonrpc":"2.0","id":id,"result":result}))
+            .unwrap();
+        let later = requests.recv_timeout(Duration::from_millis(300)).ok();
+        (value["method"].clone(), later.is_some())
+    });
+    let mut core = lifecycle_core(control, replies);
+    let result = core.terminal_attach(&attachable("t1"));
+    let (first, repeated) = worker.join().unwrap();
+    assert_eq!(first, "terminal.attach");
+    assert!(matches!(result, Err(Error::Uncertain(_))), "{result:?}");
+    assert!(!repeated, "the attachment was sent again");
+    core.close().unwrap();
+}
+
+fn answering_core(identity: &str, stopped: bool) -> (Core, thread::JoinHandle<Vec<String>>) {
+    let (control, requests) = mpsc::sync_channel::<Frame>(2);
+    let replies = Replies::default();
+    let responses = replies.clone();
+    let identity = identity.to_owned();
+    let worker = thread::spawn(move || {
+        let mut methods = Vec::new();
+        while let Ok(request) = requests.recv() {
+            let value: Value = serde_json::from_slice(&request.payload).unwrap();
+            let id = value["id"].as_u64().unwrap();
+            let method = value["method"].as_str().unwrap().to_owned();
+            let result = match method.as_str() {
+                "server.status" => json!({"core":{"id":identity,"name":"Core"},"version":"0",
+                    "pid":1,"uptime_ms":0,"holders":[],"live":0,"finished":0}),
+                _ => json!({"stopped":stopped}),
+            };
+            responses
+                .lock()
+                .unwrap()
+                .remove(&id)
+                .unwrap()
+                .send(json!({"jsonrpc":"2.0","id":id,"result":result}))
+                .unwrap();
+            methods.push(method);
+        }
+        methods
+    });
+    (lifecycle_core(control, replies), worker)
+}
+
+fn outcome(result: &Result<(), Error>) -> String {
+    match result {
+        Ok(()) => "ok".into(),
+        Err(Error::Rejected { kind, .. }) => kind.clone(),
+        Err(Error::Uncertain(_)) => "uncertain".into(),
+    }
+}
+
+#[test]
+fn the_session_ends_once_and_every_later_operation_follows_the_first_result() {
+    use crate::families::terminal::Lifecycle::{self, QuitAndKeep as Quit, StopSession as Stop};
+    const STOPPED: &[&str] = &["server.status", "server.stop"];
+    struct Scenario {
+        name: &'static str,
+        connected: bool,
+        identity: &'static str,
+        stopped: bool,
+        operations: &'static [Lifecycle],
+        outcomes: &'static [&'static str],
+        sent: &'static [&'static str],
+        released: bool,
+    }
+    fn scenario(
+        name: &'static str,
+        operations: &'static [Lifecycle],
+        outcomes: &'static [&'static str],
+        sent: &'static [&'static str],
+        released: bool,
+    ) -> Scenario {
+        Scenario {
+            name,
+            connected: true,
+            identity: "bound-core",
+            stopped: true,
+            operations,
+            outcomes,
+            sent,
+            released,
+        }
+    }
+    fn unconfirmed(
+        name: &'static str,
+        operations: &'static [Lifecycle],
+        outcomes: &'static [&'static str],
+        released: bool,
+    ) -> Scenario {
+        Scenario {
+            stopped: false,
+            ..scenario(name, operations, outcomes, STOPPED, released)
+        }
+    }
+    fn unconnected(
+        name: &'static str,
+        operations: &'static [Lifecycle],
+        outcomes: &'static [&'static str],
+    ) -> Scenario {
+        Scenario {
+            connected: false,
+            ..scenario(name, operations, outcomes, &[], false)
+        }
+    }
+    let rows = [
+        scenario("a completed stop", &[Stop], &["ok"], STOPPED, true),
+        scenario(
+            "a stop repeated",
+            &[Stop, Stop],
+            &["ok", "ok"],
+            STOPPED,
+            true,
+        ),
+        scenario(
+            "a quit after a completed stop",
+            &[Stop, Quit],
+            &["ok", "ok"],
+            STOPPED,
+            true,
+        ),
+        unconfirmed(
+            "a stop repeated after an uncertain result",
+            &[Stop, Stop],
+            &["uncertain", "uncertain"],
+            false,
+        ),
+        unconfirmed(
+            "a quit after a stop that was not confirmed",
+            &[Stop, Quit],
+            &["uncertain", "ok"],
+            true,
+        ),
+        unconfirmed(
+            "a stop after the quit that followed a stop that was not confirmed",
+            &[Stop, Quit, Stop],
+            &["uncertain", "ok", "quitting"],
+            true,
+        ),
+        Scenario {
+            identity: "another-core",
+            ..scenario(
+                "a quit after a stop refused for a changed core",
+                &[Stop, Quit],
+                &["changed_core", "ok"],
+                &["server.status"],
+                true,
+            )
+        },
+        scenario("a quit", &[Quit], &["ok"], &[], true),
+        scenario("a quit repeated", &[Quit, Quit], &["ok", "ok"], &[], true),
+        scenario(
+            "a stop after a quit",
+            &[Quit, Stop],
+            &["ok", "quitting"],
+            &[],
+            true,
+        ),
+        scenario(
+            "a stop repeated after a quit",
+            &[Quit, Stop, Stop, Quit],
+            &["ok", "quitting", "quitting", "ok"],
+            &[],
+            true,
+        ),
+        unconnected("a quit with no connection", &[Quit], &["ok"]),
+        unconnected(
+            "a quit after a stop with no connection",
+            &[Stop, Quit],
+            &["uncertain", "ok"],
+        ),
+        unconnected(
+            "a stop after a quit with no connection",
+            &[Quit, Stop],
+            &["ok", "quitting"],
+        ),
+    ];
+    for row in rows {
+        let (core, worker) = answering_core(row.identity, row.stopped);
+        let mut core = if row.connected {
+            Ok(core)
+        } else {
+            drop(core);
+            Err(Error::Uncertain("Core never connected".into()))
+        };
+        let mut ended = None;
+        let outcomes: Vec<_> = row
+            .operations
+            .iter()
+            .map(|operation| outcome(&operation.end(&mut ended, &mut core)))
+            .collect();
+        assert_eq!(outcomes, row.outcomes, "{}", row.name);
+        let released = core.as_ref().is_ok_and(|core| {
+            core.link.get().map(String::as_str) == Some("Voyager ended its Core connection")
+        });
+        assert_eq!(released, row.released, "{}", row.name);
+        drop(core);
+        assert_eq!(worker.join().unwrap(), row.sent, "{}", row.name);
+    }
+}
+
 #[test]
 fn protocol_envelopes_preserve_refusals_and_uncertainty() {
     let valid = json!({"jsonrpc":"2.0","id":2,"result":{"value":null},"extra":true});
@@ -309,6 +563,17 @@ fn protocol_envelopes_preserve_refusals_and_uncertainty() {
         json!({"jsonrpc":"2.0","id":2}),
     ] {
         assert!(matches!(Core::response(value, 2), Err(Error::Uncertain(_))));
+    }
+}
+
+#[test]
+fn an_internal_core_error_stays_uncertain_even_when_it_names_a_known_refusal() {
+    for kind in ["conflict", "blocked"] {
+        let internal = json!({"jsonrpc":"2.0","id":2,"error":{"code":-32603,"message":"internal failure","data":{"kind":kind}}});
+        assert!(
+            matches!(Core::response(internal, 2), Err(Error::Uncertain(message)) if message.contains(kind)),
+            "{kind}"
+        );
     }
 }
 
@@ -384,6 +649,55 @@ fn hello_requires_consumed_capabilities_not_exact_version_or_extra_fields() {
     hello["result"]["features"] = json!(["framed", "attach", "shell"]);
     hello["result"]["methods"] = json!(["hello"]);
     assert!(Core::validate_hello(hello).is_err());
+}
+
+fn hello_reply(framed: bool, core_id: &str) -> Value {
+    json!({"jsonrpc":"2.0","id":1,"result":{"framed":framed,"generation":1,"version":"0.1.18","core":{"id":core_id,"name":"test"},"methods":Core::REQUIRED_METHODS,"features":["framed","attach","shell"]}})
+}
+
+#[test]
+fn hello_refuses_a_core_that_is_not_framed() {
+    assert_eq!(
+        Core::validate_hello(hello_reply(true, "stable")).unwrap(),
+        "stable"
+    );
+    let refused = Core::validate_hello(hello_reply(false, "stable"));
+    assert!(
+        matches!(&refused, Err(Error::Rejected { kind, message }) if kind == "unsupported_core" && message.contains("framed")),
+        "{refused:?}"
+    );
+}
+
+#[test]
+fn hello_refuses_a_core_with_an_empty_identity() {
+    let refused = Core::validate_hello(hello_reply(true, ""));
+    assert!(
+        matches!(&refused, Err(Error::Rejected { kind, message }) if kind == "unsupported_core" && message.contains("Core identity")),
+        "{refused:?}"
+    );
+}
+
+#[test]
+fn every_method_the_adapter_requires_exists_in_the_minimum_core_schema() {
+    let schema: Value =
+        serde_json::from_str(include_str!("../../core-schema-0.1.18.json")).unwrap();
+    let (major, minor, patch) = MINIMUM_CORE;
+    assert_eq!(
+        schema["info"]["version"],
+        format!("{major}.{minor}.{patch}")
+    );
+    let released: Vec<&str> = schema["methods"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|method| method["name"].as_str())
+        .collect();
+    for required in Core::REQUIRED_METHODS {
+        assert!(
+            released.contains(required),
+            "{required} is not in the {major}.{minor}.{patch} schema"
+        );
+    }
 }
 
 #[test]

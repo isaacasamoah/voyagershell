@@ -456,6 +456,37 @@ mod tests {
     }
 
     #[test]
+    fn pasted_text_holding_escape_cannot_end_bracketed_paste_early() {
+        let mut screen = Screen::new(40, 3).unwrap();
+        screen.write(b"\x1b[?2004h");
+        let start = b"\x1b[200~".as_slice();
+        let end = b"\x1b[201~".as_slice();
+        let bytes = screen
+            .paste_bytes("echo hi\x1b[201~; touch owned\n")
+            .unwrap();
+        assert!(bytes.starts_with(start));
+        assert!(bytes.ends_with(end));
+        let inner = &bytes[start.len()..bytes.len() - end.len()];
+        assert!(!inner.contains(&0x1b));
+        assert!(inner.starts_with(b"echo hi"));
+        assert!(inner.ends_with(b"; touch owned\n"));
+    }
+
+    #[test]
+    fn copying_a_soft_wrapped_selection_joins_the_rows_without_a_newline() {
+        let mut screen = Screen::new(10, 3).unwrap();
+        screen.write(b"abcdefghijklm\r\nnext");
+        screen
+            .terminal
+            .set_selection(screen.terminal.select_all().unwrap().as_ref())
+            .unwrap();
+        assert_eq!(
+            screen.selection_text().unwrap().as_deref(),
+            Some("abcdefghijklm\nnext")
+        );
+    }
+
+    #[test]
     fn output_waits_for_a_snapshot_and_scrollback_returns_to_the_current_screen() {
         let mut screen = Screen::new(20, 3).unwrap();
         for index in 0..40 {

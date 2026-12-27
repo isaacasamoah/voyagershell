@@ -26,7 +26,7 @@ use std::{
 mod connection;
 pub(crate) use connection::LayoutKeep;
 pub use connection::{Core, Error, MAX_INPUT_BYTES};
-use connection::{Streams, enqueue};
+use connection::{Streams, enqueue, lost};
 mod hello;
 pub use hello::{Incompatible, MINIMUM_CORE};
 mod pending;
@@ -50,13 +50,6 @@ const VIEWER_LIMIT: usize = 64;
 pub enum CallError {
     Rejected(String),
     Unconfirmed(String),
-}
-
-fn lost(link: &OnceLock<String>, reason: String) {
-    let report = format!("Core bridge disconnected: {reason}");
-    if link.set(reason).is_ok() {
-        eprintln!("{report}");
-    }
 }
 
 impl Core {
@@ -187,22 +180,7 @@ impl Core {
             control: control.clone(),
         };
         let reader_link = link.clone();
-        thread::spawn(move || {
-            let reason = loop {
-                if let Some(reason) = reader_link.get() {
-                    break reason.clone();
-                }
-                let frame = match Frame::read_from(&mut output) {
-                    Ok(frame) => frame,
-                    Err(error) => break format!("read failed: {:?}", error.kind()),
-                };
-                if let Err(reason) = reader.receive(frame) {
-                    break reason;
-                }
-            };
-            lost(&reader_link, reason);
-            reader.fail();
-        });
+        thread::spawn(move || reader.run(&reader_link, output));
         Ok(Self {
             child,
             identity,
@@ -824,6 +802,9 @@ pub fn program() -> std::ffi::OsString {
 
 #[cfg(test)]
 mod adapter_tests;
+
+#[cfg(test)]
+pub(crate) mod scripted;
 
 #[cfg(test)]
 mod slot_tests;

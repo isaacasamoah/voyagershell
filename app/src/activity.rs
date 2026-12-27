@@ -389,7 +389,7 @@ impl Activity {
                     fact: observed(terminal.fact, Some(snapshot.seq)),
                     address: terminal.address,
                 });
-            } else if terminal.state.as_deref() == Some("live") {
+            } else if crate::core_state::live(terminal.state.as_deref()) {
                 labelled.extend(Labelled::of(&terminal.address, terminal.origin));
             }
         }
@@ -470,8 +470,7 @@ impl Activity {
             "foreground" => Report::Foreground,
             "lost" => Report::Lost,
             "finished" => Report::Finished {
-                exited: crate::core_state::exited(
-                    Some("finished"),
+                exited: crate::core_state::exit_reason(
                     notice.data.get("reason").and_then(Value::as_str),
                 ),
             },
@@ -904,6 +903,58 @@ mod tests {
             serde_json::to_value(facts.projection()).unwrap()["limited"],
             false
         );
+    }
+
+    #[test]
+    fn an_address_over_128_bytes_is_not_retained_and_one_of_128_is() {
+        let (kept, dropped) = ("k".repeat(128), "d".repeat(129));
+        let mut facts = Activity::default();
+        facts.bind([kept.as_str(), dropped.as_str()]);
+        assert!(facts.entries.contains_key(&kept));
+        assert!(!facts.entries.contains_key(&dropped));
+        assert_eq!(
+            serde_json::to_value(facts.projection()).unwrap()["limited"],
+            true
+        );
+        facts.track(&dropped);
+        assert_eq!(facts.entries.len(), 1);
+        assert!(facts.get(&dropped).limited);
+        assert_eq!(facts.get(&dropped).state, ActivityState::Unknown);
+    }
+
+    #[test]
+    fn a_lost_or_removed_report_makes_the_fact_unknown_and_ends_no_program() {
+        for kind in ["lost", "removed"] {
+            let mut facts = subscribed(&["t1"]);
+            let working = json!({"status":{"state":"working"},"reported":true});
+            facts
+                .notification(event(1, "status", "t1", working))
+                .unwrap();
+            assert!(settle(&mut facts).is_empty());
+            assert_eq!(facts.get("t1").state, ActivityState::Working);
+            facts
+                .notification(event(2, kind, "t1", json!({"reason":"signaled"})))
+                .unwrap();
+            assert!(settle(&mut facts).is_empty(), "{kind}");
+            assert_eq!(facts.get("t1").state, ActivityState::Unknown, "{kind}");
+            assert_eq!(facts.get("t1").reason.as_deref(), Some(ENDED), "{kind}");
+        }
+    }
+
+    #[test]
+    fn created_and_restarted_reports_replace_a_tracked_terminals_fact() {
+        let mut facts = subscribed(&["t1"]);
+        let reported = |state: &str| json!({"status":{"state":state},"reported":true});
+        facts
+            .notification(event(1, "created", "t1", reported("idle")))
+            .unwrap();
+        settle(&mut facts);
+        assert_eq!(facts.get("t1").state, ActivityState::Idle);
+        facts
+            .notification(event(2, "restarted", "t1", reported("working")))
+            .unwrap();
+        settle(&mut facts);
+        assert_eq!(facts.get("t1").state, ActivityState::Working);
     }
 
     serves!(

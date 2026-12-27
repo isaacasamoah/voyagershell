@@ -662,3 +662,72 @@ fn controlled_lost_start_reply_remains_pending_after_reopen() {
     );
     assert!(stopped.is_ok());
 }
+
+#[test]
+fn a_later_app_start_attaches_the_old_ended_binding_and_starts_no_shell_for_a_saved_intent() {
+    use std::{
+        thread,
+        time::{Duration, Instant},
+    };
+    use voyager_app::{
+        client::Client,
+        core::{Core, Error},
+    };
+    use voyager_contract::{Action, Request};
+    let session = format!("voyager-saved-intent-test-{}", std::process::id());
+    let inspect = |client: &Client| {
+        client
+            .call(Request {
+                request_id: client.request_id(),
+                expected_version: 0,
+                action: Action::Inspect,
+            })
+            .unwrap()
+    };
+    let first = Client::open(session.clone(), "/tmp".into());
+    let initial = inspect(&first);
+    let content = initial.layout.vessels[0].id.clone();
+    let opened = first.terminal(content.clone(), "intent-original".into(), initial.version);
+    let bound = inspect(&first);
+    let backend = bound.layout.vessels[0].backend.clone().unwrap();
+    drop(opened);
+    drop(first);
+    let mut observer = Core::connect(&session).unwrap();
+    let checked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        observer.terminal_kill(&backend.0).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while observer.terminal_get(&backend.0).unwrap().state != "finished" {
+            assert!(Instant::now() < deadline, "The killed program did not end");
+            thread::sleep(Duration::from_millis(10));
+        }
+        let stored = observer.document_get("voyager-layout-v2").unwrap();
+        let mut saved = (*bound.layout).clone();
+        saved.vessels[0].shell_intent = Some("saved-intent".into());
+        observer
+            .document_set("voyager-layout-v2", &saved, stored.version)
+            .unwrap();
+        let before = operations(&observer.terminal_list().unwrap());
+        let later = Client::open(session.clone(), "/tmp".into());
+        let seen = inspect(&later);
+        let vessel = &seen.layout.vessels[0];
+        assert_eq!(vessel.shell_intent.as_deref(), Some("saved-intent"));
+        assert_eq!(vessel.backend.as_ref(), Some(&backend));
+        let attached = later.terminal(content.clone(), "intent-later".into(), seen.version);
+        assert!(
+            matches!(&attached, Err(Error::Rejected { kind, .. }) if kind == "finished"),
+            "{:?}",
+            attached.err()
+        );
+        assert_eq!(operations(&observer.terminal_list().unwrap()), before);
+        let after = inspect(&later);
+        assert_eq!(
+            after.layout.vessels[0].shell_intent.as_deref(),
+            Some("saved-intent")
+        );
+        assert_eq!(after.layout.vessels[0].backend.as_ref(), Some(&backend));
+    }));
+    let stopped = observer.server_stop();
+    observer.close().unwrap();
+    assert!(stopped.is_ok());
+    checked.unwrap();
+}

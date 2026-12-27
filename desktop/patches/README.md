@@ -40,7 +40,5 @@ cap or display queries during frames.
 
 The preparer verifies the registry archive, applies these patches in a separate
 digest-named source cache and checks the complete prepared tree. It preserves
-installed registry sources and unrelated build configuration. See
-[terminal rendering](../../docs/terminal.md#native-presentation-preference) for
-ownership and invariants. Measured performance, native UX and supported
+installed registry sources and unrelated build configuration. Measured performance, native UX and supported
 platforms require their own recorded evidence.

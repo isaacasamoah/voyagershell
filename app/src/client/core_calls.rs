@@ -21,6 +21,10 @@ use voyager_contract::{
 };
 
 pub(super) fn connect(session: &str, activity: Arc<Mutex<Activity>>) -> Result<Core, Error> {
+    #[cfg(test)]
+    if let Some(core) = crate::core::scripted::take(session, &activity) {
+        return Ok(core);
+    }
     Core::connect_activity(session, activity).map_err(|error| match error {
         Error::Uncertain(message) => Error::Rejected {
             kind: "disconnected".into(),
@@ -406,6 +410,21 @@ pub(super) fn live(
         .collect()
 }
 
+pub(super) fn bindings_after_list(
+    held: Vec<CoreTerminalId>,
+    terminals: &[Terminal],
+    current: bool,
+) -> Vec<CoreTerminalId> {
+    if !current {
+        return held;
+    }
+    terminals
+        .iter()
+        .filter(|terminal| terminal.is_live())
+        .map(|terminal| CoreTerminalId(terminal.address.clone()))
+        .collect()
+}
+
 pub(super) fn worktree_changes(directory: &std::path::Path) -> Result<Option<u32>, String> {
     use crate::families::worktree::{list, uncommitted_changes};
     let Ok(checkouts) = list(directory) else {
@@ -576,5 +595,76 @@ mod activity_notice_tests {
         );
         let observed = answered.try_recv().unwrap().unwrap();
         assert_eq!((observed.version, observed.active), (2, None));
+    }
+
+    fn listed_terminal(address: &str, state: &str, reason: Option<&str>, cwd: &str) -> Terminal {
+        serde_json::from_value(json!({
+            "address":address, "labels":{}, "argv":["bash"], "cwd":"/tmp",
+            "state":state, "reason":reason, "created_ms":0, "screen":"exact", "cols":80, "rows":24,
+            "foreground":{"pid":1,"name":"bash","argv":["bash"],"cwd":cwd}
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn a_list_that_began_at_an_older_version_closes_an_exit_but_renames_no_voyage() {
+        let mut model = Model::default();
+        model
+            .apply(Action::CreateVoyageFromSource {
+                source: voyager_contract::DirectorySource::Voyage {
+                    voyage_id: voyager_contract::VoyageId("source".into()),
+                    cwd: "/tmp/original".into(),
+                },
+            })
+            .unwrap();
+        model
+            .apply(Action::CreateVoyage {
+                name: "Ended".into(),
+                cwd: "/tmp".into(),
+            })
+            .unwrap();
+        for (voyage, address) in [(0, "t1"), (1, "t2")] {
+            let vessel = model.layout.voyages[voyage].fleets[0].placements[0]
+                .vessel
+                .clone();
+            model
+                .layout
+                .vessels
+                .iter_mut()
+                .find(|content| content.id == vessel)
+                .unwrap()
+                .backend = Some(CoreTerminalId(address.into()));
+        }
+        let terminals = [
+            listed_terminal("t1", "live", None, "/tmp/changed"),
+            listed_terminal("t2", "finished", Some("exited"), "/tmp"),
+        ];
+        let live = [CoreTerminalId("t1".into()), CoreTerminalId("t2".into())];
+        let current = changed_layout(&model.layout, &terminals, &live, true)
+            .unwrap()
+            .unwrap();
+        let older = changed_layout(&model.layout, &terminals, &live, false)
+            .unwrap()
+            .unwrap();
+        assert_eq!(current.layout.voyages[0].name, "changed");
+        assert_eq!(older.layout.voyages[0].name, model.layout.voyages[0].name);
+        for closed in [&current, &older] {
+            assert!(closed.layout.voyages[1].fleets[0].root.is_none());
+            assert!(closed.layout.voyages[0].fleets[0].root.is_some());
+        }
+    }
+
+    #[test]
+    fn live_bindings_are_replaced_only_by_a_list_that_began_at_the_current_version() {
+        let terminals = [
+            listed_terminal("t1", "live", None, "/tmp"),
+            listed_terminal("t2", "finished", Some("exited"), "/tmp"),
+        ];
+        let held = vec![CoreTerminalId("held".into())];
+        assert_eq!(bindings_after_list(held.clone(), &terminals, false), held);
+        assert_eq!(
+            bindings_after_list(held, &terminals, true),
+            vec![CoreTerminalId("t1".into())]
+        );
     }
 }

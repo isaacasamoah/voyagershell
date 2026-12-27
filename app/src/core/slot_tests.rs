@@ -1,12 +1,12 @@
 use super::{
-    Lease, Viewer, WeakViewer,
-    connection::{Stream, Streams, TOTAL_LIMIT},
+    Error, Lease, Viewer, WeakViewer,
+    connection::{Stream, Streams, TOTAL_LIMIT, VIEW_LIMIT},
     reader::Reader,
 };
 use crate::wire::Frame;
 use serde_json::json;
 use std::sync::{
-    Arc, Mutex,
+    Arc, Mutex, OnceLock,
     mpsc::{self, Receiver, SyncSender},
 };
 
@@ -134,4 +134,137 @@ fn an_attach_reply_after_its_request_timed_out_closes_the_channel() {
     assert_eq!(reader.receive(frame), Ok(()));
     assert!(streams.lock().unwrap().buffers.is_empty());
     assert_eq!(closes(&sent), [9]);
+}
+
+fn output(channel: u32, bytes: &[u8]) -> Frame {
+    Frame {
+        channel,
+        kind: 0,
+        payload: bytes.to_vec(),
+    }
+}
+
+fn wire(frames: &[Frame]) -> Vec<u8> {
+    let mut bytes = Vec::new();
+    for frame in frames {
+        frame.write_to(&mut bytes).unwrap();
+    }
+    bytes
+}
+
+fn ended_by(link: &OnceLock<String>, streams: &Arc<Mutex<Streams>>, frames: &[Frame]) {
+    let (control, _) = mpsc::sync_channel(4);
+    reader(streams, &control, 0).run(link, wire(frames).as_slice());
+}
+
+#[test]
+fn output_past_one_viewers_limit_ends_the_connection() {
+    let full = vec![0; VIEW_LIMIT];
+    let streams = streams(&[(7, full.as_slice(), false)]);
+    let link = OnceLock::new();
+    ended_by(&link, &streams, &[output(7, b"x")]);
+    assert_eq!(
+        link.get().map(String::as_str),
+        Some("viewer output exceeded 1 MiB")
+    );
+    assert_eq!(streams.lock().unwrap().total, VIEW_LIMIT);
+}
+
+#[test]
+fn output_past_the_total_limit_ends_the_connection() {
+    let full = vec![0; VIEW_LIMIT];
+    let mut entries: Vec<(u32, &[u8], bool)> = (1..=16).map(|c| (c, &full[..], false)).collect();
+    entries.push((20, b"", false));
+    let streams = streams(&entries);
+    assert_eq!(streams.lock().unwrap().total, TOTAL_LIMIT);
+    let link = OnceLock::new();
+    ended_by(&link, &streams, &[output(20, b"x")]);
+    assert_eq!(
+        link.get().map(String::as_str),
+        Some("buffered output exceeded 16 MiB")
+    );
+    assert_eq!(streams.lock().unwrap().total, TOTAL_LIMIT);
+}
+
+#[test]
+fn output_that_reaches_a_limit_exactly_is_still_buffered() {
+    let nearly = vec![0; VIEW_LIMIT - 1];
+    let streams = streams(&[(7, nearly.as_slice(), false), (8, b"", false)]);
+    streams.lock().unwrap().total = TOTAL_LIMIT - 2;
+    let (control, _) = mpsc::sync_channel(4);
+    let reader = reader(&streams, &control, 0);
+    assert_eq!(reader.receive(output(7, b"x")), Ok(()));
+    assert_eq!(reader.receive(output(8, b"y")), Ok(()));
+    let held = streams.lock().unwrap();
+    assert_eq!(held.buffers[&7].bytes.len(), VIEW_LIMIT);
+    assert_eq!(held.total, TOTAL_LIMIT);
+}
+
+fn leased(
+    streams: &Arc<Mutex<Streams>>,
+    link: &Arc<OnceLock<String>>,
+    control: &SyncSender<Frame>,
+    input: SyncSender<Frame>,
+) -> Viewer {
+    Viewer {
+        lease: Arc::new(Lease {
+            channel: 7,
+            streams: streams.clone(),
+            control: control.clone(),
+            link: link.clone(),
+        }),
+        initial_size: (80, 24),
+        input,
+        input_open: Arc::new(Mutex::new(true)),
+    }
+}
+
+fn refused_as(result: &Result<(), Error>, expected: &str) -> bool {
+    matches!(result, Err(Error::Rejected { kind, .. }) if kind == expected)
+}
+
+#[test]
+fn nothing_is_queued_for_a_viewer_once_the_connection_has_ended() {
+    let streams = streams(&[(7, b"", false)]);
+    let (control, sent) = mpsc::sync_channel(8);
+    let (input, typed) = mpsc::sync_channel(8);
+    let link = Arc::new(OnceLock::new());
+    let viewer = leased(&streams, &link, &control, input);
+    link.set("read failed: UnexpectedEof".into()).unwrap();
+    let refusals = [
+        viewer.focus(true),
+        viewer.resize(100, 30),
+        viewer.display(9, 18, "#eeeeee".into(), "#111111".into(), None),
+        viewer.credit(10),
+        viewer.input(b"typed".to_vec()),
+        viewer.protocol_reply(b"reply".to_vec()),
+        viewer.close(),
+    ];
+    for refusal in &refusals {
+        assert!(refused_as(refusal, "disconnected"), "{refusal:?}");
+        assert!(
+            matches!(refusal, Err(Error::Rejected { message, .. }) if message.contains("read failed: UnexpectedEof")),
+            "{refusal:?}"
+        );
+    }
+    assert!(sent.try_recv().is_err());
+    assert!(typed.try_recv().is_err());
+}
+
+#[test]
+fn a_full_queue_is_busy_on_a_live_connection_and_disconnected_on_an_ended_one() {
+    let streams = streams(&[(7, b"", false)]);
+    let (control, sent) = mpsc::sync_channel(1);
+    let (input, _typed) = mpsc::sync_channel(1);
+    let link = Arc::new(OnceLock::new());
+    let viewer = leased(&streams, &link, &control, input);
+    viewer.credit(10).unwrap();
+    let full = viewer.focus(true);
+    assert!(refused_as(&full, "busy"), "{full:?}");
+    assert_eq!(sent.try_iter().count(), 1);
+    viewer.credit(10).unwrap();
+    link.set("write failed: BrokenPipe".into()).unwrap();
+    let ended = viewer.focus(true);
+    assert!(refused_as(&ended, "disconnected"), "{ended:?}");
+    assert_eq!(sent.try_iter().count(), 1);
 }

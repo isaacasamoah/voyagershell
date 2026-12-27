@@ -67,8 +67,16 @@ impl Terminal {
     }
 }
 
+pub(crate) fn live(state: Option<&str>) -> bool {
+    state == Some(LIVE)
+}
+
 pub(crate) fn exited(state: Option<&str>, reason: Option<&str>) -> bool {
-    state == Some(FINISHED) && reason == Some(EXITED)
+    state == Some(FINISHED) && exit_reason(reason)
+}
+
+pub(crate) fn exit_reason(reason: Option<&str>) -> bool {
+    reason == Some(EXITED)
 }
 
 #[cfg(test)]
