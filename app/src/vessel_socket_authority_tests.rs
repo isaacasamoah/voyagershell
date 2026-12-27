@@ -275,7 +275,7 @@ fn a_vessel_other_than_voyager_is_offered_inspect_rename_the_moves_and_select_vo
             );
             assert_eq!(
                 seen.lock().unwrap().as_slice(),
-                [action.clone()],
+                std::slice::from_ref(action),
                 "{action:?} with bound={bound}"
             );
         }
