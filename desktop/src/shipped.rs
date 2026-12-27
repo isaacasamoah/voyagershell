@@ -551,7 +551,10 @@ mod tests {
                 fs::read(package.join("AGENTS.md")).unwrap(),
                 b"personal guide\n"
             );
-            assert!(profile.join("data/note-1.json").is_file());
+            assert_eq!(
+                fs::read(profile.join("data/note-1.json")).unwrap(),
+                b"{\"title\":\"T\",\"text\":\"x\"}"
+            );
             assert_eq!(fs::read(project.join("Title.md")).unwrap(), b"# Title\n");
             let kept = fs::read_to_string(profile.join("installed.json")).unwrap();
             assert!(!kept.contains("vessels/notes/"), "{kept}");

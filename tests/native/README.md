@@ -40,9 +40,7 @@ hold the full mechanism.
    `npm run architecture:check` reads `tests/architecture/rules.yaml` and
    fails on a broken rule, a file with no single owner or an import between
    owners that `tests/architecture/intended.yaml` does not list.
-   `npm run vocabulary:check` fails on a retired word. [The architecture
-   gate](../../docs/architecture-gate.md) explains how to read the result and
-   record a known violation.
+   `npm run vocabulary:check` fails on a retired word.
 
 `npm run ci:local` runs every check CI runs on your machine, through
 `voyager-verification check`, so one run shows every fault. Run it before you

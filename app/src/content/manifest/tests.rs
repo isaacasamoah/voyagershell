@@ -396,3 +396,27 @@ fn the_guide_example_passes_the_checker() {
     assert_eq!(manifest.id, "flag");
     assert!(manifest.actions.contains_key("flip"));
 }
+
+#[test]
+fn a_manifest_whose_length_changes_is_read_again_under_the_same_modification_time() {
+    let root = scratch("length");
+    package(&root, "checklist", &checklist());
+    let file = root.join("vessels/checklist/manifest.json");
+    let registry = Registry::new(root.join("vessels"), 1 << 20, |_| false);
+    assert!(registry.describe("checklist").unwrap().problems.is_empty());
+    let modified = fs::metadata(&file).unwrap().modified().unwrap();
+    let mut broken = checklist();
+    broken["orbit"][0]["run"]["action"] = json!("ad");
+    let broken = broken.to_string();
+    assert_ne!(broken.len(), checklist().to_string().len());
+    fs::write(&file, broken).unwrap();
+    fs::File::options()
+        .write(true)
+        .open(&file)
+        .unwrap()
+        .set_modified(modified)
+        .unwrap();
+    let after = registry.describe("checklist").unwrap();
+    assert_eq!(after.problems.len(), 1, "{:?}", after.problems);
+    fs::remove_dir_all(root).unwrap();
+}

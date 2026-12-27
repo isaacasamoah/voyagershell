@@ -17,8 +17,7 @@ implementation copied into the application.
 `gpui-shell-engine-limits.patch` applies after it. It adds `EngineLimits`,
 `ShellRuntime::set_limits`, strikes and retirement, a default-deny window
 capability with a `capabilities.window` manifest key, and an `Rc`-held engine in
-`LoadedApplication`. [Vessel engine limits](../../docs/content.md#vessel-engine-limits)
-owns the host rule, the numbers and the gaps.
+`LoadedApplication`.
 
 `gpui-shell-window-drag.patch` applies after it. A drag area armed a window move
 on any mouse move with the left button held, wherever the press began. The patch
