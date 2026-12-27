@@ -129,7 +129,6 @@ These definitions describe what each user action does.
 - **Restarting Voyager.** Restart Voyager after this turn, in Settings, stops
   Voyager's own verified programs once its turn ends and starts Voyager again.
   It stops no other program and never calls `server.stop`.
-  [Voyager's start](workspace.md#voyagers-start) describes it.
 
 When Core never connected, quit-and-keep has no connection to release and
 succeeds, so the app can always close. Stop-session reports the connection
@@ -240,9 +239,7 @@ restart. The original avatar and other corrective histories remain binding.
 Before requesting a new terminal, the application saves an operation identity
 in the versioned workspace document and supplies the same identity as a Core
 terminal label. A known refusal clears the marker through a confirmed document
-write. An uncertain start is settled by listing Core's terminals for the label,
-as [settling an uncertain result](workspace.md#settling-an-uncertain-result)
-describes. One terminal is adopted. Otherwise the start, like a failed
+write. An uncertain start is settled by listing Core's terminals for the label. One terminal is adopted. Otherwise the start, like a failed
 subsequent layout save, retains the marker and reports the label for
 inspection. The app does not repeat the start, including after reopening the
 profile, because a list cannot prove that a start did not happen.
@@ -515,7 +512,7 @@ read work this way.
 - **A read that comes before an effect.** These are the `terminal.list` checks
   before a worktree removal, before a Voyage close, and before a Voyage or
   Fleet is created from a live directory. The request departs as a
-  [workspace save](workspace.md#a-save-in-flight) does, so effects wait in
+  workspace save does, so effects wait in
   order and requests with no effect are answered. When the list lands, a
   workspace request is decided again from the start with the list in hand, so
   its freshness, version and scope are checked a second time.
@@ -529,7 +526,7 @@ The connection allows eighteen pending requests, and `app/src/core_pending.rs`
 adds them up as eight process effects, three process reads at two calls each, the
 observation list, one save or list in flight, the subscription and one ordinary
 owner call. So a save or an Inspect is never refused as busy behind reads or
-behind [delayed process effects](workspace.md). Calls whose reply
+behind delayed process effects. Calls whose reply
 decides the next effect stay on the owner in order. They are document reads and the
 saves outside the workspace kind, the open/run/attach chain, liveness checks
 before a Send, Stop or reopen, the second stop after a lost Stop confirmation,
@@ -548,7 +545,7 @@ The reports are Core's `created`, `restarted`, `status`, `foreground`, `lost`,
 and a full queue counts as a sequence gap.
 
 Before each message the owner takes the queued reports in order. Each one
-becomes a [front door](workspace.md#the-front-door) envelope with the `core`
+becomes a front door envelope with the `core`
 caller and the terminal's address as its target. A report has no effect, so the
 gate passes it at any time. The owner then keeps it only when a Vessel's
 backend still names the terminal, and updates the reported facts. A
@@ -625,8 +622,7 @@ methods and features this adapter uses, without pinning the Core version or
 rejecting additive fields. Dispatched replies must have the expected JSON-RPC
 version and identity and exactly one valid result or structured error. A known
 refusal retains its Core kind. Malformed, ambiguous, internal and unknown errors
-remain uncertain until the effect owner settles them by reading Core, as
-`docs/workspace.md` describes. A start or a terminal input that a read cannot
+remain uncertain until the effect owner settles them by reading Core. A start or a terminal input that a read cannot
 settle is never replayed.
 
 ## Earlier explicit new-shell mechanism

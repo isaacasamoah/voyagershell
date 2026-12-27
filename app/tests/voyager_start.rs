@@ -396,6 +396,125 @@ mod linux {
         checked.unwrap();
     }
 
+    #[test]
+    fn a_failed_voyager_start_leaves_no_terminal_bound_even_when_voyager_json_named_one() {
+        let suffix = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_millis();
+        let session = format!("voyager-failed-unbound-{}-{suffix}", std::process::id());
+        let profile = profile(&session);
+        std::fs::write(profile.join("launches.json"), "{").unwrap();
+        let mut core = Core::connect(&session).unwrap();
+        let checked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let other = core
+                .terminal_run_with(RunParams {
+                    argv: vec!["/bin/sleep".into(), "120".into()],
+                    no_parent: true,
+                    ..Default::default()
+                })
+                .unwrap();
+            std::fs::write(
+                profile.join("voyager.json"),
+                json!({"terminal": other.address}).to_string(),
+            )
+            .unwrap();
+            let client = Client::open_with_profile(session.clone(), "/tmp".into(), profile.clone());
+            let launched = inspect(&client);
+            let vessel = launched
+                .layout
+                .vessels
+                .iter()
+                .find(|item| item.id.0 == "voyager")
+                .unwrap();
+            assert_eq!(vessel.backend, None, "Voyager did not start");
+            assert_eq!(
+                client.settings_view().running_on.agent,
+                None,
+                "the terminal voyager.json named is not bound"
+            );
+            assert!(core.terminal_get(&other.address).unwrap().is_live());
+            wait(client.end(Lifecycle::StopSession)).unwrap();
+        }));
+        let _ = core.server_stop();
+        let _ = std::fs::remove_dir_all(&profile);
+        checked.unwrap();
+    }
+
+    #[test]
+    fn an_unconfirmed_voyager_start_is_never_repeated_and_says_so() {
+        let suffix = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_millis();
+        let session = format!("voyager-unconfirmed-{}-{suffix}", std::process::id());
+        let profile = profile(&session);
+        let mut core = Core::connect(&session).unwrap();
+        let checked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let first = Client::open_with_profile(session.clone(), "/tmp".into(), profile.clone());
+            let launched = inspect(&first);
+            let started = voyagers(&mut core);
+            assert_eq!(started.len(), 1, "one Voyager starts at launch");
+            let original = started[0].address.clone();
+            assert!(
+                started[0]
+                    .labels
+                    .get("voyager-operation")
+                    .is_some_and(|operation| operation.starts_with("voyager-start-voyager-")),
+                "Voyager runs under a terminal start marker: {:?}",
+                started[0].labels
+            );
+            wait(first.end(Lifecycle::QuitAndKeep)).unwrap();
+            drop(first);
+            core.terminal_kill(&original).unwrap();
+
+            let mut crashed = (*launched.layout).clone();
+            let stored = crashed
+                .vessels
+                .iter_mut()
+                .find(|item| item.id.0 == "voyager")
+                .unwrap();
+            stored.backend = None;
+            stored.start_pending = Some("voyager-start-voyager-crashed".into());
+            let version = core.document_get("voyager-layout-v2").unwrap().version;
+            core.document_set("voyager-layout-v2", &crashed, version)
+                .unwrap();
+
+            for _ in 0..2 {
+                let reopened =
+                    Client::open_with_profile(session.clone(), "/tmp".into(), profile.clone());
+                let reloaded = inspect(&reopened);
+                let vessel = reloaded
+                    .layout
+                    .vessels
+                    .iter()
+                    .find(|item| item.id.0 == "voyager")
+                    .unwrap();
+                assert_eq!(vessel.backend, None, "Voyager is not started again");
+                assert_eq!(
+                    vessel.start_pending.as_deref(),
+                    Some("voyager-start-voyager-crashed")
+                );
+                assert!(
+                    voyagers(&mut core)
+                        .iter()
+                        .all(|terminal| !terminal.is_live()),
+                    "no Voyager runs after the reload"
+                );
+                assert_eq!(
+                    reopened.take_placement_notice().as_deref(),
+                    Some(
+                        "Voyager may have started, but the app couldn't confirm it, so it won't start it again."
+                    )
+                );
+                wait(reopened.end(Lifecycle::QuitAndKeep)).unwrap();
+            }
+        }));
+        let _ = core.server_stop();
+        let _ = std::fs::remove_dir_all(&profile);
+        checked.unwrap();
+    }
+
     fn observed(client: &Client, terminal: &str) -> Option<ReportedActivity> {
         client.reported_activity().terminals.remove(terminal)
     }

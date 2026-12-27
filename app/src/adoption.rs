@@ -433,6 +433,35 @@ mod tests {
     }
 
     #[test]
+    fn a_portal_label_naming_an_unknown_or_closed_voyage_places_nothing_and_says_why() {
+        let (model, ..) = crew();
+        let voyage = model.layout.voyages[0].id.clone();
+        let mut closed = model.layout.clone();
+        closed.voyages[0].closed = true;
+        let cases = [
+            (
+                "unknown Voyage",
+                model.layout.clone(),
+                "portal:voyage-404".to_owned(),
+                "no open Voyage voyage-404".to_owned(),
+            ),
+            (
+                "closed Voyage",
+                closed,
+                format!("portal:{}", voyage.0),
+                format!("no open Voyage {}", voyage.0),
+            ),
+        ];
+        for (name, layout, text, expected) in cases {
+            let (after, shown) = settled(&layout, vec![labelled_at(&text)]);
+            assert_eq!(after, layout, "{name}");
+            let shown = shown.unwrap_or_default();
+            assert!(shown.contains("t9 was not placed"), "{name}: {shown}");
+            assert!(shown.contains(&expected), "{name}: {shown}");
+        }
+    }
+
+    #[test]
     fn a_refused_side_label_leaves_no_stray_content_when_another_terminal_is_placed() {
         let (model, fleet, target) = crew();
         let bad = labelled_at(&format!("fleet:{}:left:placement-404", fleet.0));
