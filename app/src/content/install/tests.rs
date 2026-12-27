@@ -199,3 +199,9 @@ fn a_missing_file_of_a_kept_package_is_not_repaired_and_a_removed_one_stays_reco
     );
     fs::remove_dir_all(root).unwrap();
 }
+
+#[test]
+fn the_history_of_versions_shipped_before_records_is_closed() {
+    assert_eq!(history().len(), 244);
+    assert_eq!(fingerprint(HISTORY.as_bytes()), 0x34c7_6367_3cdc_aaf6);
+}

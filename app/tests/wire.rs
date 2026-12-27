@@ -571,3 +571,97 @@ fn controlled_lost_start_reply_remains_pending_after_reopen() {
     );
     assert!(stopped.is_ok());
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_refused_or_failed_package_operation_does_not_advance_the_package_revision() {
+    use std::fs;
+    use voyager_app::{client::Client, content::Owner, core::Core};
+    use voyager_contract::{Action, Context, Outcome, Request};
+    let session = format!("voyager-package-refusals-{}", std::process::id());
+    let profile = std::env::temp_dir().join(&session);
+    let package = profile.join("vessels/tally");
+    fs::create_dir_all(&package).unwrap();
+    fs::write(
+        package.join("manifest.json"),
+        r#"{
+  "contract": 1, "id": "tally", "name": "Tally", "version": 1,
+  "state": {
+    "schema": {"type": "object", "additionalProperties": false, "required": ["count"],
+      "properties": {"count": {"type": "number"}}},
+    "initial": {"count": 0}
+  },
+  "actions": {"copy": {"rebase": "always", "effect": [{"op": "set", "path": "count", "value": "count"}]}},
+  "view": {"source": "view.vx"}
+}"#,
+    )
+    .unwrap();
+    fs::write(package.join("view.vx"), "<column/>").unwrap();
+    let client = Client::with_content(
+        session.clone(),
+        "/tmp".into(),
+        Owner::open(&profile).unwrap(),
+    );
+    let checked = std::panic::catch_unwind(|| {
+        let initial = client
+            .call(Request {
+                request_id: client.request_id(),
+                expected_version: 0,
+                action: Action::Inspect,
+            })
+            .unwrap();
+        let before = ready(client.workspace_changes(None))
+            .unwrap()
+            .recv_blocking()
+            .unwrap();
+        let quiet = ready(client.workspace_changes(Some(before))).unwrap();
+        let call = |scope, action| {
+            client
+                .scoped_call(
+                    scope,
+                    Request {
+                        request_id: client.request_id(),
+                        expected_version: initial.version,
+                        action,
+                    },
+                )
+                .unwrap()
+                .status
+        };
+        let remove = || Action::RemoveVesselPackage {
+            type_id: "tally".into(),
+        };
+        let restore = || Action::RestoreVesselPackage {
+            type_id: "tally".into(),
+        };
+        let fleet = Context::Fleet {
+            id: initial.layout.selected_fleet.clone().unwrap(),
+        };
+        assert_eq!(call(fleet, remove()), Outcome::Refused);
+        assert_eq!(call(Context::Workspace, restore()), Outcome::Refused);
+        assert!(package.exists());
+        assert_eq!(client.package_revision(), before.package_revision);
+        assert!(matches!(
+            quiet.try_recv(),
+            Err(async_channel::TryRecvError::Empty)
+        ));
+        assert_eq!(call(Context::Workspace, remove()), Outcome::Applied);
+        let removed = quiet.recv_blocking().unwrap();
+        assert!(removed.package_revision > before.package_revision);
+        assert_eq!(client.package_revision(), removed.package_revision);
+        let after = ready(client.workspace_changes(Some(removed))).unwrap();
+        assert_eq!(call(Context::Workspace, remove()), Outcome::Refused);
+        assert_eq!(client.package_revision(), removed.package_revision);
+        assert!(matches!(
+            after.try_recv(),
+            Err(async_channel::TryRecvError::Empty)
+        ));
+    });
+    let mut cleanup = Core::connect(&session).unwrap();
+    let stopped = cleanup.server_stop();
+    cleanup.close().unwrap();
+    drop(client);
+    fs::remove_dir_all(profile).unwrap();
+    stopped.unwrap();
+    checked.unwrap();
+}

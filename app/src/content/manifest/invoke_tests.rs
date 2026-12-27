@@ -376,3 +376,102 @@ fn an_agent_needs_the_current_workspace_revision_and_a_vessel_inside_its_scope()
     assert_eq!(kept, added);
     fs::remove_dir_all(&scene.root).unwrap();
 }
+
+#[test]
+fn an_action_whose_result_would_break_the_state_schema_is_refused_and_the_data_file_keeps_its_bytes()
+ {
+    let mut scene = scene("schema");
+    let mut manifest = checklist();
+    manifest["state"]["schema"]["properties"]["title"]["maxLength"] = json!(12);
+    manifest["actions"]["rename"] = json!({"params": {"text": "string"}, "rebase": "always",
+        "effect": [{"op": "set", "path": "title", "value": "$text"}]});
+    fs::write(
+        scene.root.join("vessels/checklist/manifest.json"),
+        manifest.to_string(),
+    )
+    .unwrap();
+    let layout = scene.layout.clone();
+    let id = scene.first.clone();
+    let view = Access::View(bind(&mut scene.owner, &layout, &id).unwrap());
+    let mut call = |request: Request| run(&mut scene.owner, &layout, 7, &view, request);
+    let renamed = state(call(invoke(&id, "rename", json!({"text": "Short"}), "0")));
+    let file = scene.root.join("data").join(format!("{}.json", id.0));
+    let before = fs::read(&file).unwrap();
+    let message = refused(call(invoke(
+        &id,
+        "rename",
+        json!({"text": "Far too long a title"}),
+        &renamed.0,
+    )));
+    assert!(
+        message.contains("the result would break the state schema"),
+        "{message}"
+    );
+    assert_eq!(fs::read(&file).unwrap(), before);
+    assert_eq!(state(call(inspect(&id))), renamed);
+    assert_eq!(renamed.1["title"], "Short");
+    fs::remove_dir_all(&scene.root).unwrap();
+}
+
+#[test]
+fn a_failed_data_write_leaves_the_old_data_file_whole() {
+    let mut scene = scene("write");
+    let layout = scene.layout.clone();
+    let id = scene.first.clone();
+    let view = Access::View(bind(&mut scene.owner, &layout, &id).unwrap());
+    let mut call = |request: Request| run(&mut scene.owner, &layout, 7, &view, request);
+    let added = state(call(invoke(&id, "add", json!({"text": "kept"}), "0")));
+    let data = scene.root.join("data");
+    let file = data.join(format!("{}.json", id.0));
+    let before = fs::read(&file).unwrap();
+    fs::create_dir(data.join(format!(".{}.json.writing", id.0))).unwrap();
+    refused(call(invoke(&id, "add", json!({"text": "lost"}), &added.0)));
+    assert_eq!(fs::read(&file).unwrap(), before);
+    assert_eq!(state(call(inspect(&id))), added);
+    fs::remove_dir_all(&scene.root).unwrap();
+}
+
+#[test]
+fn the_same_request_at_the_same_revision_makes_the_same_identifier_and_a_later_revision_a_new_one()
+{
+    let mut scene = scene("uuid");
+    let layout = scene.layout.clone();
+    let id = scene.first.clone();
+    let view = Access::View(bind(&mut scene.owner, &layout, &id).unwrap());
+    let mut call = |request: Request| run(&mut scene.owner, &layout, 7, &view, request);
+    state(call(invoke(&id, "add", json!({"text": "a"}), "0")));
+    let file = scene.root.join("data").join(format!("{}.json", id.0));
+    let at_one = fs::read(&file).unwrap();
+    let add = invoke(&id, "add", json!({"text": "b"}), "1");
+    let first = state(call(add.clone()));
+    fs::write(&file, &at_one).unwrap();
+    let retried = state(call(add));
+    assert_eq!(retried, first);
+    let later = state(call(invoke(&id, "add", json!({"text": "b"}), "2")));
+    let ids: Vec<&Value> = later.1["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|item| &item["id"])
+        .collect();
+    assert_eq!(ids[1], &first.1["items"][1]["id"]);
+    assert_ne!(ids[2], ids[1]);
+    assert_ne!(ids[2], ids[0]);
+    fs::remove_dir_all(&scene.root).unwrap();
+}
+
+#[test]
+fn count_with_a_field_counts_only_the_items_whose_field_matches() {
+    let mut value = checklist();
+    value["actions"]["label"] = json!({"rebase": "always", "effect": [
+        {"op": "set", "path": "title", "value": "match(count(items, done: false), 1: 'one', 2: 'two', 3: 'three')"}
+    ]});
+    let manifest = super::read::read(&value).unwrap();
+    let state = json!({"title": "t", "items": [
+        {"id": "a", "text": "x", "done": false},
+        {"id": "b", "text": "y", "done": true},
+        {"id": "c", "text": "z", "done": false}
+    ]});
+    let next = super::effect::run(&manifest, "label", &json!({}), &state, "seed").unwrap();
+    assert_eq!(next["title"], "two");
+}
