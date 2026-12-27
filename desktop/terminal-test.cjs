@@ -1625,3 +1625,59 @@ test("resize dispatch keeps the captured revision and restores a busy preview wi
   assert.equal(view.splitReset, reset + 1);
   assert.match(view.status, /not saved/);
 });
+
+test("a terminal open refused as changed is retried once for a Vessel still shown with the same bound terminal", async () => {
+  let attempts = 0;
+  const first = fixture(() =>
+    attempts++ === 0 ? { status: "rejected", reason: "changed" } : "applied",
+  );
+  first.layout.vessels[0].backend = "t1";
+  await first.view.prepare(first.task, true);
+  assert.equal(first.count(), 2);
+  assert.equal(first.view.openings.get("content").status, "applied");
+  const refused = fixture({ status: "rejected", reason: "changed" });
+  refused.layout.vessels[0].backend = "t1";
+  await assert.rejects(refused.view.prepare(refused.task, true), /open failed/);
+  assert.equal(refused.count(), 2, "a second refusal was retried again");
+});
+
+test("a terminal open refused as changed is not retried once the Vessel's terminal, start, intent or display changed", async () => {
+  const changes = {
+    "its bound terminal was replaced": (layout) => {
+      layout.vessels = [{ ...layout.vessels[0], backend: "t2" }];
+    },
+    "its start became unconfirmed": (layout) => {
+      layout.vessels = [{ ...layout.vessels[0], startPending: true }];
+    },
+    "a new shell intent arrived": (layout) => {
+      layout.vessels = [{ ...layout.vessels[0], shellIntent: "intent" }];
+    },
+    "it stopped being shown": (layout) => {
+      layout.voyages[0].fleets[0].placements[0].hidden = true;
+    },
+  };
+  for (const [name, change] of Object.entries(changes)) {
+    let attempts = 0;
+    const opened = fixture(() => {
+      if (attempts++ === 0) change(opened.layout);
+      return { status: "rejected", reason: "changed" };
+    });
+    opened.layout.vessels[0].backend = "t1";
+    await assert.rejects(
+      opened.view.prepare(opened.task, true),
+      /open failed/,
+      name,
+    );
+    assert.equal(opened.count(), 1, `retried although ${name}`);
+  }
+});
+
+test("a terminal open refused as changed is never retried for a Vessel with no bound terminal", async () => {
+  const { view, task, layout, count } = fixture({
+    status: "rejected",
+    reason: "changed",
+  });
+  assert.equal(layout.vessels[0].backend, null);
+  await assert.rejects(view.prepare(task), /open failed/);
+  assert.equal(count(), 1);
+});

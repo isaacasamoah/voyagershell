@@ -1,4 +1,5 @@
 use crate::avatar_pack::Compiled;
+use anyhow::Result;
 use std::{
     f32::consts::TAU,
     sync::Arc,
@@ -99,6 +100,13 @@ impl Motion {
         self.frame = Frame::still(self.pack.rest);
         self.generation = self.generation.wrapping_add(1);
         retired
+    }
+
+    pub fn reloaded(&mut self, loaded: Result<Arc<Compiled>>) -> (Option<Arc<Compiled>>, String) {
+        match loaded {
+            Ok(pack) => (Some(self.replace(pack)), String::new()),
+            Err(error) => (None, format!("Avatar animations: {error:#}")),
+        }
     }
 
     pub fn trigger(&mut self, trigger: Trigger) -> bool {
@@ -307,6 +315,33 @@ mod tests {
         motion.replace(Arc::clone(&motion.pack));
         assert!(motion.reduced_motion);
         assert!(motion.active.is_none());
+    }
+
+    #[test]
+    fn a_failed_reload_keeps_the_pack_and_its_playback_and_reports_the_error() {
+        let mut motion = motion();
+        assert!(motion.trigger(Trigger::Hover));
+        let pack = Arc::clone(&motion.pack);
+        let generation = motion.generation;
+        let frame = motion.frame;
+        let (retired, notice) = motion.reloaded(Err(anyhow::anyhow!("pose rest has a bad rect")));
+        assert!(retired.is_none());
+        assert!(Arc::ptr_eq(&motion.pack, &pack));
+        assert!(motion.active.is_some());
+        assert_eq!(motion.generation, generation);
+        assert_eq!(motion.frame, frame);
+        assert_eq!(notice, "Avatar animations: pose rest has a bad rect");
+    }
+
+    #[test]
+    fn a_good_reload_swaps_the_pack_returns_the_old_one_and_clears_the_notice() {
+        let new = motion().pack;
+        let mut motion = motion();
+        let old = Arc::clone(&motion.pack);
+        let (retired, notice) = motion.reloaded(Ok(Arc::clone(&new)));
+        assert!(Arc::ptr_eq(&retired.unwrap(), &old));
+        assert!(Arc::ptr_eq(&motion.pack, &new));
+        assert!(notice.is_empty());
     }
 
     #[test]

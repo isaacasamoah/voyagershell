@@ -11,8 +11,6 @@ words of another context that it lists.
 
 Connects the application to Herdr Core. Core owns terminals, screens and processes.
 
-Its guide is [docs/terminal.md](terminal.md).
-
 Owns files:
 
 - `app/src/core.rs`
@@ -25,6 +23,7 @@ Owns files:
 - `app/src/core/viewer.rs`
 - `app/src/wire.rs`
 - `app/src/core/adapter_tests.rs`
+- `app/src/core/scripted.rs`
 - `app/src/core/slot_tests.rs`
 - `app/tests/core_slots.rs`
 - `app/tests/viewer_streams.rs`
@@ -57,6 +56,7 @@ Owns files:
 - `app/src/client/core_calls.rs`
 - `app/src/client/owner.rs`
 - `app/src/client/owner/tests.rs`
+- `app/src/client/owner/scripted_tests.rs`
 - `app/src/core_session.rs`
 - `app/src/client/owner/structure_calls.rs`
 - `app/src/client/owner/worktree_calls.rs`
@@ -251,8 +251,6 @@ It uses the words Context, Operation, Vessel, Placement.
 ## Desktop presentation
 
 Draws the Canvas and the Avatar and binds the native window to the application owners.
-
-Its guide is [docs/terminal.md](terminal.md).
 
 Owns files:
 

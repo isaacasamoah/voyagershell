@@ -1,6 +1,6 @@
 use super::core_calls::{
-    Listing, Notices, Observer, Subscription, changed_layout, close_exited, commit, connect, live,
-    reports,
+    Listing, Notices, Observer, Subscription, bindings_after_list, changed_layout, close_exited,
+    commit, connect, live, reports,
 };
 use super::terminal_start::{self, CreatedTerminal};
 use super::{Client, Message, Receipt};
@@ -557,13 +557,8 @@ impl Owner {
                 )?;
                 self.notices.send(self.version, self.closing.revision);
             }
-            if current {
-                self.live_bindings = terminals
-                    .iter()
-                    .filter(|terminal| terminal.is_live())
-                    .map(|terminal| CoreTerminalId(terminal.address.clone()))
-                    .collect();
-            }
+            self.live_bindings =
+                bindings_after_list(std::mem::take(&mut self.live_bindings), terminals, current);
             Ok(())
         })();
         let listed = closed.map(|()| terminals.as_deref());
@@ -884,3 +879,6 @@ fn settle_created_content(
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod scripted_tests;

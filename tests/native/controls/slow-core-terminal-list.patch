@@ -2,13 +2,12 @@ diff --git a/app/src/activity.rs b/app/src/activity.rs
 index 720b46e..bf7db72 100644
 --- a/app/src/activity.rs
 +++ b/app/src/activity.rs
-@@ -537,12 +537,7 @@ impl Activity {
+@@ -469,11 +469,7 @@ impl Activity {
              "restarted" => Report::Seen(observed(fact(notice.data)?, None)),
              "foreground" => Report::Foreground,
              "lost" => Report::Lost,
 -            "finished" => Report::Finished {
--                exited: crate::core_state::exited(
--                    Some("finished"),
+-                exited: crate::core_state::exit_reason(
 -                    notice.data.get("reason").and_then(Value::as_str),
 -                ),
 -            },

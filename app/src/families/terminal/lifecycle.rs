@@ -487,6 +487,69 @@ mod tests {
         assert_eq!(model.layout.voyages[0].fleets[0].placements.len(), 1);
     }
 
+    #[test]
+    fn a_typed_exit_deletes_the_vessels_leaf_in_a_saved_arrangement() {
+        let mut model = workspace();
+        let owner = voyager_contract::PlacementOwner::Fleet {
+            id: model.layout.voyages[0].fleets[0].id.clone(),
+        };
+        model
+            .apply(Action::SaveArrangement {
+                owner,
+                name: "kept".into(),
+            })
+            .unwrap();
+        assert!(model.layout.arrangements[0].root.is_some());
+        let live = [CoreTerminalId("t0".into())];
+        let exited = [CoreTerminalId("t0".into())];
+        assert!(close_exited(&mut model, &exited, &live).unwrap());
+        assert!(!holds(&model.layout, "t0"));
+        assert!(model.layout.arrangements[0].root.is_none());
+    }
+
+    #[test]
+    fn a_terminal_in_a_state_word_core_never_used_before_keeps_its_vessel_placement_and_backend() {
+        let mut model = workspace();
+        adopt(&mut model, "t2");
+        let terminals = [
+            terminal("t0", "paused-by-core", "exited"),
+            terminal("t1", "paused-by-core", ""),
+            terminal("t2", "paused-by-core", "exited"),
+        ];
+        let live = [
+            CoreTerminalId("t0".into()),
+            CoreTerminalId("t1".into()),
+            CoreTerminalId("t2".into()),
+        ];
+        let before = model.layout.clone();
+        assert!(exited(&terminals).is_empty());
+        assert!(!close_exited(&mut model, &exited(&terminals), &live).unwrap());
+        assert_eq!(model.layout, before);
+        let (ready, closed) = prepare_reopen(&mut model.layout, &terminals);
+        assert!(ready.is_empty() && !closed);
+        assert_eq!(model.layout, before);
+    }
+
+    #[test]
+    fn reopen_leaves_a_shell_with_an_unresolved_intent_unchanged_whether_or_not_it_was_adopted() {
+        let mut model = workspace();
+        adopt(&mut model, "t2");
+        for content in &mut model.layout.vessels {
+            content.shell_intent = Some("unresolved".into());
+        }
+        let before = model.layout.clone();
+        let (ready, closed) = prepare_reopen(
+            &mut model.layout,
+            &[
+                terminal("t0", "finished", "exited"),
+                terminal("t1", "finished", "killed"),
+                terminal("t2", "finished", "exited"),
+            ],
+        );
+        assert!(ready.is_empty() && !closed);
+        assert_eq!(model.layout, before);
+    }
+
     fn record(model: &mut Model, fleet: (usize, usize), serial: usize, vessel: Vessel) {
         let placement = voyager_contract::Placement {
             id: voyager_contract::PlacementId(format!("placement-{serial}")),

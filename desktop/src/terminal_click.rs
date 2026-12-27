@@ -82,6 +82,17 @@ pub(super) fn plan(
     Ok((count > 0).then_some(Move { key, count }))
 }
 
+pub(super) fn bytes(
+    terminal: &Terminal<'_, '_>,
+    press: Press,
+    released: Option<PointCoordinate>,
+    composing: bool,
+) -> Result<Option<Vec<u8>>> {
+    plan(terminal, press, released, composing)?
+        .map(|step| super::scroll::arrows(terminal, step.key, step.count))
+        .transpose()
+}
+
 fn command_running(terminal: &Terminal<'_, '_>) -> Result<bool> {
     if terminal.is_cursor_at_prompt()? {
         return Ok(false);
@@ -100,7 +111,7 @@ fn command_running(terminal: &Terminal<'_, '_>) -> Result<bool> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Move, Press, plan};
+    use super::{Move, Press, bytes, plan};
     use libghostty_vt::{Terminal, key::Key, terminal::PointCoordinate};
 
     fn at(x: u16, y: u32) -> Press {
@@ -147,6 +158,17 @@ mod tests {
         let terminal = shell("> echo abcdef\x1b[5D");
         assert_eq!(click(&terminal, 12, 0), right(4));
         assert_eq!(click(&terminal, 8, 0), None);
+    }
+
+    #[test]
+    fn click_arrows_follow_the_programs_cursor_key_mode() {
+        let mut terminal = shell("> echo abcdef");
+        let press = at(9, 0);
+        let sent =
+            |terminal: &Terminal<'_, '_>| bytes(terminal, press, Some(press.cell), false).unwrap();
+        assert_eq!(sent(&terminal), Some(b"\x1b[D".repeat(4)));
+        terminal.vt_write(b"\x1b[?1h");
+        assert_eq!(sent(&terminal), Some(b"\x1bOD".repeat(4)));
     }
 
     #[test]
