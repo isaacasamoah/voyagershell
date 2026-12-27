@@ -29,11 +29,10 @@ impl Pane {
         };
         let released = self.cell_at(point);
         let composing = !self.composition.text.is_empty();
-        let Some(step) = super::click::plan(&self.screen.terminal, press, released, composing)?
+        let Some(bytes) = super::click::bytes(&self.screen.terminal, press, released, composing)?
         else {
             return Ok(());
         };
-        let bytes = super::scroll::arrows(&self.screen.terminal, step.key, step.count)?;
         self.send(bytes)
     }
 }
