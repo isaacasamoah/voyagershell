@@ -79,8 +79,8 @@ path back fails the check.
 | `app/src/core_reader.rs` | `Reader::receive`, `Reader::reply`, `Reader::output`, `Reader::ended` | `Read`, `ReadReply`, `ReadData`, `ReadEnd` |
 | `app/src/core_pending.rs` | `Pending::wait` timeout and its recheck under the replies lock, `Drop for Pending` | `TimeOut`, the `waiting` check in `ReadReply` |
 | `app/src/client.rs` | `Receipt::Terminal`, the terminal answer of `WeakViewer` that the front door ledger keeps | `InstallFails` frees the slot because no other strong `Viewer` exists |
-| `app/src/client_owner.rs` | `Owner::terminal`, which records `Receipt::Terminal` and replies with the `Viewer` | `InstallFails` frees the slot because no other strong `Viewer` exists |
-| `app/src/client_terminal.rs` | `open_terminal`, which calls `Core::terminal_attach` and then `Core::viewer` | `Attach`, `Install` |
+| `app/src/client/owner.rs` | `Owner::terminal`, which records `Receipt::Terminal` and replies with the `Viewer` | `InstallFails` frees the slot because no other strong `Viewer` exists |
+| `app/src/client/terminal_start.rs` | `open_terminal`, which calls `Core::terminal_attach` and then `Core::viewer` | `Attach`, `Install` |
 | `desktop/src/host.rs` | `install_viewer` | `Install`, `Replace`, `InstallFails` |
 | `desktop/src/terminal.rs` | `Pane::pump` | `Take`, `GiveCredit` |
 
@@ -101,7 +101,7 @@ is ready, the client owner holds one workspace inspect, and the canvas call that
 sent it waits synchronously on a GPUI background-executor thread for up to 22
 seconds. The model cannot express whether a pool thread is free for
 `Pane::pump` while that inspect parks one. Two facts in the code bound it. The
-owner holds at most one such inspect (`UNREADY` in `app/src/client_owner.rs`),
+owner holds at most one such inspect (`UNREADY` in `app/src/client/owner.rs`),
 and GPUI starts at least two background threads, so a thread stays free. Issue
 #439 tracks an async desktop call path that would remove the parked thread.
 

@@ -1,6 +1,6 @@
-diff --git a/app/src/client_structure.rs b/app/src/client_structure.rs
---- a/app/src/client_structure.rs
-+++ b/app/src/client_structure.rs
+diff --git a/app/src/client/owner/structure_calls.rs b/app/src/client/owner/structure_calls.rs
+--- a/app/src/client/owner/structure_calls.rs
++++ b/app/src/client/owner/structure_calls.rs
 @@ -586,8 +586,8 @@
          if records_created(scope, &request.action) {
              record_created_terminals(&mut self.created_vessels, &self.layout, &edit.candidate);

@@ -1,6 +1,6 @@
-use super::super::Message;
-use super::super::restart::{Halt, PAUSE, Programs, TurnRead, stop};
 use super::{Owner, Start};
+use crate::client::Message;
+use crate::client::restart::{Halt, PAUSE, Programs, TurnRead, stop};
 use crate::core::{Core, Error};
 use crate::core_shapes::Terminal;
 use crate::families::terminal::{Stopped, stop_verified};

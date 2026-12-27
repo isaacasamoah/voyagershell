@@ -1,7 +1,7 @@
-diff --git a/app/src/client_restart_calls.rs b/app/src/client_restart_calls.rs
+diff --git a/app/src/client/owner/restart_calls.rs b/app/src/client/owner/restart_calls.rs
 index 7dfe86f4..9dbab728 100644
---- a/app/src/client_restart_calls.rs
-+++ b/app/src/client_restart_calls.rs
+--- a/app/src/client/owner/restart_calls.rs
++++ b/app/src/client/owner/restart_calls.rs
 @@ -26,6 +26,11 @@ impl Programs for Live<'_> {
      }
  

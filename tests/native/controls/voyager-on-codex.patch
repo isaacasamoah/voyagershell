@@ -1,7 +1,7 @@
-diff --git a/app/src/client_voyager.rs b/app/src/client_voyager.rs
+diff --git a/app/src/client/owner/voyager_calls.rs b/app/src/client/owner/voyager_calls.rs
 index feacf090..ff216a6d 100644
---- a/app/src/client_voyager.rs
-+++ b/app/src/client_voyager.rs
+--- a/app/src/client/owner/voyager_calls.rs
++++ b/app/src/client/owner/voyager_calls.rs
 @@ -312,7 +312,7 @@ impl Owner {
                  match voyager_start::standing(agent, core.terminal_get(&backend.0), &session) {
                      Standing::Running => {

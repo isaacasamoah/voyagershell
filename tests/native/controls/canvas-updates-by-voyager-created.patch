@@ -1,6 +1,6 @@
-diff --git a/app/src/client_reply.rs b/app/src/client_reply.rs
---- a/app/src/client_reply.rs
-+++ b/app/src/client_reply.rs
+diff --git a/app/src/client/reply.rs b/app/src/client/reply.rs
+--- a/app/src/client/reply.rs
++++ b/app/src/client/reply.rs
 @@ -43,8 +43,11 @@
          &self,
          vessel: VesselId,

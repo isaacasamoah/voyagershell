@@ -101,8 +101,8 @@ impl Calls for Client {
 
 #[cfg(test)]
 mod tests {
-    use super::super::{Message, PendingCall};
     use super::*;
+    use crate::client::{Message, PendingCall};
     use crate::core::Error;
     use crate::families::voyage_close::{Confirmed, execute};
     use serde_json::json;
@@ -130,7 +130,7 @@ mod tests {
             replies: crate::replies::Replies::default(),
             served: Arc::default(),
             package_revision: Arc::new(AtomicU64::new(0)),
-            readiness: Arc::new(super::super::ready::Readiness::open()),
+            readiness: Arc::new(crate::client::ready::Readiness::open()),
             settings: crate::settings::Store::unbound(),
             binding: crate::voyager_binding::Binding::unbound(),
             restart: crate::client::Restart::default(),
