@@ -1,6 +1,6 @@
 ---
 name: core-viewers
-description: Model-check VoyagerShell's Core terminal viewer slots and output buffers with TLA+. Use when a change touches Viewer, WeakViewer or Lease in app/src/core/viewer.rs, Stream or Streams in app/src/core.rs, the terminal receipt in app/src/client.rs that the front door ledger keeps, the Core reader in app/src/core/reader.rs, the Core writer thread, terminal_attach, Core::begin, Pending::wait, install_viewer in desktop/src/host.rs or the take/credit pump in desktop/src/terminal.rs. It does not cover terminal rendering, input bytes or Herdr Core itself.
+description: Model-check VoyagerShell's Core terminal viewer slots and output buffers with TLA+. Use when a change touches Viewer, WeakViewer or Lease in app/src/core/viewer.rs, Stream or Streams in app/src/core/connection.rs, the terminal receipt in app/src/client.rs that the front door ledger keeps, the Core reader in app/src/core/reader.rs, the Core writer thread, terminal_attach, Core::begin, Pending::wait, install_viewer in desktop/src/host.rs or the take/credit pump in desktop/src/terminal.rs. It does not cover terminal rendering, input bytes or Herdr Core itself.
 ---
 
 # Core viewer slots
@@ -68,9 +68,11 @@ path back fails the check.
 
 | File | Items | Model |
 |---|---|---|
-| `app/src/core.rs` | `Stream::occupied`, `Streams::occupied` | `Occupied`, `OccupiedCount` |
-| `app/src/core.rs` | `VIEW_LIMIT`, `TOTAL_LIMIT`, `VIEWER_LIMIT` | `ViewLimit`, `TotalLimit`, `ViewerLimit` |
-| `app/src/core.rs` | `enqueue`, control queue capacity 64 | `Enqueue`, `TryEnqueue`, `ControlCapacity` |
+| `app/src/core/connection.rs` | `Stream::occupied`, `Streams::occupied` | `Occupied`, `OccupiedCount` |
+| `app/src/core/connection.rs` | `VIEW_LIMIT`, `TOTAL_LIMIT` | `ViewLimit`, `TotalLimit` |
+| `app/src/core.rs` | `VIEWER_LIMIT` | `ViewerLimit` |
+| `app/src/core/connection.rs` | `enqueue` | `Enqueue`, `TryEnqueue` |
+| `app/src/core.rs` | control queue capacity 64 | `ControlCapacity` |
 | `app/src/core/viewer.rs` | `Viewer::send` | `Enqueue` |
 | `app/src/core.rs` | `Core::terminal_attach` slot check, `Core::begin` and its `attaches` set | `Attach` |
 | `app/src/core/viewer.rs` | `Lease::close`, `Lease::release`, `Drop for Lease`, `WeakViewer::upgrade` | `Replace`, `InstallFails` |

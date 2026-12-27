@@ -1,4 +1,4 @@
-use super::{Core, Error};
+use super::connection::{Core, Error};
 use crate::core_shapes::{HelloParams, HelloResult};
 use serde_json::{Value, json};
 use std::io::{BufRead, Read, Write};

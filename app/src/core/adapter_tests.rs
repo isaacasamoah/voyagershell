@@ -1,5 +1,7 @@
+use super::connection::Stream;
 use super::*;
 use crate::core_shapes::HelloResult;
+use std::collections::VecDeque;
 
 fn applied(activity: &Arc<Mutex<Activity>>) {
     let mut facts = activity.lock().unwrap();

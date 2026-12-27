@@ -16,13 +16,13 @@ Its guide is [docs/terminal.md](terminal.md).
 Owns files:
 
 - `app/src/core.rs`
+- `app/src/core/connection.rs`
 - `app/src/core_endpoint.rs`
 - `app/src/core/hello.rs`
 - `app/src/core/pending.rs`
 - `app/src/core/reader.rs`
 - `app/src/core_state.rs`
 - `app/src/core/viewer.rs`
-- `app/src/client/core_calls.rs`
 - `app/src/wire.rs`
 - `app/src/core/adapter_tests.rs`
 - `app/src/core/slot_tests.rs`
@@ -56,6 +56,7 @@ Owns files:
 - `app/src/voyager_agent/codex_run.rs`
 - `app/src/voyager_agent/codex_run_tests.rs`
 - `app/src/voyager_agent/codex_standin.rs`
+- `app/src/client/core_calls.rs`
 - `app/src/client/owner.rs`
 - `app/src/client/owner/tests.rs`
 - `app/src/core_session.rs`
