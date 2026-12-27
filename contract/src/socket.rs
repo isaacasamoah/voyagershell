@@ -121,6 +121,8 @@ pub struct VoyageOverview {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Overview {
     pub status: VesselStatus,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile: Option<String>,
     pub voyages: Vec<VoyageOverview>,
 }
 

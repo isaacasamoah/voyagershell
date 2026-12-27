@@ -34,6 +34,8 @@ pub(crate) fn voyages(
 pub struct Printed<'a> {
     kind: &'static str,
     picture: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    profile: Option<&'a str>,
     status: &'a VesselStatus,
 }
 
@@ -41,6 +43,7 @@ pub fn printed(overview: &Overview) -> Printed<'_> {
     Printed {
         kind: "status",
         picture: picture(&overview.voyages),
+        profile: overview.profile.as_deref(),
         status: &overview.status,
     }
 }
@@ -465,6 +468,7 @@ mod tests {
                 version: 7,
                 placements: Vec::new(),
             },
+            profile: Some("/profile".into()),
             voyages: voyages(&layout, &VesselId("vessel-1".into()), &BTreeMap::new()),
         };
         let text = serde_json::to_string(&printed(&overview)).unwrap();
@@ -476,6 +480,7 @@ mod tests {
         assert!(kind < picture && picture < status);
         let value: serde_json::Value = serde_json::from_str(&text).unwrap();
         assert_eq!(value["kind"], "status");
+        assert_eq!(value["profile"], "/profile");
         assert_eq!(value["status"]["version"], "7");
         assert_eq!(value["status"]["vessel"], "vessel-1");
         assert!(value["status"]["placements"].is_array());

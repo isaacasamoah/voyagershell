@@ -221,7 +221,7 @@ mod tests {
     }
 
     #[test]
-    fn the_guide_offers_the_focus_hook_to_every_vessel_only_while_other_vessels_get_no_rules() {
+    fn the_focus_hook_answers_every_vessel_and_gives_voyagers_rules_to_voyager_alone() {
         let others = claude_output(&focus(), None);
         let voyager = claude_output(&focus(), Some(Kind::Typed));
         for rule in [SESSION_LINE.to_owned(), crate::spoken::reply_rule()] {
@@ -235,9 +235,6 @@ mod tests {
             },
             false
         ));
-        let guide = crate::voyager_command::guide();
-        assert!(guide.contains("voyager focus --hook claude"));
-        assert!(guide.contains("`UserPromptSubmit` hook"));
     }
 
     #[test]

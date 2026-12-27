@@ -14,14 +14,17 @@ const USAGE: &str = "Usage: voyager status
        voyager do peek '<context json>'
        voyager do vessel '<request json>'
        voyager do worktree '<request json>'
+       voyager do --help
        voyager --skill
        voyager --version
        voyager start
        voyager update [--from <build folder>]
        voyager rollback
        voyager uninstall
-Run status, focus, reply, skills and do inside a VoyagerShell Vessel. `voyager --skill` prints the agent guide.
+Run status, focus, reply, skills and do inside a VoyagerShell Vessel. `voyager --skill` prints the agent guide, and `voyager do --help` prints an example of each request.
 start, update, rollback and uninstall run from an installed build and need no Vessel.";
+
+const HELP: &str = "Run `voyager do --help` for an example of each request";
 
 fn parse(arguments: &[String]) -> Result<SocketRequest, String> {
     match arguments {
@@ -35,20 +38,20 @@ fn parse(arguments: &[String]) -> Result<SocketRequest, String> {
                 .map(|request| SocketRequest::Workspace {
                     request: Box::new(request),
                 })
-                .map_err(|error| format!("Invalid workspace request: {error}")),
+                .map_err(|error| format!("Invalid workspace request: {error}. {HELP}")),
             "peek" => serde_json::from_str::<Context>(request)
                 .map(|target| SocketRequest::Peek { target })
-                .map_err(|error| format!("Invalid peek target: {error}")),
+                .map_err(|error| format!("Invalid peek target: {error}. {HELP}")),
             "vessel" => serde_json::from_str::<VesselRequest>(request)
                 .map(|request| SocketRequest::Vessel {
                     request: Box::new(request),
                 })
-                .map_err(|error| format!("Invalid vessel request: {error}")),
+                .map_err(|error| format!("Invalid vessel request: {error}. {HELP}")),
             "worktree" => serde_json::from_str::<worktree::Request>(request)
                 .map(|request| SocketRequest::Worktree {
                     request: Box::new(request),
                 })
-                .map_err(|error| format!("Invalid worktree request: {error}")),
+                .map_err(|error| format!("Invalid worktree request: {error}. {HELP}")),
             _ => Err(USAGE.into()),
         },
         _ => Err(USAGE.into()),
@@ -301,7 +304,13 @@ fn main() -> ExitCode {
             ),
             None => print!(""),
         }
-        print!("{}", voyager_app::voyager_command::guide());
+        let voyager = std::env::var_os(voyager_app::voyager_agent::BACKGROUND).is_some();
+        print!("{}", voyager_app::voyager_command::guide(voyager));
+        return ExitCode::SUCCESS;
+    }
+    if matches!(arguments.as_slice(), [verb, flag] if verb == "do" && (flag == "--help" || flag == "-h"))
+    {
+        print!("{}", voyager_app::voyager_command::help());
         return ExitCode::SUCCESS;
     }
     if matches!(arguments.as_slice(), [flag] if flag == "--version") {

@@ -118,6 +118,7 @@ pub(super) fn services(call: &Call) -> Services {
         call: call.clone(),
         activities: Arc::new(Default::default),
         tools: Arc::new(Refusing),
+        profile: None,
     }
 }
 

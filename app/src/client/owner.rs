@@ -207,7 +207,9 @@ impl Owner {
         }
         Self {
             cwd,
-            launches: profile.map(|profile| profile.join("launches.json")),
+            launches: profile
+                .as_ref()
+                .map(|profile| profile.join("launches.json")),
             content,
             adoptions: Adoptions::new(client.placement_notice.clone()),
             sockets: Sockets::new(
@@ -216,6 +218,7 @@ impl Owner {
                     call,
                     activities,
                     tools: Arc::new(client.clone()),
+                    profile: profile.and_then(|profile| std::path::absolute(profile).ok()),
                 },
                 binding,
                 client.replies(),

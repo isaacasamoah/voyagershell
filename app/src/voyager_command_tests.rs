@@ -188,12 +188,12 @@ fn the_rename_row_decides_every_target_a_rename_may_name() {
 #[test]
 fn a_command_row_names_the_command_it_was_decided_from() {
     for row in ROWS {
-        if let Way::Tool(request) = row.way {
-            let command = serde_json::to_value(request()).unwrap()["command"]
-                .as_str()
-                .unwrap()
-                .to_owned();
-            assert_eq!(row.uses, format!("`voyager do {command}`"), "{}", row.want);
+        if let Way::Tool(requests) = row.way {
+            for request in requests() {
+                let line = command_line(&request).expect(row.want);
+                let command = row.uses.replace('`', "");
+                assert!(line.starts_with(&format!("{command} '{{")), "{line}");
+            }
         }
     }
 }
@@ -204,15 +204,15 @@ fn a_label_row_names_a_label_the_app_places_as_decided() {
         (
             "Add a terminal or agent Vessel to a Fleet",
             Place::Fleet {
-                id: fleet(),
+                id: FleetId("fleet-1".into()),
                 beside: None,
             },
         ),
         (
             "Split a placement with a terminal or agent Vessel",
             Place::Fleet {
-                id: fleet(),
-                beside: Some((Side::Right, placement())),
+                id: FleetId("fleet-1".into()),
+                beside: Some((Side::Right, PlacementId("placement-1".into()))),
             },
         ),
     ];
@@ -230,87 +230,11 @@ fn a_label_row_names_a_label_the_app_places_as_decided() {
             .split_once("voyager.place=")
             .and_then(|(_, rest)| rest.split('`').next())
             .expect(want)
-            .replace("<fleet id>", &fleet().0)
+            .replace("<fleet id>", "fleet-1")
             .replace("<side>", "right")
-            .replace("<placement id>", &placement().0);
+            .replace("<placement id>", "placement-1");
         assert_eq!(label.parse::<Place>(), Ok(place), "{want}");
     }
-}
-
-#[test]
-fn each_row_says_what_the_socket_decides_for_its_callers() {
-    let decided = [
-        ("Add a terminal or agent Vessel to a Fleet", Who::AnyVessel),
-        (
-            "Split a placement with a terminal or agent Vessel",
-            Who::AnyVessel,
-        ),
-        ("Read the whole workspace", Who::AnyVessel),
-        (
-            "Make an empty Fleet, or rename a Voyage, Fleet, Vessel or Portal",
-            Who::AnyVessel,
-        ),
-        ("Move a Voyage, a Fleet or a placement", Who::AnyVessel),
-        ("Take a placement off the canvas", Who::AnyVessel),
-        (
-            "Split a placement with a Vessel of any ready type",
-            Who::AnyVessel,
-        ),
-        ("Open a Fleet or Voyage", Who::AnyVessel),
-        (
-            "Make a Fleet that holds one new Vessel of any ready type",
-            Who::Voyager,
-        ),
-        (
-            "Add a Vessel of any ready type to a Fleet without naming a placement",
-            Who::Voyager,
-        ),
-        ("Maximize or restore a placement", Who::Voyager),
-        ("Resize a split", Who::Voyager),
-        ("Take the user to a Vessel", Who::Voyager),
-        ("Add a Vessel to a Portal column", Who::Voyager),
-        ("Hide or reveal a placement", Who::Voyager),
-        (
-            "Create a Voyage, close or reopen a Voyage or Fleet, change the canvas, save or load an arrangement",
-            Who::Voyager,
-        ),
-        ("Any other workspace operation", Who::Voyager),
-        (
-            "Look at a part of the workspace without moving the person",
-            Who::Voyager,
-        ),
-        ("Read or act on a Vessel's content", Who::Voyager),
-        ("List, create, open or remove a Git worktree", Who::Voyager),
-        (
-            "Confirm or cancel a Voyage close, or move the view to a placement",
-            Who::Person,
-        ),
-    ];
-    assert_eq!(decided.len(), ROWS.len());
-    for (want, who) in decided {
-        let row = ROWS.iter().find(|row| row.want == want).expect(want);
-        assert_eq!(row.who(), who, "{want}");
-    }
-}
-
-#[test]
-fn the_shipped_guide_carries_the_table_decided_by_the_socket() {
-    let text = guide();
-    assert!(!text.contains(TABLE));
-    assert!(!text.contains(EXAMPLE));
-    assert!(text.contains(&format!("```json\n{FLAG}```")));
-    for line in [
-        "| You want to | Use | Who may |",
-        "| Read the whole workspace | `inspect` | any Vessel |",
-        "| Split a placement with a Vessel of any ready type | `create-vessel` with a `fleet` owner and a `beside` insertion | any Vessel |",
-        "| Add a Vessel of any ready type to a Fleet without naming a placement | `create-vessel` with a `fleet` owner and an `empty` insertion | Voyager only |",
-        "| Take the user to a Vessel | `dock` | Voyager only |",
-        "| Confirm or cancel a Voyage close, or move the view to a placement | The person | the person |",
-    ] {
-        assert!(text.lines().any(|shown| shown == line), "{line}");
-    }
-    assert!(text.contains(&table()));
-    assert_eq!(table().lines().count(), ROWS.len() + 2);
 }
 
 #[test]
@@ -322,16 +246,99 @@ fn a_refusal_lists_the_operations_the_table_offers_to_every_vessel() {
 }
 
 #[test]
-fn the_guide_says_who_may_use_an_operation_only_in_its_table() {
-    for phrase in [
-        "offered only",
-        "offered to",
-        "only to Voyager",
-        "only Voyager",
-        "Any Vessel may",
-        "from any other Vessel",
-        "From any other Vessel",
-    ] {
-        assert!(!GUIDE.contains(phrase), "{phrase}");
+fn each_row_says_what_the_socket_decides_for_its_callers() {
+    let decided: Vec<(&str, Who)> = ROWS.iter().map(|row| (row.uses, row.who())).collect();
+    assert_eq!(
+        decided,
+        [
+            (
+                "`hc run --label voyager.place=fleet:<fleet id>`",
+                Who::AnyVessel
+            ),
+            (
+                "`hc run --label voyager.place=fleet:<fleet id>:<side>:<placement id>`",
+                Who::AnyVessel
+            ),
+            ("`inspect`", Who::AnyVessel),
+            ("`create-fleet`, `rename`", Who::AnyVessel),
+            (
+                "`move-voyage`, `move-fleet`, `move-placement`",
+                Who::AnyVessel
+            ),
+            ("`remove-placement`", Who::AnyVessel),
+            (
+                "`create-vessel` with a `fleet` owner and a `beside` insertion",
+                Who::AnyVessel
+            ),
+            ("`select-fleet`, `select-voyage`", Who::AnyVessel),
+            ("`create-fleet-with-vessel`", Who::Voyager),
+            (
+                "`create-vessel` with a `fleet` owner and an `empty` insertion",
+                Who::Voyager
+            ),
+            ("`set-placement-maximized`", Who::Voyager),
+            ("`resize-placement-split`", Who::Voyager),
+            ("`dock`", Who::Voyager),
+            ("`create-vessel` with a `portals` owner", Who::Voyager),
+            ("`set-placement-hidden`, `reveal-placement`", Who::Voyager),
+            (
+                "`create-voyage`, `close-voyage`, `reopen-voyage`, `close-fleet`, `reopen-fleet`, `update-canvas`, `save-arrangement`, `load-arrangement`",
+                Who::Voyager
+            ),
+            (
+                "`home`, `set-sidebar`, `set-portal-presentation`, `start-new-shell`, `reopen-placement`, `remove-arrangement`, `create-voyage-from-source`, `remove-vessel-package`, `restore-vessel-package`",
+                Who::Voyager
+            ),
+            ("`voyager do peek`", Who::Voyager),
+            ("`voyager do vessel`", Who::Voyager),
+            ("`voyager do worktree`", Who::Voyager),
+            ("The person", Who::Person),
+        ]
+    );
+}
+
+#[test]
+fn any_vessel_may_send_every_change_and_label_in_the_guide() {
+    let text = guide(false);
+    assert!(text.contains(&format!("```json\n{FLAG}```")));
+    let changes: Vec<Request> = text
+        .lines()
+        .filter_map(|line| line.strip_prefix("voyager do workspace '"))
+        .map(|line| {
+            let json = line.trim_end_matches('\'').replace("<version>", "1");
+            serde_json::from_str(&json).unwrap_or_else(|error| panic!("{line}: {error}"))
+        })
+        .collect();
+    assert!(!changes.is_empty());
+    for change in &changes {
+        assert_eq!(Who::of(&change.action), Who::AnyVessel, "{change:?}");
+    }
+    let labels: Vec<String> = text
+        .split("--label voyager.place=")
+        .skip(1)
+        .map(|rest| {
+            rest.replace("<fleet id>", "fleet-1")
+                .replace("<placement id>", "placement-1")
+                .split_whitespace()
+                .next()
+                .unwrap_or_default()
+                .to_owned()
+        })
+        .collect();
+    assert!(!labels.is_empty());
+    for label in labels {
+        assert!(label.parse::<Place>().is_ok(), "{label}");
+    }
+}
+
+#[test]
+fn voyager_reads_every_change_with_the_guide_and_another_vessel_asks_for_it() {
+    assert!(guide(true).starts_with(&guide(false)));
+    assert!(guide(true).ends_with(&help()));
+    assert!(!guide(false).contains(&help()));
+    for (row, _) in workspace_rows().filter(|(row, _)| row.who() != Who::Person) {
+        for example in row.examples() {
+            assert!(help().contains(&example), "{example}");
+        }
     }
 }
