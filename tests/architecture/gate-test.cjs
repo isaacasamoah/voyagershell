@@ -755,3 +755,189 @@ test("principle ids come from the principle entries only", () => {
   ].join("\n");
   assert.deepStrictEqual(principleIds(toml), ["first", "second"]);
 });
+
+const UNLIMITED = [
+  ["size", () => large().tree, SIZE, "file-size: app/src/tests.rs"],
+  [
+    "literal",
+    () => scratch({ "app/src/panels.rs": PLANTED_FUNCTION }),
+    SKIPPING,
+    `${PLANTED}: "${MARKER}" in app/src/panels.rs`,
+  ],
+];
+
+for (const [kind, planted, rules, id] of UNLIMITED)
+  test(`a recorded ${kind} entry without a numeric limit is refused`, () => {
+    const result = run(planted(), { rules, known: known({ id }) });
+    assert.strictEqual(result.status, 2, result.out + result.err);
+    assert.strictEqual(
+      result.err,
+      `architecture gate: Known size violation needs a numeric limit: ${id}\n`,
+    );
+  });
+
+const TEST_CODE = [
+  ["a file named tests.rs", "app/src/content/tests.rs", PLANTED_FUNCTION],
+  ["a file named _test.rs", "app/src/panels_test.rs", PLANTED_FUNCTION],
+  ["a file under a tests folder", "app/src/tests/planted.rs", PLANTED_FUNCTION],
+  [
+    "a #[test] function in an ordinary file",
+    "app/src/panels.rs",
+    `\n#[test]\nfn planted_type() {\n    assert_eq!("${MARKER}", "${MARKER}");\n}\n`,
+  ],
+];
+
+for (const [form, file, text] of TEST_CODE)
+  test(`rule scope that skips tests passes the literal in ${form} and scanning finds it`, () => {
+    const tree = scratch();
+    append(tree, file, text);
+    expectPass(run(tree, { rules: SKIPPING }));
+    expectFailure(run(tree, { rules: SCANNING }), `${FAILING} ${file} has`);
+  });
+
+const DEEP_CHILD = "rs:voyager_app::content::package::inner";
+
+for (const [name, parentUses, childUses] of [
+  [
+    "a parent that uses a module inside its child",
+    `${DEEP_CHILD}::deep`,
+    "app/src/content/package.rs",
+  ],
+  [
+    "a module inside a child that uses the parent",
+    "rs:voyager_app::content::package::pack",
+    "app/src/content/package/inner.rs",
+  ],
+])
+  test(`${name} counts as a use of the child`, () => {
+    const tree = scratch();
+    write(
+      tree,
+      "app/src/content.rs",
+      `pub mod package;\nuse ${parentUses.replace("rs:voyager_app", "crate")};\npub struct Shape;\n`,
+    );
+    write(
+      tree,
+      "app/src/content/package.rs",
+      "pub mod inner;\npub fn pack() {}\n",
+    );
+    write(tree, "app/src/content/package/inner.rs", "pub fn deep() {}\n");
+    expectPass(run(tree, { rules: CHILDREN }));
+    append(tree, childUses, "use crate::content::Shape as _planted;\n");
+    expectFailure(
+      run(tree, { rules: CHILDREN }),
+      `NEW no-child-cycles: ${CHILD_CYCLE}`,
+    );
+  });
+
+const WIDENED = rulesOf("families-no-widened-visibility");
+const WIDENED_LINE =
+  "NEW families-no-widened-visibility: pub(super in app/src/families/voyage_close.rs has 1 hits, over the limit of 0";
+
+test("a forbid_text pattern inside a comment does not count", () => {
+  const tree = scratch();
+  append(
+    tree,
+    "app/src/families/voyage_close.rs",
+    "// pub(super) fn planted() {}\n/* pub(super) fn planted() {} */\n",
+  );
+  expectPass(run(tree, { rules: WIDENED }));
+  append(
+    tree,
+    "app/src/families/voyage_close.rs",
+    "pub(super) fn planted() {}\n",
+  );
+  expectFailure(run(tree, { rules: WIDENED }), WIDENED_LINE);
+});
+
+test("a file matched by a forbid_literal exclude is not reported", () => {
+  const tree = scratch();
+  append(tree, "app/src/content/requests.rs", PLANTED_FUNCTION);
+  append(tree, "app/src/panels.rs", PLANTED_FUNCTION);
+  const result = run(tree, {
+    rules: `${SKIPPING}    exclude: ['app/src/content/*']\n`,
+  });
+  expectFailure(result, `${FAILING} app/src/panels.rs has 1 literals`);
+  assert.ok(!result.out.includes("app/src/content/requests.rs"), result.out);
+});
+
+test("a star in a root matches within one folder only", () => {
+  const tree = scratch();
+  append(tree, "app/src/content/requests.rs", PLANTED_FUNCTION);
+  const rules = SKIPPING.replace("['app/src/**']", "['app/src/*.rs']");
+  expectPass(run(tree, { rules }));
+  append(tree, "app/src/panels.rs", PLANTED_FUNCTION);
+  expectFailure(
+    run(tree, { rules }),
+    `${FAILING} app/src/panels.rs has 1 literals`,
+  );
+});
+
+test("a Python script in an excluded place passes the Python proving rule", () => {
+  const tree = scratch();
+  write(tree, "experiments/planted/run.py", "print('planted')\n");
+  write(tree, ".claude/hooks/planted.py", "print('planted')\n");
+  write(tree, "desktop/prepare-sdk.py", "print('planted')\n");
+  expectPass(run(tree, { rules: rulesOf("no-new-python-proving") }));
+});
+
+test("the Voyage close family using a shared module passes", () => {
+  const tree = scratch();
+  edit(
+    tree,
+    "app/src/families/voyage_close.rs",
+    (text) => `use crate::scope as _planted;\n${text}`,
+  );
+  expectPass(run(tree, { rules: rulesOf("voyage-close-not-on-client") }));
+});
+
+const AGENTS = rulesOf("agents-type-has-one-home");
+const AGENTS_FUNCTION = `\nfn planted_type() -> &'static str {\n    "agents"\n}\n`;
+
+test("the agents type id outside its home fails", () => {
+  const tree = scratch();
+  append(tree, "app/src/panels.rs", AGENTS_FUNCTION);
+  append(tree, "desktop/src/main.rs", AGENTS_FUNCTION);
+  expectFailure(
+    run(tree, { rules: AGENTS }),
+    'NEW agents-type-has-one-home: "agents" in app/src/panels.rs has 1 literals, over the limit of 0',
+    'NEW agents-type-has-one-home: "agents" in desktop/src/main.rs has 1 literals, over the limit of 0',
+  );
+});
+
+test("the agents type id in its home passes", () => {
+  const tree = scratch();
+  write(tree, "app/src/vessel_type.rs", AGENTS_FUNCTION);
+  expectPass(run(tree, { rules: AGENTS }));
+});
+
+const ADMISSION = rulesOf("vessel-type-admitted-in-one-place");
+const ADMISSION_HOMES = {
+  "app/src/content.rs":
+    "pub mod description;\npub struct Owner;\nimpl Owner {\n    pub fn require_available(&self, type_id: &str) -> Result<(), String> {\n        description::require_available(type_id)\n    }\n}\n",
+  "app/src/content/description.rs":
+    "pub fn require_available(_type_id: &str) -> Result<(), String> {\n    Ok(())\n}\n",
+  "app/src/client/owner/structure_calls.rs":
+    "fn create(owner: &crate::content::Owner, type_id: &str) -> Result<(), String> {\n    owner.require_available(type_id)\n}\n",
+};
+const SECOND_ADMISSION =
+  '\nfn planted(owner: &crate::content::Owner) -> Result<(), String> {\n    owner.require_available("tally")\n}\n';
+
+test("admitting a Vessel type only where Vessels are created passes", () => {
+  const tree = scratch(ADMISSION_HOMES);
+  append(
+    tree,
+    "app/src/panels.rs",
+    `\n#[cfg(test)]\nmod planted {${SECOND_ADMISSION}}\n`,
+  );
+  expectPass(run(tree, { rules: ADMISSION }));
+});
+
+test("a second caller that admits a Vessel type fails", () => {
+  const tree = scratch(ADMISSION_HOMES);
+  append(tree, "app/src/workspace.rs", SECOND_ADMISSION);
+  expectFailure(
+    run(tree, { rules: ADMISSION }),
+    "NEW vessel-type-admitted-in-one-place: require_available in app/src/workspace.rs has 1 literals, over the limit of 0",
+  );
+});

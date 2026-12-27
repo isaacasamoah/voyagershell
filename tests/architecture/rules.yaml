@@ -102,3 +102,13 @@ rules:
   - id: intended-edges
     principle: one-source-for-each-fact
     check: intended_edges
+  - id: vessel-type-admitted-in-one-place
+    principle: one-source-for-each-fact
+    check: forbid_literal
+    terms: [require_available]
+    owners:
+      - app/src/content.rs
+      - app/src/content/description.rs
+      - app/src/client/owner/structure_calls.rs
+    roots: ['app/src/**']
+    tests: skip
