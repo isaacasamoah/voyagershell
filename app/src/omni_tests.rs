@@ -1,4 +1,5 @@
 use super::*;
+use crate::core::scripted::{Answer, Script, plant, terminal};
 use std::sync::Mutex;
 use voyager_principles::serves;
 
@@ -566,6 +567,90 @@ fn a_clip_that_never_fits_is_rendered_five_times() {
     assert_eq!(renders.of(Phrase::Sent), 5);
 }
 
+fn engine_files() -> Files {
+    Files {
+        server: "/s/llama-server".into(),
+        model: "/m/model.gguf".into(),
+        projector: "/m/mmproj.gguf".into(),
+    }
+}
+
+fn engine_starts(script: &Script) -> usize {
+    script
+        .requests("terminal.run")
+        .iter()
+        .filter(|run| run["name"] == NAME)
+        .count()
+}
+
+#[test]
+fn an_engine_start_core_does_not_confirm_is_reported_and_never_repeated() {
+    let session = "voyager-scripted-engine-start";
+    let script = plant(session, |method, params, _| {
+        (method == "terminal.run" && params["name"] == NAME).then_some(Answer::Refuse("internal"))
+    });
+    let client = Client::open(session.into(), "/tmp".into());
+    let started = launch(&client, &engine_files(), &settings(Path::new("/unused")));
+    let Err(Fault::Failed(reason)) = started else {
+        panic!("{started:?}");
+    };
+    assert!(
+        reason.starts_with("The voice engine was not started"),
+        "{reason}"
+    );
+    assert_eq!(engine_starts(&script), 1);
+}
+
+#[test]
+fn an_engine_stop_core_does_not_confirm_is_reported_and_never_repeated() {
+    let session = "voyager-scripted-engine-stop";
+    let script = plant(session, |method, _, _| {
+        (method == "terminal.kill").then_some(Answer::Refuse("internal"))
+    });
+    let mut engine = terminal("t1", "live", None);
+    engine["labels"] = json!({"voyager.service": "voice-engine"});
+    engine["argv"] = json!(["/s/llama-server"]);
+    script.seed_terminal(engine);
+    let client = Client::open(session.into(), "/tmp".into());
+    let running = Running {
+        terminal: "t1".into(),
+        port: 1,
+    };
+    assert!(stop(&client, &running, &engine_files()).is_err());
+    assert_eq!(script.requests("terminal.kill").len(), 1);
+}
+
+#[test]
+fn an_engine_that_ends_while_it_loads_is_reported_without_waiting_for_the_whole_load() {
+    let session = "voyager-scripted-engine-ends";
+    let script = plant(session, |_, _, _| None);
+    let client = Client::open(session.into(), "/tmp".into());
+    let ending = script.clone();
+    let began = Instant::now();
+    let watcher = std::thread::spawn(move || {
+        while engine_starts(&ending) == 0 {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        for address in ["t1", "t2"] {
+            ending.end_terminal(address);
+        }
+    });
+    let started = launch(&client, &engine_files(), &settings(Path::new("/unused")));
+    assert_eq!(
+        started,
+        Err(Fault::Failed(
+            "The voice engine stopped while loading".into()
+        ))
+    );
+    assert!(began.elapsed() < Duration::from_secs(30));
+    watcher.join().unwrap();
+}
+
+serves!(
+    Principle::EveryEffectIsKnown,
+    an_engine_start_core_does_not_confirm_is_reported_and_never_repeated,
+    an_engine_stop_core_does_not_confirm_is_reported_and_never_repeated
+);
 serves!(
     Principle::VoiceIsThePersons,
     a_hearing_request_carries_only_the_recording_and_asks_the_local_engine_once
