@@ -1,0 +1,12 @@
+diff --git a/app/src/client/owner/structure_calls.rs b/app/src/client/owner/structure_calls.rs
+--- a/app/src/client/owner/structure_calls.rs
++++ b/app/src/client/owner/structure_calls.rs
+@@ -294,7 +294,7 @@ impl Owner {
+             program,
+             ..Resume::default()
+         };
+-        self.decide(request, scope, reply, resume, (expected, close));
++        self.decide(request, scope, reply, resume, (self.version, close));
+     }
+ 
+     pub(super) fn close_done(
