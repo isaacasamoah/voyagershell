@@ -1,7 +1,7 @@
-diff --git a/app/src/vessel_socket.rs b/app/src/vessel_socket.rs
---- a/app/src/vessel_socket.rs
-+++ b/app/src/vessel_socket.rs
-@@ -218,6 +218,9 @@
+diff --git a/app/src/offered.rs b/app/src/offered.rs
+--- a/app/src/offered.rs
++++ b/app/src/offered.rs
+@@ -13,6 +13,9 @@ fn beside_in_fleet(destination: &ContentDestination) -> bool {
  }
  
  pub(crate) fn offered(action: &Action, bound: bool) -> bool {
