@@ -149,8 +149,7 @@ ends every program Core started in the session, and the dialog says that
 Ctrl+Q keeps them instead.
 
 The entry and dialog are in the canvas package. A newer build replaces a
-canvas file the person has not edited and keeps an edited one, as
-[First-party profile files](content.md#first-party-profile-files) describes.
+canvas file the person has not edited and keeps an edited one.
 
 ## Program-reported activity
 

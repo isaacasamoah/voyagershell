@@ -78,4 +78,35 @@ mod tests {
         let problems = load(broken.to_string().as_bytes(), &environment).unwrap_err();
         assert_eq!(problems.len(), 2, "{problems:?}");
     }
+
+    #[test]
+    fn the_catalogue_lists_terminal_agent_and_agents_and_the_terminal_types_read_the_screen_while_docked()
+     {
+        use voyager_contract::content::{BackendDecl, BackendKind, DockTrigger};
+        let catalogue: Vec<String> = crate::content::discover()
+            .unwrap()
+            .types
+            .into_iter()
+            .map(|kind| kind.type_id)
+            .collect();
+        assert_eq!(catalogue, ["terminal", "agent", "agents"]);
+        for id in ["terminal", "agent"] {
+            let manifest = find(id).expect("the bundled manifest is listed");
+            assert_eq!(
+                manifest.backend,
+                Some(BackendDecl {
+                    kind: BackendKind::CoreTerminal
+                }),
+                "{id}"
+            );
+            assert!(manifest.actions.is_empty(), "{id}");
+            let screen = manifest
+                .dock
+                .iter()
+                .find(|entry| entry.id == "screen")
+                .expect("the screen dock entry is declared");
+            assert_eq!(screen.trigger, DockTrigger::WhileDocked, "{id}");
+            assert_eq!(screen.read, "screen", "{id}");
+        }
+    }
 }

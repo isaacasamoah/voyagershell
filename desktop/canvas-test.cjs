@@ -3364,3 +3364,119 @@ test("a restart the owner could not queue shows the owner's refusal in the Setti
     "Workspace busy or unavailable; nothing was queued",
   ]);
 });
+
+function refusedOpeningCanvas() {
+  const notice = {
+    revision: "3",
+    closeRevision: "0",
+    navigationRevision: "0",
+    dockRevision: "0",
+    packageRevision: "0",
+  };
+  const fleet = {
+    id: "fleet-4",
+    name: "Fleet 1",
+    placements: [{ id: "placement-3", vessel: "content-2", name: "First" }],
+    root: { kind: "leaf", placement: "placement-3" },
+  };
+  const reply = {
+    requestId: "inspect",
+    status: "applied",
+    version: "3",
+    fresh: true,
+    createdVessels: [],
+    createdWorkspace: false,
+    layout: {
+      view: "fleet",
+      selectedVoyage: "voyage-1",
+      selectedFleet: fleet.id,
+      context: { kind: "fleet", id: fleet.id },
+      lastVessels: [],
+      vessels: [{ id: "content-2", typeId: "terminal", backend: "backend-1" }],
+      voyages: [
+        { id: "voyage-1", name: "Voyager", portals: [], fleets: [fleet] },
+      ],
+    },
+  };
+  const opened = [];
+  const { Canvas, inspectNotice } = new Function(
+    "View",
+    "window",
+    "workspace_notice",
+    "invoke",
+    "openTerminal",
+    "TerminalState",
+    workspaceSource("VOYAGER_WORKSPACE_SOURCE", "const Canvas = class") +
+      "\nreturn { Canvas, inspectNotice };",
+  )(
+    class {},
+    { has_active_dialog: () => false },
+    () => notice,
+    async () => reply,
+    async (vessel) => {
+      opened.push(vessel);
+      return { requestId: "open", status: "applied", vesselId: vessel };
+    },
+    { new: () => ({ rememberFocus: () => false, focused: () => false }) },
+  );
+  const pending = [];
+  const cx = {
+    spawn(callback) {
+      pending.push(
+        callback(
+          Object.assign(Object.create(cx), {
+            notify() {},
+            sleep: () => new Promise((resolve) => setImmediate(resolve)),
+          }),
+        ),
+      );
+    },
+    notify() {},
+    focus_handle: () => ({ focus() {} }),
+  };
+  const view = Object.assign(new Canvas(), {
+    busy: false,
+    version: "2",
+    layout: reply.layout,
+    focus: { focus() {} },
+    workspaceNotice: { ...notice, revision: "2" },
+    automaticRefresh: false,
+    refreshRequested: false,
+    openings: new Map([
+      [
+        "content-2",
+        { status: "rejected", reason: null, message: "Terminal refused" },
+      ],
+    ]),
+    created: new Set(),
+    pendingShortcuts: [],
+    names: new Map(),
+    terminals: new Map(),
+    chat: { open: false },
+  });
+  view.readContext = async () => {};
+  view.readProcesses = async () => {};
+  view.readObservation = async () => {};
+  const settle = async () => {
+    while (pending.length) await pending.shift();
+  };
+  return { view, cx, inspectNotice, opened, settle };
+}
+
+test("an automatic notice read keeps a refused terminal opening and does not retry it", async () => {
+  const { view, cx, inspectNotice, opened, settle } = refusedOpeningCanvas();
+  inspectNotice(view, cx);
+  await settle();
+  assert.equal(view.version, "3", "the notice read was applied");
+  assert.deepEqual(opened, []);
+  assert.equal(view.openings.get("content-2")?.status, "rejected");
+});
+
+test("a deliberate Refresh clears a refused terminal opening and retries it", async () => {
+  const { view, cx, opened, settle } = refusedOpeningCanvas();
+  view.run({ operation: "inspect" }, cx);
+  await settle();
+  assert.equal(view.version, "3", "the Refresh was applied");
+  assert.deepEqual(opened, ["content-2"]);
+  assert.equal(view.openings.get("content-2")?.status, "applied");
+});

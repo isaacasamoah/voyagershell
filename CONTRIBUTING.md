@@ -33,8 +33,7 @@ drive the real app with `voyager-verification`. The feature map in
 journeys or check that prove it, and a pull request that changes any file the app
 is built or tested from needs the `journeys/merge` status that `voyager-verification status`
 posts after its journeys pass. The architecture checks in
-`tests/architecture` keep each file with one owner, as
-[the architecture gate](docs/architecture-gate.md) describes.
+`tests/architecture` keep each file with one owner.
 [How a change is verified](tests/native/README.md#how-a-change-is-verified)
 says what each link is, where it lives, what checks it and how you use it.
 

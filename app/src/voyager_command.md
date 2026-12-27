@@ -321,8 +321,7 @@ Today the Vessel draws the type's name, its state and its revision, and a
 button for each action that takes no parameters. The person presses the
 button. Voyager runs an action with `voyager do vessel`, as [Use a Vessel's
 content](#use-a-vessels-content) shows. An action with parameters has no button
-yet. `view.source` is checked and not yet drawn. `docs/content.md`, section
-"Vessel type manifests", has the full grammar, and
+yet. `view.source` is checked and not yet drawn.
 `contract/generated/contentManifest.schema.json` in the repository is the schema.
 
 ### See problems and keep the last good version
