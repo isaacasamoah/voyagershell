@@ -3480,3 +3480,130 @@ test("a deliberate Refresh clears a refused terminal opening and retries it", as
   assert.deepEqual(opened, ["content-2"]);
   assert.equal(view.openings.get("content-2")?.status, "applied");
 });
+
+function stopSessionScope() {
+  const stopped = [];
+  const buttons = new Map();
+  const dialogs = { shown: 0, closed: 0 };
+  const Button = {
+    new(id) {
+      const node = element();
+      buttons.set(id, node);
+      return node;
+    },
+  };
+  const window = {
+    open_dialog() {
+      dialogs.shown += 1;
+    },
+    close_dialog() {
+      dialogs.closed += 1;
+    },
+    refresh() {},
+  };
+  const { Canvas, stopSession } = new Function(
+    "View",
+    "div",
+    "Button",
+    "stop_session",
+    "window",
+    `${workspaceSource("VOYAGER_WORKSPACE_SOURCE", "class")}\nreturn { Canvas, stopSession };`,
+  )(class {}, element, Button, () => stopped.push("stop"), window);
+  return { Canvas, stopSession, stopped, buttons, dialogs };
+}
+
+test("only the Stop session confirm button stops the session, never opening, Cancel or Escape", () => {
+  const { stopSession, stopped, buttons, dialogs } = stopSessionScope();
+  const press = (key) =>
+    stopSession.render().calls.forEach(([name, handler]) => {
+      if (name === "on_key_down") handler({ key }, { stop_propagation() {} });
+    });
+  const click = (id) => {
+    stopSession.render();
+    buttons
+      .get(id)
+      .calls.find(([name]) => name === "on_click")[1]();
+  };
+  stopSession.show();
+  assert.equal(dialogs.shown, 1);
+  assert.deepEqual(stopped, [], "opening the dialog stopped the session");
+  for (const key of ["enter", "space", "y", "q", "tab"]) {
+    press(key);
+    assert.deepEqual(stopped, [], `the ${key} key stopped the session`);
+  }
+  press("escape");
+  assert.equal(dialogs.closed, 1);
+  assert.deepEqual(stopped, [], "Escape stopped the session");
+  stopSession.show();
+  click("stop-session-cancel");
+  assert.equal(dialogs.closed, 2);
+  assert.deepEqual(stopped, [], "Cancel stopped the session");
+  stopSession.show();
+  click("stop-session-confirm");
+  assert.equal(dialogs.closed, 3);
+  assert.deepEqual(stopped, ["stop"]);
+});
+
+test("no key chord stops the session or opens the Stop session dialog", () => {
+  const { Canvas, stopSession, stopped } = stopSessionScope();
+  const fleet = {
+    id: "fleet",
+    owner: { kind: "fleet", id: "fleet" },
+    placements: [{ id: "first", vessel: "content" }],
+    root: { kind: "leaf", placement: "first" },
+  };
+  const view = Object.assign(new Canvas(), {
+    layout: {
+      view: "fleet",
+      selectedVoyage: "voyage",
+      selectedFleet: "fleet",
+      vessels: [{ id: "content", typeId: "terminal" }],
+      voyages: [
+        {
+          id: "voyage",
+          fleets: [fleet],
+          portalLayout: { visible: false, root: null, mode: "overlay" },
+        },
+      ],
+    },
+    busy: false,
+    editing: null,
+    layoutName: null,
+    menus: { current: null },
+    pendingShortcuts: [],
+    run() {},
+    openSplit() {},
+    openFleetChoices() {},
+    togglePortals() {},
+  });
+  const keys = [
+    ..."abcdefghijklmnopqrstuvwxyz0123456789",
+    ..."`-=[];',./",
+    "\\",
+    ..."ABCDEFGHIJKLMNOPQRSTUVWXYZ",
+    "escape",
+    "enter",
+    "space",
+    "tab",
+    "backspace",
+    "delete",
+    "f1",
+    "f2",
+    "f4",
+    "f10",
+    "f12",
+  ];
+  const cx = { stop_propagation() {}, notify() {} };
+  for (let bits = 0; bits < 32; bits += 1) {
+    const modifiers = {
+      control: Boolean(bits & 1),
+      shift: Boolean(bits & 2),
+      alt: Boolean(bits & 4),
+      platform: Boolean(bits & 8),
+      function: Boolean(bits & 16),
+    };
+    for (const key of keys) view.shortcut({ key, modifiers }, cx);
+  }
+  assert.deepEqual(stopped, [], "a key chord stopped the session");
+  assert.equal(stopSession.render(), null, "a key chord opened the dialog");
+});
