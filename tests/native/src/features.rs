@@ -715,8 +715,8 @@ debug = "none"
     #[test]
     fn a_range_touching_app_code_outside_every_journey_feature_needs_the_core_set() {
         let repo = Repo::new();
-        let base = repo.commit(&[("app/src/core_reader.rs", "a\n")]);
-        let head = repo.commit(&[("app/src/core_reader.rs", "b\n")]);
+        let base = repo.commit(&[("app/src/core/reader.rs", "a\n")]);
+        let head = repo.commit(&[("app/src/core/reader.rs", "b\n")]);
         assert_eq!(repo.after_merge(&base, &head).before_merge(), core());
     }
 
@@ -732,7 +732,7 @@ debug = "none"
             assert!(!app_input(file), "{file}");
         }
         for file in [
-            "app/src/core_reader.rs",
+            "app/src/core/reader.rs",
             "Cargo.lock",
             "desktop/patches/gpui-linux-mailbox.patch",
             "tests/native/src/native.rs",

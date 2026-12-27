@@ -1,4 +1,5 @@
-use super::{Core, Stream, Streams, TOTAL_LIMIT, VIEW_LIMIT, pending::Replies};
+use super::connection::{Core, Stream, Streams, TOTAL_LIMIT, VIEW_LIMIT};
+use super::pending::Replies;
 use crate::{
     activity::{Activity, Lapse},
     wire::Frame,

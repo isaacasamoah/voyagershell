@@ -476,7 +476,7 @@ minimum release lacks is never required. Terminal list decodes only the
 terminals array, because releases before 0.1.21 omitted the schema's required
 `machines` field.
 
-Hello checks the Core before any other call. `app/src/core_hello.rs` returns
+Hello checks the Core before any other call. `app/src/core/hello.rs` returns
 the typed `Incompatible` when Core speaks another protocol generation, reports a
 release older than 0.1.18 or a version Voyager cannot read, or lacks a required
 method or feature. The connection then fails with the refusal kind
@@ -522,7 +522,7 @@ read work this way.
   queues its snapshot itself, so a busy owner cannot let early events pass
   their 256 KiB limit.
 
-The connection allows eighteen pending requests, and `app/src/core_pending.rs`
+The connection allows eighteen pending requests, and `app/src/core/pending.rs`
 adds them up as eight process effects, three process reads at two calls each, the
 observation list, one save or list in flight, the subscription and one ordinary
 owner call. So a save or an Inspect is never refused as busy behind reads or
