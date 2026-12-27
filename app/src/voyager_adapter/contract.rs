@@ -1,7 +1,41 @@
-use crate::voice::parts::SendFailure;
-use crate::voice::speech::Standing;
 use crate::voyager_agent::Served;
 use std::sync::Arc;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Standing {
+    Idle,
+    Working,
+    Blocked,
+    NotRunning,
+    Unknown,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Refusal {
+    NeedsYou,
+    NotRunning,
+    Gone,
+    Busy,
+    Disconnected,
+}
+
+impl Refusal {
+    pub fn of(kind: &str) -> Refusal {
+        match kind {
+            "not_found" | "finished" => Refusal::Gone,
+            "blocked" => Refusal::NeedsYou,
+            "busy" => Refusal::Busy,
+            "disconnected" => Refusal::Disconnected,
+            _ => Refusal::NotRunning,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum SendFailure {
+    Refused(Refusal),
+    Uncertain,
+}
 
 pub type Note = Arc<dyn Fn(&str) + Send + Sync>;
 

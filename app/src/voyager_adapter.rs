@@ -2,8 +2,6 @@ use crate::{
     client::{Client, ProgramError, ProgramReply, ProgramRequest, Restart, Turn, TurnRead},
     core::MAX_INPUT_BYTES,
     spoken::{self, TurnLedger},
-    voice::parts::SendFailure,
-    voice::speech::{Refusal, Standing},
     voyager_agent::Served,
     voyager_binding::Binding,
     workspace::VOYAGER_VESSEL,
@@ -24,7 +22,7 @@ mod contract;
 
 #[cfg(test)]
 pub(crate) use claude::Claude;
-pub use contract::{Note, Terminal, Voyager};
+pub use contract::{Note, Refusal, SendFailure, Standing, Terminal, Voyager};
 
 const SPOKEN_FOLDER: &str = "voyager/spoken";
 const SPOKEN_KEPT: usize = 5;

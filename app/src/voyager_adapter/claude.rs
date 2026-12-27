@@ -1,6 +1,4 @@
-use super::contract::{Terminal, Voyager};
-use crate::voice::parts::SendFailure;
-use crate::voice::speech::Standing;
+use super::contract::{SendFailure, Standing, Terminal, Voyager};
 
 pub(crate) struct Claude<T>(pub(crate) T);
 

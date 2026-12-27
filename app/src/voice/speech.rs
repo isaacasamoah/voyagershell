@@ -8,14 +8,7 @@ pub const PIECE_WORDS: usize = 25;
 pub const CUT_AT_LIMIT: &str =
     "A spoken sentence had no comma within the piece limit, so it was cut at the limit.";
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum Standing {
-    Idle,
-    Working,
-    Blocked,
-    NotRunning,
-    Unknown,
-}
+pub use crate::voyager_adapter::{Refusal, Standing};
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum Phrase {
@@ -78,26 +71,7 @@ impl Phrase {
     }
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum Refusal {
-    NeedsYou,
-    NotRunning,
-    Gone,
-    Busy,
-    Disconnected,
-}
-
 impl Refusal {
-    pub fn of(kind: &str) -> Refusal {
-        match kind {
-            "not_found" | "finished" => Refusal::Gone,
-            "blocked" => Refusal::NeedsYou,
-            "busy" => Refusal::Busy,
-            "disconnected" => Refusal::Disconnected,
-            _ => Refusal::NotRunning,
-        }
-    }
-
     pub fn phrase(self) -> Phrase {
         match self {
             Refusal::NeedsYou => Phrase::NeedsYou,

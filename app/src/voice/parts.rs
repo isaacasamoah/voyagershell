@@ -1,7 +1,7 @@
 use crate::{
     voice::audio_io::{Capture, Playing, SpeechDetector},
     voice::silero::Silero,
-    voice::speech::{Clip, Phrase, Refusal, SpokenText},
+    voice::speech::{Clip, Phrase, SpokenText},
 };
 use std::{
     collections::VecDeque,
@@ -19,13 +19,9 @@ use std::{
 
 pub type Vocabulary = Arc<dyn Fn() -> Vec<String> + Send + Sync>;
 
-pub const TRACE_VARIABLE: &str = "VOYAGER_VOICE_TRACE";
+pub use crate::voyager_adapter::SendFailure;
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum SendFailure {
-    Refused(Refusal),
-    Uncertain,
-}
+pub const TRACE_VARIABLE: &str = "VOYAGER_VOICE_TRACE";
 
 impl SendFailure {
     pub fn phrase(self) -> Phrase {
