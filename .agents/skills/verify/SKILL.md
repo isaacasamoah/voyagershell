@@ -20,13 +20,17 @@ run() { "$vv" run --journey "$1" --evidence "$2" --binary "$app" --sha256 "$(sum
 evidence=$(mktemp -d /var/tmp/voyager-verification-XXXXXX)
 ```
 
-**Pick the journeys.** `"$vv" features --changed origin/main..HEAD --journeys` lists what the branch needs before it merges. Before you commit, `"$vv" features --changed HEAD` shows the features your edits touch and their journeys. `"$vv" journeys` lists each journey's cases, controls and the extra inputs it asks for.
+**Pick the journeys.** Commit, then `"$vv" features --changed origin/main..HEAD --journeys` lists what the branch needs before it merges, which is a core set plus the journeys of the features you touched. Some need extra options on `run`, which this prints.
 
-**Run them.** `run workspace "$evidence/workspace" --role head`, with a new folder each time, one at a time on a quiet machine, because some cases are timed. Exit 0 is a pass, 1 a failure in the app, 2 no verdict. When all have passed, `manifest` and then `status` post `journeys/merge`. `"$vv" --help` has every option.
+```sh
+"$vv" journeys | jq -r '.[] | select(.externalInputs != []) | "\(.journey): \([.externalInputs[].asksFor] | join(", "))"'
+```
 
-**Read a failure.** In the evidence folder, `firstFailingCheck` in `checks.json` names the failed case in `check`, what it expected and saw in `detail`, and `product`, `fixture` or `host` in `blame`. `bundle/` holds the last screen, logs and Core state. Keep the folder. Fix the cause and never weaken a check. Rerun without a fix only when `blame` is `host`, on a quiet machine.
+**Run them.** `run workspace "$evidence/workspace" --role head`, with a new folder each time, one at a time on a quiet machine, because some cases are timed. Exit 0 is a pass, 1 a failure in the app, 2 no verdict. When all have passed, `manifest` and then `status` post `journeys/merge`. `"$vv" --help` gives their input and every other option.
 
-**Prove a journey can fail.** Each control is a patch that plants one bug, which its journey must catch.
+**Read a failure.** In the evidence folder, `firstFailingCheck` in `checks.json` names the failed case in `check`, what it expected in `detail`, what it saw in `observed`, and `product`, `fixture` or `host` in `blame`. `bundle/` holds the last screen, logs and Core state. Keep the folder. Fix the cause and never weaken a check. Rerun without a fix only when `blame` is `host`, on a quiet machine.
+
+**Prove a journey can fail.** Each control is a patch that plants one bug, which its journey must catch. Start from a clean commit. `"$vv" journeys` lists each journey's controls.
 
 ```sh
 git apply tests/native/controls/workspace.patch
@@ -35,4 +39,4 @@ run workspace "$evidence/control" --control workspace.patch
 git apply -R tests/native/controls/workspace.patch
 ```
 
-A caught bug exits 1, with `control.caught` true in `checks.json`. Rebuild before any other run.
+A caught bug exits 1, with `control.caught` true in `checks.json`. The built app still has the bug, so rebuild it before any other run.
