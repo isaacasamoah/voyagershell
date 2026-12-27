@@ -301,6 +301,9 @@ pub fn open_profile(
     let lock = crate::profile_lock::ProfileLock::hold(profile)?;
     let (installed, owner) = crate::content::install_and_open(profile, files)
         .map_err(|error| format!("{}: {error}", profile.display()))?;
+    if let Err(error) = crate::profile_agents::write(profile) {
+        eprintln!("AGENTS.md was not written: {error}");
+    }
     Ok(OpenedProfile {
         lock,
         updates: installed.updates,

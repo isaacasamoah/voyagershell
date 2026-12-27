@@ -200,48 +200,38 @@ fn a_command_row_names_the_command_it_was_decided_from() {
 
 #[test]
 fn a_label_row_names_a_label_the_app_places_as_decided() {
-    let decided = [
-        (
-            "Add a terminal or agent Vessel to a Fleet",
-            Place::Fleet {
-                id: FleetId("fleet-1".into()),
-                beside: None,
-            },
-        ),
-        (
-            "Add a terminal or agent Vessel as a Portal",
-            Place::Portal {
-                voyage: VoyageId("voyage-1".into()),
-            },
-        ),
-        (
-            "Split a placement with a terminal or agent Vessel",
-            Place::Fleet {
-                id: FleetId("fleet-1".into()),
-                beside: Some((Side::Right, PlacementId("placement-1".into()))),
-            },
-        ),
-    ];
+    let in_fleet = |beside| Place::Fleet {
+        id: FleetId("fleet-1".into()),
+        beside,
+    };
+    let places: Vec<_> = ROWS
+        .iter()
+        .filter(|row| matches!(row.way, Way::Label))
+        .map(|row| {
+            row.uses
+                .split_once("voyager.place=")
+                .and_then(|(_, rest)| rest.split('`').next())
+                .expect(row.want)
+                .replace("<voyage id>", "voyage-1")
+                .replace("<fleet id>", "fleet-1")
+                .replace("<side>", "right")
+                .replace("<placement id>", "placement-1")
+                .parse::<Place>()
+        })
+        .collect();
     assert_eq!(
-        ROWS.iter()
-            .filter(|row| matches!(row.way, Way::Label))
-            .count(),
-        decided.len()
+        places,
+        [
+            Ok(in_fleet(None)),
+            Ok(Place::Portal {
+                voyage: VoyageId("voyage-1".into()),
+            }),
+            Ok(in_fleet(Some((
+                Side::Right,
+                PlacementId("placement-1".into())
+            )))),
+        ]
     );
-    for (want, place) in decided {
-        let row = ROWS.iter().find(|row| row.want == want).expect(want);
-        assert!(matches!(row.way, Way::Label), "{want}");
-        let label = row
-            .uses
-            .split_once("voyager.place=")
-            .and_then(|(_, rest)| rest.split('`').next())
-            .expect(want)
-            .replace("<voyage id>", "voyage-1")
-            .replace("<fleet id>", "fleet-1")
-            .replace("<side>", "right")
-            .replace("<placement id>", "placement-1");
-        assert_eq!(label.parse::<Place>(), Ok(place), "{want}");
-    }
 }
 
 #[test]

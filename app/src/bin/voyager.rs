@@ -21,8 +21,10 @@ const USAGE: &str = "Usage: voyager status
        voyager update [--from <build folder>]
        voyager rollback
        voyager uninstall
-Run status, focus, reply, skills and do inside a VoyagerShell Vessel. `voyager --skill` prints the agent guide, and `voyager do --help` prints an example of each request.
-start, update, rollback and uninstall run from an installed build and need no Vessel.";
+Run status, focus, reply, skills and do inside a VoyagerShell Vessel. `voyager do --help` lists every change, with examples and who may make it.
+start, update, rollback and uninstall run from an installed build and need no Vessel.
+
+Agent? Run: voyager --skill";
 
 const HELP: &str = "Run `voyager do --help` for an example of each request";
 

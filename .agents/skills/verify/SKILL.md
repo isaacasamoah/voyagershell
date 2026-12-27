@@ -20,7 +20,7 @@ run() { "$vv" run --journey "$1" --evidence "$2" --binary "$app" --sha256 "$(sum
 evidence=$(mktemp -d /var/tmp/voyager-verification-XXXXXX)
 ```
 
-**Pick the journeys.** Commit, then `"$vv" features --changed origin/main..HEAD --journeys` lists what the branch needs before it merges, which is a core set plus the journeys of the features you touched. Some need extra options on `run`, which this prints.
+**Pick the journeys.** Commit, then `"$vv" features --changed "$(git merge-base origin/main HEAD)..HEAD" --journeys` lists what the branch needs before it merges, which is a core set plus the journeys of the features you touched. Some need extra options on `run`, which this prints.
 
 ```sh
 "$vv" journeys | jq -r '.[] | select(.externalInputs != []) | "\(.journey): \([.externalInputs[].asksFor] | join(", "))"'
