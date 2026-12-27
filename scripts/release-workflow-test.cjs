@@ -29,7 +29,7 @@ test("the release build uses the toolchain and Zig that checks uses", () => {
     assert.strictEqual(setting(release, name), setting(checks, name), name);
   }
   assert.ok(release.includes("xargs -a .github/native-apt-packages.txt"));
-  assert.ok(release.includes("python3 desktop/prepare-sdk.py"));
+  assert.ok(release.includes("desktop/prepare-sdk"));
 });
 
 const REHEARSAL_PATHS = [

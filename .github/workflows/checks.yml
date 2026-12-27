@@ -78,7 +78,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/voyagershell
-          key: sdk-${{ runner.os }}-${{ hashFiles('desktop/prepare-sdk.py', 'desktop/patches/**') }}
+          key: sdk-${{ runner.os }}-${{ hashFiles('desktop/sdk/src/**', 'desktop/patches/**') }}
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: |
@@ -86,7 +86,7 @@ jobs:
             tests/native
           cache-bin: false
           save-if: ${{ env.SAVE_CACHES }}
-      - run: python3 desktop/prepare-sdk.py
+      - run: desktop/prepare-sdk
       - run: npm ci --ignore-scripts
       - name: Restore cargo-about
         id: about-cache
@@ -160,7 +160,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/voyagershell
-          key: sdk-${{ runner.os }}-${{ hashFiles('desktop/prepare-sdk.py', 'desktop/patches/**') }}
+          key: sdk-${{ runner.os }}-${{ hashFiles('desktop/sdk/src/**', 'desktop/patches/**') }}
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: |
@@ -168,7 +168,7 @@ jobs:
             tests/native
           cache-bin: false
           save-if: ${{ env.SAVE_CACHES }}
-      - run: python3 desktop/prepare-sdk.py
+      - run: desktop/prepare-sdk
       - run: cargo run --locked --manifest-path tests/native/Cargo.toml -- check --job rust --base "$CHECK_BASE"
 
   verifier:

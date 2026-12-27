@@ -1,0 +1,5 @@
+#!/bin/sh
+set -eu
+root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+cd /
+exec cargo run --quiet --locked --manifest-path "$root/desktop/sdk/Cargo.toml" --target-dir "$root/target/prepare-sdk" -- "$@"

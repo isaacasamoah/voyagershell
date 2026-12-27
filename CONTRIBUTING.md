@@ -7,7 +7,7 @@ Use the Node, Rust, Zig and Herdr Core versions that `.github/workflows/checks.y
 Prepare the pinned SDK in each worktree, then run every check CI runs. One command runs them all, in CI's order, from the repository root and without the Core and display variables.
 
 ```sh
-python3 desktop/prepare-sdk.py
+desktop/prepare-sdk
 npm ci --ignore-scripts
 npm run ci:local
 cargo build --release --locked -p voyager-desktop -p voyager-app --bin voyager-shell --bin voyager

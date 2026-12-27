@@ -34,7 +34,7 @@ with tarfile.open(out / 'source.tar.gz', 'w:gz') as archive:
         archive.add(root / name, arcname=name, recursive=False)
 (out / 'source.json').write_text(json.dumps(sources, indent=2) + '\n')
 commands = [
-    ('sdk', ['python3', 'desktop/prepare-sdk.py', '--check']),
+    ('sdk', ['desktop/prepare-sdk', '--check']),
     ('install', ['npm', 'ci', '--ignore-scripts']),
     ('fmt', ['cargo', 'fmt', '--all', '--check']),
     ('tests', ['cargo', 'test', '--workspace', '--locked']),

@@ -9,7 +9,7 @@ view after cached application content and before sheets/dialogs/tooltips.
 Voyager uses it for the existing avatar. The SDK owns drawing order; Voyager
 owns motion, placement, context, input and sound.
 
-Run `python3 desktop/prepare-sdk.py` from the repository root. It prepares the
+Run `desktop/prepare-sdk` from the repository root. It prepares the
 exact source and shared crate overrides. The upstream checkout retains its
 licences and notices. No installed dependency checkout is modified or upstream
 implementation copied into the application.
