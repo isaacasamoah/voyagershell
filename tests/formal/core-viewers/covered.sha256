@@ -7,4 +7,4 @@ d932441542fdff84dc4f74a33488f8799ee281d22c1eb3bcf51dc12cfc481e3e  app/src/core/p
 a1da7a0e2cd4a7e1aae6d9b186f2c998808e0f88a6aa1de396f3a3ee5bdb341f  app/src/core/reader.rs
 b7d26009febd5c18a37fcde428b812d6405b9c21af6b88b6cf83f1a4db9892d8  app/src/core/viewer.rs
 483819a371c58b019edeccf045f95a8ada78a4ec341e0ac5becee548e2361a73  desktop/src/host.rs
-2a82667603b04491f3b3148eb1c46433b8f5bbc4b797e737a7fc0ebe8e64fe5a  desktop/src/terminal.rs
+6ee519ddc80e9e286579dc03ea810940ac41eaa97fcae9282796033c06d43f0b  desktop/src/terminal.rs

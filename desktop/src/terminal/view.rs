@@ -1,4 +1,5 @@
-use super::{Pane, Select, cursor_offset, paint_colors};
+use super::cell_paint::{cursor_offset, paint_colors};
+use super::{Pane, Select};
 use anyhow::Result;
 use gpui::prelude::FluentBuilder;
 use gpui::{
