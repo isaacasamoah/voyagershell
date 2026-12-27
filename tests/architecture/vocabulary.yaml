@@ -173,7 +173,6 @@ contexts:
   - id: core-adapter
     name: Core adapter
     summary: 'Connects the application to Herdr Core. Core owns terminals, screens and processes.'
-    guide: docs/terminal.md
     owns: [app/src/core.rs, app/src/core/connection.rs, app/src/core_endpoint.rs, app/src/core/hello.rs, app/src/core/pending.rs, app/src/core/reader.rs, app/src/core_state.rs, app/src/core/viewer.rs, app/src/wire.rs, app/src/core/adapter_tests.rs, app/src/core/scripted.rs, app/src/core/slot_tests.rs, app/tests/core_slots.rs, app/tests/viewer_streams.rs, app/tests/wire.rs]
     uses: []
   - id: application-queue
@@ -200,7 +199,6 @@ contexts:
   - id: desktop-presentation
     name: Desktop presentation
     summary: 'Draws the Canvas and the Avatar and binds the native window to the application owners.'
-    guide: docs/terminal.md
     owns: [desktop/build.rs, desktop/src/, desktop/canvas/, contract/src/avatar_animation.rs, contract/src/inspection.rs]
     uses: [Placement, Portal, Vessel, Context, Operation, Core terminal, Region]
   - id: verification

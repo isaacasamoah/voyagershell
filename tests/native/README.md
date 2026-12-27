@@ -2386,7 +2386,7 @@ declared once, with its source, and the pull request that adds one names it.
 | `CORE_DEADLINE` | 20 s | The canvas's wait for a Core reply, the `DEADLINE` in `app/src/core/pending.rs`. |
 | `PAST_CORE_DEADLINE` | 24 s | A Core pause longer than that wait. |
 | `CORE_SILENT` | 60 s | Core silent past the owner's read. |
-| `CANVAS_REFRESH` | 3 s | The canvas's observation loop in `docs/terminal.md`. `a-program-outside-the-app-exiting-leaves-the-layout-unchanged` holds for it so that the loop has run, and `an-exited-shells-vessel-closes-within-1-s-after-a-core-pause` stops Core for it. |
+| `CANVAS_REFRESH` | 3 s | The canvas's observation loop in `desktop/canvas/main.ts`. `a-program-outside-the-app-exiting-leaves-the-layout-unchanged` holds for it so that the loop has run, and `an-exited-shells-vessel-closes-within-1-s-after-a-core-pause` stops Core for it. |
 | `AGENTS_ROW` | 1 s | The `agents-list-and-exits` journey's stated bound for the Agents row to name a program that Core reported. |
 | `AVATAR_AT_REST` | 3 s | How long `a-docked-avatar-holds-still-at-rest-and-after-tab-bar-drops` holds with the avatar docked before it looks again, longer than the 2 s float an applied dock plays. |
 | `POPOVER_AFTER_HOVER` | 2 s | How long `hover_popover` holds the pointer on a target before it takes the strips again, which is longer than a popover needs to appear. The reviewer's probe used 3 s. |
