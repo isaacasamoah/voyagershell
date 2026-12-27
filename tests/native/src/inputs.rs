@@ -128,7 +128,8 @@ impl Journey {
             Journey::DailyStart => external(&[External::SecondBuild]),
             Journey::ReleaseUpdate => external(&[External::ReleaseBuild, External::SecondBuild]),
             Journey::Voice | Journey::VoiceTalkOver => external(&[External::VoiceEngine]),
-            Journey::CodexVoyager | Journey::AgentSwitch => external(&[External::Codex]),
+            Journey::CodexVoyager => external(&[External::Codex, External::VoiceEngine]),
+            Journey::AgentSwitch => external(&[External::Codex]),
             Journey::ClaudeVoyager => external(&[External::Claude]),
             _ => NONE,
         }
@@ -293,6 +294,7 @@ mod tests {
         assert_eq!(inputs("release-update"), ["release-build", "second-build"]);
         assert_eq!(inputs("settings"), ["codex"]);
         assert_eq!(inputs("voyager-on-claude"), ["claude"]);
+        assert_eq!(inputs("voyager-on-codex"), ["codex", "voice-engine"]);
         assert_eq!(inputs("voice-talk-over"), ["voice-engine"]);
         assert_eq!(inputs("profile-theme"), ["second-build"]);
         assert!(inputs("terminal-scrolling-and-exit").is_empty());

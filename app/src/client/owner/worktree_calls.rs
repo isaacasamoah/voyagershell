@@ -1,7 +1,7 @@
-use super::super::core_calls::{live_directories, post, unlisted};
-use super::super::{Message, Receipt};
 use super::Owner;
 use super::structure_calls::record_created_terminals;
+use crate::client::core_calls::{live_directories, post, unlisted};
+use crate::client::{Message, Receipt};
 use crate::core::Error;
 use crate::families::worktree;
 use crate::front_door::{Admission, Envelope};

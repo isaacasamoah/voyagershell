@@ -1,6 +1,6 @@
-diff --git a/app/src/client_voyager.rs b/app/src/client_voyager.rs
---- a/app/src/client_voyager.rs
-+++ b/app/src/client_voyager.rs
+diff --git a/app/src/client/owner/voyager_calls.rs b/app/src/client/owner/voyager_calls.rs
+--- a/app/src/client/owner/voyager_calls.rs
++++ b/app/src/client/owner/voyager_calls.rs
 @@ -268,6 +268,9 @@ impl Owner {
      }
  

@@ -22,7 +22,7 @@ Owns files:
 - `app/src/core_reader.rs`
 - `app/src/core_state.rs`
 - `app/src/core_viewer.rs`
-- `app/src/client_core.rs`
+- `app/src/client/core_calls.rs`
 - `app/src/wire.rs`
 - `app/src/core_adapter_tests.rs`
 - `app/src/core_slot_tests.rs`
@@ -54,15 +54,15 @@ Owns files:
 - `app/src/voyager_agent/codex_run.rs`
 - `app/src/voyager_agent/codex_run_tests.rs`
 - `app/src/voyager_agent/codex_standin.rs`
-- `app/src/client_owner.rs`
-- `app/src/client_owner_tests.rs`
+- `app/src/client/owner.rs`
+- `app/src/client/owner/tests.rs`
 - `app/src/core_session.rs`
-- `app/src/client_structure.rs`
-- `app/src/client_worktree.rs`
-- `app/src/client_reply.rs`
-- `app/src/client_service.rs`
-- `app/src/client_terminal.rs`
-- `app/src/client_admission_tests.rs`
+- `app/src/client/owner/structure_calls.rs`
+- `app/src/client/owner/worktree_calls.rs`
+- `app/src/client/reply.rs`
+- `app/src/client/service.rs`
+- `app/src/client/terminal_start.rs`
+- `app/src/client/content_admission_tests.rs`
 - `app/src/adoption.rs`
 - `app/src/vessel_socket.rs`
 - `app/src/vessel_socket_tests.rs`
@@ -71,8 +71,8 @@ Owns files:
 - `app/src/vessel_overview.rs`
 - `app/src/voyager_binding.rs`
 - `app/src/voyager_start.rs`
-- `app/src/client_voyager.rs`
-- `app/src/client_voyager_tests.rs`
+- `app/src/client/owner/voyager_calls.rs`
+- `app/src/client/owner/voyager_calls/tests.rs`
 - `app/src/voyager_agent/transcript.rs`
 - `app/src/voyager_agent/transcript_tests.rs`
 - `app/src/voyager_handoff.rs`
@@ -103,7 +103,7 @@ Owns files:
 - `app/src/profile_lock.rs`
 - `app/src/alone.rs`
 - `app/src/folders.rs`
-- `app/src/client_ready.rs`
+- `app/src/client/ready.rs`
 - `app/tests/ready_gate.rs`
 - `app/tests/profile_open.rs`
 - `app/src/agent_programs.rs`
@@ -129,9 +129,9 @@ Owns files:
 - `contract/src/launch.rs`
 - `contract/src/observation.rs`
 - `contract/src/operations.rs`
-- `app/src/client_restart.rs`
-- `app/src/client_restart_calls.rs`
-- `app/src/client_restart_tests.rs`
+- `app/src/client/restart.rs`
+- `app/src/client/owner/restart_calls.rs`
+- `app/src/client/restart/tests.rs`
 - `contract/src/settings.rs`
 - `app/src/settings.rs`
 

@@ -1,3 +1,5 @@
+mod controls;
+
 use crate::inputs::External;
 use crate::journey::Journey;
 use crate::system::{self, Pinned};
@@ -8,7 +10,7 @@ use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, ExitStatus, Stdio};
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
@@ -521,20 +523,8 @@ fn split_runnable(options: &Options) -> (Vec<Journey>, Vec<String>) {
     (runnable, not_run)
 }
 
-fn parse(args: &[String]) -> Result<Options> {
+fn pairs<'a>(args: &'a [String], accepted: &[&str]) -> Result<BTreeMap<&'a str, &'a str>> {
     ensure!(args.len().is_multiple_of(2), "Every option needs a value");
-    let accepted = [
-        "--base",
-        "--base-assets",
-        "--head",
-        "--head-assets",
-        "--evidence",
-        "--runs",
-        "--threshold",
-        "--history",
-        "--journeys",
-        "--fixtures",
-    ];
     let mut given: BTreeMap<&str, &str> = BTreeMap::new();
     for pair in args.as_chunks::<2>().0 {
         ensure!(
@@ -548,6 +538,41 @@ fn parse(args: &[String]) -> Result<Options> {
             pair[0]
         );
     }
+    Ok(given)
+}
+
+fn wait(child: &mut Child, cancelled: &str) -> Result<ExitStatus> {
+    loop {
+        if let Some(status) = child.try_wait()? {
+            return Ok(status);
+        }
+        if system::interrupted() {
+            if let Some(pid) = rustix::process::Pid::from_raw(child.id() as i32) {
+                let _ = rustix::process::kill_process(pid, rustix::process::Signal::TERM);
+            }
+            child.wait()?;
+            bail!("{cancelled}");
+        }
+        sleep(Duration::from_millis(100));
+    }
+}
+
+fn parse(args: &[String]) -> Result<Options> {
+    let given = pairs(
+        args,
+        &[
+            "--base",
+            "--base-assets",
+            "--head",
+            "--head-assets",
+            "--evidence",
+            "--runs",
+            "--threshold",
+            "--history",
+            "--journeys",
+            "--fixtures",
+        ],
+    )?;
     let need = |name: &str| -> Result<&str> {
         given
             .get(name)
@@ -735,19 +760,10 @@ fn attempt(
         .spawn()
         .context("The run could not start")?;
     let started = Instant::now();
-    loop {
-        if child.try_wait()?.is_some() {
-            break;
-        }
-        if system::interrupted() {
-            if let Some(pid) = rustix::process::Pid::from_raw(child.id() as i32) {
-                let _ = rustix::process::kill_process(pid, rustix::process::Signal::TERM);
-            }
-            child.wait()?;
-            bail!("Battery cancelled; the running journey was told to end");
-        }
-        sleep(Duration::from_millis(100));
-    }
+    wait(
+        &mut child,
+        "Battery cancelled; the running journey was told to end",
+    )?;
     let seconds = started.elapsed().as_secs_f64();
     Ok(read_attempt(
         build, journey, round, number, seconds, evidence,
@@ -808,6 +824,9 @@ fn markdown(summary: &Summary) -> String {
 }
 
 pub fn run(args: &[String]) -> Result<i32> {
+    if let Some(rest) = args.strip_prefix(&["--controls".to_owned()]) {
+        return controls::run(rest);
+    }
     let mut options = parse(args)?;
     let (runnable, not_run) = split_runnable(&options);
     ensure!(

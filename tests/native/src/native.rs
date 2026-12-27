@@ -1406,7 +1406,7 @@ impl Native {
             if let Some(viewer) = self.viewer.as_mut()
                 && let Some(status) = exited(viewer)
             {
-                return Cause::Product(format!("candidate exited unexpectedly: {status}"));
+                return Cause::Down(format!("candidate exited unexpectedly: {status}"));
             }
             if attempt + 1 < attempts {
                 sleep(Duration::from_millis(100));
@@ -1428,12 +1428,12 @@ impl Native {
         if let Some(viewer) = &self.viewer
             && process_state(viewer.identity.pid) == Some('T')
         {
-            return Cause::Product("candidate is stopped and cannot respond".into());
+            return Cause::Down("candidate is stopped and cannot respond".into());
         }
         if let Some(core) = &self.core
             && core.verify().is_err()
         {
-            return Cause::Product("Core exited while the candidate was running".into());
+            return Cause::Down("Core exited while the candidate was running".into());
         }
         if timed_out {
             let answers = self
@@ -1443,7 +1443,7 @@ impl Native {
                 .is_some_and(|display| Display::answers(display));
             return match (answers, unseen) {
                 (true, true) => Cause::Product(format!("{error:#}")),
-                (true, false) => Cause::Product(format!("candidate stopped responding: {error:#}")),
+                (true, false) => Cause::Down(format!("candidate stopped responding: {error:#}")),
                 (false, _) => Cause::Fixture(format!("owned display is unresponsive: {error:#}")),
             };
         }
@@ -1644,6 +1644,7 @@ fn ensure_client_hints(hints: Option<&[u32]>) -> Result<()> {
 
 pub enum Cause {
     Product(String),
+    Down(String),
     Fixture(String),
 }
 
@@ -1874,7 +1875,7 @@ pub(crate) mod tests {
         native.viewer = Some(viewer);
         let cause = native.diagnose(&anyhow::anyhow!("window vanished"));
         ensure!(
-            matches!(&cause, Cause::Product(detail) if detail.contains("signal 9")),
+            matches!(&cause, Cause::Down(detail) if detail.contains("signal 9")),
             "A killed candidate was not blamed on the product"
         );
         Ok(())
