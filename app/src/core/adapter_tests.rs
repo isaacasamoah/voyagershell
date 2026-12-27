@@ -355,6 +355,193 @@ fn an_attach_reply_for_another_terminal_is_uncertain_and_is_not_repeated() {
     core.close().unwrap();
 }
 
+fn answering_core(identity: &str, stopped: bool) -> (Core, thread::JoinHandle<Vec<String>>) {
+    let (control, requests) = mpsc::sync_channel::<Frame>(2);
+    let replies = Replies::default();
+    let responses = replies.clone();
+    let identity = identity.to_owned();
+    let worker = thread::spawn(move || {
+        let mut methods = Vec::new();
+        while let Ok(request) = requests.recv() {
+            let value: Value = serde_json::from_slice(&request.payload).unwrap();
+            let id = value["id"].as_u64().unwrap();
+            let method = value["method"].as_str().unwrap().to_owned();
+            let result = match method.as_str() {
+                "server.status" => json!({"core":{"id":identity,"name":"Core"},"version":"0",
+                    "pid":1,"uptime_ms":0,"holders":[],"live":0,"finished":0}),
+                _ => json!({"stopped":stopped}),
+            };
+            responses
+                .lock()
+                .unwrap()
+                .remove(&id)
+                .unwrap()
+                .send(json!({"jsonrpc":"2.0","id":id,"result":result}))
+                .unwrap();
+            methods.push(method);
+        }
+        methods
+    });
+    (lifecycle_core(control, replies), worker)
+}
+
+fn outcome(result: &Result<(), Error>) -> String {
+    match result {
+        Ok(()) => "ok".into(),
+        Err(Error::Rejected { kind, .. }) => kind.clone(),
+        Err(Error::Uncertain(_)) => "uncertain".into(),
+    }
+}
+
+#[test]
+fn the_session_ends_once_and_every_later_operation_follows_the_first_result() {
+    use crate::families::terminal::Lifecycle::{self, QuitAndKeep as Quit, StopSession as Stop};
+    const STOPPED: &[&str] = &["server.status", "server.stop"];
+    struct Scenario {
+        name: &'static str,
+        connected: bool,
+        identity: &'static str,
+        stopped: bool,
+        operations: &'static [Lifecycle],
+        outcomes: &'static [&'static str],
+        sent: &'static [&'static str],
+        released: bool,
+    }
+    fn scenario(
+        name: &'static str,
+        operations: &'static [Lifecycle],
+        outcomes: &'static [&'static str],
+        sent: &'static [&'static str],
+        released: bool,
+    ) -> Scenario {
+        Scenario {
+            name,
+            connected: true,
+            identity: "bound-core",
+            stopped: true,
+            operations,
+            outcomes,
+            sent,
+            released,
+        }
+    }
+    fn unconfirmed(
+        name: &'static str,
+        operations: &'static [Lifecycle],
+        outcomes: &'static [&'static str],
+        released: bool,
+    ) -> Scenario {
+        Scenario {
+            stopped: false,
+            ..scenario(name, operations, outcomes, STOPPED, released)
+        }
+    }
+    fn unconnected(
+        name: &'static str,
+        operations: &'static [Lifecycle],
+        outcomes: &'static [&'static str],
+    ) -> Scenario {
+        Scenario {
+            connected: false,
+            ..scenario(name, operations, outcomes, &[], false)
+        }
+    }
+    let rows = [
+        scenario("a completed stop", &[Stop], &["ok"], STOPPED, true),
+        scenario(
+            "a stop repeated",
+            &[Stop, Stop],
+            &["ok", "ok"],
+            STOPPED,
+            true,
+        ),
+        scenario(
+            "a quit after a completed stop",
+            &[Stop, Quit],
+            &["ok", "ok"],
+            STOPPED,
+            true,
+        ),
+        unconfirmed(
+            "a stop repeated after an uncertain result",
+            &[Stop, Stop],
+            &["uncertain", "uncertain"],
+            false,
+        ),
+        unconfirmed(
+            "a quit after a stop that was not confirmed",
+            &[Stop, Quit],
+            &["uncertain", "ok"],
+            true,
+        ),
+        unconfirmed(
+            "a stop after the quit that followed a stop that was not confirmed",
+            &[Stop, Quit, Stop],
+            &["uncertain", "ok", "quitting"],
+            true,
+        ),
+        Scenario {
+            identity: "another-core",
+            ..scenario(
+                "a quit after a stop refused for a changed core",
+                &[Stop, Quit],
+                &["changed_core", "ok"],
+                &["server.status"],
+                true,
+            )
+        },
+        scenario("a quit", &[Quit], &["ok"], &[], true),
+        scenario("a quit repeated", &[Quit, Quit], &["ok", "ok"], &[], true),
+        scenario(
+            "a stop after a quit",
+            &[Quit, Stop],
+            &["ok", "quitting"],
+            &[],
+            true,
+        ),
+        scenario(
+            "a stop repeated after a quit",
+            &[Quit, Stop, Stop, Quit],
+            &["ok", "quitting", "quitting", "ok"],
+            &[],
+            true,
+        ),
+        unconnected("a quit with no connection", &[Quit], &["ok"]),
+        unconnected(
+            "a quit after a stop with no connection",
+            &[Stop, Quit],
+            &["uncertain", "ok"],
+        ),
+        unconnected(
+            "a stop after a quit with no connection",
+            &[Quit, Stop],
+            &["ok", "quitting"],
+        ),
+    ];
+    for row in rows {
+        let (core, worker) = answering_core(row.identity, row.stopped);
+        let mut core = if row.connected {
+            Ok(core)
+        } else {
+            drop(core);
+            Err(Error::Uncertain("Core never connected".into()))
+        };
+        let mut ended = None;
+        let outcomes: Vec<_> = row
+            .operations
+            .iter()
+            .map(|operation| outcome(&operation.end(&mut ended, &mut core)))
+            .collect();
+        assert_eq!(outcomes, row.outcomes, "{}", row.name);
+        let released = core.as_ref().is_ok_and(|core| {
+            core.link.get().map(String::as_str) == Some("Voyager ended its Core connection")
+        });
+        assert_eq!(released, row.released, "{}", row.name);
+        drop(core);
+        assert_eq!(worker.join().unwrap(), row.sent, "{}", row.name);
+    }
+}
+
 #[test]
 fn protocol_envelopes_preserve_refusals_and_uncertainty() {
     let valid = json!({"jsonrpc":"2.0","id":2,"result":{"value":null},"extra":true});

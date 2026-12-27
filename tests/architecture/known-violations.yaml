@@ -26,3 +26,19 @@ known:
   - id: 'no-script-cycles: ts:desktop/canvas/main.ts <-> ts:desktop/canvas/navigation-view.ts <-> ts:desktop/canvas/panel-view.ts'
     owner: isaac
     reason: 'Modules in this group import each other. Breaking the loop clears it.'
+  - id: 'terminal-state-words-compared-in-one-place: "finished" in app/src/activity.rs'
+    limit: 1
+    owner: isaac
+    reason: 'The match arm for Core''s finished event type, which shares its spelling with the terminal state word.'
+  - id: 'terminal-state-words-compared-in-one-place: "finished" in app/src/core.rs'
+    limit: 1
+    owner: isaac
+    reason: 'One of Core''s error kinds, which shares its spelling with the terminal state word.'
+  - id: 'terminal-state-words-compared-in-one-place: "finished" in app/src/speech.rs'
+    limit: 1
+    owner: isaac
+    reason: 'One of Core''s error kinds, which shares its spelling with the terminal state word.'
+  - id: 'terminal-state-words-compared-in-one-place: "finished" in desktop/src/host.rs'
+    limit: 1
+    owner: isaac
+    reason: 'One of Core''s error kinds, which shares its spelling with the terminal state word.'
