@@ -889,3 +889,78 @@ fn a_landed_save_is_installed_only_when_its_revision_is_newer_than_the_layout_th
     };
     assert_eq!(land("save-2", newest.clone(), 8), newest);
 }
+
+#[test]
+fn a_save_that_a_read_adopted_while_it_flew_still_sends_its_notice_when_it_lands() {
+    let session = "offline-owner-notice".to_owned();
+    let client = Client::start_held(
+        session.clone(),
+        "/tmp".into(),
+        None,
+        None,
+        super::super::ready::Readiness::held(),
+    );
+    let mut owner = Owner::new(
+        session,
+        "/tmp".into(),
+        None,
+        None,
+        client.clone(),
+        client.sender.clone(),
+        Arc::default(),
+    );
+    let shown = Layout {
+        next_id: 8,
+        ..Layout::default()
+    };
+    let created = Layout {
+        next_id: 9,
+        ..Layout::default()
+    };
+    let departed = LayoutRevision {
+        document: 8,
+        structure: 8,
+    };
+    owner.layout = Arc::new(shown.clone());
+    owner.version = departed;
+    let (subscribe, subscribed) = async_channel::bounded(1);
+    owner.handle(Message::WorkspaceChanges {
+        after: Some(owner.notices.current(departed, owner.closing.revision)),
+        reply: subscribe,
+    });
+    let notices = subscribed.try_recv().unwrap();
+    owner.door.depart();
+    let (reply, answered) = std::sync::mpsc::sync_channel(1);
+    owner.flight = Some(Flight {
+        request: Request {
+            request_id: "voyager-create".into(),
+            expected_version: 8,
+            action: Action::CreateVoyage {
+                name: "Crew".into(),
+                cwd: "/tmp".into(),
+            },
+        },
+        scope: None,
+        program: None,
+        reply,
+        departure: Box::new(Departure {
+            before: Arc::new(shown),
+            candidate: created.clone(),
+            expected: departed,
+            reopening: Vec::new(),
+        }),
+    });
+    owner.layout = Arc::new(created);
+    owner.version = LayoutRevision {
+        document: 13,
+        structure: 13,
+    };
+    owner.saved(Ok(13));
+    let landed = answered.recv().unwrap();
+    assert_eq!(landed.status, Outcome::Applied, "{:?}", landed.message);
+    assert_eq!(
+        notices.try_recv().map(|notice| notice.revision),
+        Ok(13),
+        "a read during the save already moved the owner to the saved revision, and the canvas still hears of it"
+    );
+}
