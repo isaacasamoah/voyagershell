@@ -17,13 +17,11 @@ pub enum Found {
     Missing,
     Current,
     OlderPatches(String),
-    WithoutLinux(String),
     Foreign,
 }
 
 pub struct Config {
     text: String,
-    without_linux: String,
     cache: String,
 }
 
@@ -47,19 +45,20 @@ fn existing(file: &Path) -> Result<Option<String>> {
 
 impl Config {
     pub fn new(repository: &str, checkout: &Path, linux_source: &Path) -> Result<Self> {
-        let mut without_linux = format!("[patch.\"{repository}\"]\n");
+        let mut text = format!("[patch.\"{repository}\"]\n");
         for (package, folder) in PACKAGES {
             let path = checkout.join("crates").join(folder);
-            writeln!(without_linux, "{package} = {{ path = {path:?} }}")?;
+            writeln!(text, "{package} = {{ path = {path:?} }}")?;
         }
+        write!(
+            text,
+            "\n[patch.crates-io]\ngpui-pre-linux = {{ path = {linux_source:?} }}\n"
+        )?;
         let cache = checkout
             .parent()
             .context("the SDK checkout has no parent folder")?;
         Ok(Self {
-            text: format!(
-                "{without_linux}\n[patch.crates-io]\ngpui-pre-linux = {{ path = {linux_source:?} }}\n"
-            ),
-            without_linux,
+            text,
             cache: format!("{}/", cache.display()),
         })
     }
@@ -70,7 +69,6 @@ impl Config {
             None => Found::Missing,
             Some(text) if text == self.text => Found::Current,
             Some(text) if shape(&text) == shape(&self.text) => Found::OlderPatches(text),
-            Some(text) if text == self.without_linux => Found::WithoutLinux(text),
             Some(_) => Found::Foreign,
         })
     }

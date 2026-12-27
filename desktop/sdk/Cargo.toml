@@ -4,9 +4,13 @@ version.workspace = true
 edition = "2024"
 publish = false
 
+[features]
+default = ["patch-tests"]
+patch-tests = ["dep:syn", "dep:toml"]
+
 [dependencies]
 anyhow = "=1.0.103"
 sha2 = "0.10"
-syn = { version = "3", default-features = false, features = ["full", "parsing", "visit"] }
+syn = { version = "3", default-features = false, features = ["full", "parsing", "visit"], optional = true }
 tempfile = "3"
-toml = { version = "=0.8.23", default-features = false, features = ["parse"] }
+toml = { version = "=0.8.23", default-features = false, features = ["parse"], optional = true }

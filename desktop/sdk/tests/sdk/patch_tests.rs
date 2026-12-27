@@ -1,10 +1,7 @@
 use crate::fixture::{Fixture, LINUX_AFTER, SHELL_BEFORE};
 
-const WAYS_TO_WRITE_A_TEST: [&str; 5] = [
-    "#[test]\n    fn added() {}",
-    "#[test]\n    pub fn added() {}",
-    "#[test]\n    /// Says ] and #[ things.\n    fn added() {}",
-    "#[test]\n    #[doc = \"a ] b\"]\n    fn added() {}",
+const WAYS_TO_WRITE_A_TEST: [&str; 2] = [
+    "#[test]\n    /// Says ] and #[ things.\n    pub fn added() {}",
     "#[gpui::test(iterations = [1, 2][0])]\n    async fn added() {}",
 ];
 

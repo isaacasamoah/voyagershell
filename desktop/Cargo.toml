@@ -27,7 +27,7 @@ libghostty-vt = { git = "https://github.com/Uzaaft/libghostty-rs", rev = "836344
 
 [build-dependencies]
 anyhow = "=1.0.103"
-voyager-sdk = { path = "sdk" }
+voyager-sdk = { path = "sdk", default-features = false }
 
 [dev-dependencies]
 voyager-principles = { path = "../tests/principles" }

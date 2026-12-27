@@ -53,14 +53,16 @@ patched SDK's own tests. `desktop/build.rs` calls the same check as a library.
 The workspace does not resolve until the SDK is prepared, so the script builds
 the library through `desktop/sdk/bootstrap`, a program with its own workspace and
 lock file. The workspace also has the library as a member, which is how its tests
-and lints run. The script starts Cargo from `/`, because Cargo reads `.cargo/config.toml` from the folder
+and lints run. The `patch-tests` feature holds the `--test` mode. App builds turn
+it off, so they don't compile its parser. The script starts Cargo from `/`, because Cargo reads `.cargo/config.toml` from the folder
 it starts in and refuses to run anything when that file names an SDK folder that
 is gone.
 
 A new checkout is cloned and patched in a `.unfinished` folder beside its final
 place and then renamed, so another build sees either no checkout or a complete
 one. Runs that must create something take turns on `.prepare.lock` in the same
-folder. A run that finds everything prepared writes nothing there.
+folder. A run that finds everything prepared writes nothing there. A checkout
+that an older preparer left unpatched is refused, with the folder to delete.
 
 `--test` names each test that a patch adds by its full module path, and fails
 when one is missing, ignored or did not pass. It also fails when a patch ignores

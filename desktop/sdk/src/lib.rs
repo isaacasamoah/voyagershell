@@ -1,14 +1,17 @@
 mod command;
+#[cfg(feature = "patch-tests")]
 mod command_line;
 mod config;
 mod linux;
+#[cfg(feature = "patch-tests")]
 mod patch_tests;
 mod publish;
+#[cfg(feature = "patch-tests")]
 mod test_names;
 mod toolchain;
 
-pub use command_line::command_line;
-pub use patch_tests::FLAKY;
+#[cfg(feature = "patch-tests")]
+pub use {command_line::command_line, patch_tests::FLAKY};
 
 use anyhow::{Context, Result, bail, ensure};
 use command::{read, run};
@@ -197,9 +200,11 @@ impl<'a> Sdk<'a> {
         let differs = |from: &str| -> Result<bool> {
             Ok(!read(self.git().args(["diff", "--binary", from]))?.is_empty())
         };
-        if mode == Mode::Prepare && !differs("HEAD")? {
-            run(self.git().arg("apply").args(&self.patches))?;
-        }
+        ensure!(
+            differs("HEAD")?,
+            "Native SDK is not patched, as an interrupted run leaves it. Delete {} and run desktop/prepare-sdk",
+            self.checkout.display()
+        );
         ensure!(
             !differs(&self.reviewed_tree()?)?,
             "Native SDK differs from the reviewed overlay patches"
@@ -223,7 +228,7 @@ impl<'a> Sdk<'a> {
                  would miss newer patches. Run desktop/prepare-sdk to refresh it.",
                 file.display()
             ),
-            (Found::Foreign, _) | (Found::WithoutLinux(_), Mode::Check) => {
+            (Found::Foreign, _) => {
                 bail!(
                     "Preserving existing Cargo configuration: {}",
                     file.display()

@@ -25,7 +25,7 @@ fn put(file: &Path, text: &str) {
     fs::write(file, text).unwrap();
 }
 
-fn sh(folder: &Path, script: &str) -> Vec<u8> {
+pub fn sh(folder: &Path, script: &str) -> Vec<u8> {
     let mut command = Command::new("sh");
     command.args(["-c", script]).current_dir(folder);
     let output = command.output().unwrap();

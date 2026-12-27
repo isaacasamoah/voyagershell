@@ -1,4 +1,4 @@
-use crate::fixture::{Fixture, LINUX_AFTER, SHELL_BEFORE};
+use crate::fixture::{Fixture, LINUX_AFTER, SHELL_BEFORE, sh};
 use std::fs;
 use std::thread;
 use voyager_sdk::{Mode, Sdk};
@@ -67,6 +67,9 @@ fn source_that_differs_from_the_pins_and_patches_is_refused_and_kept() {
             }
             sdk.prepare(Mode::Check).unwrap();
         }
+        sh(sdk.checkout(), "git checkout -q .");
+        let advice = format!("Delete {} and run", sdk.checkout().display());
+        assert!(refusal(sdk, Mode::Prepare).contains(&advice));
     });
 }
 
