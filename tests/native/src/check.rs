@@ -87,6 +87,18 @@ fn core_viewers_watched(root: &Path) -> Result<Vec<String>> {
     Ok(watched)
 }
 
+const SDK_INPUTS: [&str; 5] = [
+    "desktop/patches",
+    "desktop/prepare-sdk.py",
+    "desktop/Cargo.toml",
+    ".github/workflows/checks.yml",
+    ".github/native-apt-packages.txt",
+];
+
+fn sdk_inputs_watched(_: &Path) -> Result<Vec<String>> {
+    Ok(SDK_INPUTS.map(str::to_owned).to_vec())
+}
+
 pub const CHECKS: &[Check] = &[
     Check {
         id: "hook-tests",
@@ -207,7 +219,7 @@ pub const CHECKS: &[Check] = &[
         job: Job::Rust,
         run: &["python3", "desktop/prepare-sdk.py", "--test"],
         base: false,
-        needed: Needed::Always,
+        needed: Needed::WhenChanged(sdk_inputs_watched),
         serves: &[Principle::ChecksTellTheTruth],
     },
     Check {
@@ -922,6 +934,29 @@ mod tests {
             .find(|check| check.id == "core-viewers-fingerprint")
             .unwrap();
         assert!(matches!(fingerprint.needed, Needed::Always));
+    }
+
+    #[test]
+    fn the_sdk_check_watches_what_decides_its_result_and_every_watched_path_exists() {
+        let sdk = CHECKS
+            .iter()
+            .find(|check| check.id == "sdk-patch-tests")
+            .unwrap();
+        assert_eq!(sdk.job, Job::Rust);
+        let Needed::WhenChanged(watched) = sdk.needed else {
+            panic!("the sdk check runs on every diff");
+        };
+        let watched = watched(&repository()).unwrap();
+        for path in [
+            "desktop/patches",
+            "desktop/prepare-sdk.py",
+            "desktop/Cargo.toml",
+        ] {
+            assert!(watched.iter().any(|found| found == path), "{path}");
+        }
+        for path in &watched {
+            assert!(repository().join(path).exists(), "{path} does not exist");
+        }
     }
 
     fn fingerprint(folder: &Scratch, arguments: &[&str]) -> Output {
