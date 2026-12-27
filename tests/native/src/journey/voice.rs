@@ -70,6 +70,12 @@ cases! {
     "a-comma-free-sentence-over-25-words-is-cut-at-25-words" needs "a-long-reply-is-heard-with-at-most-10-percent-word-errors",
     "numbers-are-spoken-as-words" needs "a-long-reply-is-heard-with-at-most-10-percent-word-errors",
     "a-long-reply-pauses-at-most-700-ms-except-while-rendering" needs "a-long-reply-is-heard-with-at-most-10-percent-word-errors",
+    "a-request-to-a-gone-voyager-is-refused-aloud-and-in-chat" needs "voyagers-whole-final-message-is-spoken-after-the-words-are-sent",
+    "a-paused-request-reaches-voyager-as-two-messages-in-order" needs "voyagers-whole-final-message-is-spoken-after-the-words-are-sent",
+    "speech-resumed-mid-turn-stops-the-turn-and-gets-one-reply" needs "voyagers-whole-final-message-is-spoken-after-the-words-are-sent",
+    "speech-queued-behind-a-turn-escape-cannot-stop-gets-both-replies" needs "voyagers-whole-final-message-is-spoken-after-the-words-are-sent",
+    "speech-while-voyager-awaits-permission-sends-nothing-and-says-it-needs-you" needs "voyagers-whole-final-message-is-spoken-after-the-words-are-sent",
+    "an-unplaced-voyager-still-speaks-and-notes-its-reply-in-the-chat" needs "voyagers-whole-final-message-is-spoken-after-the-words-are-sent",
 }
 
 pub const CONTROL: Case = Case::NoCaptureWithoutClick;

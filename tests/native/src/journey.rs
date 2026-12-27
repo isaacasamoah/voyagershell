@@ -1623,6 +1623,60 @@ mod tests {
                     "a-long-reply-is-heard-with-at-most-10-percent-word-errors",
                 ],
             ),
+            (
+                Journey::Voice,
+                "a-request-to-a-gone-voyager-is-refused-aloud-and-in-chat",
+                &[
+                    "the-voice-engine-loads-and-the-control-reads-start-voice",
+                    "the-app-binds-a-live-voyager-at-launch",
+                    "voyagers-whole-final-message-is-spoken-after-the-words-are-sent",
+                ],
+            ),
+            (
+                Journey::Voice,
+                "a-paused-request-reaches-voyager-as-two-messages-in-order",
+                &[
+                    "the-voice-engine-loads-and-the-control-reads-start-voice",
+                    "the-app-binds-a-live-voyager-at-launch",
+                    "voyagers-whole-final-message-is-spoken-after-the-words-are-sent",
+                ],
+            ),
+            (
+                Journey::Voice,
+                "speech-resumed-mid-turn-stops-the-turn-and-gets-one-reply",
+                &[
+                    "the-voice-engine-loads-and-the-control-reads-start-voice",
+                    "the-app-binds-a-live-voyager-at-launch",
+                    "voyagers-whole-final-message-is-spoken-after-the-words-are-sent",
+                ],
+            ),
+            (
+                Journey::Voice,
+                "speech-queued-behind-a-turn-escape-cannot-stop-gets-both-replies",
+                &[
+                    "the-voice-engine-loads-and-the-control-reads-start-voice",
+                    "the-app-binds-a-live-voyager-at-launch",
+                    "voyagers-whole-final-message-is-spoken-after-the-words-are-sent",
+                ],
+            ),
+            (
+                Journey::Voice,
+                "speech-while-voyager-awaits-permission-sends-nothing-and-says-it-needs-you",
+                &[
+                    "the-voice-engine-loads-and-the-control-reads-start-voice",
+                    "the-app-binds-a-live-voyager-at-launch",
+                    "voyagers-whole-final-message-is-spoken-after-the-words-are-sent",
+                ],
+            ),
+            (
+                Journey::Voice,
+                "an-unplaced-voyager-still-speaks-and-notes-its-reply-in-the-chat",
+                &[
+                    "the-voice-engine-loads-and-the-control-reads-start-voice",
+                    "the-app-binds-a-live-voyager-at-launch",
+                    "voyagers-whole-final-message-is-spoken-after-the-words-are-sent",
+                ],
+            ),
         ];
         for (journey, later, earlier) in table {
             let selection = picked(*journey, &[*later])?;

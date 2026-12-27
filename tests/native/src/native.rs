@@ -881,7 +881,7 @@ impl Native {
         self.viewer = Some(viewer);
     }
 
-    fn present(&self) -> Result<()> {
+    pub fn present(&self) -> Result<()> {
         self.arrange()?;
         let x11 = self.x11()?;
         if self.surface.decorations == Decorations::Client {

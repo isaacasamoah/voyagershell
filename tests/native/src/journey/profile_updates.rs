@@ -172,6 +172,9 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             "the workspace drawn with a kept file that cannot load",
             |seen| seen.shows(&Target::HOME).then_some(()),
         );
+        if drawn.is_ok() {
+            native.present()?;
+        }
         let status = native
             .observe("the host status line", |seen| {
                 seen.label(&Target::HOST_STATUS).map(str::to_owned)
