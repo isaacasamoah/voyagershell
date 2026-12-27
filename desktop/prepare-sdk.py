@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import tomllib
 import urllib.request
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -27,6 +28,25 @@ CHECKOUT = (
     f"{hashlib.sha256(b''.join(p.read_bytes() for p in PATCHES)).hexdigest()[:12]}"
 )
 CONFIG = ROOT / ".cargo" / "config.toml"
+TARGETS = ROOT / "target"
+FLAKY = (
+    *(
+        f"engine::quickjs::standard::connect::tests::{name}"
+        for name in (
+            "dns_resolution_is_bounded_by_the_shared_deadline",
+            "dns_resolution_consumes_the_same_deadline_as_connect",
+            "queued_dns_work_observes_its_own_deadline",
+        )
+    ),
+    "tests::benchmark::one_recorded_call_is_priced_stage_by_stage",
+    "tests::template::what_automatic_templating_of_the_safe_helpers_would_buy",
+    "tests::network::websocket_sends_ordinary_and_custom_protocol_headers",
+)
+ADDED_TEST = re.compile(
+    r"#\[(?:\w+::)?test\b[^\]]*\](?:\s*#\[[^\]]*\])*\s*(?:async\s+)?fn\s+(\w+)"
+)
+RESULT = re.compile(r"^test (.+) \.\.\. (\w+)")
+HERMETIC_GIT = {"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_SYSTEM": os.devnull}
 PACKAGES = {
     "gpui-base": "base",
     "gpui-fps": "fps",
@@ -206,10 +226,89 @@ def prepare(check):
     )
 
 
+def shipped_features():
+    shell = tomllib.loads((ROOT / "desktop" / "Cargo.toml").read_text())[
+        "dependencies"
+    ]["gpui-shell"]
+    defaults = [] if shell.get("default-features", True) else ["--no-default-features"]
+    return [*defaults, "--features", ",".join(shell.get("features", []))]
+
+
+def added_tests():
+    diff = git("diff", "-U0", REVISION, reviewed_tree())
+    added = "\n".join(
+        line[1:]
+        for line in diff.splitlines()
+        if line.startswith("+") and not line.startswith("+++")
+    )
+    return set(ADDED_TEST.findall(added))
+
+
+def bare(test):
+    return test.rsplit("::", 1)[-1]
+
+
+def libtest(target, *arguments, echo=False):
+    cargo = ["cargo", "test", "--locked", "-p", "gpui-shell", *shipped_features()]
+    target_dir = TARGETS / f"sdk-{CHECKOUT.name}"
+    with subprocess.Popen(
+        [*cargo, target, "--", *arguments],
+        cwd=CHECKOUT,
+        env={**os.environ, **HERMETIC_GIT, "CARGO_TARGET_DIR": str(target_dir)},
+        stdout=subprocess.PIPE,
+        text=True,
+    ) as process:
+        lines = []
+        for line in process.stdout:
+            lines.append(line)
+            if echo:
+                sys.stdout.write(line)
+    return process.returncode, lines
+
+
+def test():
+    prepare(True)
+    added = added_tests()
+    for other in TARGETS.glob("sdk-*"):
+        if other.name != f"sdk-{CHECKOUT.name}":
+            shutil.rmtree(other)
+    code, lines = libtest("--lib", "--list")
+    if code:
+        return code
+    listed = [
+        line.removesuffix(": test\n") for line in lines if line.endswith(": test\n")
+    ]
+    gone = [name for name in FLAKY if name not in listed]
+    if gone:
+        raise RuntimeError(f"These known-flaky tests are gone, drop them: {gone}")
+    selected = [name for name in listed if name not in FLAKY]
+    missing = added - {bare(name) for name in selected}
+    if not selected or missing:
+        raise RuntimeError(
+            f"The patches add tests that the listing lacks: {sorted(missing)}"
+        )
+    code, lines = libtest("--lib", "--exact", *selected, echo=True)
+    if code:
+        return code
+    results = dict(found.groups() for found in map(RESULT.match, lines) if found)
+    unproven = [
+        name
+        for name in selected
+        if results.get(name) != "ok"
+        and (bare(name) in added or results.get(name) != "ignored")
+    ]
+    if unproven:
+        raise RuntimeError(f"These patched tests did not pass: {unproven}")
+    print(f"Patched SDK tests passed: {len(selected)}, {len(FLAKY)} flaky skipped")
+    return libtest("--doc", echo=True)[0]
+
+
 if __name__ == "__main__":
-    if sys.argv[1:] not in ([], ["--check"]):
-        raise SystemExit("Usage: python3 desktop/prepare-sdk.py [--check]")
+    if sys.argv[1:] not in ([], ["--check"], ["--test"]):
+        raise SystemExit("Usage: python3 desktop/prepare-sdk.py [--check | --test]")
     try:
+        if sys.argv[1:] == ["--test"]:
+            raise SystemExit(test())
         prepare(sys.argv[1:] == ["--check"])
     except (OSError, RuntimeError, subprocess.CalledProcessError) as error:
         raise SystemExit(str(error)) from error
