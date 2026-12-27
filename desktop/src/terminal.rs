@@ -1,97 +1,18 @@
-use crate::terminal_screen::{Cell, Grid, Screen, Select};
 use anyhow::Result;
+use screen::{Grid, Screen, Select};
 use std::rc::Rc;
 
-#[path = "terminal_background.rs"]
 mod background;
-#[path = "terminal_click.rs"]
+mod cell_paint;
 mod click;
-#[path = "terminal_font.rs"]
 mod font;
-#[path = "terminal_input.rs"]
 mod input;
+mod input_handler;
 pub(crate) use input::key_bindings;
-#[path = "terminal_rows.rs"]
 mod row_paint;
-#[path = "terminal_scroll.rs"]
+pub(crate) mod screen;
 mod scroll;
-#[path = "terminal_view.rs"]
 mod view;
-
-fn faint(
-    foreground: libghostty_vt::style::RgbColor,
-    background: libghostty_vt::style::RgbColor,
-) -> libghostty_vt::style::RgbColor {
-    let blend = |fg: u8, bg: u8| ((u16::from(fg) + u16::from(bg)) / 2) as u8;
-    libghostty_vt::style::RgbColor {
-        r: blend(foreground.r, background.r),
-        g: blend(foreground.g, background.g),
-        b: blend(foreground.b, background.b),
-    }
-}
-
-fn cell_colors(
-    cell: &Cell,
-) -> (
-    libghostty_vt::style::RgbColor,
-    libghostty_vt::style::RgbColor,
-) {
-    let foreground = if cell.style.faint {
-        faint(cell.foreground, cell.background)
-    } else {
-        cell.foreground
-    };
-    (foreground, cell.background)
-}
-
-fn paint_colors(
-    cell: &Cell,
-    selected: bool,
-    cursor: Option<(libghostty_vt::render::Cursor, usize)>,
-    cursor_color: libghostty_vt::style::RgbColor,
-) -> (
-    libghostty_vt::style::RgbColor,
-    libghostty_vt::style::RgbColor,
-) {
-    let (mut foreground, mut background) = cell_colors(cell);
-    if selected {
-        let blend =
-            |selected: u16, current: u8| ((selected * 136 + u16::from(current) * 119) / 255) as u8;
-        background = libghostty_vt::style::RgbColor {
-            r: blend(0x53, background.r),
-            g: blend(0x50, background.g),
-            b: blend(0x6a, background.b),
-        };
-    }
-    if cursor.is_some_and(|(cursor, offset)| {
-        offset == 0 && cursor.visual_style == libghostty_vt::render::CursorVisualStyle::Block
-    }) {
-        foreground = background;
-        background = cursor_color;
-    }
-    (foreground, background)
-}
-
-fn cursor_offset(
-    cursor: libghostty_vt::render::Cursor,
-    x: usize,
-    y: usize,
-    wide: libghostty_vt::screen::CellWide,
-) -> Option<usize> {
-    let point = cursor.viewport?;
-    if usize::from(point.y) != y {
-        return None;
-    }
-    let column = usize::from(point.x);
-    if column == x {
-        Some(0)
-    } else if point.at_wide_tail && wide == libghostty_vt::screen::CellWide::Wide && column == x + 1
-    {
-        Some(1)
-    } else {
-        None
-    }
-}
 
 use gpui::{
     AnyElement, App, AppContext as _, Context, Entity, FocusHandle, KeyDownEvent,
@@ -666,7 +587,6 @@ pub(crate) fn holds_keyboard(focus: &gpui::FocusHandle, window: &gpui::Window) -
 }
 
 #[cfg(test)]
-#[path = "terminal_pane_tests.rs"]
 mod pane_tests;
 
 #[cfg(test)]
@@ -702,7 +622,7 @@ mod tests {
 
     #[test]
     fn selection_and_copy_use_terminal_unicode_and_keep_cached_cells() {
-        use crate::terminal_screen::Select;
+        use crate::terminal::screen::Select;
         use libghostty_vt::{selection::gesture::Geometry, terminal::PointCoordinate};
         let mut screen = Screen::new(20, 3).unwrap();
         screen.write("alpha β界\r\nsecond".as_bytes());
@@ -789,11 +709,11 @@ mod tests {
         let grid = screen.snapshot().unwrap();
         let cursor = grid.cursor.unwrap();
         assert_eq!(
-            super::cursor_offset(cursor, 0, 0, grid.rows[0][0].wide),
+            super::cell_paint::cursor_offset(cursor, 0, 0, grid.rows[0][0].wide),
             Some(1)
         );
         assert_eq!(
-            super::cursor_offset(cursor, 2, 0, grid.rows[0][2].wide),
+            super::cell_paint::cursor_offset(cursor, 2, 0, grid.rows[0][2].wide),
             None
         );
     }
@@ -880,7 +800,7 @@ mod tests {
                 b: 0xfd
             })
         );
-        let (faint_foreground, faint_background) = super::cell_colors(cell);
+        let (faint_foreground, faint_background) = super::cell_paint::cell_colors(cell);
         assert_eq!(
             faint_foreground,
             RgbColor {

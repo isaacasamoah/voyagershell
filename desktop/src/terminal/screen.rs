@@ -13,26 +13,26 @@ use std::{
     time::{Duration, Instant},
 };
 
-pub(super) enum Select {
+pub(crate) enum Select {
     Press,
     Drag,
     Release,
 }
 
 #[derive(Clone, PartialEq, Eq)]
-pub(super) struct Cell {
-    pub(super) text: gpui::SharedString,
-    pub(super) foreground: libghostty_vt::style::RgbColor,
-    pub(super) background: libghostty_vt::style::RgbColor,
-    pub(super) style: libghostty_vt::style::Style,
-    pub(super) wide: libghostty_vt::screen::CellWide,
+pub(crate) struct Cell {
+    pub(crate) text: gpui::SharedString,
+    pub(crate) foreground: libghostty_vt::style::RgbColor,
+    pub(crate) background: libghostty_vt::style::RgbColor,
+    pub(crate) style: libghostty_vt::style::Style,
+    pub(crate) wide: libghostty_vt::screen::CellWide,
 }
 
-pub(super) struct Grid {
-    pub(super) rows: Vec<Arc<[Cell]>>,
-    pub(super) selections: Vec<Option<std::ops::RangeInclusive<u16>>>,
-    pub(super) cursor: Option<libghostty_vt::render::Cursor>,
-    pub(super) colors: libghostty_vt::render::Colors,
+pub(crate) struct Grid {
+    pub(crate) rows: Vec<Arc<[Cell]>>,
+    pub(crate) selections: Vec<Option<std::ops::RangeInclusive<u16>>>,
+    pub(crate) cursor: Option<libghostty_vt::render::Cursor>,
+    pub(crate) colors: libghostty_vt::render::Colors,
 }
 
 #[derive(Default)]
@@ -41,8 +41,8 @@ struct Replies {
     overflow: bool,
 }
 
-pub(super) struct Screen {
-    pub(super) terminal: Terminal<'static, 'static>,
+pub(crate) struct Screen {
+    pub(crate) terminal: Terminal<'static, 'static>,
     render: RenderState<'static>,
     rows: RowIterator<'static>,
     cells: CellIterator<'static>,
@@ -57,7 +57,7 @@ pub(super) struct Screen {
 }
 
 impl Screen {
-    pub(super) fn new(cols: u16, rows: u16) -> Result<Self> {
+    pub(crate) fn new(cols: u16, rows: u16) -> Result<Self> {
         let replies = Rc::new(RefCell::new(Replies::default()));
         let collected = replies.clone();
         let mut terminal = Terminal::new(cols, rows)?;
@@ -120,18 +120,18 @@ impl Screen {
         })
     }
 
-    pub(super) fn write(&mut self, bytes: &[u8]) {
+    pub(crate) fn write(&mut self, bytes: &[u8]) {
         self.terminal.vt_write(bytes);
         self.content_dirty = true;
     }
 
-    pub(super) fn clear_selection(&mut self) -> Result<()> {
+    pub(crate) fn clear_selection(&mut self) -> Result<()> {
         self.terminal.set_selection(None)?;
         self.gesture.reset(&self.terminal);
         Ok(())
     }
 
-    pub(super) fn prepare_input(&mut self) -> Result<bool> {
+    pub(crate) fn prepare_input(&mut self) -> Result<bool> {
         let selected = self.terminal.selection()?.is_some();
         let scrolled = !self.terminal.viewport_active()?;
         self.clear_selection()?;
@@ -141,19 +141,19 @@ impl Screen {
         Ok(selected || scrolled)
     }
 
-    pub(super) fn scroll(&mut self, lines: isize) {
+    pub(crate) fn scroll(&mut self, lines: isize) {
         self.terminal
             .scroll_viewport(libghostty_vt::terminal::ScrollViewport::Delta(lines));
         self.content_dirty = true;
     }
 
-    pub(super) fn scroll_bottom(&mut self) {
+    pub(crate) fn scroll_bottom(&mut self) {
         self.terminal
             .scroll_viewport(libghostty_vt::terminal::ScrollViewport::Bottom);
         self.content_dirty = true;
     }
 
-    pub(super) fn select(
+    pub(crate) fn select(
         &mut self,
         step: Select,
         coordinate: PointCoordinate,
@@ -189,7 +189,7 @@ impl Screen {
         Ok(())
     }
 
-    pub(super) fn selection_text(&self) -> Result<Option<String>> {
+    pub(crate) fn selection_text(&self) -> Result<Option<String>> {
         self.terminal
             .format_selection_alloc(
                 None,
@@ -201,7 +201,7 @@ impl Screen {
             .transpose()
     }
 
-    pub(super) fn paste_bytes(&self, text: &str) -> Result<Vec<u8>> {
+    pub(crate) fn paste_bytes(&self, text: &str) -> Result<Vec<u8>> {
         anyhow::ensure!(
             text.len() <= voyager_app::core::MAX_INPUT_BYTES,
             "Clipboard text exceeds the terminal's 64 KiB input limit"
@@ -222,19 +222,19 @@ impl Screen {
         Ok(output)
     }
 
-    pub(super) fn paste(&self, text: &str, send: impl FnOnce(Vec<u8>) -> Result<()>) -> Result<()> {
+    pub(crate) fn paste(&self, text: &str, send: impl FnOnce(Vec<u8>) -> Result<()>) -> Result<()> {
         send(self.paste_bytes(text)?)
     }
 
-    pub(super) fn replies_overflow(&self) -> bool {
+    pub(crate) fn replies_overflow(&self) -> bool {
         self.replies.borrow().overflow
     }
 
-    pub(super) fn take_replies(&mut self) -> Vec<u8> {
+    pub(crate) fn take_replies(&mut self) -> Vec<u8> {
         std::mem::take(&mut self.replies.borrow_mut().bytes)
     }
 
-    pub(super) fn resize(
+    pub(crate) fn resize(
         &mut self,
         cols: u16,
         rows: u16,
@@ -250,7 +250,7 @@ impl Screen {
         Ok(self.take_replies())
     }
 
-    pub(super) fn snapshot(&mut self) -> Result<Grid> {
+    pub(crate) fn snapshot(&mut self) -> Result<Grid> {
         let snapshot = self.render.update(&self.terminal)?;
         let colors = snapshot.colors()?;
         let cursor = snapshot.cursor()?;
@@ -319,7 +319,7 @@ impl Screen {
     }
 
     #[cfg(test)]
-    pub(super) fn lines(&mut self) -> Result<Vec<String>> {
+    pub(crate) fn lines(&mut self) -> Result<Vec<String>> {
         let snapshot = self.render.update(&self.terminal)?;
         let mut rows = self.rows.update(&snapshot)?;
         let mut output = Vec::new();

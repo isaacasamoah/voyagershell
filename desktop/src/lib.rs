@@ -27,7 +27,6 @@ mod speech;
 mod split;
 mod status;
 mod terminal;
-mod terminal_screen;
 mod text;
 mod theme_file;
 mod window_frame;

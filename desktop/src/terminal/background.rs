@@ -1,4 +1,4 @@
-use crate::terminal_screen::Cell;
+use crate::terminal::screen::Cell;
 use std::ops::{Range, RangeInclusive};
 
 pub(super) fn spans<'a>(
@@ -49,18 +49,18 @@ pub(super) fn span_width(cell_width: f32, scale: f32, cells: usize) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::span_width;
-    use crate::terminal_screen::Screen;
+    use crate::terminal::screen::Screen;
     use std::ops::{Range, RangeInclusive};
     use std::sync::Arc;
 
-    fn row(text: &str) -> Arc<[crate::terminal_screen::Cell]> {
+    fn row(text: &str) -> Arc<[crate::terminal::screen::Cell]> {
         let mut screen = Screen::new(10, 2).unwrap();
         screen.write(text.as_bytes());
         screen.snapshot().unwrap().rows[0].clone()
     }
 
     fn spans(
-        cells: &[crate::terminal_screen::Cell],
+        cells: &[crate::terminal::screen::Cell],
         selection: Option<&RangeInclusive<u16>>,
         cursor: Option<usize>,
         compact: bool,

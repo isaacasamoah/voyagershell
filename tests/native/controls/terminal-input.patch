@@ -1,7 +1,7 @@
-diff --git a/desktop/src/terminal_view.rs b/desktop/src/terminal_view.rs
+diff --git a/desktop/src/terminal/view.rs b/desktop/src/terminal/view.rs
 index b7daa36..3631829 100644
---- a/desktop/src/terminal_view.rs
-+++ b/desktop/src/terminal_view.rs
+--- a/desktop/src/terminal/view.rs
++++ b/desktop/src/terminal/view.rs
 @@ -350,7 +350,7 @@ impl Render for Pane {
                              && !modifiers.alt
                              && !modifiers.platform
