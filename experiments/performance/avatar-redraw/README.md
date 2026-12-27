@@ -6,8 +6,6 @@ The candidate moved the avatar beside the cached script workspace. CPU remained 
 
 The two automated drag recordings did not show the avatar following the requested pointer movement. They do not establish successful dragging or latency. The existing recorder produces a resampled 30 fps visual record, not calibrated input-to-pixel timings. Startup-to-usable time was not measured.
 
-`compare.py` takes one explicit JSON protocol path. It reuses the native fixture's Core, process-identity and Mutter input/capture helpers. It closes viewers through normal Quit, checks the recorded backend identities and layout, and uses cloned profiles. It does not stop Core or run model requests. Treat it as an exploratory coordinator, not the foundation's accepted load fixture. Keep raw attempts and source with each result, including failed setup and resumed phases.
-
 The single project walkthrough contains the results and remaining limits. Complete foundation acceptance still requires the agreed native UX, whole-process resource accounting, latency/frame measurements, increasing-load comparison, stability run and proving-code inventory.
 
 ## Redraw-source observation
