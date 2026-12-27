@@ -28,12 +28,12 @@ pub struct VoyagerSettings {
     pub agent: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(
-        description = "The file that says who Voyager is and how it talks, at most 6000 bytes. A relative path starts in this file's folder. Without it, voyager.md. An edit applies from the next message."
+        description = "The file that says who Voyager is and how it talks, at most 6000 characters. A relative path starts in this file's folder. Without it, voyager.md. An edit applies from the next message from the app."
     )]
     pub prompt: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(
-        description = "The file that says how Voyager answers out loud, at most 2000 bytes. A relative path starts in this file's folder. Without it, voice.md. An edit applies from the next message."
+        description = "The file that says how Voyager answers out loud, at most 2000 characters. A relative path starts in this file's folder. Without it, voice.md. An edit applies from the next message from the app."
     )]
     pub voice_prompt: Option<String>,
 }

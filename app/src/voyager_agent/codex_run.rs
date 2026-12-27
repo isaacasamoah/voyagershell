@@ -2,7 +2,6 @@ use super::codex::Settings;
 use super::codex_link::{ANSWER_WAIT, Answer, Event, Link};
 use super::contract::Instructions;
 use serde_json::{Value, json};
-use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -266,7 +265,7 @@ impl CodexVoyager {
         params["threadId"] = json!(self.thread);
         params["clientUserMessageId"] = json!(client);
         params["input"] = json!([{"type":"text","text":text}]);
-        if let Some(context) = context(&(self.instructions)(), self.link.era()) {
+        if let Some(context) = context(&(self.instructions)(), &client) {
             params["additionalContext"] = context;
         }
         let events = self.link.subscribe();
@@ -357,14 +356,13 @@ fn pieces(mut text: &str) -> Vec<&str> {
     pieces
 }
 
-fn context(text: &str, era: u64) -> Option<Value> {
+fn context(text: &str, message: &str) -> Option<Value> {
     if text.is_empty() {
         return None;
     }
-    let digest = format!("{:x}", Sha256::digest(text.as_bytes()));
     let entries = pieces(text).into_iter().enumerate().map(|(at, piece)| {
         (
-            format!("voyager-{era}-{}-{}", &digest[..8], at + 1),
+            format!("{message}-{:02}", at + 1),
             json!({"kind":"application","value":piece}),
         )
     });

@@ -3,17 +3,15 @@ use std::collections::{HashMap, HashSet};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::net::UnixStream;
 use std::path::Path;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
 pub(crate) const ANSWER_WAIT: Duration = Duration::from_secs(10);
 const FRAME_LIMIT: usize = 16 * 1024 * 1024;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) enum Event {
-    Compacted,
     TurnStarted {
         turn: String,
     },
@@ -60,7 +58,6 @@ struct Shared {
     next: Mutex<u64>,
     closed: Mutex<bool>,
     listeners: Mutex<Vec<Sender<Event>>>,
-    era: AtomicU64,
 }
 
 #[derive(Clone)]
@@ -117,7 +114,6 @@ pub(crate) fn event_of(message: &Value) -> Option<Event> {
         "item/completed" => {
             let item = params.get("item")?;
             match item.get("type")?.as_str()? {
-                "contextCompaction" => Some(Event::Compacted),
                 "userMessage" => Some(Event::UserMessage {
                     turn: turn()?,
                     client: string(item, "clientId"),
@@ -232,11 +228,6 @@ impl Link {
             next: Mutex::new(1),
             closed: Mutex::new(false),
             listeners: Mutex::default(),
-            era: AtomicU64::new(
-                SystemTime::now()
-                    .duration_since(UNIX_EPOCH)
-                    .map_or(0, |elapsed| elapsed.as_secs()),
-            ),
         }));
         let reading = link.clone();
         std::thread::spawn(move || reading.read(reader));
@@ -249,10 +240,6 @@ impl Link {
         }
         link.write(&json!({"method":"initialized"}))?;
         Ok(link)
-    }
-
-    pub(crate) fn era(&self) -> u64 {
-        self.0.era.load(Ordering::Relaxed)
     }
 
     pub(crate) fn subscribe(&self) -> Receiver<Event> {
@@ -284,9 +271,6 @@ impl Link {
             }
             if let Some(event) = event_of(&message) {
                 match &event {
-                    Event::Compacted => {
-                        self.0.era.fetch_add(1, Ordering::Relaxed);
-                    }
                     Event::ApprovalAsked { request } => {
                         lock(&self.0.pending).insert(request.clone());
                     }

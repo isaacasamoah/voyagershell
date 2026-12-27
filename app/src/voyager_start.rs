@@ -112,6 +112,7 @@ pub(crate) fn command(
     resume: bool,
     cwd: &str,
     opening: Option<&voyager_agent::Opening>,
+    instructions: &str,
 ) -> Result<Vec<String>, String> {
     let agent = voyager_agent::of(record);
     let entry = entry(launches)?;
@@ -125,6 +126,7 @@ pub(crate) fn command(
         resume,
         crate::launch::command_path().as_deref(),
         opening,
+        instructions,
     );
     crate::launch::command(&Launch::Program { argv }, cwd)
 }
@@ -281,14 +283,16 @@ mod tests {
             ),
         )
         .unwrap();
-            let fresh = command(Some(&launches), None, SESSION, false, "/", None).unwrap();
+            let fresh = command(Some(&launches), None, SESSION, false, "/", None, "").unwrap();
             assert_eq!(&fresh[1..5], ["--model", "sonnet", "--session-id", SESSION]);
-            let resumed = command(Some(&launches), None, SESSION, true, "/", None).unwrap();
+            let resumed =
+                command(Some(&launches), None, SESSION, true, "/", None, "own words").unwrap();
             assert_eq!(&resumed[3..5], ["--resume", SESSION]);
             assert!(
                 resumed
                     .iter()
-                    .any(|word| *word == crate::voyager_agent::rules())
+                    .any(|word| word.starts_with(&crate::voyager_agent::rules())
+                        && word.ends_with("own words"))
             );
             assert!(
                 crate::voyager_agent::rules()
@@ -299,7 +303,7 @@ mod tests {
             r#"{"default":"voyager","entries":[{"id":"voyager","name":"Voyager","launch":{"kind":"terminal"}}]}"#,
         )
         .unwrap();
-            assert!(command(Some(&launches), None, SESSION, false, "/", None).is_err());
+            assert!(command(Some(&launches), None, SESSION, false, "/", None, "").is_err());
             std::fs::remove_dir_all(directory).unwrap();
         });
     }
@@ -394,10 +398,10 @@ mod tests {
                 "command",
                 &format!(r#"{{"kind":"program","argv":["{program}","--model","sonnet"]}}"#),
             );
-            let from_entry = command(Some(&entry), None, SESSION, false, "/", None).unwrap();
+            let from_entry = command(Some(&entry), None, SESSION, false, "/", None, "").unwrap();
             assert!(from_entry.iter().any(|word| word == "sonnet"));
             let codex = launches_with("command-other", r#"{"kind":"codex"}"#);
-            let default = command(Some(&codex), None, SESSION, false, "/", None).unwrap();
+            let default = command(Some(&codex), None, SESSION, false, "/", None, "").unwrap();
             assert!(default.iter().any(|word| word == "claude-sonnet-5-5"));
         });
     }

@@ -4,7 +4,11 @@ use std::{
     path::Path,
 };
 
-const LEAD: &str = "The person's own text for who you are and how you talk follows. It replaces any earlier copy, and the app's rules still hold.";
+const LEAD: &str =
+    "The person's own text for who you are and how you talk follows. It replaces any earlier copy.";
+const CLOSE: &str =
+    "That ends the person's text. The app's rules above still hold, and every reply starts with";
+const WIDEST: usize = 4;
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Part {
@@ -54,17 +58,24 @@ fn read(path: &Path, limit: usize) -> Result<Option<String>, String> {
             return Err(io::Error::other("not a file"));
         }
         fs::File::open(path)?
-            .take(limit as u64 + 1)
+            .take((limit * WIDEST) as u64 + 1)
             .read_to_end(&mut source)
     }) {
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
         Err(error) => return Err(error.to_string()),
         Ok(_) => {}
     }
-    if source.len() > limit {
-        return Err(format!("larger than {limit} bytes"));
+    let too_long = || format!("longer than {limit} characters");
+    if source.len() > limit * WIDEST {
+        return Err(too_long());
     }
     let text = String::from_utf8(source).map_err(|_| "not UTF-8 text".to_owned())?;
+    if text.encode_utf16().count() > limit {
+        return Err(too_long());
+    }
+    if text.contains('\0') {
+        return Err("not plain text, because it holds a NUL character".into());
+    }
     if text.trim().is_empty() {
         return Err("empty".into());
     }
@@ -137,7 +148,10 @@ pub(crate) fn compose(voyager: &str, voice: Option<&str>) -> String {
     let spoken = voice.map_or_else(String::new, |voice| {
         format!("\n\n## By voice\n{} {voice}", crate::spoken::BY_VOICE)
     });
-    format!("{LEAD}\n{voyager}{spoken}")
+    format!(
+        "{LEAD}\n{voyager}{spoken}\n\n{CLOSE} {}.",
+        crate::spoken::REPLY_MARKER
+    )
 }
 
 #[cfg(test)]

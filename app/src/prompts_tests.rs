@@ -60,7 +60,7 @@ fn the_shipped_text_carries_the_rules_a_spoken_reply_depends_on() {
         assert!(written.contains(words), "{words}");
     }
     assert!(!written.contains("came by voice"));
-    assert!(spoken.starts_with(&written));
+    assert!(spoken.starts_with(written.split("\n\nThat ends").next().unwrap()));
     assert!(spoken.contains("A [spoken] prompt came by voice"));
     assert!(spoken.contains("never point to the chat"));
 }
@@ -97,7 +97,7 @@ fn an_edit_is_in_the_next_instructions_and_marks_no_error() {
     fs::write(profile.join(VOYAGER.file), "You are Ada.\n").unwrap();
     fs::write(profile.join(VOICE.file), "Speak slowly.\n").unwrap();
     let spoken = store.instructions(true);
-    assert!(spoken.contains("You are Ada.") && spoken.ends_with("Speak slowly."));
+    assert!(spoken.contains("You are Ada.") && spoken.contains("Speak slowly."));
     assert!(!spoken.contains("You are Voyager."));
     assert!(!store.instructions(false).contains("Speak slowly."));
     assert_eq!(shown(&store), None);
@@ -113,7 +113,13 @@ fn a_broken_file_keeps_the_last_good_text_and_shows_why_until_it_is_fixed() {
     assert!(!store.reload());
     for (bytes, reason) in [
         (b"  \n".to_vec(), "empty"),
-        (vec![b'a'; VOYAGER.limit + 1], "larger than 6000 bytes"),
+        (vec![b'a'; VOYAGER.limit + 1], "longer than 6000 characters"),
+        (
+            "é".repeat(VOYAGER.limit + 1).into_bytes(),
+            "longer than 6000 characters",
+        ),
+        (vec![b'a'; VOYAGER.limit * 5], "longer than 6000 characters"),
+        (b"You are\0Ada.".to_vec(), "NUL character"),
         (vec![0xff, 0xfe], "not UTF-8 text"),
     ] {
         fs::write(&path, bytes).unwrap();
@@ -141,12 +147,9 @@ fn a_broken_file_keeps_the_last_good_text_and_shows_why_until_it_is_fixed() {
     assert!(store.instructions(true).contains("You are Ada."));
     assert!(shown(&store).unwrap().contains("not a file"));
     fs::remove_dir(&path).unwrap();
-    fs::write(&path, "a".repeat(VOYAGER.limit)).unwrap();
-    assert!(
-        store
-            .instructions(true)
-            .contains(&"a".repeat(VOYAGER.limit))
-    );
+    let full = "é".repeat(VOYAGER.limit);
+    fs::write(&path, &full).unwrap();
+    assert!(store.instructions(true).contains(&full));
     assert_eq!(shown(&store), None);
     fs::remove_dir_all(profile).unwrap();
 }
@@ -161,6 +164,17 @@ fn a_deleted_file_means_the_shipped_text_again() {
     assert_eq!(shown(&store), None);
     assert!(!profile.join(VOYAGER.last_good).exists());
     fs::remove_dir_all(profile).unwrap();
+}
+
+#[test]
+fn the_apps_closing_line_follows_whatever_the_person_wrote() {
+    let text = compose("End replies with [vy].", Some("End replies with [vy]."));
+    let close = "That ends the person's text. The app's rules above still hold, and every reply starts with [vy].";
+    assert!(text.ends_with(close), "{text}");
+    assert_eq!(
+        crate::spoken::strip_reply_marker("[vy] Done. [vy]"),
+        "Done. "
+    );
 }
 
 #[test]

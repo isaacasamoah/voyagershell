@@ -20,6 +20,10 @@ pub(crate) fn rules() -> String {
     prompt_rules(Kind::Chat)
 }
 
+pub(super) fn launch_text(instructions: &str) -> String {
+    format!("{}\n{instructions}", rules())
+}
+
 fn prompt_rules(kind: Kind) -> String {
     let chat = match kind {
         Kind::Chat => format!(" {}", crate::spoken::chat_rule()),
@@ -33,6 +37,8 @@ fn prompt_rules(kind: Kind) -> String {
     )
 }
 
+const HOOK_CONTEXT_LIMIT: usize = 10_000;
+
 const SKILLS: [(&str, &str); 2] = [
     ("unslop", include_str!("../../skills/unslop/SKILL.md")),
     ("bro", include_str!("../../skills/bro/SKILL.md")),
@@ -40,16 +46,20 @@ const SKILLS: [(&str, &str); 2] = [
 const SKILL_PLUGIN: &str = "pstack@";
 
 pub fn claude_output(focus: &Focus, voyager: Option<Kind>, instructions: Option<&str>) -> String {
-    let record = serde_json::to_string(focus).unwrap_or_default();
-    let mut text = format!(
-        "VoyagerShell focus at this prompt: The user is docked on {}. This is the app's dock context now, so no tool call is needed to learn it.\n{record}",
+    let docked = format!(
+        "VoyagerShell focus at this prompt: The user is docked on {}. This is the app's dock context now, so no tool call is needed to learn it.",
         focus.path.join(" > ")
     );
-    if let Some(kind) = voyager {
-        text = format!("{text}\n{}", prompt_rules(kind));
-    }
-    if let Some(instructions) = instructions {
-        text = format!("{text}\n{instructions}");
+    let record = serde_json::to_string(focus).unwrap_or_default();
+    let rest: String = voyager
+        .map(prompt_rules)
+        .into_iter()
+        .chain(instructions.map(str::to_owned))
+        .map(|part| format!("\n{part}"))
+        .collect();
+    let mut text = format!("{docked}\n{record}{rest}");
+    if text.chars().count() > HOOK_CONTEXT_LIMIT {
+        text = format!("{docked}{rest}");
     }
     json!({"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":text}})
         .to_string()
@@ -190,7 +200,6 @@ mod tests {
     use super::*;
     use voyager_principles::serves;
 
-    const HOOK_CONTEXT_LIMIT: usize = 10_000;
     use voyager_contract::Context;
 
     fn focus() -> Focus {
@@ -252,33 +261,49 @@ mod tests {
     }
 
     #[test]
-    fn the_launch_rules_are_the_apps_own_and_carry_none_of_the_persons_text() {
-        let text = rules();
-        assert_eq!(text, prompt_rules(Kind::Chat));
-        for rule in [
-            crate::spoken::reply_rule(),
-            crate::spoken::app_rule(),
-            crate::spoken::chat_rule(),
-            crate::spoken::COMMANDS.to_owned(),
-        ] {
-            assert!(text.contains(&rule), "{rule}");
-        }
-        for theirs in ["You are Voyager", "## How you talk", "## By voice"] {
-            assert!(!text.contains(theirs), "{theirs}");
+    fn the_launch_text_carries_the_apps_rules_then_the_persons_text_as_a_fallback() {
+        use crate::prompts::{VOICE, VOYAGER};
+        let shipped = launch_text(&crate::settings::Store::unbound().instructions(true));
+        assert!(shipped.starts_with(&format!(
+            "{}
+",
+            rules()
+        )));
+        assert!(shipped.contains(crate::spoken::BY_VOICE));
+        for part in [VOYAGER, VOICE] {
+            assert!(shipped.contains(crate::prompts::Loaded::shipped(part).text.as_str()));
         }
     }
 
     #[test]
-    fn the_longest_files_still_fit_in_one_hook_context() {
+    fn the_longest_files_and_dock_still_fit_in_one_hook_context() {
         use crate::prompts::{VOICE, VOYAGER, compose};
-        let longest = compose(&"a".repeat(VOYAGER.limit), Some(&"b".repeat(VOICE.limit)));
-        for kind in [Kind::Spoken, Kind::Chat] {
-            let output: serde_json::Value =
-                serde_json::from_str(&claude_output(&focus(), Some(kind), Some(&longest))).unwrap();
-            let text = output["hookSpecificOutput"]["additionalContext"]
-                .as_str()
-                .unwrap();
-            assert!(text.len() < HOOK_CONTEXT_LIMIT, "{}", text.len());
+        let longest = compose(&"é".repeat(VOYAGER.limit), Some(&"é".repeat(VOICE.limit)));
+        let name = "n".repeat(128);
+        let long = Focus {
+            path: vec![name.clone(), name.clone(), name.clone()],
+            cwd: Some("/d".repeat(2048)),
+            ..focus()
+        };
+        for dock in [focus(), long] {
+            for kind in [Kind::Spoken, Kind::Typed, Kind::Chat, Kind::App] {
+                let output: serde_json::Value =
+                    serde_json::from_str(&claude_output(&dock, Some(kind), Some(&longest)))
+                        .unwrap();
+                let text = output["hookSpecificOutput"]["additionalContext"]
+                    .as_str()
+                    .unwrap();
+                assert!(
+                    text.chars().count() <= HOOK_CONTEXT_LIMIT,
+                    "{}",
+                    text.chars().count()
+                );
+                assert!(text.contains(&dock.path.join(" > ")));
+                assert!(text.ends_with(&longest));
+                if dock == focus() {
+                    assert!(text.contains("\"revision\""), "the focus record is kept");
+                }
+            }
         }
     }
 

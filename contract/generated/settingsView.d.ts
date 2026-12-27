@@ -44,11 +44,11 @@ export interface VoyagerSettings {
    */
   agent?: string | null;
   /**
-   * The file that says who Voyager is and how it talks, at most 6000 bytes. A relative path starts in this file's folder. Without it, voyager.md. An edit applies from the next message.
+   * The file that says who Voyager is and how it talks, at most 6000 characters. A relative path starts in this file's folder. Without it, voyager.md. An edit applies from the next message from the app.
    */
   prompt?: string | null;
   /**
-   * The file that says how Voyager answers out loud, at most 2000 bytes. A relative path starts in this file's folder. Without it, voice.md. An edit applies from the next message.
+   * The file that says how Voyager answers out loud, at most 2000 characters. A relative path starts in this file's folder. Without it, voice.md. An edit applies from the next message from the app.
    */
   voicePrompt?: string | null;
 }

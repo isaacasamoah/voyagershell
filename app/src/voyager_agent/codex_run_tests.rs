@@ -241,7 +241,19 @@ fn carried(call: &crate::voyager_agent::codex_standin::Call) -> Vec<(String, Str
 }
 
 #[test]
-fn every_turn_carries_the_instructions_as_they_read_at_that_moment() {
+fn the_message_that_sets_off_a_compaction_is_still_read_with_the_persons_text() {
+    let (server, voyager) =
+        Turns::begin_with("compaction", Arc::new(|| String::from("You are Ada.")));
+    let wait = Duration::from_secs(5);
+    voyager.send("one", wait, false);
+    server.complete();
+    server.compact_next();
+    voyager.send("two", wait, false);
+    assert!(server.model_reads().contains("You are Ada."));
+}
+
+#[test]
+fn every_message_carries_the_instructions_as_they_read_when_it_was_sent() {
     let text = Arc::new(Mutex::new(String::from("You are Ada.")));
     let reading = Arc::clone(&text);
     let (mut server, voyager) = Turns::begin_with(
@@ -250,15 +262,8 @@ fn every_turn_carries_the_instructions_as_they_read_at_that_moment() {
     );
     let wait = Duration::from_secs(5);
     voyager.send("one", wait, false);
-    server.compact();
-    let era = voyager.link.era();
-    let deadline = Instant::now() + wait;
-    while voyager.link.era() == era {
-        assert!(Instant::now() < deadline, "the compaction never arrived");
-        std::thread::sleep(Duration::from_millis(1));
-    }
     voyager.say("two");
-    *text.lock().unwrap() = "é".repeat(CONTEXT_VALUE_LIMIT);
+    *text.lock().unwrap() = "é".repeat(CONTEXT_VALUE_LIMIT * 6);
     voyager.say("three");
     let calls: Vec<_> = server
         .calls()
@@ -269,9 +274,9 @@ fn every_turn_carries_the_instructions_as_they_read_at_that_moment() {
     let second = carried(&calls[1]);
     assert_eq!(first[0].1, "You are Ada.");
     assert_eq!(second[0].1, "You are Ada.");
-    assert_ne!(first[0].0, second[0].0, "a compaction must send it again");
+    assert_ne!(first[0].0, second[0].0, "a kept key is dropped as a repeat");
     let long = carried(&calls[2]);
-    assert!(long.len() > 1);
+    assert!(long.len() > 9);
     assert!(
         long.iter()
             .all(|(_, piece)| piece.len() <= CONTEXT_VALUE_LIMIT)

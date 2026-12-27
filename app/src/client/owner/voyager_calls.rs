@@ -416,6 +416,7 @@ impl Owner {
                 unconfirmed: &mut self.unconfirmed,
                 created_vessels: &mut self.created_vessels,
                 launches: self.launches.as_deref(),
+                settings: &self.client.settings,
             },
             &request,
         )?;

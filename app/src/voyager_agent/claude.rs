@@ -112,6 +112,7 @@ impl Agent for ClaudeCode {
         resume: bool,
         command: Option<&Path>,
         opening: Option<&Opening>,
+        instructions: &str,
     ) -> Vec<String> {
         let handed = opening.filter(|_| !resume);
         entry.extend([
@@ -120,7 +121,7 @@ impl Agent for ClaudeCode {
             "-n".into(),
             NAME.into(),
             "--append-system-prompt".into(),
-            claude_focus::rules(),
+            claude_focus::launch_text(instructions),
         ]);
         if let Some(folder) = handed.and_then(|opening| opening.folder.as_deref()) {
             entry.push(format!("--add-dir={folder}"));
