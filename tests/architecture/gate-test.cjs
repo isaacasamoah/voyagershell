@@ -690,16 +690,34 @@ test("an agent name inside its adapter passes", () => {
   expectPass(run(tree, { rules: NAMES }));
 });
 
-test("a new Python proving script fails and names the native environment", () => {
+const PYTHON = rulesOf("no-new-python");
+const OLD_PYTHON = "experiments/planted/old.py";
+
+test("a new Python file fails wherever it is added", () => {
+  for (const file of [
+    "tests/native/proof_planted.py",
+    "experiments/planted/run.py",
+    ".claude/hooks/planted.py",
+    "desktop/prepare-sdk.py",
+  ]) {
+    const tree = scratch();
+    write(tree, file, "print('planted')\n");
+    expectFailure(
+      run(tree, { rules: PYTHON }),
+      `NEW no-new-python: ${file} (${file}), write it in Rust`,
+    );
+  }
+});
+
+test("a recorded Python file passes, and its entry fails once the file is gone", () => {
+  const recorded = known({ id: `no-new-python: ${OLD_PYTHON}` });
   const tree = scratch();
-  write(tree, "tests/native/proof_planted.py", "print('planted')\n");
-  write(tree, "experiments/planted/run.py", "print('planted')\n");
-  const result = run(tree, { rules: rulesOf("no-new-python-proving") });
+  write(tree, OLD_PYTHON, "print('planted')\n");
+  expectPass(run(tree, { rules: PYTHON, known: recorded }));
   expectFailure(
-    result,
-    "NEW no-new-python-proving: tests/native/proof_planted.py (tests/native/proof_planted.py), extend the native environment in tests/native instead of adding a Python script",
+    run(scratch(), { rules: PYTHON, known: recorded }),
+    `STALE no-new-python: ${OLD_PYTHON} (no longer found, remove it from known-violations.yaml)`,
   );
-  assert.ok(!result.out.includes("experiments/planted/run.py"), result.out);
 });
 
 const PRINCIPLES = principleIds(
@@ -904,14 +922,6 @@ test("a star in a root matches within one folder only", () => {
     run(tree, { rules }),
     `${FAILING} app/src/panels.rs has 1 literals`,
   );
-});
-
-test("a Python script in an excluded place passes the Python proving rule", () => {
-  const tree = scratch();
-  write(tree, "experiments/planted/run.py", "print('planted')\n");
-  write(tree, ".claude/hooks/planted.py", "print('planted')\n");
-  write(tree, "desktop/prepare-sdk.py", "print('planted')\n");
-  expectPass(run(tree, { rules: rulesOf("no-new-python-proving") }));
 });
 
 test("the Voyage close family using a shared module passes", () => {

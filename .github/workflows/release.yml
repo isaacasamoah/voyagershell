@@ -91,7 +91,7 @@ jobs:
           set -euo pipefail
           have=$(sed -n '/^\[workspace\.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
           [ "v$have" = "$RELEASE_TAG" ] || { echo "tag $RELEASE_TAG but Cargo.toml says v$have"; exit 1; }
-      - run: python3 desktop/prepare-sdk.py
+      - run: desktop/prepare-sdk
       - name: Build
         env:
           VOYAGER_RELEASE: "1"
