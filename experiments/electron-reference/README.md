@@ -74,7 +74,7 @@ These capabilities support cooperating browser content and terminal programs. Ru
 
 ## Evidence and limits
 
-The maintained fixture is `prove.py`, extended by focused journey modules. Run `npm test` and `npm run format:check` here. `prove.py --ux` checks the quiet interface, keyboard/drag docking, control placement, stable terminal identity and Electron Quit in an isolated running candidate. It compares removed controls with the preserved preview through its local debugging endpoint.
+Run `npm test` and `npm run format:check` here. The scripts that drove the journeys below are no longer in the repository.
 
 The Linux journeys passed on 1 November using Electron 44.10.0 and real Herdr Core. The organisation journey completed in stages within the same corrected instance after browser-driver setup errors; its run-history receipt retains those errors and the explicit drag cancellation used to clear a stuck driver gesture. It verified rename variants, pointer/keyboard placement, live backend and note identity, pinned avatar focus after a renderer reload, and a real stale-document save refusal. The maintained suite now has 16 passing tests. Quit was driven through Electron's `Browser.close` debugging command. OS menu and desktop keyboard activation remain unproved. Startup/uncertain-stop failure scenarios have an isolated boundary test; they are not native failure trials. This establishes neither macOS nor Windows behavior.
 
@@ -98,8 +98,6 @@ The corrected full journey passed uninterrupted on an isolated Xvfb/X11 desktop 
 
 The fresh scoped inventory is 2,425 normally formatted proof/bookkeeping lines against 2,781 mapped production-function/dispatch lines. It includes the retained first-run module, shared Quit helper, setup/cleanup, mutation, audit code and embedded programs. The older 2,879/2,781 result remains historical evidence, not a rewritten passing result. This scoped check does not close inherited aggregate acceptance or establish GNOME compositor behavior, physical OS keyboard/menu operation, audible voice, macOS or Windows. Both owner previews remain on their separate immutable source tags.
 
-Use the candidate's prove.py with --launch --picker --direct-controls and a dedicated --session, --port and --evidence directory. A new launch requires a fresh evidence directory. Later --quit uses that same directory and verified owned candidate. Do not run these destructive test journeys against an owner's session.
-
 ## Standalone repository
 
 This repository extracts core-workspace history from voyagershellapp. Source tags named source/voyagershellapp-* identify historical extracted trees before standalone path adaptation; their original runnable releases remain in [voyagershellapp releases](https://github.com/isaacasamoah/voyagershellapp/releases). The original web application is preserved in [voyagershell-legacy](https://github.com/isaacasamoah/voyagershell-legacy).
@@ -107,8 +105,6 @@ This repository extracts core-workspace history from voyagershellapp. Source tag
 The initial main baseline has the latest tagged demo's runtime UI plus the consolidated proving fixture. Contract, binding and typed-content work stays on separate branches. The two typed-content review findings are not accepted or hidden by this repository move. No running demo or installed service is migrated automatically.
 
 The standalone checkout owns its avatar controller, tests and artwork. It does not load source from a neighbouring checkout. Its default starting folder is this repository. Existing profile/session naming remains unchanged. Dedicated session names must begin with voyager- and contain only lowercase letters, digits and hyphens.
-
-Before a native test interacts or issues Quit, the maintained fixture checks the CDP browser PID against its recorded launch, then verifies Linux process start identity, user, working directory, command, session and exact application page. A mismatched connection is refused before input or Browser.close. This Linux proving check is not a new production recovery system or another platform's evidence.
 
 ## Learning from Herdr
 

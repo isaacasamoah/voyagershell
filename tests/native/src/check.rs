@@ -160,23 +160,6 @@ fn sdk_inputs_watched(_: &Path) -> Result<Vec<Watch>> {
 
 pub const CHECKS: &[Check] = &[
     Check {
-        id: "hook-tests",
-        job: Job::Node,
-        run: &[
-            "python3",
-            "-m",
-            "unittest",
-            "discover",
-            "-s",
-            ".claude/hooks",
-            "-p",
-            "test_*.py",
-        ],
-        base: false,
-        needed: Needed::Always,
-        serves: &[Principle::ChecksTellTheTruth],
-    },
-    Check {
         id: "format",
         job: Job::Node,
         run: &["npm", "run", "format:check"],

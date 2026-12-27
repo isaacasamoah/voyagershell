@@ -691,7 +691,6 @@ test("an agent name inside its adapter passes", () => {
 });
 
 const PYTHON = rulesOf("no-new-python");
-const OLD_PYTHON = "experiments/planted/old.py";
 
 test("a new Python file fails wherever it is added", () => {
   for (const file of [
@@ -707,17 +706,6 @@ test("a new Python file fails wherever it is added", () => {
       `NEW no-new-python: ${file} (${file}), write it in Rust`,
     );
   }
-});
-
-test("a recorded Python file passes, and its entry fails once the file is gone", () => {
-  const recorded = known({ id: `no-new-python: ${OLD_PYTHON}` });
-  const tree = scratch();
-  write(tree, OLD_PYTHON, "print('planted')\n");
-  expectPass(run(tree, { rules: PYTHON, known: recorded }));
-  expectFailure(
-    run(scratch(), { rules: PYTHON, known: recorded }),
-    `STALE no-new-python: ${OLD_PYTHON} (no longer found, remove it from known-violations.yaml)`,
-  );
 });
 
 const PRINCIPLES = principleIds(

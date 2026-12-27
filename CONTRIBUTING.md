@@ -21,7 +21,7 @@ Keep the prepared SDK checkout and installed dependency checkouts intact. Keep X
 
 Performance measurements use `target/release/voyager-shell` from a release build, and record the exact artifact, workload and helper processes. Debug timings and dependency preparation do not establish release performance.
 
-VoyagerShell takes no new Python. The architecture check fails on any `.py` file that `tests/architecture/known-violations.yaml` does not list, and on a listed file that is gone, so delete the entry with the file.
+VoyagerShell is written in Rust and TypeScript, with Node scripts for its checks. The architecture check fails on any `.py` file.
 
 ## Tests that start a child process
 
