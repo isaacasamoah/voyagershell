@@ -128,6 +128,11 @@ const ROWS: &[Row] = &[
         way: Way::Label,
     },
     Row {
+        want: "Add a terminal or agent Vessel as a Portal",
+        uses: "`hc run --label voyager.place=portal:<voyage id>`",
+        way: Way::Label,
+    },
+    Row {
         want: "Split a placement with a terminal or agent Vessel",
         uses: "`hc run --label voyager.place=fleet:<fleet id>:<side>:<placement id>`",
         way: Way::Label,

@@ -209,6 +209,12 @@ fn a_label_row_names_a_label_the_app_places_as_decided() {
             },
         ),
         (
+            "Add a terminal or agent Vessel as a Portal",
+            Place::Portal {
+                voyage: VoyageId("voyage-1".into()),
+            },
+        ),
+        (
             "Split a placement with a terminal or agent Vessel",
             Place::Fleet {
                 id: FleetId("fleet-1".into()),
@@ -230,6 +236,7 @@ fn a_label_row_names_a_label_the_app_places_as_decided() {
             .split_once("voyager.place=")
             .and_then(|(_, rest)| rest.split('`').next())
             .expect(want)
+            .replace("<voyage id>", "voyage-1")
             .replace("<fleet id>", "fleet-1")
             .replace("<side>", "right")
             .replace("<placement id>", "placement-1");
@@ -253,6 +260,10 @@ fn each_row_says_what_the_socket_decides_for_its_callers() {
         [
             (
                 "`hc run --label voyager.place=fleet:<fleet id>`",
+                Who::AnyVessel
+            ),
+            (
+                "`hc run --label voyager.place=portal:<voyage id>`",
                 Who::AnyVessel
             ),
             (
