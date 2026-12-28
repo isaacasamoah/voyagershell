@@ -13,7 +13,6 @@
     "scripts:generate": "node desktop/typecheck.cjs --write",
     "architecture:check": "node tests/architecture/gate.cjs",
     "architecture:delta": "node tests/architecture/delta.cjs",
-    "architecture:intended": "node tests/architecture/gate.cjs --write-intended",
     "notices:generate": "node scripts/notices.cjs",
     "notices:check": "node scripts/notices.cjs --check",
     "ci:local": "cargo run --locked --manifest-path tests/native/Cargo.toml -- check --base origin/main",

@@ -1,5 +1,5 @@
 use std::fs;
-use voyager_app::content::{Owner, discover_all, open_registry};
+use voyager_app::content::Owner;
 
 const MANIFEST: &str = r#"{
   "contract": 1, "id": "tally", "name": "Tally", "version": 1,
@@ -35,7 +35,7 @@ fn a_manifest_package_is_admitted_kept_through_a_bad_edit_and_removed_without_to
     )
     .unwrap();
     owner.require_available("tally").unwrap();
-    let catalog = discover_all(&open_registry(profile.join("vessels"))).unwrap();
+    let catalog = owner.vessel_types().catalog().unwrap();
     let tally = catalog
         .types
         .iter()
@@ -72,7 +72,8 @@ fn an_oversize_catalogue_marks_each_entry_with_state_unavailable_and_keeps_the_b
         fs::write(package.join("view.vx"), "<column/>").unwrap();
     };
     add("tally-a");
-    let small = discover_all(&open_registry(profile.join("vessels"))).unwrap();
+    let vessel_types = Owner::open(&profile).unwrap().vessel_types();
+    let small = vessel_types.catalog().unwrap();
     let alone = small
         .types
         .iter()
@@ -82,7 +83,7 @@ fn an_oversize_catalogue_marks_each_entry_with_state_unavailable_and_keeps_the_b
     assert!(alone.state.is_some() && alone.actions.is_some());
     add("tally-b");
     add("tally-c");
-    let catalog = discover_all(&open_registry(profile.join("vessels"))).unwrap();
+    let catalog = vessel_types.catalog().unwrap();
     let ids: Vec<&str> = catalog
         .types
         .iter()

@@ -6,6 +6,7 @@ use crate::client::terminal_start::{
 use crate::client::{Message, Receipt, Settled};
 use crate::core::{Core, Error};
 use crate::core_shapes::Terminal;
+use crate::core_state::RefusalKind;
 use crate::families::structure::{self, Route};
 use crate::families::voyage_close::Closing;
 use crate::front_door::{Admission, Envelope, Outcome};
@@ -464,7 +465,7 @@ impl Owner {
         match Outcome::from(step) {
             Outcome::Applied(_) => response.status = voyager_contract::Outcome::Applied,
             Outcome::Refused { kind, message } => {
-                if inspecting || kind == "conflict" {
+                if inspecting || kind == RefusalKind::Conflict {
                     self.fresh = false;
                 }
                 response.message = Some(format!("{kind}: {message}"));

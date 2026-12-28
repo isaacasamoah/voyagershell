@@ -1,4 +1,5 @@
 use crate::core::Error;
+use crate::core_state::RefusalKind;
 use std::{
     sync::{Condvar, Mutex, PoisonError},
     time::Duration,
@@ -14,9 +15,10 @@ pub enum FirstConnect {
 
 fn first_connect(result: Result<(), Error>) -> FirstConnect {
     match result {
-        Err(Error::Rejected { kind, message }) if kind == "unsupported_core" => {
-            FirstConnect::UnsupportedCore(format!("{message}. {INSTALLER}"))
-        }
+        Err(Error::Rejected {
+            kind: RefusalKind::UnsupportedCore,
+            message,
+        }) => FirstConnect::UnsupportedCore(format!("{message}. {INSTALLER}")),
         _ => FirstConnect::Usable,
     }
 }
@@ -109,7 +111,7 @@ mod tests {
         for result in [
             Ok(()),
             Err(Error::Rejected {
-                kind: "disconnected".into(),
+                kind: RefusalKind::Disconnected,
                 message: "Core is not connected".into(),
             }),
             Err(Error::Uncertain("no answer".into())),

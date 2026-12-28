@@ -3,6 +3,7 @@ use super::structure_calls::{
 };
 use super::*;
 use crate::core::Core;
+use crate::core_state::RefusalKind;
 use crate::families::structure::{reopen_backend, require_live, visible_content};
 use crate::workspace::Model;
 use std::time::Duration;
@@ -426,7 +427,7 @@ fn a_create_is_listed_while_its_save_flies_and_kept_only_when_it_lands_applied()
     let candidate = Arc::new(model.layout);
     let created = candidate.vessels.last().unwrap().id.clone();
     let refused = Err(Error::Rejected {
-        kind: "conflict".into(),
+        kind: RefusalKind::Conflict,
         message: "the saved layout changed".into(),
     });
     let uncertain = Err(Error::Uncertain("no reply to the save".into()));
@@ -644,7 +645,7 @@ fn uncertain_start_discards_only_its_automatic_eligibility() {
     };
     let mut pending = vec![record(first.clone()), record(other.clone())];
     let refused = Err(Error::Rejected {
-        kind: "refused".into(),
+        kind: RefusalKind::Invalid,
         message: "not started".into(),
     });
     settle_created_content(&mut pending, &first, &refused);
@@ -658,14 +659,14 @@ fn uncertain_start_discards_only_its_automatic_eligibility() {
 fn known_finished_attach_is_not_an_unconfirmed_start() {
     let error = terminal_start::attach_failure(
         Error::Rejected {
-            kind: "finished".into(),
+            kind: RefusalKind::Finished,
             message: "Terminal has exited".into(),
         },
         true,
         "t1",
     );
     assert!(
-        matches!(error, Error::Rejected { kind, message } if kind == "finished" && message.contains("t1"))
+        matches!(error, Error::Rejected { kind: RefusalKind::Finished, message } if message.contains("t1"))
     );
     assert!(matches!(
         terminal_start::attach_failure(Error::Uncertain("connection lost".into()), true, "t1"),

@@ -104,6 +104,7 @@ mod tests {
     use super::*;
     use crate::client::{Message, PendingCall};
     use crate::core::Error;
+    use crate::core_state::RefusalKind;
     use crate::families::voyage_close::{Confirmed, execute};
     use serde_json::json;
     use std::sync::{Arc, atomic::AtomicU64};
@@ -130,6 +131,7 @@ mod tests {
             replies: crate::replies::Replies::default(),
             served: Arc::default(),
             package_revision: Arc::new(AtomicU64::new(0)),
+            vessel_types: Default::default(),
             readiness: Arc::new(crate::client::ready::Readiness::open()),
             settings: crate::settings::Store::unbound(),
             binding: crate::voyager::binding::Binding::unbound(),
@@ -267,7 +269,7 @@ mod tests {
         let closed = execute(&client, Confirmed::stopping(voyage(), vec![program("t1")]));
         assert!(matches!(
             closed,
-            Err(Error::Rejected { kind, message }) if kind == "voyage_close" && message == BUSY
+            Err(Error::Rejected { kind: RefusalKind::VoyageClose, message }) if message == BUSY
         ));
     }
 

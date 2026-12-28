@@ -96,6 +96,7 @@ impl Binding {
         }
     }
 
+    #[cfg(test)]
     pub fn bind(&self, terminal: CoreTerminalId) -> io::Result<()> {
         self.bind_with(terminal, None)
     }

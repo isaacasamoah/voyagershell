@@ -526,7 +526,7 @@ fn a_prompt_core_refused_is_not_owed() {
         voyager: Still {
             standing: Standing::Idle,
             said: Mutex::default(),
-            refusal: Some(Refusal::of("not_found")),
+            refusal: Some(Refusal::of(RefusalKind::NotFound)),
         },
         restart: restart.clone(),
     };

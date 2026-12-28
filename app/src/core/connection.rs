@@ -1,7 +1,8 @@
-use super::{pending::Replies, reader::Attaches};
+use crate::core_state::RefusalKind;
 use crate::{activity::Activity, wire::Frame};
+use serde_json::Value;
 use std::{
-    collections::{HashMap, VecDeque},
+    collections::{HashMap, HashSet, VecDeque},
     process::Child,
     sync::{Arc, Mutex, OnceLock, mpsc::SyncSender},
 };
@@ -10,9 +11,12 @@ pub(super) const VIEW_LIMIT: usize = 1024 * 1024;
 pub(super) const TOTAL_LIMIT: usize = 16 * 1024 * 1024;
 pub const MAX_INPUT_BYTES: usize = 65536;
 
+pub(super) type Replies = Arc<Mutex<HashMap<u64, SyncSender<Value>>>>;
+pub(super) type Attaches = Arc<Mutex<HashSet<u64>>>;
+
 #[derive(Clone, Debug)]
 pub enum Error {
-    Rejected { kind: String, message: String },
+    Rejected { kind: RefusalKind, message: String },
     Uncertain(String),
 }
 
@@ -64,7 +68,7 @@ impl Streams {
 
 pub(super) fn disconnected(reason: &str, unsent: &str) -> Error {
     Error::Rejected {
-        kind: "disconnected".into(),
+        kind: RefusalKind::Disconnected,
         message: format!("Core connection ended ({reason}); {unsent}"),
     }
 }
@@ -88,7 +92,7 @@ pub(super) fn enqueue(
     queue.try_send(frame).map_err(|_| match link.get() {
         Some(reason) => disconnected(reason, unsent),
         None => Error::Rejected {
-            kind: "busy".into(),
+            kind: RefusalKind::Busy,
             message: format!("Core output queue is full; {unsent}"),
         },
     })

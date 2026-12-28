@@ -1,4 +1,5 @@
 use super::connection::{Error, MAX_INPUT_BYTES, Streams, enqueue};
+use crate::core_state::RefusalKind;
 use crate::wire::Frame;
 use serde_json::json;
 use std::sync::{Arc, Mutex, OnceLock, Weak, mpsc::SyncSender};
@@ -85,7 +86,7 @@ impl From<Viewer> for WeakViewer {
 impl WeakViewer {
     pub fn upgrade(&self) -> Result<Viewer, Error> {
         let lease = self.lease.upgrade().ok_or_else(|| Error::Rejected {
-            kind: "viewer_expired".into(),
+            kind: RefusalKind::ViewerExpired,
             message: "The original request attached a viewer that has since closed; no attachment was repeated".into(),
         })?;
         Ok(Viewer {
@@ -119,7 +120,7 @@ impl Viewer {
             .is_none_or(|stream| stream.closed)
         {
             return Err(Error::Rejected {
-                kind: "viewer_expired".into(),
+                kind: RefusalKind::ViewerExpired,
                 message: "The original request attached a viewer that has since closed; no attachment was repeated".into(),
             });
         }
@@ -178,7 +179,7 @@ impl Viewer {
             .map_err(|error| Error::Uncertain(error.to_string()))?;
         if !*open {
             return Err(Error::Rejected {
-                kind: "quitting".into(),
+                kind: RefusalKind::Quitting,
                 message: "Voyager is quitting; no terminal input was queued".into(),
             });
         }
@@ -192,7 +193,7 @@ impl Viewer {
     fn input_frame(&self, bytes: Vec<u8>) -> Result<(), Error> {
         if bytes.len() > MAX_INPUT_BYTES {
             return Err(Error::Rejected {
-                kind: "too_large".into(),
+                kind: RefusalKind::TooLarge,
                 message: "Terminal input exceeds 64 KiB".into(),
             });
         }

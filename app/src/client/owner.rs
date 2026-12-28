@@ -131,6 +131,10 @@ impl Client {
             sender: sender.clone(),
             sequence: Arc::new(AtomicU64::new(0)),
             package_revision: package_revision.clone(),
+            vessel_types: content
+                .as_ref()
+                .map(crate::content::Owner::vessel_types)
+                .unwrap_or_default(),
             activity: Arc::default(),
             placement_notice: Arc::default(),
             workspace_words: Arc::default(),

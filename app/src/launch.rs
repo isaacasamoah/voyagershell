@@ -1,5 +1,5 @@
 use std::{collections::HashSet, io::Read as _, path::Path};
-use voyager_contract::launch::{Catalog, Defaults, Launch, LaunchSettings, LaunchSpec};
+use voyager_contract::launch::{Catalog, Launch, LaunchSettings};
 
 pub(crate) const VOYAGER_ENTRY: &str = "voyager";
 
@@ -21,7 +21,7 @@ pub fn load(path: &Path) -> Result<LaunchSettings, String> {
         {
             return Err("Launch entries need unique identities and nonempty names".into());
         }
-        spec_argv(&entry.launch)?;
+        crate::agent_programs::spec_argv(&entry.launch)?;
     }
     if !identities.contains(&settings.default) {
         return Err("Default launch entry is missing".into());
@@ -29,56 +29,10 @@ pub fn load(path: &Path) -> Result<LaunchSettings, String> {
     Ok(settings)
 }
 
-fn program_argv(argv: &[String]) -> Result<Vec<String>, String> {
-    if argv.first().is_none_or(|value| value.is_empty())
-        || argv.iter().any(|value| value.contains('\0'))
-    {
-        return Err("A program launch needs an executable and valid arguments".into());
-    }
-    Ok(argv.to_vec())
-}
-
 pub fn argv(launch: &Launch) -> Result<Vec<String>, String> {
     match launch {
         Launch::Terminal => Ok(Vec::new()),
-        Launch::Program { argv } => program_argv(argv),
-    }
-}
-
-pub fn spec_argv(spec: &LaunchSpec) -> Result<Vec<String>, String> {
-    match spec {
-        LaunchSpec::Terminal => Ok(Vec::new()),
-        LaunchSpec::Program { argv } => program_argv(argv),
-        LaunchSpec::Agent {
-            kind,
-            model,
-            effort,
-            permissions,
-            network,
-        } => crate::agent_programs::argv(kind, model.as_deref(), *effort, *permissions, *network),
-    }
-}
-
-pub(crate) fn requested(
-    type_id: &str,
-    spec: Option<LaunchSpec>,
-    defaults: Defaults,
-) -> Result<Option<Launch>, String> {
-    use voyager_contract::launch::{AGENT_TYPE, TERMINAL_TYPE};
-    match (type_id, spec) {
-        (AGENT_TYPE, Some(spec @ LaunchSpec::Agent { .. })) => {
-            crate::agent_programs::resolve(&spec, defaults).map(Some)
-        }
-        (AGENT_TYPE, _) => Err("An agent Vessel needs an agent launch".into()),
-        (_, None) => Ok(None),
-        (TERMINAL_TYPE, Some(LaunchSpec::Agent { .. })) => {
-            Err("Only agent content accepts an agent launch".into())
-        }
-        (TERMINAL_TYPE, Some(spec)) => {
-            spec_argv(&spec)?;
-            crate::agent_programs::resolve(&spec, defaults).map(Some)
-        }
-        (_, Some(_)) => Err("Only terminal content accepts a program launch".into()),
+        Launch::Program { argv } => crate::agent_programs::program_argv(argv),
     }
 }
 
@@ -182,7 +136,7 @@ pub fn catalog(path: Option<&Path>, cwd: &str) -> Result<Catalog, String> {
     let mut available = Vec::new();
     let mut errors = Vec::new();
     for entry in &settings.entries {
-        let args = spec_argv(&entry.launch)?;
+        let args = crate::agent_programs::spec_argv(&entry.launch)?;
         match args.first() {
             None => available.push(entry.id.clone()),
             Some(executable) => match which::which_in(executable, std::env::var_os("PATH"), cwd) {
@@ -310,7 +264,11 @@ mod tests {
         }
         let seeded = crate::agent_programs::default_settings();
         for entry in &seeded.entries {
-            assert!(spec_argv(&entry.launch).is_ok(), "{} resolves", entry.id);
+            assert!(
+                crate::agent_programs::spec_argv(&entry.launch).is_ok(),
+                "{} resolves",
+                entry.id
+            );
         }
     }
 }

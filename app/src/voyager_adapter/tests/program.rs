@@ -1,8 +1,8 @@
 use super::*;
 
-fn rejected(kind: &str, message: &str) -> ProgramError {
+fn rejected(kind: RefusalKind, message: &str) -> ProgramError {
     ProgramError::Rejected {
-        kind: kind.into(),
+        kind,
         message: message.into(),
     }
 }
@@ -32,7 +32,7 @@ fn a_failed_read_of_core_is_unknown_and_never_not_running() {
     let lost = ProgramError::Uncertain("Core did not answer".into());
     assert_eq!(standing_from(Err(lost)), Standing::Unknown);
     let refused = ProgramError::Rejected {
-        kind: "not_found".into(),
+        kind: RefusalKind::NotFound,
         message: "no such program".into(),
     };
     assert_eq!(standing_from(Err(refused)), Standing::Unknown);
@@ -83,22 +83,25 @@ fn only_an_answer_that_says_not_working_counts_as_idle() {
 fn each_refusal_kind_gets_its_note() {
     let notes = [
         (
-            "blocked",
+            RefusalKind::Blocked,
             "Not sent. Voyager is waiting for an answer I can't show you.",
         ),
-        ("not_found", "Not sent. Voyager isn't running."),
-        ("finished", "Not sent. Voyager isn't running."),
+        (RefusalKind::NotFound, "Not sent. Voyager isn't running."),
+        (RefusalKind::Finished, "Not sent. Voyager isn't running."),
         (
-            "busy",
+            RefusalKind::Busy,
             "Not sent. Voyager can't take that right now. Try again in a moment.",
         ),
         (
-            "disconnected",
+            RefusalKind::Disconnected,
             "Not sent. I lost the connection to Voyager.",
         ),
-        ("conflict", "Not sent. I couldn't pass that to Voyager."),
         (
-            "anything_else",
+            RefusalKind::Conflict,
+            "Not sent. I couldn't pass that to Voyager.",
+        ),
+        (
+            RefusalKind::Config,
             "Not sent. I couldn't pass that to Voyager.",
         ),
     ];
@@ -117,8 +120,8 @@ fn a_lost_or_unavailable_send_is_uncertain() {
         ProgramError::Uncertain("Core result unconfirmed".into()),
         ProgramError::Uncertain("Core cancelled: send cancelled before typing".into()),
         ProgramError::Uncertain("Core internal: cannot save terminals".into()),
-        rejected("unavailable", "registry persistence timed out"),
-        rejected("unavailable", "t1 is still starting"),
+        rejected(RefusalKind::Unavailable, "registry persistence timed out"),
+        rejected(RefusalKind::Unavailable, "t1 is still starting"),
     ];
     for error in &lost {
         assert_eq!(failure_of(error), SendFailure::Uncertain, "{error:?}");

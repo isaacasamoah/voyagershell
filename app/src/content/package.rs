@@ -55,7 +55,10 @@ fn move_package(_source: &Path, _destination: &Path) -> Result<(), String> {
 
 #[cfg(all(test, target_os = "linux"))]
 mod tests {
-    use crate::content::{Owner, describe, discover_all, open_registry};
+    use crate::content::{
+        Owner, describe,
+        description::{discover_all, open_registry},
+    };
     use std::fs;
     use voyager_contract::content::Availability;
 

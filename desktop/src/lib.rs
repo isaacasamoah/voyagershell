@@ -216,7 +216,7 @@ pub fn run(profile: PathBuf, session: String, inspect: Option<PathBuf>) -> Resul
                     return;
                 }
             };
-            let content_host = content_host::Host::new(profile.join("vessels"), client.clone());
+            let content_host = content_host::Host::new(client.clone());
             let options = WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(Bounds::new(
                     point(px(180.), px(130.)),

@@ -1,8 +1,8 @@
 use serde_json::{Value, json};
 use std::sync::LazyLock;
 use voyager_contract::launch::{
-    AgentProgram, AgentTable, Defaults, Effort, Launch, LaunchEntry, LaunchSettings, LaunchSpec,
-    PROGRAM_KIND, Permissions, TERMINAL_KIND,
+    AGENT_TYPE, AgentProgram, AgentTable, Defaults, Effort, Launch, LaunchEntry, LaunchSettings,
+    LaunchSpec, PROGRAM_KIND, Permissions, TERMINAL_KIND, TERMINAL_TYPE,
 };
 
 const SOURCE: &str = include_str!("../../content/agent-programs.json");
@@ -178,6 +178,49 @@ pub fn resolve(spec: &LaunchSpec, defaults: Defaults) -> Result<Launch, String> 
     }
 }
 
+pub(crate) fn program_argv(argv: &[String]) -> Result<Vec<String>, String> {
+    if argv.first().is_none_or(|value| value.is_empty())
+        || argv.iter().any(|value| value.contains('\0'))
+    {
+        return Err("A program launch needs an executable and valid arguments".into());
+    }
+    Ok(argv.to_vec())
+}
+
+pub fn spec_argv(spec: &LaunchSpec) -> Result<Vec<String>, String> {
+    match spec {
+        LaunchSpec::Terminal => Ok(Vec::new()),
+        LaunchSpec::Program { argv } => program_argv(argv),
+        LaunchSpec::Agent {
+            kind,
+            model,
+            effort,
+            permissions,
+            network,
+        } => argv(kind, model.as_deref(), *effort, *permissions, *network),
+    }
+}
+
+pub(crate) fn requested(
+    type_id: &str,
+    spec: Option<LaunchSpec>,
+    defaults: Defaults,
+) -> Result<Option<Launch>, String> {
+    match (type_id, spec) {
+        (AGENT_TYPE, Some(spec @ LaunchSpec::Agent { .. })) => resolve(&spec, defaults).map(Some),
+        (AGENT_TYPE, _) => Err("An agent Vessel needs an agent launch".into()),
+        (_, None) => Ok(None),
+        (TERMINAL_TYPE, Some(LaunchSpec::Agent { .. })) => {
+            Err("Only agent content accepts an agent launch".into())
+        }
+        (TERMINAL_TYPE, Some(spec)) => {
+            spec_argv(&spec)?;
+            resolve(&spec, defaults).map(Some)
+        }
+        (_, Some(_)) => Err("Only terminal content accepts a program launch".into()),
+    }
+}
+
 pub(crate) fn upgrade_stored_launches(raw: &mut Value) {
     let Some(vessels) = raw.get_mut("vessels").and_then(Value::as_array_mut) else {
         return;
@@ -311,7 +354,7 @@ mod tests {
         assert_eq!(ids, ["terminal", "codex", "claude"]);
         assert_eq!(settings.default, "terminal");
         for entry in &settings.entries {
-            assert!(crate::launch::spec_argv(&entry.launch).is_ok());
+            assert!(spec_argv(&entry.launch).is_ok());
         }
     }
 

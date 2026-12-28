@@ -3,6 +3,7 @@ use super::{
     connection::{Stream, Streams, TOTAL_LIMIT, VIEW_LIMIT},
     reader::Reader,
 };
+use crate::core_state::RefusalKind;
 use crate::wire::Frame;
 use serde_json::json;
 use std::sync::{
@@ -100,9 +101,13 @@ fn a_cached_receipt_does_not_keep_a_refused_viewer_alive() {
     drop(attached);
     assert_eq!(streams.lock().unwrap().occupied(), 0);
     assert_eq!(closes(&sent), [7]);
-    assert!(
-        matches!(receipt.upgrade(), Err(super::Error::Rejected { kind, .. }) if kind == "viewer_expired")
-    );
+    assert!(matches!(
+        receipt.upgrade(),
+        Err(super::Error::Rejected {
+            kind: RefusalKind::ViewerExpired,
+            ..
+        })
+    ));
 }
 
 #[test]
@@ -219,8 +224,8 @@ fn leased(
     }
 }
 
-fn refused_as(result: &Result<(), Error>, expected: &str) -> bool {
-    matches!(result, Err(Error::Rejected { kind, .. }) if kind == expected)
+fn refused_as(result: &Result<(), Error>, expected: RefusalKind) -> bool {
+    matches!(result, Err(Error::Rejected { kind, .. }) if *kind == expected)
 }
 
 #[test]
@@ -241,7 +246,10 @@ fn nothing_is_queued_for_a_viewer_once_the_connection_has_ended() {
         viewer.close(),
     ];
     for refusal in &refusals {
-        assert!(refused_as(refusal, "disconnected"), "{refusal:?}");
+        assert!(
+            refused_as(refusal, RefusalKind::Disconnected),
+            "{refusal:?}"
+        );
         assert!(
             matches!(refusal, Err(Error::Rejected { message, .. }) if message.contains("read failed: UnexpectedEof")),
             "{refusal:?}"
@@ -260,11 +268,11 @@ fn a_full_queue_is_busy_on_a_live_connection_and_disconnected_on_an_ended_one() 
     let viewer = leased(&streams, &link, &control, input);
     viewer.credit(10).unwrap();
     let full = viewer.focus(true);
-    assert!(refused_as(&full, "busy"), "{full:?}");
+    assert!(refused_as(&full, RefusalKind::Busy), "{full:?}");
     assert_eq!(sent.try_iter().count(), 1);
     viewer.credit(10).unwrap();
     link.set("write failed: BrokenPipe".into()).unwrap();
     let ended = viewer.focus(true);
-    assert!(refused_as(&ended, "disconnected"), "{ended:?}");
+    assert!(refused_as(&ended, RefusalKind::Disconnected), "{ended:?}");
     assert_eq!(sent.try_iter().count(), 1);
 }

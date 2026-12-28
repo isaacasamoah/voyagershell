@@ -23,10 +23,11 @@ use std::{
     time::{Duration, Instant},
 };
 
+pub use crate::core_state::RefusalKind;
 mod connection;
 pub(crate) use connection::LayoutKeep;
+use connection::{Attaches, Replies, Streams, enqueue, lost};
 pub use connection::{Core, Error, MAX_INPUT_BYTES};
-use connection::{Streams, enqueue, lost};
 mod hello;
 pub use hello::{Incompatible, MINIMUM_CORE};
 mod pending;
@@ -34,8 +35,7 @@ pub(crate) use pending::Pending;
 pub(crate) use pending::{DEADLINE, PROCESS_EFFECTS, PROCESS_READS};
 mod reader;
 mod viewer;
-use pending::Replies;
-use reader::{Attaches, Reader};
+use reader::Reader;
 use viewer::Lease;
 pub use viewer::{Viewer, WeakViewer};
 
@@ -56,7 +56,7 @@ impl Core {
     fn write_frame(frame: &Frame, input: &mut impl Write) -> std::io::Result<()> {
         let terminal = frame.channel != 0 && frame.kind == 0;
         if terminal {
-            crate::typing_trace::transport(
+            crate::diagnostics::transport(
                 "input_write_started",
                 frame.channel,
                 frame.payload.len(),
@@ -64,7 +64,7 @@ impl Core {
         }
         let result = frame.write_to(input).and_then(|()| input.flush());
         if terminal {
-            crate::typing_trace::transport(
+            crate::diagnostics::transport(
                 if result.is_ok() {
                     "input_write_finished"
                 } else {
@@ -91,7 +91,7 @@ impl Core {
                 .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
         {
             return Err(Error::Rejected {
-                kind: "invalid_session".into(),
+                kind: RefusalKind::InvalidSession,
                 message: "Use a dedicated voyager- session".into(),
             });
         }
@@ -324,7 +324,7 @@ impl Core {
         params: P,
     ) -> Result<R, Error> {
         let params = serde_json::to_value(params).map_err(|error| Error::Rejected {
-            kind: "invalid".into(),
+            kind: RefusalKind::Invalid,
             message: error.to_string(),
         })?;
         Self::decode(method, self.rpc(method, params)?)
@@ -361,7 +361,7 @@ impl Core {
         version: u64,
     ) -> Result<Pending<DocSetResult>, Error> {
         let value = serde_json::to_value(value).map_err(|error| Error::Rejected {
-            kind: "invalid".into(),
+            kind: RefusalKind::Invalid,
             message: error.to_string(),
         })?;
         self.begin(
@@ -418,7 +418,7 @@ impl Core {
     pub fn terminal_attach(&mut self, terminal: &Terminal) -> Result<AttachResult, Error> {
         if terminal.cols == 0 || terminal.rows == 0 {
             return Err(Error::Rejected {
-                kind: "invalid_terminal_geometry".into(),
+                kind: RefusalKind::InvalidTerminalGeometry,
                 message: "Terminal dimensions are unavailable; no attachment was sent".into(),
             });
         }
@@ -430,7 +430,7 @@ impl Core {
             >= VIEWER_LIMIT
         {
             return Err(Error::Rejected {
-                kind: "viewer_limit".into(),
+                kind: RefusalKind::ViewerLimit,
                 message: format!(
                     "{VIEWER_LIMIT} terminal viewers are attached; no attachment was sent"
                 ),
@@ -588,7 +588,7 @@ impl Core {
         Self::activity_flow(&self.activity, &self.control, 0);
         if stop && self.server_status()?.core.id != self.identity {
             return Err(Error::Rejected {
-                kind: "changed_core".into(),
+                kind: RefusalKind::ChangedCore,
                 message: "The connected Core identity changed; no session was stopped".into(),
             });
         }
@@ -628,19 +628,19 @@ impl Core {
             .sequence
             .checked_add(1)
             .ok_or_else(|| Error::Rejected {
-                kind: "exhausted".into(),
+                kind: RefusalKind::Exhausted,
                 message: "Core request identity exhausted".into(),
             })?;
         let id = self.sequence;
         let bytes =
             serde_json::to_vec(&json!({"jsonrpc":"2.0","id":id,"method":method,"params":params}))
                 .map_err(|error| Error::Rejected {
-                kind: "invalid".into(),
+                kind: RefusalKind::Invalid,
                 message: error.to_string(),
             })?;
         if bytes.len() > 1024 * 1024 {
             return Err(Error::Rejected {
-                kind: "too_large".into(),
+                kind: RefusalKind::TooLarge,
                 message: "Core request exceeds 1 MiB".into(),
             });
         }
@@ -692,44 +692,22 @@ impl Core {
                 let Some(message) = error.get("message").and_then(Value::as_str) else {
                     return Err(malformed());
                 };
-                let Some(kind) = error
+                let Some(word) = error
                     .pointer("/data/kind")
                     .and_then(Value::as_str)
-                    .filter(|kind| !kind.is_empty())
+                    .filter(|word| !word.is_empty())
                 else {
                     return Err(malformed());
                 };
-                if code == -32603
-                    || !matches!(
+                match RefusalKind::from_core(word) {
+                    Some(kind) if code != -32603 => Err(Error::Rejected {
                         kind,
-                        "parse_error"
-                            | "invalid_request"
-                            | "unknown_method"
-                            | "invalid_params"
-                            | "unsupported_generation"
-                            | "conflict"
-                            | "not_found"
-                            | "machine_unknown"
-                            | "unavailable"
-                            | "needs_update"
-                            | "name_taken"
-                            | "spawn_failed"
-                            | "invalid_template"
-                            | "config"
-                            | "finished"
-                            | "needs_framed"
-                            | "blocked"
-                            | "status_mismatch"
-                    )
-                {
-                    return Err(Error::Uncertain(format!(
-                        "Core {kind}: {message}; no request was repeated"
-                    )));
+                        message: message.into(),
+                    }),
+                    _ => Err(Error::Uncertain(format!(
+                        "Core {word}: {message}; no request was repeated"
+                    ))),
                 }
-                Err(Error::Rejected {
-                    kind: kind.into(),
-                    message: message.into(),
-                })
             }
             _ => Err(malformed()),
         }

@@ -531,6 +531,7 @@ fn hint_words(names: &[String]) -> Vec<&str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::core_state::RefusalKind;
     use voyager_principles::serves;
 
     #[test]
@@ -613,15 +614,15 @@ mod tests {
     }
 
     #[test]
-    fn a_refusal_kind_gets_a_phrase_that_is_true_for_it_and_an_unknown_kind_the_generic_one() {
+    fn a_refusal_kind_gets_a_phrase_that_is_true_for_it_and_any_other_kind_the_generic_one() {
         for (kind, refusal) in [
-            ("not_found", Refusal::Gone),
-            ("finished", Refusal::Gone),
-            ("blocked", Refusal::NeedsYou),
-            ("busy", Refusal::Busy),
-            ("disconnected", Refusal::Disconnected),
-            ("conflict", Refusal::NotRunning),
-            ("anything_else", Refusal::NotRunning),
+            (RefusalKind::NotFound, Refusal::Gone),
+            (RefusalKind::Finished, Refusal::Gone),
+            (RefusalKind::Blocked, Refusal::NeedsYou),
+            (RefusalKind::Busy, Refusal::Busy),
+            (RefusalKind::Disconnected, Refusal::Disconnected),
+            (RefusalKind::Conflict, Refusal::NotRunning),
+            (RefusalKind::Config, Refusal::NotRunning),
         ] {
             assert_eq!(Refusal::of(kind), refusal, "{kind}");
         }
