@@ -293,7 +293,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
         let reply = from_voyager(
             native,
             &voyager,
-            "socket-rename-1",
+            "docking-and-keyboard-focus-rename-1",
             Action::Rename {
                 target: RenameTarget::Fleet { id: fleet.clone() },
                 name: RENAMED.into(),
@@ -307,7 +307,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
         let held = native.observe("the canvas focus after the re-read", |seen| {
             Some(focused(seen))
         })?;
-        let marker = typed_into(native, "socket-reread")?;
+        let marker = typed_into(native, "dock-focus-reread")?;
         let arrived = first.printed(native, &format!("\n{marker}"))?;
         let first_screen = first.screen(native)?;
         let docked_screen = docked.screen(native)?;
@@ -359,7 +359,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             )
             .ok()
             .flatten();
-        let marker = typed_into(native, "socket-redock")?;
+        let marker = typed_into(native, "dock-focus-redock")?;
         let arrived = docked.printed(native, &format!("\n{marker}"))?;
         let docked_screen = docked.screen(native)?;
         let first_screen = first.screen(native)?;
@@ -434,7 +434,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
                 PROBE_LATEST.within()
             );
             native.press(Key::Return)?;
-            let marker = typed_into(native, "socket-typed-after-dock")?;
+            let marker = typed_into(native, "dock-focus-typed")?;
             let arrived = target.printed(native, &format!("\n{marker}"))?;
             let screen = target.screen(native)?;
             native.keep_window("a-key-typed-50-ms-after-a-dock-reaches-the-docked-vessel")?;
@@ -550,7 +550,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
                 |_| true,
             )
             .ok();
-        let marker = typed_into(native, "socket-home")?;
+        let marker = typed_into(native, "dock-focus-home")?;
         let arrived = other.printed(native, &format!("\n{marker}"))?;
         let other_screen = other.screen(native)?;
         let left_screen = left.screen(native)?;
@@ -892,7 +892,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
         let created = from_voyager(
             native,
             &voyager,
-            "socket-create-1",
+            "docking-and-keyboard-focus-create-1",
             Action::CreateVessel {
                 type_id: "terminal".into(),
                 destination: ContentDestination::Placement {
@@ -914,7 +914,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
         let refused = from_another_vessel(
             native,
             &other,
-            "socket-max-refused",
+            "docking-and-keyboard-focus-max-refused",
             set_maximized(&added, true),
         )?;
         let (_, layout) = native.document()?.context("Missing saved layout")?;
@@ -922,7 +922,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
         let maximizing = from_voyager(
             native,
             &voyager,
-            "socket-max-1",
+            "docking-and-keyboard-focus-max-1",
             set_maximized(&added, true),
         )?;
         let alone = native.observe("the new Vessel maximized in the Fleet", |seen| {
@@ -932,7 +932,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
         let restoring = from_voyager(
             native,
             &voyager,
-            "socket-max-2",
+            "docking-and-keyboard-focus-max-2",
             set_maximized(&added, false),
         )?;
         let restored = native.observe("the Fleet restored with both Vessels drawn", |seen| {

@@ -1088,7 +1088,7 @@ mod tests {
     }
 
     #[test]
-    fn the_claude_voyager_journey_is_not_run_because_the_battery_has_no_claude_package() {
+    fn the_voyager_on_claude_journey_is_not_run_because_the_battery_has_no_claude_package() {
         let base = build(Side::Base, "base");
         let reason =
             journey_inputs(Journey::VoyagerOnClaude, &base, Path::new("/nowhere")).unwrap_err();

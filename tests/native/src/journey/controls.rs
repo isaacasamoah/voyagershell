@@ -420,10 +420,10 @@ pub(super) fn terminal_input() -> Controls<super::terminal_input::Case> {
             .on(&["another X client reads exactly COPYβ界 from the clipboard"]),
         Control::of("frame-stall", K::TypingEcho)
                 .on(&["19 in 20 timed keys were echoed in under 60 ms"]),
-            Control::of("typing-echo-late", K::TypingEcho)
+            Control::of("typed-keys-echo-within-60-ms-and-never-past-100-ms-late", K::TypingEcho)
                 .picking(&[K::TypingEcho])
                 .on(&["19 in 20 timed keys were echoed in under 60 ms"]),
-            Control::of("typing-echo-own-cpu", K::TypingEcho)
+            Control::of("typed-keys-echo-within-60-ms-and-never-past-100-ms-own-cpu", K::TypingEcho)
                 .picking(&[K::TypingEcho])
                 .on(&["19 in 20 timed keys were echoed in under 60 ms"]),
             Control::of("terminal-input-pointer", K::PointerReachesOnlyTheVesselUnderIt)
@@ -889,7 +889,10 @@ mod tests {
 
     #[test]
     fn a_run_that_fails_the_rows_case_with_the_rows_text_is_caught() {
-        let row = row(Journey::TerminalInput, "typing-echo-late");
+        let row = row(
+            Journey::TerminalInput,
+            "typed-keys-echo-within-60-ms-and-never-past-100-ms-late",
+        );
         let checks = unmet(&row.case, &row.detail[0]);
         assert_eq!(judged(&row, &checks), Verdict::Caught);
         let recorded = record(&row, Verdict::Caught);
@@ -899,13 +902,16 @@ mod tests {
         assert_eq!(recorded["detail"], json!(row.detail));
         assert_eq!(
             recorded["patch"],
-            "tests/native/controls/typing-echo-late.patch"
+            "tests/native/controls/typed-keys-echo-within-60-ms-and-never-past-100-ms-late.patch"
         );
     }
 
     #[test]
     fn a_run_that_fails_another_case_is_not_caught() {
-        let row = row(Journey::TerminalInput, "typing-echo-late");
+        let row = row(
+            Journey::TerminalInput,
+            "typed-keys-echo-within-60-ms-and-never-past-100-ms-late",
+        );
         let checks = unmet("another-case", &row.detail[0]);
         assert_eq!(judged(&row, &checks), Verdict::AnotherCase);
         assert_eq!(record(&row, Verdict::AnotherCase)["caught"], false);
@@ -913,21 +919,30 @@ mod tests {
 
     #[test]
     fn a_failure_blamed_on_the_fixture_is_not_caught() {
-        let row = row(Journey::TerminalInput, "typing-echo-late");
+        let row = row(
+            Journey::TerminalInput,
+            "typed-keys-echo-within-60-ms-and-never-past-100-ms-late",
+        );
         let checks = failed(&row.case, "fixture", None, &row.detail[0]);
         assert_eq!(judged(&row, &checks), Verdict::Fixture);
     }
 
     #[test]
     fn a_failure_without_the_rows_text_is_not_caught() {
-        let row = row(Journey::TerminalInput, "typing-echo-late");
+        let row = row(
+            Journey::TerminalInput,
+            "typed-keys-echo-within-60-ms-and-never-past-100-ms-late",
+        );
         let checks = unmet(&row.case, "something else failed");
         assert_eq!(judged(&row, &checks), Verdict::MissingText);
     }
 
     #[test]
     fn a_run_that_passes_is_not_caught() {
-        let row = row(Journey::TerminalInput, "typing-echo-late");
+        let row = row(
+            Journey::TerminalInput,
+            "typed-keys-echo-within-60-ms-and-never-past-100-ms-late",
+        );
         let checks = json!({"runtimeResult":"passed","firstFailingCheck":null});
         assert_eq!(judged(&row, &checks), Verdict::Passed);
     }
@@ -961,7 +976,10 @@ mod tests {
 
     #[test]
     fn a_run_the_machine_stalled_or_that_left_no_verdict_is_inconclusive() {
-        let row = row(Journey::TerminalInput, "typing-echo-late");
+        let row = row(
+            Journey::TerminalInput,
+            "typed-keys-echo-within-60-ms-and-never-past-100-ms-late",
+        );
         let stalled = json!({"runtimeResult":"inconclusive","firstFailingCheck":{"check":row.case,"blame":"host","detail":"stalled"}});
         assert_eq!(judged(&row, &stalled), Verdict::Inconclusive);
         assert_eq!(judged(&row, &json!({})), Verdict::Inconclusive);
@@ -969,7 +987,10 @@ mod tests {
 
     #[test]
     fn an_inconclusive_run_is_not_caught_even_when_it_blames_the_product_on_the_rows_case() {
-        let row = row(Journey::TerminalInput, "typing-echo-late");
+        let row = row(
+            Journey::TerminalInput,
+            "typed-keys-echo-within-60-ms-and-never-past-100-ms-late",
+        );
         let mut checks = unmet(&row.case, &row.detail[0]);
         checks["runtimeResult"] = json!("inconclusive");
         assert_eq!(judged(&row, &checks), Verdict::Inconclusive);
@@ -978,7 +999,10 @@ mod tests {
 
     #[test]
     fn a_failure_that_names_no_kind_is_not_caught() {
-        let row = silent(row(Journey::TerminalInput, "typing-echo-late"));
+        let row = silent(row(
+            Journey::TerminalInput,
+            "typed-keys-echo-within-60-ms-and-never-past-100-ms-late",
+        ));
         let checks = failed(&row.case, "product", None, "any detail at all");
         assert_eq!(judged(&row, &checks), Verdict::Inconclusive);
     }
@@ -999,7 +1023,10 @@ mod tests {
     #[test]
     fn a_product_that_exited_stopped_responding_or_lost_core_is_not_caught() {
         let journey = Journey::TerminalInput;
-        let row = row(journey, "typing-echo-late");
+        let row = row(
+            journey,
+            "typed-keys-echo-within-60-ms-and-never-past-100-ms-late",
+        );
         for detail in [
             "candidate exited unexpectedly: signal 11",
             "candidate stopped responding: timed out",
@@ -1020,7 +1047,10 @@ mod tests {
     #[test]
     fn a_defect_the_case_raised_is_a_failure_of_the_case_it_interrupted() {
         let journey = Journey::TerminalInput;
-        let row = silent(row(journey, "typing-echo-late"));
+        let row = silent(row(
+            journey,
+            "typed-keys-echo-within-60-ms-and-never-past-100-ms-late",
+        ));
         let cause = Cause::Product("the shell did not echo the typed text".to_owned());
         let mut checks = recorded(journey, &cause);
         assert_eq!(judged(&row, &checks), Verdict::AnotherCase);
@@ -1034,28 +1064,39 @@ mod tests {
         assert!(whole.picked.is_empty());
         let named = find(
             Journey::TerminalInput,
-            "tests/native/controls/typing-echo-late.patch",
+            "tests/native/controls/typed-keys-echo-within-60-ms-and-never-past-100-ms-late.patch",
             std::slice::from_ref(&whole.case),
         )
         .expect("the picked run");
-        assert_eq!(named.name(), "typing-echo-late");
+        assert_eq!(
+            named.name(),
+            "typed-keys-echo-within-60-ms-and-never-past-100-ms-late"
+        );
         assert_eq!(named.picked, std::slice::from_ref(&named.case));
     }
 
     #[test]
     fn a_control_run_with_other_cases_than_its_row_is_refused() {
-        let picked = row(Journey::TerminalInput, "typing-echo-late");
-        let refusal = find(Journey::TerminalInput, "typing-echo-late", &[])
-            .unwrap_err()
-            .to_string();
+        let picked = row(
+            Journey::TerminalInput,
+            "typed-keys-echo-within-60-ms-and-never-past-100-ms-late",
+        );
+        let refusal = find(
+            Journey::TerminalInput,
+            "typed-keys-echo-within-60-ms-and-never-past-100-ms-late",
+            &[],
+        )
+        .unwrap_err()
+        .to_string();
         assert!(
-            refusal.contains("typing-echo-late runs as --case")
+            refusal
+                .contains("typed-keys-echo-within-60-ms-and-never-past-100-ms-late runs as --case")
                 && refusal.contains("not as the whole journey"),
             "{refusal}"
         );
         let other = find(
             Journey::TerminalInput,
-            "typing-echo-late",
+            "typed-keys-echo-within-60-ms-and-never-past-100-ms-late",
             &["another-case".to_owned()],
         )
         .unwrap_err()

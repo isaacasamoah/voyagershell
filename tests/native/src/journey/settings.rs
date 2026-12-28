@@ -98,7 +98,7 @@ fn last_good_differs_from_defaults(native: &Native) -> Result<String> {
     Ok(defaults)
 }
 
-fn claude_voyager(native: &Native) -> Result<Option<String>> {
+fn voyager_on_claude(native: &Native) -> Result<Option<String>> {
     let Some(address) = bound_terminal(native) else {
         return Ok(None);
     };
@@ -560,7 +560,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
         native.close()?;
         native.stop_core()?;
         native.launch()?;
-        let started = native.watch(claude_voyager)?;
+        let started = native.watch(voyager_on_claude)?;
         open_dialog(native)?;
         let error = native
             .drawn_label(&Target::SETTINGS_ERROR, "the file's error", |label| {
