@@ -30,8 +30,7 @@ cases! {
 }
 
 pub const CONTROL: Case = Case::CaughtUp;
-pub const FOLLOWED: &str =
-    "in at least 19 of 20 looks while the pointer moved, the held avatar was drawn where the pointer had been within the last 400 ms";
+pub const FOLLOWED: &str = "in at least 19 of 20 looks while the pointer moved, the held avatar was drawn where the pointer had been within the last 400 ms";
 const TRAIL_MS: u64 = 400;
 pub const WATCH: &str = "watch:doc.set";
 

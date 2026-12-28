@@ -528,10 +528,9 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
                 id: lead.id.clone(),
             }),
         )?;
-        native.settle(
+        native.observe(
             "the avatar docked on the Vessel in the command's Fleet",
-            |seen| (seen.document.context == docked).then(|| avatar_on_dock(seen)),
-            |on| *on,
+            |seen| (seen.document.context == docked && avatar_on_dock(seen)).then_some(()),
         )?;
         native.click(&Target::name(&RenameTarget::Fleet { id: fleet.clone() }))?;
         native.observe("the calling Vessel's Fleet selected again", |seen| {
@@ -918,7 +917,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
                 |seen| Some(bound_to(seen.document, &wanderer).is_none()),
                 |gone| *gone,
             )
-            .is_ok();
+            .is_ok_and(|gone| gone);
         native.click(&Target::name(&RenameTarget::Fleet { id: fleet.clone() }))?;
         native.observe("the first Fleet shown again", |seen| {
             (seen.document.selected_fleet.as_ref() == Some(&fleet)
