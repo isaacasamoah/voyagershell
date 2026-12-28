@@ -11,5 +11,4 @@ The assets and animation definitions match dev at `f547266`.
 [VoyagerLanding.tsx](https://github.com/isaacasamoah/voyagershell-legacy/blob/925a2717f1172540ab4290b118e3d0be4d7cdfc9/components/ui/VoyagerLanding.tsx)
 defines the idle stretch timing;
 [AstronautState.tsx](https://github.com/isaacasamoah/voyagershell-legacy/blob/925a2717f1172540ab4290b118e3d0be4d7cdfc9/components/chat/AstronautState.tsx)
-defines book opening, page turns and the finishing stretch. The Electron
-controller uses those frames and timings without adding React.
+defines book opening, page turns and the finishing stretch.
