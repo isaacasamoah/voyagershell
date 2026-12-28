@@ -11,7 +11,10 @@ import type { CanvasSurface } from "./canvas-surface.js";
 type ReopenHost = Pick<CanvasSurface, "layout" | "run" | "worktrees">;
 
 type FleetHost = ReopenHost &
-  Pick<CanvasSurface, "editName" | "openFleetChoices" | "saveLayout">;
+  Pick<
+    CanvasSurface,
+    "closedFleetItems" | "editName" | "openFleetChoices" | "saveLayout"
+  >;
 type SidebarHost = Pick<CanvasSurface, "run" | "sidebar">;
 
 export function closedVoyageItems(canvas: ReopenHost): MenuItem[] {
@@ -81,7 +84,7 @@ export function fleetMenu(
           version,
         ),
     });
-  items.push(...closedFleetItems(canvas, voyage));
+  items.push(...canvas.closedFleetItems(voyage));
   const group = canvas.layout
     ? panelGroups(canvas.layout).find(
         (group) => group.owner.kind === "fleet" && group.owner.id === fleet.id,

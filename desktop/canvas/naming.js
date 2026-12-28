@@ -17,7 +17,7 @@ export class Naming {
       cx,
       (result, cx) => {
         editing.saving = false;
-        if (result?.status === "applied") this.closeName(editing, cx);
+        if (result?.status === "applied") this.canvas.closeName(editing, cx);
         else if (!result || result.status === "uncertain")
           editing.unconfirmed = editing.name;
       },
@@ -36,7 +36,7 @@ export class Naming {
       const current = retained.name;
       if (!editing.name || editing.name === current) {
         if (!editing.name) this.canvas.status = "A name is required.";
-        this.closeName(editing, cx);
+        this.canvas.closeName(editing, cx);
         return;
       }
       if (editing.name === editing.unconfirmed || !this.canvas.fresh) {
@@ -47,7 +47,7 @@ export class Naming {
       }
       editing.saving = true;
       if (this.canvas.busy) editing.pending = true;
-      else this.saveName(editing, cx);
+      else this.canvas.saveName(editing, cx);
     };
     state.on("submit", finish);
     state.on("blur", finish);

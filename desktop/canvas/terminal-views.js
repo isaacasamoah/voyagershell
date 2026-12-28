@@ -104,7 +104,7 @@ export class TerminalViews {
         (panel) => !visited.has(panel.vessel),
       )
     )
-      await this.prepare(task, existingOnly, retry, allowed);
+      await this.canvas.prepare(task, existingOnly, retry, allowed);
     if (errors.length) throw Error(errors[0]);
   }
   terminalStatus(content) {

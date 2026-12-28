@@ -39,7 +39,9 @@ export class Observations {
       version !== this.canvas.version ||
       active !== (this.canvas.activePlacement()?.id || null)
     )
-      return read === this.observationRead ? this.readObservation(cx) : null;
+      return read === this.observationRead
+        ? this.canvas.readObservation(cx)
+        : null;
     if (read === this.observationRead) {
       const branch = branchText(result);
       const changed =
@@ -78,7 +80,7 @@ export class Observations {
       .split(/[\\/]/)
       .pop();
     const program = observed?.program || typeLabel(content?.typeId);
-    const name = this.contentName(placement);
+    const name = this.canvas.contentName(placement);
     return [program, folder, name !== folder ? name : null]
       .filter(Boolean)
       .join(" · ");
@@ -159,7 +161,7 @@ export class ProcessReading {
       if (this.processStale) await cx.sleep(PROCESS_QUIET_MS);
       this.processPending = false;
     }
-    if (this.processStale) await this.readProcesses(cx);
+    if (this.processStale) await this.canvas.readProcesses(cx);
   }
   async processSnapshot(version) {
     if (this.processRead?.version === version) return this.processRead.pending;

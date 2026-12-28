@@ -26,12 +26,12 @@ const PROCESS_QUIET_MS = 250;
 
 type ObservationHost = Pick<
   CanvasSurface,
-  "activePlacement" | "layout" | "version"
+  "activePlacement" | "contentName" | "layout" | "readObservation" | "version"
 >;
 
 type ContextHost = Pick<CanvasSurface, "layout" | "version">;
 
-type ProcessHost = Pick<CanvasSurface, "version">;
+type ProcessHost = Pick<CanvasSurface, "readProcesses" | "version">;
 
 type ActivityHost = Pick<CanvasSurface, "layout" | "readProcesses" | "status">;
 
@@ -62,7 +62,9 @@ export class Observations {
       version !== this.canvas.version ||
       active !== (this.canvas.activePlacement()?.id || null)
     )
-      return read === this.observationRead ? this.readObservation(cx) : null;
+      return read === this.observationRead
+        ? this.canvas.readObservation(cx)
+        : null;
     if (read === this.observationRead) {
       const branch = branchText(result);
       const changed =
@@ -103,7 +105,7 @@ export class Observations {
       .split(/[\\/]/)
       .pop();
     const program = observed?.program || typeLabel(content?.typeId);
-    const name = this.contentName(placement);
+    const name = this.canvas.contentName(placement);
     return [program, folder, name !== folder ? name : null]
       .filter(Boolean)
       .join(" · ");
@@ -189,7 +191,7 @@ export class ProcessReading {
       if (this.processStale) await cx.sleep(PROCESS_QUIET_MS);
       this.processPending = false;
     }
-    if (this.processStale) await this.readProcesses(cx);
+    if (this.processStale) await this.canvas.readProcesses(cx);
   }
 
   async processSnapshot(version: string): Promise<ProcessInfo[]> {

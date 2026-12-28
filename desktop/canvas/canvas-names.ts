@@ -303,5 +303,11 @@ export function keepMemberNames(
     fleetMenu: (fleet, voyage) => fleetMenu(canvas, fleet, voyage),
     sidebarToggle: () => sidebarToggle(canvas),
   };
-  Object.defineProperties(canvas, Object.getOwnPropertyDescriptors(names));
+  const moved = Object.entries(Object.getOwnPropertyDescriptors(names));
+  Object.defineProperties(
+    canvas,
+    Object.fromEntries(
+      moved.filter(([name, member]) => member.get || !(name in canvas)),
+    ),
+  );
 }
