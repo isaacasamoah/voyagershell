@@ -1,6 +1,6 @@
-diff --git a/app/src/speech.rs b/app/src/speech.rs
---- a/app/src/speech.rs
-+++ b/app/src/speech.rs
+diff --git a/app/src/voice/speech.rs b/app/src/voice/speech.rs
+--- a/app/src/voice/speech.rs
++++ b/app/src/voice/speech.rs
 @@ -346,7 +346,7 @@ fn is_abbreviation(word: &str) -> bool {
  
  pub fn hearing_prompt(names: &[String]) -> String {

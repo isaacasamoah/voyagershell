@@ -1,7 +1,7 @@
-diff --git a/app/src/omni.rs b/app/src/omni.rs
+diff --git a/app/src/voice/omni.rs b/app/src/voice/omni.rs
 index 6d90cce7..f223bfe9 100644
---- a/app/src/omni.rs
-+++ b/app/src/omni.rs
+--- a/app/src/voice/omni.rs
++++ b/app/src/voice/omni.rs
 @@ -498,7 +498,7 @@ fn trimmed(clip: Clip) -> Clip {
          plain_level(&samples) > ONSET_LEVEL
      });

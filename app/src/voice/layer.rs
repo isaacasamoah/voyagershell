@@ -1,18 +1,20 @@
 use crate::{
-    audio_io::{Gate, Heard as GateHeard},
     client::Client,
-    omni::{self, Clips, Settings},
     replies::Replies,
-    speech::{
+    spoken,
+    voice::adapter::{Adapter, Event, Phase, Seam, Wanted},
+    voice::audio_io::{Gate, Heard as GateHeard},
+    voice::omni::{self, Clips, Settings},
+    voice::parts::{
+        Audio, Finish, Frames, Headphones, Reply, SendFailure, Speaker, Trace, Waiting,
+    },
+    voice::pieces::{Ear, Hearer, Tries},
+    voice::speaker,
+    voice::speech::{
         Acknowledgement, Clip, Fault, Hearing, Kept, Phrase, Refusal, Speaking, Standing,
         acknowledge, heard_nothing,
     },
-    spoken,
-    voice_adapter::{Adapter, Event, Phase, Seam, Wanted},
-    voice_parts::{Audio, Finish, Frames, Headphones, Reply, SendFailure, Speaker, Trace, Waiting},
-    voice_pieces::{Ear, Hearer, Tries},
-    voice_speaker,
-    voice_talk_over::Sounding,
+    voice::talk_over::Sounding,
     voyager_adapter::Voyager,
 };
 use std::{
@@ -26,7 +28,7 @@ use std::{
 };
 use voyager_contract::settings::TalkOver;
 
-pub use crate::voice_parts::Vocabulary;
+pub use crate::voice::parts::Vocabulary;
 
 const READY_POLL: Duration = Duration::from_millis(100);
 const MICROPHONE_RETRY: Duration = Duration::from_secs(3);
@@ -383,7 +385,7 @@ impl Exchange<'_> {
     fn unspoken_waiting(&self) {
         for reply in self.waiting.all() {
             if let Some(text) = reply.text {
-                voice_speaker::unspoken(self.seam, self.trace, text.as_str());
+                speaker::unspoken(self.seam, self.trace, text.as_str());
             }
         }
     }
@@ -394,7 +396,7 @@ impl Exchange<'_> {
         {
             if !self.seam.is_on() {
                 if let Some(text) = reply.text {
-                    voice_speaker::unspoken(self.seam, self.trace, text.as_str());
+                    speaker::unspoken(self.seam, self.trace, text.as_str());
                 }
                 continue;
             }
@@ -622,7 +624,7 @@ where
     let waiting = Arc::new(Waiting::default());
     let replies = ready.replies.clone();
     let headphones = Headphones::probe(ready.audio.clone());
-    voice_speaker::spawn(voice_speaker::Parts {
+    speaker::spawn(speaker::Parts {
         speaking: ready.engine.clone(),
         clips: kept.clone(),
         voyager: ready.voyager.clone(),
@@ -723,9 +725,7 @@ impl Adapter for Local {
     }
 }
 
-#[path = "voice_layer_decide.rs"]
 mod decide;
 
 #[cfg(test)]
-#[path = "voice_layer_tests.rs"]
 mod tests;

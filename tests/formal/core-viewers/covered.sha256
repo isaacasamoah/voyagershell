@@ -1,5 +1,5 @@
-3f8b7471197bb4ab8e1c2dee7b307bbfa0a566fce8fbf6097656fb8865ca5f71  app/src/client.rs
-32f908b0b124fa32a88e4f70027b86802c3d13afa01c70b4a2a66d9cc2838ef4  app/src/client/owner.rs
+844c305037414c22b73e76792dc042d90eef5e6fdcf5d43a497d1633474b35d9  app/src/client.rs
+5a6d85c36f980831dffeef6fc9d7bd8088e595ad0ec5debd26a74945d6499bbc  app/src/client/owner.rs
 fd3c186eb3dac108cf3213305b535847805ed7c29afc6c985f101041becd4511  app/src/client/terminal_start.rs
 4dff4413cb685bb845f1854984e25a903cd77bd5d19dff5a90d2c421dc1e3cc5  app/src/core.rs
 76f68a500395218336992e10d6c437bbfb78349236a9a1dd5698d8a4b005c576  app/src/core/connection.rs

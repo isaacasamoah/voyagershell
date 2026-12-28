@@ -1,7 +1,7 @@
-diff --git a/app/src/voice_layer.rs b/app/src/voice_layer.rs
---- a/app/src/voice_layer.rs
-+++ b/app/src/voice_layer.rs
-@@ -316,7 +316,7 @@ impl Exchange<'_> {
+diff --git a/app/src/voice/layer.rs b/app/src/voice/layer.rs
+--- a/app/src/voice/layer.rs
++++ b/app/src/voice/layer.rs
+@@ -318,7 +318,7 @@ impl Exchange<'_> {
      fn microphone_stays_open(&self) -> bool {
          self.talk_over
              .now()

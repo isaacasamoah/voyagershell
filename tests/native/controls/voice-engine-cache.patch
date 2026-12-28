@@ -1,6 +1,6 @@
-diff --git a/app/src/omni.rs b/app/src/omni.rs
---- a/app/src/omni.rs
-+++ b/app/src/omni.rs
+diff --git a/app/src/voice/omni.rs b/app/src/voice/omni.rs
+--- a/app/src/voice/omni.rs
++++ b/app/src/voice/omni.rs
 @@ -156,8 +156,6 @@ pub fn arguments(files: &Files, port: u16, gpu_layers: u32) -> Vec<String> {
          "8192".into(),
          "-ngl".into(),

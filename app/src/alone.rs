@@ -155,7 +155,9 @@ fn test_only_modules(files: &[(PathBuf, String)]) -> BTreeSet<String> {
 
 fn test_lines(relative: &Path, text: &str, whole: &BTreeSet<String>) -> usize {
     let name = relative.file_name().unwrap().to_string_lossy();
-    if name.ends_with("tests.rs") || whole.contains(name.as_ref()) || relative.starts_with("tests")
+    if name.ends_with("tests.rs")
+        || whole.contains(name.as_ref())
+        || relative.iter().any(|part| part == "tests")
     {
         return 0;
     }

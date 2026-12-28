@@ -1,7 +1,7 @@
-diff --git a/app/src/voice_reply.rs b/app/src/voice_reply.rs
+diff --git a/app/src/voice/reply.rs b/app/src/voice/reply.rs
 index 2105d6b0..e13b4d8d 100644
---- a/app/src/voice_reply.rs
-+++ b/app/src/voice_reply.rs
+--- a/app/src/voice/reply.rs
++++ b/app/src/voice/reply.rs
 @@ -69,7 +69,7 @@ impl Watcher {
      ) -> Vec<Line> {
          let mut lines = Vec::new();

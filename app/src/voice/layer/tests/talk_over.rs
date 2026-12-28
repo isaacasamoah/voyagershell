@@ -1,6 +1,6 @@
 use super::*;
-use crate::audio_io::PIECE_MOST_FRAMES;
-use crate::voice_parts::Rendered;
+use crate::voice::audio_io::PIECE_MOST_FRAMES;
+use crate::voice::parts::Rendered;
 use std::sync::mpsc::{self, Sender};
 use voyager_principles::serves;
 

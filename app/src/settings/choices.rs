@@ -49,10 +49,10 @@ impl Overrides {
                     TalkOver::Auto
                 })
             }),
-            gpu_layers: variable(crate::omni::GPU_LAYERS_VARIABLE)
+            gpu_layers: variable(crate::voice::omni::GPU_LAYERS_VARIABLE)
                 .map(|value| value.to_str().and_then(|v| v.parse().ok()).unwrap_or(0)),
-            server: variable(crate::omni::SERVER_VARIABLE).map(PathBuf::from),
-            engine_folder: variable(crate::omni::DIRECTORY_VARIABLE).map(PathBuf::from),
+            server: variable(crate::voice::omni::SERVER_VARIABLE).map(PathBuf::from),
+            engine_folder: variable(crate::voice::omni::DIRECTORY_VARIABLE).map(PathBuf::from),
             reduced_motion: variable(REDUCED_MOTION_VARIABLE).map(|_| true),
         }
     }

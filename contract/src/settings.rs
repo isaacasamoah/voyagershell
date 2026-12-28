@@ -43,7 +43,8 @@ pub struct VoiceSettings {
     pub speaker: Option<SpokenVoice>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(
-        description = "The number of the voice model's layers to run on the GPU. Without it, 0. It takes effect at the app's next start. VOYAGER_OMNI_GPU_LAYERS wins."
+        description = "The number of the voice model's layers to run on the GPU. Without it, 0. It takes effect at the app's next start. VOYAGER_OMNI_GPU_LAYERS wins.",
+        transform = crate::administrator::standard_integer
     )]
     pub gpu_layers: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

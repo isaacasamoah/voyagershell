@@ -1,9 +1,9 @@
 use crate::{
     replies::Replies,
-    speech::{CUT_AT_LIMIT, Kept, Phrase, Speaking},
-    voice_adapter::{Event, Seam},
-    voice_parts::{Rendered, Reply, Trace, Waiting},
-    voice_reply::{Line, Watcher},
+    voice::adapter::{Event, Seam},
+    voice::parts::{Rendered, Reply, Trace, Waiting},
+    voice::reply::{Line, Watcher},
+    voice::speech::{CUT_AT_LIMIT, Kept, Phrase, Speaking},
     voyager_adapter::Voyager,
 };
 use std::{
@@ -152,8 +152,8 @@ fn say(parts: &Parts, line: &Line) {
 mod tests {
     use super::*;
     use crate::{
-        speech::{Clip, Fault, Phrase, Piece, SpokenText, Standing},
-        voice_adapter::{Phase, Shared},
+        voice::adapter::{Phase, Shared},
+        voice::speech::{Clip, Fault, Phrase, Piece, SpokenText, Standing},
     };
     use std::{
         path::PathBuf,
@@ -188,7 +188,7 @@ mod tests {
             self.0
         }
 
-        fn say(&self, _: &str) -> Result<(), crate::voice_parts::SendFailure> {
+        fn say(&self, _: &str) -> Result<(), crate::voice::parts::SendFailure> {
             Ok(())
         }
 

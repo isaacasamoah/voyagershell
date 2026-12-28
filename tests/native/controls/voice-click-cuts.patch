@@ -1,7 +1,7 @@
-diff --git a/app/src/voice_layer.rs b/app/src/voice_layer.rs
+diff --git a/app/src/voice/layer.rs b/app/src/voice/layer.rs
 index 9e77450e..3b123d13 100644
---- a/app/src/voice_layer.rs
-+++ b/app/src/voice_layer.rs
+--- a/app/src/voice/layer.rs
++++ b/app/src/voice/layer.rs
 @@ -352,7 +352,7 @@ impl Exchange<'_> {
      fn play_out(&self, sounding: Sounding) -> Option<String> {
          self.seam.report(Event::Status(Phase::Speaking, None));

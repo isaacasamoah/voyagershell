@@ -1,7 +1,7 @@
-diff --git a/app/src/voice_layer.rs b/app/src/voice_layer.rs
---- a/app/src/voice_layer.rs
-+++ b/app/src/voice_layer.rs
-@@ -619,6 +619,7 @@ where
+diff --git a/app/src/voice/layer.rs b/app/src/voice/layer.rs
+--- a/app/src/voice/layer.rs
++++ b/app/src/voice/layer.rs
+@@ -621,6 +621,7 @@ where
          },
      );
      seam.report(Event::Status(Phase::Ready, None));
