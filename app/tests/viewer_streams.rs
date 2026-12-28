@@ -3,6 +3,7 @@ use std::{
     thread,
     time::{Duration, Instant, SystemTime},
 };
+use voyager_app::core::RefusalKind;
 use voyager_app::{
     core::{Core, Error, Viewer},
     core_shapes::{RunParams, Terminal},
@@ -80,7 +81,13 @@ fn the_viewer_limit_refuses_one_attach_and_keeps_the_bridge() {
             .collect::<Vec<_>>();
         let refused = attach(&mut core, &terminal);
         assert!(
-            matches!(&refused, Err(Error::Rejected { kind, .. }) if kind == "viewer_limit"),
+            matches!(
+                &refused,
+                Err(Error::Rejected {
+                    kind: RefusalKind::ViewerLimit,
+                    ..
+                })
+            ),
             "{:?}",
             refused.err()
         );
@@ -99,7 +106,13 @@ fn a_closed_connection_reports_disconnected() {
         core.close().unwrap();
         let focus = viewer.focus(true);
         assert!(
-            matches!(&focus, Err(Error::Rejected { kind, .. }) if kind == "disconnected"),
+            matches!(
+                &focus,
+                Err(Error::Rejected {
+                    kind: RefusalKind::Disconnected,
+                    ..
+                })
+            ),
             "{focus:?}"
         );
     });

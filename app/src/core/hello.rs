@@ -1,5 +1,6 @@
 use super::connection::{Core, Error};
 use crate::core_shapes::{HelloParams, HelloResult};
+use crate::core_state::RefusalKind;
 use serde_json::{Value, json};
 use std::io::{BufRead, Read, Write};
 
@@ -68,7 +69,7 @@ impl std::fmt::Display for Incompatible {
 impl From<Incompatible> for Error {
     fn from(incompatible: Incompatible) -> Self {
         Self::Rejected {
-            kind: "unsupported_core".into(),
+            kind: RefusalKind::UnsupportedCore,
             message: incompatible.to_string(),
         }
     }
@@ -94,7 +95,7 @@ impl Core {
         let mut hello =
             serde_json::to_vec(&json!({"jsonrpc":"2.0","id":1,"method":"hello","params":params}))
                 .map_err(|e| Error::Rejected {
-                kind: "invalid".into(),
+                kind: RefusalKind::Invalid,
                 message: e.to_string(),
             })?;
         hello.push(b'\n');

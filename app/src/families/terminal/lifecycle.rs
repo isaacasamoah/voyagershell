@@ -1,3 +1,4 @@
+use crate::core_state::RefusalKind;
 use crate::{
     core::{Core, Error},
     core_shapes::Terminal,
@@ -154,7 +155,7 @@ impl Lifecycle {
             (Some((done, result)), _) if *done == self => result.clone(),
             (Some((Lifecycle::StopSession, Ok(()))), Lifecycle::QuitAndKeep) => Ok(()),
             (Some((Lifecycle::QuitAndKeep, _)), Lifecycle::StopSession) => Err(Error::Rejected {
-                kind: "quitting".into(),
+                kind: RefusalKind::Quitting,
                 message: "Voyager already quit and kept the session; no session was stopped".into(),
             }),
             _ => {

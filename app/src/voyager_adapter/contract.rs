@@ -1,3 +1,4 @@
+use crate::core_state::RefusalKind;
 use crate::voyager::agent::Served;
 use std::sync::Arc;
 
@@ -20,12 +21,12 @@ pub enum Refusal {
 }
 
 impl Refusal {
-    pub fn of(kind: &str) -> Refusal {
+    pub fn of(kind: RefusalKind) -> Refusal {
         match kind {
-            "not_found" | "finished" => Refusal::Gone,
-            "blocked" => Refusal::NeedsYou,
-            "busy" => Refusal::Busy,
-            "disconnected" => Refusal::Disconnected,
+            RefusalKind::NotFound | RefusalKind::Finished => Refusal::Gone,
+            RefusalKind::Blocked => Refusal::NeedsYou,
+            RefusalKind::Busy => Refusal::Busy,
+            RefusalKind::Disconnected => Refusal::Disconnected,
             _ => Refusal::NotRunning,
         }
     }

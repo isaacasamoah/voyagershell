@@ -35,10 +35,25 @@ struct Snapshot {
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum Happening {
+    Status,
+    Created,
+    Restarted,
+    Foreground,
+    Lost,
+    Finished,
+    Removed,
+    Doc,
+    #[serde(other)]
+    Unknown,
+}
+
+#[derive(Deserialize)]
 struct Notice {
     seq: u64,
     #[serde(rename = "type")]
-    kind: String,
+    happening: Happening,
     terminal: Option<String>,
     data: Value,
 }
@@ -446,14 +461,14 @@ impl Activity {
 
     fn report(notice: Notice) -> Result<Option<Event>, String> {
         let fact = |data| serde_json::from_value::<Fact>(data).map_err(|error| error.to_string());
-        let report = match notice.kind.as_str() {
-            "status" => {
+        let report = match notice.happening {
+            Happening::Status => {
                 if notice.terminal.is_none() {
                     return Err("Status event has no terminal".into());
                 }
                 Report::Status(observed(fact(notice.data)?, Some(notice.seq)))
             }
-            "created" => {
+            Happening::Created => {
                 let origin = serde_json::from_value::<Origin>(notice.data.clone())
                     .map_err(|error| error.to_string())?;
                 let fact = observed(fact(notice.data)?, None);
@@ -466,17 +481,17 @@ impl Activity {
                     None => Report::Seen(fact),
                 }
             }
-            "restarted" => Report::Seen(observed(fact(notice.data)?, None)),
-            "foreground" => Report::Foreground,
-            "lost" => Report::Lost,
-            "finished" => Report::Finished {
+            Happening::Restarted => Report::Seen(observed(fact(notice.data)?, None)),
+            Happening::Foreground => Report::Foreground,
+            Happening::Lost => Report::Lost,
+            Happening::Finished => Report::Finished {
                 exited: crate::core_state::exit_reason(
                     notice.data.get("reason").and_then(Value::as_str),
                 ),
             },
-            "removed" => Report::Removed,
-            "doc" => Report::Document,
-            _ => return Ok(None),
+            Happening::Removed => Report::Removed,
+            Happening::Doc => Report::Document,
+            Happening::Unknown => return Ok(None),
         };
         Ok(Some(Event {
             sequence: notice.seq,

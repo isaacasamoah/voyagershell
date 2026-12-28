@@ -1,5 +1,6 @@
 use super::*;
 use crate::core::scripted::{Answer, Script, plant, terminal};
+use crate::core_state::RefusalKind;
 use crate::workspace::Model;
 use serde_json::json;
 use std::time::{Duration, Instant};
@@ -180,7 +181,13 @@ fn only_a_confirmed_intent_save_grants_the_new_shell() {
     let ungranted = client.inspect().unwrap();
     let opened = client.terminal(vessel.clone(), "open-ungranted".into(), ungranted.version);
     assert!(
-        matches!(&opened, Err(Error::Rejected { kind, .. }) if kind == "finished"),
+        matches!(
+            &opened,
+            Err(Error::Rejected {
+                kind: RefusalKind::Finished,
+                ..
+            })
+        ),
         "{:?}",
         opened.err()
     );

@@ -1,4 +1,4 @@
-use std::{cell::RefCell, collections::HashMap, path::PathBuf, rc::Rc, sync::Arc};
+use std::{cell::RefCell, collections::HashMap, rc::Rc};
 
 use gpui::{AppContext as _, Entity, IntoElement as _, ParentElement as _, div};
 use gpui_shell::{HostError, HostModule, HostValue};
@@ -9,27 +9,24 @@ use crate::{bridge::Bridge, manifest_view::ManifestView};
 
 #[derive(Clone)]
 pub struct Host {
-    packages: PathBuf,
     client: Client,
 }
 
 impl Host {
-    pub fn new(packages: PathBuf, client: Client) -> Self {
-        Self { packages, client }
+    pub fn new(client: Client) -> Self {
+        Self { client }
     }
 
     pub fn module(&self) -> Result<HostModule, HostError> {
-        let registry = Arc::new(voyager_app::content::open_registry(self.packages.clone()));
-        let manifests = registry.clone();
+        let catalog = self.client.clone();
         let client = self.client.clone();
         let opened: Rc<RefCell<HashMap<String, Entity<ManifestView>>>> =
             Rc::new(RefCell::new(HashMap::new()));
         Bridge::new(&operations::CONTENT_VIEW)
             .async_function("descriptions", move |_| {
-                let registry = registry.clone();
+                let client = catalog.clone();
                 Ok(async move {
-                    let catalog =
-                        voyager_app::content::discover_all(&registry).map_err(HostError::new)?;
+                    let catalog = client.vessel_types().catalog().map_err(HostError::new)?;
                     let raw = serde_json::to_string(&catalog)
                         .map_err(|error| HostError::new(error.to_string()))?;
                     if raw.len() > voyager_app::content::ENVELOPE_LIMIT {
@@ -62,7 +59,7 @@ impl Host {
                 let view = cx.new(|cx| {
                     ManifestView::new(
                         VesselId(id.clone()),
-                        manifests.installed(&type_id),
+                        client.vessel_types().installed(&type_id),
                         client.clone(),
                         cx,
                     )

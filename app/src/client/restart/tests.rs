@@ -1,4 +1,5 @@
 use super::*;
+use crate::core_state::RefusalKind;
 use crate::voyager;
 use crate::workspace::{Model, is_voyager};
 use serde_json::{Value, json};
@@ -320,9 +321,9 @@ fn unanswered() -> Error {
     Error::Uncertain("Core did not answer".into())
 }
 
-fn refused(kind: &str) -> Error {
+fn refused(kind: RefusalKind) -> Error {
     Error::Rejected {
-        kind: kind.into(),
+        kind,
         message: "refused".into(),
     }
 }
@@ -400,7 +401,7 @@ fn a_pid_that_changed_before_the_stop_is_refused_and_nothing_is_stopped() {
     let mut programs = StandIn {
         screen: Some(Ok(screen_of(served(), 41))),
         server: Some(Ok(Some(server_of(served(), &vessel, 77)))),
-        stops: [Err(refused("invalid_process"))].into(),
+        stops: [Err(refused(RefusalKind::InvalidProcess))].into(),
         ..Default::default()
     };
     assert_eq!(stop(&mut programs, served(), &vessel), Err(Halt::Refused));
@@ -418,7 +419,7 @@ fn a_read_with_no_answer_stops_nothing() {
     no_pid.pid = None;
     for read in [
         Err(unanswered()),
-        Err(refused("unavailable")),
+        Err(refused(RefusalKind::Unavailable)),
         Ok(strange),
         Ok(unconfirmed),
         Ok(no_pid),
@@ -437,7 +438,7 @@ fn a_finished_or_missing_program_counts_as_stopped() {
     let vessel = record(served(), Some(SCREEN));
     let mut finished = screen_of(served(), 41);
     finished.state = "finished".into();
-    for read in [Ok(finished), Err(refused("not_found"))] {
+    for read in [Ok(finished), Err(refused(RefusalKind::NotFound))] {
         let mut programs = StandIn {
             screen: Some(read),
             server: Some(Ok(None)),
@@ -508,7 +509,7 @@ fn a_stopped_screen_with_an_unconfirmed_server_names_the_server() {
     for unsettled in [
         Ok(Stopped::StillLive),
         Err(unanswered()),
-        Err(refused("invalid_process")),
+        Err(refused(RefusalKind::InvalidProcess)),
     ] {
         let mut programs = StandIn {
             screen: Some(Ok(screen_of(served(), 41))),

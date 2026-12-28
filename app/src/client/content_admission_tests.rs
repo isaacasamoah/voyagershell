@@ -16,6 +16,7 @@ pub(super) fn detached(sender: async_channel::Sender<Message>, identity: &str) -
         replies: crate::replies::Replies::default(),
         served: Arc::default(),
         package_revision: Arc::new(AtomicU64::new(0)),
+        vessel_types: Default::default(),
         readiness: Arc::new(super::ready::Readiness::open()),
         settings: crate::settings::Store::unbound(),
         binding: crate::voyager::binding::Binding::unbound(),

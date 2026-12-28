@@ -1,4 +1,5 @@
 use std::io::Cursor;
+use voyager_app::core::RefusalKind;
 use voyager_app::wire::{Frame, MAX_FRAME};
 
 fn ready<T>(future: impl std::future::Future<Output = T>) -> T {
@@ -329,7 +330,7 @@ fn stale_marker_save_refuses_before_start() {
     observer.close().unwrap();
     assert!(stopped.is_ok());
     assert!(
-        matches!(result, Err(Error::Rejected { kind, message }) if kind == "conflict" && message.contains("no start was issued"))
+        matches!(result, Err(Error::Rejected { kind: RefusalKind::Conflict, message }) if message.contains("no start was issued"))
     );
     assert_eq!(home.len(), 1, "only the fresh profile's Home terminal runs");
     assert!(
@@ -371,7 +372,13 @@ fn finished_terminal_attachment_is_a_known_core_refusal() {
     core.close().unwrap();
     assert!(stopped.is_ok());
     assert!(finished);
-    assert!(matches!(attached, Err(Error::Rejected { kind, .. }) if kind == "finished"));
+    assert!(matches!(
+        attached,
+        Err(Error::Rejected {
+            kind: RefusalKind::Finished,
+            ..
+        })
+    ));
 }
 
 #[test]
@@ -427,7 +434,13 @@ fn framed_core_attaches_and_detaches_without_stopping_terminal() {
         };
         let mut invalid = observed.clone();
         invalid.cols = 0;
-        let invalid_refused = matches!(core.terminal_attach(&invalid), Err(voyager_app::core::Error::Rejected { kind, .. }) if kind == "invalid_terminal_geometry");
+        let invalid_refused = matches!(
+            core.terminal_attach(&invalid),
+            Err(voyager_app::core::Error::Rejected {
+                kind: RefusalKind::InvalidTerminalGeometry,
+                ..
+            })
+        );
         let reattached = core.terminal_attach(&observed).unwrap();
         let restored = core.viewer(&reattached).unwrap();
         let restored_size = restored.initial_size();
@@ -714,7 +727,13 @@ fn a_later_app_start_attaches_the_old_ended_binding_and_starts_no_shell_for_a_sa
         assert_eq!(vessel.backend.as_ref(), Some(&backend));
         let attached = later.terminal(content.clone(), "intent-later".into(), seen.version);
         assert!(
-            matches!(&attached, Err(Error::Rejected { kind, .. }) if kind == "finished"),
+            matches!(
+                &attached,
+                Err(Error::Rejected {
+                    kind: RefusalKind::Finished,
+                    ..
+                })
+            ),
             "{:?}",
             attached.err()
         );

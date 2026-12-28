@@ -13,4 +13,4 @@ index 96e4bcdc..3f2ceb4b 100644
 +        }
          if stop && self.server_status()?.core.id != self.identity {
              return Err(Error::Rejected {
-                 kind: "changed_core".into(),
+                 kind: RefusalKind::ChangedCore,

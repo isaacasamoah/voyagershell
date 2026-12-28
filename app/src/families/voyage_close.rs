@@ -1,3 +1,4 @@
+use crate::core_state::RefusalKind;
 use crate::{
     core::{CallError, Error},
     core_shapes::Terminal,
@@ -372,7 +373,7 @@ fn uninspected(unanswered: Unanswered) -> Error {
 
 pub(crate) fn refused(message: &str) -> Error {
     Error::Rejected {
-        kind: "voyage_close".into(),
+        kind: RefusalKind::VoyageClose,
         message: message.into(),
     }
 }
@@ -487,8 +488,8 @@ mod tests {
         ));
         assert!(matches!(
             never_queued,
-            Error::Rejected { kind, message }
-                if kind == "voyage_close" && message.ends_with("nothing was queued")
+            Error::Rejected { kind: RefusalKind::VoyageClose, message }
+                if message.ends_with("nothing was queued")
         ));
         let silent = uninspected(Unanswered::uncertain(
             "inspect".into(),

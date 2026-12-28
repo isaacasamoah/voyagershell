@@ -1,3 +1,4 @@
+use crate::core_state::RefusalKind;
 use crate::{
     client::{Client, ProgramError, ProgramReply, ProgramRequest, Restart, Turn, TurnRead},
     core::MAX_INPUT_BYTES,
@@ -268,8 +269,8 @@ fn standing_from(read: Result<ProgramReply, ProgramError>) -> Standing {
 
 fn failure_of(error: &ProgramError) -> SendFailure {
     match error {
-        ProgramError::Rejected { kind, .. } if kind != "unavailable" => {
-            SendFailure::Refused(Refusal::of(kind))
+        ProgramError::Rejected { kind, .. } if *kind != RefusalKind::Unavailable => {
+            SendFailure::Refused(Refusal::of(*kind))
         }
         _ => SendFailure::Uncertain,
     }

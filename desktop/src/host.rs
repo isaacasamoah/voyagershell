@@ -5,6 +5,7 @@ use std::{
     rc::Rc,
     time::Duration,
 };
+use voyager_app::core::RefusalKind;
 
 use anyhow::{Context as _, Result, bail};
 use gpui::prelude::FluentBuilder;
@@ -301,14 +302,14 @@ fn load(
                 let result = result
                     .and_then(|viewer| install_viewer(&viewers, &request.vessel_id.0, viewer));
                 let reason = match &result {
-                    Err(voyager_app::core::Error::Rejected { kind, .. }) if kind == "finished" => {
-                        Some(voyager_contract::TerminalReason::Ended)
-                    }
-                    Err(voyager_app::core::Error::Rejected { kind, .. })
-                        if kind == voyager_app::client::CHANGED =>
-                    {
-                        Some(voyager_contract::TerminalReason::Changed)
-                    }
+                    Err(voyager_app::core::Error::Rejected {
+                        kind: RefusalKind::Finished,
+                        ..
+                    }) => Some(voyager_contract::TerminalReason::Ended),
+                    Err(voyager_app::core::Error::Rejected {
+                        kind: RefusalKind::LayoutChanged,
+                        ..
+                    }) => Some(voyager_contract::TerminalReason::Changed),
                     _ => None,
                 };
                 let (status, message) = match result {
@@ -777,7 +778,7 @@ impl Render for CanvasHost {
 
 #[cfg(test)]
 mod tests {
-    use super::{LoadGuard, ShellRuntime, install_viewer};
+    use super::{LoadGuard, RefusalKind, ShellRuntime, install_viewer};
     use gpui_shell::{
         Capabilities,
         policy::{self, Policy},
@@ -921,7 +922,13 @@ mod tests {
         let stopped = cleanup.server_stop();
         cleanup.close().unwrap();
         assert!(stopped.is_ok());
-        assert!(matches!(result, Err(Error::Rejected { kind, .. }) if kind == "viewer_expired"));
+        assert!(matches!(
+            result,
+            Err(Error::Rejected {
+                kind: RefusalKind::ViewerExpired,
+                ..
+            })
+        ));
         assert!(retained && same_current && input.is_ok());
         assert!(
             output

@@ -13,7 +13,7 @@ use std::{
 };
 use voyager_contract::avatar_animation::{Canvas, Configuration, Pack, Pose, Trigger};
 
-pub mod defaults;
+pub(crate) mod defaults;
 
 const DOCUMENT_LIMIT: u64 = 1024 * 1024;
 const IMAGE_BUDGET: u64 = 64 * 1024 * 1024;

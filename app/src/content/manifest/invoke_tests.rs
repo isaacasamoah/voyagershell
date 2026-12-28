@@ -258,7 +258,7 @@ fn instance_data_outlives_the_owner_and_describe_lists_every_action() {
         matches!(&answer, Response::Described { schema_declared: true, state_schema: Some(schema), .. } if *schema == checklist()["state"]["schema"]),
         "{answer:?}"
     );
-    let registry = crate::content::open_registry(scene.root.join("vessels"));
+    let registry = crate::content::description::open_registry(scene.root.join("vessels"));
     let described = registry.describe("checklist").unwrap().actions.unwrap();
     assert_eq!(described.names, ["describe", "inspect", "invoke"]);
     let schema = described.input_schema.to_string();

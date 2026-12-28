@@ -1,3 +1,4 @@
+use crate::core_state::RefusalKind;
 use crate::{core::Error, core_shapes::Terminal, observation, panels, scope, workspace::Model};
 use std::{collections::HashMap, sync::Arc};
 use voyager_contract::{
@@ -224,7 +225,7 @@ fn closed_program(
 fn ended(calls: &mut impl Calls, backend: &CoreTerminalId) -> bool {
     match calls.terminal(backend) {
         Ok(observed) => observed.address == backend.0 && observed.has_ended(),
-        Err(Error::Rejected { kind, .. }) => kind == "not_found",
+        Err(Error::Rejected { kind, .. }) => kind == RefusalKind::NotFound,
         Err(Error::Uncertain(_)) => false,
     }
 }
@@ -343,7 +344,7 @@ fn native(scope: Option<&Context>, refusal: &str) -> Result<(), Error> {
 
 fn refused(message: impl Into<String>) -> Error {
     Error::Rejected {
-        kind: "invalid_workspace".into(),
+        kind: RefusalKind::InvalidWorkspace,
         message: message.into(),
     }
 }
@@ -373,7 +374,7 @@ mod tests {
         else {
             panic!("a stale rename was not refused");
         };
-        assert_eq!(kind, "invalid_workspace");
+        assert_eq!(kind, RefusalKind::InvalidWorkspace);
         assert_eq!(
             message,
             "Layout changed; part of what this change touches moved since version 4, and it is now 7. Inspect the layout again, check your change still fits, then resend it with version 7."
@@ -459,7 +460,7 @@ mod tests {
         for ended in [
             Ok(terminal("finished", "exited")),
             Err(Error::Rejected {
-                kind: "not_found".into(),
+                kind: RefusalKind::NotFound,
                 message: "no such terminal".into(),
             }),
         ] {
@@ -483,7 +484,7 @@ mod tests {
             Ok(terminal("finished", "spawn_pending")),
             Err(Error::Uncertain("Core did not answer".into())),
             Err(Error::Rejected {
-                kind: "internal".into(),
+                kind: RefusalKind::Unavailable,
                 message: "busy".into(),
             }),
         ] {

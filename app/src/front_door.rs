@@ -1,6 +1,7 @@
 use crate::activity::Event;
 use crate::content::Access;
 use crate::core::{Core, Error, PROCESS_EFFECTS, PROCESS_READS};
+use crate::core_state::RefusalKind;
 use crate::families::terminal::Lifecycle;
 use serde::Serialize;
 use std::collections::VecDeque;
@@ -306,7 +307,7 @@ impl Envelope {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) enum Outcome<T> {
     Applied(T),
-    Refused { kind: String, message: String },
+    Refused { kind: RefusalKind, message: String },
     Uncertain(String),
 }
 
@@ -935,7 +936,7 @@ mod tests {
     #[test]
     fn an_outcome_keeps_refused_apart_from_uncertain() {
         let refused: Outcome<()> = Err(Error::Rejected {
-            kind: "conflict".into(),
+            kind: RefusalKind::Conflict,
             message: "changed".into(),
         })
         .into();
