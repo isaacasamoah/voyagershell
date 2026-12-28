@@ -21,8 +21,7 @@ cases! {
     ToolRefused serves Principle::EveryEffectIsKnown => "voyager-renaming-a-fleet-to-empty-is-refused-with-its-reason",
     SaveStalled serves Principle::EveryEffectIsKnown => "a-rename-saved-while-core-is-paused-applies-without-saying-uncertain",
     SaveDropped serves Principle::EveryEffectIsKnown => "a-rename-whose-save-core-drops-is-retried-once-and-applies",
-    CloseRefused serves Principle::EveryEffectIsKnown => "closing-a-voyage-after-the-layout-changed-is-refused-with-its-reason",
-    CloseRefusedKeepsLayout serves Principle::EveryEffectIsKnown => "close-refused-leaves-the-layout-unchanged",
+    CloseRefusedChangesNothing serves Principle::EveryEffectIsKnown | Principle::ProgramsOutliveViews => "closing-a-voyage-after-the-layout-changed-is-refused-with-its-reason-and-changes-nothing",
     StopDropped serves Principle::EveryEffectIsKnown => "closing-a-voyage-stops-every-program-when-core-drops-the-stop",
     StopHeld serves Principle::EveryEffectIsKnown => "closing-a-voyage-stops-every-program-while-core-holds-the-stop",
     RenameUncertain serves Principle::EveryEffectIsKnown => "an-uncertain-rename-refuses-a-second-enter-of-the-same-name",
@@ -46,7 +45,6 @@ const UNCERTAIN: &str = "Uncertain.";
 const REASON: &str = "A name must contain 1 to 128 bytes";
 const CHANGED: &str = "Layout changed";
 const BEHIND: &str = "Renamed Behind";
-const BEHIND_AGAIN: &str = "Renamed Behind Again";
 const STALLED: &str = "Held Fleet";
 const DECLINED: &str = "Name change not confirmed";
 const INSPECT: &str = "Voyage remains open. Inspect before another close";
@@ -177,13 +175,17 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
     })?;
 
     let message = Target::voyage_close_status(&voyage);
-    cases.check(native, Case::CloseRefused, |native| {
+    cases.check(native, Case::CloseRefusedChangesNothing, |native| {
+        let flag = flag_beside_first(native, &voyager, &fleet)?;
         open_dialog(native, &voyage)?;
         let live = native.live_terminals()?;
         let behind = rename(native, &voyager, BEHIND)?;
         let changed = native.watch(|native| {
             Ok((fleet_name(&saved(native)?, &fleet).as_deref() == Some(BEHIND)).then_some(()))
         })?;
+        let before = native
+            .document()?
+            .context("The layout document is missing")?;
         native.click(&Target::voyage_close_confirm(&voyage))?;
         let status = native.drawn_label(&message, "a refusal in the close dialog", |label| {
             label.starts_with(REFUSED)
@@ -191,6 +193,12 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
         native.keep_window("close-refused")?;
         let (open, _, kept) = at_rest(native, &voyage, &message)?;
         let still_live = native.live_terminals()?;
+        let after = native
+            .document()?
+            .context("The layout document is missing")?;
+        let drawn = native.observe("the flag Vessel's state after the refusal", |seen| {
+            Some(seen.shows(&Target::manifest_state(&flag)))
+        })?;
         native.click(&Target::voyage_close_cancel(&voyage))?;
         native.observe("the close dialog dismissed", |seen| {
             (!seen.shows(&Target::voyage_close_cancel(&voyage))).then_some(())
@@ -213,47 +221,6 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
                 kept.as_deref()
                     .is_some_and(|kept| kept.starts_with(REFUSED)),
             )
-            .observed("status", &status)?
-            .observed("behind", &behind)?
-            .observed("liveTerminals", json!({"before":live,"after":still_live}))?
-            .observed("atRest", json!({"open":open,"message":kept}))
-    })?;
-
-    cases.check(native, Case::CloseRefusedKeepsLayout, |native| {
-        let flag = flag_beside_first(native, &voyager, &fleet)?;
-        open_dialog(native, &voyage)?;
-        rename(native, &voyager, BEHIND_AGAIN)?;
-        let changed = native.watch(|native| {
-            Ok((fleet_name(&saved(native)?, &fleet).as_deref() == Some(BEHIND_AGAIN)).then_some(()))
-        })?;
-        let before = native
-            .document()?
-            .context("The layout document is missing")?;
-        native.click(&Target::voyage_close_confirm(&voyage))?;
-        let status = native.drawn_label(&message, "a refusal in the close dialog", |label| {
-            label.starts_with(REFUSED)
-        })?;
-        native.keep_window("close-refused-layout")?;
-        let (open, _, _) = at_rest(native, &voyage, &message)?;
-        let after = native
-            .document()?
-            .context("The layout document is missing")?;
-        let drawn = native.observe("the flag Vessel's state after the refusal", |seen| {
-            Some(seen.shows(&Target::manifest_state(&flag)))
-        })?;
-        native.click(&Target::voyage_close_cancel(&voyage))?;
-        native.observe("the close dialog dismissed", |seen| {
-            (!seen.shows(&Target::voyage_close_cancel(&voyage))).then_some(())
-        })?;
-        Verdict::new()
-            .expect(
-                "the layout changed behind the open dialog",
-                changed.is_some(),
-            )
-            .expect(
-                "the close dialog says Refused and gives the owner's reason",
-                status.contains(CHANGED) && open,
-            )
             .expect(
                 "the refused close left the saved layout and its version exactly as they were before the click",
                 after == before,
@@ -263,6 +230,9 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
                 drawn && placed(&after.1, &flag),
             )
             .observed("status", &status)?
+            .observed("behind", &behind)?
+            .observed("liveTerminals", json!({"before":live,"after":still_live}))?
+            .observed("atRest", json!({"open":open,"message":kept}))?
             .observed("versions", json!({"before":before.0,"after":after.0}))
     })?;
 

@@ -1,4 +1,4 @@
-use crate::fixture::{Fixture, LINUX_AFTER, SHELL_BEFORE, sh};
+use crate::fixture::{Fixture, LINUX_AFTER, SHELL_BEFORE, ZIG_PACKAGE, sh};
 use std::fs;
 use std::thread;
 use voyager_sdk::{Mode, Sdk};
@@ -91,5 +91,28 @@ fn configuration_from_older_patches_is_refreshed_and_any_other_is_kept() {
             assert!(refusal(sdk, mode).starts_with("Preserving existing Cargo configuration: "));
             assert_eq!(fs::read_to_string(&file).unwrap(), own);
         }
+    });
+}
+
+#[test]
+fn the_zig_package_is_fetched_once_and_only_the_pinned_one_is_accepted() {
+    let fixture = Fixture::empty(SHELL_BEFORE, LINUX_AFTER);
+    fixture.with_sdk(|sdk| {
+        let address = fixture.zig_package();
+        fs::remove_file(&address).unwrap();
+        let unreachable = refusal(sdk, Mode::Prepare);
+        assert!(unreachable.contains(&format!("could not download {}", address.display())));
+        assert!(unreachable.contains("Run desktop/prepare-sdk again"));
+
+        fs::write(&address, "other-0.0.0-hash").unwrap();
+        assert!(refusal(sdk, Mode::Prepare).contains("not the pinned pinned-0.0.0-hash"));
+
+        fs::write(&address, ZIG_PACKAGE).unwrap();
+        sdk.prepare(Mode::Prepare).unwrap();
+        let package = format!("{ZIG_PACKAGE}.tar.gz");
+        assert!(fixture.zig_packages().join(package).exists());
+
+        fs::remove_file(&address).unwrap();
+        sdk.prepare(Mode::Prepare).unwrap();
     });
 }

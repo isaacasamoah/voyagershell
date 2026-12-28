@@ -1,10 +1,11 @@
 use super::layout::{avatar_bounds, avatar_on_dock};
 use super::{Case as _, Cases, Verdict, cases};
 use crate::core_relay::{Watched, watched_since};
-use crate::inspection::{Target, region};
+use crate::inspection::{Target, contains, region};
 use crate::native::{
     DOCK_FOLLOW_MARGIN, DRAG_REST, Elapsed, GRAB_AFTER_SWITCH, Held, LOOK, Moved, Native,
-    PRINT_AT_REST, Seen, Stopwatch, Terminal, Wheel, changed, fleets, hold, now_millis, voyages,
+    PRINT_AT_REST, SIGHT_MOVES, Seen, Sight, Stopwatch, Terminal, Wheel, changed, fleets, hold,
+    now_millis, voyages,
 };
 use crate::stall::{self, Samples, Span};
 use crate::system::{PATIENCE, poll};
@@ -17,7 +18,6 @@ use std::fs;
 use voyager_contract::{Context as Scope, FleetId, PlacementId, RenameTarget};
 
 cases! {
-    Still serves Principle::ResponsiveAtAnyLoad => "the-terminal-pane-is-not-redrawn-while-the-avatar-is-dragged",
     CaughtUp serves Principle::ResponsiveAtAnyLoad => "the-pane-draws-new-output-only-after-the-avatar-rests-120-ms",
     Kept serves Principle::WorkIsNeverLost => "output-printed-during-a-drag-is-all-kept-in-scrollback-in-order",
     Throughput serves Principle::WorkIsNeverLost => "a-drag-does-not-slow-a-fast-printing-program",
@@ -30,6 +30,9 @@ cases! {
 }
 
 pub const CONTROL: Case = Case::CaughtUp;
+pub const FOLLOWED: &str = "in at least 19 of 20 looks while the pointer moved, the held avatar was drawn where the pointer had been within the last 400 ms";
+const TRAIL_MS: u64 = 400;
+const SEARCHED_MS: u64 = 1_000;
 pub const WATCH: &str = "watch:doc.set";
 
 const SEGMENT: usize = 25;
@@ -170,7 +173,6 @@ struct Drag {
     moves: Vec<Moved>,
     segments: usize,
     longest_pause_ms: u64,
-    printed_while_moving: bool,
     pane_changed_while_moving: bool,
     core_changed_while_moving: bool,
 }
@@ -239,7 +241,6 @@ fn circle_through<'a>(
         moves,
         segments: HELD_SEGMENTS,
         longest_pause_ms,
-        printed_while_moving: true,
         pane_changed_while_moving: changed(&frozen, &look).is_some(),
         core_changed_while_moving: screen != first_screen,
     };
@@ -260,32 +261,6 @@ fn rested(
 
 fn stairs_done(screen: &str) -> bool {
     screen.contains(STAIRS_DONE)
-}
-
-fn still(native: &mut Native, terminal: &Terminal) -> Result<Verdict> {
-    let native: &Native = native;
-    let (_, command) = stairs(terminal, native)?;
-    let orbit = Orbit::around(native, &terminal.target())?;
-    terminal.line(native, &command)?;
-    let (held, drag, _) = circle_through(
-        native,
-        terminal,
-        &orbit,
-        &staircase(),
-        Judged::PaneWhileHeld,
-    )?;
-    held.release()?;
-    native.keep_window("drag-still")?;
-    Verdict::new()
-        .expect(
-            "the staircase printed in Core while the avatar moved",
-            drag.printed_while_moving && drag.core_changed_while_moving,
-        )
-        .expect(
-            "the pane outside the avatar's path stayed as drawn while the avatar moved",
-            !drag.pane_changed_while_moving,
-        )
-        .observed("drag", &drag)
 }
 
 fn caught_up(native: &mut Native, terminal: &Terminal) -> Result<Verdict> {
@@ -312,7 +287,7 @@ fn caught_up(native: &mut Native, terminal: &Terminal) -> Result<Verdict> {
     Verdict::new()
         .expect(
             "the staircase printed in Core while the avatar moved",
-            drag.printed_while_moving,
+            drag.core_changed_while_moving,
         )
         .expect(
             "the pane stayed as drawn while the avatar moved",
@@ -397,7 +372,7 @@ fn kept(native: &mut Native, terminal: &Terminal) -> Result<Verdict> {
     Verdict::new()
         .expect(
             "the staircase printed in Core while the avatar moved",
-            drag.printed_while_moving,
+            drag.core_changed_while_moving,
         )
         .expect(
             "the pane's scrollback holds every staircase row, each read clear of the avatar on some page",
@@ -591,6 +566,10 @@ fn path(native: &Native) -> Result<Vec<(i16, i16)>> {
             seen.frame.window.scale,
         ))
     })?;
+    Ok(glide_path(from, scale))
+}
+
+fn glide_path(from: (i16, i16), scale: f32) -> Vec<(i16, i16)> {
     let scaled = |(x, y): (f32, f32)| ((x * scale).round() as i16, (y * scale).round() as i16);
     let start = scaled((CENTRE.0, CENTRE.1 + REACH.1));
     let laps = (0..LAPS).map(|step| {
@@ -600,7 +579,7 @@ fn path(native: &Native) -> Result<Vec<(i16, i16)>> {
             CENTRE.1 + REACH.1 * (3. * TAU * turn).cos(),
         ))
     });
-    Ok(line(from, start).into_iter().chain(laps).collect())
+    line(from, start).into_iter().chain(laps).collect()
 }
 
 fn running(native: &Native) -> Result<usize> {
@@ -671,7 +650,7 @@ fn follows(native: &mut Native, case: Case, expected: usize) -> Result<Verdict> 
     let end = *planned.last().context("The glide has no points")?;
     let load = running(native)?;
     let mut held = native.hold(&Target::AVATAR)?;
-    let moves = held.glide(&planned)?;
+    let (moves, sights) = held.glide_seen(&planned)?;
     let followed = held
         .until("the held avatar under the pointer", |seen| {
             drawn_under(seen, end).then_some(())
@@ -679,18 +658,65 @@ fn follows(native: &mut Native, case: Case, expected: usize) -> Result<Verdict> 
         .is_ok();
     held.release()?;
     native.keep_window(&format!("drag-{}", case.name()))?;
+    let track = Track::after(APPROACH / SIGHT_MOVES, &sights);
     Verdict::new()
         .expect(
             "while held, the avatar is drawn under the pointer at the end of the glide",
             followed,
         )
+        .expect(FOLLOWED, track.followed())
         .expect(
             "the case's load programs were running when the glide began",
             load == expected,
         )
         .observed("moves", moves.len())?
         .observed("longest pause ms", longest_pause(&moves))?
+        .observed("track", &track)?
         .observed("running", Value::from(load))
+}
+
+#[derive(Serialize)]
+struct Track {
+    looks: usize,
+    followed: usize,
+    behind_ms: Vec<u64>,
+}
+
+impl Track {
+    fn followed(&self) -> bool {
+        self.looks > 0 && self.followed * 20 >= self.looks * 19
+    }
+
+    fn after(approach: usize, sights: &[Sight]) -> Self {
+        let judged = approach..sights.len();
+        let looks = judged.len();
+        let mut behind_ms: Vec<u64> = judged
+            .filter_map(|index| behind(&sights[..=index]))
+            .collect();
+        behind_ms.sort_unstable();
+        Self {
+            looks,
+            followed: behind_ms.partition_point(|behind| *behind <= TRAIL_MS),
+            behind_ms,
+        }
+    }
+}
+
+fn behind(sights: &[Sight]) -> Option<u64> {
+    let now = sights.last()?;
+    let avatar = now.avatar?;
+    let (x, y) = centre_of(avatar);
+    let nearest = sights
+        .iter()
+        .filter(|sight| now.at_ms - sight.at_ms <= SEARCHED_MS)
+        .min_by_key(|sight| {
+            let (across, down) = (
+                i32::from(x) - i32::from(sight.pointer.0),
+                i32::from(y) - i32::from(sight.pointer.1),
+            );
+            across * across + down * down
+        })?;
+    contains(avatar, nearest.pointer).then_some(now.at_ms - nearest.at_ms)
 }
 
 fn drawn_under(seen: &Seen, end: (i16, i16)) -> bool {
@@ -920,7 +946,6 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
         .next()
         .map(|fleet| fleet.id.clone())
         .context("The layout has no Fleet")?;
-    cases.check(native, Case::Still, |native| still(native, &terminal))?;
     cases.check(native, Case::CaughtUp, |native| {
         caught_up(native, &terminal)
     })?;
@@ -982,6 +1007,37 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn trailing(lag_ms: u64) -> Track {
+        let path = glide_path((222, 292), 2.);
+        let step_ms = 4;
+        let sights: Vec<Sight> = (0..path.len())
+            .step_by(SIGHT_MOVES)
+            .map(|index| {
+                let (x, y) = path[index.saturating_sub(lag_ms as usize / step_ms)];
+                Sight {
+                    at_ms: (index * step_ms) as u64,
+                    pointer: path[index],
+                    avatar: Some(Geometry {
+                        x: x - 94,
+                        y: y - 94,
+                        width: 188,
+                        height: 188,
+                    }),
+                }
+            })
+            .collect();
+        Track::after(APPROACH / SIGHT_MOVES, &sights)
+    }
+
+    #[test]
+    fn an_avatar_a_steady_380_ms_behind_the_pointer_follows_it_and_one_440_ms_behind_does_not() {
+        for lag_ms in (0..=380).step_by(20) {
+            let track = trailing(lag_ms);
+            assert_eq!(track.followed, track.looks, "{lag_ms} ms behind");
+        }
+        assert!(!trailing(440).followed());
+    }
 
     #[test]
     fn a_stall_in_one_rest_run_does_not_excuse_a_slow_drag() {

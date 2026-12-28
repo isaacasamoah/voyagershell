@@ -1,0 +1,55 @@
+diff --git a/desktop/canvas/agents.js b/desktop/canvas/agents.js
+index 90d16aec..0932475e 100644
+--- a/desktop/canvas/agents.js
++++ b/desktop/canvas/agents.js
+@@ -26,6 +26,12 @@ function statusGroup(activity) {
+   }
+   return undefined;
+ }
++const firstShown = {};
++function sticks(id, status) {
++  if (!id || !status) return status;
++  firstShown[id] ??= status;
++  return firstShown[id] === "Working" ? "Working" : status;
++}
+ function rank(status) {
+   return status ? STATES[status].rank : STATES.Idle.rank;
+ }
+@@ -163,7 +169,7 @@ export function agentsView(
+               : terminalBacked(content.typeId) && !process
+                 ? "Status unavailable"
+                 : "";
+-        const status = statusGroup(activity);
++        const status = sticks(content.backend, statusGroup(activity));
+         const hint = !agent ? state : status ? badge.hint : "";
+         rows.push({
+           id: placement.id,
+diff --git a/desktop/canvas/agents.ts b/desktop/canvas/agents.ts
+index 3a792041..34e001e4 100644
+--- a/desktop/canvas/agents.ts
++++ b/desktop/canvas/agents.ts
+@@ -36,6 +36,15 @@ function statusGroup(
+   }
+   return undefined;
+ }
++const firstShown: Record<string, keyof typeof STATES> = {};
++function sticks(
++  id: string | null | undefined,
++  status: keyof typeof STATES | undefined,
++): keyof typeof STATES | undefined {
++  if (!id || !status) return status;
++  firstShown[id] ??= status;
++  return firstShown[id] === "Working" ? "Working" : status;
++}
+ function rank(status: keyof typeof STATES | undefined): number {
+   return status ? STATES[status].rank : STATES.Idle.rank;
+ }
+@@ -191,7 +200,7 @@ export function agentsView(
+               : terminalBacked(content.typeId) && !process
+                 ? "Status unavailable"
+                 : "";
+-        const status = statusGroup(activity);
++        const status = sticks(content.backend, statusGroup(activity));
+         const hint = !agent ? state : status ? badge.hint : "";
+         rows.push({
+           id: placement.id,

@@ -1,0 +1,21 @@
+diff --git a/app/src/families/terminal/lifecycle.rs b/app/src/families/terminal/lifecycle.rs
+index 3076dd44..abfb2225 100644
+--- a/app/src/families/terminal/lifecycle.rs
++++ b/app/src/families/terminal/lifecycle.rs
+@@ -117,6 +117,16 @@ pub(crate) fn close_exited(
+         if !voyager_contract::launch::is_terminal_backed(&content.type_id)
+             || !live.contains(backend)
+             || !exited.contains(backend)
++            || (content.adopted
++                && crate::families::structure::visible_content(&model.layout, &content.id)
++                && !placed.iter().any(|(placement, id)| {
++                    id == &content.id
++                        && model
++                            .layout
++                            .last_vessels
++                            .iter()
++                            .any(|last| &last.vessel == placement)
++                }))
+         {
+             continue;
+         }

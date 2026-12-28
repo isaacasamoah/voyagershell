@@ -1,0 +1,13 @@
+diff --git a/desktop/src/host.rs b/desktop/src/host.rs
+index 8c653ff5..1517d20f 100644
+--- a/desktop/src/host.rs
++++ b/desktop/src/host.rs
+@@ -519,7 +519,7 @@ impl CanvasHost {
+         let banner_avatar = workspace_binding.avatar.clone();
+         let (watch, watch_error) = match root
+             .as_ref()
+-            .filter(|_| !standard.needed())
++            .filter(|_| false)
+             .map(|root| runtime.watch(root, window, cx))
+         {
+             Some(Ok(watch)) => (Some(watch), None),

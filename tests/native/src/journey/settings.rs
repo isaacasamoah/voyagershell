@@ -12,6 +12,7 @@ use voyager_contract::settings::RESTART_WAITING;
 
 cases! {
     ChoosingAnAgent serves Principle::ProgramsOutliveViews => "choosing-an-agent-writes-the-file-and-stops-nothing",
+    HandWritten serves Principle::WorkIsNeverLost => "choosing-an-agent-keeps-a-hand-written-choice-and-its-layout",
     BrokenHandEdit serves Principle::WorkIsNeverLost => "a-broken-hand-edit-shows-its-error-and-keeps-the-last-good",
     RestartWaits serves Principle::ProgramsOutliveViews => "restart-voyager-waits-for-the-running-turn-to-end",
     RestartStopsOnlyVoyager serves Principle::ProgramsOutliveViews => "restart-stops-only-voyager-and-starts-the-chosen-agent",
@@ -40,6 +41,8 @@ const SWITCH_TO_CODEX: &str = "Voyager is still running on Claude. Restart Voyag
 const BROKEN: &[u8] = b"{\"voyager\": {\"agent\": ";
 const LAST_GOOD: &[u8] = b"{\"voyager\": {\"agent\": \"claude\"}}\n";
 const FIXED: &[u8] = b"{\"voyager\": {\"agent\": \"codex\"}}\n";
+const HAND_WRITTEN: &str =
+    "{\n\t\"voice\": { \"talkOver\": \"off\" },\n\t\"voyager\": { \"agent\": \"claude\" }\n}\n";
 const LAUNCHES: &str = "launches.json";
 const NOT_STARTED: &str = "Voyager didn't start. Voyager's entry in launches.json is a program launch of codex. Set it to {\"kind\":\"codex\"} to run Voyager on Codex. Press Restart Voyager in Settings to try again.";
 const DEBUG_TEXT: [&str; 5] = [
@@ -298,6 +301,27 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
                 program.verify().is_ok() && pid(&after)? == program.pid,
             )
             .observed("terminal", json!({"before": reported, "after": after}))
+    })?;
+    cases.check(native, Case::HandWritten, |native| {
+        show_dialog(native)?;
+        native.edit_profile_file(FILE, HAND_WRITTEN.as_bytes())?;
+        native.observe("the hand edit to Claude marked as chosen", |seen| {
+            (seen.label(&Target::settings_agent("claude")) == Some("chosen")).then_some(())
+        })?;
+        let clean = !native.observe("the dialog with its choices", |seen| {
+            Some(seen.shows(&Target::SETTINGS_ERROR))
+        })?;
+        choose(native, "codex")?;
+        native.watch(|native| Ok(chosen_in_file(native).filter(|agent| agent == "codex")))?;
+        let written = fs::read_to_string(native.profile_path(FILE))?;
+        native.keep_window("settings-hand-written")?;
+        Verdict::new()
+            .expect("the hand-written talk over choice is not an error", clean)
+            .expect(
+                "only the agent changed, with talk over and the file's layout kept",
+                written == HAND_WRITTEN.replace("claude", "codex"),
+            )
+            .observed("written", written)
     })?;
     cases.check(native, Case::BrokenHandEdit, |native| {
         ensure!(native.codex, NEEDS_CODEX);

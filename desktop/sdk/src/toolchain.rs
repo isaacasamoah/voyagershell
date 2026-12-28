@@ -1,5 +1,6 @@
 use crate::Host;
 use anyhow::{Context, Result};
+use std::ffi::OsStr;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
@@ -30,12 +31,15 @@ fn is_program(file: &Path) -> bool {
         .is_ok_and(|found| found.is_file() && found.permissions().mode() & 0o111 != 0)
 }
 
-fn zig_problem(host: &Host) -> Result<Option<String>> {
-    let wanted = pinned_zig(&host.root)?;
-    let Some(zig) = std::env::split_paths(&host.path)
+pub fn zig(path: &OsStr) -> Option<PathBuf> {
+    std::env::split_paths(path)
         .map(|folder| folder.join("zig"))
         .find(|file| is_program(file))
-    else {
+}
+
+fn zig_problem(host: &Host) -> Result<Option<String>> {
+    let wanted = pinned_zig(&host.root)?;
+    let Some(zig) = zig(&host.path) else {
         return Ok(Some(format!(
             "zig is not on PATH. libghostty-vt-sys builds with Zig {wanted}, \
              the version {WORKFLOW} pins"
