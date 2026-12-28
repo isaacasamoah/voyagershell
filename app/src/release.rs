@@ -346,5 +346,4 @@ fn relaunch_after(pid: u32, command: &Path) -> Command {
 }
 
 #[cfg(test)]
-#[path = "release_tests.rs"]
 mod tests;

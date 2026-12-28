@@ -632,7 +632,6 @@ impl Listener {
 }
 
 #[cfg(test)]
-#[path = "vessel_socket_tests.rs"]
 mod tests;
 
 #[cfg(test)]
@@ -693,9 +692,7 @@ mod dock_tests {
 }
 
 #[cfg(test)]
-#[path = "vessel_socket_wiring_tests.rs"]
 mod wiring_tests;
 
 #[cfg(test)]
-#[path = "vessel_socket_authority_tests.rs"]
 mod authority_tests;

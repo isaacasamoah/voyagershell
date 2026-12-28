@@ -4,7 +4,6 @@ use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use voyager_contract::activity::{Projection, ReportedActivity};
 
-#[path = "activity_fact.rs"]
 mod fact;
 
 pub(crate) use fact::Lapse;

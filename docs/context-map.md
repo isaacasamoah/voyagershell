@@ -67,9 +67,9 @@ Owns files:
 - `app/src/client/content_admission_tests.rs`
 - `app/src/adoption.rs`
 - `app/src/vessel_socket.rs`
-- `app/src/vessel_socket_tests.rs`
-- `app/src/vessel_socket_wiring_tests.rs`
-- `app/src/vessel_socket_authority_tests.rs`
+- `app/src/vessel_socket/tests.rs`
+- `app/src/vessel_socket/wiring_tests.rs`
+- `app/src/vessel_socket/authority_tests.rs`
 - `app/src/offered.rs`
 - `app/src/voyager/cli.rs`
 - `app/src/voyager/cli/tests.rs`
@@ -90,7 +90,7 @@ Owns files:
 - `app/src/spoken.rs`
 - `app/src/bin/voyager.rs`
 - `app/src/change_sentence.rs`
-- `app/src/change_sentence_tests.rs`
+- `app/src/change_sentence/tests.rs`
 - `contract/src/socket.rs`
 - `contract/src/reply.rs`
 - `app/src/front_door.rs`
@@ -99,9 +99,9 @@ Owns files:
 - `app/src/families/terminal.rs`
 - `app/src/launch.rs`
 - `app/src/install.rs`
-- `app/src/install_tests.rs`
+- `app/src/install/tests.rs`
 - `app/src/release.rs`
-- `app/src/release_tests.rs`
+- `app/src/release/tests.rs`
 - `app/src/session_name.rs`
 - `app/src/app_socket.rs`
 - `app/src/app_start.rs`
@@ -114,7 +114,7 @@ Owns files:
 - `app/tests/profile_open.rs`
 - `app/src/agent_programs.rs`
 - `app/src/activity.rs`
-- `app/src/activity_fact.rs`
+- `app/src/activity/fact.rs`
 - `app/src/diagnostics.rs`
 - `app/src/observation.rs`
 - `app/src/lib.rs`
@@ -141,7 +141,7 @@ Owns files:
 - `contract/src/settings.rs`
 - `app/src/settings.rs`
 - `app/src/prompts.rs`
-- `app/src/prompts_tests.rs`
+- `app/src/prompts/tests.rs`
 
 It owns the words Queue, Operation, Refusal, Uncertain effect, Reply marker, VOYAGER_BACKGROUND, Settings.
 
@@ -159,7 +159,7 @@ Owns files:
 - `app/src/scope.rs`
 - `app/src/context.rs`
 - `app/src/panels.rs`
-- `app/src/panels_tests.rs`
+- `app/src/panels/tests.rs`
 - `app/src/canvas.rs`
 - `contract/src/lib.rs`
 - `contract/src/place.rs`
@@ -212,7 +212,7 @@ Hears and speaks for the person and carries their words to Voyager through its a
 Owns files:
 
 - `app/src/chat.rs`
-- `app/src/chat_tests.rs`
+- `app/src/chat/tests.rs`
 - `app/src/voice.rs`
 - `app/src/voice/speech.rs`
 - `app/src/voice/speech/ack_tests.rs`
