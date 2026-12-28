@@ -167,9 +167,9 @@ visual = "none"
 debug = "covered"
 
 [[feature]]
-id = "layouts-home"
-name = "Layouts / Home"
-path = "Pick a layout and return to the Home view."
+id = "arrangements-and-home"
+name = "Arrangements / Home"
+path = "Pick an arrangement and return to the Home view."
 sources = ["desktop/canvas/navigation-view.ts", "desktop/canvas/menu.ts", "desktop/canvas/voyage-menus.*", "desktop/canvas/naming.*"]
 journeys = ["splits-and-arrangements"]
 platforms = ["linux"]
@@ -239,8 +239,8 @@ visual = "none"
 debug = "covered"
 
 [[feature]]
-id = "manifest-vessels"
-name = "Manifest Vessels"
+id = "vessel-packages"
+name = "Vessel packages"
 path = "Pick a Vessel type that only a manifest declares, open it, run its declared action and see the state change. A broken manifest edit leaves the last good type listed."
 sources = ["app/src/content/manifest.rs", "app/src/content/manifest/check.rs", "app/src/content/manifest/effect.rs", "app/src/content/manifest/eval.rs", "app/src/content/manifest/expression.rs", "app/src/content/manifest/instance.rs", "app/src/content/manifest/invoke.rs", "app/src/content/manifest/operations.rs", "app/src/content/manifest/problem.rs", "app/src/content/manifest/read.rs", "app/src/content/manifest/registry.rs", "desktop/src/manifest_view.rs", "desktop/canvas/creation.ts"]
 journeys = ["vessel-packages"]
@@ -263,7 +263,7 @@ visual = "covered"
 debug = "none"
 
 [[feature]]
-id = "voyager-canvas-updates"
+id = "canvas-updates-by-voyager"
 name = "Canvas updates by Voyager"
 path = "Ask Voyager to create a Voyage and a Vessel and to change the canvas layout, and see the window draw both without a relaunch."
 sources = ["contract/src/canvas.rs", "contract/src/operations.rs", "app/src/canvas.rs", "app/src/voyager/cli.rs", "desktop/src/bridge.rs"]
@@ -275,7 +275,7 @@ visual = "covered"
 debug = "none"
 
 [[feature]]
-id = "layout-compat"
+id = "stored-layout-across-builds"
 name = "Stored layout across builds"
 path = "Open a layout a newer build wrote and keep what this build does not know, refuse a layout that needs a newer build without changing it, and back up an unreadable layout before starting fresh."
 sources = ["contract/src/layout_document.rs", "app/src/layout_store.rs"]
@@ -287,8 +287,8 @@ visual = "none"
 debug = "covered"
 
 [[feature]]
-id = "front-door"
-name = "Front door"
+id = "slow-core-save"
+name = "Slow Core save"
 path = "Ask for something while Core is slow to confirm a save, and get a read answered at once while every change keeps its turn."
 sources = ["app/src/front_door.rs", "app/src/client.rs", "app/src/client/core_calls.rs", "app/src/client/owner.rs", "app/src/client/owner/structure_calls.rs"]
 journeys = ["slow-core-save"]
@@ -299,7 +299,7 @@ visual = "none"
 debug = "covered"
 
 [[feature]]
-id = "outcomes"
+id = "core-failures-and-refusals"
 name = "Refused and uncertain results"
 path = "Ask for something the app declines and read why, or ask while Core gives no answer and see that the result is uncertain and is not sent again."
 sources = ["app/src/client/reply.rs", "desktop/canvas/status.ts", "desktop/canvas/voyage-close.ts", "contract/generated/workspace.ts"]
@@ -311,8 +311,8 @@ visual = "none"
 debug = "covered"
 
 [[feature]]
-id = "core-reports"
-name = "Core reports and slow reads"
+id = "agents-list-and-exits"
+name = "Agents list and exits"
 path = "Start a program in a terminal and see the Agents list name it at once and show no status for an agent that never reported one, let a shell exit and see its Vessel close while Core is slow to list terminals, and get a read answered while the Agents list waits for Core."
 sources = ["app/src/activity.rs", "app/src/activity/fact.rs", "app/src/client.rs", "app/src/client/core_calls.rs", "app/src/families/terminal.rs", "desktop/canvas/agents.*", "app/src/client/owner.rs"]
 journeys = ["agents-list-and-exits", "slow-core-terminal-list"]
@@ -335,7 +335,7 @@ visual = "none"
 debug = "covered"
 
 [[feature]]
-id = "voyager-command-missing"
+id = "missing-voyager-command"
 name = "Voyager without its command"
 path = "Start the app with no voyager command beside it and read, on the status line, that Voyager cannot reply, with no Voyager bound."
 sources = ["app/src/client/owner/voyager_calls.rs", "app/src/launch.rs"]
@@ -359,8 +359,8 @@ visual = "none"
 debug = "covered"
 
 [[feature]]
-id = "codex-voyager"
-name = "Codex Voyager"
+id = "voyager-on-codex"
+name = "Voyager on Codex"
 path = "Set Voyager's entry to Codex, start the app, and find Codex's server and screen running on Core with Voyager's rules in the first turn, the dock note in the next, and Voyager's own commands keeping its authority. Speak a request and hear Codex's reply, then speak again while Codex still works on that request and hear Codex stop it and answer the new words. Relaunch and find the same conversation."
 sources = ["app/src/voyager/agent/codex.rs", "app/src/voyager/agent/codex_link.rs", "app/src/voyager/agent/codex_run.rs", "app/src/voyager_adapter.rs", "app/src/voyager_adapter/codex.rs", "app/src/voice/layer.rs", "app/src/client/owner/voyager_calls.rs", "app/src/voyager/binding.rs", "tests/native/src/codex/voyager.rs"]
 journeys = ["voyager-on-codex"]
@@ -371,8 +371,8 @@ visual = "none"
 debug = "covered"
 
 [[feature]]
-id = "claude-voyager"
-name = "Claude Voyager"
+id = "voyager-on-claude"
+name = "Voyager on Claude"
 path = "Start the app with the real Claude Code as Voyager on a plain Claude setup. Ask in the chat to rename a Fleet and find it renamed with no permission prompt, first on the installed Claude Code's own default and then in its default permission mode, whether Voyager calls the voyager command by its name or by its full path. In default mode, ask for a command that joins voyager to another program and find Claude asks first and nothing runs. Edit voyager.md in the profile folder and find the next reply follows it with the same Claude running, then empty it and find the last good text still used."
 sources = ["app/src/prompts.rs", "app/src/voyager/agent/claude_focus.rs", "app/src/voyager/agent/claude.rs", "tests/native/src/claude.rs", "tests/native/src/claude/voyager.rs"]
 journeys = ["voyager-on-claude"]
@@ -383,7 +383,7 @@ visual = "none"
 debug = "covered"
 
 [[feature]]
-id = "agent-switch"
+id = "voyager-agent-switch"
 name = "Voyager keeps its conversation across an agent switch"
 path = "Change the voyager entry in launches.json from Codex to Claude or back, restart the app, and find the new agent's first message pointing at the previous agent's transcript. After the first switch, find the handoff gone from Voyager's record and no second handoff when the app restarts on the same agent. Remove the transcript first and find Voyager and the status line saying it was not found, and the line still there after Voyager renames a Fleet, until a click."
 sources = ["app/src/voyager/handoff.rs", "app/src/voyager/agent/transcript.rs", "app/src/voyager/agent/claude.rs", "app/src/voyager/agent/codex.rs", "app/src/client/owner/voyager_calls.rs", "app/src/client/terminal_start.rs", "app/src/workspace.rs", "app/src/spoken.rs", "desktop/canvas/status.ts", "contract/src/lib.rs", "tests/native/src/agent.rs"]

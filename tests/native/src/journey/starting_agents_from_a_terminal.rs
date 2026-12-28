@@ -1,5 +1,5 @@
-use super::adopt_by_label::typed;
-use super::agent_split::{TABLE_DEFAULT, create_codex, terminal_of};
+use super::adopted_terminals::typed;
+use super::vessels_placed_by_agents::{TABLE_DEFAULT, create_codex, terminal_of};
 use super::{Cases, Verdict, cases};
 use crate::inspection::Target;
 use crate::native::{Native, Terminal};

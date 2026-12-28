@@ -1,5 +1,5 @@
-use super::adopt_by_label::typed;
-use super::codex_voyager::{seen as model_requests, server_of, thread_of};
+use super::adopted_terminals::typed;
+use super::voyager_on_codex::{seen as model_requests, server_of, thread_of};
 use super::{Cases, Verdict, cases};
 use crate::inspection::Target;
 use crate::native::{Native, SLOW_TURN_ENDED, Terminal, bound_terminal, pid};

@@ -1,4 +1,4 @@
-use super::adopt_by_label::{address, bound_to};
+use super::adopted_terminals::{address, bound_to};
 use super::{Cases, Verdict, cases};
 use crate::core_relay::Fault;
 use crate::frames::rank;
@@ -23,7 +23,7 @@ use voyager_contract::{
 };
 
 cases! {
-    SocketDockTakesKeyboard serves Principle::ArrangementIsThePersons | Principle::ContextIsExplicit => "a-dock-from-voyagers-terminal-gives-the-vessel-the-keyboard",
+    DockTakesKeyboard serves Principle::ArrangementIsThePersons | Principle::ContextIsExplicit => "a-dock-from-voyagers-terminal-gives-the-vessel-the-keyboard",
     RereadKeepsClickedPane serves Principle::ContextIsExplicit => "a-rename-from-voyager-leaves-the-keyboard-on-the-clicked-vessel",
     RedockTakesKeyboard serves Principle::ContextIsExplicit => "a-second-dock-on-the-same-vessel-takes-the-keyboard-back",
     TypingRightAfterADockReachesTheVessel serves Principle::ContextIsExplicit => "a-key-typed-50-ms-after-a-dock-reaches-the-docked-vessel",
@@ -184,7 +184,7 @@ fn typed_into(native: &Native, prefix: &str) -> Result<String> {
 }
 
 pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
-    let setup = cases.make(native, Case::SocketDockTakesKeyboard, |native| {
+    let setup = cases.make(native, Case::DockTakesKeyboard, |native| {
         let first = Terminal::first(native)?;
         let (_, layout) = native.document()?.context("Missing saved layout")?;
         let fleet = layout
@@ -216,7 +216,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
         let reply = from_voyager(
             native,
             &voyager,
-            "socket-dock-1",
+            "docking-and-keyboard-focus-1",
             Action::Dock {
                 context: target.clone(),
             },
@@ -234,7 +234,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             )
             .ok()
             .flatten();
-        let marker = typed_into(native, "socket-dock")?;
+        let marker = typed_into(native, "dock-focus")?;
         let arrived = docked.printed(native, &format!("\n{marker}"))?;
         let docked_screen = docked.screen(native)?;
         let first_screen = first.screen(native)?;
@@ -346,7 +346,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
         let reply = from_voyager(
             native,
             &voyager,
-            "socket-dock-2",
+            "docking-and-keyboard-focus-2",
             Action::Dock {
                 context: Context::Vessel { id: placed.clone() },
             },
@@ -503,7 +503,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             from_voyager(
                 native,
                 &voyager,
-                &format!("socket-home-create-{index}"),
+                &format!("docking-and-keyboard-focus-home-{index}"),
                 Action::CreateVessel {
                     type_id: "terminal".into(),
                     destination: ContentDestination::Placement {

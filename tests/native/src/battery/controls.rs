@@ -826,8 +826,11 @@ mod tests {
     #[test]
     fn a_control_of_the_candidate_patches_the_candidate_and_builds_nothing_else() {
         let wanted = needs(
-            Journey::TerminalScrolling,
-            &row(Journey::TerminalScrolling, "terminal-scrolling-and-exit"),
+            Journey::TerminalScrollingAndExit,
+            &row(
+                Journey::TerminalScrollingAndExit,
+                "terminal-scrolling-and-exit",
+            ),
         );
         assert_eq!(
             wanted.candidate.patch.as_deref(),
@@ -838,8 +841,11 @@ mod tests {
 
     #[test]
     fn a_journey_with_a_second_build_gets_a_clean_one() {
-        let control = row(Journey::DailyStart, "starting-and-switching-builds");
-        let wanted = needs(Journey::DailyStart, &control);
+        let control = row(
+            Journey::StartingAndSwitchingBuilds,
+            "starting-and-switching-builds",
+        );
+        let wanted = needs(Journey::StartingAndSwitchingBuilds, &control);
         let second = wanted.second.expect("daily start runs two builds");
         assert_eq!(second.patch, None);
         assert!(!second.newer && !wanted.candidate.release);
@@ -902,8 +908,8 @@ mod tests {
             claude: None,
             voice: None,
         };
-        assert!(none.lacks(Journey::TerminalScrolling).is_none());
-        assert!(none.lacks(Journey::DailyStart).is_none());
+        assert!(none.lacks(Journey::TerminalScrollingAndExit).is_none());
+        assert!(none.lacks(Journey::StartingAndSwitchingBuilds).is_none());
         assert!(none.lacks(Journey::ReleaseUpdate).is_none());
         assert!(
             none.lacks(Journey::Voice)
@@ -914,7 +920,7 @@ mod tests {
                 .is_some_and(|reason| reason.contains("--codex"))
         );
         assert!(
-            none.lacks(Journey::ClaudeVoyager)
+            none.lacks(Journey::VoyagerOnClaude)
                 .is_some_and(|reason| reason.contains("--claude"))
         );
         let voice_only = Supplied {
@@ -924,10 +930,10 @@ mod tests {
         };
         assert!(
             voice_only
-                .lacks(Journey::CodexVoyager)
+                .lacks(Journey::VoyagerOnCodex)
                 .is_some_and(|reason| reason.contains("--voice-engine"))
         );
-        assert!(voice_only.lacks(Journey::AgentSwitch).is_none());
+        assert!(voice_only.lacks(Journey::VoyagerAgentSwitch).is_none());
     }
 
     #[test]
@@ -944,7 +950,7 @@ mod tests {
                 .collect()
         };
         assert_eq!(
-            text(Journey::CodexVoyager),
+            text(Journey::VoyagerOnCodex),
             [
                 "--codex",
                 "/c",
@@ -957,10 +963,10 @@ mod tests {
             ]
         );
         assert_eq!(
-            text(Journey::ClaudeVoyager),
+            text(Journey::VoyagerOnClaude),
             ["--claude", "/l", "--claude-sha256", "h2"]
         );
-        assert!(text(Journey::TerminalScrolling).is_empty());
+        assert!(text(Journey::TerminalScrollingAndExit).is_empty());
     }
 
     #[test]
@@ -1042,7 +1048,7 @@ mod tests {
 
     #[test]
     fn a_caught_row_with_no_recorded_text_is_listed_with_what_the_run_showed() {
-        let journey = Journey::TerminalScrolling;
+        let journey = Journey::TerminalScrollingAndExit;
         let row = row(journey, "terminal-scrolling-and-exit");
         let silent = Registered {
             detail: Vec::new(),

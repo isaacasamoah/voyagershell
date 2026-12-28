@@ -998,7 +998,7 @@ mod tests {
         let root = std::env::temp_dir().join(format!("battery-fixtures-{}", std::process::id()));
         let fixtures = fixtures_in(&root);
         let (base, head) = (build(Side::Base, "base"), build(Side::Head, "head"));
-        let on_head = journey_inputs(Journey::Profile, &base, &fixtures).unwrap();
+        let on_head = journey_inputs(Journey::ProfileTheme, &base, &fixtures).unwrap();
         let text: Vec<String> = on_head
             .iter()
             .map(|arg| arg.to_string_lossy().into_owned())
@@ -1012,7 +1012,7 @@ mod tests {
         assert_eq!(after("--second-assets"), "/builds/base/assets");
         assert!(after("--profile-fixture").ends_with("profile-theme"));
         assert!(after("--core-document").starts_with("voyager-verifier-probe="));
-        let on_base = journey_inputs(Journey::Profile, &head, &fixtures).unwrap();
+        let on_base = journey_inputs(Journey::ProfileTheme, &head, &fixtures).unwrap();
         assert!(on_base.iter().any(|arg| arg == "/builds/head/app"));
         fs::remove_dir_all(root).unwrap();
     }
@@ -1020,7 +1020,8 @@ mod tests {
     #[test]
     fn profile_with_missing_fixtures_is_not_run_with_a_reason() {
         let base = build(Side::Base, "base");
-        let reason = journey_inputs(Journey::Profile, &base, Path::new("/nowhere")).unwrap_err();
+        let reason =
+            journey_inputs(Journey::ProfileTheme, &base, Path::new("/nowhere")).unwrap_err();
         assert!(reason.contains("fixture is missing"), "{reason}");
     }
 
@@ -1065,9 +1066,14 @@ mod tests {
     }
 
     #[test]
-    fn daily_start_gets_the_other_side_as_its_second_build() {
+    fn starting_and_switching_builds_gets_the_other_side_as_its_second_build() {
         let base = build(Side::Base, "base");
-        let args = journey_inputs(Journey::DailyStart, &base, Path::new("/nowhere")).unwrap();
+        let args = journey_inputs(
+            Journey::StartingAndSwitchingBuilds,
+            &base,
+            Path::new("/nowhere"),
+        )
+        .unwrap();
         assert_eq!(args, second_build(&base));
         assert!(args.contains(&OsString::from("--second-binary")));
     }
@@ -1085,7 +1091,7 @@ mod tests {
     fn the_claude_voyager_journey_is_not_run_because_the_battery_has_no_claude_package() {
         let base = build(Side::Base, "base");
         let reason =
-            journey_inputs(Journey::ClaudeVoyager, &base, Path::new("/nowhere")).unwrap_err();
+            journey_inputs(Journey::VoyagerOnClaude, &base, Path::new("/nowhere")).unwrap_err();
         assert!(reason.contains("--claude"), "{reason}");
     }
 
@@ -1105,17 +1111,17 @@ mod tests {
     }
 
     #[test]
-    fn manifest_vessel_takes_its_fixture_and_is_not_run_without_it() {
+    fn vessel_packages_takes_its_fixture_and_is_not_run_without_it() {
         let base = build(Side::Base, "base");
         let root =
             std::env::temp_dir().join(format!("voyager-battery-manifest-{}", std::process::id()));
-        fs::create_dir_all(root.join("manifest-vessel")).unwrap();
-        let args = journey_inputs(Journey::ManifestVessel, &base, &root).unwrap();
+        fs::create_dir_all(root.join("vessel-packages")).unwrap();
+        let args = journey_inputs(Journey::VesselPackages, &base, &root).unwrap();
         assert_eq!(args[0], "--profile-fixture");
-        assert!(Path::new(&args[1]).ends_with("manifest-vessel"));
+        assert!(Path::new(&args[1]).ends_with("vessel-packages"));
         fs::remove_dir_all(root).unwrap();
         let reason =
-            journey_inputs(Journey::ManifestVessel, &base, Path::new("/nowhere")).unwrap_err();
+            journey_inputs(Journey::VesselPackages, &base, Path::new("/nowhere")).unwrap_err();
         assert!(reason.contains("fixture is missing"));
     }
 
@@ -1125,9 +1131,9 @@ mod tests {
         let base = build(Side::Base, "base");
         let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures");
         for journey in [
-            Journey::LayoutCompat,
-            Journey::LayoutRefused,
-            Journey::LayoutCorrupt,
+            Journey::LayoutFromANewerBuild,
+            Journey::LayoutNeedingANewerBuild,
+            Journey::UnreadableLayout,
         ] {
             let args = journey_inputs(journey, &base, &fixtures).unwrap();
             assert_eq!(args.len(), 2, "{}", journey.name());
@@ -1138,8 +1144,8 @@ mod tests {
             let document: Value = serde_json::from_str(&fs::read_to_string(file).unwrap()).unwrap();
             let reading = read(document);
             let fits = match journey {
-                Journey::LayoutCompat => matches!(reading, Reading::Open { .. }),
-                Journey::LayoutRefused => matches!(reading, Reading::Newer { .. }),
+                Journey::LayoutFromANewerBuild => matches!(reading, Reading::Open { .. }),
+                Journey::LayoutNeedingANewerBuild => matches!(reading, Reading::Newer { .. }),
                 _ => matches!(reading, Reading::Unreadable { .. }),
             };
             assert!(fits, "{} is seeded with {file}", journey.name());
@@ -1150,16 +1156,16 @@ mod tests {
     fn a_layout_journey_without_its_fixture_is_not_run_with_a_reason() {
         let base = build(Side::Base, "base");
         for journey in [
-            Journey::LayoutCompat,
-            Journey::LayoutRefused,
-            Journey::LayoutCorrupt,
+            Journey::LayoutFromANewerBuild,
+            Journey::LayoutNeedingANewerBuild,
+            Journey::UnreadableLayout,
         ] {
             let reason = journey_inputs(journey, &base, Path::new("/nowhere")).unwrap_err();
             assert!(reason.contains("fixture"), "{reason}");
         }
     }
 
-    const J: Journey = Journey::TerminalScrolling;
+    const J: Journey = Journey::TerminalScrollingAndExit;
 
     #[test]
     fn median_is_the_middle_value() {

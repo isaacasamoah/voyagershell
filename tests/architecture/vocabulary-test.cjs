@@ -145,7 +145,7 @@ const OLD_URL = `https://github.com/isaacasamoah/voyagershell/blob/main/desktop/
 const FORMS = [
   [
     "an upper-case identifier",
-    "tests/native/src/journey/scrolling.rs",
+    "tests/native/src/journey/terminal_scrolling_and_exit.rs",
     `const ${OLD_UI.toUpperCase()}_REFRESH: u32 = 3;`,
     "canvas-package",
   ],

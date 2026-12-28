@@ -1,39 +1,39 @@
-mod adopt_by_label;
-mod agent_split;
-mod agent_switch;
-mod arrangement;
+mod adopted_terminals;
+mod agents_list_and_exits;
 mod avatar_drag;
-mod canvas_stack;
+mod canvas_updates_by_voyager;
 mod chat;
-mod claude_voyager;
-mod codex_voyager;
+mod close_and_reopen_voyages;
 pub(crate) mod controls;
-mod core_events;
-mod daily_start;
-mod home_create;
-mod input;
+mod core_failures_and_refusals;
+mod docking_and_keyboard_focus;
+mod home_and_vessel_creation;
 mod layout;
-mod layout_compat;
-mod layout_corrupt;
-mod layout_refused;
-mod manifest_vessel;
-mod outcomes;
+mod layout_from_a_newer_build;
+mod layout_needing_a_newer_build;
+mod missing_voyager_command;
 mod portals;
-mod profile;
+mod profile_theme;
 mod profile_updates;
-mod quit_restore;
+mod quit_and_restore;
 mod release_update;
-mod scrolling;
 mod settings;
-mod slow_list;
-mod slow_save;
-mod socket_dock;
-mod terminal_agent;
+mod slow_core_save;
+mod slow_core_terminal_list;
+mod splits_and_arrangements;
+mod starting_agents_from_a_terminal;
+mod starting_and_switching_builds;
+mod terminal_input;
+mod terminal_scrolling_and_exit;
+mod unreadable_layout;
+mod vessel_packages;
+mod vessels_placed_by_agents;
 mod voice;
 mod voice_talk_over;
-mod voyage_close;
-mod voyager_command;
+mod voyager_agent_switch;
 mod voyager_do;
+mod voyager_on_claude;
+mod voyager_on_codex;
 mod workspace;
 mod worktrees;
 
@@ -162,39 +162,39 @@ macro_rules! journeys {
 }
 
 journeys! {
-    TerminalScrolling => "terminal-scrolling-and-exit" in scrolling, sidebar: None, window: None;
+    TerminalScrollingAndExit => "terminal-scrolling-and-exit" in terminal_scrolling_and_exit, sidebar: None, window: None;
     Workspace => "workspace" in workspace, sidebar: Some(Sidebar::Open), window: Some((1180, 1000));
-    QuitRestore => "quit-and-restore" in quit_restore, sidebar: None, window: None;
-    VoyageClose => "close-and-reopen-voyages" in voyage_close, sidebar: Some(Sidebar::Open), window: Some((1180, 1000));
-    Arrangement => "splits-and-arrangements" in arrangement, sidebar: Some(Sidebar::Open), window: None;
+    QuitAndRestore => "quit-and-restore" in quit_and_restore, sidebar: None, window: None;
+    CloseAndReopenVoyages => "close-and-reopen-voyages" in close_and_reopen_voyages, sidebar: Some(Sidebar::Open), window: Some((1180, 1000));
+    SplitsAndArrangements => "splits-and-arrangements" in splits_and_arrangements, sidebar: Some(Sidebar::Open), window: None;
     Portals => "portals" in portals, sidebar: Some(Sidebar::Open), window: Some((1800, 1000));
     Chat => "chat" in chat, sidebar: Some(Sidebar::Open), window: Some((1180, 1000));
-    TerminalInput => "terminal-input" in input, sidebar: None, window: None;
-    Profile => "profile-theme" in profile, sidebar: None, window: None;
+    TerminalInput => "terminal-input" in terminal_input, sidebar: None, window: None;
+    ProfileTheme => "profile-theme" in profile_theme, sidebar: None, window: None;
     ProfileUpdates => "profile-updates" in profile_updates, sidebar: None, window: None;
-    LayoutCompat => "layout-from-a-newer-build" in layout_compat, sidebar: Some(Sidebar::Open), window: Some((1180, 1000));
-    LayoutRefused => "layout-needing-a-newer-build" in layout_refused, sidebar: None, window: None;
-    LayoutCorrupt => "unreadable-layout" in layout_corrupt, sidebar: None, window: None;
-    SlowSave => "slow-core-save" in slow_save, sidebar: Some(Sidebar::Open), window: Some((1180, 1000));
-    Outcomes => "core-failures-and-refusals" in outcomes, sidebar: Some(Sidebar::Open), window: Some((1180, 1000));
-    CoreEvents => "agents-list-and-exits" in core_events, sidebar: None, window: None;
-    SlowList => "slow-core-terminal-list" in slow_list, sidebar: Some(Sidebar::Open), window: Some((1180, 1000));
-    AdoptByLabel => "adopted-terminals" in adopt_by_label, sidebar: Some(Sidebar::Open), window: Some((1800, 1000));
-    SocketDock => "docking-and-keyboard-focus" in socket_dock, sidebar: Some(Sidebar::Open), window: Some((1180, 1000));
-    AgentSplit => "vessels-placed-by-agents" in agent_split, sidebar: Some(Sidebar::Open), window: Some((1800, 1000));
-    TerminalAgent => "starting-agents-from-a-terminal" in terminal_agent, sidebar: Some(Sidebar::Open), window: Some((1800, 1000));
-    HomeCreate => "home-and-vessel-creation" in home_create, sidebar: Some(Sidebar::Open), window: Some((1180, 1000));
+    LayoutFromANewerBuild => "layout-from-a-newer-build" in layout_from_a_newer_build, sidebar: Some(Sidebar::Open), window: Some((1180, 1000));
+    LayoutNeedingANewerBuild => "layout-needing-a-newer-build" in layout_needing_a_newer_build, sidebar: None, window: None;
+    UnreadableLayout => "unreadable-layout" in unreadable_layout, sidebar: None, window: None;
+    SlowCoreSave => "slow-core-save" in slow_core_save, sidebar: Some(Sidebar::Open), window: Some((1180, 1000));
+    CoreFailuresAndRefusals => "core-failures-and-refusals" in core_failures_and_refusals, sidebar: Some(Sidebar::Open), window: Some((1180, 1000));
+    AgentsListAndExits => "agents-list-and-exits" in agents_list_and_exits, sidebar: None, window: None;
+    SlowCoreTerminalList => "slow-core-terminal-list" in slow_core_terminal_list, sidebar: Some(Sidebar::Open), window: Some((1180, 1000));
+    AdoptedTerminals => "adopted-terminals" in adopted_terminals, sidebar: Some(Sidebar::Open), window: Some((1800, 1000));
+    DockingAndKeyboardFocus => "docking-and-keyboard-focus" in docking_and_keyboard_focus, sidebar: Some(Sidebar::Open), window: Some((1180, 1000));
+    VesselsPlacedByAgents => "vessels-placed-by-agents" in vessels_placed_by_agents, sidebar: Some(Sidebar::Open), window: Some((1800, 1000));
+    StartingAgentsFromATerminal => "starting-agents-from-a-terminal" in starting_agents_from_a_terminal, sidebar: Some(Sidebar::Open), window: Some((1800, 1000));
+    HomeAndVesselCreation => "home-and-vessel-creation" in home_and_vessel_creation, sidebar: Some(Sidebar::Open), window: Some((1180, 1000));
     Worktrees => "worktrees" in worktrees, sidebar: Some(Sidebar::Open), window: Some((1180, 1000));
-    ManifestVessel => "vessel-packages" in manifest_vessel, sidebar: Some(Sidebar::Open), window: Some((1180, 1000));
-    CanvasStack => "canvas-updates-by-voyager" in canvas_stack, sidebar: Some(Sidebar::Open), window: Some((1180, 1000));
+    VesselPackages => "vessel-packages" in vessel_packages, sidebar: Some(Sidebar::Open), window: Some((1180, 1000));
+    CanvasUpdatesByVoyager => "canvas-updates-by-voyager" in canvas_updates_by_voyager, sidebar: Some(Sidebar::Open), window: Some((1180, 1000));
     Voice => "voice" in voice, sidebar: Some(Sidebar::Open), window: Some((1180, 1000));
-    VoyagerCommand => "missing-voyager-command" in voyager_command, sidebar: None, window: None;
-    CodexVoyager => "voyager-on-codex" in codex_voyager, sidebar: None, window: None;
-    ClaudeVoyager => "voyager-on-claude" in claude_voyager, sidebar: None, window: None;
-    AgentSwitch => "voyager-agent-switch" in agent_switch, sidebar: None, window: None;
+    MissingVoyagerCommand => "missing-voyager-command" in missing_voyager_command, sidebar: None, window: None;
+    VoyagerOnCodex => "voyager-on-codex" in voyager_on_codex, sidebar: None, window: None;
+    VoyagerOnClaude => "voyager-on-claude" in voyager_on_claude, sidebar: None, window: None;
+    VoyagerAgentSwitch => "voyager-agent-switch" in voyager_agent_switch, sidebar: None, window: None;
     AvatarDrag => "avatar-drag" in avatar_drag, sidebar: Some(Sidebar::Open), window: Some((1800, 1000));
     VoiceTalkOver => "voice-talk-over" in voice_talk_over, sidebar: Some(Sidebar::Open), window: Some((1180, 1000));
-    DailyStart => "starting-and-switching-builds" in daily_start, sidebar: None, window: None;
+    StartingAndSwitchingBuilds => "starting-and-switching-builds" in starting_and_switching_builds, sidebar: None, window: None;
     ReleaseUpdate => "release-update" in release_update, sidebar: None, window: None;
     Settings => "settings" in settings, sidebar: None, window: None;
 }
@@ -215,12 +215,12 @@ impl Journey {
     }
 
     pub fn beside_command(self) -> bool {
-        !matches!(self, Self::VoyagerCommand)
+        !matches!(self, Self::MissingVoyagerCommand)
     }
 
     pub fn installs(self) -> Option<crate::native::InstallLayout> {
         match self {
-            Self::DailyStart => Some(crate::native::InstallLayout::Local),
+            Self::StartingAndSwitchingBuilds => Some(crate::native::InstallLayout::Local),
             Self::ReleaseUpdate => Some(crate::native::InstallLayout::Release),
             _ => None,
         }
@@ -271,11 +271,11 @@ impl Journey {
 
     pub fn core_delay(self) -> Option<&'static str> {
         match self {
-            Self::SlowSave => Some(slow_save::HOLD),
-            Self::Outcomes => Some(outcomes::HOLD),
-            Self::SlowList => Some(slow_list::HOLD),
-            Self::HomeCreate => Some(home_create::HOLD),
-            Self::SocketDock => Some(socket_dock::HOLD),
+            Self::SlowCoreSave => Some(slow_core_save::HOLD),
+            Self::CoreFailuresAndRefusals => Some(core_failures_and_refusals::HOLD),
+            Self::SlowCoreTerminalList => Some(slow_core_terminal_list::HOLD),
+            Self::HomeAndVesselCreation => Some(home_and_vessel_creation::HOLD),
+            Self::DockingAndKeyboardFocus => Some(docking_and_keyboard_focus::HOLD),
             Self::AvatarDrag => Some(avatar_drag::WATCH),
             _ => None,
         }
@@ -290,9 +290,9 @@ impl Journey {
 
     pub fn claude_home(self, picked: Vec<String>) -> Result<(Vec<String>, bool)> {
         match self {
-            Self::ClaudeVoyager => {
-                let (cases, home) = claude_voyager::home(&picked)?;
-                Ok((cases, home == claude_voyager::Home::DefaultMode))
+            Self::VoyagerOnClaude => {
+                let (cases, home) = voyager_on_claude::home(&picked)?;
+                Ok((cases, home == voyager_on_claude::Home::DefaultMode))
             }
             _ => Ok((picked, false)),
         }
@@ -710,7 +710,7 @@ mod tests {
     use std::process::Command;
     use voyager_principles::serves;
 
-    const JOURNEY: Journey = Journey::TerminalScrolling;
+    const JOURNEY: Journey = Journey::TerminalScrollingAndExit;
 
     mod declared {
         cases! {
@@ -883,18 +883,18 @@ mod tests {
 
     #[test]
     fn an_unknown_case_is_refused_naming_the_cases_of_the_journey() {
-        let refusal = picked(Journey::SocketDock, &["no-such-case"])
+        let refusal = picked(Journey::DockingAndKeyboardFocus, &["no-such-case"])
             .unwrap_err()
             .to_string();
         assert!(refusal.contains("no-such-case") && refusal.contains("docking-and-keyboard-focus"));
-        for case in Journey::SocketDock.cases() {
+        for case in Journey::DockingAndKeyboardFocus.cases() {
             assert!(refusal.contains(case), "{refusal}");
         }
     }
 
     #[test]
     fn no_pick_is_the_full_run_and_a_pick_that_covers_every_case_is_not_partial() -> Result<()> {
-        let journey = Journey::SocketDock;
+        let journey = Journey::DockingAndKeyboardFocus;
         assert!(!journey.select(&[])?.partial);
         let every: Vec<&str> = journey.cases().to_vec();
         let all = picked(journey, &every)?;
@@ -905,7 +905,7 @@ mod tests {
     #[test]
     fn a_picked_case_pulls_in_the_case_it_needs_and_leaves_the_rest_out() -> Result<()> {
         let selection = picked(
-            Journey::SocketDock,
+            Journey::DockingAndKeyboardFocus,
             &["a-click-on-the-avatar-docked-on-a-fleet-changes-nothing"],
         )?;
         assert!(selection.partial);
@@ -922,7 +922,7 @@ mod tests {
         );
         assert_eq!(
             selection.left_out.len(),
-            Journey::SocketDock.cases().len() - 3
+            Journey::DockingAndKeyboardFocus.cases().len() - 3
         );
         assert!(
             !selection
@@ -1103,12 +1103,12 @@ mod tests {
                 ],
             ),
             (
-                Journey::SocketDock,
+                Journey::DockingAndKeyboardFocus,
                 "a-rename-from-voyager-leaves-the-keyboard-on-the-clicked-vessel",
                 &["a-dock-from-voyagers-terminal-gives-the-vessel-the-keyboard"],
             ),
             (
-                Journey::SocketDock,
+                Journey::DockingAndKeyboardFocus,
                 "a-second-dock-on-the-same-vessel-takes-the-keyboard-back",
                 &[
                     "a-dock-from-voyagers-terminal-gives-the-vessel-the-keyboard",
@@ -1116,27 +1116,27 @@ mod tests {
                 ],
             ),
             (
-                Journey::SocketDock,
+                Journey::DockingAndKeyboardFocus,
                 "a-key-typed-50-ms-after-a-dock-reaches-the-docked-vessel",
                 &["a-dock-from-voyagers-terminal-gives-the-vessel-the-keyboard"],
             ),
             (
-                Journey::SocketDock,
+                Journey::DockingAndKeyboardFocus,
                 "docking-home-leaves-the-view-and-keyboard-where-they-were",
                 &["a-dock-from-voyagers-terminal-gives-the-vessel-the-keyboard"],
             ),
             (
-                Journey::SocketDock,
+                Journey::DockingAndKeyboardFocus,
                 "a-click-on-the-avatar-docked-home-shows-the-home-view",
                 &["a-dock-from-voyagers-terminal-gives-the-vessel-the-keyboard"],
             ),
             (
-                Journey::SocketDock,
+                Journey::DockingAndKeyboardFocus,
                 "an-avatar-click-made-mid-dock-home-opens-home-once-it-lands",
                 &["a-dock-from-voyagers-terminal-gives-the-vessel-the-keyboard"],
             ),
             (
-                Journey::SocketDock,
+                Journey::DockingAndKeyboardFocus,
                 "a-click-on-the-avatar-docked-on-a-fleet-changes-nothing",
                 &[
                     "a-dock-from-voyagers-terminal-gives-the-vessel-the-keyboard",
@@ -1144,7 +1144,7 @@ mod tests {
                 ],
             ),
             (
-                Journey::SocketDock,
+                Journey::DockingAndKeyboardFocus,
                 "a-click-on-the-parked-avatar-shows-its-docked-vessel-again",
                 &[
                     "a-dock-from-voyagers-terminal-gives-the-vessel-the-keyboard",
@@ -1152,27 +1152,27 @@ mod tests {
                 ],
             ),
             (
-                Journey::SocketDock,
+                Journey::DockingAndKeyboardFocus,
                 "voyager-can-create-and-maximize-a-vessel-and-another-vessel-is-refused",
                 &["a-dock-from-voyagers-terminal-gives-the-vessel-the-keyboard"],
             ),
             (
-                Journey::SocketDock,
+                Journey::DockingAndKeyboardFocus,
                 "voyager-status-and-do-calls-finish-within-50-ms-on-one-connection",
                 &["a-dock-from-voyagers-terminal-gives-the-vessel-the-keyboard"],
             ),
             (
-                Journey::SocketDock,
+                Journey::DockingAndKeyboardFocus,
                 "a-dock-sends-voyager-nothing-within-2-s-by-default",
                 &["a-dock-from-voyagers-terminal-gives-the-vessel-the-keyboard"],
             ),
             (
-                Journey::Profile,
+                Journey::ProfileTheme,
                 "a-second-build-opens-the-same-voyage-with-the-edited-theme",
                 &["editing-the-theme-file-recolours-the-window-without-a-relaunch"],
             ),
             (
-                Journey::Profile,
+                Journey::ProfileTheme,
                 "a-second-build-leaves-other-core-documents-unchanged",
                 &[
                     "editing-the-theme-file-recolours-the-window-without-a-relaunch",
@@ -1254,7 +1254,7 @@ mod tests {
                 ],
             ),
             (
-                Journey::QuitRestore,
+                Journey::QuitAndRestore,
                 "relaunching-reattaches-to-the-same-shells-with-their-earlier-output",
                 &[
                     "launch-starts-exactly-one-voyager-with-a-fresh-session",
@@ -1264,7 +1264,7 @@ mod tests {
                 ],
             ),
             (
-                Journey::QuitRestore,
+                Journey::QuitAndRestore,
                 "a-program-labelled-while-quit-appears-as-a-vessel-after-relaunch",
                 &[
                     "launch-starts-exactly-one-voyager-with-a-fresh-session",
@@ -1275,7 +1275,7 @@ mod tests {
                 ],
             ),
             (
-                Journey::QuitRestore,
+                Journey::QuitAndRestore,
                 "relaunch-removes-the-old-voyager-home-portal-and-keeps-voyager-running",
                 &[
                     "launch-starts-exactly-one-voyager-with-a-fresh-session",
@@ -1404,7 +1404,7 @@ mod tests {
                 &["opening-the-chat-shows-an-empty-composer-and-sends-nothing"],
             ),
             (
-                Journey::CanvasStack,
+                Journey::CanvasUpdatesByVoyager,
                 "voyagers-canvas-update-is-saved-exactly-as-proposed-and-changes-nothing-else",
                 &[
                     "voyager-creates-a-voyage-and-a-vessel-each-exactly-once",
@@ -1412,7 +1412,7 @@ mod tests {
                 ],
             ),
             (
-                Journey::CanvasStack,
+                Journey::CanvasUpdatesByVoyager,
                 "the-window-draws-the-updated-canvas-without-a-relaunch",
                 &[
                     "voyager-creates-a-voyage-and-a-vessel-each-exactly-once",
@@ -1421,7 +1421,7 @@ mod tests {
                 ],
             ),
             (
-                Journey::CanvasStack,
+                Journey::CanvasUpdatesByVoyager,
                 "relaunch-draws-the-canvas-with-the-same-view-selected",
                 &[
                     "voyager-creates-a-voyage-and-a-vessel-each-exactly-once",
@@ -1430,12 +1430,12 @@ mod tests {
                 ],
             ),
             (
-                Journey::AgentSplit,
+                Journey::VesselsPlacedByAgents,
                 "voyager-can-resize-a-split-to-the-requested-share",
                 &["a-misplaced-label-or-unknown-placement-adds-no-vessel"],
             ),
             (
-                Journey::AgentSplit,
+                Journey::VesselsPlacedByAgents,
                 "an-agent-other-than-voyager-is-refused-a-split-resize",
                 &[
                     "a-misplaced-label-or-unknown-placement-adds-no-vessel",
@@ -1443,7 +1443,7 @@ mod tests {
                 ],
             ),
             (
-                Journey::AgentSplit,
+                Journey::VesselsPlacedByAgents,
                 "an-agents-new-vessel-leaves-the-maximized-vessel-maximized",
                 &[
                     "a-misplaced-label-or-unknown-placement-adds-no-vessel",
@@ -1451,7 +1451,7 @@ mod tests {
                 ],
             ),
             (
-                Journey::AgentSplit,
+                Journey::VesselsPlacedByAgents,
                 "after-restore-the-agents-new-vessel-is-drawn-beside-the-maximized-one",
                 &[
                     "a-misplaced-label-or-unknown-placement-adds-no-vessel",
@@ -1460,17 +1460,17 @@ mod tests {
                 ],
             ),
             (
-                Journey::CoreEvents,
+                Journey::AgentsListAndExits,
                 "an-agent-that-never-reported-shows-no-status-or-popover",
                 &["the-agents-row-follows-the-foreground-program-within-1-s"],
             ),
             (
-                Journey::CoreEvents,
+                Journey::AgentsListAndExits,
                 "a-reported-working-status-stays-through-3-s-of-silence-until-the-agents-next-report",
                 &["the-agents-row-follows-the-foreground-program-within-1-s"],
             ),
             (
-                Journey::AgentSplit,
+                Journey::VesselsPlacedByAgents,
                 "a-split-by-voyager-ends-the-maximize-and-draws-both-vessels",
                 &[
                     "a-misplaced-label-or-unknown-placement-adds-no-vessel",
@@ -1491,17 +1491,17 @@ mod tests {
                 ],
             ),
             (
-                Journey::AdoptByLabel,
+                Journey::AdoptedTerminals,
                 "a-fleet-the-voyager-command-created-holds-only-its-labelled-agent",
                 &["the-voyager-command-creates-a-fleet-and-status-names-the-caller"],
             ),
             (
-                Journey::Arrangement,
+                Journey::SplitsAndArrangements,
                 "loading-a-saved-arrangement-restores-a-closed-vessel-and-its-shell",
                 &["split-below-stacks-a-new-shell-under-the-vessel"],
             ),
             (
-                Journey::CodexVoyager,
+                Journey::VoyagerOnCodex,
                 "the-next-turn-tells-the-model-where-the-avatar-is-docked",
                 &[
                     "rules-and-skills-reach-the-first-turn",
@@ -1509,7 +1509,7 @@ mod tests {
                 ],
             ),
             (
-                Journey::DailyStart,
+                Journey::StartingAndSwitchingBuilds,
                 "rollback-returns-to-the-first-build-and-keeps-every-program",
                 &[
                     "voyager-start-launches-only-the-installed-build",
@@ -1517,7 +1517,7 @@ mod tests {
                 ],
             ),
             (
-                Journey::DailyStart,
+                Journey::StartingAndSwitchingBuilds,
                 "a-build-that-fails-to-start-returns-to-the-current-build",
                 &[
                     "voyager-start-launches-only-the-installed-build",
@@ -1544,12 +1544,12 @@ mod tests {
                 ],
             ),
             (
-                Journey::AgentSwitch,
+                Journey::VoyagerAgentSwitch,
                 "switching-from-claude-to-codex-hands-over-claudes-transcript",
                 &["switching-from-codex-to-claude-hands-over-codexs-rollout"],
             ),
             (
-                Journey::AgentSwitch,
+                Journey::VoyagerAgentSwitch,
                 "a-missing-transcript-is-reported-to-the-person-and-the-new-agent",
                 &[
                     "switching-from-codex-to-claude-hands-over-codexs-rollout",
@@ -1557,7 +1557,7 @@ mod tests {
                 ],
             ),
             (
-                Journey::AgentSwitch,
+                Journey::VoyagerAgentSwitch,
                 "the-handoff-is-sent-once-and-not-again-on-the-next-start",
                 &["switching-from-codex-to-claude-hands-over-codexs-rollout"],
             ),
@@ -1718,7 +1718,7 @@ mod tests {
 
     #[test]
     fn a_partial_run_says_in_its_summary_that_it_is_not_a_journey_pass() -> Result<()> {
-        let journey = Journey::SocketDock;
+        let journey = Journey::DockingAndKeyboardFocus;
         let selection = picked(
             journey,
             &["a-click-on-the-avatar-docked-on-a-fleet-changes-nothing"],
@@ -1751,7 +1751,7 @@ mod tests {
 
     #[test]
     fn the_setup_cases_of_a_journey_run_when_another_case_is_picked_alone() -> Result<()> {
-        let journey = Journey::ManifestVessel;
+        let journey = Journey::VesselPackages;
         let setup = journey.setup();
         assert!(!setup.is_empty());
         let last = journey.cases().last().copied().unwrap();
@@ -1784,7 +1784,7 @@ mod tests {
 
     #[test]
     fn left_out_cases_are_skipped_in_order_and_the_partial_run_says_what_ran() -> Result<()> {
-        let journey = Journey::SocketDock;
+        let journey = Journey::DockingAndKeyboardFocus;
         let selection = picked(
             journey,
             &["a-key-typed-50-ms-after-a-dock-reaches-the-docked-vessel"],
@@ -1994,7 +1994,7 @@ mod tests {
     fn evidence_that_cannot_be_kept_after_a_failed_case_leaves_the_failure_standing() -> Result<()>
     {
         let mut native = crate::native::tests::native()?;
-        let case = scrolling::Case::NormalHistory;
+        let case = terminal_scrolling_and_exit::Case::NormalHistory;
         let mut check = |name: &str, held: bool| {
             let mut outcomes = Outcomes::new(
                 JOURNEY,
@@ -2031,7 +2031,7 @@ mod tests {
         let mut native = crate::native::tests::stopped()?;
         let path = native.system.evidence.join("observations.json");
         let mut outcomes = Outcomes::new(JOURNEY, path, Selection::full(JOURNEY));
-        let case = scrolling::Case::NormalHistory;
+        let case = terminal_scrolling_and_exit::Case::NormalHistory;
         let verdict = Verdict::new().expect("wheel up shows earlier history", false);
         let hang = Cases::over(&mut outcomes)
             .check(&mut native, case, |_| Ok(verdict))

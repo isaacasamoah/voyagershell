@@ -647,7 +647,7 @@ mod tests {
         let scratch = Scratch::new("stalled").unwrap();
         let run = scratch.path().join("head-1");
         fs::create_dir_all(&run).unwrap();
-        let checks = json!({"journey":"terminal-input","runtimeResult":"inconclusive","sha256":"b1","role":"head","firstFailingCheck":{"check":"typing-echo","blame":"host"}});
+        let checks = json!({"journey":"terminal-input","runtimeResult":"inconclusive","sha256":"b1","role":"head","firstFailingCheck":{"check":"typed-keys-echo-within-60-ms-and-never-past-100-ms","blame":"host"}});
         fs::write(run.join("checks.json"), checks.to_string()).unwrap();
         let input = Input {
             pr: 1,

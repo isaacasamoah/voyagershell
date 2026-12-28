@@ -178,10 +178,10 @@ fn free_voyager(native: &mut Native) -> Result<String> {
         .context("Voyager's Claude did not end")?;
     native
         .system
-        .record(json!({"event":"claude-voyager-stopped","terminals":running}))?;
+        .record(json!({"event":"voyager-on-claude-stopped","terminals":running}))?;
     native.launch()?;
     let terminal = live_voyager(native)?;
-    native.system.record(json!({"event":"claude-voyager-relaunched","terminal":terminal,"resumes":"the same default-mode conversation"}))?;
+    native.system.record(json!({"event":"voyager-on-claude-relaunched","terminal":terminal,"resumes":"the same default-mode conversation"}))?;
     native.click(&Target::CHAT_TOGGLE)?;
     Ok(terminal)
 }

@@ -1,6 +1,6 @@
 mod look;
 
-use super::socket_dock::{show_fleet, voyager_caller};
+use super::docking_and_keyboard_focus::{show_fleet, voyager_caller};
 use super::workspace::{Finish, Open, rename};
 use super::{Cases, Verdict, cases};
 use crate::agent::{

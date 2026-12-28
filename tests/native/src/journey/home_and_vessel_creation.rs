@@ -1,4 +1,6 @@
-use super::socket_dock::{render_error, request_line, send_line, show_fleet, voyager_caller};
+use super::docking_and_keyboard_focus::{
+    render_error, request_line, send_line, show_fleet, voyager_caller,
+};
 use super::{Cases, Verdict, cases};
 use crate::core_relay::Fault;
 use crate::inspection::Target;
@@ -387,13 +389,16 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             .observed("after", &after)
     })?;
     cases.check(native, Case::CreatedWhilePreparingIsDrawn, |native| {
-        create_during(native, "home-create-while-preparing", false, |native| {
-            native.click(&Target::HOME)
-        })
+        create_during(
+            native,
+            "home-and-vessel-creation-while-preparing",
+            false,
+            |native| native.click(&Target::HOME),
+        )
     })?;
     cases.check(native, Case::HomeClickThenCreateDrawsTheVessel, |native| {
         show_fleet(native)?;
-        create_at_once(native, "home-create-at-once")
+        create_at_once(native, "home-and-vessel-creation-at-once")
     })?;
     cases.check(
         native,
@@ -411,9 +416,12 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             show_fleet(native)?;
             native.close()?;
             native.launch()?;
-            create_during(native, "home-create-during-avatar-click", true, |native| {
-                native.click(&Target::AVATAR)
-            })
+            create_during(
+                native,
+                "home-and-vessel-creation-during-avatar-click",
+                true,
+                |native| native.click(&Target::AVATAR),
+            )
         },
     )?;
     Ok(())

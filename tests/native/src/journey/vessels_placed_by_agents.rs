@@ -1,6 +1,6 @@
-use super::adopt_by_label::{address, bound_to, typed};
-use super::arrangement::{same_rect, union};
-use super::socket_dock::{from_another_vessel, maximized, members, set_maximized};
+use super::adopted_terminals::{address, bound_to, typed};
+use super::docking_and_keyboard_focus::{from_another_vessel, maximized, members, set_maximized};
+use super::splits_and_arrangements::{same_rect, union};
 use super::{Cases, Verdict, cases};
 use crate::inspection::Target;
 use crate::native::{Native, Seen, Terminal, bound_terminal, fleets, voyages};

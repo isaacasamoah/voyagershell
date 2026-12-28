@@ -1,5 +1,5 @@
 use super::layout::{born, split_right};
-use super::manifest_vessel::{self, open_picker, opened};
+use super::vessel_packages::{self, open_picker, opened};
 use super::{Cases, Verdict, cases};
 use crate::frames::rank;
 use crate::inspection::{Target, centre, contains};
@@ -913,7 +913,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             .document()?
             .context("The layout document is missing")?;
         open_picker(native, &other)?;
-        native.click(&Target::create_manifest(manifest_vessel::TYPE))?;
+        native.click(&Target::create_manifest(vessel_packages::TYPE))?;
         let flag = opened(native, &before)?;
         let read = |native: &Native| {
             native.observe("the flag Vessel's state", |seen| {

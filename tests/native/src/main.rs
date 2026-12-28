@@ -724,24 +724,24 @@ const SOURCES: &[(&str, &[u8])] = &[
     ("src/inspection.rs", include_bytes!("inspection.rs")),
     ("src/journey.rs", include_bytes!("journey.rs")),
     (
-        "src/journey/adopt_by_label.rs",
-        include_bytes!("journey/adopt_by_label.rs"),
+        "src/journey/adopted_terminals.rs",
+        include_bytes!("journey/adopted_terminals.rs"),
     ),
     (
-        "src/journey/agent_split.rs",
-        include_bytes!("journey/agent_split.rs"),
+        "src/journey/vessels_placed_by_agents.rs",
+        include_bytes!("journey/vessels_placed_by_agents.rs"),
     ),
     (
-        "src/journey/arrangement.rs",
-        include_bytes!("journey/arrangement.rs"),
+        "src/journey/splits_and_arrangements.rs",
+        include_bytes!("journey/splits_and_arrangements.rs"),
     ),
     (
         "src/journey/avatar_drag.rs",
         include_bytes!("journey/avatar_drag.rs"),
     ),
     (
-        "src/journey/canvas_stack.rs",
-        include_bytes!("journey/canvas_stack.rs"),
+        "src/journey/canvas_updates_by_voyager.rs",
+        include_bytes!("journey/canvas_updates_by_voyager.rs"),
     ),
     ("src/journey/chat.rs", include_bytes!("journey/chat.rs")),
     (
@@ -749,78 +749,81 @@ const SOURCES: &[(&str, &[u8])] = &[
         include_bytes!("journey/chat/look.rs"),
     ),
     (
-        "src/journey/core_events.rs",
-        include_bytes!("journey/core_events.rs"),
+        "src/journey/agents_list_and_exits.rs",
+        include_bytes!("journey/agents_list_and_exits.rs"),
     ),
-    ("src/journey/input.rs", include_bytes!("journey/input.rs")),
+    (
+        "src/journey/terminal_input.rs",
+        include_bytes!("journey/terminal_input.rs"),
+    ),
     ("src/journey/layout.rs", include_bytes!("journey/layout.rs")),
     (
-        "src/journey/daily_start.rs",
-        include_bytes!("journey/daily_start.rs"),
+        "src/journey/starting_and_switching_builds.rs",
+        include_bytes!("journey/starting_and_switching_builds.rs"),
     ),
     (
         "src/journey/release_update.rs",
         include_bytes!("journey/release_update.rs"),
     ),
     (
-        "src/journey/home_create.rs",
-        include_bytes!("journey/home_create.rs"),
+        "src/journey/home_and_vessel_creation.rs",
+        include_bytes!("journey/home_and_vessel_creation.rs"),
     ),
     (
-        "src/journey/layout_compat.rs",
-        include_bytes!("journey/layout_compat.rs"),
+        "src/journey/layout_from_a_newer_build.rs",
+        include_bytes!("journey/layout_from_a_newer_build.rs"),
     ),
     (
-        "src/journey/layout_corrupt.rs",
-        include_bytes!("journey/layout_corrupt.rs"),
+        "src/journey/unreadable_layout.rs",
+        include_bytes!("journey/unreadable_layout.rs"),
     ),
     (
-        "src/journey/layout_refused.rs",
-        include_bytes!("journey/layout_refused.rs"),
+        "src/journey/layout_needing_a_newer_build.rs",
+        include_bytes!("journey/layout_needing_a_newer_build.rs"),
     ),
     (
-        "src/journey/manifest_vessel.rs",
-        include_bytes!("journey/manifest_vessel.rs"),
+        "src/journey/vessel_packages.rs",
+        include_bytes!("journey/vessel_packages.rs"),
     ),
     (
         "src/journey/portals.rs",
         include_bytes!("journey/portals.rs"),
     ),
     (
-        "src/journey/profile.rs",
-        include_bytes!("journey/profile.rs"),
+        "src/journey/profile_theme.rs",
+        include_bytes!("journey/profile_theme.rs"),
     ),
     (
         "src/journey/profile_updates.rs",
         include_bytes!("journey/profile_updates.rs"),
     ),
     (
-        "src/journey/outcomes.rs",
-        include_bytes!("journey/outcomes.rs"),
+        "src/journey/core_failures_and_refusals.rs",
+        include_bytes!("journey/core_failures_and_refusals.rs"),
     ),
     (
-        "src/journey/quit_restore.rs",
-        include_bytes!("journey/quit_restore.rs"),
+        "src/journey/quit_and_restore.rs",
+        include_bytes!("journey/quit_and_restore.rs"),
     ),
     (
-        "src/journey/scrolling.rs",
-        include_bytes!("journey/scrolling.rs"),
+        "src/journey/terminal_scrolling_and_exit.rs",
+        include_bytes!("journey/terminal_scrolling_and_exit.rs"),
     ),
     (
-        "src/journey/slow_list.rs",
-        include_bytes!("journey/slow_list.rs"),
+        "src/journey/slow_core_terminal_list.rs",
+        include_bytes!("journey/slow_core_terminal_list.rs"),
     ),
     (
-        "src/journey/slow_save.rs",
-        include_bytes!("journey/slow_save.rs"),
+        "src/journey/slow_core_save.rs",
+        include_bytes!("journey/slow_core_save.rs"),
     ),
     (
-        "src/journey/socket_dock.rs",
-        include_bytes!("journey/socket_dock.rs"),
+        "src/journey/docking_and_keyboard_focus.rs",
+        include_bytes!("journey/docking_and_keyboard_focus.rs"),
     ),
     (
-        "src/journey/terminal_agent.rs",
-        include_bytes!("journey/terminal_agent.rs"),
+        "src/journey/starting_agents_from_a_terminal.rs",
+        include_bytes!("journey/starting_agents_from_a_terminal.rs"),
     ),
     ("src/journey/voice.rs", include_bytes!("journey/voice.rs")),
     (
@@ -828,32 +831,32 @@ const SOURCES: &[(&str, &[u8])] = &[
         include_bytes!("journey/voice_talk_over.rs"),
     ),
     (
-        "src/journey/voyage_close.rs",
-        include_bytes!("journey/voyage_close.rs"),
+        "src/journey/close_and_reopen_voyages.rs",
+        include_bytes!("journey/close_and_reopen_voyages.rs"),
     ),
     (
-        "src/journey/voyager_command.rs",
-        include_bytes!("journey/voyager_command.rs"),
+        "src/journey/missing_voyager_command.rs",
+        include_bytes!("journey/missing_voyager_command.rs"),
     ),
     (
         "src/journey/voyager_do.rs",
         include_bytes!("journey/voyager_do.rs"),
     ),
     (
-        "src/journey/codex_voyager.rs",
-        include_bytes!("journey/codex_voyager.rs"),
+        "src/journey/voyager_on_codex.rs",
+        include_bytes!("journey/voyager_on_codex.rs"),
     ),
     (
         "src/journey/controls.rs",
         include_bytes!("journey/controls.rs"),
     ),
     (
-        "src/journey/claude_voyager.rs",
-        include_bytes!("journey/claude_voyager.rs"),
+        "src/journey/voyager_on_claude.rs",
+        include_bytes!("journey/voyager_on_claude.rs"),
     ),
     (
-        "src/journey/agent_switch.rs",
-        include_bytes!("journey/agent_switch.rs"),
+        "src/journey/voyager_agent_switch.rs",
+        include_bytes!("journey/voyager_agent_switch.rs"),
     ),
     (
         "src/journey/settings.rs",

@@ -1,5 +1,5 @@
-use super::codex_voyager::{SERVER_LABEL, argv, bound, ready, seen, terminal};
 use super::voyager_do::Voyager;
+use super::voyager_on_codex::{SERVER_LABEL, argv, bound, ready, seen, terminal};
 use super::{Cases, Verdict, cases};
 use crate::inspection::Target;
 use crate::native::Native;
@@ -158,7 +158,7 @@ fn switch(native: &mut Native, codex: bool) -> Result<()> {
     native.launch()
 }
 
-fn claude_voyager(
+fn voyager_on_claude(
     native: &Native,
     previous: Option<&str>,
 ) -> Result<Option<(String, Vec<String>)>> {
@@ -218,7 +218,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
         let rollouts = rollouts_of(&thread);
         let before = bound(native);
         switch(native, false)?;
-        let started = native.watch(|native| claude_voyager(native, before.as_deref()))?;
+        let started = native.watch(|native| voyager_on_claude(native, before.as_deref()))?;
         let words = started
             .as_ref()
             .map(|(_, words)| words.clone())
@@ -257,7 +257,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
         let confirmed = has_no_handoff(&voyager_record(native)?);
         let handed = handoffs_in_transcript(&session);
         switch(native, false)?;
-        let started = native.watch(|native| claude_voyager(native, before.as_deref()))?;
+        let started = native.watch(|native| voyager_on_claude(native, before.as_deref()))?;
         let words = started
             .as_ref()
             .map(|(_, words)| words.clone())
@@ -352,7 +352,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
                 label == status
             })
             .ok();
-        let started = native.watch(|native| claude_voyager(native, before.as_deref()))?;
+        let started = native.watch(|native| voyager_on_claude(native, before.as_deref()))?;
         let words = started
             .as_ref()
             .map(|(_, words)| words.clone())

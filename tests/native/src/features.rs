@@ -628,7 +628,7 @@ debug = "none"
         }
     }
 
-    const SCROLLING: &str = "tests/native/src/journey/scrolling.rs";
+    const SCROLLING: &str = "tests/native/src/journey/terminal_scrolling_and_exit.rs";
 
     const TWO_CASES: &str = r#"cases! {
     First => "first",

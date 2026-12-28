@@ -1,4 +1,4 @@
-use super::manifest_vessel::TYPE;
+use super::vessel_packages::TYPE;
 use super::voyager_do::{Called, Voyager};
 use super::{Cases, Verdict, cases};
 use crate::inspection::Target;
