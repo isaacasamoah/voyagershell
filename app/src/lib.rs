@@ -62,18 +62,7 @@ pub mod core_shapes {
     typify::import_types!("core-schema.json");
 }
 
-mod audio_io;
-mod http1;
-pub mod omni;
-mod silero;
-pub mod speech;
-pub mod voice_adapter;
-pub mod voice_layer;
-pub mod voice_parts;
-mod voice_pieces;
-pub mod voice_reply;
-pub mod voice_settings;
-mod voice_speaker;
-pub mod voice_talk_over;
+pub mod voice;
+pub use voice::{reply as voice_reply, speech};
 
 use diagnostics as typing_trace;

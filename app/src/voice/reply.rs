@@ -1,7 +1,7 @@
 use crate::{
     replies::{Ending, Turn},
-    speech::{Phrase, SpokenText, Standing},
     spoken::Kind,
+    voice::speech::{Phrase, SpokenText, Standing},
 };
 use std::collections::HashSet;
 

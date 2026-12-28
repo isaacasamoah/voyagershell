@@ -1,6 +1,6 @@
-diff --git a/app/src/voice_pieces.rs b/app/src/voice_pieces.rs
---- a/app/src/voice_pieces.rs
-+++ b/app/src/voice_pieces.rs
+diff --git a/app/src/voice/pieces.rs b/app/src/voice/pieces.rs
+--- a/app/src/voice/pieces.rs
++++ b/app/src/voice/pieces.rs
 @@ -96,7 +96,7 @@ impl Record {
                          .flat_map(str::split_whitespace)
                          .take(AROUND_WORDS)

@@ -143,11 +143,11 @@ fn an_unconfirmed_send_is_spoken_and_shown_once_never_repeated_and_its_reply_sti
         },
         |_| crate::spoken::Kind::Spoken,
     );
-    let lines = crate::voice_reply::Watcher::default()
+    let lines = crate::voice::reply::Watcher::default()
         .lines(&rig.replies.snapshot().turns, || Some(Standing::Idle));
     assert!(matches!(
         lines.as_slice(),
-        [crate::voice_reply::Line::Reply { text, .. }] if text.as_str() == "The roadmap is open."
+        [crate::voice::reply::Line::Reply { text, .. }] if text.as_str() == "The roadmap is open."
     ));
 }
 

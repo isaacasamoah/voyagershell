@@ -1,5 +1,5 @@
-use crate::speech::Clip;
-use crate::voice_parts::{Clips, RATE_CHANGED, Rendered, Reply, Speaker, Trace};
+use crate::voice::parts::{Clips, RATE_CHANGED, Rendered, Reply, Speaker, Trace};
+use crate::voice::speech::Clip;
 use std::{
     sync::{
         Arc, Mutex, PoisonError,

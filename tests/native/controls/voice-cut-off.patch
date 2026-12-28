@@ -1,7 +1,7 @@
-diff --git a/app/src/voice_layer.rs b/app/src/voice_layer.rs
+diff --git a/app/src/voice/layer.rs b/app/src/voice/layer.rs
 index c2fc252f..0353b003 100644
---- a/app/src/voice_layer.rs
-+++ b/app/src/voice_layer.rs
+--- a/app/src/voice/layer.rs
++++ b/app/src/voice/layer.rs
 @@ -108,6 +108,7 @@ impl Exchange<'_> {
          let mut gate = Gate::new(self.audio.detector());
          let mut waited = 0;
