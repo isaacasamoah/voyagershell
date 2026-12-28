@@ -1,5 +1,5 @@
 use super::*;
-use crate::voice_pieces::Record;
+use crate::voice::pieces::Record;
 
 impl Exchange<'_> {
     pub(super) fn decide(&self, record: Record) -> Decided {

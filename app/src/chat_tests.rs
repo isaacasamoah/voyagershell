@@ -1,8 +1,8 @@
 use super::*;
 use crate::{
-    speech::{Phrase, Refusal, Standing},
     spoken::Kind,
-    voice_parts::SendFailure,
+    voice::parts::SendFailure,
+    voice::speech::{Phrase, Refusal, Standing},
 };
 use voyager_contract::reply::ReplyEvent;
 use voyager_principles::serves;

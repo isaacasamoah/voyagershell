@@ -36,7 +36,7 @@ const HEARING_PROMPT: &str = "Perform ASR in English. Words you may hear: dock, 
 const HEARING_TOKENS_AT_LEAST: usize = 120;
 const HEARING_TOKENS_PER_SECOND: usize = 8;
 const HEARING_WITHIN: Duration = Duration::from_secs(30);
-pub const HEARING_MIRRORS: &str = "hearing_body in app/src/omni.rs, with hearing_prompt in app/src/speech.rs for an empty vocabulary";
+pub const HEARING_MIRRORS: &str = "hearing_body in app/src/voice/omni.rs, with hearing_prompt in app/src/voice/speech.rs for an empty vocabulary";
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]

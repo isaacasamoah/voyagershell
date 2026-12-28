@@ -1,6 +1,6 @@
-diff --git a/app/src/voice_layer.rs b/app/src/voice_layer.rs
---- a/app/src/voice_layer.rs
-+++ b/app/src/voice_layer.rs
+diff --git a/app/src/voice/layer.rs b/app/src/voice/layer.rs
+--- a/app/src/voice/layer.rs
++++ b/app/src/voice/layer.rs
 @@ -553,7 +553,10 @@
              }
              match self.listen() {

@@ -860,29 +860,30 @@ for (const [name, rule, file, planted, line] of [
   [
     "voice code that reaches one agent",
     "voice-reaches-voyager-through-its-adapter",
-    "app/src/voice_layer.rs",
+    "app/src/voice/layer.rs",
     "use crate::voyager_agent::Sent as _Planted;\n",
-    "uses(rs:voyager_app::voice_layer,rs:voyager_app::voyager_agent",
+    "uses(rs:voyager_app::voice::layer,rs:voyager_app::voyager_agent",
   ],
   [
     "voice code that calls Core itself",
     "voice-reaches-voyager-through-its-adapter",
-    "app/src/omni.rs",
+    "app/src/voice/omni.rs",
     "use crate::core::Core as _Planted;\n",
-    "uses(rs:voyager_app::omni,rs:voyager_app::core",
+    "uses(rs:voyager_app::voice::omni,rs:voyager_app::core",
   ],
 ])
   test(`${name} fails`, () => {
     const tree = scratch({
       "app/src/core.rs": "pub struct Core;\n",
-      "app/src/omni.rs": "",
-      "app/src/voice_layer.rs": "",
+      "app/src/voice.rs": "pub mod layer;\npub mod omni;\n",
+      "app/src/voice/omni.rs": "",
+      "app/src/voice/layer.rs": "",
       "app/src/voyager_agent.rs": "pub struct Sent;\n",
     });
     append(
       tree,
       "app/src/lib.rs",
-      "pub mod core;\npub mod omni;\npub mod voice_layer;\npub mod voyager_agent;\n",
+      "pub mod core;\npub mod voice;\npub mod voyager_agent;\n",
     );
     expectPass(run(tree, { rules: rulesOf(rule) }));
     append(tree, file, planted);

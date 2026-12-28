@@ -8,11 +8,11 @@ use std::{
 use voyager_app::{
     client::Client,
     core::Core,
-    omni::Settings,
-    speech::Standing,
-    voice_adapter::{self, Phase},
-    voice_layer::Local,
-    voice_parts::{System, Trace},
+    voice::adapter::{self, Phase},
+    voice::layer::Local,
+    voice::omni::Settings,
+    voice::parts::{System, Trace},
+    voice::speech::Standing,
     voyager_adapter::Voyager,
 };
 
@@ -34,9 +34,9 @@ impl Voyager for Absent {
         Standing::NotRunning
     }
 
-    fn say(&self, _: &str) -> Result<(), voyager_app::voice_parts::SendFailure> {
-        Err(voyager_app::voice_parts::SendFailure::Refused(
-            voyager_app::speech::Refusal::Gone,
+    fn say(&self, _: &str) -> Result<(), voyager_app::voice::parts::SendFailure> {
+        Err(voyager_app::voice::parts::SendFailure::Refused(
+            voyager_app::voice::speech::Refusal::Gone,
         ))
     }
 
@@ -92,7 +92,7 @@ fn an_engine_that_cannot_warm_up_is_stopped_and_the_reason_is_shown() {
     let root = folder("voice-engine");
     let checked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         let client = Client::open(session.clone(), root.to_string_lossy().into_owned());
-        let layer = voice_adapter::start(
+        let layer = adapter::start(
             Box::new(Local::new(
                 client,
                 engine_folder(&root),

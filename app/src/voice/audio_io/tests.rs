@@ -1,5 +1,5 @@
 use super::*;
-use crate::silero::{Silero, hearing_clip};
+use crate::voice::silero::{Silero, hearing_clip};
 use voyager_principles::serves;
 
 fn loud() -> Vec<i16> {

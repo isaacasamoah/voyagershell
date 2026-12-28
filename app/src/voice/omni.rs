@@ -1,8 +1,8 @@
 use crate::{
-    audio_io::{base64, parse_wav, plain_level, samples_wav},
     client::{Client, ProgramReply, ProgramRequest, ProgramSpec},
-    http1,
-    speech::{
+    voice::audio_io::{base64, parse_wav, plain_level, samples_wav},
+    voice::http1,
+    voice::speech::{
         Clip, Fault, Hearing, Kept, Phrase, Piece, SAMPLE_RATE, Speaking, Utterance, clean_heard,
         hearing_prompt,
     },
@@ -389,7 +389,7 @@ impl Clips {
         fs::create_dir_all(&self.folder)?;
         let file = self.file(phrase);
         let partial = file.with_extension("part");
-        fs::write(&partial, crate::audio_io::wav(clip.rate, &clip.pcm))?;
+        fs::write(&partial, crate::voice::audio_io::wav(clip.rate, &clip.pcm))?;
         fs::rename(partial, file)
     }
 }
@@ -490,5 +490,4 @@ pub fn bring_up(client: &Client, settings: &Settings) -> Result<Engine, String> 
 }
 
 #[cfg(test)]
-#[path = "omni_tests.rs"]
 mod tests;

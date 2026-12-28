@@ -147,7 +147,7 @@ fn changed_words_render_a_new_clip_and_the_old_file_is_not_played() {
         projector: root.join("p"),
     };
     let clips = Clips::new(&settings, &files);
-    let old = crate::audio_io::wav(24_000, &[9, 0, 9, 0]);
+    let old = crate::voice::audio_io::wav(24_000, &[9, 0, 9, 0]);
     fs::create_dir_all(&clips.folder).unwrap();
     fs::write(clips.folder.join("not-running.wav"), &old).unwrap();
     fs::write(
@@ -346,7 +346,7 @@ fn endless_speech() -> (u16, std::thread::JoinHandle<usize>) {
         let mut body = vec![0; length];
         reader.read_exact(&mut body).unwrap();
         let mut socket = reader.into_inner();
-        let mut header = crate::audio_io::wav(24_000, &[]);
+        let mut header = crate::voice::audio_io::wav(24_000, &[]);
         header[4..8].copy_from_slice(&u32::MAX.to_le_bytes());
         header[40..44].copy_from_slice(&u32::MAX.to_le_bytes());
         let head = "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n";

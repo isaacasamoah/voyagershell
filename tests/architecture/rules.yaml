@@ -48,7 +48,7 @@ rules:
   - id: voice-reaches-voyager-through-its-adapter
     principle: agnostic-of-agent-and-workflow
     check: forbid_code
-    from: ['rs:voyager_app::voice_*', 'rs:voyager_app::audio_io*', 'rs:voyager_app::speech*', 'rs:voyager_app::omni*', 'rs:voyager_app::silero*']
+    from: ['rs:voyager_app::voice*']
     to: ['rs:voyager_app::voyager_agent*', 'rs:voyager_app::core', 'rs:voyager_app::core::*']
     kinds: [uses]
   - id: no-module-cycles

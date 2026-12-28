@@ -1,4 +1,4 @@
-use crate::audio_io::SpeechDetector;
+use crate::voice::audio_io::SpeechDetector;
 use std::sync::LazyLock;
 
 pub const CHUNK: usize = 512;
@@ -9,7 +9,7 @@ const BINS: usize = 129;
 const FRAMES: usize = 4;
 const HIDDEN: usize = 128;
 const GATES: usize = 4 * HIDDEN;
-const MODEL: &[u8] = include_bytes!("../models/silero_vad_v6.onnx");
+const MODEL: &[u8] = include_bytes!("../../models/silero_vad_v6.onnx");
 
 static WEIGHTS: LazyLock<Weights> = LazyLock::new(|| {
     Weights::read(MODEL)
@@ -343,9 +343,9 @@ pub(crate) fn hearing_clip(name: &str) -> Vec<i16> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::audio_io::FRAME;
+    use crate::voice::audio_io::FRAME;
 
-    const REFERENCE: &str = include_str!("../models/silero_vad_v6_reference.tsv");
+    const REFERENCE: &str = include_str!("../../models/silero_vad_v6_reference.tsv");
     const TOLERANCE: f32 = 1e-4;
 
     fn through_the_gate_frames(detector: &mut Silero, clip: &[i16]) -> Vec<f32> {
