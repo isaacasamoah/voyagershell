@@ -9,17 +9,10 @@ known:
     limit: 1537
     owner: isaac
     reason: 'File is over 1000 lines. It may shrink, and lowering this limit with it keeps it from growing back. Splitting it below 1000 lines clears it.'
-  - id: 'file-size: desktop/canvas/main.ts'
-    limit: 1990
-    owner: isaac
-    reason: 'File is over 1000 lines. It may shrink, and lowering this limit with it keeps it from growing back. Splitting it below 1000 lines clears it.'
   - id: 'file-size: desktop/src/avatar.rs'
     limit: 1253
     owner: isaac
     reason: 'File is over 1000 lines. It may shrink, and lowering this limit with it keeps it from growing back. Splitting it below 1000 lines clears it.'
-  - id: 'no-script-cycles: ts:desktop/canvas/main.ts <-> ts:desktop/canvas/navigation-view.ts <-> ts:desktop/canvas/panel-view.ts'
-    owner: isaac
-    reason: 'Modules in this group import each other. Breaking the loop clears it.'
   - id: 'terminal-state-words-compared-in-one-place: "finished" in app/src/activity.rs'
     limit: 1
     owner: isaac

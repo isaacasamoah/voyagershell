@@ -1,8 +1,8 @@
-diff --git a/desktop/canvas/main.js b/desktop/canvas/main.js
-index 5f63541..f7ed296 100644
---- a/desktop/canvas/main.js
-+++ b/desktop/canvas/main.js
-@@ -913,7 +913,7 @@ export default class Workspace extends View {
+diff --git a/desktop/canvas/naming.js b/desktop/canvas/naming.js
+index f1491917..fded8f59 100644
+--- a/desktop/canvas/naming.js
++++ b/desktop/canvas/naming.js
+@@ -30,7 +30,7 @@ export class Naming {
      this.editing = editing;
      const finish = (_event, cx) => {
        if (this.editing !== editing || editing.saving) return;
@@ -11,11 +11,11 @@ index 5f63541..f7ed296 100644
        const retained = this.names.get(JSON.stringify(target));
        if (!retained) throw Error("Rename target has no retained name.");
        const current = retained.name;
-diff --git a/desktop/canvas/main.ts b/desktop/canvas/main.ts
-index 5eb5a9b..3c86574 100644
---- a/desktop/canvas/main.ts
-+++ b/desktop/canvas/main.ts
-@@ -1079,7 +1079,7 @@ export default class Workspace extends View {
+diff --git a/desktop/canvas/naming.ts b/desktop/canvas/naming.ts
+index 6d7bbc73..155ed754 100644
+--- a/desktop/canvas/naming.ts
++++ b/desktop/canvas/naming.ts
+@@ -51,7 +51,7 @@ export class Naming {
      this.editing = editing;
      const finish: Parameters<NameState["on"]>[1] = (_event, cx) => {
        if (this.editing !== editing || editing.saving) return;

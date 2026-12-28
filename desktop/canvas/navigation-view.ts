@@ -5,7 +5,7 @@ import { Brand, dock_target_visible, speech_in_primary } from "voyager_avatar";
 import { Speech } from "voyager_conversation";
 import { projection } from "voyager_theme";
 import { client_decorated, quit } from "voyager_workspace";
-import type Canvas from "./main.js";
+import type { CanvasSurface } from "./canvas-surface.js";
 import type { NativeElement } from "gpui-kit";
 import type { NameState } from "voyager_native";
 import type { RenameTarget } from "../../contract/generated/request";
@@ -22,8 +22,45 @@ import { settingsDialog } from "./settings.js";
 import { noticed, unboundLine } from "./status.js";
 import { branchLabel } from "./observation.js";
 
+export type NavigationHost = Pick<
+  CanvasSurface,
+  | "action"
+  | "activePlacement"
+  | "branches"
+  | "chat"
+  | "closedFleetItems"
+  | "closedVoyageItems"
+  | "compactPortalContext"
+  | "contextFacts"
+  | "contextMenu"
+  | "createVoyage"
+  | "creationControl"
+  | "drag"
+  | "editName"
+  | "fleetCreationControl"
+  | "fleetMenu"
+  | "focus"
+  | "hoveredFleet"
+  | "layout"
+  | "layoutName"
+  | "names"
+  | "recentOpen"
+  | "run"
+  | "sidebar"
+  | "sidebarToggle"
+  | "splitSession"
+  | "startDrag"
+  | "status"
+  | "statusView"
+  | "target"
+  | "targetDrag"
+  | "togglePortals"
+  | "version"
+  | "worktrees"
+>;
+
 export function renderNameEditor(
-  workspace: Canvas,
+  workspace: NavigationHost,
   state: NameState,
   id: string,
 ): NativeElement {
@@ -48,7 +85,7 @@ export function renderName(
 }
 
 export function renderSidebar(
-  workspace: Canvas,
+  workspace: NavigationHost,
   layout: Layout,
   voyage: Voyage | undefined,
 ): NativeElement {
@@ -519,7 +556,7 @@ function windowControls(): NativeElement[] {
 }
 
 export function renderFleets(
-  workspace: Canvas,
+  workspace: NavigationHost,
   layout: Layout,
   voyage: Voyage | undefined,
   fleet: Fleet | undefined,
@@ -683,7 +720,7 @@ export function renderFleets(
 }
 
 export function renderContext(
-  workspace: Canvas,
+  workspace: NavigationHost,
   layout: Layout,
   voyage: Voyage | undefined,
   fleet: Fleet | undefined,
@@ -741,7 +778,7 @@ export function renderContext(
 }
 
 export function portalControls(
-  workspace: Canvas,
+  workspace: NavigationHost,
   voyage: Voyage,
 ): NativeElement {
   const column = voyage.portalLayout;

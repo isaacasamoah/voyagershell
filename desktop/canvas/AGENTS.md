@@ -5,6 +5,20 @@ versioned action dispatch. `main.js` is its emitted profile entry. Keep the
 existing Terminal, divider, avatar and conversation identities when
 changing presentation. Rust owns placement, content, context and persistence.
 
+`main.ts` keeps the request queue and the drawing. State that belongs to one job
+has its own owner: `arrangement-drag.ts` a drag, `naming.ts` the name editors,
+`readings.ts` what is read about directories, context, processes and activity,
+`creating.ts` the content chooser and splits, `terminal-views.ts` the terminal
+viewers and `shortcut-actions.ts` the keyboard shortcuts. `voyage-menus.ts`
+builds the reopen and Fleet menus and the sidebar toggle.
+
+`canvas-surface.d.ts` declares what the canvas offers, and each view and owner
+declares the part it uses with `Pick`. `canvas-names.ts` keeps each member that
+moved to an owner under its old name on the canvas. A person's edited profile
+copy is kept while the other files are updated, so keep those names and every
+export, and do not make a file import a new export from an existing file. Put a
+new export in a new file.
+
 `panel-view.ts` renders one Terminal or Vessel panel and its common controls.
 `navigation-view.ts` renders the sidebar, Fleet tabs and bottom context.
 `panels.ts` selects the current groups and visible members from the owner's

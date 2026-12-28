@@ -1,8 +1,8 @@
 diff --git a/desktop/canvas/panel-view.js b/desktop/canvas/panel-view.js
-index d8673b03..884928dc 100644
+index 634f2894..028d5805 100644
 --- a/desktop/canvas/panel-view.js
 +++ b/desktop/canvas/panel-view.js
-@@ -117,19 +117,13 @@ function followDock(workspace, seen, dock, cx) {
+@@ -132,19 +132,13 @@ function followDock(workspace, seen, dock, cx) {
    });
  }
  function focusDocked(workspace, cx) {
@@ -28,13 +28,13 @@ index d8673b03..884928dc 100644
  const SWITCHES = ["select-fleet", "select-voyage"];
  function switched(action, result) {
 diff --git a/desktop/canvas/panel-view.ts b/desktop/canvas/panel-view.ts
-index 3652e594..49c834e8 100644
+index d1fd589a..eff1a11c 100644
 --- a/desktop/canvas/panel-view.ts
 +++ b/desktop/canvas/panel-view.ts
-@@ -159,19 +159,13 @@ function followDock(
+@@ -220,19 +220,13 @@ function followDock(
  }
  
- function focusDocked(workspace: Canvas, cx: AsyncContext) {
+ function focusDocked(workspace: PanelHost, cx: AsyncContext) {
 -  const home = workspace.layout?.context.kind === "workspace";
 -  if (!home) moveFocus(workspace, "opening", cx);
 +  moveFocus(workspace, "opening", cx);
