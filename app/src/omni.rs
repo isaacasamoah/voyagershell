@@ -2,6 +2,7 @@ use crate::{
     audio_io::{base64, parse_wav, plain_level, samples_wav},
     client::{Client, ProgramReply, ProgramRequest, ProgramSpec},
     http1,
+    settings::Choices,
     speech::{
         Clip, Fault, Hearing, Kept, Phrase, Piece, SAMPLE_RATE, Speaking, Utterance, clean_heard,
         hearing_prompt,
@@ -18,6 +19,7 @@ use std::{
     sync::Arc,
     time::{Duration, Instant},
 };
+use voyager_contract::settings::SpokenVoice;
 
 pub const DIRECTORY_VARIABLE: &str = "VOYAGER_OMNI_DIR";
 pub const SERVER_VARIABLE: &str = "VOYAGER_OMNI_SERVER";
@@ -27,7 +29,6 @@ const NAME: &str = "voice-engine";
 const MODEL: &str = "LFM3-Omni-2B-Q4_K_M.gguf";
 const PROJECTOR: &str = "mmproj-LFM3-Omni-2B-Q4_K_M.gguf";
 const SNAPSHOTS: &str = "models--LiquidAI--LFM3-Omni-2B-GGUF/snapshots";
-const VOICE: &str = "female";
 const READY_WITHIN: Duration = Duration::from_secs(120);
 const REQUEST_WITHIN: Duration = Duration::from_secs(30);
 const HEARING_TOKENS_AT_LEAST: usize = 120;
@@ -50,10 +51,11 @@ pub struct Settings {
     pub server: Option<PathBuf>,
     pub gpu_layers: u32,
     pub huggingface: PathBuf,
+    pub speaker: SpokenVoice,
 }
 
 impl Settings {
-    pub fn from_environment() -> Self {
+    pub fn resolve(choices: Choices) -> Self {
         let home = env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
         let cache = env::var_os("XDG_CACHE_HOME")
             .map(PathBuf::from)
@@ -64,16 +66,12 @@ impl Settings {
             .unwrap_or_else(|| cache.join("huggingface/hub"));
         let voice = cache.join("voyager/voice");
         Self {
-            directory: env::var_os(DIRECTORY_VARIABLE)
-                .map(PathBuf::from)
-                .unwrap_or_else(|| voice.join("omni")),
+            directory: choices.engine_folder.unwrap_or_else(|| voice.join("omni")),
             cache: voice,
-            server: env::var_os(SERVER_VARIABLE).map(PathBuf::from),
-            gpu_layers: env::var(GPU_LAYERS_VARIABLE)
-                .ok()
-                .and_then(|value| value.parse().ok())
-                .unwrap_or(0),
+            server: choices.server,
+            gpu_layers: choices.gpu_layers,
             huggingface,
+            speaker: choices.speaker,
         }
     }
 
@@ -238,15 +236,16 @@ pub fn stop(client: &Client, running: &Running, files: &Files) -> Result<(), Str
 
 pub struct Omni {
     port: u16,
+    speaker: SpokenVoice,
 }
 
 impl Omni {
-    pub fn new(port: u16) -> Self {
-        Self { port }
+    pub fn new(port: u16, speaker: SpokenVoice) -> Self {
+        Self { port, speaker }
     }
 
     fn speech(&self, text: &str, longest: Option<Duration>) -> Result<Clip, Fault> {
-        let body = json!({"input": text, "voice": VOICE, "stream": true}).to_string();
+        let body = json!({"input": text, "voice": self.speaker.name(), "stream": true}).to_string();
         let mut audio = Vec::new();
         let mut layout = None;
         let status = http1::stream(
@@ -362,7 +361,9 @@ impl Clips {
             .map(|meta| meta.len())
             .unwrap_or(0);
         Self {
-            folder: settings.clips().join(format!("omni-{size}-{VOICE}")),
+            folder: settings
+                .clips()
+                .join(format!("omni-{size}-{}", settings.speaker.name())),
         }
     }
 
@@ -472,7 +473,7 @@ pub struct Engine {
 pub fn bring_up(client: &Client, settings: &Settings) -> Result<Engine, String> {
     let files = locate(settings)?;
     let running = launch(client, &files, settings).map_err(|fault| fault.to_string())?;
-    let omni = Arc::new(Omni::new(running.port));
+    let omni = Arc::new(Omni::new(running.port, settings.speaker));
     match omni.warm() {
         Ok(()) => Ok(Engine {
             client: client.clone(),

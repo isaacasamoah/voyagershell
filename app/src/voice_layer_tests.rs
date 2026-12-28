@@ -392,7 +392,7 @@ impl Rig {
             waiting: &self.waiting,
             replies: &self.replies,
             backlog: Mutex::default(),
-            talk_over: self.talk_over,
+            talk_over: &self.talk_over,
             headphones: &self.headphones,
         }
     }
@@ -778,6 +778,7 @@ fn voice_is_ready_while_a_clip_is_still_rendering_and_keeps_it_once_rendered() {
         server: None,
         gpu_layers: 0,
         huggingface: root.join("hf"),
+        speaker: Default::default(),
     };
     let files = omni::Files {
         server: root.join("s"),
@@ -804,7 +805,7 @@ fn voice_is_ready_while_a_clip_is_still_rendering_and_keeps_it_once_rendered() {
                     vocabulary: Arc::new(Vec::new),
                     audio: Arc::new(Silent),
                     trace: Trace::off(),
-                    talk_over: TalkOver::Off,
+                    talk_over: Arc::new(TalkOver::Off),
                 },
             );
         })

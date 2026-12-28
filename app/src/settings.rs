@@ -1,5 +1,5 @@
 use crate::prompts::{self, Loaded, VOICE, VOYAGER};
-use serde_json::{Map, Value};
+use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::{
     fs,
@@ -7,7 +7,13 @@ use std::{
     path::{Path, PathBuf},
     sync::{Arc, Mutex, PoisonError},
 };
-use voyager_contract::settings::{BROKEN, CHANGED, Choice, Restart, RunningOn, Settings, View};
+use voyager_contract::settings::{
+    BROKEN, CHANGED, Choice, Restart, RunningOn, Settings, TalkOver, View,
+};
+
+mod choices;
+mod splice;
+pub use choices::{Choices, Overrides};
 
 pub const FILE: &str = "settings.json";
 pub const SCHEMA_FILE: &str = "settings.schema.json";
@@ -67,6 +73,7 @@ impl State {
 pub struct Store {
     path: Option<PathBuf>,
     state: Arc<Mutex<State>>,
+    overrides: Overrides,
 }
 
 impl Default for Store {
@@ -172,6 +179,7 @@ impl Store {
     pub fn unbound() -> Self {
         Self {
             path: None,
+            overrides: Overrides::default(),
             state: Arc::new(Mutex::new(State {
                 revision: ABSENT.into(),
                 good: Settings::default(),
@@ -206,7 +214,22 @@ impl Store {
         Self {
             path: Some(path),
             state: Arc::new(Mutex::new(state)),
+            overrides: Overrides::default(),
         }
+    }
+
+    pub fn overridden_by(self, overrides: Overrides) -> Self {
+        Self { overrides, ..self }
+    }
+
+    pub fn talk_over(&self) -> TalkOver {
+        self.overrides.talk_over(&self.state().good)
+    }
+
+    pub fn choices(&self) -> Choices {
+        let folder = self.path().and_then(Path::parent);
+        self.overrides
+            .resolve(&self.state().good, folder.unwrap_or(Path::new("")))
     }
 
     fn state(&self) -> std::sync::MutexGuard<'_, State> {
@@ -307,17 +330,12 @@ impl Store {
         if self.state().error.is_some() {
             return Err(BROKEN.into());
         }
-        let mut document = match read(path) {
-            Ok(None) => Map::new(),
-            Ok(Some(bytes)) => match serde_json::from_slice::<Value>(&bytes) {
-                Ok(Value::Object(map)) => map,
-                _ => return Err(BROKEN.into()),
-            },
+        let source = match read(path) {
+            Ok(bytes) => bytes.map(String::from_utf8),
             Err(_) => return Err(BROKEN.into()),
         };
-        set(&mut document, key, value)?;
-        let written = serde_json::to_vec_pretty(&Value::Object(document))
-            .map_err(|error| error.to_string())?;
+        let source = source.transpose().map_err(|_| BROKEN.to_owned())?;
+        let written = edited(source.as_deref(), key, value)?.into_bytes();
         parse(&written).map_err(|error| format!("{key} was not written: {error}"))?;
         let staged = path.with_extension("json.tmp");
         fs::write(&staged, &written)
@@ -328,29 +346,25 @@ impl Store {
     }
 }
 
-fn set(document: &mut Map<String, Value>, key: &str, value: &str) -> Result<(), String> {
-    match key {
-        AGENT_KEY => {
-            if !agent_known(value) {
-                return Err(unknown_agent(value));
-            }
-            let voyager = document
-                .entry("voyager")
-                .or_insert_with(|| Value::Object(Map::new()));
-            let Value::Object(voyager) = voyager else {
-                return Err(BROKEN.into());
-            };
-            voyager.insert("agent".into(), Value::String(value.into()));
-            Ok(())
-        }
-        other => Err(format!("{other} is not a setting")),
+fn edited(source: Option<&str>, key: &str, value: &str) -> Result<String, String> {
+    if key != AGENT_KEY {
+        return Err(format!("{key} is not a setting"));
     }
+    if !agent_known(value) {
+        return Err(unknown_agent(value));
+    }
+    match source {
+        Some(source) => splice::set(source, &["voyager", "agent"], &Value::from(value)),
+        None => serde_json::to_string_pretty(&serde_json::json!({"voyager": {"agent": value}})),
+    }
+    .map_err(|_| BROKEN.into())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::voyager_agent::choices;
+    use voyager_contract::settings::SpokenVoice;
 
     fn profile(name: &str) -> PathBuf {
         let path = std::env::temp_dir().join(format!(
@@ -555,6 +569,95 @@ mod tests {
         assert_eq!(Store::load(&profile).agent(), None);
         fs::write(profile.join(FILE), "{ not json").unwrap();
         assert_eq!(Store::load(&profile).agent(), None);
+        fs::remove_dir_all(profile).unwrap();
+    }
+
+    fn everything() -> &'static str {
+        r#"{"reducedMotion":true,"voice":{"talkOver":"off","speaker":"male","gpuLayers":7,"server":"engine/llama-server","engineFolder":"/opt/engine"}}"#
+    }
+
+    fn variables(name: &str) -> Option<std::ffi::OsString> {
+        Some(
+            match name {
+                "VOYAGER_VOICE_TALK_OVER" => "ON",
+                "VOYAGER_OMNI_GPU_LAYERS" => "999",
+                "VOYAGER_OMNI_SERVER" => "/run/llama-server",
+                "VOYAGER_OMNI_DIR" => "/run/engine",
+                _ => return None,
+            }
+            .into(),
+        )
+    }
+
+    #[test]
+    fn the_files_voice_and_motion_choices_apply_and_an_edit_applies_while_running() {
+        let profile = profile("choices");
+        assert_eq!(Store::load(&profile).choices(), Choices::default());
+        fs::write(profile.join(FILE), everything()).unwrap();
+        let store = Store::load(&profile);
+        assert_eq!(
+            store.choices(),
+            Choices {
+                talk_over: TalkOver::Off,
+                speaker: SpokenVoice::Male,
+                gpu_layers: 7,
+                server: Some(profile.join("engine/llama-server")),
+                engine_folder: Some("/opt/engine".into()),
+                reduced_motion: true,
+            }
+        );
+        fs::write(profile.join(FILE), r#"{"voice":{"talkOver":"on"}}"#).unwrap();
+        assert!(store.reload());
+        assert_eq!(store.talk_over(), TalkOver::On);
+        fs::write(profile.join(FILE), r#"{"voice":{"talkOver":"yes"}}"#).unwrap();
+        assert!(store.reload());
+        assert_eq!(store.talk_over(), TalkOver::On);
+        assert!(view(&store, idle()).error.is_some());
+        fs::remove_dir_all(profile).unwrap();
+    }
+
+    #[test]
+    fn a_set_variable_wins_for_the_run_and_the_file_keeps_every_byte() {
+        let profile = profile("variables");
+        fs::write(profile.join(FILE), everything()).unwrap();
+        let store = Store::load(&profile).overridden_by(Overrides::read(variables));
+        store.write_profile_files().unwrap();
+        let choices = store.choices();
+        assert_eq!(choices.talk_over, TalkOver::On);
+        assert_eq!(choices.gpu_layers, 999);
+        assert_eq!(choices.server, Some("/run/llama-server".into()));
+        assert_eq!(choices.engine_folder, Some("/run/engine".into()));
+        assert_eq!(choices.speaker, SpokenVoice::Male);
+        assert_eq!(
+            fs::read_to_string(profile.join(FILE)).unwrap(),
+            everything()
+        );
+        let unknown =
+            Overrides::read(|name| (name != "VOYAGER_REDUCED_MOTION").then(|| "seven".into()));
+        let choices = Store::load(&profile).overridden_by(unknown).choices();
+        assert_eq!(choices.talk_over, TalkOver::Auto);
+        assert_eq!(choices.gpu_layers, 0);
+        assert!(choices.reduced_motion);
+        fs::remove_dir_all(profile).unwrap();
+    }
+
+    #[test]
+    fn a_change_from_settings_keeps_the_persons_layout_and_other_choices() {
+        let (first, second) = pair();
+        let profile = profile("layout");
+        let written = format!(
+            "{{\n\t\"voice\": {{ \"talkOver\": \"off\" }},\n\t\"voyager\": {{ \"agent\": \"{}\" }}\n}}\n",
+            first.id
+        );
+        fs::write(profile.join(FILE), &written).unwrap();
+        let store = Store::load(&profile);
+        store
+            .change(&store.revision(), AGENT_KEY, &second.id)
+            .unwrap();
+        assert_eq!(
+            fs::read_to_string(profile.join(FILE)).unwrap(),
+            written.replace(&first.id, &second.id)
+        );
         fs::remove_dir_all(profile).unwrap();
     }
 

@@ -11,7 +11,6 @@ use crate::{
     voice_adapter::{Adapter, Event, Phase, Seam, Wanted},
     voice_parts::{Audio, Finish, Frames, Headphones, Reply, SendFailure, Speaker, Trace, Waiting},
     voice_pieces::{Ear, Hearer, Tries},
-    voice_settings::TalkOver,
     voice_speaker,
     voice_talk_over::Sounding,
     voyager_adapter::Voyager,
@@ -25,6 +24,7 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
+use voyager_contract::settings::TalkOver;
 
 pub use crate::voice_parts::Vocabulary;
 
@@ -46,7 +46,7 @@ struct Exchange<'a> {
     waiting: &'a Waiting,
     replies: &'a Replies,
     backlog: Mutex<VecDeque<Vec<i16>>>,
-    talk_over: TalkOver,
+    talk_over: &'a dyn TalkOverNow,
     headphones: &'a Headphones,
 }
 
@@ -100,7 +100,7 @@ impl Exchange<'_> {
             Err(error) => return Listened::NoMicrophone(error.to_string()),
         };
         self.trace.mark("capture-open");
-        if self.talk_over == TalkOver::Auto {
+        if self.talk_over.now() == TalkOver::Auto {
             self.headphones.ask();
         }
         let rate = self.clips.rate().unwrap_or(24_000);
@@ -172,7 +172,7 @@ impl Exchange<'_> {
                     self.close(hearer, speech, gate.take(), Tries::Twice);
                     self.trace.mark("utterance-ended");
                     self.seam.report(Event::Status(Phase::Hearing, None));
-                    if self.talk_over == TalkOver::Auto {
+                    if self.talk_over.now() == TalkOver::Auto {
                         self.headphones.ask();
                     }
                     let heard = Turn {
@@ -315,6 +315,7 @@ impl Exchange<'_> {
 
     fn microphone_stays_open(&self) -> bool {
         self.talk_over
+            .now()
             .keeps_microphone_open(|| self.headphones.latest())
     }
 
@@ -578,6 +579,22 @@ impl Exchange<'_> {
     }
 }
 
+pub(crate) trait TalkOverNow: Send + Sync {
+    fn now(&self) -> TalkOver;
+}
+
+impl TalkOverNow for Client {
+    fn now(&self) -> TalkOver {
+        self.talk_over()
+    }
+}
+
+impl TalkOverNow for TalkOver {
+    fn now(&self) -> TalkOver {
+        *self
+    }
+}
+
 struct Ready<E> {
     engine: Arc<E>,
     store: Clips,
@@ -586,7 +603,7 @@ struct Ready<E> {
     vocabulary: Vocabulary,
     audio: Arc<dyn Audio>,
     trace: Trace,
-    talk_over: TalkOver,
+    talk_over: Arc<dyn TalkOverNow>,
 }
 
 fn serve_ready<E>(seam: &Seam, ready: Ready<E>)
@@ -604,10 +621,7 @@ where
     seam.report(Event::Status(Phase::Ready, None));
     let waiting = Arc::new(Waiting::default());
     let replies = ready.replies.clone();
-    let headphones = match ready.talk_over {
-        TalkOver::Auto => Headphones::probe(ready.audio.clone()),
-        TalkOver::On | TalkOver::Off => Headphones::fixed(false),
-    };
+    let headphones = Headphones::probe(ready.audio.clone());
     voice_speaker::spawn(voice_speaker::Parts {
         speaking: ready.engine.clone(),
         clips: kept.clone(),
@@ -628,7 +642,7 @@ where
         waiting: &waiting,
         replies: &replies,
         backlog: Mutex::default(),
-        talk_over: ready.talk_over,
+        talk_over: ready.talk_over.as_ref(),
         headphones: &headphones,
     }
     .serve(MICROPHONE_RETRY);
@@ -642,7 +656,6 @@ pub struct Local {
     vocabulary: Vocabulary,
     audio: Arc<dyn Audio>,
     trace: Trace,
-    talk_over: TalkOver,
 }
 
 impl Local {
@@ -663,7 +676,6 @@ impl Local {
             vocabulary,
             audio,
             trace,
-            talk_over: TalkOver::from_environment(),
         }
     }
 }
@@ -678,7 +690,6 @@ impl Adapter for Local {
             vocabulary,
             audio,
             trace,
-            talk_over,
         } = *self;
         while !client.wait_ready(READY_POLL) {
             if seam.shutting_down() {
@@ -703,7 +714,7 @@ impl Adapter for Local {
                 vocabulary,
                 audio,
                 trace,
-                talk_over,
+                talk_over: Arc::new(client.clone()),
             },
         );
         if let Err(error) = omni::stop(&engine.client, &engine.running, &engine.files) {

@@ -16,6 +16,88 @@ pub struct Settings {
     #[serde(default, skip_serializing_if = "VoyagerSettings::is_empty")]
     #[schemars(description = "Settings for Voyager, the app's own agent.")]
     pub voyager: VoyagerSettings,
+    #[serde(default, skip_serializing_if = "VoiceSettings::is_empty")]
+    #[schemars(
+        description = "Settings for voice. A VOYAGER_VOICE_ or VOYAGER_OMNI_ variable, where one is named below, wins over its key while it is set."
+    )]
+    pub voice: VoiceSettings,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(
+        description = "Keeps the avatar still, as the system's reduced motion setting does. It takes effect at the app's next start. VOYAGER_REDUCED_MOTION, when set, turns it on."
+    )]
+    pub reduced_motion: Option<bool>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct VoiceSettings {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(
+        description = "Whether the microphone stays open while Voyager speaks, so that speech stops it. Without it, auto, which is open only with headphones. A change applies while the app runs. VOYAGER_VOICE_TALK_OVER wins."
+    )]
+    pub talk_over: Option<TalkOver>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(
+        description = "The voice Voyager speaks with. Without it, female. It takes effect at the app's next start."
+    )]
+    pub speaker: Option<SpokenVoice>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(
+        description = "The number of the voice model's layers to run on the GPU. Without it, 0. It takes effect at the app's next start. VOYAGER_OMNI_GPU_LAYERS wins."
+    )]
+    pub gpu_layers: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(
+        description = "The llama.cpp server that runs the voice engine. A relative path starts in this file's folder. Without it, llama-server in the engine folder. It takes effect at the app's next start. VOYAGER_OMNI_SERVER wins."
+    )]
+    pub server: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(
+        description = "The folder that holds the voice engine and its model. A relative path starts in this file's folder. Without it, voyager/voice/omni in the cache folder. It takes effect at the app's next start. VOYAGER_OMNI_DIR wins."
+    )]
+    pub engine_folder: Option<String>,
+}
+
+impl VoiceSettings {
+    fn is_empty(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum TalkOver {
+    #[default]
+    Auto,
+    On,
+    Off,
+}
+
+impl TalkOver {
+    pub fn keeps_microphone_open(self, headphones: impl FnOnce() -> bool) -> bool {
+        match self {
+            Self::On => true,
+            Self::Off => false,
+            Self::Auto => headphones(),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum SpokenVoice {
+    #[default]
+    Female,
+    Male,
+}
+
+impl SpokenVoice {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Female => "female",
+            Self::Male => "male",
+        }
+    }
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize, JsonSchema)]

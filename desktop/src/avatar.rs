@@ -799,6 +799,7 @@ impl Binding {
         let window_epoch = Rc::new(Cell::new(0));
         let targets = Rc::default();
         let primary_speech = Rc::new(Cell::new(true));
+        let still = client.choices().reduced_motion;
         let avatar = cx.new(|cx| Avatar {
             client,
             version: 0,
@@ -809,10 +810,7 @@ impl Binding {
             dock_receipt: String::new(),
             drag: None,
             geometry: Rc::clone(&targets),
-            motion: Motion::new(
-                prepared.pack,
-                cx.reduce_motion() || std::env::var_os("VOYAGER_REDUCED_MOTION").is_some(),
-            ),
+            motion: Motion::new(prepared.pack, cx.reduce_motion() || still),
             workspace,
             floating: None,
             opening: None,

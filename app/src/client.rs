@@ -381,6 +381,14 @@ impl Client {
         self.settings.reload() | self.restart.take_moved()
     }
 
+    pub fn choices(&self) -> crate::settings::Choices {
+        self.settings.choices()
+    }
+
+    pub fn talk_over(&self) -> voyager_contract::settings::TalkOver {
+        self.settings.talk_over()
+    }
+
     fn settings_entry_agent(&self) -> Option<String> {
         let launches = self
             .settings

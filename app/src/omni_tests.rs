@@ -9,6 +9,7 @@ fn settings(root: &Path) -> Settings {
         server: None,
         gpu_layers: 0,
         huggingface: root.join("hf"),
+        speaker: Default::default(),
     }
 }
 
@@ -371,7 +372,9 @@ fn endless_speech() -> (u16, std::thread::JoinHandle<usize>) {
 #[test]
 fn a_clip_render_that_runs_on_is_cut_once_it_passes_the_clip_limit() {
     let (port, server) = endless_speech();
-    let clip = Omni::new(port).render(Phrase::Sent).unwrap();
+    let clip = Omni::new(port, Default::default())
+        .render(Phrase::Sent)
+        .unwrap();
     let limit = bytes_within(longest(Phrase::Sent.words()), 24_000);
     assert!(clip.pcm.len() > limit, "{} <= {limit}", clip.pcm.len());
     assert!(

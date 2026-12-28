@@ -173,7 +173,7 @@ pub fn run(profile: PathBuf, session: String, inspect: Option<PathBuf>) -> Resul
     let voice = voyager_app::voice_adapter::start(
         Box::new(voyager_app::voice_layer::Local::new(
             client.clone(),
-            voyager_app::omni::Settings::from_environment(),
+            voyager_app::omni::Settings::resolve(client.choices()),
             voyager,
             client.replies(),
             {

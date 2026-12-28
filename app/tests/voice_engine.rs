@@ -70,6 +70,7 @@ fn engine_folder(root: &Path) -> Settings {
         server: None,
         gpu_layers: 0,
         huggingface: root.join("hub"),
+        speaker: Default::default(),
     }
 }
 

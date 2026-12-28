@@ -1,12 +1,11 @@
 diff --git a/app/src/voice_layer.rs b/app/src/voice_layer.rs
-index 9e77450e..fba502fe 100644
 --- a/app/src/voice_layer.rs
 +++ b/app/src/voice_layer.rs
-@@ -600,6 +600,7 @@ where
+@@ -619,6 +619,7 @@ where
          },
      );
      seam.report(Event::Status(Phase::Ready, None));
 +    let _open = ready.audio.microphone();
      let waiting = Arc::new(Waiting::default());
      let replies = ready.replies.clone();
-     let headphones = match ready.talk_over {
+     let headphones = Headphones::probe(ready.audio.clone());

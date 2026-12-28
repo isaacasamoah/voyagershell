@@ -1,11 +1,10 @@
 diff --git a/app/src/voice_layer.rs b/app/src/voice_layer.rs
-index 9e77450e..e57cd971 100644
 --- a/app/src/voice_layer.rs
 +++ b/app/src/voice_layer.rs
-@@ -312,7 +312,7 @@ impl Exchange<'_> {
- 
+@@ -316,7 +316,7 @@ impl Exchange<'_> {
      fn microphone_stays_open(&self) -> bool {
          self.talk_over
+             .now()
 -            .keeps_microphone_open(|| self.headphones.latest())
 +            .keeps_microphone_open(|| self.headphones.latest() || true)
      }
