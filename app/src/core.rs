@@ -25,8 +25,8 @@ use std::{
 
 mod connection;
 pub(crate) use connection::LayoutKeep;
+use connection::{Attaches, Replies, Streams, enqueue, lost};
 pub use connection::{Core, Error, MAX_INPUT_BYTES};
-use connection::{Streams, enqueue, lost};
 mod hello;
 pub use hello::{Incompatible, MINIMUM_CORE};
 mod pending;
@@ -34,8 +34,7 @@ pub(crate) use pending::Pending;
 pub(crate) use pending::{DEADLINE, PROCESS_EFFECTS, PROCESS_READS};
 mod reader;
 mod viewer;
-use pending::Replies;
-use reader::{Attaches, Reader};
+use reader::Reader;
 use viewer::Lease;
 pub use viewer::{Viewer, WeakViewer};
 
@@ -56,7 +55,7 @@ impl Core {
     fn write_frame(frame: &Frame, input: &mut impl Write) -> std::io::Result<()> {
         let terminal = frame.channel != 0 && frame.kind == 0;
         if terminal {
-            crate::typing_trace::transport(
+            crate::diagnostics::transport(
                 "input_write_started",
                 frame.channel,
                 frame.payload.len(),
@@ -64,7 +63,7 @@ impl Core {
         }
         let result = frame.write_to(input).and_then(|()| input.flush());
         if terminal {
-            crate::typing_trace::transport(
+            crate::diagnostics::transport(
                 if result.is_ok() {
                     "input_write_finished"
                 } else {

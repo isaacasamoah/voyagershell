@@ -1,17 +1,14 @@
-use super::connection::{Core, Error, disconnected};
+use super::connection::{Core, Error, Replies, disconnected};
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 use std::{
-    collections::HashMap,
     marker::PhantomData,
     sync::{
-        Arc, Mutex, OnceLock,
-        mpsc::{self, Receiver, SyncSender},
+        OnceLock,
+        mpsc::{self, Receiver},
     },
     time::{Duration, Instant},
 };
-
-pub(super) type Replies = Arc<Mutex<HashMap<u64, SyncSender<Value>>>>;
 
 pub(crate) const PROCESS_EFFECTS: usize = 8;
 const ADMINISTRATOR_READS: usize = 1;

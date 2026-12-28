@@ -8,7 +8,6 @@ const ROOT = path.resolve(__dirname, "../..");
 const EMPTY = new Snapshot(ROOT, new Map(), new Map());
 
 const NO_KNOWN = "known: []\n";
-const NO_INTENDED = "edges: []\n";
 const NO_TABLE = "contexts: []\nterms: []\n";
 
 const real = (name) => fs.readFileSync(path.join(__dirname, name), "utf8");
@@ -124,37 +123,22 @@ function snapshotOf(tree) {
   return EMPTY.with(tree);
 }
 
-function sources({ rules, known, intended, table }, written) {
+function sources({ rules, known, table }) {
   return {
     rules: () => rules,
     principles: () => PRINCIPLES,
     known: () => known,
-    intended: () => intended,
     table: () => table,
-    writeIntended: (text) => written.push(text),
-    intendedName: "intended.yaml",
   };
 }
 
 function runOn(
   snapshot,
-  {
-    rules,
-    known: recorded = NO_KNOWN,
-    intended = NO_INTENDED,
-    table = NO_TABLE,
-    write: writing = false,
-  },
+  { rules, known: recorded = NO_KNOWN, table = NO_TABLE },
 ) {
-  const written = [];
-  const result = attempt(() =>
-    gate({
-      snapshot,
-      sources: sources({ rules, known: recorded, intended, table }, written),
-      write: writing,
-    }),
+  return attempt(() =>
+    gate({ snapshot, sources: sources({ rules, known: recorded, table }) }),
   );
-  return { ...result, written: written[0] };
 }
 
 function run(tree, options) {

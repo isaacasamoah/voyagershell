@@ -1,7 +1,7 @@
 use super::*;
-use crate::speech::Standing;
 use crate::spoken::{app_prompt, is_app, is_spoken, prompt};
-use crate::voice_reply::{Line, Watcher};
+use crate::voice::reply::{Line, Watcher};
+use crate::voice::speech::Standing;
 use crate::voyager;
 use crate::voyager::agent::ServedEvent;
 use voyager_principles::serves;

@@ -1,64 +1,6 @@
-use crate::workspace::Model;
-use serde::Deserialize;
-use std::{
-    collections::HashMap,
-    sync::{Arc, Mutex},
-};
-use voyager_contract::{
-    CoreTerminalId, Layout,
-    caller::Caller,
-    launch::Launch,
-    place::{LABEL, Place},
-};
-
-#[derive(Deserialize)]
-pub(crate) struct Origin {
-    #[serde(default)]
-    labels: HashMap<String, String>,
-    #[serde(default)]
-    argv: Vec<String>,
-    #[serde(default)]
-    cwd: String,
-    #[serde(default)]
-    name: Option<String>,
-}
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub(crate) struct Labelled {
-    pub(crate) terminal: CoreTerminalId,
-    pub(crate) place: Result<Place, String>,
-    pub(crate) cwd: String,
-    pub(crate) launch: Launch,
-    pub(crate) name: Option<String>,
-}
-
-impl Labelled {
-    pub(crate) fn of(address: &str, origin: Origin) -> Option<Self> {
-        let value = origin.labels.get(LABEL)?;
-        let program = origin.argv.first().and_then(|program| {
-            std::path::Path::new(program)
-                .file_name()
-                .and_then(|name| name.to_str())
-                .map(|name| name.trim_end_matches(".exe").to_owned())
-        });
-        Some(Self {
-            terminal: CoreTerminalId(address.into()),
-            place: value
-                .parse()
-                .map_err(|error| format!("Terminal {address} was not placed: {error}")),
-            cwd: origin.cwd,
-            name: origin.name,
-            launch: match program {
-                Some(program) if crate::agent_programs::is_agent_program(&program) => {
-                    Launch::Program {
-                        argv: vec![program],
-                    }
-                }
-                _ => Launch::Terminal,
-            },
-        })
-    }
-}
+use crate::{activity::Labelled, workspace::Model};
+use std::sync::{Arc, Mutex};
+use voyager_contract::{CoreTerminalId, Layout, caller::Caller};
 
 pub(crate) enum Unsaved {
     Refused(String),
@@ -160,8 +102,12 @@ impl Adoptions {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::activity::{Activity, Report};
+    use crate::activity::{Activity, Origin, Report};
     use serde_json::{Value, json};
+    use voyager_contract::{
+        launch::Launch,
+        place::{LABEL, Place},
+    };
 
     fn event(seq: u64, terminal: &str, data: Value) -> Value {
         json!({"jsonrpc":"2.0","method":"event","params":{"seq":seq,"type":"created","terminal":terminal,"data":data}})

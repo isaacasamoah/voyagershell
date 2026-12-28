@@ -412,9 +412,9 @@ fn a_spoken_claude_prompt_with_an_id_is_recorded_as_spoken_never_as_app() {
 
 #[test]
 fn a_claude_app_prompt_and_its_ready_reply_are_never_spoken_or_noted_in_the_chat() {
-    use crate::speech::Standing;
     use crate::spoken::Kind;
-    use crate::voice_reply::{Line, Watcher};
+    use crate::voice::reply::{Line, Watcher};
+    use crate::voice::speech::Standing;
     let call = answering(workspace());
     let turns = Mutex::new(TurnLedger::default());
     let replies = Replies::default();

@@ -25,12 +25,15 @@ function matcher(patterns) {
   return (id) => regexes.some((regex) => regex.test(id));
 }
 
-function topModule(id) {
-  const parts = id.replace(/^rs:/, "").split("::");
-  return parts.length < 2 ? null : `rs:${parts[0]}::${parts[1]}`;
+function siblings(from, to) {
+  const left = from.split("::");
+  const right = to.split("::");
+  const split = left.findIndex((part, index) => part !== right[index]);
+  if (split < 1 || split >= right.length) return null;
+  return [left, right].map((parts) => parts.slice(0, split + 1).join("::"));
 }
 
-const UNIT = { uses: topModule, imports: (id) => id };
+const ENDS = { uses: siblings, imports: (from, to) => [from, to] };
 
 const SEPARATOR = { uses: "::" };
 
@@ -60,14 +63,13 @@ function childCycles(edges, kind) {
 }
 
 function cycles(edges, kind) {
-  const unit = UNIT[kind];
-  if (!unit) throw new Error(`No cycle unit for edge kind ${kind}`);
+  const ends = ENDS[kind];
+  if (!ends) throw new Error(`No cycle unit for edge kind ${kind}`);
   const graph = new Map();
   for (const edge of edges) {
     if (edge.kind !== kind) continue;
-    const from = unit(edge.from);
-    const to = unit(edge.to);
-    if (!from || !to || from === to) continue;
+    const [from, to] = ends(edge.from, edge.to) ?? [];
+    if (from === to) continue;
     if (!graph.has(from)) graph.set(from, new Set());
     graph.get(from).add(to);
     if (!graph.has(to)) graph.set(to, new Set());
@@ -183,7 +185,7 @@ function violations(rule, facts) {
     const outside = matcher(rule.exclude);
     return facts.files
       .filter((file) => inside(file) && !outside(file))
-      .map((file) => ({ id: `${rule.id}: ${file}`, at: file, fix: rule.fix }));
+      .map((file) => ({ id: `${rule.id}: ${file}`, at: file }));
   }
   if (rule.check === "max_lines") {
     const inside = matcher(rule.roots);
@@ -229,9 +231,9 @@ function violations(rule, facts) {
       .ownership(facts.contexts, facts.sizes)
       .map((item) => ({ ...item, id: `${rule.id}: ${item.id}` }));
   }
-  if (rule.check === "intended_edges") {
+  if (rule.check === "context_direction") {
     return ownersOf
-      .intendedViolations(facts.crossEdges, facts.intended)
+      .direction(facts.contexts, facts.nodes, facts.edges)
       .map((item) => ({ ...item, id: `${rule.id}: ${item.id}` }));
   }
   throw new Error(`Rule ${rule.id} has unknown check ${rule.check}`);
@@ -254,21 +256,17 @@ function fromDisk({
   rules = path.join(HERE, "rules.yaml"),
   principles = path.join(HERE, "../native/declared-invariants.toml"),
   known = path.join(HERE, "known-violations.yaml"),
-  intended = path.join(HERE, "intended.yaml"),
 }) {
   const text = (file) => fs.readFileSync(file, "utf8");
   return {
     rules: () => text(rules),
     principles: () => principleIds(text(principles)),
     known: () => text(known),
-    intended: () => text(intended),
     table: (name) => text(path.join(path.dirname(rules), name)),
-    writeIntended: (body) => fs.writeFileSync(intended, body),
-    intendedName: path.basename(intended),
   };
 }
 
-function gate({ snapshot, sources, write = false }) {
+function gate({ snapshot, sources }) {
   const ruleList = parse(sources.rules()).rules;
   const principles = sources.principles();
   for (const rule of ruleList)
@@ -309,23 +307,9 @@ function gate({ snapshot, sources, write = false }) {
         ]),
       ]),
   );
-  const contexts = parse(sources.table("vocabulary.yaml")).contexts;
-  const crossEdges = ownersOf.crossEdges(
-    contexts,
-    observation.observed.nodes,
-    observation.observed.edges,
-  );
-  if (write) {
-    sources.writeIntended(ownersOf.intendedText(crossEdges));
-    return {
-      report: `wrote ${crossEdges.length} cross-owner edges to ${sources.intendedName}\n`,
-      ok: true,
-    };
-  }
   const facts = {
-    contexts,
-    crossEdges,
-    intended: ownersOf.loadIntended(sources.intended()),
+    contexts: parse(sources.table("vocabulary.yaml")).contexts,
+    nodes: observation.observed.nodes,
     terms: observation.scanned,
     problems: new Map(
       [...vocabularies].map(([id, { raw, table }]) => [
@@ -353,7 +337,8 @@ function gate({ snapshot, sources, write = false }) {
         );
   const found = new Map();
   for (const rule of ruleList)
-    for (const item of violations(rule, facts)) found.set(item.id, item);
+    for (const item of violations(rule, facts))
+      found.set(item.id, { fix: rule.fix, ...item });
   const recorded = new Map(entries.map((entry) => [entry.id, entry]));
   const fresh = [];
   const stale = [];
@@ -361,9 +346,9 @@ function gate({ snapshot, sources, write = false }) {
     const entry = recorded.get(id);
     const where = item.at ? ` (${item.at})` : "";
     if (!entry) {
-      (item.label === "STALE" ? stale : fresh).push(
+      fresh.push(
         item.count === undefined
-          ? `${item.label ?? "NEW"} ${id}${where}${item.fix ? `, ${item.fix}` : ""}`
+          ? `NEW ${id}${where}${item.fix ? `, ${item.fix}` : ""}`
           : `NEW ${id} has ${item.count} ${item.unit}, over the limit of ${item.limit}`,
       );
     } else if (item.count !== undefined) {
@@ -423,9 +408,7 @@ function main(
       sources: fromDisk({
         rules: option("--rules") && path.resolve(option("--rules")),
         known: option("--known") && path.resolve(option("--known")),
-        intended: option("--intended") && path.resolve(option("--intended")),
       }),
-      write: args.includes("--write-intended"),
     }),
   );
 }

@@ -571,7 +571,7 @@ function readPath(bare, start) {
           if (char === "{") depth += 1;
           else if (char === "}") depth -= 1;
           if ((char === "," && depth === 1) || depth === 0) {
-            walk(itemStart, list);
+            if (bare.slice(itemStart, index).trim()) walk(itemStart, list);
             itemStart = index + 1;
           }
           if (depth === 0) break;

@@ -1,17 +1,13 @@
-use super::connection::{Core, Stream, Streams, TOTAL_LIMIT, VIEW_LIMIT, lost};
-use super::pending::Replies;
+use super::connection::{Attaches, Core, Replies, Stream, Streams, TOTAL_LIMIT, VIEW_LIMIT, lost};
 use crate::{
     activity::{Activity, Lapse},
     wire::Frame,
 };
 use serde_json::Value;
 use std::{
-    collections::HashSet,
     io::Read,
     sync::{Arc, Mutex, OnceLock, mpsc::SyncSender},
 };
-
-pub(super) type Attaches = Arc<Mutex<HashSet<u64>>>;
 
 pub(super) struct Reader {
     pub(super) streams: Arc<Mutex<Streams>>,
@@ -52,7 +48,7 @@ impl Reader {
             (0, _) => Ok(()),
             (channel, 0) => {
                 if terminal_channel {
-                    crate::typing_trace::transport(
+                    crate::diagnostics::transport(
                         "output_frame_received",
                         channel,
                         frame.payload.len(),

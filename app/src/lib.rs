@@ -17,6 +17,7 @@ pub mod core;
 mod core_endpoint;
 #[cfg(test)]
 mod core_session;
+pub mod core_shapes;
 pub mod core_state;
 pub mod diagnostics;
 mod families;
@@ -54,11 +55,4 @@ mod tests;
 
 pub mod wire;
 
-pub mod core_shapes {
-    typify::import_types!("core-schema.json");
-}
-
 pub mod voice;
-pub use voice::{reply as voice_reply, speech};
-
-use diagnostics as typing_trace;

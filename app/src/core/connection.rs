@@ -1,7 +1,7 @@
-use super::{pending::Replies, reader::Attaches};
 use crate::{activity::Activity, wire::Frame};
+use serde_json::Value;
 use std::{
-    collections::{HashMap, VecDeque},
+    collections::{HashMap, HashSet, VecDeque},
     process::Child,
     sync::{Arc, Mutex, OnceLock, mpsc::SyncSender},
 };
@@ -9,6 +9,9 @@ use std::{
 pub(super) const VIEW_LIMIT: usize = 1024 * 1024;
 pub(super) const TOTAL_LIMIT: usize = 16 * 1024 * 1024;
 pub const MAX_INPUT_BYTES: usize = 65536;
+
+pub(super) type Replies = Arc<Mutex<HashMap<u64, SyncSender<Value>>>>;
+pub(super) type Attaches = Arc<Mutex<HashSet<u64>>>;
 
 #[derive(Clone, Debug)]
 pub enum Error {
