@@ -10,7 +10,10 @@ const workspaceSource = require("./workspace-fixture.cjs");
 const root = path.join(__dirname, "..");
 const git = (...args) =>
   execFileSync("git", args, { cwd: root, encoding: "utf8" });
-const current = (file) => fs.readFileSync(path.join(root, file), "utf8");
+const current = (file) =>
+  fs.existsSync(path.join(root, file))
+    ? fs.readFileSync(path.join(root, file), "utf8")
+    : "";
 const parse = (source) =>
   ts.createSourceFile("source.ts", source, ts.ScriptTarget.ES2022, true);
 
@@ -18,7 +21,10 @@ function release() {
   const [tag] = git("tag", "--list", "v*", "--sort=-version:refname").split(
     "\n",
   );
-  assert.ok(tag, "no release tag here; run git fetch --tags");
+  assert.ok(
+    tag,
+    "no release tag here; fetch the tags from the upstream repository: git fetch https://github.com/isaacasamoah/voyagershell --tags",
+  );
   return tag;
 }
 
@@ -39,7 +45,7 @@ function canvasMembers(source) {
   const canvas = parse(source).statements.find(
     (node) => ts.isClassDeclaration(node) && node.name?.text === "Canvas",
   );
-  return canvas.members
+  return (canvas?.members ?? [])
     .filter(
       (member) =>
         member.name &&
@@ -78,7 +84,11 @@ test("a canvas file keeps every export of the last release", () => {
     const lost = exported(git("show", `${tag}:${file}`)).filter(
       (name) => !now.includes(name),
     );
-    assert.deepEqual(lost, [], `${file} lost exports that ${tag} has`);
+    assert.deepEqual(
+      lost,
+      [],
+      `${file} lost ${lost.join(", ")}, which ${tag} exports. A released name stays: restore or re-export it.`,
+    );
   }
 });
 
@@ -91,7 +101,11 @@ test("the canvas keeps every member name of the last release", () => {
   const lost = canvasMembers(
     git("show", `${tag}:desktop/canvas/main.ts`),
   ).filter((name) => !now.has(name));
-  assert.deepEqual(lost, [], `the canvas lost members that ${tag} has`);
+  assert.deepEqual(
+    lost,
+    [],
+    `the canvas lost ${lost.join(", ")}, which ${tag} has. A released name stays: forward it in desktop/canvas/canvas-names.ts.`,
+  );
 });
 
 test("a method added to the canvas replaces the one kept under its name", () => {
