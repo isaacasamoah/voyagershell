@@ -16,7 +16,7 @@ use voyager_contract::{
 const GUIDE: &str = include_str!("voyagershell.md");
 const NEW: &str = "<new id>";
 const EXAMPLE: &str = "{flag-manifest}";
-const FLAG: &str = include_str!("../../content/examples/flag.json");
+const FLAG: &str = include_str!("../../../content/examples/flag.json");
 
 enum Way {
     Label,
@@ -575,5 +575,4 @@ pub fn guide(voyager: bool) -> String {
 }
 
 #[cfg(test)]
-#[path = "voyager_command_tests.rs"]
 mod tests;

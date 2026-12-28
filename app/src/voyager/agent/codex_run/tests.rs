@@ -1,5 +1,5 @@
 use super::*;
-use crate::voyager_agent::codex_standin::{Turns, read_frame, write_frame};
+use crate::voyager::agent::codex_standin::{Turns, read_frame, write_frame};
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::UnixListener;
 use std::sync::mpsc::{self, Sender};
@@ -228,7 +228,7 @@ fn a_send_while_the_server_holds_an_approval_is_refused_and_never_reaches_the_se
     );
 }
 
-fn carried(call: &crate::voyager_agent::codex_standin::Call) -> Vec<(String, String)> {
+fn carried(call: &crate::voyager::agent::codex_standin::Call) -> Vec<(String, String)> {
     call.params["additionalContext"]
         .as_object()
         .unwrap()

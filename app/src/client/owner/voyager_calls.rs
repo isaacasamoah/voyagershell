@@ -6,9 +6,9 @@ use crate::layout_store::{INVALID_WORKSPACE, rejected, save};
 use crate::replies::Replies;
 use crate::spoken::{Kind, TurnLedger};
 use crate::vessel_socket::Sockets;
-use crate::voyager_agent::{self, Agent, Served, ServedEvent, ServedReplies, Server, Settings};
-use crate::voyager_handoff;
-use crate::voyager_start::{self, Standing};
+use crate::voyager;
+use crate::voyager::agent::{Agent, Served, ServedEvent, ServedReplies, Server, Settings};
+use crate::voyager::start::Standing;
 use crate::workspace::Model;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -123,7 +123,7 @@ impl Owner {
             return Ok(false);
         };
         let core = self.core.as_mut().map_err(|error| error.clone())?;
-        let screen = match voyager_start::standing(agent, core.terminal_get(&backend.0), session) {
+        let screen = match voyager::start::standing(agent, core.terminal_get(&backend.0), session) {
             Standing::Running => true,
             Standing::Absent => false,
             Standing::Unread(error) => return Err(error),
@@ -140,38 +140,38 @@ impl Owner {
             if vessel.start_pending.is_some() {
                 return self.start_voyager_screen(None);
             }
-            let kept = voyager_agent::of(vessel.launch.as_ref());
+            let kept = voyager::agent::of(vessel.launch.as_ref());
             if self.running(kept, &vessel)? {
                 return self.bring_up_agent(&vessel, kept, Settings::default());
             }
         }
-        let chosen = voyager_start::chosen(
+        let chosen = voyager::start::chosen(
             self.launches.as_deref(),
             self.client.settings.agent().as_deref(),
         );
         let first = chosen
             .as_ref()
-            .map_or(voyager_agent::agent(), |(agent, _)| *agent);
+            .map_or(voyager::agent::agent(), |(agent, _)| *agent);
         let cwd = self.cwd.clone();
         self.save_model(|model| {
-            model.ensure_voyager(&cwd, first.fresh(&voyager_start::new_session()))
+            model.ensure_voyager(&cwd, first.fresh(&voyager::start::new_session()))
         })?;
         let (chosen, settings) = chosen.map_err(rejected)?;
         let old = self.voyager_vessel()?;
-        let old_agent = voyager_agent::of(old.launch.as_ref());
+        let old_agent = voyager::agent::of(old.launch.as_ref());
         if old_agent.name() != chosen.name() {
-            let fresh = chosen.fresh(&voyager_start::new_session());
-            let handoff = voyager_handoff::capture(&old, old_agent.config_folder().as_deref());
+            let fresh = chosen.fresh(&voyager::start::new_session());
+            let handoff = voyager::handoff::capture(&old, old_agent.config_folder().as_deref());
             self.save_model(|model| model.switch_voyager(fresh, handoff.clone()).map(|()| true))?;
             if let Some(note) = handoff
                 .as_ref()
-                .and_then(|handoff| voyager_handoff::status(handoff, chosen.title()))
+                .and_then(|handoff| voyager::handoff::status(handoff, chosen.title()))
             {
                 self.say(note);
             }
         }
         let vessel = self.voyager_vessel()?;
-        let agent = voyager_agent::of(vessel.launch.as_ref());
+        let agent = voyager::agent::of(vessel.launch.as_ref());
         self.bring_up_agent(&vessel, agent, settings)
     }
 
@@ -202,7 +202,7 @@ impl Owner {
         Ok(listed
             .terminals
             .into_iter()
-            .find(|terminal| voyager_agent::serves(terminal, server)))
+            .find(|terminal| voyager::agent::serves(terminal, server)))
     }
 
     fn bring_up_server(
@@ -220,23 +220,23 @@ impl Owner {
         let thread = agent.session(vessel).map(str::to_owned);
         let opening = thread
             .is_none()
-            .then(|| voyager_handoff::first_message(vessel.handoff.as_ref()));
+            .then(|| voyager::handoff::first_message(vessel.handoff.as_ref()));
         starting_voyager(&self.sockets, opening.as_deref());
         let cwd = vessel.cwd.clone();
         let wake = self.sender.clone();
         let settings_store = self.client.settings.clone();
-        let prompts: voyager_agent::Instructions =
+        let prompts: voyager::agent::Instructions =
             std::sync::Arc::new(move || settings_store.instructions(true));
         std::thread::spawn(move || {
-            let result = voyager_agent::wait_for_socket(&socket, voyager_agent::SOCKET_WAIT)
+            let result = voyager::agent::wait_for_socket(&socket, voyager::agent::SOCKET_WAIT)
                 .and_then(|()| match &thread {
                     Some(thread) => Served::resume(&socket, thread, prompts),
                     None => {
                         let opening = opening.unwrap_or_default();
                         let instructions = format!(
                             "{}\n\n{}",
-                            voyager_agent::rules(),
-                            voyager_agent::skills_text()
+                            voyager::agent::rules(),
+                            voyager::agent::skills_text()
                         );
                         Served::start(&socket, &settings, &cwd, &instructions, prompts, &opening)
                     }
@@ -250,7 +250,7 @@ impl Owner {
     }
 
     fn start_server(&mut self, server: &Server) -> Result<CoreTerminalId, Error> {
-        voyager_agent::of(self.voyager_vessel()?.launch.as_ref())
+        voyager::agent::of(self.voyager_vessel()?.launch.as_ref())
             .ready_to_serve()
             .map_err(rejected)?;
         if server.socket.exists() {
@@ -285,14 +285,14 @@ impl Owner {
         };
         let thread = voyager.thread().to_owned();
         let recorded = self.voyager_vessel().ok().and_then(|vessel| {
-            let agent = voyager_agent::of(vessel.launch.as_ref());
+            let agent = voyager::agent::of(vessel.launch.as_ref());
             if agent.session(&vessel) == Some(thread.as_str()) {
                 return None;
             }
             vessel
                 .launch
                 .as_ref()
-                .and_then(|launch| voyager_agent::with_thread(launch, &thread))
+                .and_then(|launch| voyager::agent::with_thread(launch, &thread))
         });
         let handed = self
             .voyager_vessel()
@@ -354,7 +354,7 @@ impl Owner {
                 "Voyager start {operation} is unconfirmed; inspect Core terminals with voyager-operation={operation}. No start was repeated"
             )));
         }
-        let agent = voyager_agent::of(vessel.launch.as_ref());
+        let agent = voyager::agent::of(vessel.launch.as_ref());
         let session = agent
             .session(&vessel)
             .ok_or_else(|| rejected("Voyager's saved launch lost its session".into()))?
@@ -368,7 +368,7 @@ impl Owner {
                 shell_intent: None,
             },
             Some(backend) => {
-                match voyager_start::standing(agent, core.terminal_get(&backend.0), &session) {
+                match voyager::start::standing(agent, core.terminal_get(&backend.0), &session) {
                     Standing::Running => {
                         let backend = backend.clone();
                         self.bind_voyager(&backend, server.as_ref());
@@ -403,7 +403,7 @@ impl Owner {
         let opening = vessel
             .handoff
             .as_ref()
-            .map(|handoff| voyager_handoff::opening(handoff).prompt);
+            .map(|handoff| voyager::handoff::opening(handoff).prompt);
         if server.is_none() {
             starting_voyager(&self.sockets, opening.as_deref());
         }

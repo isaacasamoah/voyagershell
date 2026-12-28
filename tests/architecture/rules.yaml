@@ -49,7 +49,7 @@ rules:
     principle: agnostic-of-agent-and-workflow
     check: forbid_code
     from: ['rs:voyager_app::voice*']
-    to: ['rs:voyager_app::voyager_agent*', 'rs:voyager_app::core', 'rs:voyager_app::core::*']
+    to: ['rs:voyager_app::voyager::agent*', 'rs:voyager_app::core', 'rs:voyager_app::core::*']
     kinds: [uses]
   - id: no-module-cycles
     principle: one-source-for-each-fact
@@ -90,14 +90,14 @@ rules:
       - app/src/voyager_adapter.rs
       - app/src/voyager_adapter/claude.rs
       - app/src/voyager_adapter/codex.rs
-      - app/src/voyager_agent.rs
-      - app/src/voyager_agent/claude.rs
-      - app/src/voyager_agent/claude_focus.rs
-      - app/src/voyager_agent/claude_reply.rs
-      - app/src/voyager_agent/codex.rs
-      - app/src/voyager_agent/codex_link.rs
-      - app/src/voyager_agent/codex_run.rs
-      - app/src/voyager_agent/codex_standin.rs
+      - app/src/voyager/agent.rs
+      - app/src/voyager/agent/claude.rs
+      - app/src/voyager/agent/claude_focus.rs
+      - app/src/voyager/agent/claude_reply.rs
+      - app/src/voyager/agent/codex.rs
+      - app/src/voyager/agent/codex_link.rs
+      - app/src/voyager/agent/codex_run.rs
+      - app/src/voyager/agent/codex_standin.rs
     roots: ['app/src/**', 'contract/src/**', 'desktop/src/**', 'desktop/canvas/**', 'content/**']
     exclude: ['contract/generated/*']
     tests: skip

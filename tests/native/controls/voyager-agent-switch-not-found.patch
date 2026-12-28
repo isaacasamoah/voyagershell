@@ -1,7 +1,7 @@
-diff --git a/app/src/voyager_handoff.rs b/app/src/voyager_handoff.rs
+diff --git a/app/src/voyager/handoff.rs b/app/src/voyager/handoff.rs
 index 94a65707..aeb4c614 100644
---- a/app/src/voyager_handoff.rs
-+++ b/app/src/voyager_handoff.rs
+--- a/app/src/voyager/handoff.rs
++++ b/app/src/voyager/handoff.rs
 @@ -16,8 +16,8 @@ pub(crate) fn capture(old: &Vessel, config: Option<&Path>) -> Option<Handoff> {
          Some(Lookup::Found(path)) => Transcript::Found {
              path: path.to_string_lossy().into_owned(),

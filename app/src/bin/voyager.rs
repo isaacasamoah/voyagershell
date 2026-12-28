@@ -1,5 +1,5 @@
 use std::process::ExitCode;
-use voyager_app::voyager_agent::Hooked;
+use voyager_app::voyager::agent::Hooked;
 use voyager_contract::{
     Context, Outcome, Reply, Request, Unapplied, content,
     socket::{SocketReply, SocketRequest, VesselRequest},
@@ -306,13 +306,13 @@ fn main() -> ExitCode {
             ),
             None => print!(""),
         }
-        let voyager = std::env::var_os(voyager_app::voyager_agent::BACKGROUND).is_some();
-        print!("{}", voyager_app::voyager_command::guide(voyager));
+        let voyager = std::env::var_os(voyager_app::voyager::agent::BACKGROUND).is_some();
+        print!("{}", voyager_app::voyager::cli::guide(voyager));
         return ExitCode::SUCCESS;
     }
     if matches!(arguments.as_slice(), [verb, flag] if verb == "do" && (flag == "--help" || flag == "-h"))
     {
-        print!("{}", voyager_app::voyager_command::help());
+        print!("{}", voyager_app::voyager::cli::help());
         return ExitCode::SUCCESS;
     }
     if matches!(arguments.as_slice(), [flag] if flag == "--version") {
@@ -323,7 +323,7 @@ fn main() -> ExitCode {
         println!("{USAGE}");
         return ExitCode::SUCCESS;
     }
-    match voyager_app::voyager_agent::hook(&arguments, read_stdin, |request| send(&request).ok()) {
+    match voyager_app::voyager::agent::hook(&arguments, read_stdin, |request| send(&request).ok()) {
         Some(Hooked::Printed(output)) => {
             print!("{output}");
             return ExitCode::SUCCESS;

@@ -8,12 +8,12 @@ fn a_fresh_profile_gives_voyager_no_portal() {
     };
     assert!(
         model
-            .ensure_voyager("/tmp", crate::voyager_agent::agent().fresh("session-1"))
+            .ensure_voyager("/tmp", crate::voyager::agent::agent().fresh("session-1"))
             .unwrap()
     );
     assert!(
         !model
-            .ensure_voyager("/tmp", crate::voyager_agent::agent().fresh("session-2"))
+            .ensure_voyager("/tmp", crate::voyager::agent::agent().fresh("session-2"))
             .unwrap()
     );
     let home = model.layout.home.as_ref().unwrap();
@@ -36,7 +36,7 @@ fn a_fresh_profile_gives_voyager_no_portal() {
         .find(|item| is_voyager(item))
         .unwrap();
     assert_eq!(
-        crate::voyager_agent::agent().session(vessel),
+        crate::voyager::agent::agent().session(vessel),
         Some("session-1")
     );
     let saved = model.layout.clone();
@@ -55,7 +55,7 @@ fn a_fresh_profile_gives_voyager_no_portal() {
     let vessel = ended.vessels.iter().find(|item| is_voyager(item)).unwrap();
     assert_eq!(vessel.backend, Some(CoreTerminalId("t1".into())));
     assert_eq!(
-        crate::voyager_agent::agent().session(vessel),
+        crate::voyager::agent::agent().session(vessel),
         Some("session-1")
     );
 }
@@ -71,7 +71,7 @@ fn older_layout_with_voyager_on_home() -> (Layout, PlacementId, PlacementId) {
         })
         .unwrap();
     model
-        .ensure_voyager("/tmp", crate::voyager_agent::agent().fresh("session-1"))
+        .ensure_voyager("/tmp", crate::voyager::agent::agent().fresh("session-1"))
         .unwrap();
     let voyager = model
         .layout
@@ -246,7 +246,7 @@ fn a_fresh_profile_records_the_removal_at_its_first_load() {
         layout: Model::prepare(Layout::default(), "/tmp").unwrap(),
     };
     prepared
-        .ensure_voyager("/tmp", crate::voyager_agent::agent().fresh("session-1"))
+        .ensure_voyager("/tmp", crate::voyager::agent::agent().fresh("session-1"))
         .unwrap();
     let prepared = prepared.layout;
     assert!(
@@ -310,7 +310,7 @@ fn an_older_layout_showing_only_the_voyager_home_portal_loads_with_the_column_le
         })
         .unwrap();
     model
-        .ensure_voyager("/tmp", crate::voyager_agent::agent().fresh("session-1"))
+        .ensure_voyager("/tmp", crate::voyager::agent::agent().fresh("session-1"))
         .unwrap();
     model
         .layout
@@ -400,7 +400,7 @@ fn model_with_voyager() -> Model {
         layout: Model::prepare(Layout::default(), "/tmp").unwrap(),
     };
     model
-        .ensure_voyager("/tmp", crate::voyager_agent::agent().fresh("session-1"))
+        .ensure_voyager("/tmp", crate::voyager::agent::agent().fresh("session-1"))
         .unwrap();
     model
 }
@@ -428,7 +428,7 @@ fn handoff() -> voyager_contract::Handoff {
 fn a_switch_saves_the_fresh_record_and_the_handoff_in_one_change_and_keeps_no_other_copy_of_the_old_id()
  {
     let mut model = model_with_voyager();
-    let fresh = crate::voyager_agent::named("codex")
+    let fresh = crate::voyager::agent::named("codex")
         .unwrap()
         .fresh("ignored");
     model
@@ -438,7 +438,7 @@ fn a_switch_saves_the_fresh_record_and_the_handoff_in_one_change_and_keeps_no_ot
     assert_eq!(vessel.launch, Some(fresh));
     assert_eq!(vessel.handoff, Some(handoff()));
     assert_eq!(vessel.backend, None);
-    assert_eq!(crate::voyager_agent::agent().session(vessel), None);
+    assert_eq!(crate::voyager::agent::agent().session(vessel), None);
 }
 
 #[test]
@@ -453,7 +453,7 @@ fn a_switch_during_an_unconfirmed_start_saves_neither_the_record_nor_the_handoff
         .unwrap()
         .start_pending = Some("voyager-start-1".into());
     let pending = model.layout.clone();
-    let fresh = crate::voyager_agent::named("codex")
+    let fresh = crate::voyager::agent::named("codex")
         .unwrap()
         .fresh("ignored");
     assert!(model.switch_voyager(fresh, Some(handoff())).is_err());
@@ -465,13 +465,13 @@ fn a_switch_during_an_unconfirmed_start_saves_neither_the_record_nor_the_handoff
 #[test]
 fn recording_the_thread_of_the_first_start_clears_the_handoff_in_the_same_change() {
     let mut model = model_with_voyager();
-    let fresh = crate::voyager_agent::named("codex")
+    let fresh = crate::voyager::agent::named("codex")
         .unwrap()
         .fresh("ignored");
     model
         .switch_voyager(fresh.clone(), Some(handoff()))
         .unwrap();
-    let recorded = crate::voyager_agent::with_thread(&fresh, "th-1").unwrap();
+    let recorded = crate::voyager::agent::with_thread(&fresh, "th-1").unwrap();
     model.record_voyager_thread(Some(recorded.clone())).unwrap();
     let vessel = voyager_of(&model);
     assert_eq!(vessel.launch, Some(recorded));
@@ -481,7 +481,7 @@ fn recording_the_thread_of_the_first_start_clears_the_handoff_in_the_same_change
 #[test]
 fn recording_with_no_new_thread_still_clears_a_handoff_that_was_delivered() {
     let mut model = model_with_voyager();
-    let fresh = crate::voyager_agent::named("codex")
+    let fresh = crate::voyager::agent::named("codex")
         .unwrap()
         .fresh("ignored");
     model

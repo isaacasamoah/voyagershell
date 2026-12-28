@@ -865,5 +865,4 @@ pub(crate) fn insert_leaf(
 }
 
 #[cfg(test)]
-#[path = "panels_tests.rs"]
 mod tests;

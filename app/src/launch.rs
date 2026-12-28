@@ -225,7 +225,7 @@ mod tests {
         assert_eq!(command, link);
         let path = path_with_command_for(&executable, "/usr/bin".into()).unwrap();
         assert_eq!(path, format!("{}:/usr/bin", root.join("current").display()));
-        let hook = crate::voyager_agent::agent().command(
+        let hook = crate::voyager::agent::agent().command(
             Vec::new(),
             "voyager-test",
             false,

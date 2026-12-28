@@ -323,5 +323,4 @@ pub(crate) fn serves(terminal: &Terminal, server: &Server) -> bool {
 }
 
 #[cfg(test)]
-#[path = "codex_tests.rs"]
 mod tests;
