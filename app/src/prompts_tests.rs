@@ -18,7 +18,7 @@ fn profile(name: &str) -> PathBuf {
 }
 
 fn shown(store: &Store) -> Option<String> {
-    let choices = crate::voyager_agent::choices();
+    let choices = crate::voyager::agent::choices();
     let first = choices[0].clone();
     store
         .view(

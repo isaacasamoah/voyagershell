@@ -1,5 +1,5 @@
 use super::contract::{Refusal, SendFailure, Server, Standing, Voyager};
-use crate::voyager_agent::{Sent, Served};
+use crate::voyager::agent::{Sent, Served};
 
 pub(crate) struct Codex<S>(pub(crate) S);
 

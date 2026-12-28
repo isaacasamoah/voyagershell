@@ -27,13 +27,13 @@ fn vessel(launch: Launch) -> Vessel {
 }
 
 fn claude_record(session: &str) -> Vessel {
-    vessel(voyager_agent::agent().fresh(session))
+    vessel(voyager::agent::agent().fresh(session))
 }
 
 fn codex_record(thread: Option<&str>) -> Vessel {
-    let fresh = voyager_agent::named("codex").unwrap().fresh("ignored");
+    let fresh = voyager::agent::named("codex").unwrap().fresh("ignored");
     match thread {
-        Some(thread) => vessel(crate::voyager_agent::with_thread(&fresh, thread).unwrap()),
+        Some(thread) => vessel(crate::voyager::agent::with_thread(&fresh, thread).unwrap()),
         None => vessel(fresh),
     }
 }
@@ -179,7 +179,7 @@ fn the_codex_first_message_keeps_the_rules_sentence_and_is_an_app_message() {
 }
 
 fn claude_words(resume: bool, handoff: Option<&Handoff>) -> Vec<String> {
-    voyager_agent::agent().command(
+    voyager::agent::agent().command(
         vec!["claude".into()],
         "s-9",
         resume,

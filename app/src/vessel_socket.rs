@@ -2,7 +2,7 @@ use crate::core::CallError;
 use crate::offered::offered_request;
 use crate::replies::Replies;
 use crate::spoken::{Kind, TurnLedger};
-use crate::voyager_binding::Binding;
+use crate::voyager::binding::Binding;
 use std::{
     collections::HashMap,
     path::PathBuf,
@@ -237,7 +237,7 @@ const RESIZE_NOT_OFFERED: &str =
 fn not_offered() -> String {
     format!(
         "A Vessel other than Voyager is offered only {}; nothing was queued",
-        crate::voyager_command::offered_to_every_vessel()
+        crate::voyager::cli::offered_to_every_vessel()
     )
 }
 

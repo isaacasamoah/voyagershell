@@ -155,11 +155,11 @@ pub(super) fn start_with(
     let new_shell = target.shell_intent.is_some() && accepted.is_some();
     let voyager = crate::workspace::is_voyager(target);
     let argv = if voyager {
-        crate::voyager_agent::of(target.launch.as_ref())
+        crate::voyager::agent::of(target.launch.as_ref())
             .session(target)
             .ok_or_else(|| "Voyager's saved launch lost its session".to_owned())
             .and_then(|session| {
-                crate::voyager_start::command(
+                crate::voyager::start::command(
                     launches,
                     target.launch.as_ref(),
                     session,
@@ -168,7 +168,7 @@ pub(super) fn start_with(
                     target
                         .handoff
                         .as_ref()
-                        .map(crate::voyager_handoff::opening)
+                        .map(crate::voyager::handoff::opening)
                         .as_ref(),
                     &settings.instructions(true),
                 )

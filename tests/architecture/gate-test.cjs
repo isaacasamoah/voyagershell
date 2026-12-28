@@ -684,7 +684,7 @@ test("an agent name inside its adapter passes", () => {
   const tree = scratch();
   append(
     tree,
-    "app/src/voyager_agent/codex.rs",
+    "app/src/voyager/agent/codex.rs",
     `\nfn planted(name: &str) -> bool {\n    name == "claude"\n}\n`,
   );
   expectPass(run(tree, { rules: NAMES }));
@@ -861,8 +861,8 @@ for (const [name, rule, file, planted, line] of [
     "voice code that reaches one agent",
     "voice-reaches-voyager-through-its-adapter",
     "app/src/voice/layer.rs",
-    "use crate::voyager_agent::Sent as _Planted;\n",
-    "uses(rs:voyager_app::voice::layer,rs:voyager_app::voyager_agent",
+    "use crate::voyager::agent::Sent as _Planted;\n",
+    "uses(rs:voyager_app::voice::layer,rs:voyager_app::voyager::agent",
   ],
   [
     "voice code that calls Core itself",
@@ -878,7 +878,7 @@ for (const [name, rule, file, planted, line] of [
       "app/src/voice.rs": "pub mod layer;\npub mod omni;\n",
       "app/src/voice/omni.rs": "",
       "app/src/voice/layer.rs": "",
-      "app/src/voyager_agent.rs": "pub struct Sent;\n",
+      "app/src/voyager/agent.rs": "pub struct Sent;\n",
     });
     append(
       tree,

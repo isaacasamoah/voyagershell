@@ -1,4 +1,5 @@
-use crate::voyager_agent::{self, Lookup, Opening};
+use crate::voyager;
+use crate::voyager::agent::{Lookup, Opening};
 use std::path::Path;
 use voyager_contract::{Handoff, Transcript, Vessel};
 
@@ -10,7 +11,7 @@ pub(crate) fn capture(old: &Vessel, config: Option<&Path>) -> Option<Handoff> {
     if let Some(pending) = &old.handoff {
         return Some(pending.clone());
     }
-    let agent = voyager_agent::of(old.launch.as_ref());
+    let agent = voyager::agent::of(old.launch.as_ref());
     let id = agent.session(old)?;
     let transcript = match config.map(|folder| agent.transcript(folder, id)) {
         Some(Lookup::Found(path)) => Transcript::Found {
@@ -31,7 +32,7 @@ pub(crate) fn capture(old: &Vessel, config: Option<&Path>) -> Option<Handoff> {
 }
 
 fn title(name: &str) -> &str {
-    voyager_agent::named(name).map_or(name, |agent| agent.title())
+    voyager::agent::named(name).map_or(name, |agent| agent.title())
 }
 
 pub(crate) fn words(handoff: &Handoff) -> String {
@@ -78,5 +79,4 @@ pub(crate) fn first_message(handoff: Option<&Handoff>) -> String {
 }
 
 #[cfg(test)]
-#[path = "voyager_handoff_tests.rs"]
 mod tests;
