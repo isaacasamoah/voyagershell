@@ -21,6 +21,14 @@ module.exports = function workspaceSource(
   const helpers =
     filename === "main.js"
       ? [
+          "arrangement-drag.js",
+          "canvas-names.js",
+          "creating.js",
+          "naming.js",
+          "readings.js",
+          "shortcut-actions.js",
+          "terminal-views.js",
+          "voyage-menus.js",
           "worktrees.js",
           "voyage-close.js",
           "stop-session.js",
