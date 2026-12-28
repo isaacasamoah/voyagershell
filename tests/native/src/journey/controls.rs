@@ -228,7 +228,7 @@ pub(super) fn adopt_by_label() -> Controls<super::adopt_by_label::Case> {
     const ROWS: Controls<K> = &[
         Control::of("adopted-terminals", j::CONTROL),
         Control::of("focus-names-selected-fleet", K::FocusCommandPrintsDock).on(&["voyager focus prints a focus reply that names the Vessel the avatar is docked on, by id and by path"]),
-        Control::of("adopted-terminals-ended-away", K::EndedAwayAdoptedRemoved).on(&["the program that ended while another Fleet was shown is gone from its Fleet when it is shown again"]),
+        Control::of("adopted-terminals-ended-away", K::EndedAwayAdoptedRemoved).on(&["the program leaves the layout while the other Fleet is still shown"]),
         Control::of("focus-hook-voyagers-rules", K::FocusHookNamesDock).on(&[
             "the hook gave the agent, which is not Voyager, neither Voyager's session line nor its reply marker",
         ]),
@@ -374,8 +374,11 @@ pub(super) fn core_events() -> Controls<super::core_events::Case> {
             K::ReportStaysUntilReplaced,
         )
         .on(&["the row keeps showing Working for 3 s while the agent stays silent"]),
-        Control::of("agents-list-and-exits-report-sticks", K::ReportStaysUntilReplaced)
-            .on(&["the agent's next report, Idle, takes the place of Working in the row"]),
+        Control::of(
+            "agents-list-and-exits-report-sticks",
+            K::ReportStaysUntilReplaced,
+        )
+        .on(&["the agent's next report, Idle, takes the place of Working in the row"]),
     ];
     ROWS
 }
@@ -696,6 +699,7 @@ pub(super) fn workspace() -> Controls<super::workspace::Case> {
     type K = j::Case;
     const ROWS: Controls<K> = &[
         Control::of("workspace", j::CONTROL).on(&["the saved name is the typed text"]),
+        Control::of("workspace-empty-name-silent", K::RenameEmpty).on(&["the status line says a name is required"]),
         Control::of("rests-where-put", K::RestsWherePut).on(&["a drop on the empty Fleet tab bar left the avatar docked on the Vessel, at the same bounds and pixels"]),
             Control::of("folder-at-once", K::FolderAtOnce).on(&["no header or footer says unavailable while the new Vessel opens"]),
             Control::of("views-leave-avatar-put", K::ViewsLeaveAvatarPut).on(&["switching Fleet, opening Home and switching Voyage left the dock on the Vessel"]),

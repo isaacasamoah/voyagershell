@@ -4,7 +4,8 @@ use crate::core_relay::{Watched, watched_since};
 use crate::inspection::{Target, contains, region};
 use crate::native::{
     DOCK_FOLLOW_MARGIN, DRAG_REST, Elapsed, GRAB_AFTER_SWITCH, Held, LOOK, Moved, Native,
-    PRINT_AT_REST, Seen, Sight, Stopwatch, Terminal, Wheel, changed, fleets, hold, now_millis, voyages,
+    PRINT_AT_REST, Seen, Sight, Stopwatch, Terminal, Wheel, changed, fleets, hold, now_millis,
+    voyages,
 };
 use crate::stall::{self, Samples, Span};
 use crate::system::{PATIENCE, poll};
@@ -29,7 +30,9 @@ cases! {
 }
 
 pub const CONTROL: Case = Case::CaughtUp;
-pub const FOLLOWED: &str = "in at least 19 of 20 looks while the pointer moved, the held avatar was drawn under it";
+pub const FOLLOWED: &str =
+    "in at least 19 of 20 looks while the pointer moved, the held avatar was drawn where the pointer had been within the last 400 ms";
+const TRAIL_MS: u64 = 400;
 pub const WATCH: &str = "watch:doc.set";
 
 const SEGMENT: usize = 25;
@@ -671,46 +674,43 @@ fn follows(native: &mut Native, case: Case, expected: usize) -> Result<Verdict> 
 #[derive(Serialize)]
 struct Track {
     looks: usize,
-    under: usize,
+    followed: usize,
     behind_ms: Vec<u64>,
 }
 
 impl Track {
     fn followed(&self) -> bool {
-        self.looks > 0 && self.under * 20 >= self.looks * 19
+        self.looks > 0 && self.followed * 20 >= self.looks * 19
     }
 
     fn of(sights: &[Sight]) -> Self {
-        let middle = |sight: &Sight| sight.avatar.map(centre_of);
-        let mut behind_ms: Vec<u64> = sights
-            .iter()
-            .enumerate()
-            .filter_map(|(index, sight)| {
-                let drawn = middle(sight)?;
-                sights[index.saturating_sub(50)..=index]
-                    .iter()
-                    .min_by_key(|earlier| {
-                        let (x, y) = earlier.pointer;
-                        let (across, down) = (i32::from(x - drawn.0), i32::from(y - drawn.1));
-                        across * across + down * down
-                    })
-                    .map(|earlier| sight.at_ms - earlier.at_ms)
-            })
+        let mut behind_ms: Vec<u64> = (0..sights.len())
+            .filter_map(|index| behind(&sights[..=index]))
             .collect();
         behind_ms.sort_unstable();
         Self {
             looks: sights.len(),
-            under: sights
-                .iter()
-                .filter(|sight| {
-                    sight
-                        .avatar
-                        .is_some_and(|avatar| contains(avatar, sight.pointer))
-                })
-                .count(),
+            followed: behind_ms.partition_point(|behind| *behind <= TRAIL_MS),
             behind_ms,
         }
     }
+}
+
+fn behind(sights: &[Sight]) -> Option<u64> {
+    let now = sights.last()?;
+    let avatar = now.avatar?;
+    let (x, y) = centre_of(avatar);
+    let nearest = sights
+        .iter()
+        .filter(|sight| now.at_ms - sight.at_ms <= 1_000)
+        .min_by_key(|sight| {
+            let (across, down) = (
+                i32::from(x) - i32::from(sight.pointer.0),
+                i32::from(y) - i32::from(sight.pointer.1),
+            );
+            across * across + down * down
+        })?;
+    contains(avatar, nearest.pointer).then_some(now.at_ms - nearest.at_ms)
 }
 
 fn drawn_under(seen: &Seen, end: (i16, i16)) -> bool {

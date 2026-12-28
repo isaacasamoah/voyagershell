@@ -31,8 +31,8 @@ const SHIPPED_FAILED: &str = "The shipped canvas also failed: ";
 const KEPT_LINE: &str = "Your edited file is kept: canvas/status.js";
 const DIFF: &str = "updates/canvas__icons-LICENSE.txt.diff";
 
-const STATUS_LINE: &str = "const shown = text || unboundLine();";
-const EDITED_STATUS_LINE: &str = "const shown = \"Edited while running\";";
+const STATUS_LINE: &str = "return voyager_unbound() ?? \"\";";
+const EDITED_STATUS_LINE: &str = "return \"Edited while running\";";
 const EDITED_STATUS: &str = "Edited while running";
 
 type Tree = BTreeMap<String, (Vec<u8>, SystemTime)>;

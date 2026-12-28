@@ -82,8 +82,13 @@ fn drive_cases(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
         return Ok(());
     };
     cases.check(native, Case::MicrophoneStaysOpen, |native| {
-        let talked =
-            voice::talk_during_reply(native, &DOCK_ON_THIS_FLEET, None, "open-microphone", &["speech-ended"])?;
+        let talked = voice::talk_during_reply(
+            native,
+            &DOCK_ON_THIS_FLEET,
+            None,
+            "open-microphone",
+            &["speech-ended"],
+        )?;
         let playing = while_playing(&talked);
         Verdict::new()
             .expect(

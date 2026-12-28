@@ -912,6 +912,13 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             Ok((reported["state"] == "finished").then_some(()))
         })?;
         let known = terminal_addresses(native)?;
+        let left = native
+            .settle(
+                "the ended program gone from the saved layout",
+                |seen| Some(bound_to(seen.document, &wanderer).is_none()),
+                |gone| *gone,
+            )
+            .is_ok();
         native.click(&Target::name(&RenameTarget::Fleet { id: fleet.clone() }))?;
         native.observe("the first Fleet shown again", |seen| {
             (seen.document.selected_fleet.as_ref() == Some(&fleet)
@@ -933,6 +940,10 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
         let (_, layout) = native.document()?.context("Missing saved layout")?;
         native.keep_window("adopted-program-ended-out-of-view")?;
         Verdict::new()
+            .expect(
+                "the program leaves the layout while the other Fleet is still shown",
+                left,
+            )
             .expect(
                 "the program that ended while another Fleet was shown is gone from its Fleet when it is shown again",
                 removed,

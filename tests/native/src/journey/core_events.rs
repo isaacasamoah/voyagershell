@@ -155,9 +155,10 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
         native.keep_window("hover-working-row")?;
         terminal.line(native, "Carry on")?;
         let replaced = native
-            .observe("the Agents row showing the agent's next report, Idle", |seen| {
-                (status_in(seen.label(&row)?) == Some("Idle")).then_some(())
-            })
+            .observe(
+                "the Agents row showing the agent's next report, Idle",
+                |seen| (status_in(seen.label(&row)?) == Some("Idle")).then_some(()),
+            )
             .is_ok();
         native.keep_window("working-row-replaced")?;
         stop_stand_in(native, &terminal, &row)?;

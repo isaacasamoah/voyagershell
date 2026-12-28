@@ -1023,10 +1023,8 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
         let said = native.screen_status("the status line asking for a name", |label| {
             label == NAME_REQUIRED
         });
-        let verdict = Verdict::new().expect(
-            "the status line says a name is required",
-            said.is_ok(),
-        );
+        let verdict =
+            Verdict::new().expect("the status line says a name is required", said.is_ok());
         concluded(native, &mut model, verdict, renamed, Outcome::Kept)
     })?;
 
