@@ -826,6 +826,21 @@ fn drop_after_switch(native: &mut Native, away: &FleetId, home: &FleetId) -> Res
         .is_ok();
     let dropped = now_millis();
     held.release()?;
+    if !carried {
+        grabbed_in_time(clicked, pressed)?;
+        return Verdict::new()
+            .expect(
+                "the grab was not lost: the avatar pressed as the Fleet switched followed the pointer onto the new Fleet",
+                carried,
+            )
+            .observed("click to press ms", clicked.until(pressed))?
+            .observed(
+                "new Fleet selected",
+                native
+                    .document()?
+                    .is_some_and(|(_, layout)| layout.selected_fleet.as_ref() == Some(home)),
+            );
+    }
     let docked_new = native
         .observe("the avatar docked on the new Fleet's Vessel", |seen| {
             docked_on(&seen.document.context, avatar_on_dock(seen), &fresh).then_some(())

@@ -900,6 +900,10 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
                 .then_some(())
             })
             .is_ok();
+        let finished_in_view = native
+            .system
+            .watch("terminal.get", json!({"terminal":stayer}))?["state"]
+            == "finished";
         let started_in_view: Vec<String> = terminal_addresses(native)?
             .into_iter()
             .filter(|address| !before.contains(address))
@@ -970,6 +974,10 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             .expect(
                 "the program that ended in view is gone from its Fleet and the layout",
                 left_in_view,
+            )
+            .expect(
+                "Core reports the program that ended in view as finished",
+                finished_in_view,
             )
             .expect(
                 "its ending in view started no terminal in Core",
