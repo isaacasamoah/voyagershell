@@ -878,12 +878,13 @@ for (const [name, rule, file, planted, line] of [
       "app/src/voice.rs": "pub mod layer;\npub mod omni;\n",
       "app/src/voice/omni.rs": "",
       "app/src/voice/layer.rs": "",
+      "app/src/voyager.rs": "pub mod agent;\n",
       "app/src/voyager/agent.rs": "pub struct Sent;\n",
     });
     append(
       tree,
       "app/src/lib.rs",
-      "pub mod core;\npub mod voice;\npub mod voyager_agent;\n",
+      "pub mod core;\npub mod voice;\npub mod voyager;\n",
     );
     expectPass(run(tree, { rules: rulesOf(rule) }));
     append(tree, file, planted);
