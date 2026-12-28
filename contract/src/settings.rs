@@ -54,12 +54,12 @@ pub struct VoiceSettings {
     pub gpu_layers: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(
-        description = "The llama.cpp server that runs the voice engine. A relative path starts in this file's folder. Without it, llama-server in the engine folder. It takes effect at the app's next start. VOYAGER_OMNI_SERVER wins."
+        description = "The llama.cpp server that runs the voice engine. A relative path starts in this file's folder, and a leading ~/ is the home folder. Without it, llama-server in the engine folder. It takes effect at the app's next start. VOYAGER_OMNI_SERVER wins."
     )]
     pub server: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(
-        description = "The folder that holds the voice engine and its model. A relative path starts in this file's folder. Without it, voyager/voice/omni in the cache folder. It takes effect at the app's next start. VOYAGER_OMNI_DIR wins."
+        description = "The folder that holds the voice engine and its model. A relative path starts in this file's folder, and a leading ~/ is the home folder. Without it, voyager/voice/omni in the cache folder. It takes effect at the app's next start. VOYAGER_OMNI_DIR wins."
     )]
     pub engine_folder: Option<String>,
 }

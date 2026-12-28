@@ -84,7 +84,7 @@ fn spoken_over(replies: Vec<Reply>, seen: &Arc<Mutex<Vec<Phase>>>) -> Vec<Mic> {
 fn talking_over(mics: Vec<Mic>) -> Rig {
     let mut rig = Rig::new(mics, Standing::Idle, false);
     rig.audio.live = true;
-    rig.talk_over = TalkOver::On;
+    rig.talk_over = LiveTalkOver::fixed(TalkOver::On);
     rig
 }
 
@@ -431,7 +431,7 @@ fn clip_turn(words: &'static str, gap: Option<Duration>) -> Rig {
         Standing::Idle,
         false,
     );
-    rig.talk_over = TalkOver::On;
+    rig.talk_over = LiveTalkOver::fixed(TalkOver::On);
     let hearing = Arc::new(Hears::new(&["open the roadmap", words], Duration::ZERO));
     let vocabulary: Vocabulary = Arc::new(Vec::new);
     rig.shared.update(|state| state.snapshot.on = true);
@@ -516,7 +516,7 @@ fn talk_over_on_plays_a_waiting_reply_with_the_microphone_open_and_off_steps_asi
         Standing::Idle,
         false,
     );
-    on.talk_over = TalkOver::On;
+    on.talk_over = LiveTalkOver::fixed(TalkOver::On);
     on.shared.update(|state| state.snapshot.on = true);
     let listened = on.exchange(Arc::new(Heard("x")), &vocabulary).listen();
     assert!(matches!(listened, Listened::Shutdown));

@@ -24,9 +24,18 @@ pub struct Choices {
     pub talk_over: TalkOver,
     pub speaker: SpokenVoice,
     pub gpu_layers: u32,
-    pub server: Option<PathBuf>,
-    pub engine_folder: Option<PathBuf>,
+    pub server: Option<Configured>,
+    pub engine_folder: Option<Configured>,
     pub reduced_motion: bool,
+}
+
+pub type Configured = (PathBuf, &'static str);
+
+fn in_file(written: &str, folder: &Path, home: Option<&Path>) -> PathBuf {
+    match (written.strip_prefix("~/"), home) {
+        (Some(rest), Some(home)) => home.join(rest),
+        _ => folder.join(written),
+    }
 }
 
 fn talk_over(value: &str) -> Option<TalkOver> {
@@ -68,16 +77,33 @@ impl Overrides {
 
     pub(super) fn resolve(&self, settings: &Settings, folder: &Path) -> Choices {
         let voice = &settings.voice;
-        let beside = |path: &Option<String>| path.as_ref().map(|path| folder.join(path));
+        let home = std::env::var_os("HOME").map(PathBuf::from);
+        let chosen = |set: &Option<PathBuf>,
+                      variable: &'static str,
+                      written: &Option<String>,
+                      key: &'static str| {
+            set.clone().map(|path| (path, variable)).or_else(|| {
+                written
+                    .as_deref()
+                    .map(|path| (in_file(path, folder, home.as_deref()), key))
+            })
+        };
         Choices {
             talk_over: self.talk_over(settings),
             speaker: voice.speaker.unwrap_or_default(),
             gpu_layers: self.gpu_layers.or(voice.gpu_layers).unwrap_or(0),
-            server: self.server.clone().or_else(|| beside(&voice.server)),
-            engine_folder: self
-                .engine_folder
-                .clone()
-                .or_else(|| beside(&voice.engine_folder)),
+            server: chosen(
+                &self.server,
+                SERVER_VARIABLE,
+                &voice.server,
+                "voice.server in settings.json",
+            ),
+            engine_folder: chosen(
+                &self.engine_folder,
+                DIRECTORY_VARIABLE,
+                &voice.engine_folder,
+                "voice.engineFolder in settings.json",
+            ),
             reduced_motion: self
                 .reduced_motion
                 .or(settings.reduced_motion)

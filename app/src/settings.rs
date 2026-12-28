@@ -8,12 +8,14 @@ use std::{
     sync::{Arc, Mutex, PoisonError},
 };
 use voyager_contract::settings::{
-    BROKEN, CHANGED, Choice, Restart, RunningOn, Settings, TalkOver, View,
+    BROKEN, CHANGED, Choice, Restart, RunningOn, Settings, View,
 };
 
 mod choices;
+mod live;
 mod splice;
 pub use choices::{Choices, Overrides};
+pub use live::LiveTalkOver;
 
 pub const FILE: &str = "settings.json";
 pub const SCHEMA_FILE: &str = "settings.schema.json";
@@ -74,6 +76,7 @@ pub struct Store {
     path: Option<PathBuf>,
     state: Arc<Mutex<State>>,
     overrides: Overrides,
+    talk_over: LiveTalkOver,
 }
 
 impl Default for Store {
@@ -180,6 +183,7 @@ impl Store {
         Self {
             path: None,
             overrides: Overrides::default(),
+            talk_over: LiveTalkOver::default(),
             state: Arc::new(Mutex::new(State {
                 revision: ABSENT.into(),
                 good: Settings::default(),
@@ -211,19 +215,28 @@ impl Store {
         };
         state.read_prompts(profile);
         state.moved = false;
-        Self {
+        let store = Self {
             path: Some(path),
             state: Arc::new(Mutex::new(state)),
             overrides: Overrides::default(),
-        }
+            talk_over: LiveTalkOver::default(),
+        };
+        store.publish(&store.state().good);
+        store
     }
 
     pub fn overridden_by(self, overrides: Overrides) -> Self {
-        Self { overrides, ..self }
+        let store = Self { overrides, ..self };
+        store.publish(&store.state().good);
+        store
     }
 
-    pub fn talk_over(&self) -> TalkOver {
-        self.overrides.talk_over(&self.state().good)
+    pub fn live_talk_over(&self) -> LiveTalkOver {
+        self.talk_over.clone()
+    }
+
+    fn publish(&self, good: &Settings) {
+        self.talk_over.publish(self.overrides.talk_over(good));
     }
 
     pub fn choices(&self) -> Choices {
@@ -272,6 +285,7 @@ impl Store {
             match read.parsed {
                 Ok(settings) => {
                     keep(path, read.bytes.as_deref());
+                    self.publish(&settings);
                     state.good = settings;
                     state.error = None;
                 }
@@ -364,7 +378,7 @@ fn edited(source: Option<&str>, key: &str, value: &str) -> Result<String, String
 mod tests {
     use super::*;
     use crate::voyager_agent::choices;
-    use voyager_contract::settings::SpokenVoice;
+    use voyager_contract::settings::{SpokenVoice, TalkOver};
 
     fn profile(name: &str) -> PathBuf {
         let path = std::env::temp_dir().join(format!(
@@ -595,23 +609,28 @@ mod tests {
         assert_eq!(Store::load(&profile).choices(), Choices::default());
         fs::write(profile.join(FILE), everything()).unwrap();
         let store = Store::load(&profile);
+        let live = store.live_talk_over();
+        assert_eq!(live.now(), TalkOver::Off);
         assert_eq!(
             store.choices(),
             Choices {
                 talk_over: TalkOver::Off,
                 speaker: SpokenVoice::Male,
                 gpu_layers: 7,
-                server: Some(profile.join("engine/llama-server")),
-                engine_folder: Some("/opt/engine".into()),
+                server: Some((
+                    profile.join("engine/llama-server"),
+                    "voice.server in settings.json"
+                )),
+                engine_folder: Some(("/opt/engine".into(), "voice.engineFolder in settings.json")),
                 reduced_motion: true,
             }
         );
         fs::write(profile.join(FILE), r#"{"voice":{"talkOver":"on"}}"#).unwrap();
         assert!(store.reload());
-        assert_eq!(store.talk_over(), TalkOver::On);
+        assert_eq!(live.now(), TalkOver::On);
         fs::write(profile.join(FILE), r#"{"voice":{"talkOver":"yes"}}"#).unwrap();
         assert!(store.reload());
-        assert_eq!(store.talk_over(), TalkOver::On);
+        assert_eq!(live.now(), TalkOver::On);
         assert!(view(&store, idle()).error.is_some());
         fs::remove_dir_all(profile).unwrap();
     }
@@ -625,19 +644,54 @@ mod tests {
         let choices = store.choices();
         assert_eq!(choices.talk_over, TalkOver::On);
         assert_eq!(choices.gpu_layers, 999);
-        assert_eq!(choices.server, Some("/run/llama-server".into()));
-        assert_eq!(choices.engine_folder, Some("/run/engine".into()));
+        assert_eq!(
+            choices.server,
+            Some(("/run/llama-server".into(), "VOYAGER_OMNI_SERVER"))
+        );
+        assert_eq!(
+            choices.engine_folder,
+            Some(("/run/engine".into(), "VOYAGER_OMNI_DIR"))
+        );
         assert_eq!(choices.speaker, SpokenVoice::Male);
         assert_eq!(
             fs::read_to_string(profile.join(FILE)).unwrap(),
             everything()
         );
+        assert_eq!(store.live_talk_over().now(), TalkOver::On);
+        let (_, second) = pair();
+        store
+            .change(&store.revision(), AGENT_KEY, &second.id)
+            .unwrap();
+        let written: Value =
+            serde_json::from_slice(&fs::read(profile.join(FILE)).unwrap()).unwrap();
+        let mut expected: Value = serde_json::from_str(everything()).unwrap();
+        expected["voyager"]["agent"] = second.id.as_str().into();
+        assert_eq!(written, expected);
+        assert_eq!(store.live_talk_over().now(), TalkOver::On);
         let unknown =
             Overrides::read(|name| (name != "VOYAGER_REDUCED_MOTION").then(|| "seven".into()));
         let choices = Store::load(&profile).overridden_by(unknown).choices();
         assert_eq!(choices.talk_over, TalkOver::Auto);
         assert_eq!(choices.gpu_layers, 0);
         assert!(choices.reduced_motion);
+        fs::remove_dir_all(profile).unwrap();
+    }
+
+    #[test]
+    fn a_leading_tilde_in_the_file_is_the_home_folder() {
+        let profile = profile("home");
+        fs::write(
+            profile.join(FILE),
+            r#"{"voice":{"server":"~/bin/llama-server","engineFolder":"a/~/b"}}"#,
+        )
+        .unwrap();
+        let choices = Store::load(&profile).choices();
+        let home = PathBuf::from(std::env::var_os("HOME").unwrap());
+        assert_eq!(
+            choices.server.unwrap().0,
+            home.join("bin/llama-server")
+        );
+        assert_eq!(choices.engine_folder.unwrap().0, profile.join("a/~/b"));
         fs::remove_dir_all(profile).unwrap();
     }
 

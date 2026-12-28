@@ -71,6 +71,8 @@ fn engine_folder(root: &Path) -> Settings {
         gpu_layers: 0,
         huggingface: root.join("hub"),
         speaker: Default::default(),
+        directory_from: None,
+        server_from: None,
     }
 }
 

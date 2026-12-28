@@ -1,6 +1,7 @@
 use crate::{
     client::Client,
     replies::Replies,
+    settings::LiveTalkOver,
     spoken,
     voice::adapter::{Adapter, Event, Phase, Seam, Wanted},
     voice::audio_io::{Gate, Heard as GateHeard},
@@ -48,7 +49,7 @@ struct Exchange<'a> {
     waiting: &'a Waiting,
     replies: &'a Replies,
     backlog: Mutex<VecDeque<Vec<i16>>>,
-    talk_over: &'a dyn TalkOverNow,
+    talk_over: &'a LiveTalkOver,
     headphones: &'a Headphones,
 }
 
@@ -581,22 +582,6 @@ impl Exchange<'_> {
     }
 }
 
-pub(crate) trait TalkOverNow: Send + Sync {
-    fn now(&self) -> TalkOver;
-}
-
-impl TalkOverNow for Client {
-    fn now(&self) -> TalkOver {
-        self.talk_over()
-    }
-}
-
-impl TalkOverNow for TalkOver {
-    fn now(&self) -> TalkOver {
-        *self
-    }
-}
-
 struct Ready<E> {
     engine: Arc<E>,
     store: Clips,
@@ -605,7 +590,7 @@ struct Ready<E> {
     vocabulary: Vocabulary,
     audio: Arc<dyn Audio>,
     trace: Trace,
-    talk_over: Arc<dyn TalkOverNow>,
+    talk_over: LiveTalkOver,
 }
 
 fn serve_ready<E>(seam: &Seam, ready: Ready<E>)
@@ -644,7 +629,7 @@ where
         waiting: &waiting,
         replies: &replies,
         backlog: Mutex::default(),
-        talk_over: ready.talk_over.as_ref(),
+        talk_over: &ready.talk_over,
         headphones: &headphones,
     }
     .serve(MICROPHONE_RETRY);
@@ -716,7 +701,7 @@ impl Adapter for Local {
                 vocabulary,
                 audio,
                 trace,
-                talk_over: Arc::new(client.clone()),
+                talk_over: client.live_talk_over(),
             },
         );
         if let Err(error) = omni::stop(&engine.client, &engine.running, &engine.files) {

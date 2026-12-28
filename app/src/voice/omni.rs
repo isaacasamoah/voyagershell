@@ -48,12 +48,14 @@ pub struct Settings {
     pub gpu_layers: u32,
     pub huggingface: PathBuf,
     pub speaker: SpokenVoice,
+    pub directory_from: Option<&'static str>,
+    pub server_from: Option<&'static str>,
 }
 
 impl Settings {
     pub fn resolve(
-        engine_folder: Option<PathBuf>,
-        server: Option<PathBuf>,
+        engine_folder: Option<(PathBuf, &'static str)>,
+        server: Option<(PathBuf, &'static str)>,
         gpu_layers: u32,
         speaker: SpokenVoice,
     ) -> Self {
@@ -66,8 +68,12 @@ impl Settings {
             .map(|path| PathBuf::from(path).join("hub"))
             .unwrap_or_else(|| cache.join("huggingface/hub"));
         let voice = cache.join("voyager/voice");
+        let (directory, directory_from) = engine_folder.unzip();
+        let (server, server_from) = server.unzip();
         Self {
-            directory: engine_folder.unwrap_or_else(|| voice.join("omni")),
+            directory: directory.unwrap_or_else(|| voice.join("omni")),
+            directory_from,
+            server_from,
             cache: voice,
             server,
             gpu_layers,
@@ -107,17 +113,25 @@ pub fn locate(settings: &Settings) -> Result<Files, String> {
         .server
         .clone()
         .unwrap_or_else(|| settings.directory.join("llama-server"));
+    let named = |part: &str, path: &Path, from: Option<&str>| match from {
+        Some(from) => format!("{part} at {} (set by {from})", path.display()),
+        None => part.to_owned(),
+    };
     let mut missing = Vec::new();
     if !server.is_file() {
-        missing.push("the llama.cpp server");
+        let from = settings.server_from.or(settings.directory_from);
+        missing.push(named("the llama.cpp server", &server, from));
     }
+    let in_folder = |part, file| {
+        named(part, &settings.directory.join(file), settings.directory_from)
+    };
     let model = find(settings, MODEL);
     if model.is_none() {
-        missing.push("the Omni model");
+        missing.push(in_folder("the Omni model", MODEL));
     }
     let projector = find(settings, PROJECTOR);
     if projector.is_none() {
-        missing.push("the Omni audio projector");
+        missing.push(in_folder("the Omni audio projector", PROJECTOR));
     }
     match (model, projector) {
         (Some(model), Some(projector)) if missing.is_empty() => Ok(Files {

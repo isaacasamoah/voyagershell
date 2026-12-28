@@ -385,8 +385,8 @@ impl Client {
         self.settings.choices()
     }
 
-    pub fn talk_over(&self) -> voyager_contract::settings::TalkOver {
-        self.settings.talk_over()
+    pub fn live_talk_over(&self) -> crate::settings::LiveTalkOver {
+        self.settings.live_talk_over()
     }
 
     fn settings_entry_agent(&self) -> Option<String> {
