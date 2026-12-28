@@ -24,7 +24,7 @@ import {
   noticed,
   released,
 } from "./status.js";
-import type Canvas from "./main.js";
+import type { CanvasSurface } from "./canvas-surface.js";
 import { layoutItems } from "./menu.js";
 import type { MenuItem } from "./menu.js";
 import type { PanelGroup } from "./panels.js";
@@ -41,8 +41,53 @@ import type {
   Response,
 } from "../../contract/generated/response";
 
+export type PanelHost = Pick<
+  CanvasSurface,
+  | "acceptSnapshot"
+  | "action"
+  | "activityLimit"
+  | "automaticRefresh"
+  | "busy"
+  | "chat"
+  | "collapsedGroups"
+  | "contentName"
+  | "contextMenu"
+  | "dockReceipt"
+  | "drag"
+  | "editName"
+  | "editing"
+  | "focus"
+  | "focused"
+  | "fresh"
+  | "hoveredPanel"
+  | "layout"
+  | "layoutName"
+  | "maximizeShortcut"
+  | "observedPanels"
+  | "openSplit"
+  | "openings"
+  | "panelLabel"
+  | "processError"
+  | "processes"
+  | "readObservation"
+  | "refreshRequested"
+  | "reportedActivity"
+  | "run"
+  | "saveLayout"
+  | "splitControl"
+  | "splitPreview"
+  | "status"
+  | "startDrag"
+  | "target"
+  | "targetDrag"
+  | "terminalStatus"
+  | "terminals"
+  | "version"
+  | "workspaceNotice"
+>;
+
 function noteFocus(
-  workspace: Canvas,
+  workspace: PanelHost,
   id: string,
   cx: UIContext | AsyncContext,
 ) {
@@ -56,9 +101,9 @@ function noteFocus(
 
 const VOYAGER_VESSEL = "voyager";
 
-const seenDocks = new WeakMap<Canvas, string>();
+const seenDocks = new WeakMap<PanelHost, string>();
 
-function unopened(workspace: Canvas) {
+function unopened(workspace: PanelHost) {
   const layout = workspace.layout;
   return Boolean(
     layout &&
@@ -73,7 +118,7 @@ function unopened(workspace: Canvas) {
   );
 }
 
-export function inspectNotice(workspace: Canvas, cx: UIContext) {
+export function inspectNotice(workspace: PanelHost, cx: UIContext) {
   const notice = workspace_notice();
   const changed = changedBesidesRevision(notice, workspace.workspaceNotice);
   workspace.workspaceNotice = notice;
@@ -93,7 +138,7 @@ export function inspectNotice(workspace: Canvas, cx: UIContext) {
 }
 
 export function giveKeyboardBack(
-  workspace: Canvas,
+  workspace: PanelHost,
   cx: UIContext | AsyncContext,
 ) {
   cx.spawn(async (task) => {
@@ -103,7 +148,7 @@ export function giveKeyboardBack(
 }
 
 export function inspectOutsideRender(
-  workspace: Canvas,
+  workspace: PanelHost,
   cx: UIContext | AsyncContext,
 ) {
   cx.spawn(async (task) => {
@@ -112,7 +157,7 @@ export function inspectOutsideRender(
   });
 }
 
-export function acceptDockResult(workspace: Canvas, cx: UIContext) {
+export function acceptDockResult(workspace: PanelHost, cx: UIContext) {
   const raw = take_result();
   if (raw !== null) {
     const result: unknown = JSON.parse(raw);
@@ -126,7 +171,7 @@ export function acceptDockResult(workspace: Canvas, cx: UIContext) {
   }
 }
 
-export function listening(workspace: Canvas): NativeElement {
+export function listening(workspace: PanelHost): NativeElement {
   noticed(workspace);
   const arrived = (cx: UIContext) => noticeArrived(workspace, cx);
   if (!holding(workspace)) return NoticeListener.new(arrived);
@@ -136,7 +181,7 @@ export function listening(workspace: Canvas): NativeElement {
   });
 }
 
-export function noticeArrived(workspace: Canvas, cx: UIContext) {
+export function noticeArrived(workspace: PanelHost, cx: UIContext) {
   const notice = workspace_notice();
   if (
     notice.revision !== workspace.workspaceNotice.revision ||
@@ -147,7 +192,7 @@ export function noticeArrived(workspace: Canvas, cx: UIContext) {
   if (workspace.refreshRequested) inspectOutsideRender(workspace, cx);
 }
 
-export function followDockNotice(workspace: Canvas, cx: UIContext) {
+export function followDockNotice(workspace: PanelHost, cx: UIContext) {
   if (workspace.busy) return;
   const dock = workspace_notice().dockRevision;
   const seen = seenDocks.get(workspace);
@@ -156,7 +201,7 @@ export function followDockNotice(workspace: Canvas, cx: UIContext) {
 }
 
 function followDock(
-  workspace: Canvas,
+  workspace: PanelHost,
   seen: string,
   dock: string,
   cx: UIContext,
@@ -174,7 +219,7 @@ function followDock(
   });
 }
 
-function focusDocked(workspace: Canvas, cx: AsyncContext) {
+function focusDocked(workspace: PanelHost, cx: AsyncContext) {
   const home = workspace.layout?.context.kind === "workspace";
   if (!home) moveFocus(workspace, "opening", cx);
   if (workspace.chat?.open || workspace.editing || window.has_active_dialog())
@@ -197,7 +242,7 @@ function switched(action: Action, result: Reply) {
 }
 
 export function focusSwitched(
-  workspace: Canvas,
+  workspace: PanelHost,
   action: Action,
   result: Reply,
   cx: AsyncContext,
@@ -215,14 +260,14 @@ export function focusSwitched(
   else if (!terminal.focused()) terminal.focus();
 }
 
-const focusedPlacements = new WeakMap<Canvas, string | null>();
+const focusedPlacements = new WeakMap<PanelHost, string | null>();
 
-export function focusedPlacement(workspace: Canvas): string | null {
+export function focusedPlacement(workspace: PanelHost): string | null {
   return focusedPlacements.get(workspace) ?? null;
 }
 
 export function refocus(
-  workspace: Canvas,
+  workspace: PanelHost,
   cx: UIContext | AsyncContext,
   action?: Action,
   result?: Reply,
@@ -243,7 +288,7 @@ export function refocus(
 }
 
 export function moveFocus(
-  workspace: Canvas,
+  workspace: PanelHost,
   target: { placement: string } | "opening" | "keyboard",
   cx: UIContext | AsyncContext,
 ): boolean {
@@ -265,7 +310,7 @@ export function moveFocus(
 }
 
 export function renderPanel(
-  workspace: Canvas,
+  workspace: PanelHost,
   placement: Placement,
   scope: Extract<Context, { kind: "vessel" | "portal" }>,
   group: PanelGroup,

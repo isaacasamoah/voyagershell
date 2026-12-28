@@ -1,7 +1,8 @@
 diff --git a/desktop/canvas/panel-view.js b/desktop/canvas/panel-view.js
+index 634f2894..5d298a7d 100644
 --- a/desktop/canvas/panel-view.js
 +++ b/desktop/canvas/panel-view.js
-@@ -97,7 +97,7 @@ export function noticeArrived(workspace, cx) {
+@@ -113,7 +113,7 @@ export function noticeArrived(workspace, cx) {
  }
  export function followDockNotice(workspace, cx) {
    if (workspace.busy) return;
@@ -11,11 +12,12 @@ diff --git a/desktop/canvas/panel-view.js b/desktop/canvas/panel-view.js
    if (seen === undefined) seenDocks.set(workspace, dock);
    else if (seen !== dock) followDock(workspace, seen, dock, cx);
 diff --git a/desktop/canvas/panel-view.ts b/desktop/canvas/panel-view.ts
+index d1fd589a..48898a5b 100644
 --- a/desktop/canvas/panel-view.ts
 +++ b/desktop/canvas/panel-view.ts
-@@ -131,7 +131,7 @@ export function noticeArrived(workspace: Canvas, cx: UIContext) {
+@@ -194,7 +194,7 @@ export function noticeArrived(workspace: PanelHost, cx: UIContext) {
  
- export function followDockNotice(workspace: Canvas, cx: UIContext) {
+ export function followDockNotice(workspace: PanelHost, cx: UIContext) {
    if (workspace.busy) return;
 -  const dock = workspace_notice().dockRevision;
 +  const dock = JSON.stringify(workspace.layout?.context);

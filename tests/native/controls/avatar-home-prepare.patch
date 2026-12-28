@@ -1,8 +1,8 @@
 diff --git a/desktop/canvas/main.js b/desktop/canvas/main.js
-index a304a171..23014896 100644
+index 4adbd950..ad9c3f12 100644
 --- a/desktop/canvas/main.js
 +++ b/desktop/canvas/main.js
-@@ -40,7 +40,6 @@ import {
+@@ -33,7 +33,6 @@ import {
    listening,
    focusedPlacement,
    moveFocus,
@@ -10,7 +10,7 @@ index a304a171..23014896 100644
    renderPanel,
  } from "./panel-view.js";
  import {
-@@ -627,7 +626,7 @@ export default class Canvas extends View {
+@@ -396,7 +395,7 @@ export default class Canvas extends View {
        !window.has_active_dialog()
      ) {
        moveFocus(this, "opening", task);
@@ -20,10 +20,10 @@ index a304a171..23014896 100644
      this.closeVoyage.observe(result.closePlan);
      for (const voyage of result.layout.voyages.filter((item) => !item.closed))
 diff --git a/desktop/canvas/main.ts b/desktop/canvas/main.ts
-index 8052dd56..31b8b277 100644
+index d5d32d46..d4ca9d76 100644
 --- a/desktop/canvas/main.ts
 +++ b/desktop/canvas/main.ts
-@@ -769,7 +769,7 @@ export default class Canvas extends View {
+@@ -458,7 +458,7 @@ export default class Canvas extends View implements CanvasSurface {
        !window.has_active_dialog()
      ) {
        moveFocus(this, "opening", task);
@@ -91,20 +91,24 @@ index 634f2894..0d01fc5c 100644
  function focusDocked(workspace, cx) {
    const home = workspace.layout?.context.kind === "workspace";
 diff --git a/desktop/canvas/panel-view.ts b/desktop/canvas/panel-view.ts
-index 6bf552f6..aa535174 100644
+index d1fd589a..0826ec5b 100644
 --- a/desktop/canvas/panel-view.ts
 +++ b/desktop/canvas/panel-view.ts
-@@ -80,8 +80,7 @@ export function inspectNotice(workspace: Canvas, cx: UIContext) {
+@@ -123,12 +123,7 @@ export function inspectNotice(workspace: PanelHost, cx: UIContext) {
+   const changed = changedBesidesRevision(notice, workspace.workspaceNotice);
+   workspace.workspaceNotice = notice;
    workspace.refreshRequested = false;
-   if (
-     !changed &&
+-  if (
+-    !changed &&
 -    BigInt(notice.revision) <= BigInt(workspace.version) &&
 -    !unopened(workspace)
-+    BigInt(notice.revision) <= BigInt(workspace.version)
-   )
-     return;
+-  )
+-    return;
++  if (!changed && BigInt(notice.revision) <= BigInt(workspace.version)) return;
    workspace.automaticRefresh = true;
-@@ -117,12 +116,8 @@ export function acceptDockResult(workspace: Canvas, cx: UIContext) {
+   try {
+     workspace.run({ operation: "inspect" }, cx);
+@@ -162,12 +157,8 @@ export function acceptDockResult(workspace: PanelHost, cx: UIContext) {
    if (raw !== null) {
      const result: unknown = JSON.parse(raw);
      if (!validateResponse(result)) throw Error("Invalid native dock response");
@@ -118,7 +122,7 @@ index 6bf552f6..aa535174 100644
    }
  }
  
-@@ -152,26 +147,14 @@ export function followDockNotice(workspace: Canvas, cx: UIContext) {
+@@ -197,26 +188,14 @@ export function followDockNotice(workspace: PanelHost, cx: UIContext) {
    const dock = workspace_notice().dockRevision;
    const seen = seenDocks.get(workspace);
    if (seen === undefined) seenDocks.set(workspace, dock);
@@ -127,12 +131,12 @@ index 6bf552f6..aa535174 100644
  }
  
 -function followDock(
--  workspace: Canvas,
+-  workspace: PanelHost,
 -  seen: string,
 -  dock: string,
 -  cx: UIContext,
 -) {
-+function followDock(workspace: Canvas, dock: string, cx: UIContext) {
++function followDock(workspace: PanelHost, dock: string, cx: UIContext) {
    seenDocks.set(workspace, dock);
 -  cx.spawn(async (task) => {
 -    await Promise.resolve();
@@ -149,4 +153,4 @@ index 6bf552f6..aa535174 100644
 +  );
  }
  
- function focusDocked(workspace: Canvas, cx: AsyncContext) {
+ function focusDocked(workspace: PanelHost, cx: AsyncContext) {
