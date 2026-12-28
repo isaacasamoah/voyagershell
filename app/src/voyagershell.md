@@ -67,7 +67,9 @@ If the manifest has problems, the change is refused and the message lists them a
 
 ## Change a setting
 
-`settings.json` in the profile folder holds one setting today, the agent that Voyager runs on from its next start. `settings.schema.json` beside it describes the setting. Create or edit `settings.json` when the person asks.
+`settings.json` in the profile folder holds the agent that Voyager runs on from its next start. `settings.schema.json` beside it describes each setting. Create or edit `settings.json` when the person asks.
+
+Beside it, `voyager.md` (who Voyager is and how it talks, at most 6000 characters) and `voice.md` (how it answers out loud, at most 2000) are the person's own. Edit them when asked, and the next message from the app uses the edit. A deleted one comes back as shipped. For an empty, unreadable or longer one, Voyager keeps the last good text and Settings says why. `voyager.prompt` and `voyager.voicePrompt` in `settings.json` can name other files.
 
 ## Rules
 

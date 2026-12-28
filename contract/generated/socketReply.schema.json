@@ -1754,6 +1754,12 @@
         "focus": {
           "$ref": "#/definitions/Focus"
         },
+        "instructions": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "kind": {
           "const": "focus",
           "type": "string"

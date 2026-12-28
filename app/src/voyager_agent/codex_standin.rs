@@ -1,9 +1,11 @@
 use super::codex_run::CodexVoyager;
-use serde_json::{Value, json};
+use super::contract::Instructions;
+use serde_json::{Map, Value, json};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 pub(crate) fn read_frame(stream: &mut UnixStream) -> Option<Value> {
@@ -62,6 +64,7 @@ enum Input {
     Approval,
     Swallow,
     Forget,
+    CompactNext,
     Close,
 }
 
@@ -84,6 +87,7 @@ pub(crate) struct Turns {
     input: Sender<Input>,
     calls: Receiver<Call>,
     seen: Vec<Call>,
+    read: Arc<Mutex<Vec<String>>>,
     folder: PathBuf,
 }
 
@@ -92,6 +96,9 @@ struct Server {
     running: Option<String>,
     turns: u32,
     swallow: bool,
+    held: Map<String, Value>,
+    compact_next: bool,
+    read: Arc<Mutex<Vec<String>>>,
 }
 
 impl Server {
@@ -99,7 +106,26 @@ impl Server {
         write_frame(&mut self.stream, &json!({"method":method,"params":params}));
     }
 
+    fn record(&mut self, params: &Value) {
+        let entries = params["additionalContext"]
+            .as_object()
+            .cloned()
+            .unwrap_or_default();
+        let new: Vec<String> = entries
+            .iter()
+            .filter(|(key, entry)| self.held.get(*key) != Some(*entry))
+            .filter_map(|(_, entry)| entry["value"].as_str().map(str::to_owned))
+            .collect();
+        self.held = entries;
+        let mut read = self.read.lock().unwrap();
+        if std::mem::take(&mut self.compact_next) {
+            read.clear();
+        }
+        read.extend(new);
+    }
+
     fn echo(&mut self, turn: &str, params: &Value) {
+        self.record(params);
         if self.swallow {
             self.swallow = false;
             return;
@@ -188,6 +214,7 @@ impl Server {
                 ),
                 Input::Swallow => self.swallow = true,
                 Input::Forget => self.running = None,
+                Input::CompactNext => self.compact_next = true,
                 Input::Close | Input::Gone => {
                     let _ = self.stream.shutdown(std::net::Shutdown::Both);
                     return;
@@ -199,6 +226,10 @@ impl Server {
 
 impl Turns {
     pub(crate) fn begin(name: &str) -> (Self, CodexVoyager) {
+        Self::begin_with(name, std::sync::Arc::new(String::new))
+    }
+
+    pub(crate) fn begin_with(name: &str, instructions: Instructions) -> (Self, CodexVoyager) {
         let folder =
             std::env::temp_dir().join(format!("codex-turns-{name}-{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
@@ -208,6 +239,8 @@ impl Turns {
         let (input, inputs) = mpsc::channel();
         let (call, calls) = mpsc::channel();
         let reading = input.clone();
+        let read = Arc::new(Mutex::new(Vec::new()));
+        let written = Arc::clone(&read);
         std::thread::spawn(move || {
             let stream = accept(&listener);
             let mut reader = stream.try_clone().unwrap();
@@ -224,15 +257,19 @@ impl Turns {
                 running: None,
                 turns: 0,
                 swallow: false,
+                held: Map::new(),
+                compact_next: false,
+                read: written,
             }
             .serve(&inputs, &call);
         });
-        let voyager = CodexVoyager::resume(&socket, "th").unwrap();
+        let voyager = CodexVoyager::resume(&socket, "th", instructions).unwrap();
         (
             Self {
                 input,
                 calls,
                 seen: Vec::new(),
+                read,
                 folder,
             },
             voyager,
@@ -257,6 +294,14 @@ impl Turns {
 
     pub(crate) fn swallow(&self) {
         let _ = self.input.send(Input::Swallow);
+    }
+
+    pub(crate) fn compact_next(&self) {
+        let _ = self.input.send(Input::CompactNext);
+    }
+
+    pub(crate) fn model_reads(&self) -> String {
+        self.read.lock().unwrap().concat()
     }
 
     pub(crate) fn forget(&self) {

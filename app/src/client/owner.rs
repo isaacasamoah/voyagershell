@@ -216,6 +216,7 @@ impl Owner {
             sockets: Sockets::new(
                 &session,
                 crate::vessel_socket::Services {
+                    settings: client.settings.clone(),
                     call,
                     activities,
                     tools: Arc::new(client.clone()),
@@ -814,6 +815,7 @@ impl Owner {
                         unconfirmed: &mut self.unconfirmed,
                         created_vessels: &mut self.created_vessels,
                         launches: self.launches.as_deref(),
+                        settings: &self.client.settings,
                     },
                     &request,
                 )

@@ -13,7 +13,7 @@ mod transcript;
 
 pub(crate) use claude_focus::{rules, skills_text};
 use contract::Hook;
-pub(crate) use contract::{Agent, Opening};
+pub(crate) use contract::{Agent, Instructions, Opening};
 pub use contract::{BACKGROUND, Hooked};
 
 pub(crate) use codex::{Settings, serves, with_thread};

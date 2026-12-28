@@ -238,6 +238,7 @@ impl Agent for CodexCli {
         _: bool,
         _: Option<&Path>,
         _: Option<&super::contract::Opening>,
+        _: &str,
     ) -> Vec<String> {
         vec![
             entry.into_iter().next().unwrap_or_else(|| PROGRAM.into()),

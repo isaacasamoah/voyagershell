@@ -606,7 +606,8 @@ pub(super) fn voice() -> Controls<super::voice::Case> {
         Control::of("voice-speak", K::TypedReplyIsSilent)
             .picking(&[K::ReplyIsSpoken, K::TypedReplyIsSilent]),
         Control::of("voice-first-paragraph", K::ReplyIsSpoken).picking(&[K::ReplyIsSpoken]),
-        Control::of("voice-hearing", K::RequestsAreWrittenDown),
+        Control::of("voice-hearing", K::RequestsAreWrittenDown)
+            .picking(&[K::RequestsAreWrittenDown]),
         Control::of("voice-source-by-marker", K::SmallTalkIsSent)
             .on(&["previous reply still playing after "]),
         Control::of("voice-room", K::RoomSoundIsNeverATurn),

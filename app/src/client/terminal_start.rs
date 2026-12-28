@@ -81,6 +81,7 @@ pub(super) struct Owned<'a> {
     pub(super) unconfirmed: &'a mut HashMap<String, String>,
     pub(super) created_vessels: &'a mut Vec<CreatedTerminal>,
     pub(super) launches: Option<&'a std::path::Path>,
+    pub(super) settings: &'a crate::settings::Store,
 }
 
 pub(super) fn open_terminal(
@@ -125,6 +126,7 @@ pub(super) fn start_with(
     let unconfirmed = &mut *owned.unconfirmed;
     let created_vessels = &mut *owned.created_vessels;
     let launches = owned.launches;
+    let settings = owned.settings;
     let content = &request.vessel_id;
     let request_id = &request.request_id;
     let target = layout
@@ -168,6 +170,7 @@ pub(super) fn start_with(
                         .as_ref()
                         .map(crate::voyager_handoff::opening)
                         .as_ref(),
+                    &settings.instructions(true),
                 )
             })
     } else {

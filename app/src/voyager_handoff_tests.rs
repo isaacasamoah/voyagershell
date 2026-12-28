@@ -185,6 +185,7 @@ fn claude_words(resume: bool, handoff: Option<&Handoff>) -> Vec<String> {
         resume,
         None,
         handoff.map(super::opening).as_ref(),
+        "",
     )
 }
 

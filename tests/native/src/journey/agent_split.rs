@@ -696,7 +696,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             .observed("refused", &refusal_output)
     })?;
 
-    cases.check(native, Case::BadSplitPlacesNothing, |native| {
+    let second = cases.make(native, Case::BadSplitPlacesNothing, |native| {
         let made = from_another_vessel(
             native,
             &caller,
@@ -754,7 +754,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             Some(drawn_terminals(seen))
         })?;
         native.keep_window("a-misplaced-label-or-unknown-placement-adds-no-vessel")?;
-        Verdict::new()
+        let verdict = Verdict::new()
             .expect(
                 "no misplaced terminal became a Vessel",
                 notices
@@ -787,7 +787,8 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             )
             .observed("secondFleet", &made)?
             .observed("notices", &notices)?
-            .observed("unknown", &unknown)
+            .observed("unknown", &unknown)?;
+        Ok((verdict, Some(second)))
     })?;
 
     cases.check(native, Case::AgentStartsPlain, |native| {
@@ -870,11 +871,9 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             .observed("unnamed", &unnamed)
     })?;
 
-    let (_, layout) = native.document()?.context("Missing saved layout")?;
-    let second = fleets(&layout)
-        .find(|item| item.name == SECOND_FLEET)
-        .map(|item| item.id.clone())
-        .context("The second Fleet is missing")?;
+    let Some(second) = second else {
+        return Ok(());
+    };
     let pair = cases.make(native, Case::VoyagerResizesASplit, |native| {
         let voyager = bound_terminal(native).context("voyager.json names no terminal")?;
         let left = labelled(native, &first, "pair-left", &format!("fleet:{}", second.0))?;

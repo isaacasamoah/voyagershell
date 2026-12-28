@@ -1,7 +1,8 @@
 use super::chat::{saved_name, send};
 use super::{Case as _, Cases, Verdict, cases};
 use crate::claude::voyager::{
-    COMPOUND_ASK, COMPOUND_FILE, Model, RENAME_ASK, SUBSTITUTION_ASK, SUBSTITUTION_FILE, Seen,
+    COMPOUND_ASK, COMPOUND_FILE, Model, NAME_ASK, RENAME_ASK, SUBSTITUTION_ASK, SUBSTITUTION_FILE,
+    Seen,
 };
 use crate::inspection::Target;
 use crate::native::{Native, bound_terminal};
@@ -13,6 +14,7 @@ cases! {
     InstalledDefault serves Principle::AgnosticOfAgentAndWorkflow => "in-claude-codes-own-auto-mode-the-voyager-command-runs-unprompted",
     ByName serves Principle::AgnosticOfAgentAndWorkflow => "in-default-mode-the-voyager-command-runs-without-a-prompt",
     ByPath serves Principle::AgnosticOfAgentAndWorkflow => "in-default-mode-voyager-by-its-full-path-runs-without-a-prompt",
+    EditedName serves Principle::VoiceIsThePersons => "in-default-mode-an-edit-to-voyager-md-reaches-the-next-reply-without-a-restart",
     CompoundAsks serves Principle::AuthorityIsThePersons => "in-default-mode-a-compound-command-still-asks",
     SubstitutionAsks serves Principle::AuthorityIsThePersons => "in-default-mode-a-substituted-command-still-asks",
 }
@@ -20,6 +22,9 @@ cases! {
 pub const CONTROL: Case = Case::CompoundAsks;
 pub const ALLOW_CONTROL: (&str, Case) = ("voyager-on-claude-allow", Case::ByName);
 
+const PROMPT_FILE: &str = "voyager.md";
+const SHIPPED_NAME: &str = "You are Voyager.";
+const EDITED_NAME: &str = "You are Ada.";
 const ASKED: &str = "Do you want to proceed?";
 const AUTO_MODE: &str = "auto mode on";
 const ON_DEFAULT: &str = "Haven";
@@ -78,6 +83,51 @@ fn first_fleet(native: &Native) -> Result<Option<FleetId>> {
             .next()
             .map(|fleet| fleet.id.clone())
     }))
+}
+
+fn told(native: &Native, ask: usize, name: &str) -> Result<bool> {
+    send(native, &format!("{NAME_ASK} {ask}"))?;
+    let reply = format!("I am {name}.");
+    Ok(native
+        .watch(|native| {
+            Ok(native
+                .observe("the chat lines", |seen| {
+                    Some(crate::audio::voice::drawn_chat_lines(&seen.frame.elements))
+                })?
+                .iter()
+                .filter(|(_, line)| *line == reply)
+                .count()
+                .ge(&if ask == 3 { 2 } else { 1 })
+                .then_some(()))
+        })?
+        .is_some())
+}
+
+fn edited_name(native: &Native, terminal: &str) -> Result<Verdict> {
+    let path = native.profile_path(PROMPT_FILE);
+    let shipped = std::fs::read_to_string(&path).context("The app seeded no voyager.md")?;
+    let before = told(native, 1, "Voyager")?;
+    std::fs::write(&path, shipped.replace(SHIPPED_NAME, EDITED_NAME))?;
+    let edited = told(native, 2, "Ada")?;
+    std::fs::write(&path, "")?;
+    let emptied = told(native, 3, "Ada")?;
+    let running = voyager_programs(native)?;
+    std::fs::write(&path, &shipped)?;
+    Verdict::new()
+        .expect(
+            "the seeded voyager.md names Voyager, and so did the first reply",
+            shipped.contains(SHIPPED_NAME) && before,
+        )
+        .expect("the next reply after the edit used the new name", edited)
+        .expect(
+            "an emptied file left the last good name in the reply",
+            emptied,
+        )
+        .expect(
+            "the same Voyager program answered all three, with no restart",
+            running == [terminal],
+        )
+        .observed("programs", &running)
 }
 
 fn turn<'a>(seen: &'a [Seen], ask: &str) -> Vec<&'a Seen> {
@@ -321,6 +371,9 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
         let renamed = rename(native, &terminal, &fleet, BY_PATH, Some(&path))?;
         rename_verdict(native, Verdict::new(), &renamed, BY_PATH, &path)?.observed("path", &path)
     })?;
+    cases.check(native, Case::EditedName, |native| {
+        edited_name(native, &terminal)
+    })?;
     cases.check(native, Case::CompoundAsks, |native| {
         still_asks(native, &terminal, COMPOUND_ASK, COMPOUND_FILE)
     })?;
@@ -349,7 +402,7 @@ mod tests {
     fn a_bare_run_takes_the_default_mode_cases_and_the_installed_case_runs_alone() {
         let (picked, home_kind) = home(&[]).unwrap();
         assert_eq!(home_kind, Home::DefaultMode);
-        assert_eq!(picked.len(), 4);
+        assert_eq!(picked.len(), 5);
         assert!(
             picked
                 .iter()

@@ -193,6 +193,22 @@ impl Request {
         }
     }
 
+    pub fn history(&self) -> String {
+        self.messages()
+            .filter_map(|message| message.get("content"))
+            .flat_map(|content| match content {
+                Value::String(text) => vec![text.as_str()],
+                other => other
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|part| part.get("text").and_then(Value::as_str))
+                    .collect(),
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
     pub fn last_user_text(&self) -> Option<String> {
         let last = self
             .messages()

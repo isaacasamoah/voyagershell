@@ -139,6 +139,8 @@ Owns files:
 - `app/src/client/restart/tests.rs`
 - `contract/src/settings.rs`
 - `app/src/settings.rs`
+- `app/src/prompts.rs`
+- `app/src/prompts_tests.rs`
 
 It owns the words Queue, Operation, Refusal, Uncertain effect, Reply marker, VOYAGER_BACKGROUND, Settings.
 
