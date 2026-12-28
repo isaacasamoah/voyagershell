@@ -846,7 +846,9 @@ mod tests {
             "starting-and-switching-builds",
         );
         let wanted = needs(Journey::StartingAndSwitchingBuilds, &control);
-        let second = wanted.second.expect("daily start runs two builds");
+        let second = wanted
+            .second
+            .expect("starting and switching builds runs two builds");
         assert_eq!(second.patch, None);
         assert!(!second.newer && !wanted.candidate.release);
     }
@@ -989,7 +991,10 @@ mod tests {
     #[test]
     fn a_run_is_caught_only_when_its_control_record_says_so() {
         let journey = Journey::TerminalInput;
-        let row = row(journey, "typing-echo-late");
+        let row = row(
+            journey,
+            "typed-keys-echo-within-60-ms-and-never-past-100-ms-late",
+        );
         let caught = outcome(
             journey,
             &row,
@@ -1017,7 +1022,10 @@ mod tests {
     #[test]
     fn the_summary_is_caught_only_when_every_row_ran_and_was_caught() {
         let journey = Journey::TerminalInput;
-        let row = row(journey, "typing-echo-late");
+        let row = row(
+            journey,
+            "typed-keys-echo-within-60-ms-and-never-past-100-ms-late",
+        );
         let caught = outcome(
             journey,
             &row,
