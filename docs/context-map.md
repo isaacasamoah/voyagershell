@@ -140,6 +140,9 @@ Owns files:
 - `app/src/client/restart/tests.rs`
 - `contract/src/settings.rs`
 - `app/src/settings.rs`
+- `app/src/settings/choices.rs`
+- `app/src/settings/live.rs`
+- `app/src/settings/splice.rs`
 - `app/src/prompts.rs`
 - `app/src/prompts/tests.rs`
 
@@ -241,7 +244,6 @@ Owns files:
 - `app/src/voice/reply.rs`
 - `app/src/voice/parts.rs`
 - `app/src/voice/speaker.rs`
-- `app/src/voice/settings.rs`
 - `app/src/voice/talk_over.rs`
 - `app/tests/voice_engine.rs`
 - `contract/src/administrator.rs`
