@@ -10,6 +10,7 @@ fn the_launch_settings_carry_one_sync_focus_hook_and_three_async_reply_hooks() {
         false,
         Some(Path::new("/opt/it's/voyager")),
         None,
+        "",
     ));
     let hooks = &settings["hooks"];
     assert_eq!(hooks.as_object().unwrap().len(), 5);
@@ -41,12 +42,12 @@ fn settings_argument(words: &[String]) -> serde_json::Value {
 
 #[test]
 fn the_voyager_launch_carries_the_spoken_rule_beside_its_identity() {
-    let words = agent().command(Vec::new(), "session-1", false, None, None);
+    let words = agent().command(Vec::new(), "session-1", false, None, None, "own words");
     let at = words
         .iter()
         .position(|word| word == "--append-system-prompt")
         .unwrap();
-    assert_eq!(words[at + 1], rules());
+    assert_eq!(words[at + 1], format!("{}\nown words", rules()));
     assert_eq!(
         words
             .iter()
@@ -64,10 +65,11 @@ fn the_launch_always_carries_the_background_env_and_adds_hooks_only_with_a_comma
         false,
         Some(Path::new("/opt/voyager")),
         None,
+        "",
     ));
     assert_eq!(known["env"]["VOYAGER_BACKGROUND"], "1");
     assert_eq!(known["hooks"].as_object().unwrap().len(), 5);
-    let unknown = settings_argument(&agent().command(Vec::new(), "s1", true, None, None));
+    let unknown = settings_argument(&agent().command(Vec::new(), "s1", true, None, None, ""));
     assert_eq!(unknown["env"]["VOYAGER_BACKGROUND"], "1");
     assert!(unknown.get("hooks").is_none());
 }
@@ -75,7 +77,7 @@ fn the_launch_always_carries_the_background_env_and_adds_hooks_only_with_a_comma
 #[test]
 fn the_launch_removes_the_task_tools_on_a_fresh_start_and_a_resume() {
     for resume in [false, true] {
-        let words = agent().command(Vec::new(), "s1", resume, None, None);
+        let words = agent().command(Vec::new(), "s1", resume, None, None, "");
         let at = words
             .iter()
             .position(|word| word == "--disallowedTools")
@@ -103,7 +105,7 @@ fn the_launch_removes_the_task_tools_on_a_fresh_start_and_a_resume() {
 #[test]
 fn the_background_env_stays_out_of_argv_so_the_session_is_still_recognised() {
     for command in [None, Some(Path::new("/opt/voyager"))] {
-        let words = agent().command(Vec::new(), "s1", false, command, None);
+        let words = agent().command(Vec::new(), "s1", false, command, None, "");
         let value_of = |flag: &str| words.iter().position(|word| word == flag).unwrap() + 1;
         let (settings_at, prompt_at) = (value_of("--settings"), value_of("--append-system-prompt"));
         assert!(
@@ -126,7 +128,7 @@ fn the_background_env_stays_out_of_argv_so_the_session_is_still_recognised() {
 
 #[test]
 fn the_identity_sends_voyager_to_its_skill_and_asks_for_the_reply_marker_once() {
-    let words = agent().command(Vec::new(), "s1", false, None, None);
+    let words = agent().command(Vec::new(), "s1", false, None, None, "");
     let at = words
         .iter()
         .position(|word| word == "--append-system-prompt")
@@ -139,7 +141,7 @@ fn the_identity_sends_voyager_to_its_skill_and_asks_for_the_reply_marker_once() 
 
 #[test]
 fn the_identity_names_the_background_session_its_marker_and_that_the_marker_replaces_others() {
-    let words = agent().command(Vec::new(), "s1", true, None, None);
+    let words = agent().command(Vec::new(), "s1", true, None, None, "");
     let at = words
         .iter()
         .position(|word| word == "--append-system-prompt")
@@ -162,6 +164,7 @@ fn both_launch_lines_carry_one_sync_skills_hook_at_session_start() {
             resume,
             Some(Path::new("/opt/it's/voyager")),
             None,
+            "",
         ));
         let start = &known["hooks"]["SessionStart"];
         assert_eq!(start.as_array().unwrap().len(), 1);
@@ -241,7 +244,7 @@ fn allowed(words: &[String]) -> Vec<String> {
 fn the_launch_allows_the_voyager_command_by_its_bare_name_and_its_installed_path_only() {
     let installed = Path::new("/home/friend/.local/share/voyagershell/current/voyager");
     for resume in [false, true] {
-        let words = agent().command(Vec::new(), "s1", resume, Some(installed), None);
+        let words = agent().command(Vec::new(), "s1", resume, Some(installed), None, "");
         assert_eq!(
             allowed(&words),
             [
@@ -254,7 +257,7 @@ fn the_launch_allows_the_voyager_command_by_its_bare_name_and_its_installed_path
 
 #[test]
 fn a_launch_with_no_known_command_path_allows_only_the_bare_voyager_command() {
-    let words = agent().command(Vec::new(), "s1", false, None, None);
+    let words = agent().command(Vec::new(), "s1", false, None, None, "");
     assert_eq!(allowed(&words), ["Bash(voyager *)"]);
 }
 
@@ -266,6 +269,7 @@ fn the_launch_grants_no_other_permission_flag() {
         false,
         Some(Path::new("/opt/voyager")),
         None,
+        "",
     );
     for flag in [
         "--allowedTools",

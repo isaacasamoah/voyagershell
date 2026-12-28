@@ -9,6 +9,7 @@ export type SocketReply =
     }
   | {
       focus: Focus;
+      instructions?: string | null;
       kind: "focus";
       source?: TurnKind | null;
     }

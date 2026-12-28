@@ -32,6 +32,7 @@ mod offered;
 mod panels;
 mod profile_agents;
 pub mod profile_lock;
+mod prompts;
 #[cfg(unix)]
 pub mod release;
 pub mod replies;

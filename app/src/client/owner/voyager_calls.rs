@@ -224,10 +224,13 @@ impl Owner {
         starting_voyager(&self.sockets, opening.as_deref());
         let cwd = vessel.cwd.clone();
         let wake = self.sender.clone();
+        let settings_store = self.client.settings.clone();
+        let prompts: voyager_agent::Instructions =
+            std::sync::Arc::new(move || settings_store.instructions(true));
         std::thread::spawn(move || {
             let result = voyager_agent::wait_for_socket(&socket, voyager_agent::SOCKET_WAIT)
                 .and_then(|()| match &thread {
-                    Some(thread) => Served::resume(&socket, thread),
+                    Some(thread) => Served::resume(&socket, thread, prompts),
                     None => {
                         let opening = opening.unwrap_or_default();
                         let instructions = format!(
@@ -235,7 +238,7 @@ impl Owner {
                             voyager_agent::rules(),
                             voyager_agent::skills_text()
                         );
-                        Served::start(&socket, &settings, &cwd, &instructions, &opening)
+                        Served::start(&socket, &settings, &cwd, &instructions, prompts, &opening)
                     }
                 });
             let _ = wake.send_blocking(Message::ServerReady {
@@ -413,6 +416,7 @@ impl Owner {
                 unconfirmed: &mut self.unconfirmed,
                 created_vessels: &mut self.created_vessels,
                 launches: self.launches.as_deref(),
+                settings: &self.client.settings,
             },
             &request,
         )?;
