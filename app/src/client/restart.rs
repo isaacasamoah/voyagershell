@@ -2,8 +2,9 @@ use crate::core::Error;
 use crate::core_shapes::Terminal;
 use crate::families::terminal::Stopped;
 use crate::replies::Replies;
-use crate::voyager_agent::{Agent, Server};
-use crate::voyager_start::{self, Standing};
+use crate::voyager;
+use crate::voyager::agent::{Agent, Server};
+use crate::voyager::start::Standing;
 use std::{
     path::Path,
     sync::{Arc, Mutex, MutexGuard, PoisonError},
@@ -271,7 +272,7 @@ fn target(terminal: Terminal) -> Option<Target> {
 
 fn screen(agent: &dyn Agent, read: Result<Terminal, Error>, session: &str) -> Seen {
     let seen = read.as_ref().ok().cloned();
-    match (voyager_start::standing(agent, read, session), seen) {
+    match (voyager::start::standing(agent, read, session), seen) {
         (Standing::Running, Some(terminal)) => target(terminal).map_or(Seen::Unread, Seen::Ours),
         (Standing::Absent, Some(terminal)) if terminal.is_live() => Seen::Other,
         (Standing::Absent, _) => Seen::Gone,

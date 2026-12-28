@@ -1,4 +1,4 @@
-use crate::voyager_agent::Served;
+use crate::voyager::agent::Served;
 use std::sync::Arc;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

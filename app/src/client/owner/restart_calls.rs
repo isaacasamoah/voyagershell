@@ -5,8 +5,8 @@ use crate::core::{Core, Error};
 use crate::core_shapes::Terminal;
 use crate::families::terminal::{Stopped, stop_verified};
 use crate::layout_store::load;
-use crate::voyager_agent::{self, Server};
-use crate::voyager_start;
+use crate::voyager;
+use crate::voyager::agent::Server;
 use std::{sync::Arc, thread};
 use voyager_contract::{CoreTerminalId, Layout, VesselId};
 
@@ -77,7 +77,7 @@ impl Owner {
         let Ok(vessel) = self.voyager_vessel() else {
             return Ok(());
         };
-        let agent = voyager_agent::of(vessel.launch.as_ref());
+        let agent = voyager::agent::of(vessel.launch.as_ref());
         let mut programs = Live {
             core: self.core.as_mut().map_err(unread)?,
             layout: &self.layout,
@@ -87,19 +87,19 @@ impl Owner {
     }
 
     fn start_voyager_again(&mut self) {
-        let chosen = voyager_start::chosen(
+        let chosen = voyager::start::chosen(
             self.launches.as_deref(),
             self.client.settings.agent().as_deref(),
         )
-        .map_or_else(|_| voyager_agent::agent(), |(agent, _)| agent);
+        .map_or_else(|_| voyager::agent::agent(), |(agent, _)| agent);
         self.client
             .restart
-            .starting(&voyager_agent::choice(chosen).name);
+            .starting(&voyager::agent::choice(chosen).name);
         self.client.unserve();
         let started = self.start_voyager();
         let serving = self
             .voyager_vessel()
-            .is_ok_and(|vessel| voyager_agent::of(vessel.launch.as_ref()).served());
+            .is_ok_and(|vessel| voyager::agent::of(vessel.launch.as_ref()).served());
         if started.is_err() || !serving {
             self.restart_started();
         }

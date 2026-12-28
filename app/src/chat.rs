@@ -244,5 +244,4 @@ fn follow(shared: &Weak<Shared>, replies: &Replies) {
 }
 
 #[cfg(test)]
-#[path = "chat_tests.rs"]
 mod tests;

@@ -50,7 +50,7 @@ export interface Settings {
 }
 export interface VoiceSettings {
   /**
-   * The folder that holds the voice engine and its model. A relative path starts in this file's folder. Without it, voyager/voice/omni in the cache folder. It takes effect at the app's next start. VOYAGER_OMNI_DIR wins.
+   * The folder that holds the voice engine and its model. A relative path starts in this file's folder, and a leading ~/ is the home folder. Without it, voyager/voice/omni in the cache folder. It takes effect at the app's next start. VOYAGER_OMNI_DIR wins.
    */
   engineFolder?: string | null;
   /**
@@ -58,7 +58,7 @@ export interface VoiceSettings {
    */
   gpuLayers?: number | null;
   /**
-   * The llama.cpp server that runs the voice engine. A relative path starts in this file's folder. Without it, llama-server in the engine folder. It takes effect at the app's next start. VOYAGER_OMNI_SERVER wins.
+   * The llama.cpp server that runs the voice engine. A relative path starts in this file's folder, and a leading ~/ is the home folder. Without it, llama-server in the engine folder. It takes effect at the app's next start. VOYAGER_OMNI_SERVER wins.
    */
   server?: string | null;
   /**

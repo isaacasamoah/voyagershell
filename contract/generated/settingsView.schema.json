@@ -138,7 +138,7 @@
       "additionalProperties": false,
       "properties": {
         "engineFolder": {
-          "description": "The folder that holds the voice engine and its model. A relative path starts in this file's folder. Without it, voyager/voice/omni in the cache folder. It takes effect at the app's next start. VOYAGER_OMNI_DIR wins.",
+          "description": "The folder that holds the voice engine and its model. A relative path starts in this file's folder, and a leading ~/ is the home folder. Without it, voyager/voice/omni in the cache folder. It takes effect at the app's next start. VOYAGER_OMNI_DIR wins.",
           "type": [
             "string",
             "null"
@@ -154,7 +154,7 @@
           ]
         },
         "server": {
-          "description": "The llama.cpp server that runs the voice engine. A relative path starts in this file's folder. Without it, llama-server in the engine folder. It takes effect at the app's next start. VOYAGER_OMNI_SERVER wins.",
+          "description": "The llama.cpp server that runs the voice engine. A relative path starts in this file's folder, and a leading ~/ is the home folder. Without it, llama-server in the engine folder. It takes effect at the app's next start. VOYAGER_OMNI_SERVER wins.",
           "type": [
             "string",
             "null"

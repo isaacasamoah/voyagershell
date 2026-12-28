@@ -7,9 +7,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{Arc, Mutex, PoisonError},
 };
-use voyager_contract::settings::{
-    BROKEN, CHANGED, Choice, Restart, RunningOn, Settings, View,
-};
+use voyager_contract::settings::{BROKEN, CHANGED, Choice, Restart, RunningOn, Settings, View};
 
 mod choices;
 mod live;
@@ -121,11 +119,11 @@ fn parse(bytes: &[u8]) -> Result<Settings, String> {
 }
 
 fn agent_known(id: &str) -> bool {
-    crate::voyager_agent::knows(id)
+    crate::voyager::agent::knows(id)
 }
 
 fn unknown_agent(id: &str) -> String {
-    let ids: Vec<_> = crate::voyager_agent::choices()
+    let ids: Vec<_> = crate::voyager::agent::choices()
         .into_iter()
         .map(|choice| choice.id)
         .collect();
@@ -377,7 +375,7 @@ fn edited(source: Option<&str>, key: &str, value: &str) -> Result<String, String
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::voyager_agent::choices;
+    use crate::voyager::agent::choices;
     use voyager_contract::settings::{SpokenVoice, TalkOver};
 
     fn profile(name: &str) -> PathBuf {
@@ -571,7 +569,7 @@ mod tests {
         assert_eq!(next.agent(), Some(second.id.clone()));
         assert!(view(&next, idle()).error.is_some());
         assert_eq!(
-            crate::voyager_start::chosen(None, next.agent().as_deref())
+            crate::voyager::start::chosen(None, next.agent().as_deref())
                 .map(|(agent, _)| agent.name()),
             Ok(second.id.as_str())
         );
@@ -687,10 +685,7 @@ mod tests {
         .unwrap();
         let choices = Store::load(&profile).choices();
         let home = PathBuf::from(std::env::var_os("HOME").unwrap());
-        assert_eq!(
-            choices.server.unwrap().0,
-            home.join("bin/llama-server")
-        );
+        assert_eq!(choices.server.unwrap().0, home.join("bin/llama-server"));
         assert_eq!(choices.engine_folder.unwrap().0, profile.join("a/~/b"));
         fs::remove_dir_all(profile).unwrap();
     }

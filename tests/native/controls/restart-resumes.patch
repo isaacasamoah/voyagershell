@@ -12,4 +12,4 @@ diff --git a/app/src/client/owner/voyager_calls.rs b/app/src/client/owner/voyage
 +            .filter(|_| false);
          let opening = thread
              .is_none()
-             .then(|| voyager_handoff::first_message(vessel.handoff.as_ref()));
+             .then(|| voyager::handoff::first_message(vessel.handoff.as_ref()));

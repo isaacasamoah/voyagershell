@@ -155,5 +155,4 @@ pub(crate) fn compose(voyager: &str, voice: Option<&str>) -> String {
 }
 
 #[cfg(test)]
-#[path = "prompts_tests.rs"]
 mod tests;

@@ -299,5 +299,4 @@ pub fn sentence(request: &Request, reply: &SocketReply) -> Option<String> {
 }
 
 #[cfg(test)]
-#[path = "change_sentence_tests.rs"]
 mod tests;

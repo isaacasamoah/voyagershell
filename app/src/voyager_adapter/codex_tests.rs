@@ -1,7 +1,7 @@
 use super::codex::Codex;
 use super::contract::Server;
 use super::*;
-use crate::voyager_agent::codex_standin::Turns;
+use crate::voyager::agent::codex_standin::Turns;
 use voyager_principles::serves;
 
 #[derive(Clone)]
@@ -249,15 +249,15 @@ fn a_restart_pressed_after_a_steer_is_accepted_waits_for_its_echo_and_its_turn_e
     assert_eq!(turns.sent("turn/steer").len(), 1);
     assert!(restart.press().is_some());
     assert!(!restart.prompts_settled());
-    let mut mapped = crate::voyager_agent::ServedReplies::default();
+    let mut mapped = crate::voyager::agent::ServedReplies::default();
     let ledger = std::sync::Mutex::new(crate::spoken::TurnLedger::default());
     let vessel = voyager_contract::VesselId(crate::workspace::VOYAGER_VESSEL.into());
-    let serve = |event: crate::voyager_agent::ServedEvent,
-                 mapped: &mut crate::voyager_agent::ServedReplies| {
+    let serve = |event: crate::voyager::agent::ServedEvent,
+                 mapped: &mut crate::voyager::agent::ServedReplies| {
         crate::client::served_event(&event, mapped, &replies, &ledger, &vessel);
     };
     serve(
-        crate::voyager_agent::ServedEvent::UserMessage {
+        crate::voyager::agent::ServedEvent::UserMessage {
             turn: "t1".into(),
             client: None,
             text: "[spoken] also check the logs".into(),
@@ -266,7 +266,7 @@ fn a_restart_pressed_after_a_steer_is_accepted_waits_for_its_echo_and_its_turn_e
     );
     assert!(!restart.prompts_settled());
     serve(
-        crate::voyager_agent::ServedEvent::TurnCompleted {
+        crate::voyager::agent::ServedEvent::TurnCompleted {
             turn: "t1".into(),
             failure: None,
         },

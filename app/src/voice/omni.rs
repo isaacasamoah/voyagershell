@@ -123,7 +123,11 @@ pub fn locate(settings: &Settings) -> Result<Files, String> {
         missing.push(named("the llama.cpp server", &server, from));
     }
     let in_folder = |part, file| {
-        named(part, &settings.directory.join(file), settings.directory_from)
+        named(
+            part,
+            &settings.directory.join(file),
+            settings.directory_from,
+        )
     };
     let model = find(settings, MODEL);
     if model.is_none() {

@@ -411,5 +411,4 @@ pub(crate) fn settle(
 }
 
 #[cfg(test)]
-#[path = "codex_run_tests.rs"]
 mod tests;

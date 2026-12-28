@@ -13,7 +13,7 @@ use crate::front_door::{Admission, Envelope, FrontDoor};
 use crate::layout_parts::Part;
 use crate::layout_store::{LayoutRevision, Seen, load, rejected, save};
 use crate::vessel_socket::{Call, Sockets};
-use crate::voyager_binding::Binding;
+use crate::voyager::binding::Binding;
 use std::{
     collections::{HashMap, VecDeque},
     path::PathBuf,

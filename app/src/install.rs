@@ -585,5 +585,4 @@ pub fn running_executables() -> Vec<PathBuf> {
 }
 
 #[cfg(test)]
-#[path = "install_tests.rs"]
 mod tests;

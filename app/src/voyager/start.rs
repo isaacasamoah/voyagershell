@@ -1,6 +1,6 @@
 use crate::core::Error;
 use crate::core_shapes::Terminal;
-use crate::voyager_agent;
+use crate::voyager;
 use std::{
     collections::hash_map::RandomState,
     hash::{BuildHasher, Hasher},
@@ -53,7 +53,7 @@ fn entry(launches: Option<&Path>) -> Result<Entry, String> {
     });
     match entry {
         None => Ok(Entry {
-            argv: voyager_agent::agent().default_entry(),
+            argv: voyager::agent::agent().default_entry(),
             spec: None,
         }),
         Some(entry) => match crate::launch::spec_argv(&entry.launch)? {
@@ -71,7 +71,7 @@ fn entry(launches: Option<&Path>) -> Result<Entry, String> {
 pub(crate) fn entry_agent(launches: Option<&Path>) -> Option<String> {
     entry(launches)
         .ok()
-        .and_then(|entry| voyager_agent::entry_kind(entry.spec.as_ref()))
+        .and_then(|entry| voyager::agent::entry_kind(entry.spec.as_ref()))
 }
 
 #[cfg(test)]
@@ -82,27 +82,28 @@ fn entry_argv(launches: Option<&Path>) -> Result<Vec<String>, String> {
 pub(crate) fn chosen(
     launches: Option<&Path>,
     setting: Option<&str>,
-) -> Result<(&'static dyn voyager_agent::Agent, voyager_agent::Settings), String> {
+) -> Result<(&'static dyn voyager::agent::Agent, voyager::agent::Settings), String> {
     let entry = entry(launches)?;
-    let agent = voyager_agent::chosen(entry.spec.as_ref(), setting);
-    let kept = voyager_agent::chosen(entry.spec.as_ref(), None).name() == agent.name();
-    if agent.name() != voyager_agent::agent().name() {
+    let agent = voyager::agent::chosen(entry.spec.as_ref(), setting);
+    let kept = voyager::agent::chosen(entry.spec.as_ref(), None).name() == agent.name();
+    if agent.name() != voyager::agent::agent().name() {
         let settings = entry
             .spec
             .as_ref()
             .filter(|_| kept)
-            .and_then(voyager_agent::Settings::of)
+            .and_then(voyager::agent::Settings::of)
             .unwrap_or_default();
         if let Some(refusal) = settings.refusal() {
             return Err(refusal.into());
         }
         return Ok((agent, settings));
     }
-    if kept && voyager_agent::of(Some(&Launch::Program { argv: entry.argv })).name() != agent.name()
+    if kept
+        && voyager::agent::of(Some(&Launch::Program { argv: entry.argv })).name() != agent.name()
     {
-        return Err(voyager_agent::PROGRAM_LAUNCH_REFUSED.into());
+        return Err(voyager::agent::PROGRAM_LAUNCH_REFUSED.into());
     }
-    Ok((agent, voyager_agent::Settings::default()))
+    Ok((agent, voyager::agent::Settings::default()))
 }
 
 pub(crate) fn command(
@@ -111,12 +112,12 @@ pub(crate) fn command(
     session: &str,
     resume: bool,
     cwd: &str,
-    opening: Option<&voyager_agent::Opening>,
+    opening: Option<&voyager::agent::Opening>,
     instructions: &str,
 ) -> Result<Vec<String>, String> {
-    let agent = voyager_agent::of(record);
+    let agent = voyager::agent::of(record);
     let entry = entry(launches)?;
-    let base = match voyager_agent::chosen(entry.spec.as_ref(), None).name() == agent.name() {
+    let base = match voyager::agent::chosen(entry.spec.as_ref(), None).name() == agent.name() {
         true => entry.argv,
         false => agent.default_entry(),
     };
@@ -139,7 +140,7 @@ pub(crate) enum Standing {
 }
 
 pub(crate) fn standing(
-    agent: &dyn voyager_agent::Agent,
+    agent: &dyn voyager::agent::Agent,
     read: Result<Terminal, Error>,
     session: &str,
 ) -> Standing {
@@ -190,9 +191,9 @@ mod tests {
     fn only_a_live_claude_with_the_saved_session_and_voyagers_name_counts_as_running() {
         for flag in ["--session-id", "--resume"] {
             let running = terminal("live", &voyager_argv(flag));
-            assert!(voyager_agent::agent().runs(&running, SESSION), "{flag}");
+            assert!(voyager::agent::agent().runs(&running, SESSION), "{flag}");
         }
-        let live = |argv: &[&str]| voyager_agent::agent().runs(&terminal("live", argv), SESSION);
+        let live = |argv: &[&str]| voyager::agent::agent().runs(&terminal("live", argv), SESSION);
         assert!(!live(&[
             "/bin/claude",
             "--session-id",
@@ -209,24 +210,24 @@ mod tests {
             "voyager"
         ]));
         let ended = terminal("finished", &voyager_argv("--session-id"));
-        assert!(!voyager_agent::agent().runs(&ended, SESSION));
+        assert!(!voyager::agent::agent().runs(&ended, SESSION));
     }
 
     #[test]
     fn a_read_settles_as_running_absent_or_unread() {
         let running = terminal("live", &voyager_argv("--session-id"));
         assert!(matches!(
-            standing(voyager_agent::agent(), Ok(running), SESSION),
+            standing(voyager::agent::agent(), Ok(running), SESSION),
             Standing::Running
         ));
         let ended = terminal("finished", &voyager_argv("--session-id"));
         assert!(matches!(
-            standing(voyager_agent::agent(), Ok(ended), SESSION),
+            standing(voyager::agent::agent(), Ok(ended), SESSION),
             Standing::Absent
         ));
         let foreign = terminal("live", &["/bin/bash"]);
         assert!(matches!(
-            standing(voyager_agent::agent(), Ok(foreign), SESSION),
+            standing(voyager::agent::agent(), Ok(foreign), SESSION),
             Standing::Absent
         ));
         let gone = Error::Rejected {
@@ -234,17 +235,17 @@ mod tests {
             message: "no such terminal".into(),
         };
         assert!(matches!(
-            standing(voyager_agent::agent(), Err(gone), SESSION),
+            standing(voyager::agent::agent(), Err(gone), SESSION),
             Standing::Absent
         ));
         let unclear = Error::Uncertain("socket closed".into());
         assert!(matches!(
-            standing(voyager_agent::agent(), Err(unclear), SESSION),
+            standing(voyager::agent::agent(), Err(unclear), SESSION),
             Standing::Unread(_)
         ));
         let strange = terminal("mystery", &voyager_argv("--session-id"));
         assert!(matches!(
-            standing(voyager_agent::agent(), Ok(strange), SESSION),
+            standing(voyager::agent::agent(), Ok(strange), SESSION),
             Standing::Unread(_)
         ));
     }
@@ -258,13 +259,13 @@ mod tests {
             backend: None,
             configuration: None,
             start_pending: None,
-            launch: Some(voyager_agent::agent().fresh(SESSION)),
+            launch: Some(voyager::agent::agent().fresh(SESSION)),
             shell_intent: None,
             adopted: false,
             handoff: None,
         };
         assert!(crate::workspace::is_voyager(&vessel));
-        assert_eq!(voyager_agent::agent().session(&vessel), Some(SESSION));
+        assert_eq!(voyager::agent::agent().session(&vessel), Some(SESSION));
     }
 
     #[test]
@@ -291,11 +292,11 @@ mod tests {
             assert!(
                 resumed
                     .iter()
-                    .any(|word| word.starts_with(&crate::voyager_agent::rules())
+                    .any(|word| word.starts_with(&crate::voyager::agent::rules())
                         && word.ends_with("own words"))
             );
             assert!(
-                crate::voyager_agent::rules()
+                crate::voyager::agent::rules()
                     .starts_with("This is the app's background Voyager session")
             );
             std::fs::write(
@@ -352,8 +353,8 @@ mod tests {
             chosen(launches, setting).map(|(agent, _)| agent.name())
         };
         let (first, second) = (
-            voyager_agent::agent().name(),
-            voyager_agent::choices()[1].id.clone(),
+            voyager::agent::agent().name(),
+            voyager::agent::choices()[1].id.clone(),
         );
         let second = second.as_str();
         let kind = |id: &str| format!(r#"{{"kind":"{id}"}}"#);
@@ -369,7 +370,7 @@ mod tests {
 
     #[test]
     fn an_entry_of_the_other_agent_supplies_no_launch_details() {
-        let ids = voyager_agent::choices();
+        let ids = voyager::agent::choices();
         let (claude_id, codex_id) = (ids[0].id.as_str(), ids[1].id.as_str());
         let codex = launches_with("details", r#"{"kind":"codex","permissions":"read-only"}"#);
         let (agent, settings) = chosen(Some(&codex), Some(claude_id)).unwrap();

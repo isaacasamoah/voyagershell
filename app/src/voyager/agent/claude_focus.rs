@@ -40,8 +40,8 @@ fn prompt_rules(kind: Kind) -> String {
 const HOOK_CONTEXT_LIMIT: usize = 10_000;
 
 const SKILLS: [(&str, &str); 2] = [
-    ("unslop", include_str!("../../skills/unslop/SKILL.md")),
-    ("bro", include_str!("../../skills/bro/SKILL.md")),
+    ("unslop", include_str!("../../../skills/unslop/SKILL.md")),
+    ("bro", include_str!("../../../skills/bro/SKILL.md")),
 ];
 const SKILL_PLUGIN: &str = "pstack@";
 
@@ -541,8 +541,8 @@ mod tests {
         let words = ["skills", "--hook", "claude"].map(String::from);
         let printed = |source: &str| {
             let input = format!(r#"{{"source":"{source}"}}"#);
-            match crate::voyager_agent::hook(&words, move || input, |_| None) {
-                Some(crate::voyager_agent::Hooked::Printed(output)) => output,
+            match crate::voyager::agent::hook(&words, move || input, |_| None) {
+                Some(crate::voyager::agent::Hooked::Printed(output)) => output,
                 other => panic!("the skills hook printed nothing: {other:?}"),
             }
         };
@@ -622,7 +622,7 @@ mod tests {
             "18acb10aae040eb78058cb07f2f1e0ae607886b64c692082fc804cc6ce86f469"
         );
         assert_eq!(
-            digest(include_str!("../../skills/LICENSE-pstack")),
+            digest(include_str!("../../../skills/LICENSE-pstack")),
             "5b1faca8cef6b7433b49c812c5e9e04bb1eb73b67171d67729983e0b46b9bb78"
         );
         assert_eq!(SKILLS.map(|(name, _)| name), ["unslop", "bro"]);

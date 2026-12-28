@@ -86,7 +86,7 @@ enum Message {
     },
     ServerReady {
         server: CoreTerminalId,
-        result: Result<crate::voyager_agent::Served, String>,
+        result: Result<crate::voyager::agent::Served, String>,
     },
     RestartVoyager {
         turn: TurnRead,
@@ -330,10 +330,10 @@ pub struct Client {
     placement_notice: Arc<Mutex<Option<String>>>,
     workspace_words: Arc<Mutex<Vec<String>>>,
     replies: crate::replies::Replies,
-    served: Arc<Mutex<Option<crate::voyager_agent::Served>>>,
+    served: Arc<Mutex<Option<crate::voyager::agent::Served>>>,
     readiness: Arc<ready::Readiness>,
     settings: crate::settings::Store,
-    binding: crate::voyager_binding::Binding,
+    binding: crate::voyager::binding::Binding,
     restart: Restart,
 }
 
@@ -357,9 +357,9 @@ impl Client {
     pub fn settings_view(&self) -> voyager_contract::settings::View {
         let entry = self.settings_entry_agent();
         self.settings.view(
-            crate::voyager_agent::choices(),
+            crate::voyager::agent::choices(),
             |setting| {
-                crate::voyager_agent::choice(crate::voyager_agent::resolve(
+                crate::voyager::agent::choice(crate::voyager::agent::resolve(
                     setting,
                     entry.as_deref(),
                 ))
@@ -395,7 +395,7 @@ impl Client {
             .path()
             .and_then(std::path::Path::parent)
             .map(|profile| profile.join("launches.json"));
-        crate::voyager_start::entry_agent(launches.as_deref())
+        crate::voyager::start::entry_agent(launches.as_deref())
     }
 
     fn voyager_running_on(&self) -> voyager_contract::settings::RunningOn {
@@ -406,9 +406,9 @@ impl Client {
                 running: false,
             };
         };
-        let agent = crate::voyager_agent::running(self.binding.server().is_some());
+        let agent = crate::voyager::agent::running(self.binding.server().is_some());
         RunningOn {
-            agent: Some(crate::voyager_agent::choice(agent)),
+            agent: Some(crate::voyager::agent::choice(agent)),
             running: self.program_running(&terminal.0) == Some(true),
         }
     }
@@ -448,11 +448,11 @@ impl Client {
         })?
     }
 
-    pub(crate) fn served(&self) -> Option<crate::voyager_agent::Served> {
+    pub(crate) fn served(&self) -> Option<crate::voyager::agent::Served> {
         self.served.lock().ok().and_then(|served| served.clone())
     }
 
-    pub(crate) fn serve(&self, voyager: crate::voyager_agent::Served) {
+    pub(crate) fn serve(&self, voyager: crate::voyager::agent::Served) {
         if let Ok(mut served) = self.served.lock() {
             *served = Some(voyager);
         }

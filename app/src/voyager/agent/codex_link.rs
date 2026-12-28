@@ -352,5 +352,4 @@ impl Link {
 }
 
 #[cfg(test)]
-#[path = "codex_link_tests.rs"]
 mod tests;

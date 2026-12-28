@@ -709,8 +709,8 @@ fn every_focus_hook_gets_the_dock_and_only_voyagers_gets_voyagers_rules() {
             r#"{"command":"focus"}"#,
         );
         let words = ["focus", "--hook", "claude"].map(String::from);
-        let Some(crate::voyager_agent::Hooked::Printed(output)) =
-            crate::voyager_agent::hook(&words, String::new, move |_| Some(reply))
+        let Some(crate::voyager::agent::Hooked::Printed(output)) =
+            crate::voyager::agent::hook(&words, String::new, move |_| Some(reply))
         else {
             panic!("the focus hook printed nothing for {id}");
         };
