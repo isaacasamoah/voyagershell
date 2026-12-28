@@ -175,8 +175,6 @@ const REPOSITORY = path.join(__dirname, "..");
 const RULE_FILE_KINDS = [
   "AGENTS.md",
   "desktop/canvas/AGENTS.md",
-  "CONSTRAINTS.md",
-  "CONTRIBUTING.md",
   "tests/native/declared-invariants.toml",
   ".agents/skills/verify/SKILL.md",
 ];

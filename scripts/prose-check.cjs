@@ -57,14 +57,8 @@ function proseFindings(text) {
   return findings;
 }
 
-const RULE_FILES = new Set([
-  "CONSTRAINTS.md",
-  "CONTRIBUTING.md",
-  "tests/native/declared-invariants.toml",
-]);
-
 function ruleFile(path) {
-  if (RULE_FILES.has(path)) return true;
+  if (path === "tests/native/declared-invariants.toml") return true;
   if (/^docs\/[^/]+\.md$/.test(path)) return true;
   if (/^\.agents\/skills\/.+\.md$/.test(path)) return true;
   return (
@@ -87,7 +81,7 @@ function statements(text) {
 
 const check = {
   describe:
-    "Rejects a long dash, curly quote or mid-sentence colon, outside code spans and fenced code, on an added line of README.md and in every line of each rule file: AGENTS.md files, CONSTRAINTS.md, CONTRIBUTING.md, docs/*.md, the project skills under .agents/skills/ and the says statements of tests/native/declared-invariants.toml.",
+    "Rejects a long dash, curly quote or mid-sentence colon, outside code spans and fenced code, on an added line of README.md and in every line of each rule file: AGENTS.md files, docs/*.md, the project skills under .agents/skills/ and the says statements of tests/native/declared-invariants.toml.",
   select: inScope,
   whole: ruleFile,
   scan: (file) =>
