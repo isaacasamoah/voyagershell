@@ -95,27 +95,10 @@ pub fn has_reply_marker(text: &str) -> bool {
     text.contains(REPLY_MARKER)
 }
 
-pub const WHO: &str = include_str!("spoken_who.md");
+pub const COMMANDS: &str =
+    "Run voyager --skill to learn the commands, and voyager status before you change anything.";
 
-pub const TALK: &str = include_str!("spoken_talk.md");
-
-pub fn guide() -> String {
-    format!("{WHO}\n\n{TALK}")
-}
-
-const BY_VOICE: &str = "## By voice\n";
-
-pub fn written_guide() -> String {
-    let guide = guide();
-    let Some(start) = guide.find(BY_VOICE) else {
-        return guide;
-    };
-    let after = start + BY_VOICE.len();
-    let end = guide[after..]
-        .find("\n## ")
-        .map_or(guide.len(), |at| after + at + 1);
-    format!("{}{}", &guide[..start], &guide[end..])
-}
+pub const BY_VOICE: &str = "A [spoken] prompt came by voice, and your answer is read aloud.";
 
 const PENDING_LIMIT: usize = 16;
 
@@ -345,54 +328,6 @@ mod tests {
             reply_rule(),
             "Your reply marker is [vy], and it replaces any other reply marker your instructions name. Start every reply with [vy]."
         );
-    }
-
-    #[test]
-    fn the_guide_is_who_voyager_is_then_how_it_talks() {
-        let guide = guide();
-        assert!(guide.starts_with("## Who you are\nYou are Voyager."));
-        assert!(guide.contains("\n\n## How you talk\n"));
-        assert!(guide.ends_with(TALK));
-        assert!(TALK.starts_with("## How you talk"));
-        assert!(!TALK.contains("Who you are"));
-    }
-
-    #[test]
-    fn the_guide_is_the_approved_text_byte_for_byte() {
-        use sha2::{Digest, Sha256};
-        let digest = Sha256::digest(guide().as_bytes());
-        let hex: String = digest.iter().map(|byte| format!("{byte:02x}")).collect();
-        assert_eq!(guide().len(), 3829);
-        assert_eq!(
-            hex,
-            "2cc7b8957ab9dbff57d7ae1bbd441a021148bd067511cd948eed00bc33d04a6d"
-        );
-    }
-
-    #[test]
-    fn the_guide_carries_the_rules_a_spoken_reply_depends_on() {
-        for words in [
-            "When something fails, say in one sentence what failed and why",
-            "Never say an id, revision number, file path, command, or a word from inside the app",
-            "Do only what was asked.",
-            "Say something is done only when you saw it happen, and say it as what changed for them",
-            "Give the gist, not the inventory.",
-            &format!("A {MARKER} prompt came by voice"),
-            "never point to the chat",
-        ] {
-            assert!(guide().contains(words), "{words}");
-        }
-    }
-
-    #[test]
-    fn the_written_guide_is_the_guide_without_its_by_voice_section() {
-        let guide = guide();
-        let written = written_guide();
-        assert!(guide.contains("## By voice\n"));
-        assert!(!written.contains("## By voice"));
-        assert!(!written.contains("came by voice"));
-        assert_eq!(guide.len() - written.len(), 178);
-        assert!(written.contains("## Truth and actions") && written.contains("## Examples"));
     }
 
     #[test]

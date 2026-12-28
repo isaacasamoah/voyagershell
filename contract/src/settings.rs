@@ -26,11 +26,21 @@ pub struct VoyagerSettings {
         description = "The id of the agent Voyager runs on, one of the choices Settings shows. It takes effect at Voyager's next start. Without it, the kind of the voyager entry in launches.json decides, and then the default agent."
     )]
     pub agent: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(
+        description = "The file that says who Voyager is and how it talks, at most 6000 characters. A relative path starts in this file's folder. Without it, voyager.md. An edit applies from the next message from the app."
+    )]
+    pub prompt: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(
+        description = "The file that says how Voyager answers out loud, at most 2000 characters. A relative path starts in this file's folder. Without it, voice.md. An edit applies from the next message from the app."
+    )]
+    pub voice_prompt: Option<String>,
 }
 
 impl VoyagerSettings {
     fn is_empty(&self) -> bool {
-        self.agent.is_none()
+        self.agent.is_none() && self.prompt.is_none() && self.voice_prompt.is_none()
     }
 }
 

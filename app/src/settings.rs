@@ -1,3 +1,4 @@
+use crate::prompts::{self, Loaded, VOICE, VOYAGER};
 use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
 use std::{
@@ -38,6 +39,28 @@ struct State {
     revision: String,
     good: Settings,
     error: Option<String>,
+    voyager: Loaded,
+    voice: Loaded,
+    moved: bool,
+}
+
+impl State {
+    fn read_prompts(&mut self, profile: &Path) {
+        let settings = &self.good.voyager;
+        let voyager = prompts::load(profile, VOYAGER, settings.prompt.as_deref());
+        let voice = prompts::load(profile, VOICE, settings.voice_prompt.as_deref());
+        self.moved |= voyager.error != self.voyager.error || voice.error != self.voice.error;
+        self.voyager = voyager;
+        self.voice = voice;
+    }
+
+    fn errors(&self) -> Option<String> {
+        let errors: Vec<&str> = [&self.error, &self.voyager.error, &self.voice.error]
+            .into_iter()
+            .filter_map(Option::as_deref)
+            .collect();
+        (!errors.is_empty()).then(|| errors.join("\n"))
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -153,6 +176,9 @@ impl Store {
                 revision: ABSENT.into(),
                 good: Settings::default(),
                 error: None,
+                voyager: Loaded::shipped(VOYAGER),
+                voice: Loaded::shipped(VOICE),
+                moved: false,
             })),
         }
     }
@@ -167,13 +193,19 @@ impl Store {
             }
             Err(error) => (last_good(&path), Some(error)),
         };
+        let mut state = State {
+            revision: read.revision,
+            good,
+            error,
+            voyager: Loaded::shipped(VOYAGER),
+            voice: Loaded::shipped(VOICE),
+            moved: false,
+        };
+        state.read_prompts(profile);
+        state.moved = false;
         Self {
             path: Some(path),
-            state: Arc::new(Mutex::new(State {
-                revision: read.revision,
-                good,
-                error,
-            })),
+            state: Arc::new(Mutex::new(state)),
         }
     }
 
@@ -181,9 +213,9 @@ impl Store {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    pub fn write_schema(&self) -> io::Result<()> {
+    pub fn write_profile_files(&self) -> io::Result<()> {
         match self.path.as_deref().and_then(Path::parent) {
-            Some(profile) => write_schema(profile),
+            Some(profile) => write_schema(profile).and_then(|()| prompts::seed(profile)),
             None => Ok(()),
         }
     }
@@ -201,24 +233,40 @@ impl Store {
     }
 
     pub fn reload(&self) -> bool {
+        self.refresh();
+        std::mem::take(&mut self.state().moved)
+    }
+
+    fn refresh(&self) {
         let Some(path) = &self.path else {
-            return false;
+            return;
         };
         let read = load_file(path);
         let mut state = self.state();
-        if state.revision == read.revision {
-            return false;
-        }
-        state.revision = read.revision;
-        match read.parsed {
-            Ok(settings) => {
-                keep(path, read.bytes.as_deref());
-                state.good = settings;
-                state.error = None;
+        if state.revision != read.revision {
+            state.revision = read.revision;
+            state.moved = true;
+            match read.parsed {
+                Ok(settings) => {
+                    keep(path, read.bytes.as_deref());
+                    state.good = settings;
+                    state.error = None;
+                }
+                Err(error) => state.error = Some(error),
             }
-            Err(error) => state.error = Some(error),
         }
-        true
+        if let Some(profile) = path.parent() {
+            state.read_prompts(profile);
+        }
+    }
+
+    pub(crate) fn instructions(&self, by_voice: bool) -> String {
+        self.refresh();
+        let state = self.state();
+        prompts::compose(
+            &state.voyager.text,
+            by_voice.then_some(state.voice.text.as_str()),
+        )
     }
 
     pub fn view(
@@ -236,7 +284,7 @@ impl Store {
             status: running_on.line(&chosen),
             agent: chosen.id,
             choices,
-            error: state.error.clone(),
+            error: state.errors(),
             path: self
                 .path
                 .as_ref()
@@ -252,7 +300,7 @@ impl Store {
             .path
             .as_deref()
             .ok_or_else(|| "Settings have no profile to write to".to_owned())?;
-        self.reload();
+        self.refresh();
         if self.revision() != revision {
             return Err(CHANGED.into());
         }
@@ -275,7 +323,7 @@ impl Store {
         fs::write(&staged, &written)
             .and_then(|()| fs::rename(&staged, path))
             .map_err(|error| format!("settings.json was not written: {error}"))?;
-        self.reload();
+        self.refresh();
         Ok(())
     }
 }

@@ -10,6 +10,8 @@ pub const REPLY: &str = "[vy] Stand-in reply.";
 pub const RENAMED: &str = "[vy] Renamed.";
 pub const SIDE_REPLY: &str = "[vy] Stand-in side reply.";
 pub const RENAME_ASK: &str = "case rename";
+pub const NAME_ASK: &str = "case name";
+const NAMED: &str = "## Who you are\nYou are ";
 pub const COMPOUND_ASK: &str = "case compound";
 pub const COMPOUND_FILE: &str = "/voyager/home/project/compound-ran";
 pub const SUBSTITUTION_ASK: &str = "case substitution";
@@ -82,10 +84,19 @@ fn script(prompt: &str, results: &[String]) -> Option<String> {
     }
 }
 
+fn named(history: &str) -> String {
+    let name = history
+        .rsplit_once(NAMED)
+        .and_then(|(_, after)| after.split_once('.'))
+        .map_or("nobody", |(name, _)| name);
+    format!("[vy] I am {name}.")
+}
+
 fn answer(request: Request) -> (Seen, Result<()>) {
     let main = request.tool_names().iter().any(|name| name == MAIN_TOOL);
     let prompt = request.turn_prompt().unwrap_or_default();
     let results = request.results_since_prompt();
+    let name = named(&request.history());
     let called = main.then(|| script(&prompt, &results)).flatten();
     let seen = Seen {
         number: request.number,
@@ -101,6 +112,7 @@ fn answer(request: Request) -> (Seen, Result<()>) {
             &json!({"command":command,"description":"Run the voyager command"}),
         ),
         (true, None) if prompt.contains(RENAME_ASK) => request.answer(RENAMED),
+        (true, None) if prompt.contains(NAME_ASK) => request.answer(&name),
         (true, None) => request.answer(REPLY),
     };
     (seen, answered)
@@ -150,6 +162,13 @@ mod tests {
         assert!(renamed.contains(r#""expectedVersion":"7""#));
         assert!(renamed.contains(r#""id":"fleet-2""#) && renamed.contains(r#""name":"Harbor""#));
         assert_eq!(script(prompt, &["a".into(), "b".into()]), None);
+    }
+
+    #[test]
+    fn the_name_is_the_one_in_the_newest_copy_of_the_prompt() {
+        let history = format!("{NAMED}Voyager. More.\n{NAMED}Ada. More.");
+        assert_eq!(named(&history), "[vy] I am Ada.");
+        assert_eq!(named("hello"), "[vy] I am nobody.");
     }
 
     #[test]

@@ -8,6 +8,8 @@ use voyager_contract::{
 
 pub const BACKGROUND: &str = "VOYAGER_BACKGROUND";
 
+pub(crate) type Instructions = std::sync::Arc<dyn Fn() -> String + Send + Sync>;
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct Opening {
     pub(crate) prompt: String,
@@ -52,6 +54,7 @@ pub(crate) trait Agent: Sync {
         resume: bool,
         command: Option<&Path>,
         opening: Option<&Opening>,
+        instructions: &str,
     ) -> Vec<String>;
     fn runs(&self, terminal: &crate::core_shapes::Terminal, session: &str) -> bool;
     fn server(&self, vessel: &Vessel) -> Option<Server>;
