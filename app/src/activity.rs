@@ -1,13 +1,14 @@
-use crate::adoption::{Labelled, Origin};
 use serde::Deserialize;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use voyager_contract::activity::{Projection, ReportedActivity};
 
 mod fact;
+mod labelled;
 
 pub(crate) use fact::Lapse;
 use fact::{Fact, lapsed, observed, unknown};
+pub(crate) use labelled::{Labelled, Origin};
 
 pub(crate) const LINE_LIMIT: usize = 1024 * 1024;
 pub(crate) const EARLY_LIMIT: usize = 256 * 1024;

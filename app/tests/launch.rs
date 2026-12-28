@@ -12,7 +12,7 @@ fn configured_codex_defaults_use_direct_literal_arguments() {
         .unwrap()
         .launch;
     assert_eq!(
-        voyager_app::launch::spec_argv(launch).unwrap(),
+        voyager_app::agent_programs::spec_argv(launch).unwrap(),
         [
             "codex",
             "--no-daemon",
@@ -27,7 +27,7 @@ fn configured_codex_defaults_use_direct_literal_arguments() {
         "kind": "codex", "model": "chosen-model", "effort": "medium", "permissions": "read-only"
     }))
     .unwrap();
-    let argv = voyager_app::launch::spec_argv(&changed).unwrap();
+    let argv = voyager_app::agent_programs::spec_argv(&changed).unwrap();
     assert_eq!(argv[3], "chosen-model");
     assert!(argv.contains(&"model_reasoning_effort=\"medium\"".into()));
     assert!(

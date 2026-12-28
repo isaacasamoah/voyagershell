@@ -56,7 +56,7 @@ fn entry(launches: Option<&Path>) -> Result<Entry, String> {
             argv: voyager::agent::agent().default_entry(),
             spec: None,
         }),
-        Some(entry) => match crate::launch::spec_argv(&entry.launch)? {
+        Some(entry) => match crate::agent_programs::spec_argv(&entry.launch)? {
             argv if argv.is_empty() => {
                 Err("The voyager entry in launches.json must be a program launch".into())
             }

@@ -321,7 +321,7 @@ impl Model {
             return Err("Unsupported Vessel type".into());
         }
         self.require_open(&owner)?;
-        let launch = crate::launch::requested(&type_id, launch, caller.launch_defaults())?;
+        let launch = crate::agent_programs::requested(&type_id, launch, caller.launch_defaults())?;
         let cwd = panels::insertion_cwd(&self.layout, &owner, &insertion)?;
         let name = panels::default_name(panels::group(&self.layout, &owner)?.members, &type_id);
         let panel = self.placement(cwd, type_id, name, launch)?;
@@ -659,7 +659,7 @@ impl Model {
                 if name.trim().is_empty() || !crate::content::valid_type_id(&type_id) {
                     return Err("Fleet name or Vessel type is invalid".into());
                 }
-                let launch = crate::launch::requested(&type_id, launch, Defaults::Table)?;
+                let launch = crate::agent_programs::requested(&type_id, launch, Defaults::Table)?;
                 let cwd = match source {
                     voyager_contract::DirectorySource::Live { cwd, .. }
                     | voyager_contract::DirectorySource::Voyage { cwd, .. }
