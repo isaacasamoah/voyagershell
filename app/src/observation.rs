@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use crate::{core_shapes::Terminal, scope};
+use crate::{core_shapes::Terminal, panels::Name, scope};
 use voyager_contract::{
     Context, DirectorySource, Layout, NameOrigin, Placement, PlacementId, Vessel, WorkspaceView,
     context::{Branch, Directory as ContextDirectory, Facts},
@@ -66,7 +66,7 @@ pub(crate) fn conversation_name(terminal: &Terminal) -> Option<String> {
 pub(crate) fn voyage_names(
     layout: &Layout,
     terminals: &[Terminal],
-) -> Vec<(voyager_contract::VoyageId, String)> {
+) -> Vec<(voyager_contract::VoyageId, Name)> {
     layout
         .voyages
         .iter()
@@ -87,7 +87,10 @@ pub(crate) fn voyage_names(
                 .iter()
                 .find(|terminal| terminal.address == backend.0 && terminal.is_live())?;
             let name = agent_name(&directory(content, Some(terminal)))?;
-            (name != voyage.name && name.len() <= 128).then(|| (voyage.id.clone(), name))
+            (name != voyage.name)
+                .then(|| Name::new(name))
+                .flatten()
+                .map(|name| (voyage.id.clone(), name))
         })
         .collect()
 }
@@ -337,7 +340,10 @@ mod tests {
         let mut terminal: Terminal = serde_json::from_value(serde_json::json!({ "address":"t1", "labels":{}, "argv":["bash"], "cwd":"/tmp/original", "state":"live", "created_ms":1, "screen":"exact", "cols":80, "rows":24, "foreground":{"pid":1,"name":"bash","argv":["bash"],"cwd":"/tmp/changed"} })).unwrap();
         assert_eq!(
             voyage_names(&model.layout, &[terminal.clone()]),
-            vec![(model.layout.voyages[0].id.clone(), "changed".into())]
+            vec![(
+                model.layout.voyages[0].id.clone(),
+                Name::new("changed").unwrap()
+            )]
         );
         assert_eq!(
             model.layout.voyages[0].cwd.as_deref(),
