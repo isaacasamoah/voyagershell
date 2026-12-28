@@ -4,8 +4,8 @@ use crate::core_relay::{Watched, watched_since};
 use crate::inspection::{Target, contains, region};
 use crate::native::{
     DOCK_FOLLOW_MARGIN, DRAG_REST, Elapsed, GRAB_AFTER_SWITCH, Held, LOOK, Moved, Native,
-    PRINT_AT_REST, Seen, Sight, Stopwatch, Terminal, Wheel, changed, fleets, hold, now_millis,
-    voyages,
+    PRINT_AT_REST, SIGHT_MOVES, Seen, Sight, Stopwatch, Terminal, Wheel, changed, fleets, hold,
+    now_millis, voyages,
 };
 use crate::stall::{self, Samples, Span};
 use crate::system::{PATIENCE, poll};
@@ -32,6 +32,7 @@ cases! {
 pub const CONTROL: Case = Case::CaughtUp;
 pub const FOLLOWED: &str = "in at least 19 of 20 looks while the pointer moved, the held avatar was drawn where the pointer had been within the last 400 ms";
 const TRAIL_MS: u64 = 400;
+const SEARCHED_MS: u64 = 1_000;
 pub const WATCH: &str = "watch:doc.set";
 
 const SEGMENT: usize = 25;
@@ -565,6 +566,10 @@ fn path(native: &Native) -> Result<Vec<(i16, i16)>> {
             seen.frame.window.scale,
         ))
     })?;
+    Ok(glide_path(from, scale))
+}
+
+fn glide_path(from: (i16, i16), scale: f32) -> Vec<(i16, i16)> {
     let scaled = |(x, y): (f32, f32)| ((x * scale).round() as i16, (y * scale).round() as i16);
     let start = scaled((CENTRE.0, CENTRE.1 + REACH.1));
     let laps = (0..LAPS).map(|step| {
@@ -574,7 +579,7 @@ fn path(native: &Native) -> Result<Vec<(i16, i16)>> {
             CENTRE.1 + REACH.1 * (3. * TAU * turn).cos(),
         ))
     });
-    Ok(line(from, start).into_iter().chain(laps).collect())
+    line(from, start).into_iter().chain(laps).collect()
 }
 
 fn running(native: &Native) -> Result<usize> {
@@ -653,7 +658,7 @@ fn follows(native: &mut Native, case: Case, expected: usize) -> Result<Verdict> 
         .is_ok();
     held.release()?;
     native.keep_window(&format!("drag-{}", case.name()))?;
-    let track = Track::of(&sights[APPROACH / 5..]);
+    let track = Track::after(APPROACH / SIGHT_MOVES, &sights);
     Verdict::new()
         .expect(
             "while held, the avatar is drawn under the pointer at the end of the glide",
@@ -682,13 +687,15 @@ impl Track {
         self.looks > 0 && self.followed * 20 >= self.looks * 19
     }
 
-    fn of(sights: &[Sight]) -> Self {
-        let mut behind_ms: Vec<u64> = (0..sights.len())
+    fn after(approach: usize, sights: &[Sight]) -> Self {
+        let judged = approach..sights.len();
+        let looks = judged.len();
+        let mut behind_ms: Vec<u64> = judged
             .filter_map(|index| behind(&sights[..=index]))
             .collect();
         behind_ms.sort_unstable();
         Self {
-            looks: sights.len(),
+            looks,
             followed: behind_ms.partition_point(|behind| *behind <= TRAIL_MS),
             behind_ms,
         }
@@ -701,7 +708,7 @@ fn behind(sights: &[Sight]) -> Option<u64> {
     let (x, y) = centre_of(avatar);
     let nearest = sights
         .iter()
-        .filter(|sight| now.at_ms - sight.at_ms <= 1_000)
+        .filter(|sight| now.at_ms - sight.at_ms <= SEARCHED_MS)
         .min_by_key(|sight| {
             let (across, down) = (
                 i32::from(x) - i32::from(sight.pointer.0),
@@ -1000,6 +1007,37 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn trailing(lag_ms: u64) -> Track {
+        let path = glide_path((222, 292), 2.);
+        let step_ms = 4;
+        let sights: Vec<Sight> = (0..path.len())
+            .step_by(SIGHT_MOVES)
+            .map(|index| {
+                let (x, y) = path[index.saturating_sub(lag_ms as usize / step_ms)];
+                Sight {
+                    at_ms: (index * step_ms) as u64,
+                    pointer: path[index],
+                    avatar: Some(Geometry {
+                        x: x - 94,
+                        y: y - 94,
+                        width: 188,
+                        height: 188,
+                    }),
+                }
+            })
+            .collect();
+        Track::after(APPROACH / SIGHT_MOVES, &sights)
+    }
+
+    #[test]
+    fn an_avatar_a_steady_380_ms_behind_the_pointer_follows_it_and_one_440_ms_behind_does_not() {
+        for lag_ms in (0..=380).step_by(20) {
+            let track = trailing(lag_ms);
+            assert_eq!(track.followed, track.looks, "{lag_ms} ms behind");
+        }
+        assert!(!trailing(440).followed());
+    }
 
     #[test]
     fn a_stall_in_one_rest_run_does_not_excuse_a_slow_drag() {

@@ -228,7 +228,8 @@ pub(super) fn adopt_by_label() -> Controls<super::adopt_by_label::Case> {
     const ROWS: Controls<K> = &[
         Control::of("adopted-terminals", j::CONTROL),
         Control::of("focus-names-selected-fleet", K::FocusCommandPrintsDock).on(&["voyager focus prints a focus reply that names the Vessel the avatar is docked on, by id and by path"]),
-        Control::of("adopted-terminals-ended-away", K::EndedAwayAdoptedRemoved).on(&["the program leaves the layout while the other Fleet is still shown"]),
+        Control::of("adopted-terminals-ended-in-view", K::EndedAdoptedRemoved).on(&["the program that ended in view is gone from its Fleet and the layout"]),
+        Control::of("adopted-terminals-ended-away", K::EndedAdoptedRemoved).on(&["the program leaves the layout while the other Fleet is still shown"]),
         Control::of("focus-hook-voyagers-rules", K::FocusHookNamesDock).on(&[
             "the hook gave the agent, which is not Voyager, neither Voyager's session line nor its reply marker",
         ]),

@@ -30,7 +30,7 @@ cases! {
     FocusHookTime => "each-of-15-focus-hook-runs-finishes-within-200-ms",
     ReopenRestartsOwnTerminal serves Principle::ProgramsOutliveViews => "a-relaunch-restarts-the-persons-ended-terminal-as-a-fresh-shell",
     ReopenClosesEndedAdopted serves Principle::ProgramsOutliveViews | Principle::ArrangementIsThePersons => "a-relaunch-drops-an-adopted-agent-whose-program-ended",
-    EndedAwayAdoptedRemoved serves Principle::ProgramsOutliveViews | Principle::ArrangementIsThePersons => "an-adopted-program-that-ends-while-another-fleet-is-shown-leaves-its-fleet-and-starts-no-terminal",
+    EndedAdoptedRemoved serves Principle::ProgramsOutliveViews | Principle::ArrangementIsThePersons => "an-adopted-program-that-ends-in-or-out-of-view-leaves-its-fleet-and-starts-no-terminal",
     AgentExitInOwnShellKeepsShell serves Principle::ProgramsOutliveViews => "an-agent-ending-inside-a-shell-leaves-that-shell-running",
     UserStartedAgentVesselKeepsShell serves Principle::ProgramsOutliveViews => "ending-an-agent-the-person-started-leaves-a-shell-in-its-vessel",
     TypedExitClosesVessel serves Principle::ProgramsOutliveViews => "exiting-a-shell-closes-its-vessel-and-starts-no-terminal";
@@ -870,12 +870,40 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
     })?;
 
     let shell_placement = first.placement().clone();
-    cases.check(native, Case::EndedAwayAdoptedRemoved, |native| {
+    cases.check(native, Case::EndedAdoptedRemoved, |native| {
         let first = Terminal::bind(native, &shell_placement)?;
         native.click(&Target::name(&RenameTarget::Fleet { id: fleet.clone() }))?;
         native.observe("the first Fleet selected", |seen| {
             (seen.document.selected_fleet.as_ref() == Some(&fleet)).then_some(())
         })?;
+        typed(
+            &first,
+            native,
+            &format!(
+                "hc run --bg --name stayer --label voyager.place=fleet:{} bash -c 'sleep 6'",
+                fleet.0
+            ),
+        )?;
+        let stayer = address(native, "stayer")?;
+        let stayed = native.observe(
+            "the first labelled program adopted into the shown Fleet",
+            |seen| {
+                let id = bound_to(seen.document, &stayer)?.id;
+                seen.shows(&Target::terminal(&id)).then_some(id)
+            },
+        )?;
+        let before = terminal_addresses(native)?;
+        let left_in_view = native
+            .observe("the program gone from the shown Fleet", |seen| {
+                (!recorded(seen.document, &stayed, &stayer)
+                    && !seen.shows(&Target::terminal(&stayed)))
+                .then_some(())
+            })
+            .is_ok();
+        let started_in_view: Vec<String> = terminal_addresses(native)?
+            .into_iter()
+            .filter(|address| !before.contains(address))
+            .collect();
         typed(
             &first,
             native,
@@ -939,6 +967,14 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
         let (_, layout) = native.document()?.context("Missing saved layout")?;
         native.keep_window("adopted-program-ended-out-of-view")?;
         Verdict::new()
+            .expect(
+                "the program that ended in view is gone from its Fleet and the layout",
+                left_in_view,
+            )
+            .expect(
+                "its ending in view started no terminal in Core",
+                started_in_view.is_empty(),
+            )
             .expect(
                 "the program leaves the layout while the other Fleet is still shown",
                 left,

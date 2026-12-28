@@ -51,7 +51,7 @@ pub struct Moved {
 }
 
 const GLIDE_STEP: std::time::Duration = std::time::Duration::from_millis(4);
-const SIGHT_MOVES: usize = 5;
+pub const SIGHT_MOVES: usize = 5;
 
 #[derive(Clone, Copy, Debug, Serialize)]
 struct Aim {
