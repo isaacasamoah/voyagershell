@@ -143,8 +143,10 @@ edges:
   - {from: 'rs:voyager_app::voice::layer', to: 'rs:voyager_app::client', from_owner: conversation-provider, to_owner: application-queue}
   - {from: 'rs:voyager_app::voice::layer', to: 'rs:voyager_app::replies', from_owner: conversation-provider, to_owner: application-queue}
   - {from: 'rs:voyager_app::voice::layer', to: 'rs:voyager_app::spoken', from_owner: conversation-provider, to_owner: application-queue}
+  - {from: 'rs:voyager_app::voice::layer', to: 'rs:voyager_contract::settings', from_owner: conversation-provider, to_owner: application-queue}
   - {from: 'rs:voyager_app::voice::omni', to: 'rs:voyager_app', from_owner: conversation-provider, to_owner: application-queue}
   - {from: 'rs:voyager_app::voice::omni', to: 'rs:voyager_app::client', from_owner: conversation-provider, to_owner: application-queue}
+  - {from: 'rs:voyager_app::voice::omni', to: 'rs:voyager_contract::settings', from_owner: conversation-provider, to_owner: application-queue}
   - {from: 'rs:voyager_app::voice::parts', to: 'rs:voyager_app', from_owner: conversation-provider, to_owner: application-queue}
   - {from: 'rs:voyager_app::voice::pieces', to: 'rs:voyager_app', from_owner: conversation-provider, to_owner: application-queue}
   - {from: 'rs:voyager_app::voice::reply', to: 'rs:voyager_app', from_owner: conversation-provider, to_owner: application-queue}

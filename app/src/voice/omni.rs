@@ -1,6 +1,5 @@
 use crate::{
     client::{Client, ProgramReply, ProgramRequest, ProgramSpec},
-    settings::Choices,
     voice::audio_io::{base64, parse_wav, plain_level, samples_wav},
     voice::http1,
     voice::speech::{
@@ -21,9 +20,6 @@ use std::{
 };
 use voyager_contract::settings::SpokenVoice;
 
-pub const DIRECTORY_VARIABLE: &str = "VOYAGER_OMNI_DIR";
-pub const SERVER_VARIABLE: &str = "VOYAGER_OMNI_SERVER";
-pub const GPU_LAYERS_VARIABLE: &str = "VOYAGER_OMNI_GPU_LAYERS";
 const SERVICE: &str = "voice-engine";
 const NAME: &str = "voice-engine";
 const MODEL: &str = "LFM3-Omni-2B-Q4_K_M.gguf";
@@ -55,7 +51,12 @@ pub struct Settings {
 }
 
 impl Settings {
-    pub fn resolve(choices: Choices) -> Self {
+    pub fn resolve(
+        engine_folder: Option<PathBuf>,
+        server: Option<PathBuf>,
+        gpu_layers: u32,
+        speaker: SpokenVoice,
+    ) -> Self {
         let home = env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
         let cache = env::var_os("XDG_CACHE_HOME")
             .map(PathBuf::from)
@@ -66,12 +67,12 @@ impl Settings {
             .unwrap_or_else(|| cache.join("huggingface/hub"));
         let voice = cache.join("voyager/voice");
         Self {
-            directory: choices.engine_folder.unwrap_or_else(|| voice.join("omni")),
+            directory: engine_folder.unwrap_or_else(|| voice.join("omni")),
             cache: voice,
-            server: choices.server,
-            gpu_layers: choices.gpu_layers,
+            server,
+            gpu_layers,
             huggingface,
-            speaker: choices.speaker,
+            speaker,
         }
     }
 

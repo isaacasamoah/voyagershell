@@ -28,6 +28,11 @@ pub struct Settings {
     pub reduced_motion: Option<bool>,
 }
 
+fn unformatted_integer(schema: &mut Schema) {
+    schema.remove("format");
+    schema.insert("maximum".into(), serde_json::json!(u32::MAX));
+}
+
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct VoiceSettings {
@@ -44,7 +49,7 @@ pub struct VoiceSettings {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(
         description = "The number of the voice model's layers to run on the GPU. Without it, 0. It takes effect at the app's next start. VOYAGER_OMNI_GPU_LAYERS wins.",
-        transform = crate::administrator::standard_integer
+        transform = unformatted_integer
     )]
     pub gpu_layers: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

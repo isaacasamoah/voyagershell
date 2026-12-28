@@ -6,6 +6,9 @@ use voyager_contract::settings::{Settings, SpokenVoice, TalkOver};
 
 pub const TALK_OVER_VARIABLE: &str = "VOYAGER_VOICE_TALK_OVER";
 pub const REDUCED_MOTION_VARIABLE: &str = "VOYAGER_REDUCED_MOTION";
+pub const GPU_LAYERS_VARIABLE: &str = "VOYAGER_OMNI_GPU_LAYERS";
+pub const SERVER_VARIABLE: &str = "VOYAGER_OMNI_SERVER";
+pub const DIRECTORY_VARIABLE: &str = "VOYAGER_OMNI_DIR";
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct Overrides {
@@ -49,10 +52,10 @@ impl Overrides {
                     TalkOver::Auto
                 })
             }),
-            gpu_layers: variable(crate::voice::omni::GPU_LAYERS_VARIABLE)
+            gpu_layers: variable(GPU_LAYERS_VARIABLE)
                 .map(|value| value.to_str().and_then(|v| v.parse().ok()).unwrap_or(0)),
-            server: variable(crate::voice::omni::SERVER_VARIABLE).map(PathBuf::from),
-            engine_folder: variable(crate::voice::omni::DIRECTORY_VARIABLE).map(PathBuf::from),
+            server: variable(SERVER_VARIABLE).map(PathBuf::from),
+            engine_folder: variable(DIRECTORY_VARIABLE).map(PathBuf::from),
             reduced_motion: variable(REDUCED_MOTION_VARIABLE).map(|_| true),
         }
     }
