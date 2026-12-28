@@ -376,6 +376,17 @@ impl Scope {
             Scope::Full => "journeys/full",
         }
     }
+
+    fn statuses(self) -> &'static [Scope] {
+        match self {
+            Scope::Merge => &[Scope::Merge],
+            Scope::Full => &[Scope::Merge, Scope::Full],
+        }
+    }
+
+    fn publish(self, mut post: impl FnMut(Scope) -> Result<()>) -> Result<()> {
+        self.statuses().iter().try_for_each(|status| post(*status))
+    }
 }
 
 #[derive(Debug)]
@@ -569,12 +580,8 @@ pub fn status_command(args: &[String], root: &Path, source: &str) -> Result<i32>
     let needed = required(root, scope, &format!("{}..HEAD", base.trim()))?;
     let passed = passed_head_runs(&folder, &verdict, source, &head)?;
     covered(&verdict, &needed, &passed)?;
-    post(
-        root,
-        &head,
-        scope,
-        &format!("{} journeys passed", needed.len()),
-    )?;
+    let description = format!("{} journeys passed", needed.len());
+    scope.publish(|status| post(root, &head, status, &description))?;
     Ok(0)
 }
 
@@ -588,6 +595,35 @@ mod tests {
             build: build.to_owned(),
             left_out: left_out.iter().map(|case| (*case).to_owned()).collect(),
         }
+    }
+
+    fn published(scope: Scope, refused: Option<Scope>) -> Vec<&'static str> {
+        let mut posted = Vec::new();
+        let result = scope.publish(|status| {
+            ensure!(Some(status) != refused, "refused");
+            posted.push(status.context());
+            Ok(())
+        });
+        assert_eq!(result.is_err(), refused.is_some());
+        posted
+    }
+
+    #[test]
+    fn a_full_verdict_posts_the_merge_status_before_the_full_one() {
+        assert_eq!(
+            published(Scope::Full, None),
+            ["journeys/merge", "journeys/full"]
+        );
+        assert_eq!(published(Scope::Merge, None), ["journeys/merge"]);
+    }
+
+    #[test]
+    fn a_failed_post_never_leaves_the_full_status_alone() {
+        assert!(published(Scope::Full, Some(Scope::Merge)).is_empty());
+        assert_eq!(
+            published(Scope::Full, Some(Scope::Full)),
+            ["journeys/merge"]
+        );
     }
 
     #[test]
