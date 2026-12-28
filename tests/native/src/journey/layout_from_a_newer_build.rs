@@ -87,24 +87,26 @@ mod tests {
     #[test]
     fn the_fixtures_are_the_layouts_their_names_claim() {
         let written = fixture(include_str!(
-            "../../fixtures/layout-compat/main-written.json"
+            "../../fixtures/stored-layout-across-builds/main-written.json"
         ));
         let Reading::Open { kept, .. } = read(written) else {
             panic!("a layout the current build wrote must open")
         };
         assert!(kept.is_empty());
         let added = fixture(include_str!(
-            "../../fixtures/layout-compat/newer-additions.json"
+            "../../fixtures/stored-layout-across-builds/newer-additions.json"
         ));
         let Reading::Open { kept, .. } = read(added) else {
             panic!("a layout with added fields must open")
         };
         assert_eq!(kept.fields(), 5);
         let stamped = fixture(include_str!(
-            "../../fixtures/layout-compat/newer-min-reader.json"
+            "../../fixtures/stored-layout-across-builds/newer-min-reader.json"
         ));
         assert!(matches!(read(stamped), Reading::Newer { min_reader: 2 }));
-        let corrupt = fixture(include_str!("../../fixtures/layout-compat/corrupt.json"));
+        let corrupt = fixture(include_str!(
+            "../../fixtures/stored-layout-across-builds/corrupt.json"
+        ));
         assert!(matches!(read(corrupt), Reading::Unreadable { .. }));
     }
 }

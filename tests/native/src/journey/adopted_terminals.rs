@@ -35,6 +35,9 @@ cases! {
     UserStartedAgentVesselKeepsShell serves Principle::ProgramsOutliveViews => "ending-an-agent-the-person-started-leaves-a-shell-in-its-vessel",
     TypedExitClosesVessel serves Principle::ProgramsOutliveViews => "exiting-a-shell-closes-its-vessel-and-starts-no-terminal";
     "a-fleet-the-voyager-command-created-holds-only-its-labelled-agent" needs "the-voyager-command-creates-a-fleet-and-status-names-the-caller",
+    "an-adopted-program-that-ends-in-or-out-of-view-leaves-its-fleet-and-starts-no-terminal" needs "a-terminal-labelled-for-a-fleet-is-adopted-into-that-fleet",
+    "an-adopted-program-that-ends-in-or-out-of-view-leaves-its-fleet-and-starts-no-terminal" needs "the-voyager-command-creates-a-fleet-and-status-names-the-caller",
+    "an-adopted-program-that-ends-in-or-out-of-view-leaves-its-fleet-and-starts-no-terminal" needs "a-relaunch-restarts-the-persons-ended-terminal-as-a-fresh-shell",
 }
 
 const HOOK_SETTINGS: &str = r#"{"hooks":{"UserPromptSubmit":[{"hooks":[{"type":"command","command":"/voyager/bin/voyager focus --hook claude"}]}]}}"#;
@@ -900,6 +903,10 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
                 .then_some(())
             })
             .is_ok();
+        let finished_in_view = native
+            .system
+            .watch("terminal.get", json!({"terminal":stayer}))?["state"]
+            == "finished";
         let started_in_view: Vec<String> = terminal_addresses(native)?
             .into_iter()
             .filter(|address| !before.contains(address))
@@ -970,6 +977,10 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             .expect(
                 "the program that ended in view is gone from its Fleet and the layout",
                 left_in_view,
+            )
+            .expect(
+                "Core reports the program that ended in view as finished",
+                finished_in_view,
             )
             .expect(
                 "its ending in view started no terminal in Core",

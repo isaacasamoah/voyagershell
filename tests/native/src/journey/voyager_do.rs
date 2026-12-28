@@ -1,4 +1,4 @@
-use super::socket_dock::voyager_caller;
+use super::docking_and_keyboard_focus::voyager_caller;
 use crate::native::{Native, bound_terminal, now_millis};
 use crate::sandbox::COMMAND;
 use anyhow::{Context as _, Result, ensure};

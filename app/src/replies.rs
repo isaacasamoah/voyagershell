@@ -66,14 +66,43 @@ enum Stopping {
     Failed(String),
 }
 
+enum Course {
+    Open,
+    Lost,
+    Stopped(Stopping),
+    StoppedAfterLost(Stopping),
+}
+
+impl Course {
+    fn stopping(&self) -> Option<&Stopping> {
+        match self {
+            Self::Stopped(stopping) | Self::StoppedAfterLost(stopping) => Some(stopping),
+            Self::Open | Self::Lost => None,
+        }
+    }
+
+    fn stop(&mut self, stopping: Stopping) {
+        *self = match self {
+            Self::Open | Self::Stopped(_) => Self::Stopped(stopping),
+            Self::Lost | Self::StoppedAfterLost(_) => Self::StoppedAfterLost(stopping),
+        };
+    }
+
+    fn reopen(&mut self) {
+        *self = match self {
+            Self::Open | Self::Stopped(_) => Self::Open,
+            Self::Lost | Self::StoppedAfterLost(_) => Self::Lost,
+        };
+    }
+}
+
 struct Slot {
     id: String,
     messages: Vec<Message>,
     pending: Vec<Pending>,
     bytes: usize,
     truncated: bool,
-    stop: Option<Stopping>,
-    lost: bool,
+    course: Course,
     kind: Kind,
     chat_joined: bool,
     miss_noted: bool,
@@ -130,10 +159,9 @@ impl Replies {
     pub fn spoken_turn_running(&self) -> bool {
         let state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
         !state.started.is_empty()
-            || state
-                .turns
-                .back()
-                .is_some_and(|slot| slot.kind == Kind::Spoken && slot.stop.is_none() && !slot.lost)
+            || state.turns.back().is_some_and(|slot| {
+                slot.kind == Kind::Spoken && matches!(slot.course, Course::Open)
+            })
     }
 
     pub fn set_unbound(&self, reason: Option<Unbound>) {
@@ -192,7 +220,7 @@ impl Replies {
             state
                 .turns
                 .iter()
-                .any(|slot| &slot.id == turn && (slot.stop.is_some() || slot.lost))
+                .any(|slot| &slot.id == turn && !matches!(slot.course, Course::Open))
         })
     }
 
@@ -262,8 +290,10 @@ impl State {
                 Some(at) => drop(self.started.drain(..=at)),
                 None => self.started.clear(),
             }
-            if let Some(previous) = self.turns.back_mut().filter(|slot| slot.stop.is_none()) {
-                previous.lost = true;
+            if let Some(previous) = self.turns.back_mut()
+                && matches!(previous.course, Course::Open)
+            {
+                previous.course = Course::Lost;
             }
             let mut slot = Slot::new(turn);
             if let Some(at) = self.chat_joined.iter().position(|joined| joined == turn) {
@@ -296,7 +326,7 @@ impl State {
                 .unwrap_or_default()
         });
         let (slot, _) = self.slot(&id);
-        slot.stop = Some(stopping);
+        slot.course.stop(stopping);
         if !known {
             slot.kind = observe(&id);
         }
@@ -313,8 +343,7 @@ impl Slot {
             pending: Vec::new(),
             bytes: 0,
             truncated: false,
-            stop: None,
-            lost: false,
+            course: Course::Open,
             kind: Kind::Typed,
             chat_joined: false,
             miss_noted: false,
@@ -325,7 +354,7 @@ impl Slot {
         let slot = match self.messages.iter().position(|seen| seen.id == message) {
             Some(slot) => slot,
             None => {
-                self.stop = None;
+                self.course.reopen();
                 self.messages.push(Message {
                     id: message.into(),
                     ..Message::default()
@@ -353,7 +382,7 @@ impl Slot {
     }
 
     fn marker_missed(&mut self) -> bool {
-        let Some(Stopping::Text(text)) = &self.stop else {
+        let Some(Stopping::Text(text)) = self.course.stopping() else {
             return false;
         };
         let missed = !self.miss_noted
@@ -376,17 +405,17 @@ impl Slot {
                 ..message.clone()
             })
             .collect();
-        let ending = match &self.stop {
-            Some(Stopping::Text(text)) => {
-                let text = strip_reply_marker(text);
-                Some(Ending::Stopped {
-                    text: text.into_owned(),
-                })
-            }
-            Some(Stopping::Failed(error)) => Some(Ending::Failed {
+        let ending = match &self.course {
+            Course::Stopped(Stopping::Text(text))
+            | Course::StoppedAfterLost(Stopping::Text(text)) => Some(Ending::Stopped {
+                text: strip_reply_marker(text).into_owned(),
+            }),
+            Course::Stopped(Stopping::Failed(error))
+            | Course::StoppedAfterLost(Stopping::Failed(error)) => Some(Ending::Failed {
                 error: error.clone(),
             }),
-            None => self.lost.then_some(Ending::Lost),
+            Course::Lost => Some(Ending::Lost),
+            Course::Open => None,
         };
         Turn {
             id: self.id.clone(),
@@ -654,6 +683,16 @@ mod tests {
         assert_eq!(turns[1].ending, None);
         replies.accept(end("t1", "a"));
         assert_eq!(replies.snapshot().turns[0].ending, stopped("a"));
+    }
+
+    #[test]
+    fn a_turn_that_was_lost_before_its_stop_reads_lost_again_when_it_continues() {
+        let replies = Replies::default();
+        replies.accept(chunk("t1", "m1", 0, true, "a"));
+        replies.accept(chunk("t2", "m2", 0, true, "b"));
+        replies.accept(end("t1", "a"));
+        replies.accept(chunk("t1", "m3", 0, true, "c"));
+        assert_eq!(replies.snapshot().turns[0].ending, Some(Ending::Lost));
     }
 
     #[test]

@@ -7,7 +7,7 @@ index f149191..0e84db5 100644
        const current = retained.name;
        if (!editing.name || editing.name === current) {
 -        if (!editing.name) this.canvas.status = "A name is required.";
-         this.closeName(editing, cx);
+         this.canvas.closeName(editing, cx);
          return;
        }
 diff --git a/desktop/canvas/naming.ts b/desktop/canvas/naming.ts
@@ -19,6 +19,6 @@ index 6d7bbc7..88d18f2 100644
        const current = retained.name;
        if (!editing.name || editing.name === current) {
 -        if (!editing.name) this.canvas.status = "A name is required.";
-         this.closeName(editing, cx);
+         this.canvas.closeName(editing, cx);
          return;
        }

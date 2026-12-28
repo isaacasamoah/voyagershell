@@ -67,7 +67,7 @@ fn entry() -> Result<i32> {
     let mut args: Vec<_> = std::env::args().skip(1).collect();
     if args.iter().any(|arg| arg == "--help") || args.is_empty() {
         println!(
-            "VoyagerShell Rust verification\nCommands: doctor, check-lifecycle, run, battery, audio-selftest, codex-selftest, claude-selftest, probe, features, principles, lint, check, journeys, manifest, status\naudio-selftest --evidence NEW_ABSOLUTE_PATH starts a private audio server in the sandbox, feeds synthetic speech to a program's microphone path, captures what the program plays and judges both, then runs two controls that must fail. It needs no candidate and runs no app.\ncodex-selftest --codex PACKAGE_FOLDER --codex-sha256 HASH --evidence NEW_ABSOLUTE_PATH binds the Codex package read-only in the sandbox, points an empty Codex home at a loopback stand-in model, runs a turn with a command, a command that asks for approval and a turn held open through a Codex server on a private socket, then runs five controls that must each fail at their own check. It needs no candidate and runs no app.\nclaude-selftest --claude PACKAGE_FOLDER --claude-sha256 HASH --evidence NEW_ABSOLUTE_PATH binds the Claude Code package read-only in the sandbox, points an empty Claude home at a loopback stand-in that speaks the Messages wire, runs a turn and a turn with a Bash tool call in print mode, then runs two controls that must each fail at their own check. It needs no candidate and runs no app.\nbattery --base PATH --base-assets PATH --head PATH --head-assets PATH --evidence NEW_ABSOLUTE_PATH [--runs N] [--threshold FRACTION] [--history FILE] [--journeys a,b] [--fixtures DIR] runs every journey on both builds, interleaved, reruns a failure once, compares wall time and writes battery.json and battery.md. A journey that needs a fixture or a second build gets the other side\'s build and the committed fixtures; one the battery cannot supply is listed as not run with its reason.\nbattery --controls --checkout PATH --evidence NEW_ABSOLUTE_PATH [--journeys a,b] [--voice-engine DIR] [--codex PACKAGE_FOLDER --codex-sha256 HASH] [--claude PACKAGE_FOLDER --claude-sha256 HASH] runs every control row once. It refuses unless the verifier was built from the checkout's tests/native source. For each patch it applies the patch to the clean checkout, builds the app, reverts the patch, runs the row with run --control and deletes the build. A patch that cannot be reverted stops the battery with an error that names it. It writes one run folder with its checks.json for each row under controls/, then controls.json and controls.md, which list the caught rows, the uncaught rows with why, and the rows not run with their reason. It exits 0 when every row was caught.\nfeatures [--check | --changed GIT_RANGE [--journeys]] validates the registry and prints the coverage table, or selects features by diff. With --journeys and a BASE..HEAD range it prints the after-merge journey list, the core set plus every journey of a selected feature, on one journeys: line, then one case: journey/case line for each case that is new at HEAD or whose needs changed.\nprinciples lists each principle with the checks that name it in code, which are the journey cases that serve it, the unit tests that serves! names, and the architecture rules that carry its principle key. It fails when a principle has no check, a serves! names a missing test or an unknown principle, or a rule names no known principle, and it reports each principle with no registered control case.\ncheck [--base REV] [--only ID[,ID]] [--job node|rust|verifier|model] runs the checks CI runs, in CI's order and from the repository root, with the ambient Core and display variables removed. CI runs one job per group, in parallel, each as check --job NAME. It prints PASS or FAIL with the time for each, keeps going after a failure and ends with the failed ids. REV defaults to HEAD^1 and reaches the checks that read the diff. A check that needs certain files, as the model check does, prints SKIP when the diff touches none of them, unless --only names it. An empty or all-zero REV, which CI passes for a manual run or a push with no earlier commit, runs every check and leaves the checks that read the diff on HEAD^1. It exits 1 when a check failed and 2 for an unknown option, id or job.\nlint [--root DIR] fails with rule check-loosened on a Duration constructor, a sleep or a wall-clock reading in a journey file outside src/native/settle.rs, and names the fix.\njourneys prints each native journey with its cases, its external inputs, its required sidebar, its smallest window, the Core delay it runs under, the talk-over setting it launches the app with and each of its negative controls with the case and failure text it must show.\nrun --journey {} [--case NAME[,NAME]] [--control PATCH] --binary PATH --sha256 HASH --hc-sha256 HASH --evidence NEW_ABSOLUTE_PATH [--assets PATH] [--profile-fixture DIR] [--second-binary PATH --second-sha256 HASH [--second-assets PATH]] [--core-document NAME=JSON_FILE] [--fault kill:SECONDS|stop:SECONDS] [--core-delay METHOD=MS[,METHOD=MS]] [--window WIDTHxHEIGHT] [--sidebar open|collapsed] [--decorations server|client] [--role head|trunk|control|mutant] [--audio on] [--voice-engine DIR] [--video on] [--codex PACKAGE_FOLDER --codex-sha256 HASH] [--claude PACKAGE_FOLDER --claude-sha256 HASH] records the commit stamped in the candidate and the second build as sourceCommit and secondSourceCommit in checks.json. --control PATCH says the build was made with that patch applied. It finds the patch\'s row in the journey, refuses a --case list that is not the row\'s, takes role control and records control (patch, case, detail, caught) in checks.json. The control is caught when the row\'s own case failed as the product, by an unmet expectation or an error the case raised, with one of the row\'s texts in the failure detail. A candidate that exited, stopped responding or lost Core is not caught. run exits 0 for a pass, 1 for a failure in the app, which a caught control is, and 2 for no verdict. checks.json names the first failing check and whether the product, the fixture or the host is to blame, and bundle/ holds the last screen, logs and Core state.\nmanifest --folder VERDICT_FOLDER --input INPUT_JSON writes verdict.json in the folder. The input is {{\"pr\":1,\"head\":\"SHA\",\"runs\":[{{\"path\":\"workspace\"}}]}}, with each path relative to the folder and \"partial\":true on a run with --case. It lists the pull request, the head, every run folder with an optional role, and the gates, mutants, perf pairs and media. The writer refuses a run with no role (checks.json records it when run was given --role, otherwise the input must declare it), a control run that was not caught and any cited file that does not exist.\nstatus --folder VERDICT_FOLDER [--full] posts the journeys/merge status, or journeys/full with --full, on the checked-out commit through gh. It refuses unless the verifier was built from the tests/native source of this checkout, the checkout is committed, verdict.json names that commit, every passing head run was recorded by this verifier and tested a voyager-shell whose sourceCommit stamp is that commit, and passing head runs on one build cover every case of each needed journey. journeys/merge needs the after-merge list when the branch changes any file the app is built or tested from since its merge base with origin/main, and nothing when every changed file is outside the app. journeys/full needs every journey. status --no-app-change BASE..HEAD --commit SHA posts journeys/merge on SHA when that range needs no journey, and otherwise prints the journeys it needs.\ndoctor --binary PATH --sha256 HASH --hc-sha256 HASH [--assets PATH]\ncheck-lifecycle exhaustively explores the actual finite run gate.\n--decorations client makes the owned display look composited so the app takes client-side decorations, and records the move, resize, minimise and maximise requests that clients send to the window manager.\nEach run is confined to a private user, mount, PID and network namespace.\nOnly owned Linux X11 is supported. No real display or model calls.",
+            "VoyagerShell Rust verification\nCommands: doctor, check-lifecycle, run, battery, audio-selftest, codex-selftest, claude-selftest, probe, features, principles, lint, check, journeys, manifest, status\naudio-selftest --evidence NEW_ABSOLUTE_PATH starts a private audio server in the sandbox, feeds synthetic speech to a program's microphone path, captures what the program plays and judges both, then runs two controls that must fail. It needs no candidate and runs no app.\ncodex-selftest --codex PACKAGE_FOLDER --codex-sha256 HASH --evidence NEW_ABSOLUTE_PATH binds the Codex package read-only in the sandbox, points an empty Codex home at a loopback stand-in model, runs a turn with a command, a command that asks for approval and a turn held open through a Codex server on a private socket, then runs five controls that must each fail at their own check. It needs no candidate and runs no app.\nclaude-selftest --claude PACKAGE_FOLDER --claude-sha256 HASH --evidence NEW_ABSOLUTE_PATH binds the Claude Code package read-only in the sandbox, points an empty Claude home at a loopback stand-in that speaks the Messages wire, runs a turn and a turn with a Bash tool call in print mode, then runs two controls that must each fail at their own check. It needs no candidate and runs no app.\nbattery --base PATH --base-assets PATH --head PATH --head-assets PATH --evidence NEW_ABSOLUTE_PATH [--runs N] [--threshold FRACTION] [--history FILE] [--journeys a,b] [--fixtures DIR] runs every journey on both builds, interleaved, reruns a failure once, compares wall time and writes battery.json and battery.md. A journey that needs a fixture or a second build gets the other side\'s build and the committed fixtures; one the battery cannot supply is listed as not run with its reason.\nbattery --controls --checkout PATH --evidence NEW_ABSOLUTE_PATH [--journeys a,b] [--voice-engine DIR] [--codex PACKAGE_FOLDER --codex-sha256 HASH] [--claude PACKAGE_FOLDER --claude-sha256 HASH] runs every control row once. It refuses unless the verifier was built from the checkout's tests/native source. For each patch it applies the patch to the clean checkout, builds the app, reverts the patch, runs the row with run --control and deletes the build. A patch that cannot be reverted stops the battery with an error that names it. It writes one run folder with its checks.json for each row under controls/, then controls.json and controls.md, which list the caught rows, the uncaught rows with why, and the rows not run with their reason. It exits 0 when every row was caught.\nfeatures [--check | --changed GIT_RANGE [--journeys]] validates the registry and prints the coverage table, or selects features by diff. With --journeys and a BASE..HEAD range it prints the after-merge journey list, the core set plus every journey of a selected feature, on one journeys: line, then one case: journey/case line for each case that is new at HEAD or whose needs changed.\nprinciples lists each principle with the checks that name it in code, which are the journey cases that serve it, the unit tests that serves! names, and the architecture rules that carry its principle key. It fails when a principle has no check, a serves! names a missing test or an unknown principle, or a rule names no known principle, and it reports each principle with no registered control case.\ncheck [--base REV] [--only ID[,ID]] [--job node|rust|verifier|model] runs the checks CI runs, in CI's order and from the repository root, with the ambient Core and display variables removed. CI runs one job per group, in parallel, each as check --job NAME. It prints PASS or FAIL with the time for each, keeps going after a failure and ends with the failed ids. REV defaults to HEAD^1 and reaches the checks that read the diff. A check that needs certain files, as the model check does, prints SKIP when the diff touches none of them, unless --only names it. An empty or all-zero REV, which CI passes for a manual run or a push with no earlier commit, runs every check and leaves the checks that read the diff on HEAD^1. It exits 1 when a check failed and 2 for an unknown option, id or job.\nlint [--root DIR] fails with rule check-loosened on a Duration constructor, a sleep or a wall-clock reading in a journey file outside src/native/settle.rs, and names the fix.\njourneys prints each native journey with its cases, its external inputs, its required sidebar, its smallest window, the Core delay it runs under, the talk-over setting it launches the app with and each of its negative controls with the case and failure text it must show.\nrun --journey {} [--case NAME[,NAME]] [--control PATCH] --binary PATH --sha256 HASH --hc-sha256 HASH --evidence NEW_ABSOLUTE_PATH [--assets PATH] [--profile-fixture DIR] [--second-binary PATH --second-sha256 HASH [--second-assets PATH]] [--core-document NAME=JSON_FILE] [--fault kill:SECONDS|stop:SECONDS] [--core-delay METHOD=MS[,METHOD=MS]] [--window WIDTHxHEIGHT] [--sidebar open|collapsed] [--decorations server|client] [--role head|trunk|control|mutant] [--audio on] [--voice-engine DIR] [--video on] [--codex PACKAGE_FOLDER --codex-sha256 HASH] [--claude PACKAGE_FOLDER --claude-sha256 HASH] records the commit stamped in the candidate and the second build as sourceCommit and secondSourceCommit in checks.json. --control PATCH says the build was made with that patch applied. It finds the patch\'s row in the journey, refuses a --case list that is not the row\'s, takes role control and records control (patch, case, detail, caught) in checks.json. The control is caught when the row\'s own case failed as the product, by an unmet expectation or an error the case raised, with one of the row\'s texts in the failure detail. A candidate that exited, stopped responding or lost Core is not caught. run exits 0 for a pass, 1 for a failure in the app, which a caught control is, and 2 for no verdict. checks.json names the first failing check and whether the product, the fixture or the host is to blame, and bundle/ holds the last screen, logs and Core state.\nmanifest --folder VERDICT_FOLDER --input INPUT_JSON writes verdict.json in the folder. The input is {{\"pr\":1,\"head\":\"SHA\",\"runs\":[{{\"path\":\"workspace\"}}]}}, with each path relative to the folder and \"partial\":true on a run with --case. It lists the pull request, the head, every run folder with an optional role, and the gates, mutants, perf pairs and media. The writer refuses a run with no role (checks.json records it when run was given --role, otherwise the input must declare it), a control run that was not caught and any cited file that does not exist.\nstatus --folder VERDICT_FOLDER [--full] posts the journeys/merge status on the checked-out commit through gh, and with --full posts journeys/full after it. It refuses unless the verifier was built from the tests/native source of this checkout, the checkout is committed, verdict.json names that commit, every passing head run was recorded by this verifier and tested a voyager-shell whose sourceCommit stamp is that commit, and passing head runs on one build cover every case of each needed journey. journeys/merge needs the after-merge list when the branch changes any file the app is built or tested from since its merge base with origin/main, and nothing when every changed file is outside the app. journeys/full needs every journey. status --no-app-change BASE..HEAD --commit SHA posts journeys/merge on SHA when that range needs no journey, and otherwise prints the journeys it needs.\ndoctor --binary PATH --sha256 HASH --hc-sha256 HASH [--assets PATH]\ncheck-lifecycle exhaustively explores the actual finite run gate.\n--decorations client makes the owned display look composited so the app takes client-side decorations, and records the move, resize, minimise and maximise requests that clients send to the window manager.\nEach run is confined to a private user, mount, PID and network namespace.\nOnly owned Linux X11 is supported. No real display or model calls.",
             Journey::names().join("|")
         );
         return Ok(0);
@@ -724,24 +724,24 @@ const SOURCES: &[(&str, &[u8])] = &[
     ("src/inspection.rs", include_bytes!("inspection.rs")),
     ("src/journey.rs", include_bytes!("journey.rs")),
     (
-        "src/journey/adopt_by_label.rs",
-        include_bytes!("journey/adopt_by_label.rs"),
+        "src/journey/adopted_terminals.rs",
+        include_bytes!("journey/adopted_terminals.rs"),
     ),
     (
-        "src/journey/agent_split.rs",
-        include_bytes!("journey/agent_split.rs"),
+        "src/journey/vessels_placed_by_agents.rs",
+        include_bytes!("journey/vessels_placed_by_agents.rs"),
     ),
     (
-        "src/journey/arrangement.rs",
-        include_bytes!("journey/arrangement.rs"),
+        "src/journey/splits_and_arrangements.rs",
+        include_bytes!("journey/splits_and_arrangements.rs"),
     ),
     (
         "src/journey/avatar_drag.rs",
         include_bytes!("journey/avatar_drag.rs"),
     ),
     (
-        "src/journey/canvas_stack.rs",
-        include_bytes!("journey/canvas_stack.rs"),
+        "src/journey/canvas_updates_by_voyager.rs",
+        include_bytes!("journey/canvas_updates_by_voyager.rs"),
     ),
     ("src/journey/chat.rs", include_bytes!("journey/chat.rs")),
     (
@@ -749,78 +749,81 @@ const SOURCES: &[(&str, &[u8])] = &[
         include_bytes!("journey/chat/look.rs"),
     ),
     (
-        "src/journey/core_events.rs",
-        include_bytes!("journey/core_events.rs"),
+        "src/journey/agents_list_and_exits.rs",
+        include_bytes!("journey/agents_list_and_exits.rs"),
     ),
-    ("src/journey/input.rs", include_bytes!("journey/input.rs")),
+    (
+        "src/journey/terminal_input.rs",
+        include_bytes!("journey/terminal_input.rs"),
+    ),
     ("src/journey/layout.rs", include_bytes!("journey/layout.rs")),
     (
-        "src/journey/daily_start.rs",
-        include_bytes!("journey/daily_start.rs"),
+        "src/journey/starting_and_switching_builds.rs",
+        include_bytes!("journey/starting_and_switching_builds.rs"),
     ),
     (
         "src/journey/release_update.rs",
         include_bytes!("journey/release_update.rs"),
     ),
     (
-        "src/journey/home_create.rs",
-        include_bytes!("journey/home_create.rs"),
+        "src/journey/home_and_vessel_creation.rs",
+        include_bytes!("journey/home_and_vessel_creation.rs"),
     ),
     (
-        "src/journey/layout_compat.rs",
-        include_bytes!("journey/layout_compat.rs"),
+        "src/journey/layout_from_a_newer_build.rs",
+        include_bytes!("journey/layout_from_a_newer_build.rs"),
     ),
     (
-        "src/journey/layout_corrupt.rs",
-        include_bytes!("journey/layout_corrupt.rs"),
+        "src/journey/unreadable_layout.rs",
+        include_bytes!("journey/unreadable_layout.rs"),
     ),
     (
-        "src/journey/layout_refused.rs",
-        include_bytes!("journey/layout_refused.rs"),
+        "src/journey/layout_needing_a_newer_build.rs",
+        include_bytes!("journey/layout_needing_a_newer_build.rs"),
     ),
     (
-        "src/journey/manifest_vessel.rs",
-        include_bytes!("journey/manifest_vessel.rs"),
+        "src/journey/vessel_packages.rs",
+        include_bytes!("journey/vessel_packages.rs"),
     ),
     (
         "src/journey/portals.rs",
         include_bytes!("journey/portals.rs"),
     ),
     (
-        "src/journey/profile.rs",
-        include_bytes!("journey/profile.rs"),
+        "src/journey/profile_theme.rs",
+        include_bytes!("journey/profile_theme.rs"),
     ),
     (
         "src/journey/profile_updates.rs",
         include_bytes!("journey/profile_updates.rs"),
     ),
     (
-        "src/journey/outcomes.rs",
-        include_bytes!("journey/outcomes.rs"),
+        "src/journey/core_failures_and_refusals.rs",
+        include_bytes!("journey/core_failures_and_refusals.rs"),
     ),
     (
-        "src/journey/quit_restore.rs",
-        include_bytes!("journey/quit_restore.rs"),
+        "src/journey/quit_and_restore.rs",
+        include_bytes!("journey/quit_and_restore.rs"),
     ),
     (
-        "src/journey/scrolling.rs",
-        include_bytes!("journey/scrolling.rs"),
+        "src/journey/terminal_scrolling_and_exit.rs",
+        include_bytes!("journey/terminal_scrolling_and_exit.rs"),
     ),
     (
-        "src/journey/slow_list.rs",
-        include_bytes!("journey/slow_list.rs"),
+        "src/journey/slow_core_terminal_list.rs",
+        include_bytes!("journey/slow_core_terminal_list.rs"),
     ),
     (
-        "src/journey/slow_save.rs",
-        include_bytes!("journey/slow_save.rs"),
+        "src/journey/slow_core_save.rs",
+        include_bytes!("journey/slow_core_save.rs"),
     ),
     (
-        "src/journey/socket_dock.rs",
-        include_bytes!("journey/socket_dock.rs"),
+        "src/journey/docking_and_keyboard_focus.rs",
+        include_bytes!("journey/docking_and_keyboard_focus.rs"),
     ),
     (
-        "src/journey/terminal_agent.rs",
-        include_bytes!("journey/terminal_agent.rs"),
+        "src/journey/starting_agents_from_a_terminal.rs",
+        include_bytes!("journey/starting_agents_from_a_terminal.rs"),
     ),
     ("src/journey/voice.rs", include_bytes!("journey/voice.rs")),
     (
@@ -828,32 +831,32 @@ const SOURCES: &[(&str, &[u8])] = &[
         include_bytes!("journey/voice_talk_over.rs"),
     ),
     (
-        "src/journey/voyage_close.rs",
-        include_bytes!("journey/voyage_close.rs"),
+        "src/journey/close_and_reopen_voyages.rs",
+        include_bytes!("journey/close_and_reopen_voyages.rs"),
     ),
     (
-        "src/journey/voyager_command.rs",
-        include_bytes!("journey/voyager_command.rs"),
+        "src/journey/missing_voyager_command.rs",
+        include_bytes!("journey/missing_voyager_command.rs"),
     ),
     (
         "src/journey/voyager_do.rs",
         include_bytes!("journey/voyager_do.rs"),
     ),
     (
-        "src/journey/codex_voyager.rs",
-        include_bytes!("journey/codex_voyager.rs"),
+        "src/journey/voyager_on_codex.rs",
+        include_bytes!("journey/voyager_on_codex.rs"),
     ),
     (
         "src/journey/controls.rs",
         include_bytes!("journey/controls.rs"),
     ),
     (
-        "src/journey/claude_voyager.rs",
-        include_bytes!("journey/claude_voyager.rs"),
+        "src/journey/voyager_on_claude.rs",
+        include_bytes!("journey/voyager_on_claude.rs"),
     ),
     (
-        "src/journey/agent_switch.rs",
-        include_bytes!("journey/agent_switch.rs"),
+        "src/journey/voyager_agent_switch.rs",
+        include_bytes!("journey/voyager_agent_switch.rs"),
     ),
     (
         "src/journey/settings.rs",

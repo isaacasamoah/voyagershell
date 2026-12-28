@@ -23,10 +23,13 @@ type Host = Pick<
   CanvasSurface,
   | "busy"
   | "creationControl"
+  | "directorySource"
   | "editing"
+  | "hiddenChoices"
   | "hoveredPanel"
   | "layout"
   | "layoutName"
+  | "openFleetChoices"
   | "readObservation"
   | "run"
   | "status"
@@ -81,7 +84,7 @@ export class Creating {
         this.canvas.run(
           {
             operation: "create-voyage-from-source",
-            source: this.directorySource(observed),
+            source: this.canvas.directorySource(observed),
           },
           task,
         );
@@ -102,7 +105,7 @@ export class Creating {
           kind: "new-fleet" as const,
           voyage: voyage.id,
           name: `Fleet ${voyage.fleets.length + 1}`,
-          source: this.directorySource(observed),
+          source: this.canvas.directorySource(observed),
         };
         this.fleetChoice = { destination, version: observed.version };
         this.creation ||= new CreationPicker();
@@ -120,7 +123,7 @@ export class Creating {
   }
 
   fleetCreationControl(voyage: Voyage, trigger: NativeElement): NativeElement {
-    trigger.on_click((_event, cx) => this.openFleetChoices(voyage, cx));
+    trigger.on_click((_event, cx) => this.canvas.openFleetChoices(voyage, cx));
     const choice = this.fleetChoice;
     if (!choice || choice.destination.voyage !== voyage.id || !this.creation)
       return trigger;
@@ -182,7 +185,7 @@ export class Creating {
         this.canvas.run(action, cx, undefined, version);
       },
       trigger,
-      () => this.hiddenChoices(destination, this.canvas.version),
+      () => this.canvas.hiddenChoices(destination, this.canvas.version),
       triggerOpens,
       (destination, cx) => {
         if (
@@ -232,7 +235,7 @@ export class Creating {
       destination,
       this.canvas.version,
       cx,
-      () => this.hiddenChoices(destination, this.canvas.version),
+      () => this.canvas.hiddenChoices(destination, this.canvas.version),
     );
   }
 
@@ -336,7 +339,7 @@ export class Creating {
           destination,
           result.version,
           task,
-          () => this.hiddenChoices(destination, result.version),
+          () => this.canvas.hiddenChoices(destination, result.version),
         );
       },
     );

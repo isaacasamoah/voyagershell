@@ -1,4 +1,4 @@
-use super::socket_dock::show_fleet;
+use super::docking_and_keyboard_focus::show_fleet;
 use super::{Cases, Verdict, cases};
 use crate::inspection::Target;
 use crate::native::{Native, Program, Terminal, fleets};

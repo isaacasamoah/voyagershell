@@ -61,7 +61,7 @@ export function fleetMenu(canvas, fleet, voyage) {
           version,
         ),
     });
-  items.push(...closedFleetItems(canvas, voyage));
+  items.push(...canvas.closedFleetItems(voyage));
   const group = canvas.layout
     ? panelGroups(canvas.layout).find(
         (group) => group.owner.kind === "fleet" && group.owner.id === fleet.id,

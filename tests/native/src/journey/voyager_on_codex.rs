@@ -210,7 +210,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             .id
             .clone();
         let target = Context::Voyage { id: voyage };
-        let request = super::socket_dock::request_line(
+        let request = super::docking_and_keyboard_focus::request_line(
             native,
             &format!("HC_TERMINAL_ID={screen}"),
             "voyager-on-codex-dock",

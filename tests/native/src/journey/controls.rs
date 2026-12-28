@@ -222,8 +222,8 @@ pub fn record(row: &Registered, verdict: Verdict) -> Value {
     json!({"patch":row.patch,"case":row.case,"detail":row.detail,"caught":verdict == Verdict::Caught,"verdict":verdict})
 }
 
-pub(super) fn adopt_by_label() -> Controls<super::adopt_by_label::Case> {
-    use super::adopt_by_label as j;
+pub(super) fn adopted_terminals() -> Controls<super::adopted_terminals::Case> {
+    use super::adopted_terminals as j;
     type K = j::Case;
     const ROWS: Controls<K> = &[
         Control::of("adopted-terminals", j::CONTROL),
@@ -237,8 +237,8 @@ pub(super) fn adopt_by_label() -> Controls<super::adopt_by_label::Case> {
     ROWS
 }
 
-pub(super) fn agent_split() -> Controls<super::agent_split::Case> {
-    use super::agent_split as j;
+pub(super) fn vessels_placed_by_agents() -> Controls<super::vessels_placed_by_agents::Case> {
+    use super::vessels_placed_by_agents as j;
     type K = j::Case;
     const ROWS: Controls<K> = &[
         Control::of("vessels-placed-by-agents", j::CONTROL).on(&["voyager do workspace applied create-vessel beside a placement from that Vessel and exited 0"]),
@@ -254,8 +254,8 @@ pub(super) fn agent_split() -> Controls<super::agent_split::Case> {
     ROWS
 }
 
-pub(super) fn agent_switch() -> Controls<super::agent_switch::Case> {
-    use super::agent_switch as j;
+pub(super) fn voyager_agent_switch() -> Controls<super::voyager_agent_switch::Case> {
+    use super::voyager_agent_switch as j;
     type K = j::Case;
     const ROWS: Controls<K> = &[
         Control::of("voyager-agent-switch", j::CONTROL).on(&["the model received the rules sentence and the approved text naming that transcript"]),
@@ -267,8 +267,8 @@ pub(super) fn agent_switch() -> Controls<super::agent_switch::Case> {
     ROWS
 }
 
-pub(super) fn arrangement() -> Controls<super::arrangement::Case> {
-    use super::arrangement as j;
+pub(super) fn splits_and_arrangements() -> Controls<super::splits_and_arrangements::Case> {
+    use super::splits_and_arrangements as j;
     type K = j::Case;
     const ROWS: Controls<K> = &[
         Control::of("splits-and-arrangements", j::CONTROL)
@@ -297,8 +297,8 @@ pub(super) fn avatar_drag() -> Controls<super::avatar_drag::Case> {
     ROWS
 }
 
-pub(super) fn canvas_stack() -> Controls<super::canvas_stack::Case> {
-    use super::canvas_stack as j;
+pub(super) fn canvas_updates_by_voyager() -> Controls<super::canvas_updates_by_voyager::Case> {
+    use super::canvas_updates_by_voyager as j;
     type K = j::Case;
     const ROWS: Controls<K> = &[
         Control::of("canvas-updates-by-voyager", j::CONTROL),
@@ -332,8 +332,8 @@ pub(super) fn chat() -> Controls<super::chat::Case> {
     ROWS
 }
 
-pub(super) fn claude_voyager() -> Controls<super::claude_voyager::Case> {
-    use super::claude_voyager as j;
+pub(super) fn voyager_on_claude() -> Controls<super::voyager_on_claude::Case> {
+    use super::voyager_on_claude as j;
     type K = j::Case;
     const ROWS: Controls<K> = &[
         Control::of("voyager-on-claude", j::CONTROL)
@@ -345,8 +345,8 @@ pub(super) fn claude_voyager() -> Controls<super::claude_voyager::Case> {
     ROWS
 }
 
-pub(super) fn codex_voyager() -> Controls<super::codex_voyager::Case> {
-    use super::codex_voyager as j;
+pub(super) fn voyager_on_codex() -> Controls<super::voyager_on_codex::Case> {
+    use super::voyager_on_codex as j;
     type K = j::Case;
     const ROWS: Controls<K> = &[
         Control::of("voyager-on-codex", j::CONTROL),
@@ -360,8 +360,8 @@ pub(super) fn codex_voyager() -> Controls<super::codex_voyager::Case> {
     ROWS
 }
 
-pub(super) fn core_events() -> Controls<super::core_events::Case> {
-    use super::core_events as j;
+pub(super) fn agents_list_and_exits() -> Controls<super::agents_list_and_exits::Case> {
+    use super::agents_list_and_exits as j;
     type K = j::Case;
     const ROWS: Controls<K> = &[
         Control::of("agents-list-and-exits", j::CONTROL),
@@ -384,8 +384,9 @@ pub(super) fn core_events() -> Controls<super::core_events::Case> {
     ROWS
 }
 
-pub(super) fn daily_start() -> Controls<super::daily_start::Case> {
-    use super::daily_start as j;
+pub(super) fn starting_and_switching_builds() -> Controls<super::starting_and_switching_builds::Case>
+{
+    use super::starting_and_switching_builds as j;
     type K = j::Case;
     const ROWS: Controls<K> = &[
         Control::of("starting-and-switching-builds", j::CONTROL),
@@ -399,8 +400,8 @@ pub(super) fn daily_start() -> Controls<super::daily_start::Case> {
     ROWS
 }
 
-pub(super) fn home_create() -> Controls<super::home_create::Case> {
-    use super::home_create as j;
+pub(super) fn home_and_vessel_creation() -> Controls<super::home_and_vessel_creation::Case> {
+    use super::home_and_vessel_creation as j;
     type K = j::Case;
     const ROWS: Controls<K> = &[
         Control::of("home-and-vessel-creation", j::CONTROL).on(&["the Vessel created during the Home preparation is drawn with its terminal"]),
@@ -411,18 +412,18 @@ pub(super) fn home_create() -> Controls<super::home_create::Case> {
     ROWS
 }
 
-pub(super) fn input() -> Controls<super::input::Case> {
-    use super::input as j;
+pub(super) fn terminal_input() -> Controls<super::terminal_input::Case> {
+    use super::terminal_input as j;
     type K = j::Case;
     const ROWS: Controls<K> = &[
         Control::of("terminal-input", j::CONTROL)
             .on(&["another X client reads exactly COPYβ界 from the clipboard"]),
         Control::of("frame-stall", K::TypingEcho)
                 .on(&["19 in 20 timed keys were echoed in under 60 ms"]),
-            Control::of("typing-echo-late", K::TypingEcho)
+            Control::of("typed-keys-echo-within-60-ms-and-never-past-100-ms-late", K::TypingEcho)
                 .picking(&[K::TypingEcho])
                 .on(&["19 in 20 timed keys were echoed in under 60 ms"]),
-            Control::of("typing-echo-own-cpu", K::TypingEcho)
+            Control::of("typed-keys-echo-within-60-ms-and-never-past-100-ms-own-cpu", K::TypingEcho)
                 .picking(&[K::TypingEcho])
                 .on(&["19 in 20 timed keys were echoed in under 60 ms"]),
             Control::of("terminal-input-pointer", K::PointerReachesOnlyTheVesselUnderIt)
@@ -432,29 +433,30 @@ pub(super) fn input() -> Controls<super::input::Case> {
     ROWS
 }
 
-pub(super) fn layout_compat() -> Controls<super::layout_compat::Case> {
-    use super::layout_compat as j;
+pub(super) fn layout_from_a_newer_build() -> Controls<super::layout_from_a_newer_build::Case> {
+    use super::layout_from_a_newer_build as j;
     type K = j::Case;
     const ROWS: Controls<K> = &[Control::of("layout-from-a-newer-build", j::CONTROL)];
     ROWS
 }
 
-pub(super) fn layout_corrupt() -> Controls<super::layout_corrupt::Case> {
-    use super::layout_corrupt as j;
+pub(super) fn unreadable_layout() -> Controls<super::unreadable_layout::Case> {
+    use super::unreadable_layout as j;
     type K = j::Case;
     const ROWS: Controls<K> = &[Control::of("unreadable-layout", j::CONTROL)];
     ROWS
 }
 
-pub(super) fn layout_refused() -> Controls<super::layout_refused::Case> {
-    use super::layout_refused as j;
+pub(super) fn layout_needing_a_newer_build() -> Controls<super::layout_needing_a_newer_build::Case>
+{
+    use super::layout_needing_a_newer_build as j;
     type K = j::Case;
     const ROWS: Controls<K> = &[Control::of("layout-needing-a-newer-build", j::CONTROL)];
     ROWS
 }
 
-pub(super) fn manifest_vessel() -> Controls<super::manifest_vessel::Case> {
-    use super::manifest_vessel as j;
+pub(super) fn vessel_packages() -> Controls<super::vessel_packages::Case> {
+    use super::vessel_packages as j;
     type K = j::Case;
     const ROWS: Controls<K> = &[
         Control::of("vessel-packages", j::CONTROL),
@@ -464,8 +466,8 @@ pub(super) fn manifest_vessel() -> Controls<super::manifest_vessel::Case> {
     ROWS
 }
 
-pub(super) fn outcomes() -> Controls<super::outcomes::Case> {
-    use super::outcomes as j;
+pub(super) fn core_failures_and_refusals() -> Controls<super::core_failures_and_refusals::Case> {
+    use super::core_failures_and_refusals as j;
     type K = j::Case;
     const ROWS: Controls<K> = &[
         Control::of("core-failures-and-refusals", j::CONTROL)
@@ -489,8 +491,8 @@ pub(super) fn portals() -> Controls<super::portals::Case> {
     ROWS
 }
 
-pub(super) fn profile() -> Controls<super::profile::Case> {
-    use super::profile as j;
+pub(super) fn profile_theme() -> Controls<super::profile_theme::Case> {
+    use super::profile_theme as j;
     type K = j::Case;
     const ROWS: Controls<K> = &[Control::of("profile-theme", j::CONTROL)];
     ROWS
@@ -513,8 +515,8 @@ pub(super) fn profile_updates() -> Controls<super::profile_updates::Case> {
     ROWS
 }
 
-pub(super) fn quit_restore() -> Controls<super::quit_restore::Case> {
-    use super::quit_restore as j;
+pub(super) fn quit_and_restore() -> Controls<super::quit_and_restore::Case> {
+    use super::quit_and_restore as j;
     type K = j::Case;
     const ROWS: Controls<K> = &[
         Control::of("quit-and-restore", j::CONTROL).on(&["Core lists the same live terminals after the relaunch"]),
@@ -540,8 +542,8 @@ pub(super) fn release_update() -> Controls<super::release_update::Case> {
     ROWS
 }
 
-pub(super) fn scrolling() -> Controls<super::scrolling::Case> {
-    use super::scrolling as j;
+pub(super) fn terminal_scrolling_and_exit() -> Controls<super::terminal_scrolling_and_exit::Case> {
+    use super::terminal_scrolling_and_exit as j;
     type K = j::Case;
     const ROWS: Controls<K> = &[Control::of("terminal-scrolling-and-exit", j::CONTROL)
         .on(&["wheel up draws the live screen's lines lower, below earlier history"])];
@@ -564,8 +566,8 @@ pub(super) fn settings() -> Controls<super::settings::Case> {
     ROWS
 }
 
-pub(super) fn slow_list() -> Controls<super::slow_list::Case> {
-    use super::slow_list as j;
+pub(super) fn slow_core_terminal_list() -> Controls<super::slow_core_terminal_list::Case> {
+    use super::slow_core_terminal_list as j;
     type K = j::Case;
     const ROWS: Controls<K> = &[
         Control::of("slow-core-terminal-list", j::CONTROL).on(&["the exited shell's Vessel was saved closed in under half of the hold on Core's terminal list replies"]),
@@ -573,8 +575,8 @@ pub(super) fn slow_list() -> Controls<super::slow_list::Case> {
     ROWS
 }
 
-pub(super) fn slow_save() -> Controls<super::slow_save::Case> {
-    use super::slow_save as j;
+pub(super) fn slow_core_save() -> Controls<super::slow_core_save::Case> {
+    use super::slow_core_save as j;
     type K = j::Case;
     const ROWS: Controls<K> = &[Control::of("slow-core-save", j::CONTROL).on(&[
         "the inspect was answered before Core's held reply to the Fleet's save was released",
@@ -582,27 +584,28 @@ pub(super) fn slow_save() -> Controls<super::slow_save::Case> {
     ROWS
 }
 
-pub(super) fn socket_dock() -> Controls<super::socket_dock::Case> {
-    use super::socket_dock as j;
+pub(super) fn docking_and_keyboard_focus() -> Controls<super::docking_and_keyboard_focus::Case> {
+    use super::docking_and_keyboard_focus as j;
     type K = j::Case;
     const ROWS: Controls<K> = &[
         Control::of("docking-and-keyboard-focus", j::CONTROL).on(&["the canvas focus returned to the docked Vessel"]),
         Control::of("docking-and-keyboard-focus-home", K::DockHomeKeepsKeyboard).on(&["the canvas focus stayed on the Home Vessel the user had clicked"]),
-            Control::of("tool-call-round-trip", K::ToolCallRoundTrip).on(&["each counted voyager status and voyager do call made one connection, wrote one request line and read one reply line on the Vessel socket"]),
-            Control::of("tool-call-round-trip-slow", K::ToolCallRoundTrip).on(&["19 in 20 voyager status calls finished in under 50 ms"]),
-            Control::of("dock-with-no-chosen-behaviour-adds-no-model-work", K::DockWithNoChosenBehaviourAddsNoModelWork).on(&["Voyager's terminal heard no new line in the 2 s after the docks"]),
+            Control::of("voyager-status-and-do-calls-finish-within-50-ms-on-one-connection", K::ToolCallRoundTrip).on(&["each counted voyager status and voyager do call made one connection, wrote one request line and read one reply line on the Vessel socket"]),
+            Control::of("voyager-status-and-do-calls-finish-within-50-ms-on-one-connection-slow", K::ToolCallRoundTrip).on(&["19 in 20 voyager status calls finished in under 50 ms"]),
+            Control::of("a-dock-sends-voyager-nothing-within-2-s-by-default", K::DockWithNoChosenBehaviourAddsNoModelWork).on(&["Voyager's terminal heard no new line in the 2 s after the docks"]),
             Control::of("avatar-click-home", K::AvatarClickAtHomeOpensHome).on(&["a click on the avatar at home showed the Home view"]),
             Control::of("avatar-click-wait", K::AvatarClickWhileDockingHomeIsHeld).on(&["the click made while the dock waited was kept and opened the Home view once the reply landed"]),
             Control::of("dock-home-view", K::DockHomeKeepsKeyboard).on(&["a dock home from the Fleet view left the view where it was"]),
-            Control::of("docking-and-keyboard-focus-home-drawn", K::DockHomeKeepsKeyboard).picking(&[K::SocketDockTakesKeyboard, K::DockHomeKeepsKeyboard]).on(&["the new Home Vessel drawn"]),
+            Control::of("docking-and-keyboard-focus-home-drawn", K::DockHomeKeepsKeyboard).picking(&[K::DockTakesKeyboard, K::DockHomeKeepsKeyboard]).on(&["the new Home Vessel drawn"]),
             Control::of("avatar-click-away", K::AvatarClickAwayChangesNothing).on(&["a click on the avatar docked away from home sent no request for the window"]),
             Control::of("avatar-click-parked", K::AvatarClickParkedReturnsToDock).on(&["a click on the parked avatar showed the docked shell's Fleet with the shell drawn"]),
     ];
     ROWS
 }
 
-pub(super) fn terminal_agent() -> Controls<super::terminal_agent::Case> {
-    use super::terminal_agent as j;
+pub(super) fn starting_agents_from_a_terminal()
+-> Controls<super::starting_agents_from_a_terminal::Case> {
+    use super::starting_agents_from_a_terminal as j;
     type K = j::Case;
     const ROWS: Controls<K> = &[
         Control::of("starting-agents-from-a-terminal", j::CONTROL),
@@ -681,16 +684,16 @@ pub(super) fn voice_talk_over() -> Controls<super::voice_talk_over::Case> {
     ROWS
 }
 
-pub(super) fn voyage_close() -> Controls<super::voyage_close::Case> {
-    use super::voyage_close as j;
+pub(super) fn close_and_reopen_voyages() -> Controls<super::close_and_reopen_voyages::Case> {
+    use super::close_and_reopen_voyages as j;
     type K = j::Case;
     const ROWS: Controls<K> = &[Control::of("close-and-reopen-voyages", j::CONTROL)
         .on(&["every program of the closed Voyage stopped"])];
     ROWS
 }
 
-pub(super) fn voyager_command() -> Controls<super::voyager_command::Case> {
-    use super::voyager_command as j;
+pub(super) fn missing_voyager_command() -> Controls<super::missing_voyager_command::Case> {
+    use super::missing_voyager_command as j;
     type K = j::Case;
     const ROWS: Controls<K> = &[Control::of("missing-voyager-command", j::CONTROL)];
     ROWS
@@ -702,10 +705,10 @@ pub(super) fn workspace() -> Controls<super::workspace::Case> {
     const ROWS: Controls<K> = &[
         Control::of("workspace", j::CONTROL).on(&["the saved name is the typed text"]),
         Control::of("workspace-empty-name-silent", K::RenameEmpty).on(&["the status line says a name is required"]),
-        Control::of("rests-where-put", K::RestsWherePut).on(&["a drop on the empty Fleet tab bar left the avatar docked on the Vessel, at the same bounds and pixels"]),
+        Control::of("a-docked-avatar-holds-still-at-rest-and-after-tab-bar-drops", K::RestsWherePut).on(&["a drop on the empty Fleet tab bar left the avatar docked on the Vessel, at the same bounds and pixels"]),
             Control::of("folder-at-once", K::FolderAtOnce).on(&["no header or footer says unavailable while the new Vessel opens"]),
-            Control::of("views-leave-avatar-put", K::ViewsLeaveAvatarPut).on(&["switching Fleet, opening Home and switching Voyage left the dock on the Vessel"]),
-            Control::of("views-leave-avatar-put-parked", K::ViewsLeaveAvatarPut).on(&["while the second Fleet is shown, the avatar is drawn at the parked size with its centre inside the status row"]),
+            Control::of("other-views-park-the-avatar-and-return-it-to-its-vessel-unchanged", K::ViewsLeaveAvatarPut).on(&["switching Fleet, opening Home and switching Voyage left the dock on the Vessel"]),
+            Control::of("other-views-park-the-avatar-and-return-it-to-its-vessel-unchanged-parked", K::ViewsLeaveAvatarPut).on(&["while the second Fleet is shown, the avatar is drawn at the parked size with its centre inside the status row"]),
     ];
     ROWS
 }
@@ -886,7 +889,10 @@ mod tests {
 
     #[test]
     fn a_run_that_fails_the_rows_case_with_the_rows_text_is_caught() {
-        let row = row(Journey::TerminalInput, "typing-echo-late");
+        let row = row(
+            Journey::TerminalInput,
+            "typed-keys-echo-within-60-ms-and-never-past-100-ms-late",
+        );
         let checks = unmet(&row.case, &row.detail[0]);
         assert_eq!(judged(&row, &checks), Verdict::Caught);
         let recorded = record(&row, Verdict::Caught);
@@ -896,13 +902,16 @@ mod tests {
         assert_eq!(recorded["detail"], json!(row.detail));
         assert_eq!(
             recorded["patch"],
-            "tests/native/controls/typing-echo-late.patch"
+            "tests/native/controls/typed-keys-echo-within-60-ms-and-never-past-100-ms-late.patch"
         );
     }
 
     #[test]
     fn a_run_that_fails_another_case_is_not_caught() {
-        let row = row(Journey::TerminalInput, "typing-echo-late");
+        let row = row(
+            Journey::TerminalInput,
+            "typed-keys-echo-within-60-ms-and-never-past-100-ms-late",
+        );
         let checks = unmet("another-case", &row.detail[0]);
         assert_eq!(judged(&row, &checks), Verdict::AnotherCase);
         assert_eq!(record(&row, Verdict::AnotherCase)["caught"], false);
@@ -910,21 +919,30 @@ mod tests {
 
     #[test]
     fn a_failure_blamed_on_the_fixture_is_not_caught() {
-        let row = row(Journey::TerminalInput, "typing-echo-late");
+        let row = row(
+            Journey::TerminalInput,
+            "typed-keys-echo-within-60-ms-and-never-past-100-ms-late",
+        );
         let checks = failed(&row.case, "fixture", None, &row.detail[0]);
         assert_eq!(judged(&row, &checks), Verdict::Fixture);
     }
 
     #[test]
     fn a_failure_without_the_rows_text_is_not_caught() {
-        let row = row(Journey::TerminalInput, "typing-echo-late");
+        let row = row(
+            Journey::TerminalInput,
+            "typed-keys-echo-within-60-ms-and-never-past-100-ms-late",
+        );
         let checks = unmet(&row.case, "something else failed");
         assert_eq!(judged(&row, &checks), Verdict::MissingText);
     }
 
     #[test]
     fn a_run_that_passes_is_not_caught() {
-        let row = row(Journey::TerminalInput, "typing-echo-late");
+        let row = row(
+            Journey::TerminalInput,
+            "typed-keys-echo-within-60-ms-and-never-past-100-ms-late",
+        );
         let checks = json!({"runtimeResult":"passed","firstFailingCheck":null});
         assert_eq!(judged(&row, &checks), Verdict::Passed);
     }
@@ -942,7 +960,7 @@ mod tests {
     #[test]
     fn a_row_with_no_text_is_caught_by_its_case_failing_as_the_product() {
         let row = silent(row(
-            Journey::TerminalScrolling,
+            Journey::TerminalScrollingAndExit,
             "terminal-scrolling-and-exit",
         ));
         let checks = unmet(&row.case, "any detail at all");
@@ -958,7 +976,10 @@ mod tests {
 
     #[test]
     fn a_run_the_machine_stalled_or_that_left_no_verdict_is_inconclusive() {
-        let row = row(Journey::TerminalInput, "typing-echo-late");
+        let row = row(
+            Journey::TerminalInput,
+            "typed-keys-echo-within-60-ms-and-never-past-100-ms-late",
+        );
         let stalled = json!({"runtimeResult":"inconclusive","firstFailingCheck":{"check":row.case,"blame":"host","detail":"stalled"}});
         assert_eq!(judged(&row, &stalled), Verdict::Inconclusive);
         assert_eq!(judged(&row, &json!({})), Verdict::Inconclusive);
@@ -966,7 +987,10 @@ mod tests {
 
     #[test]
     fn an_inconclusive_run_is_not_caught_even_when_it_blames_the_product_on_the_rows_case() {
-        let row = row(Journey::TerminalInput, "typing-echo-late");
+        let row = row(
+            Journey::TerminalInput,
+            "typed-keys-echo-within-60-ms-and-never-past-100-ms-late",
+        );
         let mut checks = unmet(&row.case, &row.detail[0]);
         checks["runtimeResult"] = json!("inconclusive");
         assert_eq!(judged(&row, &checks), Verdict::Inconclusive);
@@ -975,7 +999,10 @@ mod tests {
 
     #[test]
     fn a_failure_that_names_no_kind_is_not_caught() {
-        let row = silent(row(Journey::TerminalInput, "typing-echo-late"));
+        let row = silent(row(
+            Journey::TerminalInput,
+            "typed-keys-echo-within-60-ms-and-never-past-100-ms-late",
+        ));
         let checks = failed(&row.case, "product", None, "any detail at all");
         assert_eq!(judged(&row, &checks), Verdict::Inconclusive);
     }
@@ -996,7 +1023,10 @@ mod tests {
     #[test]
     fn a_product_that_exited_stopped_responding_or_lost_core_is_not_caught() {
         let journey = Journey::TerminalInput;
-        let row = row(journey, "typing-echo-late");
+        let row = row(
+            journey,
+            "typed-keys-echo-within-60-ms-and-never-past-100-ms-late",
+        );
         for detail in [
             "candidate exited unexpectedly: signal 11",
             "candidate stopped responding: timed out",
@@ -1017,7 +1047,10 @@ mod tests {
     #[test]
     fn a_defect_the_case_raised_is_a_failure_of_the_case_it_interrupted() {
         let journey = Journey::TerminalInput;
-        let row = silent(row(journey, "typing-echo-late"));
+        let row = silent(row(
+            journey,
+            "typed-keys-echo-within-60-ms-and-never-past-100-ms-late",
+        ));
         let cause = Cause::Product("the shell did not echo the typed text".to_owned());
         let mut checks = recorded(journey, &cause);
         assert_eq!(judged(&row, &checks), Verdict::AnotherCase);
@@ -1031,28 +1064,39 @@ mod tests {
         assert!(whole.picked.is_empty());
         let named = find(
             Journey::TerminalInput,
-            "tests/native/controls/typing-echo-late.patch",
+            "tests/native/controls/typed-keys-echo-within-60-ms-and-never-past-100-ms-late.patch",
             std::slice::from_ref(&whole.case),
         )
         .expect("the picked run");
-        assert_eq!(named.name(), "typing-echo-late");
+        assert_eq!(
+            named.name(),
+            "typed-keys-echo-within-60-ms-and-never-past-100-ms-late"
+        );
         assert_eq!(named.picked, std::slice::from_ref(&named.case));
     }
 
     #[test]
     fn a_control_run_with_other_cases_than_its_row_is_refused() {
-        let picked = row(Journey::TerminalInput, "typing-echo-late");
-        let refusal = find(Journey::TerminalInput, "typing-echo-late", &[])
-            .unwrap_err()
-            .to_string();
+        let picked = row(
+            Journey::TerminalInput,
+            "typed-keys-echo-within-60-ms-and-never-past-100-ms-late",
+        );
+        let refusal = find(
+            Journey::TerminalInput,
+            "typed-keys-echo-within-60-ms-and-never-past-100-ms-late",
+            &[],
+        )
+        .unwrap_err()
+        .to_string();
         assert!(
-            refusal.contains("typing-echo-late runs as --case")
+            refusal
+                .contains("typed-keys-echo-within-60-ms-and-never-past-100-ms-late runs as --case")
                 && refusal.contains("not as the whole journey"),
             "{refusal}"
         );
         let other = find(
             Journey::TerminalInput,
-            "typing-echo-late",
+            "typed-keys-echo-within-60-ms-and-never-past-100-ms-late",
             &["another-case".to_owned()],
         )
         .unwrap_err()

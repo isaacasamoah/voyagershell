@@ -372,7 +372,7 @@ pub(super) fn changed_layout(
             .iter_mut()
             .find(|voyage| voyage.id == id)
         {
-            voyage.name = name;
+            voyage.name = name.into();
         }
     }
     let exited = crate::families::terminal::exited(terminals);

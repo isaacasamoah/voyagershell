@@ -1,4 +1,4 @@
-use super::adopt_by_label::{address, bound_to};
+use super::adopted_terminals::{address, bound_to};
 use super::layout::{avatar_on_dock, without_adopted_records, without_runtime};
 use super::{Cases, Verdict, cases};
 use crate::inspection::Target;

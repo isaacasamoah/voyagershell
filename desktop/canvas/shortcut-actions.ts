@@ -7,6 +7,7 @@ import type { CanvasSurface } from "./canvas-surface.js";
 type Host = Pick<
   CanvasSurface,
   | "busy"
+  | "dispatchShortcut"
   | "editing"
   | "focused"
   | "layout"
@@ -84,7 +85,7 @@ export class Shortcuts {
       else this.canvas.togglePortals(voyage, cx);
     } else if (shortcut.kind === "settings") settingsDialog.show();
     else if (this.canvas.busy) this.pendingShortcuts.push(shortcut.key);
-    else this.dispatchShortcut(shortcut.key, cx);
+    else this.canvas.dispatchShortcut(shortcut.key, cx);
     cx.stop_propagation();
   }
 
@@ -92,7 +93,7 @@ export class Shortcuts {
     if (!applied) this.pendingShortcuts = [];
     while (!this.canvas.busy && this.pendingShortcuts.length) {
       const key = this.pendingShortcuts.shift();
-      if (key) this.dispatchShortcut(key, cx);
+      if (key) this.canvas.dispatchShortcut(key, cx);
     }
   }
 

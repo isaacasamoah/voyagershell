@@ -14,7 +14,7 @@ debug = "covered"
 id = "fleets"
 name = "Fleets"
 path = "Create a Fleet from the Fleet strip, switch between Fleets and rename one."
-sources = ["desktop/canvas/main.*", "desktop/canvas/navigation-view.*", "desktop/canvas/creation.*", "app/src/workspace.rs", "app/src/families/structure.rs", "app/src/client/owner/structure_calls.rs", "desktop/canvas/naming.*", "desktop/canvas/voyage-menus.*"]
+sources = ["desktop/canvas/main.*", "desktop/canvas/navigation-view.*", "desktop/canvas/creation.*", "app/src/workspace.rs", "app/src/families/structure.rs", "app/src/client/owner/structure_calls.rs", "desktop/canvas/naming.*", "desktop/canvas/voyage-menus.*", "desktop/canvas/creating.*"]
 journeys = ["workspace"]
 platforms = ["linux"]
 behavior = "covered"
@@ -26,7 +26,7 @@ debug = "covered"
 id = "fleet-arrangement"
 name = "Fleet arrangement"
 path = "Drag the Vessels of a Fleet into a new arrangement and keep it."
-sources = ["app/src/panels.rs", "desktop/src/arrangement.rs", "desktop/canvas/panel-view.*", "desktop/canvas/arrangement-drag.*"]
+sources = ["app/src/panels.rs", "app/src/panels/name.rs", "desktop/src/arrangement.rs", "desktop/canvas/panel-view.*", "desktop/canvas/arrangement-drag.*"]
 journeys = ["splits-and-arrangements"]
 platforms = ["linux"]
 behavior = "covered"
@@ -62,7 +62,7 @@ debug = "none"
 id = "portals"
 name = "Portals"
 path = "Open a content Portal beside a Vessel, use it and close it."
-sources = ["app/src/content.rs", "app/src/content/*.rs", "app/src/workspace.rs", "app/src/panels.rs", "desktop/canvas/panels.ts", "desktop/canvas/panel-view.ts", "desktop/canvas/creating.*"]
+sources = ["app/src/content.rs", "app/src/content/*.rs", "app/src/workspace.rs", "app/src/panels.rs", "app/src/panels/name.rs", "desktop/canvas/panels.ts", "desktop/canvas/panel-view.ts", "desktop/canvas/creating.*", "desktop/canvas/shortcut-actions.*", "desktop/canvas/canvas-names.*"]
 journeys = ["portals"]
 platforms = ["linux"]
 behavior = "covered"
@@ -74,7 +74,7 @@ debug = "covered"
 id = "split-resize-maximize"
 name = "Split / resize / maximize"
 path = "Split a pane, drag the divider to resize it and maximize one pane."
-sources = ["desktop/src/split.rs", "desktop/canvas/panel-view.*", "desktop/canvas/main.*", "app/src/panels.rs", "desktop/canvas/creating.*", "desktop/canvas/shortcut-actions.*"]
+sources = ["desktop/src/split.rs", "desktop/canvas/panel-view.*", "desktop/canvas/main.*", "app/src/panels.rs", "app/src/panels/name.rs", "desktop/canvas/creating.*", "desktop/canvas/shortcut-actions.*", "desktop/canvas/canvas-names.*"]
 journeys = ["splits-and-arrangements"]
 platforms = ["linux"]
 behavior = "covered"
@@ -146,7 +146,7 @@ debug = "none"
 id = "chat"
 name = "Chat"
 path = "Type to Voyager in the chat window and read, scroll and stop its answers."
-sources = ["desktop/src/chat.rs", "app/src/chat.rs", "app/src/chat/tests.rs", "desktop/canvas/chat.ts"]
+sources = ["desktop/src/chat.rs", "app/src/chat.rs", "app/src/chat/tests.rs", "desktop/canvas/chat.ts", "app/src/replies.rs"]
 journeys = ["chat"]
 platforms = ["linux"]
 behavior = "covered"
@@ -158,7 +158,7 @@ debug = "covered"
 id = "voice"
 name = "Voice"
 path = "Speak to the assistant and hear it answer."
-sources = ["desktop/src/speech.rs", "app/src/voice.rs", "app/src/voice/**", "app/models/silero_vad_v6.onnx", "app/src/client/service.rs", "app/src/settings/choices.rs"]
+sources = ["desktop/src/speech.rs", "app/src/voice.rs", "app/src/voice/**", "app/models/silero_vad_v6.onnx", "app/src/client/service.rs", "app/src/settings/choices.rs", "app/src/settings/live.rs", "app/src/replies.rs"]
 journeys = ["voice", "voice-talk-over"]
 platforms = ["linux"]
 behavior = "covered"
@@ -167,9 +167,9 @@ visual = "none"
 debug = "covered"
 
 [[feature]]
-id = "layouts-home"
-name = "Layouts / Home"
-path = "Pick a layout and return to the Home view."
+id = "arrangements-and-home"
+name = "Arrangements / Home"
+path = "Pick an arrangement and return to the Home view."
 sources = ["desktop/canvas/navigation-view.ts", "desktop/canvas/menu.ts", "desktop/canvas/voyage-menus.*", "desktop/canvas/naming.*"]
 journeys = ["splits-and-arrangements"]
 platforms = ["linux"]
@@ -194,7 +194,7 @@ debug = "covered"
 id = "close-quit-restore"
 name = "Close Voyage / quit / restore"
 path = "Close a Voyage, quit the app and find the session restored on the next launch."
-sources = ["desktop/src/quit.rs", "app/src/families/terminal/lifecycle.rs", "app/src/families/voyage_close.rs", "contract/src/voyage_close.rs", "desktop/canvas/voyage-close.ts", "desktop/canvas/stop-session.ts", "app/src/client.rs", "app/src/core.rs", "desktop/src/lib.rs", "app/src/client/owner.rs", "app/src/client/owner/structure_calls.rs", "app/src/app_start.rs", "app/src/install.rs", "app/src/release.rs", "app/src/profile_lock.rs", "app/src/app_socket.rs", "app/src/client/ready.rs"]
+sources = ["desktop/src/quit.rs", "app/src/families/terminal/lifecycle.rs", "app/src/families/voyage_close.rs", "contract/src/voyage_close.rs", "desktop/canvas/voyage-close.ts", "desktop/canvas/stop-session.ts", "app/src/client.rs", "app/src/core.rs", "desktop/src/lib.rs", "app/src/client/owner.rs", "app/src/client/owner/structure_calls.rs", "app/src/app_start.rs", "app/src/install.rs", "app/src/release.rs", "app/src/profile_lock.rs", "app/src/app_socket.rs", "app/src/client/ready.rs", "desktop/canvas/voyage-menus.*", "desktop/canvas/canvas-names.*"]
 journeys = ["quit-and-restore", "close-and-reopen-voyages", "starting-and-switching-builds", "release-update"]
 platforms = ["linux"]
 behavior = "covered"
@@ -206,7 +206,7 @@ debug = "covered"
 id = "window-drag-bar"
 name = "Window drag bar"
 path = "Drag the empty top bar or the sidebar's top row to move the window, double-click the bar to maximise it, and drag a Fleet tab to reorder it without moving the window."
-sources = ["desktop/canvas/navigation-view.*", "desktop/src/window_frame.rs", "desktop/patches/gpui-shell-window-drag.patch"]
+sources = ["desktop/canvas/navigation-view.*", "desktop/src/window_frame.rs", "desktop/patches/gpui-shell-window-drag.patch", "desktop/canvas/arrangement-drag.*"]
 journeys = ["workspace"]
 platforms = ["linux"]
 behavior = "covered"
@@ -239,8 +239,8 @@ visual = "none"
 debug = "covered"
 
 [[feature]]
-id = "manifest-vessels"
-name = "Manifest Vessels"
+id = "vessel-packages"
+name = "Vessel packages"
 path = "Pick a Vessel type that only a manifest declares, open it, run its declared action and see the state change. A broken manifest edit leaves the last good type listed."
 sources = ["app/src/content/manifest.rs", "app/src/content/manifest/check.rs", "app/src/content/manifest/effect.rs", "app/src/content/manifest/eval.rs", "app/src/content/manifest/expression.rs", "app/src/content/manifest/instance.rs", "app/src/content/manifest/invoke.rs", "app/src/content/manifest/operations.rs", "app/src/content/manifest/problem.rs", "app/src/content/manifest/read.rs", "app/src/content/manifest/registry.rs", "desktop/src/manifest_view.rs", "desktop/canvas/creation.ts"]
 journeys = ["vessel-packages"]
@@ -263,7 +263,7 @@ visual = "covered"
 debug = "none"
 
 [[feature]]
-id = "voyager-canvas-updates"
+id = "canvas-updates-by-voyager"
 name = "Canvas updates by Voyager"
 path = "Ask Voyager to create a Voyage and a Vessel and to change the canvas layout, and see the window draw both without a relaunch."
 sources = ["contract/src/canvas.rs", "contract/src/operations.rs", "app/src/canvas.rs", "app/src/voyager/cli.rs", "desktop/src/bridge.rs"]
@@ -275,7 +275,7 @@ visual = "covered"
 debug = "none"
 
 [[feature]]
-id = "layout-compat"
+id = "stored-layout-across-builds"
 name = "Stored layout across builds"
 path = "Open a layout a newer build wrote and keep what this build does not know, refuse a layout that needs a newer build without changing it, and back up an unreadable layout before starting fresh."
 sources = ["contract/src/layout_document.rs", "app/src/layout_store.rs"]
@@ -287,8 +287,8 @@ visual = "none"
 debug = "covered"
 
 [[feature]]
-id = "front-door"
-name = "Front door"
+id = "slow-core-save"
+name = "Slow Core save"
 path = "Ask for something while Core is slow to confirm a save, and get a read answered at once while every change keeps its turn."
 sources = ["app/src/front_door.rs", "app/src/client.rs", "app/src/client/core_calls.rs", "app/src/client/owner.rs", "app/src/client/owner/structure_calls.rs"]
 journeys = ["slow-core-save"]
@@ -299,7 +299,7 @@ visual = "none"
 debug = "covered"
 
 [[feature]]
-id = "outcomes"
+id = "core-failures-and-refusals"
 name = "Refused and uncertain results"
 path = "Ask for something the app declines and read why, or ask while Core gives no answer and see that the result is uncertain and is not sent again."
 sources = ["app/src/client/reply.rs", "desktop/canvas/status.ts", "desktop/canvas/voyage-close.ts", "contract/generated/workspace.ts"]
@@ -311,10 +311,10 @@ visual = "none"
 debug = "covered"
 
 [[feature]]
-id = "core-reports"
-name = "Core reports and slow reads"
+id = "agents-list-and-exits"
+name = "Agents list and exits"
 path = "Start a program in a terminal and see the Agents list name it at once and show no status for an agent that never reported one, let a shell exit and see its Vessel close while Core is slow to list terminals, and get a read answered while the Agents list waits for Core."
-sources = ["app/src/activity.rs", "app/src/activity/*.rs", "app/src/client.rs", "app/src/client/core_calls.rs", "app/src/families/terminal.rs", "desktop/canvas/agents.*", "app/src/client/owner.rs"]
+sources = ["app/src/activity.rs", "app/src/activity/*.rs", "app/src/client.rs", "app/src/client/core_calls.rs", "app/src/families/terminal.rs", "desktop/canvas/agents.*", "app/src/client/owner.rs", "desktop/canvas/readings.*", "desktop/canvas/canvas-names.*"]
 journeys = ["agents-list-and-exits", "slow-core-terminal-list"]
 platforms = ["linux"]
 behavior = "covered"
@@ -335,7 +335,7 @@ visual = "none"
 debug = "covered"
 
 [[feature]]
-id = "voyager-command-missing"
+id = "missing-voyager-command"
 name = "Voyager without its command"
 path = "Start the app with no voyager command beside it and read, on the status line, that Voyager cannot reply, with no Voyager bound."
 sources = ["app/src/client/owner/voyager_calls.rs", "app/src/launch.rs"]
@@ -359,8 +359,8 @@ visual = "none"
 debug = "covered"
 
 [[feature]]
-id = "codex-voyager"
-name = "Codex Voyager"
+id = "voyager-on-codex"
+name = "Voyager on Codex"
 path = "Set Voyager's entry to Codex, start the app, and find Codex's server and screen running on Core with Voyager's rules in the first turn, the dock note in the next, and Voyager's own commands keeping its authority. Speak a request and hear Codex's reply, then speak again while Codex still works on that request and hear Codex stop it and answer the new words. Relaunch and find the same conversation."
 sources = ["app/src/voyager/agent/codex.rs", "app/src/voyager/agent/codex_link.rs", "app/src/voyager/agent/codex_run.rs", "app/src/voyager_adapter.rs", "app/src/voyager_adapter/codex.rs", "app/src/voice/layer.rs", "app/src/client/owner/voyager_calls.rs", "app/src/voyager/binding.rs", "tests/native/src/codex/voyager.rs"]
 journeys = ["voyager-on-codex"]
@@ -371,8 +371,8 @@ visual = "none"
 debug = "covered"
 
 [[feature]]
-id = "claude-voyager"
-name = "Claude Voyager"
+id = "voyager-on-claude"
+name = "Voyager on Claude"
 path = "Start the app with the real Claude Code as Voyager on a plain Claude setup. Ask in the chat to rename a Fleet and find it renamed with no permission prompt, first on the installed Claude Code's own default and then in its default permission mode, whether Voyager calls the voyager command by its name or by its full path. In default mode, ask for a command that joins voyager to another program and find Claude asks first and nothing runs. Edit voyager.md in the profile folder and find the next reply follows it with the same Claude running, then empty it and find the last good text still used."
 sources = ["app/src/prompts.rs", "app/src/voyager/agent/claude_focus.rs", "app/src/voyager/agent/claude.rs", "tests/native/src/claude.rs", "tests/native/src/claude/voyager.rs"]
 journeys = ["voyager-on-claude"]
@@ -383,7 +383,7 @@ visual = "none"
 debug = "covered"
 
 [[feature]]
-id = "agent-switch"
+id = "voyager-agent-switch"
 name = "Voyager keeps its conversation across an agent switch"
 path = "Change the voyager entry in launches.json from Codex to Claude or back, restart the app, and find the new agent's first message pointing at the previous agent's transcript. After the first switch, find the handoff gone from Voyager's record and no second handoff when the app restarts on the same agent. Remove the transcript first and find Voyager and the status line saying it was not found, and the line still there after Voyager renames a Fleet, until a click."
 sources = ["app/src/voyager/handoff.rs", "app/src/voyager/agent/transcript.rs", "app/src/voyager/agent/claude.rs", "app/src/voyager/agent/codex.rs", "app/src/client/owner/voyager_calls.rs", "app/src/client/terminal_start.rs", "app/src/workspace.rs", "app/src/spoken.rs", "desktop/canvas/status.ts", "contract/src/lib.rs", "tests/native/src/agent.rs"]

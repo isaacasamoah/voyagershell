@@ -11,7 +11,7 @@ import type { CanvasSurface } from "./canvas-surface.js";
 
 type Host = Pick<
   CanvasSurface,
-  "acceptSnapshot" | "fresh" | "layout" | "status" | "version"
+  "acceptSnapshot" | "fresh" | "layout" | "prepare" | "status" | "version"
 >;
 
 export class TerminalViews {
@@ -115,7 +115,7 @@ export class TerminalViews {
         (panel) => !visited.has(panel.vessel),
       )
     )
-      await this.prepare(task, existingOnly, retry, allowed);
+      await this.canvas.prepare(task, existingOnly, retry, allowed);
     if (errors.length) throw Error(errors[0]);
   }
 

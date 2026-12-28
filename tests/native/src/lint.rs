@@ -374,7 +374,7 @@ mod tests {
 
     #[test]
     fn the_one_second_exit_closes_bound_is_found_at_the_line_that_started_its_clock() {
-        let found = deadlines("src/journey/scrolling.rs", REPLAY);
+        let found = deadlines("src/journey/terminal_scrolling_and_exit.rs", REPLAY);
         assert_eq!(
             found
                 .iter()

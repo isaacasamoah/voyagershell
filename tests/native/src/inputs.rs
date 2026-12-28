@@ -94,7 +94,7 @@ const fn external(external: &'static [External]) -> Inputs {
 impl Journey {
     pub fn inputs(self) -> Inputs {
         match self {
-            Journey::Profile => Inputs {
+            Journey::ProfileTheme => Inputs {
                 fixtures: &[
                     Fixture::ProfileFolder("profile-theme"),
                     Fixture::CoreDocument {
@@ -105,32 +105,32 @@ impl Journey {
                 external: &[External::SecondBuild],
             },
             Journey::ProfileUpdates => fixtures(&[Fixture::ProfileFolder("profile-updates")]),
-            Journey::ManifestVessel
-            | Journey::CanvasStack
-            | Journey::Outcomes
-            | Journey::TerminalInput => fixtures(&[Fixture::ProfileFolder("manifest-vessel")]),
-            Journey::LayoutCompat => fixtures(&[Fixture::CoreDocument {
+            Journey::VesselPackages
+            | Journey::CanvasUpdatesByVoyager
+            | Journey::CoreFailuresAndRefusals
+            | Journey::TerminalInput => fixtures(&[Fixture::ProfileFolder("vessel-packages")]),
+            Journey::LayoutFromANewerBuild => fixtures(&[Fixture::CoreDocument {
                 name: DOCUMENT,
-                file: "layout-compat/newer-additions.json",
+                file: "stored-layout-across-builds/newer-additions.json",
             }]),
-            Journey::LayoutRefused => fixtures(&[Fixture::CoreDocument {
+            Journey::LayoutNeedingANewerBuild => fixtures(&[Fixture::CoreDocument {
                 name: DOCUMENT,
-                file: "layout-compat/newer-min-reader.json",
+                file: "stored-layout-across-builds/newer-min-reader.json",
             }]),
-            Journey::LayoutCorrupt => fixtures(&[Fixture::CoreDocument {
+            Journey::UnreadableLayout => fixtures(&[Fixture::CoreDocument {
                 name: DOCUMENT,
-                file: "layout-compat/corrupt.json",
+                file: "stored-layout-across-builds/corrupt.json",
             }]),
             Journey::Settings => Inputs {
                 fixtures: &[Fixture::ProfileFolder("settings")],
                 external: &[External::Codex],
             },
-            Journey::DailyStart => external(&[External::SecondBuild]),
+            Journey::StartingAndSwitchingBuilds => external(&[External::SecondBuild]),
             Journey::ReleaseUpdate => external(&[External::ReleaseBuild, External::SecondBuild]),
             Journey::Voice | Journey::VoiceTalkOver => external(&[External::VoiceEngine]),
-            Journey::CodexVoyager => external(&[External::Codex, External::VoiceEngine]),
-            Journey::AgentSwitch => external(&[External::Codex]),
-            Journey::ClaudeVoyager => external(&[External::Claude]),
+            Journey::VoyagerOnCodex => external(&[External::Codex, External::VoiceEngine]),
+            Journey::VoyagerAgentSwitch => external(&[External::Codex]),
+            Journey::VoyagerOnClaude => external(&[External::Claude]),
             _ => NONE,
         }
     }
@@ -186,12 +186,12 @@ mod tests {
         assert!(reason.contains("profile-theme") && reason.contains("/nowhere"));
         let reason = Fixture::CoreDocument {
             name: DOCUMENT,
-            file: "layout-compat/corrupt.json",
+            file: "stored-layout-across-builds/corrupt.json",
         }
         .value(Path::new("/nowhere"))
         .unwrap_err()
         .to_string();
-        assert!(reason.contains("layout-compat/corrupt.json"));
+        assert!(reason.contains("stored-layout-across-builds/corrupt.json"));
     }
 
     #[test]
@@ -210,7 +210,7 @@ mod tests {
 
     #[test]
     fn run_gives_each_journey_the_fixtures_it_needs_when_none_is_passed() {
-        let profile = filled(Journey::Profile, &["--journey", "profile-theme"]);
+        let profile = filled(Journey::ProfileTheme, &["--journey", "profile-theme"]);
         assert!(
             after(&profile, "--profile-fixture")
                 .is_some_and(|path| path.ends_with("profile-theme"))
@@ -227,15 +227,15 @@ mod tests {
         );
         assert_eq!(after(&settings, "--core-document"), None);
         for (journey, file) in [
-            (Journey::LayoutCompat, "newer-additions.json"),
-            (Journey::LayoutRefused, "newer-min-reader.json"),
-            (Journey::LayoutCorrupt, "corrupt.json"),
+            (Journey::LayoutFromANewerBuild, "newer-additions.json"),
+            (Journey::LayoutNeedingANewerBuild, "newer-min-reader.json"),
+            (Journey::UnreadableLayout, "corrupt.json"),
         ] {
             let args = filled(journey, &[]);
             let document = after(&args, "--core-document").unwrap();
             assert!(
                 document.starts_with(&format!("{DOCUMENT}="))
-                    && document.ends_with(&format!("layout-compat/{file}")),
+                    && document.ends_with(&format!("stored-layout-across-builds/{file}")),
                 "{}: {document}",
                 journey.name()
             );
@@ -251,9 +251,9 @@ mod tests {
             "--core-document",
             "other=/x.json",
         ];
-        let args = filled(Journey::Profile, &given);
+        let args = filled(Journey::ProfileTheme, &given);
         assert_eq!(args, given);
-        let args = filled(Journey::Profile, &["--profile-fixture", "/elsewhere"]);
+        let args = filled(Journey::ProfileTheme, &["--profile-fixture", "/elsewhere"]);
         assert_eq!(after(&args, "--profile-fixture"), Some("/elsewhere"));
         assert!(
             after(&args, "--core-document")
