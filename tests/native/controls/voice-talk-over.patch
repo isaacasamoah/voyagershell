@@ -1,12 +1,12 @@
-diff --git a/app/src/voice/settings.rs b/app/src/voice/settings.rs
---- a/app/src/voice/settings.rs
-+++ b/app/src/voice/settings.rs
-@@ -28,7 +28,7 @@ fn named(value: Option<&str>) -> (TalkOver, Option<&str>) {
-     };
+diff --git a/app/src/settings/choices.rs b/app/src/settings/choices.rs
+--- a/app/src/settings/choices.rs
++++ b/app/src/settings/choices.rs
+@@ -29,7 +29,7 @@ pub struct Choices {
+ fn talk_over(value: &str) -> Option<TalkOver> {
      match value.to_ascii_lowercase().as_str() {
-         "auto" => (TalkOver::Auto, None),
--        "on" => (TalkOver::On, None),
-+        "on" => (TalkOver::Auto, None),
-         "off" => (TalkOver::Off, None),
-         _ => (TalkOver::Auto, Some(value)),
+         "auto" => Some(TalkOver::Auto),
+-        "on" => Some(TalkOver::On),
++        "on" => Some(TalkOver::Auto),
+         "off" => Some(TalkOver::Off),
+         _ => None,
      }

@@ -1,0 +1,15 @@
+diff --git a/app/src/settings.rs b/app/src/settings.rs
+--- a/app/src/settings.rs
++++ b/app/src/settings.rs
+@@ -368,7 +368,10 @@ fn edited(source: Option<&str>, key: &str, value: &str) -> Result<String, String
+         return Err(unknown_agent(value));
+     }
+     match source {
+-        Some(source) => splice::set(source, &["voyager", "agent"], &Value::from(value)),
++        Some(source) => serde_json::from_str::<Value>(source).and_then(|mut all| {
++            all["voyager"]["agent"] = value.into();
++            serde_json::to_string_pretty(&all)
++        }),
+         None => serde_json::to_string_pretty(&serde_json::json!({"voyager": {"agent": value}})),
+     }
+     .map_err(|_| BROKEN.into())

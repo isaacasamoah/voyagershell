@@ -46,9 +46,12 @@ platforms require their own recorded evidence.
 ## The preparer
 
 `desktop/prepare-sdk` runs the Rust library in `desktop/sdk`. It needs `git` and
-`tar`, and `curl` when Cargo has not cached the platform crate. `--check`
-changes nothing and fails when the SDK is not prepared. `--test` runs the
-patched SDK's own tests. `desktop/build.rs` calls the same check as a library.
+`tar`, and `curl` when Cargo has not cached the platform crate. It also puts the
+`aro` Zig package in Zig's cache, from GitHub and checked by Zig's package hash.
+`libghostty-vt-sys` would otherwise download it from codeberg.org, and a first
+build would fail whenever that site is down. `--check` changes nothing and fails
+when the SDK is not prepared. `--test` runs the patched SDK's own tests.
+`desktop/build.rs` calls the same check as a library.
 
 The workspace does not resolve until the SDK is prepared, so the script builds
 the library through `desktop/sdk/bootstrap`, a program with its own workspace and

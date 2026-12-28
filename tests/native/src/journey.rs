@@ -1382,7 +1382,7 @@ mod tests {
             ),
             (
                 Journey::Chat,
-                "renaming-a-fleet-mid-turn-saves-at-once-and-sends-voyager-nothing",
+                "renaming-a-fleet-mid-turn-saves-before-the-turn-ends-and-sends-voyager-nothing",
                 &["opening-the-chat-shows-an-empty-composer-and-sends-nothing"],
             ),
             (
@@ -1466,7 +1466,7 @@ mod tests {
             ),
             (
                 Journey::CoreEvents,
-                "a-reported-working-status-stays-for-3-s-of-silence",
+                "a-reported-working-status-stays-through-3-s-of-silence-until-the-agents-next-report",
                 &["the-agents-row-follows-the-foreground-program-within-1-s"],
             ),
             (
@@ -1576,6 +1576,15 @@ mod tests {
                     "restart-voyager-waits-for-the-running-turn-to-end",
                     "restart-stops-only-voyager-and-starts-the-chosen-agent",
                     "a-file-broken-before-the-next-start-starts-the-last-good-agent",
+                ],
+            ),
+            (
+                Journey::Voice,
+                "small-talk-is-sent-to-voyager-and-says-sent",
+                &[
+                    "the-voice-engine-loads-and-the-control-reads-start-voice",
+                    "the-app-binds-a-live-voyager-at-launch",
+                    "a-run-on-sent-clip-in-the-cache-is-rendered-again-before-the-first-turn",
                 ],
             ),
             (

@@ -32,6 +32,29 @@ test("the release build uses the toolchain and Zig that checks uses", () => {
   assert.ok(release.includes("desktop/prepare-sdk"));
 });
 
+test("the release build gets the package Zig would take from codeberg.org from another host, before Cargo runs", () => {
+  const build = job(release, "build");
+  const prepare = build.indexOf("- run: desktop/prepare-sdk\n");
+  assert.ok(prepare !== -1 && prepare < build.indexOf("run: cargo build"));
+  const read = (file) =>
+    fs.readFileSync(path.join(__dirname, "..", "desktop", file), "utf8");
+  const pin =
+    /zig_package: ZigPackage \{\s+url: "git\+https:\/\/([^/]+)\/\S+#[0-9a-f]{40}",\s+hash: "aro-[\w.-]+",/.exec(
+      read("sdk/src/lib.rs"),
+    );
+  assert.ok(
+    pin,
+    "desktop/sdk pins no aro package by git commit. Zig 0.17 caches one fetched as an archive a folder too deep, and the build then refuses it",
+  );
+  assert.notStrictEqual(pin[1], "codeberg.org");
+  assert.match(read("sdk/src/lib.rs"), /self\.fetch_zig_package\(\)\?/);
+  assert.match(
+    read("Cargo.toml"),
+    /^libghostty-vt = .*rev = "83634421c232385f9fd7c61f454961341453d661"/m,
+    "libghostty-vt moved: pin the aro package its Zig build names now, then update this revision",
+  );
+});
+
 const REHEARSAL_PATHS = [
   ".github/workflows/release.yml",
   "scripts/package",

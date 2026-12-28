@@ -170,10 +170,16 @@ pub fn run(profile: PathBuf, session: String, inspect: Option<PathBuf>) -> Resul
     let voyager = voyager_app::voyager_adapter::bound(client.clone(), profile.clone());
     let chat = voyager_app::chat::Chat::start(lines, voyager.clone(), client.replies());
     let turn = voyager_app::voyager_adapter::turn(voyager.clone(), &client);
+    let chosen = client.choices();
     let voice = voyager_app::voice::adapter::start(
         Box::new(voyager_app::voice::layer::Local::new(
             client.clone(),
-            voyager_app::voice::omni::Settings::from_environment(),
+            voyager_app::voice::omni::Settings::resolve(
+                chosen.engine_folder,
+                chosen.server,
+                chosen.gpu_layers,
+                chosen.speaker,
+            ),
             voyager,
             client.replies(),
             {

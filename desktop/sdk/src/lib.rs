@@ -9,6 +9,7 @@ mod publish;
 #[cfg(feature = "patch-tests")]
 mod test_names;
 mod toolchain;
+mod zig_package;
 
 #[cfg(feature = "patch-tests")]
 pub use {command_line::command_line, patch_tests::FLAKY};
@@ -21,6 +22,7 @@ use sha2::{Digest, Sha256};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+pub use zig_package::ZigPackage;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Pins<'a> {
@@ -28,6 +30,7 @@ pub struct Pins<'a> {
     pub revision: &'a str,
     pub patches: &'a [&'a str],
     pub linux: LinuxPins<'a>,
+    pub zig_package: ZigPackage<'a>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -53,12 +56,17 @@ pub const PINS: Pins<'static> = Pins {
             "desktop/patches/gpui-linux-monitor-clock.patch",
         ],
     },
+    zig_package: ZigPackage {
+        url: "git+https://github.com/Vexu/arocc#d0c8c4d9c55daa7ef6e40cf0f630a5b5e900989b",
+        hash: "aro-0.0.0-JSD1QtuBNwCASyBtNF3pqTl_W3oAJQGEVyFAtrBSE_Pa",
+    },
 };
 
 #[derive(Clone, Debug)]
 pub struct Host {
     pub root: PathBuf,
     pub cache: PathBuf,
+    pub zig_cache: PathBuf,
     pub cargo_home: PathBuf,
     pub path: OsString,
     pub library_path: OsString,
@@ -75,9 +83,11 @@ impl Host {
                     .join(fallback)),
             }
         };
+        let cache = folder("XDG_CACHE_HOME", ".cache")?;
         Ok(Self {
             root: root.to_owned(),
-            cache: folder("XDG_CACHE_HOME", ".cache")?,
+            zig_cache: set("ZIG_GLOBAL_CACHE_DIR").map_or_else(|| cache.join("zig"), PathBuf::from),
+            cache,
             cargo_home: folder("CARGO_HOME", ".cargo")?,
             path: set("PATH").unwrap_or_default(),
             library_path: set("LIBRARY_PATH").unwrap_or_default(),
@@ -244,6 +254,9 @@ impl<'a> Sdk<'a> {
                 "Native SDK Cargo configuration is missing"
             );
             config.write(&file, &found)?;
+        }
+        if mode == Mode::Prepare {
+            self.fetch_zig_package()?;
         }
         println!(
             "Native SDK ready: {}, reviewed overlay patches, coherent shared crates",
