@@ -6,10 +6,11 @@ existing Terminal, divider, avatar and conversation identities when
 changing presentation. Rust owns placement, content, context and persistence.
 
 `main.ts` keeps the request queue and the drawing. State that belongs to one job
-has its own owner: `arrangement-drag.ts` a drag, `naming.ts` the name editors,
-`readings.ts` what is read about directories, context, processes and activity,
-`creating.ts` the content chooser and splits, `terminal-views.ts` the terminal
-viewers and `shortcut-actions.ts` the keyboard shortcuts. `voyage-menus.ts`
+has its own owner. `arrangement-drag.ts` owns a drag and `naming.ts` the name
+editors. `readings.ts` owns what is read about directories, context, processes
+and activity. `creating.ts` owns the content chooser and splits,
+`terminal-views.ts` the terminal viewers and `shortcut-actions.ts` the keyboard
+shortcuts. `voyage-menus.ts`
 builds the reopen and Fleet menus and the sidebar toggle.
 
 `canvas-surface.d.ts` declares what the canvas offers, and each view and owner
