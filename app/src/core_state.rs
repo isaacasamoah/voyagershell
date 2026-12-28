@@ -1,6 +1,7 @@
 use crate::core_shapes::Terminal;
 use std::{
     collections::BTreeSet,
+    fmt,
     sync::{Mutex, OnceLock},
 };
 
@@ -34,6 +35,124 @@ impl TerminalState {
 
     pub fn is_unknown(&self) -> bool {
         matches!(self, Self::Unknown(_))
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum RefusalKind {
+    ParseError,
+    InvalidRequest,
+    UnknownMethod,
+    InvalidParams,
+    UnsupportedGeneration,
+    Conflict,
+    NotFound,
+    MachineUnknown,
+    Unavailable,
+    NeedsUpdate,
+    NameTaken,
+    SpawnFailed,
+    InvalidTemplate,
+    Config,
+    Finished,
+    NeedsFramed,
+    Blocked,
+    StatusMismatch,
+    Busy,
+    ChangedCore,
+    Disconnected,
+    Exhausted,
+    Invalid,
+    InvalidProcess,
+    InvalidSession,
+    InvalidTerminalGeometry,
+    InvalidWorkspace,
+    LayoutChanged,
+    Quitting,
+    TooLarge,
+    UnsupportedCore,
+    ViewerExpired,
+    ViewerLimit,
+    VoyageClose,
+    VoyagerServer,
+}
+
+impl RefusalKind {
+    const FROM_CORE: [Self; 18] = [
+        Self::ParseError,
+        Self::InvalidRequest,
+        Self::UnknownMethod,
+        Self::InvalidParams,
+        Self::UnsupportedGeneration,
+        Self::Conflict,
+        Self::NotFound,
+        Self::MachineUnknown,
+        Self::Unavailable,
+        Self::NeedsUpdate,
+        Self::NameTaken,
+        Self::SpawnFailed,
+        Self::InvalidTemplate,
+        Self::Config,
+        Self::Finished,
+        Self::NeedsFramed,
+        Self::Blocked,
+        Self::StatusMismatch,
+    ];
+
+    pub(crate) fn from_core(word: &str) -> Option<Self> {
+        Self::FROM_CORE.into_iter().find(|kind| kind.word() == word)
+    }
+
+    fn word(self) -> &'static str {
+        match self {
+            Self::ParseError => "parse_error",
+            Self::InvalidRequest => "invalid_request",
+            Self::UnknownMethod => "unknown_method",
+            Self::InvalidParams => "invalid_params",
+            Self::UnsupportedGeneration => "unsupported_generation",
+            Self::Conflict => "conflict",
+            Self::NotFound => "not_found",
+            Self::MachineUnknown => "machine_unknown",
+            Self::Unavailable => "unavailable",
+            Self::NeedsUpdate => "needs_update",
+            Self::NameTaken => "name_taken",
+            Self::SpawnFailed => "spawn_failed",
+            Self::InvalidTemplate => "invalid_template",
+            Self::Config => "config",
+            Self::Finished => FINISHED,
+            Self::NeedsFramed => "needs_framed",
+            Self::Blocked => "blocked",
+            Self::StatusMismatch => "status_mismatch",
+            Self::Busy => "busy",
+            Self::ChangedCore => "changed_core",
+            Self::Disconnected => "disconnected",
+            Self::Exhausted => "exhausted",
+            Self::Invalid => "invalid",
+            Self::InvalidProcess => "invalid_process",
+            Self::InvalidSession => "invalid_session",
+            Self::InvalidTerminalGeometry => "invalid_terminal_geometry",
+            Self::InvalidWorkspace => "invalid_workspace",
+            Self::LayoutChanged => "layout_changed",
+            Self::Quitting => "quitting",
+            Self::TooLarge => "too_large",
+            Self::UnsupportedCore => "unsupported_core",
+            Self::ViewerExpired => "viewer_expired",
+            Self::ViewerLimit => "viewer_limit",
+            Self::VoyageClose => "voyage_close",
+            Self::VoyagerServer => "voyager_server",
+        }
+    }
+}
+
+impl fmt::Display for RefusalKind {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(self.word())
+    }
+}
+
+impl fmt::Debug for RefusalKind {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        fmt::Debug::fmt(self.word(), formatter)
     }
 }
 
@@ -89,6 +208,37 @@ mod tests {
             "state":state, "reason":reason, "created_ms":0, "screen":"exact", "cols":80, "rows":24
         }))
         .unwrap()
+    }
+
+    #[test]
+    fn a_reason_core_gives_keeps_its_word_and_the_apps_own_words_are_not_core_reasons() {
+        for word in [
+            "parse_error",
+            "invalid_request",
+            "unknown_method",
+            "invalid_params",
+            "unsupported_generation",
+            "conflict",
+            "not_found",
+            "machine_unknown",
+            "unavailable",
+            "needs_update",
+            "name_taken",
+            "spawn_failed",
+            "invalid_template",
+            "config",
+            "finished",
+            "needs_framed",
+            "blocked",
+            "status_mismatch",
+        ] {
+            let kind = RefusalKind::from_core(word).unwrap();
+            assert_eq!(kind.to_string(), word);
+            assert_eq!(format!("{kind:?}"), format!("{word:?}"));
+        }
+        for word in ["busy", "disconnected", "future_error", ""] {
+            assert!(RefusalKind::from_core(word).is_none(), "{word}");
+        }
     }
 
     #[test]

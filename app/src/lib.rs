@@ -4,7 +4,7 @@ pub mod agent_programs;
 #[cfg(test)]
 mod alone;
 #[cfg(unix)]
-pub mod app_socket;
+pub(crate) mod app_socket;
 #[cfg(unix)]
 pub mod app_start;
 mod canvas;
@@ -18,7 +18,7 @@ mod core_endpoint;
 #[cfg(test)]
 mod core_session;
 pub mod core_shapes;
-pub mod core_state;
+pub(crate) mod core_state;
 pub mod diagnostics;
 mod families;
 pub mod folders;
@@ -32,18 +32,18 @@ pub mod observation;
 mod offered;
 mod panels;
 mod profile_agents;
-pub mod profile_lock;
+pub(crate) mod profile_lock;
 mod prompts;
 #[cfg(unix)]
 pub mod release;
 pub mod replies;
 mod scope;
 mod session_name;
-pub mod settings;
-pub mod spoken;
+pub(crate) mod settings;
+pub(crate) mod spoken;
 pub mod vessel_overview;
 pub mod vessel_socket;
-pub mod vessel_type;
+pub(crate) mod vessel_type;
 pub mod voyager;
 pub mod voyager_adapter;
 pub mod workspace;

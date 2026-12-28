@@ -1,6 +1,7 @@
 pub use crate::core::Error as ProgramError;
 use crate::core::{Core, Error};
 use crate::core_shapes::{RunParams, Terminal};
+use crate::core_state::RefusalKind;
 use std::{collections::HashMap, path::Path, sync::mpsc::SyncSender, thread, time::Duration};
 
 const VOICE_WATCH: f64 = 1.0;
@@ -134,7 +135,7 @@ fn perform_now(core: &mut Core, request: ProgramRequest) -> Result<ProgramReply,
             })
         }
         ProgramRequest::Send { .. } | ProgramRequest::Interrupt { .. } => Err(Error::Rejected {
-            kind: "invalid_request".into(),
+            kind: RefusalKind::InvalidRequest,
             message: "A send or an interrupt is dispatched, never performed in place".into(),
         }),
         ProgramRequest::Stop {

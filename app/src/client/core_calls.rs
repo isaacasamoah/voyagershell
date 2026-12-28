@@ -1,4 +1,5 @@
 use super::{Message, WorkspaceNotice};
+use crate::core_state::RefusalKind;
 use crate::layout_store::{LayoutRevision, save};
 use crate::{
     activity::{Activity, Event, Report},
@@ -27,7 +28,7 @@ pub(super) fn connect(session: &str, activity: Arc<Mutex<Activity>>) -> Result<C
     }
     Core::connect_activity(session, activity).map_err(|error| match error {
         Error::Uncertain(message) => Error::Rejected {
-            kind: "disconnected".into(),
+            kind: RefusalKind::Disconnected,
             message: format!("Core is not connected, so nothing was sent: {message}"),
         },
         refused => refused,

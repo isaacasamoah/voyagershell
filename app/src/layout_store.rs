@@ -1,5 +1,6 @@
 use crate::core::{Core, Error, LayoutKeep, Pending};
 use crate::core_shapes::{DocGetResult, DocSetResult};
+use crate::core_state::RefusalKind;
 use crate::layout_parts::Part;
 use crate::workspace::Model;
 use serde_json::Value;
@@ -35,8 +36,6 @@ impl LayoutRevision {
         }
     }
 }
-
-pub const CHANGED: &str = "layout_changed";
 
 const SEEN: usize = 32;
 
@@ -115,17 +114,15 @@ impl Seen {
             ),
         }
         Error::Rejected {
-            kind: CHANGED.into(),
+            kind: RefusalKind::LayoutChanged,
             message: "Layout changed; inspect before opening a terminal".into(),
         }
     }
 }
 
-pub(crate) const INVALID_WORKSPACE: &str = "invalid_workspace";
-
 pub(crate) fn rejected(message: String) -> Error {
     Error::Rejected {
-        kind: INVALID_WORKSPACE.into(),
+        kind: RefusalKind::InvalidWorkspace,
         message,
     }
 }
@@ -256,7 +253,10 @@ pub(crate) fn settle_save(
             .begin_document_set(DOCUMENT, &value, revision.document)?
             .wait()
         {
-            Err(Error::Rejected { kind, .. }) if kind == "conflict" => match read(core) {
+            Err(Error::Rejected {
+                kind: RefusalKind::Conflict,
+                ..
+            }) => match read(core) {
                 Landing::Applied(saved) => Ok(saved),
                 _ => Err(unsettled()),
             },
@@ -284,7 +284,7 @@ fn landing(read: &DocGetResult, written: &Value, expected: u64) -> Landing {
 
 fn written(core: &Core, layout: &Layout) -> Result<Value, Error> {
     write(layout, &core.layout.kept).map_err(|error| Error::Rejected {
-        kind: "invalid".into(),
+        kind: RefusalKind::Invalid,
         message: error.to_string(),
     })
 }

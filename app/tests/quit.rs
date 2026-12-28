@@ -8,6 +8,7 @@ mod linux {
         task::{Context, Poll, Waker},
         time::{Duration, Instant},
     };
+    use voyager_app::core::RefusalKind;
     use voyager_app::{
         client::{Client, Lifecycle},
         core::Core,
@@ -378,13 +379,25 @@ mod linux {
         assert!(wait(client.end(Lifecycle::QuitAndKeep)).is_ok());
         let stop = wait(client.end(Lifecycle::StopSession));
         assert!(
-            matches!(&stop, Err(voyager_app::core::Error::Rejected { kind, .. }) if kind == "quitting"),
+            matches!(
+                &stop,
+                Err(voyager_app::core::Error::Rejected {
+                    kind: RefusalKind::Quitting,
+                    ..
+                })
+            ),
             "{stop:?}"
         );
         let fresh = Client::open("invalid-for-core-start".into(), "/tmp".into());
         let refused = wait(fresh.end(Lifecycle::StopSession));
         assert!(
-            matches!(&refused, Err(voyager_app::core::Error::Rejected { kind, .. }) if kind == "invalid_session"),
+            matches!(
+                &refused,
+                Err(voyager_app::core::Error::Rejected {
+                    kind: RefusalKind::InvalidSession,
+                    ..
+                })
+            ),
             "{refused:?}"
         );
         assert!(wait(fresh.end(Lifecycle::QuitAndKeep)).is_ok());
@@ -442,7 +455,13 @@ mod linux {
             let stop = wait(client.end(Lifecycle::StopSession));
             assert!(first.is_ok() && repeated.is_ok(), "{first:?} {repeated:?}");
             assert!(
-                matches!(&stop, Err(voyager_app::core::Error::Rejected { kind, .. }) if kind == "quitting"),
+                matches!(
+                    &stop,
+                    Err(voyager_app::core::Error::Rejected {
+                        kind: RefusalKind::Quitting,
+                        ..
+                    })
+                ),
                 "{stop:?}"
             );
             let released = connectors(&session);

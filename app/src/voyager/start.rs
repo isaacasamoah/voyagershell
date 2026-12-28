@@ -1,5 +1,6 @@
 use crate::core::Error;
 use crate::core_shapes::Terminal;
+use crate::core_state::RefusalKind;
 use crate::voyager;
 use std::{
     collections::hash_map::RandomState,
@@ -153,7 +154,10 @@ pub(crate) fn standing(
         }
         Ok(terminal) if agent.runs(&terminal, session) => Standing::Running,
         Ok(_) => Standing::Absent,
-        Err(Error::Rejected { kind, .. }) if kind == "not_found" => Standing::Absent,
+        Err(Error::Rejected {
+            kind: RefusalKind::NotFound,
+            ..
+        }) => Standing::Absent,
         Err(error) => Standing::Unread(error),
     }
 }
@@ -231,7 +235,7 @@ mod tests {
             Standing::Absent
         ));
         let gone = Error::Rejected {
-            kind: "not_found".into(),
+            kind: RefusalKind::NotFound,
             message: "no such terminal".into(),
         };
         assert!(matches!(

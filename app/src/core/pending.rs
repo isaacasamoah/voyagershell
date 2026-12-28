@@ -1,4 +1,5 @@
 use super::connection::{Core, Error, Replies, disconnected};
+use crate::core_state::RefusalKind;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 use std::{
@@ -54,7 +55,7 @@ impl<R: DeserializeOwned> Pending<R> {
         }
         if waiting.len() >= PENDING_LIMIT {
             return Err(Error::Rejected {
-                kind: "busy".into(),
+                kind: RefusalKind::Busy,
                 message: "Core request limit reached; nothing was queued".into(),
             });
         }
@@ -114,7 +115,13 @@ mod tests {
             .map(|id| register(id).unwrap())
             .collect::<Vec<_>>();
         let over = PENDING_LIMIT as u64 + 1;
-        assert!(matches!(register(over), Err(Error::Rejected { kind, .. }) if kind == "busy"));
+        assert!(matches!(
+            register(over),
+            Err(Error::Rejected {
+                kind: RefusalKind::Busy,
+                ..
+            })
+        ));
         drop(pending.remove(0));
         assert!(!replies.lock().unwrap().contains_key(&1));
         assert_eq!(replies.lock().unwrap().len(), PENDING_LIMIT - 1);
@@ -131,8 +138,12 @@ mod tests {
         replies.lock().unwrap().clear();
         assert!(matches!(abandoned.wait(), Err(Error::Uncertain(_))));
         link.set("read failed".into()).unwrap();
-        assert!(
-            matches!(register(over), Err(Error::Rejected { kind, .. }) if kind == "disconnected")
-        );
+        assert!(matches!(
+            register(over),
+            Err(Error::Rejected {
+                kind: RefusalKind::Disconnected,
+                ..
+            })
+        ));
     }
 }

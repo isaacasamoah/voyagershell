@@ -29,7 +29,6 @@ pub(crate) use restart::Restart;
 pub use restart::{Turn, TurnRead};
 pub use service::{ProgramError, ProgramReply, ProgramRequest, ProgramSpec};
 
-pub use crate::layout_store::CHANGED;
 pub(crate) const WORKSPACE_WAIT: Duration = Duration::from_secs(22);
 const REPLY_WAIT: Duration = Duration::from_secs(25);
 const BUSY: &str = "Workspace busy or unavailable; nothing was queued";
@@ -325,6 +324,7 @@ pub struct Client {
     sender: async_channel::Sender<Message>,
     sequence: Arc<AtomicU64>,
     package_revision: Arc<AtomicU64>,
+    vessel_types: crate::content::VesselTypes,
     identity: String,
     activity: Arc<Mutex<Activity>>,
     placement_notice: Arc<Mutex<Option<String>>>,
@@ -526,6 +526,10 @@ impl Client {
             .recv()
             .await
             .map_err(|_| "Content binding unconfirmed".to_owned())?
+    }
+
+    pub fn vessel_types(&self) -> &crate::content::VesselTypes {
+        &self.vessel_types
     }
 
     pub fn package_revision(&self) -> u64 {

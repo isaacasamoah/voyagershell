@@ -1,3 +1,4 @@
+use crate::core_state::RefusalKind;
 use crate::{
     core::{Core, Error, MAX_INPUT_BYTES, Pending, TerminalList},
     core_shapes::{InterruptResult, ReadResult, SendResult, Terminal},
@@ -19,7 +20,7 @@ pub(crate) use lifecycle::{close_exited, exited, prepare_reopen, prepare_voyage_
 
 fn refused(message: &str) -> Error {
     Error::Rejected {
-        kind: "invalid_process".into(),
+        kind: RefusalKind::InvalidProcess,
         message: message.into(),
     }
 }

@@ -63,7 +63,7 @@ fn is_builtin(type_id: &str) -> bool {
     implementation(type_id).is_ok()
 }
 
-pub fn open_registry(dir: std::path::PathBuf) -> Registry {
+pub(crate) fn open_registry(dir: std::path::PathBuf) -> Registry {
     Registry::new(dir, super::ENVELOPE_LIMIT, is_builtin)
 }
 
@@ -141,7 +141,7 @@ pub fn discover() -> Result<Catalog, String> {
     })
 }
 
-pub fn discover_all(registry: &Registry) -> Result<Catalog, String> {
+pub(crate) fn discover_all(registry: &Registry) -> Result<Catalog, String> {
     let mut catalog = discover()?;
     catalog.types.extend(registry.descriptions());
     bound(catalog)

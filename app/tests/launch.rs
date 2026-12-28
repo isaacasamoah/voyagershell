@@ -1,3 +1,4 @@
+use voyager_app::core::RefusalKind;
 use voyager_app::workspace::Model;
 use voyager_contract::Action;
 
@@ -190,7 +191,7 @@ fn refused_worker_keeps_its_choice_and_reopening_grants_no_start() {
         let id = created.layout.vessels.last().unwrap().id.clone();
         let refused = client.terminal(id.clone(), client.request_id(), created.version);
         assert!(
-            matches!(refused, Err(Error::Rejected { kind, message }) if kind == "spawn_failed" && message.contains("/no-voyager-worker-here"))
+            matches!(refused, Err(Error::Rejected { kind: RefusalKind::SpawnFailed, message }) if message.contains("/no-voyager-worker-here"))
         );
         let inspected = client
             .call(Request {
@@ -255,7 +256,7 @@ fn refused_worker_keeps_its_choice_and_reopening_grants_no_start() {
             .unwrap();
         let retry = client.terminal(id.clone(), client.request_id(), restored.version);
         assert!(
-            matches!(retry, Err(Error::Rejected { kind, message }) if kind == "spawn_failed" && message.contains("/no-voyager-worker-here"))
+            matches!(retry, Err(Error::Rejected { kind: RefusalKind::SpawnFailed, message }) if message.contains("/no-voyager-worker-here"))
         );
         assert_eq!(client.call(request).unwrap().status, Outcome::Applied);
         assert_eq!(inspected.layout.vessels.len(), 4);

@@ -236,7 +236,7 @@ fn every_start_failure_reads_as_a_plain_sentence() {
         ),
         (
             crate::core::Error::Rejected {
-                kind: "disconnected".into(),
+                kind: RefusalKind::Disconnected,
                 message: "Core connection ended (eof); nothing was queued".into(),
             },
             false,
@@ -244,7 +244,7 @@ fn every_start_failure_reads_as_a_plain_sentence() {
         ),
         (
             crate::core::Error::Rejected {
-                kind: "spawn_failed".into(),
+                kind: RefusalKind::SpawnFailed,
                 message: "t4 could not run".into(),
             },
             false,
@@ -301,7 +301,7 @@ fn every_start_failure_reads_as_a_plain_sentence() {
 #[test]
 fn a_conversation_that_could_not_be_saved_says_quit_and_reopen_only_on_a_lost_connection() {
     let lost = crate::core::Error::Rejected {
-        kind: "disconnected".into(),
+        kind: RefusalKind::Disconnected,
         message: "Core connection ended (eof); nothing was queued".into(),
     };
     assert_eq!(
@@ -310,7 +310,7 @@ fn a_conversation_that_could_not_be_saved_says_quit_and_reopen_only_on_a_lost_co
     );
     for other in [
         crate::core::Error::Rejected {
-            kind: "conflict".into(),
+            kind: RefusalKind::Conflict,
             message: "the layout changed".into(),
         },
         crate::core::Error::Uncertain("Core did not confirm the save".into()),

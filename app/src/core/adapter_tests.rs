@@ -196,8 +196,20 @@ fn quit_fences_cloned_viewer_input_without_closing_output_or_control() {
         gate_closed,
         "Quit waited for metadata before closing input admission"
     );
-    assert!(matches!(quit, Err(Error::Rejected {kind, ..}) if kind == "blocked"));
-    assert!(matches!(refused, Err(Error::Rejected {kind, ..}) if kind == "quitting"));
+    assert!(matches!(
+        quit,
+        Err(Error::Rejected {
+            kind: RefusalKind::Blocked,
+            ..
+        })
+    ));
+    assert!(matches!(
+        refused,
+        Err(Error::Rejected {
+            kind: RefusalKind::Quitting,
+            ..
+        })
+    ));
     assert_eq!(before.payload, b"before");
     assert!(empty);
     assert_eq!(
@@ -281,7 +293,13 @@ fn stop_session_refuses_a_changed_core_without_sending_server_stop() {
     let result = core.end(true);
     let later = worker.join().unwrap();
     assert!(
-        matches!(&result, Err(Error::Rejected { kind, .. }) if kind == "changed_core"),
+        matches!(
+            &result,
+            Err(Error::Rejected {
+                kind: RefusalKind::ChangedCore,
+                ..
+            })
+        ),
         "{result:?}"
     );
     assert_eq!(later, None, "a request followed the identity refusal");
@@ -314,7 +332,13 @@ fn attach_checks_the_occupied_slots_before_sending_anything_to_core() {
     }
     let refused = core.terminal_attach(&attachable("t1"));
     assert!(
-        matches!(&refused, Err(Error::Rejected { kind, .. }) if kind == "viewer_limit"),
+        matches!(
+            &refused,
+            Err(Error::Rejected {
+                kind: RefusalKind::ViewerLimit,
+                ..
+            })
+        ),
         "{refused:?}"
     );
     assert_eq!(
@@ -388,7 +412,7 @@ fn answering_core(identity: &str, stopped: bool) -> (Core, thread::JoinHandle<Ve
 fn outcome(result: &Result<(), Error>) -> String {
     match result {
         Ok(()) => "ok".into(),
-        Err(Error::Rejected { kind, .. }) => kind.clone(),
+        Err(Error::Rejected { kind, .. }) => kind.to_string(),
         Err(Error::Uncertain(_)) => "uncertain".into(),
     }
 }
@@ -547,9 +571,13 @@ fn protocol_envelopes_preserve_refusals_and_uncertainty() {
     let valid = json!({"jsonrpc":"2.0","id":2,"result":{"value":null},"extra":true});
     assert_eq!(Core::response(valid, 2).unwrap(), json!({"value":null}));
     let refused = json!({"jsonrpc":"2.0","id":2,"error":{"code":-32000,"message":"stale","data":{"kind":"conflict","hint":"inspect"}}});
-    assert!(
-        matches!(Core::response(refused, 2), Err(Error::Rejected { kind, .. }) if kind == "conflict")
-    );
+    assert!(matches!(
+        Core::response(refused, 2),
+        Err(Error::Rejected {
+            kind: RefusalKind::Conflict,
+            ..
+        })
+    ));
     let unknown = json!({"jsonrpc":"2.0","id":2,"error":{"code":-32000,"message":"unknown outcome","data":{"kind":"future_error"}}});
     assert!(
         matches!(Core::response(unknown, 2), Err(Error::Uncertain(message)) if message.contains("future_error"))
@@ -663,7 +691,7 @@ fn hello_refuses_a_core_that_is_not_framed() {
     );
     let refused = Core::validate_hello(hello_reply(false, "stable"));
     assert!(
-        matches!(&refused, Err(Error::Rejected { kind, message }) if kind == "unsupported_core" && message.contains("framed")),
+        matches!(&refused, Err(Error::Rejected { kind: RefusalKind::UnsupportedCore, message }) if message.contains("framed")),
         "{refused:?}"
     );
 }
@@ -672,7 +700,7 @@ fn hello_refuses_a_core_that_is_not_framed() {
 fn hello_refuses_a_core_with_an_empty_identity() {
     let refused = Core::validate_hello(hello_reply(true, ""));
     assert!(
-        matches!(&refused, Err(Error::Rejected { kind, message }) if kind == "unsupported_core" && message.contains("Core identity")),
+        matches!(&refused, Err(Error::Rejected { kind: RefusalKind::UnsupportedCore, message }) if message.contains("Core identity")),
         "{refused:?}"
     );
 }
@@ -723,7 +751,7 @@ fn hello_from_a_core_older_than_the_minimum_returns_the_typed_mismatch() {
     }
     let refused = Core::validate_hello(reply("0.1.17"));
     assert!(
-        matches!(&refused, Err(Error::Rejected { kind, message }) if kind == "unsupported_core" && message.contains("0.1.17") && message.contains("0.1.18")),
+        matches!(&refused, Err(Error::Rejected { kind: RefusalKind::UnsupportedCore, message }) if message.contains("0.1.17") && message.contains("0.1.18")),
         "{refused:?}"
     );
 }

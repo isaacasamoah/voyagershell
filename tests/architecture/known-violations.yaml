@@ -13,19 +13,3 @@ known:
     limit: 1251
     owner: isaac
     reason: 'File is over 1000 lines. It may shrink, and lowering this limit with it keeps it from growing back. Splitting it below 1000 lines clears it.'
-  - id: 'terminal-state-words-compared-in-one-place: "finished" in app/src/activity.rs'
-    limit: 1
-    owner: isaac
-    reason: 'The match arm for Core''s finished event type, which shares its spelling with the terminal state word.'
-  - id: 'terminal-state-words-compared-in-one-place: "finished" in app/src/core.rs'
-    limit: 1
-    owner: isaac
-    reason: 'One of Core''s error kinds, which shares its spelling with the terminal state word.'
-  - id: 'terminal-state-words-compared-in-one-place: "finished" in app/src/voyager_adapter/contract.rs'
-    limit: 1
-    owner: isaac
-    reason: 'One of Core''s error kinds, which shares its spelling with the terminal state word.'
-  - id: 'terminal-state-words-compared-in-one-place: "finished" in desktop/src/host.rs'
-    limit: 1
-    owner: isaac
-    reason: 'One of Core''s error kinds, which shares its spelling with the terminal state word.'

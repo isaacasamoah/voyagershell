@@ -2,8 +2,8 @@ mod description;
 mod manifest;
 mod package;
 pub(crate) mod requests;
+use description::discover_all;
 pub use description::{describe, discover, require_action};
-pub use description::{discover_all, open_registry};
 pub(crate) use manifest::valid_type_id;
 pub mod install;
 
@@ -88,7 +88,31 @@ pub struct Owner {
     registry: std::sync::Arc<manifest::Registry>,
 }
 
+#[derive(Clone, Default)]
+pub struct VesselTypes(Option<std::sync::Arc<manifest::Registry>>);
+
+impl VesselTypes {
+    pub fn catalog(&self) -> Result<voyager_contract::content::Catalog, String> {
+        self.0
+            .as_ref()
+            .map_or_else(discover, |registry| discover_all(registry))
+    }
+
+    pub fn installed(
+        &self,
+        type_id: &str,
+    ) -> Result<voyager_contract::content::Manifest, Option<String>> {
+        self.0
+            .as_ref()
+            .map_or(Err(None), |registry| registry.installed(type_id))
+    }
+}
+
 impl Owner {
+    pub fn vessel_types(&self) -> VesselTypes {
+        VesselTypes(Some(self.registry.clone()))
+    }
+
     pub fn open(profile: &Path) -> std::io::Result<Self> {
         let root = profile.join("data");
         fs::create_dir_all(&root)?;
@@ -274,10 +298,7 @@ mod tests {
         assert_eq!(vessel.type_id, "dashboard");
         assert_eq!(vessel.configuration.as_ref(), Some(&stored));
         assert_eq!(loaded.voyages[0].portals, [placement]);
-        assert_eq!(
-            open_registry(profile.join("vessels")).installed("dashboard"),
-            Err(None)
-        );
+        assert_eq!(owner.vessel_types().installed("dashboard"), Err(None));
         assert_eq!(
             owner.require_available("dashboard").unwrap_err(),
             "Unsupported Vessel type"
