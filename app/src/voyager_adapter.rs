@@ -2,8 +2,8 @@ use crate::{
     client::{Client, ProgramError, ProgramReply, ProgramRequest, Restart, Turn, TurnRead},
     core::MAX_INPUT_BYTES,
     spoken::{self, TurnLedger},
-    voyager_agent::Served,
-    voyager_binding::Binding,
+    voyager::agent::Served,
+    voyager::binding::Binding,
     workspace::VOYAGER_VESSEL,
 };
 use std::{

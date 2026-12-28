@@ -17,7 +17,10 @@ fn kind(value: &impl serde::Serialize) -> String {
 }
 
 fn request_schema() -> serde_json::Value {
-    serde_json::from_str(include_str!("../../contract/generated/request.schema.json")).unwrap()
+    serde_json::from_str(include_str!(
+        "../../../../contract/generated/request.schema.json"
+    ))
+    .unwrap()
 }
 
 fn schema_operations() -> BTreeSet<String> {

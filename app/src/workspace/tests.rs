@@ -555,7 +555,7 @@ fn only_the_vessel_on_the_bound_terminal_is_voyager_and_no_vessel_is_the_person(
         vessel.backend = Some(CoreTerminalId(terminal.into()));
         ids.push(vessel.id.clone());
     }
-    let binding = crate::voyager_binding::Binding::unbound();
+    let binding = crate::voyager::binding::Binding::unbound();
     assert_eq!(binding.caller(&model.layout, Some(&ids[0])), Caller::Agent);
     binding.bind(CoreTerminalId("t1".into())).unwrap();
     assert_eq!(

@@ -387,7 +387,7 @@ const ALLOWED = [
   ],
   [
     "a request header call",
-    "app/src/voyager_agent/codex_run.rs",
+    "app/src/voyager/agent/codex_run.rs",
     `let r = c.post(u).${OLD_UI}(AUTHORIZATION, token);`,
   ],
   [

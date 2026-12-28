@@ -299,7 +299,7 @@ enum Agent {
 struct Signals {
     agent: Agent,
     replies: Replies,
-    mapped: Mutex<crate::voyager_agent::ServedReplies>,
+    mapped: Mutex<crate::voyager::agent::ServedReplies>,
     turns: Mutex<crate::spoken::TurnLedger>,
     ended: Mutex<bool>,
 }
@@ -315,8 +315,8 @@ impl Signals {
         })
     }
 
-    fn served(&self, event: crate::voyager_agent::ServedEvent) {
-        if let crate::voyager_agent::ServedEvent::UserMessage { text, .. } = &event {
+    fn served(&self, event: crate::voyager::agent::ServedEvent) {
+        if let crate::voyager::agent::ServedEvent::UserMessage { text, .. } = &event {
             self.turns.lock().unwrap().sent(&voyager(), text);
         }
         crate::client::served_event(
@@ -331,7 +331,7 @@ impl Signals {
     fn arrive(&self, turn: &str) {
         match self.agent {
             Agent::Claude => self.replies.prompt_arrived(turn),
-            Agent::Codex => self.served(crate::voyager_agent::ServedEvent::UserMessage {
+            Agent::Codex => self.served(crate::voyager::agent::ServedEvent::UserMessage {
                 turn: turn.into(),
                 client: None,
                 text: spoken::prompt("what is the build crew working on"),
@@ -348,7 +348,7 @@ impl Signals {
                         text: "[vy] The crew is running the tests.".into(),
                     });
             }
-            Agent::Codex => self.served(crate::voyager_agent::ServedEvent::TurnCompleted {
+            Agent::Codex => self.served(crate::voyager::agent::ServedEvent::TurnCompleted {
                 turn: turn.into(),
                 failure: None,
             }),
@@ -555,8 +555,8 @@ fn a_voyager_that_is_not_running_restarts_with_a_prompt_still_owed() {
     assert!(restart.wait(wait, &read, std::time::Duration::ZERO));
 }
 
-fn user_message(turn: &str, text: &str) -> crate::voyager_agent::ServedEvent {
-    crate::voyager_agent::ServedEvent::UserMessage {
+fn user_message(turn: &str, text: &str) -> crate::voyager::agent::ServedEvent {
+    crate::voyager::agent::ServedEvent::UserMessage {
         turn: turn.into(),
         client: None,
         text: text.into(),
@@ -570,7 +570,7 @@ fn every_codex_user_message_records_its_turn_as_arrived_and_its_completion_as_en
     signals.served(user_message("turn-1", "rename the build tab"));
     assert_eq!(replies.arrivals(), 1);
     assert!(!replies.latest_ended());
-    signals.served(crate::voyager_agent::ServedEvent::TurnCompleted {
+    signals.served(crate::voyager::agent::ServedEvent::TurnCompleted {
         turn: "turn-1".into(),
         failure: None,
     });

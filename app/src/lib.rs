@@ -43,12 +43,8 @@ pub mod spoken;
 pub mod vessel_overview;
 pub mod vessel_socket;
 pub mod vessel_type;
+pub mod voyager;
 pub mod voyager_adapter;
-pub mod voyager_agent;
-pub mod voyager_binding;
-pub mod voyager_command;
-mod voyager_handoff;
-mod voyager_start;
 pub mod workspace;
 
 #[cfg(test)]

@@ -111,11 +111,11 @@ fn parse(bytes: &[u8]) -> Result<Settings, String> {
 }
 
 fn agent_known(id: &str) -> bool {
-    crate::voyager_agent::knows(id)
+    crate::voyager::agent::knows(id)
 }
 
 fn unknown_agent(id: &str) -> String {
-    let ids: Vec<_> = crate::voyager_agent::choices()
+    let ids: Vec<_> = crate::voyager::agent::choices()
         .into_iter()
         .map(|choice| choice.id)
         .collect();
@@ -350,7 +350,7 @@ fn set(document: &mut Map<String, Value>, key: &str, value: &str) -> Result<(), 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::voyager_agent::choices;
+    use crate::voyager::agent::choices;
 
     fn profile(name: &str) -> PathBuf {
         let path = std::env::temp_dir().join(format!(
@@ -543,7 +543,7 @@ mod tests {
         assert_eq!(next.agent(), Some(second.id.clone()));
         assert!(view(&next, idle()).error.is_some());
         assert_eq!(
-            crate::voyager_start::chosen(None, next.agent().as_deref())
+            crate::voyager::start::chosen(None, next.agent().as_deref())
                 .map(|(agent, _)| agent.name()),
             Ok(second.id.as_str())
         );

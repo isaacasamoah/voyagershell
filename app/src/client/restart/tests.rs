@@ -1,5 +1,5 @@
 use super::*;
-use crate::voyager_agent;
+use crate::voyager;
 use crate::workspace::{Model, is_voyager};
 use serde_json::{Value, json};
 use std::collections::VecDeque;
@@ -273,17 +273,17 @@ fn terminal(address: &str, state: &str, argv: &[String], extra: Value) -> Termin
 }
 
 fn plain() -> &'static dyn Agent {
-    voyager_agent::running(false)
+    voyager::agent::running(false)
 }
 
 fn served() -> &'static dyn Agent {
-    voyager_agent::running(true)
+    voyager::agent::running(true)
 }
 
 fn record(agent: &dyn Agent, backend: Option<&str>) -> Vessel {
     let mut model = Model::default();
     let fresh = agent.fresh(SESSION);
-    let launch = voyager_agent::with_thread(&fresh, SESSION).unwrap_or(fresh);
+    let launch = voyager::agent::with_thread(&fresh, SESSION).unwrap_or(fresh);
     model.ensure_voyager("/tmp", launch).unwrap();
     let vessel = model
         .layout
@@ -550,7 +550,7 @@ fn a_restart_on_the_same_agent_keeps_voyagers_record() {
     for agent in [plain(), served()] {
         let mut model = Model::default();
         let fresh = agent.fresh(SESSION);
-        let launch = voyager_agent::with_thread(&fresh, SESSION).unwrap_or(fresh);
+        let launch = voyager::agent::with_thread(&fresh, SESSION).unwrap_or(fresh);
         model.ensure_voyager("/tmp", launch.clone()).unwrap();
         let recorded = |model: &Model| {
             model
@@ -575,6 +575,9 @@ fn a_restart_on_the_same_agent_keeps_voyagers_record() {
         let kept = recorded(&model);
         assert_eq!(kept.launch, Some(launch));
         assert_eq!(agent.session(&kept), Some(SESSION));
-        assert_eq!(voyager_agent::of(kept.launch.as_ref()).name(), agent.name());
+        assert_eq!(
+            voyager::agent::of(kept.launch.as_ref()).name(),
+            agent.name()
+        );
     }
 }

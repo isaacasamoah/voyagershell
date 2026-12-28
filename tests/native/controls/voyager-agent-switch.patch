@@ -5,8 +5,8 @@ diff --git a/app/src/client/owner/voyager_calls.rs b/app/src/client/owner/voyage
          let thread = agent.session(vessel).map(str::to_owned);
          let opening = thread
              .is_none()
--            .then(|| voyager_handoff::first_message(vessel.handoff.as_ref()));
-+            .then(|| voyager_handoff::first_message(vessel.handoff.as_ref().and(None)));
+-            .then(|| voyager::handoff::first_message(vessel.handoff.as_ref()));
++            .then(|| voyager::handoff::first_message(vessel.handoff.as_ref().and(None)));
          starting_voyager(&self.sockets, opening.as_deref());
          let cwd = vessel.cwd.clone();
          let wake = self.sender.clone();

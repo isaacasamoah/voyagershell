@@ -1,7 +1,7 @@
-diff --git a/app/src/voyager_agent/claude.rs b/app/src/voyager_agent/claude.rs
+diff --git a/app/src/voyager/agent/claude.rs b/app/src/voyager/agent/claude.rs
 index 75ccde99..1e8bda17 100644
---- a/app/src/voyager_agent/claude.rs
-+++ b/app/src/voyager_agent/claude.rs
+--- a/app/src/voyager/agent/claude.rs
++++ b/app/src/voyager/agent/claude.rs
 @@ -50,9 +50,8 @@ fn allowed(command: Option<&Path>) -> Vec<String> {
  }
  
