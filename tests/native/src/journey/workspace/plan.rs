@@ -106,7 +106,7 @@ pub(super) fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> 
                 renamed.applied(),
             )
             .expect(
-                "Core holds the Vessel under the planned name and the window draws it",
+                "the app's saved layout holds the Vessel under the planned name and the window draws it",
                 drawn.0.as_deref() == Some(PLANNED)
                     && drawn
                         .1
@@ -143,7 +143,7 @@ pub(super) fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> 
                 returned.as_deref() == Some(PLANNED),
             )
             .expect(
-                "Core still holds the Vessel under the planned name",
+                "the app's saved layout still holds the Vessel under the planned name",
                 saved.as_deref() == Some(PLANNED),
             )
             .observed("stale", &stale)?

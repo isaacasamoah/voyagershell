@@ -1,7 +1,7 @@
 use super::{Cases, Verdict, cases};
 use crate::inspection::Target;
 use crate::native::Native;
-use anyhow::Result;
+use anyhow::{Result, ensure};
 use serde_json::json;
 use std::{collections::BTreeMap, fs, path::Path, time::SystemTime};
 
@@ -11,6 +11,7 @@ cases! {
     Announced serves Principle::WorkIsNeverLost => "edited-files-are-announced-with-a-diff",
     Dropped serves Principle::WorkIsNeverLost => "a-dropped-file-is-deleted-only-when-untouched",
     SecondStart => "a-second-start-changes-no-profile-file",
+    LiveScriptEdit serves Principle::WorkIsNeverLost => "editing-a-canvas-script-redraws-the-window-without-a-relaunch",
     KeptEditDraws serves Principle::WorkIsNeverLost => "a-broken-kept-canvas-file-is-named-while-the-workspace-still-draws",
     FailedStandardStaysNamed serves Principle::WorkIsNeverLost => "when-the-shipped-canvas-also-fails-the-status-line-keeps-saying-so",
 }
@@ -29,6 +30,10 @@ const BROKEN_AGAIN_BYTES: &[u8] = b"import \"retired_theme_again\";\n";
 const SHIPPED_FAILED: &str = "The shipped canvas also failed: ";
 const KEPT_LINE: &str = "Your edited file is kept: canvas/status.js";
 const DIFF: &str = "updates/canvas__icons-LICENSE.txt.diff";
+
+const STATUS_LINE: &str = "return voyager_unbound() ?? \"\";";
+const EDITED_STATUS_LINE: &str = "return \"Edited while running\";";
+const EDITED_STATUS: &str = "Edited while running";
 
 type Tree = BTreeMap<String, (Vec<u8>, SystemTime)>;
 
@@ -163,6 +168,31 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             )
             .observed("changed", json!(changed))?
             .observed("files", first.len())
+    })?;
+    cases.check(native, Case::LiveScriptEdit, |native| {
+        let viewer = native.candidate()?.clone();
+        let script = fs::read_to_string(native.profile_path(KEPT_CANVAS))?;
+        ensure!(
+            script.contains(STATUS_LINE),
+            "{KEPT_CANVAS} no longer holds the line this case edits: {STATUS_LINE}"
+        );
+        native.edit_profile_file(
+            KEPT_CANVAS,
+            script.replace(STATUS_LINE, EDITED_STATUS_LINE).as_bytes(),
+        )?;
+        let drawn = native.screen_status("the status line the edited script draws", |label| {
+            label == EDITED_STATUS
+        });
+        let same = native.candidate()? == &viewer;
+        native.keep_window("live-script-edit")?;
+        native.edit_profile_file(KEPT_CANVAS, script.as_bytes())?;
+        Verdict::new()
+            .expect(
+                "the window draws the status line of the edited script while the app runs",
+                drawn.is_ok(),
+            )
+            .expect("the same viewer process drew it, with no relaunch", same)
+            .observed("status", drawn.ok())
     })?;
     cases.check(native, Case::KeptEditDraws, |native| {
         native.close()?;

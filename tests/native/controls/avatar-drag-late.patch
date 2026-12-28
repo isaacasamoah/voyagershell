@@ -1,0 +1,18 @@
+diff --git a/desktop/src/avatar.rs b/desktop/src/avatar.rs
+index 0ce3853e..d16058ee 100644
+--- a/desktop/src/avatar.rs
++++ b/desktop/src/avatar.rs
+@@ -476,6 +476,13 @@ impl Avatar {
+             return false;
+         }
+         drag.hold_terminals(cx);
++        static FOLLOWED: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);
++        if let Ok(mut followed) = FOLLOWED.lock() {
++            if followed.is_some_and(|at| at.elapsed() < std::time::Duration::from_millis(1000)) {
++                return true;
++            }
++            *followed = Some(std::time::Instant::now());
++        }
+         drag.position = desktop - drag.offset;
+         if self.floating == Some(drag.source) {
+             let origin = drag.position - point(px(13.), px(13.));

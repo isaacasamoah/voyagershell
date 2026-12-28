@@ -1,0 +1,24 @@
+diff --git a/desktop/canvas/naming.js b/desktop/canvas/naming.js
+index f149191..0e84db5 100644
+--- a/desktop/canvas/naming.js
++++ b/desktop/canvas/naming.js
+@@ -35,7 +35,6 @@ export class Naming {
+       if (!retained) throw Error("Rename target has no retained name.");
+       const current = retained.name;
+       if (!editing.name || editing.name === current) {
+-        if (!editing.name) this.canvas.status = "A name is required.";
+         this.closeName(editing, cx);
+         return;
+       }
+diff --git a/desktop/canvas/naming.ts b/desktop/canvas/naming.ts
+index 6d7bbc7..88d18f2 100644
+--- a/desktop/canvas/naming.ts
++++ b/desktop/canvas/naming.ts
+@@ -56,7 +56,6 @@ export class Naming {
+       if (!retained) throw Error("Rename target has no retained name.");
+       const current = retained.name;
+       if (!editing.name || editing.name === current) {
+-        if (!editing.name) this.canvas.status = "A name is required.";
+         this.closeName(editing, cx);
+         return;
+       }

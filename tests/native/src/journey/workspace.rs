@@ -48,7 +48,7 @@ cases! {
     RenameVesselF2 => "renaming-a-vessel-with-f2-saves-the-name",
     RenameKeyboard => "tab-and-shift-tab-move-between-voyage-names-for-renaming",
     RenameEscape => "escape-in-a-fleet-rename-keeps-the-old-name",
-    RenameEmpty serves Principle::EveryEffectIsKnown => "renaming-a-vessel-to-an-empty-name-keeps-the-old-name",
+    RenameEmpty serves Principle::EveryEffectIsKnown => "renaming-a-vessel-to-an-empty-name-keeps-the-old-name-and-says-one-is-required",
     RelaunchFocus serves Principle::WorkIsNeverLost => "relaunch-reopens-the-same-voyage-fleet-and-focused-vessel",
     MaximizeFocusRemembered serves Principle::WorkIsNeverLost => "a-maximized-vessel-stays-focused-after-relaunch",
     FleetTabFocusRemembered serves Principle::WorkIsNeverLost => "the-vessel-a-fleet-tab-focuses-stays-focused-after-relaunch",
@@ -89,6 +89,7 @@ const SHARP_TOLERANCE: f64 = 3.5;
 const FLEET_NAME: &str = "Native Fleet";
 const VOYAGE_NAME: &str = "Keyboard Voyage";
 const VESSEL_NAME: &str = "+";
+const NAME_REQUIRED: &str = "A name is required.";
 const FILLER_GAP: f32 = 10.0;
 const MODELLED: &str = "the saved and drawn workspace match the journey's model";
 const CHAT_KEPT: &str = "KEPT-42";
@@ -1019,7 +1020,12 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
 
     cases.check(native, Case::RenameEmpty, |native| {
         let renamed = rename(native, &new_vessel, Open::DoubleClick, "", Finish::Enter)?;
-        concluded(native, &mut model, Verdict::new(), renamed, Outcome::Kept)
+        let said = native.screen_status("the status line asking for a name", |label| {
+            label == NAME_REQUIRED
+        });
+        let verdict =
+            Verdict::new().expect("the status line says a name is required", said.is_ok());
+        concluded(native, &mut model, verdict, renamed, Outcome::Kept)
     })?;
 
     cases.check(native, Case::RelaunchFocus, |native| {

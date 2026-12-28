@@ -32,7 +32,7 @@ cases! {
     HomeWithChatOpen serves Principle::VoiceIsThePersons => "opening-home-keeps-the-chat-draft-and-the-dock-unchanged",
     FailedTurnIsDrawn serves Principle::EveryEffectIsKnown => "a-failed-turn-is-drawn-with-its-error-and-send-returns",
     FailedTurnLook serves Principle::EveryEffectIsKnown => "a-failed-turns-long-error-wraps-at-the-end-of-the-chat",
-    RenameWhileVoyagerWorks serves Principle::ResponsiveAtAnyLoad => "renaming-a-fleet-mid-turn-saves-at-once-and-sends-voyager-nothing",
+    RenameWhileVoyagerWorks serves Principle::ResponsiveAtAnyLoad => "renaming-a-fleet-mid-turn-saves-before-the-turn-ends-and-sends-voyager-nothing",
     TypedReplyOnlyInChat serves Principle::AgnosticOfAgentAndWorkflow => "answers-to-lines-typed-in-voyagers-terminal-stay-out-of-the-chat",
     PeekStaysHere serves Principle::ArrangementIsThePersons => "voyager-peeking-another-fleet-leaves-the-selection-and-dock-unchanged",
     CopyFromChatBox serves Principle::VoiceIsThePersons => "copy-from-the-chat-box-puts-the-selection-on-the-clipboard";
@@ -48,7 +48,7 @@ cases! {
     "opening-home-keeps-the-chat-draft-and-the-dock-unchanged" needs "collapsing-the-sidebar-or-reopening-the-chat-keeps-the-draft",
     "a-failed-turn-is-drawn-with-its-error-and-send-returns" needs "opening-the-chat-shows-an-empty-composer-and-sends-nothing",
     "a-failed-turns-long-error-wraps-at-the-end-of-the-chat" needs "a-failed-turn-is-drawn-with-its-error-and-send-returns",
-    "renaming-a-fleet-mid-turn-saves-at-once-and-sends-voyager-nothing" needs "opening-the-chat-shows-an-empty-composer-and-sends-nothing",
+    "renaming-a-fleet-mid-turn-saves-before-the-turn-ends-and-sends-voyager-nothing" needs "opening-the-chat-shows-an-empty-composer-and-sends-nothing",
     "answers-to-lines-typed-in-voyagers-terminal-stay-out-of-the-chat" needs "a-sent-message-reaches-voyager-once-and-its-answer-is-drawn-below",
     "voyager-peeking-another-fleet-leaves-the-selection-and-dock-unchanged" needs "opening-the-chat-shows-an-empty-composer-and-sends-nothing",
     "copy-from-the-chat-box-puts-the-selection-on-the-clipboard" needs "opening-the-chat-shows-an-empty-composer-and-sends-nothing",

@@ -13,10 +13,10 @@ use voyager_contract::{RenameTarget, VoyageId};
 cases! {
     ForegroundReachesAgentsList => "the-agents-row-follows-the-foreground-program-within-1-s",
     SilentProgramIsUnknown serves Principle::EveryEffectIsKnown => "an-agent-that-never-reported-shows-no-status-or-popover",
-    ReportStaysUntilReplaced serves Principle::EveryEffectIsKnown => "a-reported-working-status-stays-for-3-s-of-silence",
+    ReportStaysUntilReplaced serves Principle::EveryEffectIsKnown => "a-reported-working-status-stays-through-3-s-of-silence-until-the-agents-next-report",
     ExitShownAfterCorePause => "an-exited-shells-vessel-closes-within-1-s-after-a-core-pause";
     "an-agent-that-never-reported-shows-no-status-or-popover" needs "the-agents-row-follows-the-foreground-program-within-1-s",
-    "a-reported-working-status-stays-for-3-s-of-silence" needs "the-agents-row-follows-the-foreground-program-within-1-s",
+    "a-reported-working-status-stays-through-3-s-of-silence-until-the-agents-next-report" needs "the-agents-row-follows-the-foreground-program-within-1-s",
 }
 
 pub const CONTROL: Case = Case::ForegroundReachesAgentsList;
@@ -153,6 +153,14 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
         let drawn = native.drawn_labels(&row, CANVAS_REFRESH)?;
         let popover = native.hover_popover(&row)?;
         native.keep_window("hover-working-row")?;
+        terminal.line(native, "Carry on")?;
+        let replaced = native
+            .observe(
+                "the Agents row showing the agent's next report, Idle",
+                |seen| (status_in(seen.label(&row)?) == Some("Idle")).then_some(()),
+            )
+            .is_ok();
+        native.keep_window("working-row-replaced")?;
         stop_stand_in(native, &terminal, &row)?;
         Verdict::new()
             .expect("the Agents row shows the reported Working", shown.is_ok())
@@ -166,6 +174,10 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             .expect(
                 "hovering the Working row draws its hover text, so the check can see a popover",
                 popover.drawn(),
+            )
+            .expect(
+                "the agent's next report, Idle, takes the place of Working in the row",
+                replaced,
             )
             .observed("popoverPixels", popover)?
             .observed("rows", &drawn)

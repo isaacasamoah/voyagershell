@@ -255,6 +255,18 @@ id = "scripts-live-edit"
 name = "Scripts live edit"
 path = "Edit a canvas script and see the change appear live."
 sources = ["desktop/canvas/main.ts", "contract/src/operations.rs", "desktop/src/bridge.rs", "desktop/script-types.json"]
+journeys = ["profile-updates"]
+platforms = ["linux"]
+behavior = "covered"
+performance = "none"
+visual = "covered"
+debug = "none"
+
+[[feature]]
+id = "voyager-canvas-updates"
+name = "Canvas updates by Voyager"
+path = "Ask Voyager to create a Voyage and a Vessel and to change the canvas layout, and see the window draw both without a relaunch."
+sources = ["contract/src/canvas.rs", "contract/src/operations.rs", "app/src/canvas.rs", "app/src/voyager/cli.rs", "desktop/src/bridge.rs"]
 journeys = ["canvas-updates-by-voyager"]
 platforms = ["linux"]
 behavior = "covered"
