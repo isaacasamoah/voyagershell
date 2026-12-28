@@ -35,6 +35,9 @@ cases! {
     UserStartedAgentVesselKeepsShell serves Principle::ProgramsOutliveViews => "ending-an-agent-the-person-started-leaves-a-shell-in-its-vessel",
     TypedExitClosesVessel serves Principle::ProgramsOutliveViews => "exiting-a-shell-closes-its-vessel-and-starts-no-terminal";
     "a-fleet-the-voyager-command-created-holds-only-its-labelled-agent" needs "the-voyager-command-creates-a-fleet-and-status-names-the-caller",
+    "an-adopted-program-that-ends-in-or-out-of-view-leaves-its-fleet-and-starts-no-terminal" needs "a-terminal-labelled-for-a-fleet-is-adopted-into-that-fleet",
+    "an-adopted-program-that-ends-in-or-out-of-view-leaves-its-fleet-and-starts-no-terminal" needs "the-voyager-command-creates-a-fleet-and-status-names-the-caller",
+    "an-adopted-program-that-ends-in-or-out-of-view-leaves-its-fleet-and-starts-no-terminal" needs "a-relaunch-restarts-the-persons-ended-terminal-as-a-fresh-shell",
 }
 
 const HOOK_SETTINGS: &str = r#"{"hooks":{"UserPromptSubmit":[{"hooks":[{"type":"command","command":"/voyager/bin/voyager focus --hook claude"}]}]}}"#;

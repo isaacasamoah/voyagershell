@@ -1496,6 +1496,15 @@ mod tests {
                 &["the-voyager-command-creates-a-fleet-and-status-names-the-caller"],
             ),
             (
+                Journey::AdoptedTerminals,
+                "an-adopted-program-that-ends-in-or-out-of-view-leaves-its-fleet-and-starts-no-terminal",
+                &[
+                    "a-terminal-labelled-for-a-fleet-is-adopted-into-that-fleet",
+                    "the-voyager-command-creates-a-fleet-and-status-names-the-caller",
+                    "a-relaunch-restarts-the-persons-ended-terminal-as-a-fresh-shell",
+                ],
+            ),
+            (
                 Journey::SplitsAndArrangements,
                 "loading-a-saved-arrangement-restores-a-closed-vessel-and-its-shell",
                 &["split-below-stacks-a-new-shell-under-the-vessel"],
