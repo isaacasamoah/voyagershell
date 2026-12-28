@@ -1,2 +1,11 @@
 #!/bin/sh
-echo 0.0.0
+set -eu
+case "$1" in
+version) echo 0.0.0 ;;
+fetch)
+	hash=$(cat "$2")
+	mkdir -p "$ZIG_GLOBAL_CACHE_DIR/p"
+	: >"$ZIG_GLOBAL_CACHE_DIR/p/$hash.tar.gz"
+	echo "$hash"
+	;;
+esac

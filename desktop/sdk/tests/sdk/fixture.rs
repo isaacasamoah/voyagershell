@@ -4,13 +4,14 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use tempfile::TempDir;
-use voyager_sdk::{FLAKY, Host, LinuxPins, Mode, Pins, Sdk};
+use voyager_sdk::{FLAKY, Host, LinuxPins, Mode, Pins, Sdk, ZigPackage};
 
 pub const SHELL_BEFORE: &str = "mod old {\n    #[test]\n    fn kept() {}\n    #[test]\n    #[ignore = \"slow\"]\n    fn slow() {}\n}\n";
 pub const LINUX_AFTER: &str = "fn two() {}\n";
 const PACKAGE: &str = "gpui-pre-linux-0.0.0";
 const PATCHES: [&str; 1] = ["patches/shell.patch"];
 const LINUX_PATCHES: [&str; 1] = ["patches/linux.patch"];
+pub const ZIG_PACKAGE: &str = "pinned-0.0.0-hash";
 const NEW_COMMIT: &str = "git init -q && git add . && git -c user.name=test -c user.email=test@example.invalid -c commit.gpgsign=false -c core.hooksPath=/dev/null commit -qm base";
 
 pub struct Fixture {
@@ -67,6 +68,7 @@ impl Fixture {
         patch(&package, &changes, &root.join(LINUX_PATCHES[0]));
         let archive = sh(base.path(), &format!("tar --exclude=.git -czf - {PACKAGE}"));
 
+        put(&at("zig-package"), ZIG_PACKAGE);
         put(&at("lib/libxkbcommon.so"), "");
         put(&at("lib/libxkbcommon-x11.so"), "");
         put(
@@ -83,6 +85,7 @@ impl Fixture {
             host: Host {
                 root,
                 cache: at("cache"),
+                zig_cache: at("cache/zig"),
                 cargo_home: at("cargo"),
                 path,
                 library_path: at("lib").into(),
@@ -98,6 +101,7 @@ impl Fixture {
 
     pub fn with_sdk<T>(&self, body: impl FnOnce(&Sdk) -> T) -> T {
         let repository = self.base.path().join("upstream");
+        let zig_package = self.zig_package();
         let pins = Pins {
             repository: repository.to_str().unwrap(),
             revision: &self.revision,
@@ -107,6 +111,10 @@ impl Fixture {
                 sha256: &self.archive_digest,
                 patches: &LINUX_PATCHES,
             },
+            zig_package: ZigPackage {
+                url: zig_package.to_str().unwrap(),
+                hash: ZIG_PACKAGE,
+            },
         };
         body(&Sdk::new(&pins, &self.host).unwrap())
     }
@@ -114,6 +122,14 @@ impl Fixture {
     pub fn archive(&self) -> PathBuf {
         let registry = self.host.cargo_home.join("registry/cache/index");
         registry.join(format!("{PACKAGE}.crate"))
+    }
+
+    pub fn zig_package(&self) -> PathBuf {
+        self.base.path().join("zig-package")
+    }
+
+    pub fn zig_packages(&self) -> PathBuf {
+        self.host.zig_cache.join("p")
     }
 
     pub fn answer(&self, tests: &[(&str, &str)]) {
