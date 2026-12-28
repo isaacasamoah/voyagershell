@@ -12,14 +12,14 @@ use voyager_contract::inspection::Role;
 cases! {
     EngineReady => "the-voice-engine-loads-and-the-control-reads-start-voice" setup,
     VoyagerIsBound => "the-app-binds-a-live-voyager-at-launch" setup,
-    WaveIsGreen serves Principle::VoiceIsThePersons => "the-microphone-stays-open-and-shown-listening-while-a-reply-plays",
+    MicrophoneStaysOpen serves Principle::VoiceIsThePersons => "the-microphone-stays-open-and-shown-listening-while-a-reply-plays",
     CutReplyStaysStopped serves Principle::VoiceIsThePersons => "a-cut-reply-stays-stopped-with-the-rest-in-the-chat",
     BackchannelIsSent serves Principle::VoiceIsThePersons => "saying-yeah-over-a-reply-cuts-it-and-sends-a-new-turn",
     WordsAreANewTurn serves Principle::VoiceIsThePersons => "words-over-a-reply-reach-voyager-as-a-new-turn",
     SpeechDuringTheAcknowledgement serves Principle::VoiceIsThePersons => "speech-during-the-acknowledgement-cuts-it-and-gets-both-replies",
 }
 
-pub const CONTROL: Case = Case::WaveIsGreen;
+pub const CONTROL: Case = Case::MicrophoneStaysOpen;
 
 const HEARD: &str = "Stand-in claude heard: ";
 const CUT_OFF: &str = "[cut off]";
@@ -81,9 +81,9 @@ fn drive_cases(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
     let Some(voyager) = cases.make(native, Case::VoyagerIsBound, bind_voyager)? else {
         return Ok(());
     };
-    cases.check(native, Case::WaveIsGreen, |native| {
+    cases.check(native, Case::MicrophoneStaysOpen, |native| {
         let talked =
-            voice::talk_during_reply(native, &DOCK_ON_THIS_FLEET, None, "wave", &["speech-ended"])?;
+            voice::talk_during_reply(native, &DOCK_ON_THIS_FLEET, None, "open-microphone", &["speech-ended"])?;
         let playing = while_playing(&talked);
         Verdict::new()
             .expect(

@@ -227,6 +227,8 @@ pub(super) fn adopt_by_label() -> Controls<super::adopt_by_label::Case> {
     type K = j::Case;
     const ROWS: Controls<K> = &[
         Control::of("adopted-terminals", j::CONTROL),
+        Control::of("focus-names-selected-fleet", K::FocusCommandPrintsDock).on(&["voyager focus prints a focus reply that names the Vessel the avatar is docked on, by id and by path"]),
+        Control::of("adopted-terminals-ended-away", K::EndedAwayAdoptedRemoved).on(&["the program that ended while another Fleet was shown is gone from its Fleet when it is shown again"]),
         Control::of("focus-hook-voyagers-rules", K::FocusHookNamesDock).on(&[
             "the hook gave the agent, which is not Voyager, neither Voyager's session line nor its reply marker",
         ]),
@@ -279,7 +281,18 @@ pub(super) fn arrangement() -> Controls<super::arrangement::Case> {
 pub(super) fn avatar_drag() -> Controls<super::avatar_drag::Case> {
     use super::avatar_drag as j;
     type K = j::Case;
-    const ROWS: Controls<K> = &[Control::of("avatar-drag", j::CONTROL)];
+    const ROWS: Controls<K> = &[
+        Control::of("avatar-drag", j::CONTROL),
+        Control::of("avatar-drag-late", K::Idle)
+            .picking(&[K::Idle])
+            .on(&[j::FOLLOWED]),
+        Control::of("avatar-drag-late", K::Streaming)
+            .picking(&[K::Streaming])
+            .on(&[j::FOLLOWED]),
+        Control::of("avatar-drag-late", K::Fleets)
+            .picking(&[K::Fleets])
+            .on(&[j::FOLLOWED]),
+    ];
     ROWS
 }
 
@@ -361,6 +374,8 @@ pub(super) fn core_events() -> Controls<super::core_events::Case> {
             K::ReportStaysUntilReplaced,
         )
         .on(&["the row keeps showing Working for 3 s while the agent stays silent"]),
+        Control::of("agents-list-and-exits-report-sticks", K::ReportStaysUntilReplaced)
+            .on(&["the agent's next report, Idle, takes the place of Working in the row"]),
     ];
     ROWS
 }
@@ -451,8 +466,8 @@ pub(super) fn outcomes() -> Controls<super::outcomes::Case> {
     const ROWS: Controls<K> = &[
         Control::of("core-failures-and-refusals", j::CONTROL)
             .on(&["the status line says Refused and gives the owner's reason"]),
-        Control::of("core-failures-and-refusals-close-refused", K::CloseRefusedKeepsLayout)
-            .picking(&[K::CloseRefusedKeepsLayout])
+        Control::of("core-failures-and-refusals-close-refused", K::CloseRefusedChangesNothing)
+            .picking(&[K::CloseRefusedChangesNothing])
             .on(&["the refused close left the saved layout and its version exactly as they were before the click"]),
     ];
     ROWS
@@ -484,6 +499,8 @@ pub(super) fn profile_updates() -> Controls<super::profile_updates::Case> {
         Control::of("profile-updates", j::CONTROL),
         Control::of("profile-updates-kept-edit", K::KeptEditDraws)
             .on(&["the workspace is drawn although a kept first-party file cannot load"]),
+        Control::of("profile-updates-script-edit", K::LiveScriptEdit)
+            .on(&["the window draws the status line of the edited script while the app runs"]),
         Control::of(
             "profile-updates-failed-standard",
             K::FailedStandardStaysNamed,
@@ -632,7 +649,7 @@ pub(super) fn voice() -> Controls<super::voice::Case> {
         Control::of("voice-ack-drop", K::SmallTalkIsSent),
         Control::of("voice-sent-first", K::RequestSaysSentAfterTheSend),
         Control::of("voice-sent-on-refusal", K::RefusalIsInTheChat),
-        Control::of("voice-kept-clip", K::SmallTalkIsSent),
+        Control::of("voice-kept-clip", K::BadClipIsRenderedAgain),
         Control::of("voice-trim-late", K::AcknowledgementIsPrompt),
         Control::of("voice-talk-over-auto", K::AutoKeepsTheMicrophonePaused),
         Control::of("voice-engine-cache", K::EngineMemoryStaysFlat),

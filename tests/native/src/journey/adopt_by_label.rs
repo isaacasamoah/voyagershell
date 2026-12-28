@@ -2,11 +2,13 @@ use super::layout::avatar_on_dock;
 use super::{Cases, Verdict, cases};
 use crate::inspection::Target;
 use crate::native::{Native, Seen, Terminal, fleets, voyages};
+use crate::sandbox::PROJECT;
 use crate::system::{TimedOut, until};
 use crate::x11::Key;
-use anyhow::{Context as _, Result};
+use anyhow::{Context as _, Result, ensure};
 use serde::Serialize;
-use serde_json::json;
+use serde_json::{Value, json};
+use std::fs;
 use voyager_contract::launch::Launch;
 use voyager_contract::{
     Context, FleetId, Layout, Placement, PlacementId, RenameTarget, Split, VesselId, VoyageId,
@@ -22,13 +24,13 @@ cases! {
     CommandCreatesFleet => "the-voyager-command-creates-a-fleet-and-status-names-the-caller",
     CommandFleetHoldsOnlyItsAgent serves Principle::ArrangementIsThePersons => "a-fleet-the-voyager-command-created-holds-only-its-labelled-agent",
     CommandRemovesPlacement => "the-voyager-command-removes-a-placement-and-its-terminal-keeps-running",
-    FocusCommandPrintsDock => "voyager-focus-prints-a-focus-reply-and-exits-0",
+    FocusCommandPrintsDock serves Principle::ContextIsExplicit => "voyager-focus-names-the-docked-vessel-not-the-one-it-runs-in",
     FocusHookNamesDock => "the-focus-hook-puts-the-docked-vessel-first-in-each-agent-prompt",
     FocusHookFailsQuietly => "the-focus-hook-exits-0-silently-without-a-socket-or-core-session",
     FocusHookTime => "each-of-15-focus-hook-runs-finishes-within-200-ms",
     ReopenRestartsOwnTerminal serves Principle::ProgramsOutliveViews => "a-relaunch-restarts-the-persons-ended-terminal-as-a-fresh-shell",
     ReopenClosesEndedAdopted serves Principle::ProgramsOutliveViews | Principle::ArrangementIsThePersons => "a-relaunch-drops-an-adopted-agent-whose-program-ended",
-    EndedAwayAdoptedRemovedWhenShown serves Principle::ProgramsOutliveViews | Principle::ArrangementIsThePersons => "an-adopted-program-that-ends-leaves-its-fleet-and-starts-no-terminal",
+    EndedAwayAdoptedRemoved serves Principle::ProgramsOutliveViews | Principle::ArrangementIsThePersons => "an-adopted-program-that-ends-while-another-fleet-is-shown-leaves-its-fleet-and-starts-no-terminal",
     AgentExitInOwnShellKeepsShell serves Principle::ProgramsOutliveViews => "an-agent-ending-inside-a-shell-leaves-that-shell-running",
     UserStartedAgentVesselKeepsShell serves Principle::ProgramsOutliveViews => "ending-an-agent-the-person-started-leaves-a-shell-in-its-vessel",
     TypedExitClosesVessel serves Principle::ProgramsOutliveViews => "exiting-a-shell-closes-its-vessel-and-starts-no-terminal";
@@ -42,6 +44,7 @@ const DEADLINE_MILLIS: u64 = 200;
 pub const CONTROL: Case = Case::AgentInFleet;
 
 const CREW_FLEET: &str = "Crew";
+const FOCUS_ANSWER: &str = "focus-answer.json";
 
 #[derive(Clone, PartialEq, Serialize)]
 struct Made {
@@ -501,13 +504,70 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
     })?;
 
     cases.check(native, Case::FocusCommandPrintsDock, |native| {
-        typed(&first, native, "voyager focus; echo focus-exit=$?")?;
-        let kind = first.printed(native, "\"kind\": \"focus\"")?;
+        let (_, layout) = native.document()?.context("Missing saved layout")?;
+        let crew_fleet = fleets(&layout)
+            .find(|item| item.name == CREW_FLEET)
+            .context("The Fleet the command created is not in the saved layout")?;
+        let lead = crew_fleet
+            .placements
+            .first()
+            .context("The Fleet the command created holds no Vessel")?;
+        let voyage_name = voyages(&layout)
+            .find(|item| item.id == voyage)
+            .map(|item| item.name.clone())
+            .context("The first Voyage is not in the saved layout")?;
+        let docked = Context::Vessel {
+            id: lead.id.clone(),
+        };
+        native.click(&Target::name(&RenameTarget::Fleet {
+            id: crew_fleet.id.clone(),
+        }))?;
+        native.drag(
+            &Target::AVATAR,
+            &Target::name(&RenameTarget::Vessel {
+                id: lead.id.clone(),
+            }),
+        )?;
+        native.settle(
+            "the avatar docked on the Vessel in the command's Fleet",
+            |seen| (seen.document.context == docked).then(|| avatar_on_dock(seen)),
+            |on| *on,
+        )?;
+        native.click(&Target::name(&RenameTarget::Fleet { id: fleet.clone() }))?;
+        native.observe("the calling Vessel's Fleet selected again", |seen| {
+            (seen.document.selected_fleet.as_ref() == Some(&fleet)
+                && seen.shows(&Target::terminal(first.placement())))
+            .then_some(())
+        })?;
+        let named = json!({
+            "scope": docked,
+            "path": [voyage_name, crew_fleet.name, lead.name],
+        });
+        let answer = native
+            .system
+            .evidence
+            .join("home/project")
+            .join(FOCUS_ANSWER);
+        typed(
+            &first,
+            native,
+            &format!("voyager focus > {PROJECT}/{FOCUS_ANSWER}; echo focus-exit=$?"),
+        )?;
         let applied = first.printed(native, "focus-exit=0")?;
-        native.keep_window("voyager-focus-prints-a-focus-reply-and-exits-0")?;
-        Ok(Verdict::new()
-            .expect("voyager focus returns the generated Focus reply", kind)
-            .expect("the command exited 0, the applied code", applied))
+        native.keep_window("voyager-focus")?;
+        let reply: Value = serde_json::from_slice(&fs::read(&answer)?)
+            .context("voyager focus printed something other than JSON")?;
+        let focus = &reply["focus"];
+        Verdict::new()
+            .expect("the command exited 0, the applied code", applied)
+            .expect(
+                "voyager focus prints a focus reply that names the Vessel the avatar is docked on, by id and by path",
+                reply["kind"] == "focus"
+                    && focus["scope"] == named["scope"]
+                    && focus["path"] == named["path"],
+            )
+            .observed("docked", &named)?
+            .observed("reply", &reply)
     })?;
 
     cases.check(native, Case::FocusHookNamesDock, |native| {
@@ -811,7 +871,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
     })?;
 
     let shell_placement = first.placement().clone();
-    cases.check(native, Case::EndedAwayAdoptedRemovedWhenShown, |native| {
+    cases.check(native, Case::EndedAwayAdoptedRemoved, |native| {
         let first = Terminal::bind(native, &shell_placement)?;
         native.click(&Target::name(&RenameTarget::Fleet { id: fleet.clone() }))?;
         native.observe("the first Fleet selected", |seen| {
@@ -821,7 +881,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             &first,
             native,
             &format!(
-                "hc run --bg --name wanderer --label voyager.place=fleet:{} bash -c 'sleep 6'",
+                "hc run --bg --name wanderer --label voyager.place=fleet:{} bash -c 'sleep 8'",
                 fleet.0
             ),
         )?;
@@ -830,6 +890,21 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             "the labelled program adopted into the first Fleet",
             |seen| bound_to(seen.document, &wanderer).map(|placement| placement.id),
         )?;
+        let (_, layout) = native.document()?.context("Missing saved layout")?;
+        let other = fleets(&layout)
+            .find(|item| item.id != fleet)
+            .map(|item| item.id.clone())
+            .context("The Voyage has no second Fleet")?;
+        native.click(&Target::name(&RenameTarget::Fleet { id: other.clone() }))?;
+        native.observe("another Fleet shown and the program's Vessel not drawn", |seen| {
+            (seen.document.selected_fleet.as_ref() == Some(&other)
+                && !seen.shows(&Target::terminal(&placement)))
+            .then_some(())
+        })?;
+        ensure!(
+            live_addresses(native)?.contains(&wanderer),
+            "The program ended before the other Fleet was shown, so this run cannot judge an ending out of view; rerun it"
+        );
         until("Core reporting the program finished", || {
             let reported = native
                 .system
@@ -837,21 +912,31 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             Ok((reported["state"] == "finished").then_some(()))
         })?;
         let known = terminal_addresses(native)?;
-        let removed = native.observe("the ended program gone from the first Fleet", |seen| {
-            let placed = fleets(seen.document)
-                .filter(|item| item.id == fleet)
-                .any(|item| on_canvas(item.root.as_ref(), &placement));
-            (!placed && !seen.shows(&Target::terminal(&placement))).then_some(true)
+        native.click(&Target::name(&RenameTarget::Fleet { id: fleet.clone() }))?;
+        native.observe("the first Fleet shown again", |seen| {
+            (seen.document.selected_fleet.as_ref() == Some(&fleet)
+                && seen.shows(&Target::terminal(first.placement())))
+            .then_some(())
         })?;
+        let removed = native
+            .observe("the ended program gone from the first Fleet", |seen| {
+                let placed = fleets(seen.document)
+                    .filter(|item| item.id == fleet)
+                    .any(|item| on_canvas(item.root.as_ref(), &placement));
+                (!placed && !seen.shows(&Target::terminal(&placement))).then_some(())
+            })
+            .is_ok();
         let started: Vec<String> = terminal_addresses(native)?
             .into_iter()
             .filter(|address| !known.contains(address))
             .collect();
         let (_, layout) = native.document()?.context("Missing saved layout")?;
-        native
-            .keep_window("an-adopted-program-that-ends-leaves-its-fleet-and-starts-no-terminal")?;
+        native.keep_window("adopted-program-ended-out-of-view")?;
         Verdict::new()
-            .expect("the program that ended is gone from its Fleet", removed)
+            .expect(
+                "the program that ended while another Fleet was shown is gone from its Fleet when it is shown again",
+                removed,
+            )
             .expect(
                 "the layout keeps no placement or Vessel for the program that ended",
                 !recorded(&layout, &placement, &wanderer),

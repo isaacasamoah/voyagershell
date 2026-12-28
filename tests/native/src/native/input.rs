@@ -1,5 +1,5 @@
 use super::{Defect, GLANCE, Native, POPOVER_AFTER_HOVER, STRIPS_AT_REST, Seen, hold};
-use crate::inspection::{Target, Unseen, clear_of, contains, inside, region};
+use crate::inspection::{self, Target, Unseen, clear_of, contains, inside, region};
 use crate::system::{PATIENCE, System, poll};
 use crate::x11::{Chord, Clipboard, Echo, Exchange, Geometry, Pixels, Reading, Selection, Window};
 use anyhow::{Context as _, Result, ensure};
@@ -37,6 +37,13 @@ const STRIP_WIDTH: u16 = 200;
 const STRIP_HEIGHT: u16 = 120;
 
 #[derive(Clone, Copy, Debug, Serialize)]
+pub struct Sight {
+    pub at_ms: u64,
+    pub pointer: (i16, i16),
+    pub avatar: Option<Geometry>,
+}
+
+#[derive(Clone, Copy, Debug, Serialize)]
 pub struct Moved {
     pub at_ms: u64,
     pub x: i16,
@@ -44,6 +51,7 @@ pub struct Moved {
 }
 
 const GLIDE_STEP: std::time::Duration = std::time::Duration::from_millis(4);
+const SIGHT_MOVES: usize = 5;
 
 #[derive(Clone, Copy, Debug, Serialize)]
 struct Aim {
@@ -95,6 +103,33 @@ impl Held<'_> {
     }
 
     pub fn glide(&mut self, path: &[(i16, i16)]) -> Result<Vec<Moved>> {
+        self.glide_with(path, |_| Ok(()))
+    }
+
+    pub fn glide_seen(&mut self, path: &[(i16, i16)]) -> Result<(Vec<Moved>, Vec<Sight>)> {
+        let inspection = self.native.inspection();
+        let mut sights = Vec::new();
+        let moved = self.glide_with(path, |index| {
+            if index % SIGHT_MOVES == 0 {
+                let frame = inspection::read(&inspection)?;
+                sights.push(Sight {
+                    at_ms: super::settle::now_millis(),
+                    pointer: path[index],
+                    avatar: frame.and_then(|frame| {
+                        Some(region(&frame, &Target::AVATAR.find(&frame)?.bounds))
+                    }),
+                });
+            }
+            Ok(())
+        })?;
+        Ok((moved, sights))
+    }
+
+    fn glide_with(
+        &mut self,
+        path: &[(i16, i16)],
+        mut each: impl FnMut(usize) -> Result<()>,
+    ) -> Result<Vec<Moved>> {
         let x11 = self.native.x11()?;
         let window = x11.geometry(self.native.window)?;
         let moved = self.native.system.act(
@@ -114,6 +149,7 @@ impl Held<'_> {
                         x,
                         y,
                     });
+                    each(index)?;
                 }
                 Ok(moved)
             },

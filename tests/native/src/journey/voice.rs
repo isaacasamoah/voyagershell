@@ -27,6 +27,7 @@ cases! {
     EngineReady => "the-voice-engine-loads-and-the-control-reads-start-voice" setup,
     NoCaptureWithoutClick serves Principle::VoiceIsThePersons => "nothing-records-the-microphone-until-voice-is-clicked-on",
     VoyagerIsBound => "the-app-binds-a-live-voyager-at-launch" setup,
+    BadClipIsRenderedAgain serves Principle::VoiceIsThePersons => "a-run-on-sent-clip-in-the-cache-is-rendered-again-before-the-first-turn",
     SmallTalkIsSent serves Principle::VoiceIsThePersons => "small-talk-is-sent-to-voyager-and-says-sent",
     RequestSaysSentAfterTheSend serves Principle::VoiceIsThePersons => "sent-plays-alone-and-only-after-the-request-is-sent",
     AutoKeepsTheMicrophonePaused serves Principle::VoiceIsThePersons => "on-speakers-speech-over-a-reply-never-cuts-it-or-is-sent",
@@ -65,6 +66,7 @@ cases! {
     UnheardPieceIsMarked serves Principle::VoiceIsThePersons => "an-unheard-piece-is-marked-and-the-rest-arrives",
     ClickMidPieceSendsEveryWord serves Principle::VoiceIsThePersons => "a-click-off-mid-sentence-sends-every-word-spoken-before-it",
     BackstopPieceIsWrittenWhole serves Principle::VoiceIsThePersons => "run-on-speech-is-cut-at-60-s-and-written-down-whole";
+    "small-talk-is-sent-to-voyager-and-says-sent" needs "a-run-on-sent-clip-in-the-cache-is-rendered-again-before-the-first-turn",
     "only-the-spoken-turn-gets-a-spoken-reply" needs "voyagers-whole-final-message-is-spoken-after-the-words-are-sent",
     "a-sentence-over-25-words-splits-at-its-last-comma" needs "a-long-reply-is-heard-with-at-most-10-percent-word-errors",
     "a-comma-free-sentence-over-25-words-is-cut-at-25-words" needs "a-long-reply-is-heard-with-at-most-10-percent-word-errors",
@@ -297,21 +299,22 @@ fn drive_cases(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
     let Some(voyager) = cases.make(native, Case::VoyagerIsBound, bind_voyager)? else {
         return Ok(());
     };
-    cases.check(native, Case::SmallTalkIsSent, |native| {
+    cases.check(native, Case::BadClipIsRenderedAgain, |native| {
         let replanted = voice::planted_clip_rendered_again(native)?;
-        if !(replanted.replaced && replanted.all_kept) {
-            return Verdict::new()
-                .expect(
-                    "the run-on Sent. clip planted in the clip cache is rendered again before the first turn",
-                    replanted.replaced,
-                )
-                .expect(
-                    "the app marks every clip kept before the first turn",
-                    replanted.all_kept,
-                )
-                .observed("plantedClip", replanted);
-        }
         let kept = voice::kept_clips(native)?;
+        Verdict::new()
+            .expect(
+                "the run-on Sent. clip planted in the clip cache is rendered again before the first turn",
+                replanted.replaced,
+            )
+            .expect(
+                "the app marks every clip kept before the first turn",
+                replanted.all_kept,
+            )
+            .observed("plantedClip", replanted)?
+            .observed("keptClips", kept)
+    })?;
+    cases.check(native, Case::SmallTalkIsSent, |native| {
         let said = voice::converse(native, &HELLO_HOW_ARE_YOU, "small-talk")?;
         let screen = voice::terminal_text(native, &voyager)?;
         Verdict::new()
@@ -334,9 +337,7 @@ fn drive_cases(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
                 "firstSoundAfterCaptureMs",
                 said.first_sound_after_capture_ms,
             )?
-            .observed("conversation", json!(said))?
-            .observed("plantedClip", replanted)?
-            .observed("keptClips", kept)
+            .observed("conversation", json!(said))
     })?;
     cases.check(native, Case::RequestSaysSentAfterTheSend, |native| {
         let said = voice::converse(native, &RENAME_TO_HARBOR, "sent-after-send")?;

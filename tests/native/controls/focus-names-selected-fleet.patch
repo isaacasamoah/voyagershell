@@ -1,0 +1,23 @@
+diff --git a/app/src/context.rs b/app/src/context.rs
+index 8dfb68e1..19d192ed 100644
+--- a/app/src/context.rs
++++ b/app/src/context.rs
+@@ -96,6 +96,18 @@ fn branch(cwd: &Path) -> Branch {
+ }
+ 
+ pub(crate) fn focus(layout: &Layout, revision: u64) -> Result<Focus, String> {
++    let mut layout = layout.clone();
++    let selected = layout
++        .containers()
++        .into_iter()
++        .flat_map(|voyage| &voyage.fleets)
++        .find(|fleet| Some(&fleet.id) == layout.selected_fleet.as_ref())
++        .and_then(|fleet| fleet.placements.first())
++        .map(|placement| placement.id.clone());
++    if let Some(id) = selected {
++        layout.context = Context::Vessel { id };
++    }
++    let layout = &layout;
+     let mut focus = Focus {
+         scope: layout.context.clone(),
+         path: vec!["Overwatch".into()],

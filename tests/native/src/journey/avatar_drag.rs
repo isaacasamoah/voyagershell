@@ -1,10 +1,10 @@
 use super::layout::{avatar_bounds, avatar_on_dock};
 use super::{Case as _, Cases, Verdict, cases};
 use crate::core_relay::{Watched, watched_since};
-use crate::inspection::{Target, region};
+use crate::inspection::{Target, contains, region};
 use crate::native::{
     DOCK_FOLLOW_MARGIN, DRAG_REST, Elapsed, GRAB_AFTER_SWITCH, Held, LOOK, Moved, Native,
-    PRINT_AT_REST, Seen, Stopwatch, Terminal, Wheel, changed, fleets, hold, now_millis, voyages,
+    PRINT_AT_REST, Seen, Sight, Stopwatch, Terminal, Wheel, changed, fleets, hold, now_millis, voyages,
 };
 use crate::stall::{self, Samples, Span};
 use crate::system::{PATIENCE, poll};
@@ -17,7 +17,6 @@ use std::fs;
 use voyager_contract::{Context as Scope, FleetId, PlacementId, RenameTarget};
 
 cases! {
-    Still serves Principle::ResponsiveAtAnyLoad => "the-terminal-pane-is-not-redrawn-while-the-avatar-is-dragged",
     CaughtUp serves Principle::ResponsiveAtAnyLoad => "the-pane-draws-new-output-only-after-the-avatar-rests-120-ms",
     Kept serves Principle::WorkIsNeverLost => "output-printed-during-a-drag-is-all-kept-in-scrollback-in-order",
     Throughput serves Principle::WorkIsNeverLost => "a-drag-does-not-slow-a-fast-printing-program",
@@ -30,6 +29,7 @@ cases! {
 }
 
 pub const CONTROL: Case = Case::CaughtUp;
+pub const FOLLOWED: &str = "in at least 19 of 20 looks while the pointer moved, the held avatar was drawn under it";
 pub const WATCH: &str = "watch:doc.set";
 
 const SEGMENT: usize = 25;
@@ -170,7 +170,6 @@ struct Drag {
     moves: Vec<Moved>,
     segments: usize,
     longest_pause_ms: u64,
-    printed_while_moving: bool,
     pane_changed_while_moving: bool,
     core_changed_while_moving: bool,
 }
@@ -239,7 +238,6 @@ fn circle_through<'a>(
         moves,
         segments: HELD_SEGMENTS,
         longest_pause_ms,
-        printed_while_moving: true,
         pane_changed_while_moving: changed(&frozen, &look).is_some(),
         core_changed_while_moving: screen != first_screen,
     };
@@ -260,32 +258,6 @@ fn rested(
 
 fn stairs_done(screen: &str) -> bool {
     screen.contains(STAIRS_DONE)
-}
-
-fn still(native: &mut Native, terminal: &Terminal) -> Result<Verdict> {
-    let native: &Native = native;
-    let (_, command) = stairs(terminal, native)?;
-    let orbit = Orbit::around(native, &terminal.target())?;
-    terminal.line(native, &command)?;
-    let (held, drag, _) = circle_through(
-        native,
-        terminal,
-        &orbit,
-        &staircase(),
-        Judged::PaneWhileHeld,
-    )?;
-    held.release()?;
-    native.keep_window("drag-still")?;
-    Verdict::new()
-        .expect(
-            "the staircase printed in Core while the avatar moved",
-            drag.printed_while_moving && drag.core_changed_while_moving,
-        )
-        .expect(
-            "the pane outside the avatar's path stayed as drawn while the avatar moved",
-            !drag.pane_changed_while_moving,
-        )
-        .observed("drag", &drag)
 }
 
 fn caught_up(native: &mut Native, terminal: &Terminal) -> Result<Verdict> {
@@ -312,7 +284,7 @@ fn caught_up(native: &mut Native, terminal: &Terminal) -> Result<Verdict> {
     Verdict::new()
         .expect(
             "the staircase printed in Core while the avatar moved",
-            drag.printed_while_moving,
+            drag.core_changed_while_moving,
         )
         .expect(
             "the pane stayed as drawn while the avatar moved",
@@ -397,7 +369,7 @@ fn kept(native: &mut Native, terminal: &Terminal) -> Result<Verdict> {
     Verdict::new()
         .expect(
             "the staircase printed in Core while the avatar moved",
-            drag.printed_while_moving,
+            drag.core_changed_while_moving,
         )
         .expect(
             "the pane's scrollback holds every staircase row, each read clear of the avatar on some page",
@@ -671,7 +643,7 @@ fn follows(native: &mut Native, case: Case, expected: usize) -> Result<Verdict> 
     let end = *planned.last().context("The glide has no points")?;
     let load = running(native)?;
     let mut held = native.hold(&Target::AVATAR)?;
-    let moves = held.glide(&planned)?;
+    let (moves, sights) = held.glide_seen(&planned)?;
     let followed = held
         .until("the held avatar under the pointer", |seen| {
             drawn_under(seen, end).then_some(())
@@ -679,18 +651,66 @@ fn follows(native: &mut Native, case: Case, expected: usize) -> Result<Verdict> 
         .is_ok();
     held.release()?;
     native.keep_window(&format!("drag-{}", case.name()))?;
+    let track = Track::of(&sights[APPROACH / 5..]);
     Verdict::new()
         .expect(
             "while held, the avatar is drawn under the pointer at the end of the glide",
             followed,
         )
+        .expect(FOLLOWED, track.followed())
         .expect(
             "the case's load programs were running when the glide began",
             load == expected,
         )
         .observed("moves", moves.len())?
         .observed("longest pause ms", longest_pause(&moves))?
+        .observed("track", &track)?
         .observed("running", Value::from(load))
+}
+
+#[derive(Serialize)]
+struct Track {
+    looks: usize,
+    under: usize,
+    behind_ms: Vec<u64>,
+}
+
+impl Track {
+    fn followed(&self) -> bool {
+        self.looks > 0 && self.under * 20 >= self.looks * 19
+    }
+
+    fn of(sights: &[Sight]) -> Self {
+        let middle = |sight: &Sight| sight.avatar.map(centre_of);
+        let mut behind_ms: Vec<u64> = sights
+            .iter()
+            .enumerate()
+            .filter_map(|(index, sight)| {
+                let drawn = middle(sight)?;
+                sights[index.saturating_sub(50)..=index]
+                    .iter()
+                    .min_by_key(|earlier| {
+                        let (x, y) = earlier.pointer;
+                        let (across, down) = (i32::from(x - drawn.0), i32::from(y - drawn.1));
+                        across * across + down * down
+                    })
+                    .map(|earlier| sight.at_ms - earlier.at_ms)
+            })
+            .collect();
+        behind_ms.sort_unstable();
+        Self {
+            looks: sights.len(),
+            under: sights
+                .iter()
+                .filter(|sight| {
+                    sight
+                        .avatar
+                        .is_some_and(|avatar| contains(avatar, sight.pointer))
+                })
+                .count(),
+            behind_ms,
+        }
+    }
 }
 
 fn drawn_under(seen: &Seen, end: (i16, i16)) -> bool {
@@ -920,7 +940,6 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
         .next()
         .map(|fleet| fleet.id.clone())
         .context("The layout has no Fleet")?;
-    cases.check(native, Case::Still, |native| still(native, &terminal))?;
     cases.check(native, Case::CaughtUp, |native| {
         caught_up(native, &terminal)
     })?;

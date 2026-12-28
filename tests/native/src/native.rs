@@ -8,7 +8,7 @@ mod terminal;
 #[cfg(test)]
 pub use avatar::artwork;
 pub use avatar::{Reference, Sharpness};
-pub use input::{Held, Moved, Wheel};
+pub use input::{Held, Moved, Sight, Wheel};
 pub use install::{Build, InstallLayout, Linked, STAND_IN_LINE, Site};
 pub use settle::{
     AGENTS_ROW, CALL_LIMIT, CANVAS_REFRESH, CHAT_FOLLOW_LOOK, CLICK_INTO_SPEECH, CLIPS_KEPT,
