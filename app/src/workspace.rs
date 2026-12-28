@@ -1,4 +1,7 @@
-use crate::{panels, vessel_type::AGENTS_TYPE};
+use crate::{
+    panels::{self, Name},
+    vessel_type::AGENTS_TYPE,
+};
 use voyager_contract::{
     Action, ContentDestination, Context, CoreTerminalId, Fleet, FleetId, LastUsed, LastVessel,
     Layout, Placement, PlacementId, PlacementInsertion, PlacementOwner, PortalLayout, RenameTarget,
@@ -406,6 +409,47 @@ impl Model {
         }
     }
 
+    fn rename(&mut self, target: RenameTarget, name: Name) -> Result<(), String> {
+        let name = String::from(name);
+        match target {
+            RenameTarget::Voyage { id } => {
+                let voyage = self
+                    .layout
+                    .containers_mut()
+                    .find(|item| item.id == id)
+                    .ok_or("Voyage not found")?;
+                voyage.name = name;
+                voyage.name_origin = voyager_contract::NameOrigin::Deliberate;
+            }
+            RenameTarget::Fleet { id } => {
+                let (v, f) = self.fleet_index(&id).ok_or("Fleet not found")?;
+                self.layout.voyages[v].fleets[f].name = name;
+            }
+            RenameTarget::Vessel { id } => {
+                let vessel = self
+                    .layout
+                    .containers_mut()
+                    .flat_map(|voyage| &mut voyage.fleets)
+                    .flat_map(|fleet| &mut fleet.placements)
+                    .find(|item| item.id == id)
+                    .ok_or("Vessel not found")?;
+                vessel.name = name;
+                vessel.name_origin = voyager_contract::NameOrigin::Deliberate;
+            }
+            RenameTarget::Portal { id } => {
+                let portal = self
+                    .layout
+                    .containers_mut()
+                    .flat_map(|voyage| &mut voyage.portals)
+                    .find(|item| item.id == id)
+                    .ok_or("Portal not found")?;
+                portal.name = name;
+                portal.name_origin = voyager_contract::NameOrigin::Deliberate;
+            }
+        }
+        Ok(())
+    }
+
     fn focus_vessel(&mut self, id: PlacementId) -> Result<(), String> {
         let voyage = self
             .layout
@@ -803,46 +847,8 @@ impl Model {
                 launch,
             } => self.create_vessel(type_id, destination, launch, Caller::Person)?,
             Action::Rename { target, name } => {
-                let name = name.trim().to_owned();
-                if name.is_empty() || name.len() > 128 {
-                    return Err("A name must contain 1 to 128 bytes".into());
-                }
-                match target {
-                    RenameTarget::Voyage { id } => {
-                        let voyage = self
-                            .layout
-                            .containers_mut()
-                            .find(|item| item.id == id)
-                            .ok_or("Voyage not found")?;
-                        voyage.name = name;
-                        voyage.name_origin = voyager_contract::NameOrigin::Deliberate;
-                    }
-                    RenameTarget::Fleet { id } => {
-                        let (v, f) = self.fleet_index(&id).ok_or("Fleet not found")?;
-                        self.layout.voyages[v].fleets[f].name = name;
-                    }
-                    RenameTarget::Vessel { id } => {
-                        let vessel = self
-                            .layout
-                            .containers_mut()
-                            .flat_map(|voyage| &mut voyage.fleets)
-                            .flat_map(|fleet| &mut fleet.placements)
-                            .find(|item| item.id == id)
-                            .ok_or("Vessel not found")?;
-                        vessel.name = name;
-                        vessel.name_origin = voyager_contract::NameOrigin::Deliberate;
-                    }
-                    RenameTarget::Portal { id } => {
-                        let portal = self
-                            .layout
-                            .containers_mut()
-                            .flat_map(|voyage| &mut voyage.portals)
-                            .find(|item| item.id == id)
-                            .ok_or("Portal not found")?;
-                        portal.name = name;
-                        portal.name_origin = voyager_contract::NameOrigin::Deliberate;
-                    }
-                }
+                let name = Name::new(name.trim()).ok_or("A name must contain 1 to 128 bytes")?;
+                self.rename(target, name)?;
             }
             Action::SelectFleet { id } => {
                 let (v, f) = self.fleet_index(&id).ok_or("Fleet not found")?;

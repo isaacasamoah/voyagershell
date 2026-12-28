@@ -1,3 +1,6 @@
+mod name;
+
+pub(crate) use name::Name;
 use std::collections::BTreeSet;
 use voyager_contract::{
     Axis, Fleet, Layout, Placement, PlacementId, PlacementInsertion, PlacementOwner, PortalLayout,
@@ -8,10 +11,9 @@ pub(crate) fn apply(layout: &mut Layout, action: voyager_contract::Action) -> Re
     use voyager_contract::{Action, Arrangement, SplitChild, WorkspaceView};
     match action {
         Action::SaveArrangement { owner, name } => {
-            let name = name.trim().to_owned();
-            if name.is_empty() || name.len() > 128 {
-                return Err("A layout name must contain 1 to 128 bytes".into());
-            }
+            let name: String = Name::new(name.trim())
+                .ok_or("A layout name must contain 1 to 128 bytes")?
+                .into();
             let current = group(layout, &owner)?;
             let saved = Arrangement {
                 owner: owner.clone(),
