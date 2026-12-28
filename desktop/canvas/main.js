@@ -1,37 +1,30 @@
-import { View, div, svg } from "gpui-kit";
+import { View, div } from "gpui-kit";
 import { Button } from "gpui-base";
 import { projection } from "voyager_theme";
 import { Layer, Target, PortalArea } from "voyager_avatar";
 import { take_animation_notice, window_epoch } from "voyager_avatar";
+import { invoke } from "./workspace.js";
+import { ArrangementDrag } from "./arrangement-drag.js";
+import { keepMemberNames } from "./canvas-names.js";
+import { Creating } from "./creating.js";
+import { Naming } from "./naming.js";
 import {
-  contextFacts as validateFacts,
-  reportedActivity as validateReportedActivity,
-} from "./validate.js";
-import { invoke, openTerminal } from "./workspace.js";
-import {
-  request_id,
-  notice as workspace_notice,
-  context_facts,
-  workspace_observation,
-  reported_activity,
-  refresh_activity,
-} from "voyager_workspace";
-import { NameState, Name, ArrangementCapture } from "voyager_native";
-import { TerminalState, Split as NativeSplit, Column } from "voyager_native";
+  ActivityReading,
+  ContextReading,
+  Observations,
+  ProcessReading,
+} from "./readings.js";
+import { Shortcuts } from "./shortcut-actions.js";
+import { TerminalViews } from "./terminal-views.js";
+import { request_id, notice as workspace_notice } from "voyager_workspace";
+import { Name, ArrangementCapture } from "voyager_native";
+import { Split as NativeSplit, Column } from "voyager_native";
 import { Occluding, Marker, Prepared } from "voyager_native";
 import { Chat } from "./chat.js";
 import { errorMessage, outcome, startingNotice, statusLine } from "./status.js";
 import { composeRegions } from "./regions.js";
-import { inspectProcesses } from "./processes.js";
-import { observed, branchText } from "./observation.js";
 import { agentsShown } from "./agents.js";
-import {
-  openOrRetry,
-  ownCreated,
-  reopens,
-  terminalStatus,
-} from "./terminal-open.js";
-import { CreationPicker } from "./creation.js";
+import { ownCreated } from "./terminal-open.js";
 import {
   acceptDockResult,
   focusSwitched,
@@ -50,7 +43,7 @@ import {
   renderNameEditor,
   renderName,
 } from "./navigation-view.js";
-import { WorkspaceMenu, layoutItems } from "./menu.js";
+import { WorkspaceMenu } from "./menu.js";
 import { VoyageClose } from "./voyage-close.js";
 import { WorktreeControls } from "./worktrees.js";
 import {
@@ -60,34 +53,29 @@ import {
   panelGroups,
   shownPanels,
   visiblePanels,
-  hiddenPanels,
-  terminalBacked,
-  typeLabel,
 } from "./panels.js";
-import { settingsDialog } from "./settings.js";
-import { isMaximizeShortcut, shortcutOf } from "./shortcuts.js";
 const CONTEXT_REFRESH_MS = 3000;
-const PROCESS_QUIET_MS = 250;
 export default class Canvas extends View {
   constructor() {
     super(...arguments);
+    this.dragging = new ArrangementDrag(this);
+    this.naming = new Naming(this);
+    this.observations = new Observations(this);
+    this.contextReading = new ContextReading(this);
+    this.processReading = new ProcessReading(this);
+    this.activityReading = new ActivityReading(this);
+    this.creating = new Creating(this, this.processReading);
+    this.terminalViews = new TerminalViews(this);
+    this.shortcuts = new Shortcuts(this);
+    this.named = keepMemberNames(this);
     this.worktrees = new WorktreeControls();
     this.closeVoyage = new VoyageClose();
-    this.processes = [];
-    this.processRead = null;
-    this.processError = "";
   }
   init(_props, cx) {
     this.menus = new WorkspaceMenu();
     this.expandedVoyages = new Set();
     this.chat = new Chat(cx);
     this.version = "0";
-    this.contextFacts = null;
-    this.observation = null;
-    this.branches = new Map();
-    this.observedPanels = [];
-    this.observationRead = 0;
-    this.fleetChoice = null;
     this.sidebar = true;
     this.collapsedGroups = new Set(["agents"]);
     this.recentOpen = false;
@@ -98,26 +86,14 @@ export default class Canvas extends View {
     this.pendingPresentation = null;
     this.fresh = false;
     this.focus = cx.focus_handle();
-    this.names = new Map();
     this.refreshRequested = false;
     this.workspaceNotice = startingNotice();
     this.automaticRefresh = false;
     this.status = "Opening workspace";
-    this.activityRevision = "";
-    this.reportedActivity = {};
-    this.activityLimit = null;
-    this.terminals = new Map();
-    this.openings = new Map();
-    this.created = new Set();
     this.hoveredPanel = null;
     this.hoveredFleet = null;
-    this.processPending = false;
-    this.processStale = false;
-    this.processError = "Loading agent status";
     this.splitReset = 0;
     this.splitSession = request_id();
-    this.pendingShortcuts = [];
-    this.drag = null;
     this.run({ operation: "inspect" }, cx);
     this.startContext(cx);
   }
@@ -138,213 +114,6 @@ export default class Canvas extends View {
     if (!this.layout) return;
     const shown = shownPanels(this.layout);
     return shown.find((panel) => panel.id === this.focused) || shown[0];
-  }
-  async readObservation(cx) {
-    if (!this.layout) return null;
-    const version = this.version;
-    const active = this.activePlacement()?.id || null;
-    const read = ++this.observationRead;
-    let result = null;
-    try {
-      const raw = await workspace_observation(version, active);
-      result = observed(raw, version, active, this.layout);
-      if (!result) return null;
-    } catch (_) {
-      result = null;
-    }
-    if (
-      version !== this.version ||
-      active !== (this.activePlacement()?.id || null)
-    )
-      return read === this.observationRead ? this.readObservation(cx) : null;
-    if (read === this.observationRead) {
-      const branch = branchText(result);
-      const changed =
-        JSON.stringify(result) !== JSON.stringify(this.observation) ||
-        branch !== this.branches.get(active) ||
-        JSON.stringify(result?.panels || []) !==
-          JSON.stringify(this.observedPanels);
-      this.observation = result;
-      this.observedPanels = result?.panels || [];
-      this.branches.set(active, branch);
-      if (changed) cx.notify();
-    }
-    return result;
-  }
-  directorySource(observed) {
-    const directory = observed.directory;
-    if (directory.kind === "unavailable")
-      throw Error("Working directory is unavailable");
-    const panel = observed.panels.find(
-      (item) => item.placementId === observed.active,
-    );
-    if (directory.kind === "live" && panel?.backend)
-      return {
-        kind: "live",
-        placementId: panel.placementId,
-        vesselId: panel.vesselId,
-        backend: panel.backend,
-        cwd: directory.path,
-      };
-    if (directory.kind === "starting" && panel)
-      return {
-        kind: "starting",
-        placementId: panel.placementId,
-        vesselId: panel.vesselId,
-        cwd: directory.path,
-      };
-    const voyage = this.layout && currentVoyage(this.layout);
-    if (directory.kind === "voyage" && voyage)
-      return { kind: "voyage", voyageId: voyage.id, cwd: directory.path };
-    throw Error("Working directory source changed");
-  }
-  createVoyage(cx) {
-    cx.spawn(async (task) => {
-      try {
-        const observed = await this.readObservation(task);
-        if (!observed) throw Error("Working directory changed; try again");
-        this.run(
-          {
-            operation: "create-voyage-from-source",
-            source: this.directorySource(observed),
-          },
-          task,
-        );
-      } catch (error) {
-        this.status = errorMessage(error);
-        task.notify();
-      }
-    });
-  }
-  openFleetChoices(voyage, cx) {
-    cx.spawn(async (task) => {
-      try {
-        const observed = await this.readObservation(task);
-        if (!observed || this.layout?.selectedVoyage !== voyage.id)
-          throw Error("Select this Voyage before creating a Fleet");
-        const destination = {
-          kind: "new-fleet",
-          voyage: voyage.id,
-          name: `Fleet ${voyage.fleets.length + 1}`,
-          source: this.directorySource(observed),
-        };
-        this.fleetChoice = { destination, version: observed.version };
-        this.creation ||= new CreationPicker();
-        this.creation.open(
-          `fleet-choices-${voyage.id}`,
-          destination,
-          observed.version,
-          task,
-        );
-      } catch (error) {
-        this.status = errorMessage(error);
-        task.notify();
-      }
-    });
-  }
-  fleetCreationControl(voyage, trigger) {
-    trigger.on_click((_event, cx) => this.openFleetChoices(voyage, cx));
-    const choice = this.fleetChoice;
-    if (!choice || choice.destination.voyage !== voyage.id || !this.creation)
-      return trigger;
-    return this.creation.render(
-      `fleet-choices-${voyage.id}`,
-      choice.destination,
-      choice.version,
-      (action, version, cx) => {
-        if (version !== this.version) {
-          this.status = "Workspace changed; reopen the Fleet choices";
-          cx.notify();
-          return;
-        }
-        this.run(action, cx);
-      },
-      trigger,
-      undefined,
-      false,
-    );
-  }
-  async readContext(cx) {
-    if (!this.layout) return;
-    const version = this.version;
-    const scope = JSON.stringify(this.layout.context);
-    const read = (this.contextRead = (this.contextRead ?? 0) + 1);
-    let facts = null;
-    try {
-      const value = JSON.parse(await context_facts());
-      if (!validateFacts(value)) throw Error("Invalid context metadata");
-      if (
-        value.version !== this.version ||
-        JSON.stringify(value.scope) !== JSON.stringify(this.layout.context)
-      )
-        return;
-      facts = value;
-    } catch (_) {
-      facts = null;
-    }
-    if (
-      read !== this.contextRead ||
-      version !== this.version ||
-      scope !== JSON.stringify(this.layout?.context)
-    )
-      return;
-    if (JSON.stringify(this.contextFacts) !== JSON.stringify(facts)) {
-      this.contextFacts = facts;
-      cx.notify();
-    }
-  }
-  async readProcesses(cx) {
-    this.processStale = this.processPending;
-    if (this.processPending) return;
-    const version = this.version;
-    this.processPending = true;
-    try {
-      const observed = await this.processSnapshot(version);
-      if (
-        this.version === version &&
-        (this.processError ||
-          JSON.stringify(this.processes) !== JSON.stringify(observed))
-      ) {
-        this.processes = observed;
-        this.processError = "";
-        cx.notify();
-      }
-    } catch (error) {
-      if (this.version === version) {
-        const message = errorMessage(error);
-        if (this.processes.length || this.processError !== message) {
-          this.processes = [];
-          this.processError = message;
-          cx.notify();
-        }
-      }
-    } finally {
-      if (this.processStale) await cx.sleep(PROCESS_QUIET_MS);
-      this.processPending = false;
-    }
-    if (this.processStale) await this.readProcesses(cx);
-  }
-  async processSnapshot(version) {
-    if (this.processRead?.version === version) return this.processRead.pending;
-    const read = { version, pending: inspectProcesses(version) };
-    this.processRead = read;
-    try {
-      return await read.pending;
-    } finally {
-      if (this.processRead === read) this.processRead = null;
-    }
-  }
-  async hiddenChoices(destination, version) {
-    let observed = [];
-    let error;
-    try {
-      observed = await this.processSnapshot(version);
-    } catch (failure) {
-      error = `Running viewers unavailable: ${errorMessage(failure)}`;
-    }
-    if (!this.layout || this.version !== version)
-      throw Error("Workspace changed; reopen the content chooser.");
-    return { panels: hiddenPanels(this.layout, destination, observed), error };
   }
   presentationTarget(action) {
     if (!this.layout) return null;
@@ -702,35 +471,6 @@ export default class Canvas extends View {
       ]),
     }).child(shell);
   }
-  contentName(placement) {
-    return (
-      (placement.nameOrigin === "automatic" ? this.observedPanels : [])?.find(
-        (panel) => panel.placementId === placement.id,
-      )?.effectiveName || placement.name
-    );
-  }
-  panelLabel(placement) {
-    const observed = this.observedPanels?.find(
-      (panel) => panel.placementId === placement.id,
-    );
-    const content = this.layout?.vessels.find(
-      (item) => item.id === placement.vessel,
-    );
-    const directory = observed?.directory;
-    const path =
-      directory && directory.kind !== "unavailable"
-        ? directory.path
-        : content?.cwd;
-    const folder = path
-      ?.replace(/[\\/]+$/, "")
-      .split(/[\\/]/)
-      .pop();
-    const program = observed?.program || typeLabel(content?.typeId);
-    const name = this.contentName(placement);
-    return [program, folder, name !== folder ? name : null]
-      .filter(Boolean)
-      .join(" · ");
-  }
   visibleVessels(fleet) {
     return fleet
       ? visiblePanels({ root: fleet.root ?? null, members: fleet.placements })
@@ -754,354 +494,6 @@ export default class Canvas extends View {
           group.members.some((panel) => panel.id === id),
         )
       : undefined;
-  }
-  async prepare(
-    task,
-    existingOnly = false,
-    retry = new Set(),
-    allowed = new Set(),
-  ) {
-    const layout = this.layout;
-    if (!layout) throw Error("Workspace snapshot is unavailable.");
-    for (const id of this.created) allowed.add(id);
-    const errors = [];
-    const visited = new Set();
-    for (const vessel of shownPanels(layout)) {
-      visited.add(vessel.vessel);
-      const content = layout.vessels.find((item) => item.id === vessel.vessel);
-      if (!content || !terminalBacked(content.typeId)) continue;
-      const opening = this.openings.get(vessel.vessel);
-      if (allowed.has(vessel.vessel) && reopens(content, opening)) {
-        this.openings.delete(vessel.vessel);
-        this.terminals.delete(vessel.vessel);
-      }
-      if (
-        content?.backend &&
-        !content.startPending &&
-        this.openings.get(vessel.vessel)?.status === "unbound"
-      )
-        this.openings.delete(vessel.vessel);
-      if (
-        existingOnly &&
-        (!content?.backend || content.startPending) &&
-        !retry.has(vessel.vessel) &&
-        !allowed.has(vessel.vessel)
-      ) {
-        if (!this.openings.has(vessel.vessel))
-          this.openings.set(vessel.vessel, { status: "unbound" });
-        continue;
-      }
-      if (this.openings.has(vessel.vessel)) continue;
-      this.openings.set(vessel.vessel, {
-        status: "pending",
-        intent: content.shellIntent,
-      });
-      let opened;
-      try {
-        opened = await openOrRetry(
-          () => openTerminal(vessel.vessel, this.version),
-          async () => {
-            const current = await invoke(
-              { operation: "inspect" },
-              this.version,
-            );
-            this.acceptSnapshot(current, task);
-            const usable = current.status === "applied" && current.fresh;
-            return usable ? this.layout : null;
-          },
-          content,
-        );
-      } catch (error) {
-        this.openings.set(vessel.vessel, {
-          status: "uncertain",
-          message: errorMessage(error),
-          intent: content.shellIntent,
-        });
-        this.fresh = false;
-        throw error;
-      }
-      this.openings.set(vessel.vessel, {
-        ...opened,
-        intent: content.shellIntent,
-      });
-      if (opened.status === "applied")
-        this.terminals.set(vessel.vessel, TerminalState.new(vessel.vessel));
-      const current = await invoke({ operation: "inspect" }, this.version);
-      this.acceptSnapshot(current, task);
-      if (current.status !== "applied" || !current.fresh)
-        throw Error(
-          this.status ||
-            "Workspace refresh is unconfirmed after the terminal request.",
-        );
-      if (
-        opened.status !== "applied" &&
-        !(opened.status === "rejected" && opened.reason === "ended")
-      )
-        errors.push(opened.message || opened.status);
-      task.notify();
-    }
-    if (
-      this.layout &&
-      shownPanels(this.layout).some((panel) => !visited.has(panel.vessel))
-    )
-      await this.prepare(task, existingOnly, retry, allowed);
-    if (errors.length) throw Error(errors[0]);
-  }
-  terminalStatus(content) {
-    return terminalStatus(content, this.openings.get(content.id));
-  }
-  closeName(editing, cx) {
-    if (this.editing !== editing) return;
-    this.editing = null;
-    editing.state.release();
-    cx.notify();
-  }
-  saveName(editing, cx) {
-    if (editing.name === undefined) throw Error("No submitted name.");
-    this.run(
-      { operation: "rename", target: editing.target, name: editing.name },
-      cx,
-      (result, cx) => {
-        editing.saving = false;
-        if (result?.status === "applied") this.closeName(editing, cx);
-        else if (!result || result.status === "uncertain")
-          editing.unconfirmed = editing.name;
-      },
-    );
-  }
-  editName(target, value, cx) {
-    if (this.editing) return;
-    const state = NameState.new(value);
-    const editing = { target, state, saving: false };
-    this.editing = editing;
-    const finish = (_event, cx) => {
-      if (this.editing !== editing || editing.saving) return;
-      editing.name = state.value().trim();
-      const retained = this.names.get(JSON.stringify(target));
-      if (!retained) throw Error("Rename target has no retained name.");
-      const current = retained.name;
-      if (!editing.name || editing.name === current) {
-        if (!editing.name) this.status = "A name is required.";
-        this.closeName(editing, cx);
-        return;
-      }
-      if (editing.name === editing.unconfirmed || !this.fresh) {
-        this.status = "Name change not confirmed. Refresh before a new edit.";
-        cx.notify();
-        return;
-      }
-      editing.saving = true;
-      if (this.busy) editing.pending = true;
-      else this.saveName(editing, cx);
-    };
-    state.on("submit", finish);
-    state.on("blur", finish);
-    state.focus();
-    cx.notify();
-  }
-  startDrag(kind, id, event, cx) {
-    if (this.busy || this.editing || !this.layout) return;
-    this.drag = {
-      kind,
-      id,
-      version: this.version,
-      voyage: this.layout.selectedVoyage,
-      fleet: this.layout.selectedFleet,
-      x: event.position.x,
-      y: event.position.y,
-      moved: false,
-    };
-    cx.notify();
-  }
-  moveDrag(x, y, cx) {
-    if (
-      this.drag &&
-      !this.drag.moved &&
-      Math.hypot(x - this.drag.x, y - this.drag.y) > 7
-    ) {
-      this.focus.focus();
-      this.drag.moved = true;
-      cx.notify();
-    }
-  }
-  targetDrag(kind, id, event, cx) {
-    if (!this.drag?.moved || this.drag.kind !== kind || this.drag.id === id)
-      return;
-    if (kind === "vessel") {
-      const origin = this.panelGroup(this.drag.id);
-      const destination = this.panelGroup(id);
-      if (
-        !origin ||
-        !destination ||
-        JSON.stringify(origin.owner) !== JSON.stringify(destination.owner)
-      ) {
-        if (this.drag.target) {
-          this.drag.target = undefined;
-          this.drag.bounds = undefined;
-          cx.notify();
-        }
-        return;
-      }
-    }
-    const { x, y, width, height } = event.bounds;
-    if (width <= 0 || height <= 0) return;
-    let side;
-    if (kind === "vessel") {
-      const distances = [
-        (event.position.x - x) / width,
-        1 - (event.position.x - x) / width,
-        (event.position.y - y) / height,
-        1 - (event.position.y - y) / height,
-      ];
-      side = ["left", "right", "top", "bottom"][
-        distances.indexOf(Math.min(...distances))
-      ];
-    } else {
-      side =
-        kind === "voyage"
-          ? event.position.y < y + height / 2
-          : event.position.x < x + width / 2;
-    }
-    if (this.drag.target !== id || this.drag.side !== side) {
-      Object.assign(this.drag, {
-        target: id,
-        side,
-        bounds: { x, y, width, height },
-      });
-      cx.notify();
-    } else this.drag.bounds = { x, y, width, height };
-  }
-  finishDrag(x, y, cx) {
-    if (!this.drag) return;
-    const { kind, id, moved, target, side, bounds, version, voyage, fleet } =
-      this.drag;
-    this.drag = null;
-    if (
-      moved &&
-      version === this.version &&
-      voyage === this.layout?.selectedVoyage &&
-      fleet === this.layout?.selectedFleet &&
-      target &&
-      bounds &&
-      ((kind === "vessel" && typeof side === "string") ||
-        (kind !== "vessel" && typeof side === "boolean")) &&
-      x >= bounds.x &&
-      x < bounds.x + bounds.width &&
-      y >= bounds.y &&
-      y < bounds.y + bounds.height
-    ) {
-      this.run(
-        kind === "vessel" && typeof side === "string"
-          ? { operation: "move-placement", id, target, side }
-          : {
-              operation: kind === "voyage" ? "move-voyage" : "move-fleet",
-              id,
-              target,
-              before: side === true,
-            },
-        cx,
-      );
-    }
-    cx.notify();
-  }
-  maximizeShortcut(id, event, cx) {
-    if (this.editing || this.layoutName || this.menus?.current) return;
-    if (!isMaximizeShortcut(event)) return;
-    const group = this.panelGroup(id);
-    if (
-      !group ||
-      visiblePanels(group).length < 2 ||
-      !visiblePanels(group, true).some((panel) => panel.id === id)
-    )
-      return;
-    cx.stop_propagation();
-    if (this.busy) {
-      this.status =
-        "Maximize was not changed while another workspace request was pending.";
-      cx.notify();
-      return;
-    }
-    this.run(
-      {
-        operation: "set-placement-maximized",
-        id,
-        maximized: group.maximizedPlacement !== id,
-      },
-      cx,
-    );
-  }
-  shortcut(event, cx) {
-    if (this.editing || this.layoutName || this.menus?.current) return;
-    const shortcut = shortcutOf(event);
-    if (!shortcut) return;
-    if (shortcut.kind === "portals") {
-      const voyage = this.layout ? currentVoyage(this.layout) : undefined;
-      if (!voyage?.portalLayout) return;
-      if (shortcut.presentation)
-        this.run(
-          {
-            operation: "set-portal-presentation",
-            voyage: voyage.id,
-            mode:
-              voyage.portalLayout.mode === "overlay" ? "make-room" : "overlay",
-          },
-          cx,
-        );
-      else this.togglePortals(voyage, cx);
-    } else if (shortcut.kind === "settings") settingsDialog.show();
-    else if (this.busy) this.pendingShortcuts.push(shortcut.key);
-    else this.dispatchShortcut(shortcut.key, cx);
-    cx.stop_propagation();
-  }
-  flushShortcuts(cx, applied) {
-    if (!applied) this.pendingShortcuts = [];
-    while (!this.busy && this.pendingShortcuts.length) {
-      const key = this.pendingShortcuts.shift();
-      if (key) this.dispatchShortcut(key, cx);
-    }
-  }
-  dispatchShortcut(key, cx) {
-    const layout = this.layout;
-    if (!layout) return;
-    const voyage = currentVoyage(layout);
-    if (!voyage) return;
-    if (key === "t") {
-      if (layout.view === "home") return;
-      this.openFleetChoices(voyage, cx);
-      return;
-    }
-    const groups = activeGroups(layout);
-    const group =
-      groups.find((group) =>
-        visiblePanels(group, true).some((panel) => panel.id === this.focused),
-      ) || groups[0];
-    if (!group) return;
-    const panels = visiblePanels(group, true);
-    const panel =
-      panels.find((panel) => panel.id === this.focused) || panels[0];
-    this.openSplit(group, panel?.id, key === "o" ? "right" : "bottom", cx);
-  }
-  refreshActivity(cx) {
-    cx.spawn(async (task) => {
-      try {
-        await refresh_activity();
-      } catch (error) {
-        this.status = errorMessage(error);
-      }
-      task.notify();
-    });
-  }
-  readActivity(revision, cx) {
-    if (this.activityRevision === revision) return;
-    const value = JSON.parse(reported_activity());
-    if (!validateReportedActivity(value))
-      throw Error("Invalid reported activity");
-    this.reportedActivity = value.terminals;
-    this.activityLimit = value.limited
-      ? (value.reason ?? "Bound terminal observation limit exceeded")
-      : null;
-    this.activityRevision = revision;
-    if (agentsShown(this.layout)) cx.spawn((task) => this.readProcesses(task));
   }
   action(label, action, selected = false, rename = null, displayLabel = label) {
     const colors = projection();
@@ -1156,112 +548,6 @@ export default class Canvas extends View {
         });
     return button;
   }
-  saveLayout(owner, cx) {
-    if (this.layoutName || this.savingLayout) return;
-    const state = NameState.new("");
-    const editing = { state, owner, submitted: false };
-    this.layoutName = editing;
-    const finish = (_event, task) => {
-      if (this.layoutName !== editing || editing.submitted) return;
-      editing.submitted = true;
-      const name = state.value().trim();
-      this.layoutName = null;
-      state.release();
-      if (name) {
-        this.savingLayout = true;
-        this.run({ operation: "save-arrangement", owner, name }, task, () => {
-          this.savingLayout = false;
-        });
-      } else this.status = "A layout name is required.";
-      task.notify();
-    };
-    state.on("submit", finish);
-    state.on("blur", finish);
-    state.focus();
-    cx.notify();
-  }
-  closedVoyageItems() {
-    return (this.layout?.voyages || [])
-      .filter((item) => item.closed && this.worktrees.available(item.cwd))
-      .sort((a, b) => {
-        const first = BigInt(a.closedOrder || "0");
-        const second = BigInt(b.closedOrder || "0");
-        return first === second ? 0 : first > second ? -1 : 1;
-      })
-      .slice(0, 10)
-      .map((item) => ({
-        label: `Reopen ${item.name}`,
-        marker: { role: "reopen-voyage", key: item.id },
-        choose: (version, cx) =>
-          this.run(
-            { operation: "reopen-voyage", id: item.id },
-            cx,
-            undefined,
-            version,
-          ),
-      }));
-  }
-  closedFleetItems(voyage) {
-    return voyage.fleets
-      .filter((item) => item.closed)
-      .map((item) => ({
-        label: `Reopen ${item.name}`,
-        choose: (version, cx) =>
-          this.run(
-            { operation: "reopen-fleet", id: item.id },
-            cx,
-            undefined,
-            version,
-          ),
-      }));
-  }
-  fleetMenu(fleet, voyage) {
-    const items = [
-      {
-        label: "Rename",
-        choose: (_version, cx) =>
-          this.editName({ kind: "fleet", id: fleet.id }, fleet.name, cx),
-      },
-      {
-        label: "New Fleet",
-        choose: (_version, cx) => this.openFleetChoices(voyage, cx),
-      },
-    ];
-    if (voyage.id !== this.layout?.home?.id)
-      items.push({
-        label: "Close",
-        choose: (version, cx) =>
-          this.run(
-            { operation: "close-fleet", id: fleet.id },
-            cx,
-            undefined,
-            version,
-          ),
-      });
-    items.push(...this.closedFleetItems(voyage));
-    const group = this.layout
-      ? panelGroups(this.layout).find(
-          (group) =>
-            group.owner.kind === "fleet" && group.owner.id === fleet.id,
-        )
-      : undefined;
-    return group ? [...items, ...layoutItems(this, group)] : items;
-  }
-  sidebarToggle() {
-    return Button.new("toggle-sidebar")
-      .child(Marker.new("sidebar-toggle"))
-      .accessibility_label(this.sidebar ? "Collapse sidebar" : "Expand sidebar")
-      .tooltip(this.sidebar ? "Collapse sidebar" : "Expand sidebar")
-      .w(32)
-      .h(32)
-      .p(5)
-      .child(
-        svg(this.sidebar ? "sidebar-collapse.svg" : "sidebar.svg").size(17),
-      )
-      .on_click((_event, cx) =>
-        this.run({ operation: "set-sidebar", collapsed: this.sidebar }, cx),
-      );
-  }
   contextMenu(id, trigger, items) {
     if (this.editing || this.layoutName || !items.length) return trigger;
     return this.menus.render(
@@ -1281,70 +567,10 @@ export default class Canvas extends View {
       })),
     );
   }
-  creationControl(id, destination, trigger, triggerOpens = true) {
-    const creation = (this.creation ??= new CreationPicker());
-    return creation.render(
-      id,
-      destination,
-      this.version,
-      (action, version, cx) => {
-        if (this.busy) {
-          this.status =
-            "Wait for the pending workspace request. No Vessel was created.";
-          cx.notify();
-          return;
-        }
-        this.run(action, cx, undefined, version);
-      },
-      trigger,
-      () => this.hiddenChoices(destination, this.version),
-      triggerOpens,
-      (destination, cx) => {
-        if (
-          destination.kind !== "placement" ||
-          destination.owner.kind !== "portals"
-        )
-          return;
-        const owner = destination.owner;
-        const group =
-          this.layout &&
-          panelGroups(this.layout).find(
-            (item) =>
-              item.owner.kind === "portals" &&
-              item.owner.voyage === owner.voyage,
-          );
-        if (group?.voyage.portalLayout?.visible && !visiblePanels(group).length)
-          this.run(
-            {
-              operation: "set-portal-presentation",
-              voyage: owner.voyage,
-              visible: false,
-            },
-            cx,
-          );
-      },
-    );
-  }
   statusView() {
     return statusLine(
       this.status || this.worktrees?.status || "",
       this.action("Refresh", { operation: "inspect" }),
-    );
-  }
-  openSplit(group, id, side, cx) {
-    if (this.busy || this.editing || this.layoutName) return;
-    const insertion = id ? { kind: "beside", id, side } : { kind: "empty" };
-    const destination = {
-      kind: "placement",
-      owner: group.owner,
-      insertion,
-    };
-    (this.creation ??= new CreationPicker()).open(
-      id ? `split-${id}-${side}` : `empty-${JSON.stringify(group.owner)}`,
-      destination,
-      this.version,
-      cx,
-      () => this.hiddenChoices(destination, this.version),
     );
   }
   pane(
@@ -1400,62 +626,6 @@ export default class Canvas extends View {
       .min_h(0)
       .child(first)
       .child(second);
-  }
-  splitControl(panel, group, side) {
-    const entity = group.owner.kind === "portals" ? "Portal" : "Vessel";
-    const id = `split-${panel.id}-${side}`;
-    return this.creationControl(
-      id,
-      {
-        kind: "placement",
-        owner: group.owner,
-        insertion: { kind: "beside", id: panel.id, side },
-      },
-      Button.new(id)
-        .child(Marker.new(`split-${side}`, panel.id))
-        .accessibility_label(`Split ${entity} ${side}`)
-        .tooltip(
-          side === "right" ? "Split side by side" : "Split above and below",
-        )
-        .opacity(
-          this.hoveredPanel === panel.id || this.creation?.current?.id === id
-            ? 1
-            : 0,
-        )
-        .hover((element) => element.opacity(1))
-        .focus((element) => element.opacity(1))
-        .w(22)
-        .h(22)
-        .p(4)
-        .child(
-          svg(
-            side === "right" ? "split-horizontal.svg" : "split-vertical.svg",
-          ).size(12),
-        ),
-    );
-  }
-  splitPreview(panel) {
-    const edges = [];
-    const opening = this.creation?.current;
-    if (
-      opening?.destination.kind === "placement" &&
-      opening.destination.insertion.kind === "beside" &&
-      opening.destination.insertion.id === panel.id
-    ) {
-      const side = opening.destination.insertion.side;
-      edges.unshift(
-        div()
-          .absolute()
-          .left(side === "right" ? "50%" : 0)
-          .top(side === "bottom" ? "50%" : 0)
-          .w(side === "left" || side === "right" ? "50%" : "100%")
-          .h(side === "top" || side === "bottom" ? "50%" : "100%")
-          .bg("#b3d2e514")
-          .border_1()
-          .border_color("#b3d2e540"),
-      );
-    }
-    return edges;
   }
   content(placement, scope, group) {
     return renderPanel(this, placement, scope, group);
@@ -1524,48 +694,6 @@ export default class Canvas extends View {
       context?.kind === "portal" &&
       !voyage?.portalLayout?.visible &&
       Boolean(voyage?.portals.some((panel) => panel.id === context.id))
-    );
-  }
-  togglePortals(voyage, cx) {
-    const column = voyage.portalLayout;
-    if (!column) return;
-    const visible = !column.visible;
-    this.run(
-      { operation: "set-portal-presentation", voyage: voyage.id, visible },
-      cx,
-      (result, task) => {
-        if (
-          !visible ||
-          result?.status !== "applied" ||
-          !result.fresh ||
-          result.version !== this.version
-        )
-          return;
-        const group = panelGroups(result.layout).find(
-          (item) =>
-            item.owner.kind === "portals" && item.owner.voyage === voyage.id,
-        );
-        if (
-          !group ||
-          visiblePanels(group).length ||
-          !group.voyage.portalLayout?.visible ||
-          !this.layout ||
-          currentVoyage(this.layout)?.id !== voyage.id
-        )
-          return;
-        const destination = {
-          kind: "placement",
-          owner: group.owner,
-          insertion: { kind: "empty" },
-        };
-        (this.creation ??= new CreationPicker()).open(
-          `portal-choices-${voyage.id}`,
-          destination,
-          result.version,
-          task,
-          () => this.hiddenChoices(destination, result.version),
-        );
-      },
     );
   }
   portalColumn(underlay, panels, voyage) {

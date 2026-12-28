@@ -1,8 +1,8 @@
 diff --git a/desktop/canvas/panel-view.js b/desktop/canvas/panel-view.js
-index 612779b2..f1ff225a 100644
+index 634f2894..1efefebe 100644
 --- a/desktop/canvas/panel-view.js
 +++ b/desktop/canvas/panel-view.js
-@@ -143,11 +143,15 @@ export function focusSwitched(workspace, action, result, cx) {
+@@ -157,11 +157,15 @@ export function focusSwitched(workspace, action, result, cx) {
      (panel) => panel.id === focusedPlacement(workspace),
    );
    const terminal = target && workspace.terminals.get(target.vessel);
@@ -22,10 +22,10 @@ index 612779b2..f1ff225a 100644
  const focusedPlacements = new WeakMap();
  export function focusedPlacement(workspace) {
 diff --git a/desktop/canvas/panel-view.ts b/desktop/canvas/panel-view.ts
-index f44a8138..92d56d76 100644
+index d1fd589a..bdc89371 100644
 --- a/desktop/canvas/panel-view.ts
 +++ b/desktop/canvas/panel-view.ts
-@@ -193,11 +193,15 @@ export function focusSwitched(
+@@ -253,11 +253,15 @@ export function focusSwitched(
      (panel) => panel.id === focusedPlacement(workspace),
    );
    const terminal = target && workspace.terminals.get(target.vessel);
@@ -43,4 +43,4 @@ index f44a8138..92d56d76 100644
 +    terminal.focus();
  }
  
- const focusedPlacements = new WeakMap<Canvas, string | null>();
+ const focusedPlacements = new WeakMap<PanelHost, string | null>();

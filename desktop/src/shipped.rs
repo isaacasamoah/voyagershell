@@ -13,6 +13,38 @@ const FILES: &[(&str, &[u8])] = &[
         include_bytes!("../canvas/main.js").as_slice(),
     ),
     (
+        "canvas/arrangement-drag.js",
+        include_bytes!("../canvas/arrangement-drag.js").as_slice(),
+    ),
+    (
+        "canvas/canvas-names.js",
+        include_bytes!("../canvas/canvas-names.js").as_slice(),
+    ),
+    (
+        "canvas/creating.js",
+        include_bytes!("../canvas/creating.js").as_slice(),
+    ),
+    (
+        "canvas/naming.js",
+        include_bytes!("../canvas/naming.js").as_slice(),
+    ),
+    (
+        "canvas/readings.js",
+        include_bytes!("../canvas/readings.js").as_slice(),
+    ),
+    (
+        "canvas/shortcut-actions.js",
+        include_bytes!("../canvas/shortcut-actions.js").as_slice(),
+    ),
+    (
+        "canvas/terminal-views.js",
+        include_bytes!("../canvas/terminal-views.js").as_slice(),
+    ),
+    (
+        "canvas/voyage-menus.js",
+        include_bytes!("../canvas/voyage-menus.js").as_slice(),
+    ),
+    (
         "canvas/ui.js",
         include_bytes!("../../content/ui.js").as_slice(),
     ),

@@ -1,7 +1,7 @@
 # Voyager workspace composition
 
-`main.ts` controls the native workspace view, retained content preparation and
-versioned action dispatch. `main.js` is its emitted profile entry. Keep the
+`main.ts` controls the native workspace view and versioned action dispatch, and
+`terminal-views.ts` retained content preparation. `main.js` is its emitted profile entry. Keep the
 existing Terminal, divider, avatar and conversation identities when
 changing presentation. Rust owns placement, content, context and persistence.
 
