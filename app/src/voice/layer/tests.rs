@@ -1,4 +1,5 @@
 use super::*;
+use crate::settings::LiveTalkOver;
 use crate::{
     voice::adapter::{Shared, Snapshot},
     voice::audio_io::{FRAME, PAUSE_FRAMES, SpeechDetector},
@@ -321,7 +322,7 @@ struct Rig {
     noted: Arc<Mutex<Vec<String>>>,
     waiting: Arc<Waiting>,
     replies: Replies,
-    talk_over: TalkOver,
+    talk_over: LiveTalkOver,
     headphones: Headphones,
 }
 
@@ -360,7 +361,7 @@ impl Rig {
             noted,
             waiting,
             replies: Replies::default(),
-            talk_over: TalkOver::Off,
+            talk_over: LiveTalkOver::fixed(TalkOver::Off),
             headphones: Headphones::fixed(false),
         }
     }
@@ -390,7 +391,7 @@ impl Rig {
             waiting: &self.waiting,
             replies: &self.replies,
             backlog: Mutex::default(),
-            talk_over: self.talk_over,
+            talk_over: &self.talk_over,
             headphones: &self.headphones,
         }
     }
@@ -776,6 +777,9 @@ fn voice_is_ready_while_a_clip_is_still_rendering_and_keeps_it_once_rendered() {
         server: None,
         gpu_layers: 0,
         huggingface: root.join("hf"),
+        speaker: Default::default(),
+        directory_from: None,
+        server_from: None,
     };
     let files = omni::Files {
         server: root.join("s"),
@@ -802,7 +806,7 @@ fn voice_is_ready_while_a_clip_is_still_rendering_and_keeps_it_once_rendered() {
                     vocabulary: Arc::new(Vec::new),
                     audio: Arc::new(Silent),
                     trace: Trace::off(),
-                    talk_over: TalkOver::Off,
+                    talk_over: LiveTalkOver::fixed(TalkOver::Off),
                 },
             );
         })
@@ -916,7 +920,7 @@ fn quitting_while_a_reply_plays_with_the_microphone_open_cuts_it() {
     steps.push(Step::QuietUntil(Phase::SpeakingOpen, PHASE_LOOKS));
     steps.push(Step::Quit);
     let mut rig = Rig::new(vec![Mic::Opens(steps)], Standing::Idle, false);
-    rig.talk_over = TalkOver::On;
+    rig.talk_over = LiveTalkOver::fixed(TalkOver::On);
     rig.audio.clip_time = Duration::from_millis(300);
     rig.serve("anything");
     assert_eq!(rig.played(), vec![WAITING_CLIP]);

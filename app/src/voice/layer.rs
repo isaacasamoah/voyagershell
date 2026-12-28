@@ -1,6 +1,7 @@
 use crate::{
     client::Client,
     replies::Replies,
+    settings::LiveTalkOver,
     spoken,
     voice::adapter::{Adapter, Event, Phase, Seam, Wanted},
     voice::audio_io::{Gate, Heard as GateHeard},
@@ -9,7 +10,6 @@ use crate::{
         Audio, Finish, Frames, Headphones, Reply, SendFailure, Speaker, Trace, Waiting,
     },
     voice::pieces::{Ear, Hearer, Tries},
-    voice::settings::TalkOver,
     voice::speaker,
     voice::speech::{
         Acknowledgement, Clip, Fault, Hearing, Kept, Phrase, Refusal, Speaking, Standing,
@@ -27,6 +27,7 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
+use voyager_contract::settings::TalkOver;
 
 pub use crate::voice::parts::Vocabulary;
 
@@ -48,7 +49,7 @@ struct Exchange<'a> {
     waiting: &'a Waiting,
     replies: &'a Replies,
     backlog: Mutex<VecDeque<Vec<i16>>>,
-    talk_over: TalkOver,
+    talk_over: &'a LiveTalkOver,
     headphones: &'a Headphones,
 }
 
@@ -102,7 +103,7 @@ impl Exchange<'_> {
             Err(error) => return Listened::NoMicrophone(error.to_string()),
         };
         self.trace.mark("capture-open");
-        if self.talk_over == TalkOver::Auto {
+        if self.talk_over.now() == TalkOver::Auto {
             self.headphones.ask();
         }
         let rate = self.clips.rate().unwrap_or(24_000);
@@ -174,7 +175,7 @@ impl Exchange<'_> {
                     self.close(hearer, speech, gate.take(), Tries::Twice);
                     self.trace.mark("utterance-ended");
                     self.seam.report(Event::Status(Phase::Hearing, None));
-                    if self.talk_over == TalkOver::Auto {
+                    if self.talk_over.now() == TalkOver::Auto {
                         self.headphones.ask();
                     }
                     let heard = Turn {
@@ -317,6 +318,7 @@ impl Exchange<'_> {
 
     fn microphone_stays_open(&self) -> bool {
         self.talk_over
+            .now()
             .keeps_microphone_open(|| self.headphones.latest())
     }
 
@@ -588,7 +590,7 @@ struct Ready<E> {
     vocabulary: Vocabulary,
     audio: Arc<dyn Audio>,
     trace: Trace,
-    talk_over: TalkOver,
+    talk_over: LiveTalkOver,
 }
 
 fn serve_ready<E>(seam: &Seam, ready: Ready<E>)
@@ -606,10 +608,7 @@ where
     seam.report(Event::Status(Phase::Ready, None));
     let waiting = Arc::new(Waiting::default());
     let replies = ready.replies.clone();
-    let headphones = match ready.talk_over {
-        TalkOver::Auto => Headphones::probe(ready.audio.clone()),
-        TalkOver::On | TalkOver::Off => Headphones::fixed(false),
-    };
+    let headphones = Headphones::probe(ready.audio.clone());
     speaker::spawn(speaker::Parts {
         speaking: ready.engine.clone(),
         clips: kept.clone(),
@@ -630,7 +629,7 @@ where
         waiting: &waiting,
         replies: &replies,
         backlog: Mutex::default(),
-        talk_over: ready.talk_over,
+        talk_over: &ready.talk_over,
         headphones: &headphones,
     }
     .serve(MICROPHONE_RETRY);
@@ -644,7 +643,6 @@ pub struct Local {
     vocabulary: Vocabulary,
     audio: Arc<dyn Audio>,
     trace: Trace,
-    talk_over: TalkOver,
 }
 
 impl Local {
@@ -665,7 +663,6 @@ impl Local {
             vocabulary,
             audio,
             trace,
-            talk_over: TalkOver::from_environment(),
         }
     }
 }
@@ -680,7 +677,6 @@ impl Adapter for Local {
             vocabulary,
             audio,
             trace,
-            talk_over,
         } = *self;
         while !client.wait_ready(READY_POLL) {
             if seam.shutting_down() {
@@ -705,7 +701,7 @@ impl Adapter for Local {
                 vocabulary,
                 audio,
                 trace,
-                talk_over,
+                talk_over: client.live_talk_over(),
             },
         );
         if let Err(error) = omni::stop(&engine.client, &engine.running, &engine.files) {

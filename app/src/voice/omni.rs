@@ -18,16 +18,13 @@ use std::{
     sync::Arc,
     time::{Duration, Instant},
 };
+use voyager_contract::settings::SpokenVoice;
 
-pub const DIRECTORY_VARIABLE: &str = "VOYAGER_OMNI_DIR";
-pub const SERVER_VARIABLE: &str = "VOYAGER_OMNI_SERVER";
-pub const GPU_LAYERS_VARIABLE: &str = "VOYAGER_OMNI_GPU_LAYERS";
 const SERVICE: &str = "voice-engine";
 const NAME: &str = "voice-engine";
 const MODEL: &str = "LFM3-Omni-2B-Q4_K_M.gguf";
 const PROJECTOR: &str = "mmproj-LFM3-Omni-2B-Q4_K_M.gguf";
 const SNAPSHOTS: &str = "models--LiquidAI--LFM3-Omni-2B-GGUF/snapshots";
-const VOICE: &str = "female";
 const READY_WITHIN: Duration = Duration::from_secs(120);
 const REQUEST_WITHIN: Duration = Duration::from_secs(30);
 const HEARING_TOKENS_AT_LEAST: usize = 120;
@@ -50,10 +47,18 @@ pub struct Settings {
     pub server: Option<PathBuf>,
     pub gpu_layers: u32,
     pub huggingface: PathBuf,
+    pub speaker: SpokenVoice,
+    pub directory_from: Option<&'static str>,
+    pub server_from: Option<&'static str>,
 }
 
 impl Settings {
-    pub fn from_environment() -> Self {
+    pub fn resolve(
+        engine_folder: Option<(PathBuf, &'static str)>,
+        server: Option<(PathBuf, &'static str)>,
+        gpu_layers: u32,
+        speaker: SpokenVoice,
+    ) -> Self {
         let home = env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
         let cache = env::var_os("XDG_CACHE_HOME")
             .map(PathBuf::from)
@@ -63,17 +68,17 @@ impl Settings {
             .map(|path| PathBuf::from(path).join("hub"))
             .unwrap_or_else(|| cache.join("huggingface/hub"));
         let voice = cache.join("voyager/voice");
+        let (directory, directory_from) = engine_folder.unzip();
+        let (server, server_from) = server.unzip();
         Self {
-            directory: env::var_os(DIRECTORY_VARIABLE)
-                .map(PathBuf::from)
-                .unwrap_or_else(|| voice.join("omni")),
+            directory: directory.unwrap_or_else(|| voice.join("omni")),
+            directory_from,
+            server_from,
             cache: voice,
-            server: env::var_os(SERVER_VARIABLE).map(PathBuf::from),
-            gpu_layers: env::var(GPU_LAYERS_VARIABLE)
-                .ok()
-                .and_then(|value| value.parse().ok())
-                .unwrap_or(0),
+            server,
+            gpu_layers,
             huggingface,
+            speaker,
         }
     }
 
@@ -108,17 +113,29 @@ pub fn locate(settings: &Settings) -> Result<Files, String> {
         .server
         .clone()
         .unwrap_or_else(|| settings.directory.join("llama-server"));
+    let named = |part: &str, path: &Path, from: Option<&str>| match from {
+        Some(from) => format!("{part} at {} (set by {from})", path.display()),
+        None => part.to_owned(),
+    };
     let mut missing = Vec::new();
     if !server.is_file() {
-        missing.push("the llama.cpp server");
+        let from = settings.server_from.or(settings.directory_from);
+        missing.push(named("the llama.cpp server", &server, from));
     }
+    let in_folder = |part, file| {
+        named(
+            part,
+            &settings.directory.join(file),
+            settings.directory_from,
+        )
+    };
     let model = find(settings, MODEL);
     if model.is_none() {
-        missing.push("the Omni model");
+        missing.push(in_folder("the Omni model", MODEL));
     }
     let projector = find(settings, PROJECTOR);
     if projector.is_none() {
-        missing.push("the Omni audio projector");
+        missing.push(in_folder("the Omni audio projector", PROJECTOR));
     }
     match (model, projector) {
         (Some(model), Some(projector)) if missing.is_empty() => Ok(Files {
@@ -238,15 +255,16 @@ pub fn stop(client: &Client, running: &Running, files: &Files) -> Result<(), Str
 
 pub struct Omni {
     port: u16,
+    speaker: SpokenVoice,
 }
 
 impl Omni {
-    pub fn new(port: u16) -> Self {
-        Self { port }
+    pub fn new(port: u16, speaker: SpokenVoice) -> Self {
+        Self { port, speaker }
     }
 
     fn speech(&self, text: &str, longest: Option<Duration>) -> Result<Clip, Fault> {
-        let body = json!({"input": text, "voice": VOICE, "stream": true}).to_string();
+        let body = json!({"input": text, "voice": self.speaker.name(), "stream": true}).to_string();
         let mut audio = Vec::new();
         let mut layout = None;
         let status = http1::stream(
@@ -362,7 +380,9 @@ impl Clips {
             .map(|meta| meta.len())
             .unwrap_or(0);
         Self {
-            folder: settings.clips().join(format!("omni-{size}-{VOICE}")),
+            folder: settings
+                .clips()
+                .join(format!("omni-{size}-{}", settings.speaker.name())),
         }
     }
 
@@ -472,7 +492,7 @@ pub struct Engine {
 pub fn bring_up(client: &Client, settings: &Settings) -> Result<Engine, String> {
     let files = locate(settings)?;
     let running = launch(client, &files, settings).map_err(|fault| fault.to_string())?;
-    let omni = Arc::new(Omni::new(running.port));
+    let omni = Arc::new(Omni::new(running.port, settings.speaker));
     match omni.warm() {
         Ok(()) => Ok(Engine {
             client: client.clone(),

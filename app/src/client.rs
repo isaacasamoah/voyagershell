@@ -381,6 +381,14 @@ impl Client {
         self.settings.reload() | self.restart.take_moved()
     }
 
+    pub fn choices(&self) -> crate::settings::Choices {
+        self.settings.choices()
+    }
+
+    pub fn live_talk_over(&self) -> crate::settings::LiveTalkOver {
+        self.settings.live_talk_over()
+    }
+
     fn settings_entry_agent(&self) -> Option<String> {
         let launches = self
             .settings
