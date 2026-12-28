@@ -9,6 +9,9 @@ fn settings(root: &Path) -> Settings {
         server: None,
         gpu_layers: 0,
         huggingface: root.join("hf"),
+        speaker: Default::default(),
+        directory_from: None,
+        server_from: None,
     }
 }
 
@@ -44,6 +47,37 @@ fn nothing_installed_names_every_missing_part() {
     for part in ["llama.cpp server", "Omni model", "audio projector"] {
         assert!(error.contains(part), "{error}");
     }
+}
+
+#[test]
+fn a_missing_configured_path_names_what_set_it() {
+    let root = scratch("named");
+    let mut settings = settings(&root);
+    let plain = locate(&settings).unwrap_err();
+    assert_eq!(
+        plain,
+        "Local voice is not installed. Missing the llama.cpp server, the Omni model, the Omni audio projector."
+    );
+    settings.server = Some(root.join("gone/llama-server"));
+    settings.server_from = Some("VOYAGER_OMNI_SERVER");
+    let error = locate(&settings).unwrap_err();
+    let server = root.join("gone/llama-server");
+    assert!(
+        error.contains(&format!(
+            "the llama.cpp server at {} (set by VOYAGER_OMNI_SERVER), the Omni model,",
+            server.display()
+        )),
+        "{error}"
+    );
+    settings.directory_from = Some("voice.engineFolder in settings.json");
+    let error = locate(&settings).unwrap_err();
+    assert!(
+        error.contains(&format!(
+            "the Omni model at {} (set by voice.engineFolder in settings.json)",
+            settings.directory.join(MODEL).display()
+        )),
+        "{error}"
+    );
 }
 
 #[test]
@@ -369,9 +403,38 @@ fn endless_speech() -> (u16, std::thread::JoinHandle<usize>) {
 }
 
 #[test]
+fn speech_is_asked_for_in_the_chosen_voice() {
+    use std::io::{Read, Write};
+    for speaker in [SpokenVoice::Female, SpokenVoice::Male] {
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let server = std::thread::spawn(move || {
+            let (mut socket, _) = listener.accept().unwrap();
+            let mut request = Vec::new();
+            let mut piece = [0; 1024];
+            while !request.ends_with(b"}") {
+                let read = socket.read(&mut piece).unwrap();
+                assert!(read > 0);
+                request.extend_from_slice(&piece[..read]);
+            }
+            socket
+                .write_all(b"HTTP/1.1 503 Busy\r\nContent-Length: 0\r\n\r\n")
+                .unwrap();
+            String::from_utf8(request).unwrap()
+        });
+        assert!(Omni::new(port, speaker).render(Phrase::Sent).is_err());
+        let request = server.join().unwrap();
+        let asked = format!(r#""voice":"{}""#, speaker.name());
+        assert!(request.contains(&asked), "{request}");
+    }
+}
+
+#[test]
 fn a_clip_render_that_runs_on_is_cut_once_it_passes_the_clip_limit() {
     let (port, server) = endless_speech();
-    let clip = Omni::new(port).render(Phrase::Sent).unwrap();
+    let clip = Omni::new(port, Default::default())
+        .render(Phrase::Sent)
+        .unwrap();
     let limit = bytes_within(longest(Phrase::Sent.words()), 24_000);
     assert!(clip.pcm.len() > limit, "{} <= {limit}", clip.pcm.len());
     assert!(

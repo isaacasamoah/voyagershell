@@ -6,7 +6,6 @@ pub mod omni;
 pub mod parts;
 mod pieces;
 pub mod reply;
-pub mod settings;
 mod silero;
 mod speaker;
 pub mod speech;

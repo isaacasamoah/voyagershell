@@ -553,6 +553,7 @@ pub(super) fn settings() -> Controls<super::settings::Case> {
     type K = j::Case;
     const ROWS: Controls<K> = &[
         Control::of("settings", j::CONTROL),
+        Control::of("settings-hand-written", K::HandWritten).on(&["only the agent changed, with talk over and the file's layout kept"]),
         Control::of("settings-last-good", K::BrokenHandEdit).on(&["Claude stays marked as chosen"]),
             Control::of("restart-waits", K::RestartWaits).on(&["the dialog said the restart waits and offered Cancel restart", "Voyager finished that turn before its terminal ended"]),
             Control::of("restart-only-voyager", K::RestartStopsOnlyVoyager).on(&["the Terminal Vessel started before the restart still runs its own program"]),
