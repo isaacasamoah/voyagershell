@@ -43,20 +43,20 @@ Before adding a rule, ask these in order. The first answer that ends the walk de
 
 ## Tests and evidence
 
-- Give every changed behavior a test that first fails without it, or a known-different comparison where a deterministic test does not fit. The reviewer plants a relevant bug and sees the test catch it.
+- Give every changed behavior a test that first fails without it, or a known-different comparison where a deterministic test does not fit. The reviewer plants a relevant bug, or runs an equivalent negative control, and sees it caught.
 - Finish a change to the app only with evidence from the real app, covering the intended interaction and one relevant failure. A journey does what a user does. Service observations and stand-ins can support a UI action but never replace it.
-- Keep observed, inferred, proposed and unproved claims separate. A source or unit check does not establish native behavior, silent or decoded audio does not establish audible output, and a debug build does not establish release performance. A performance result names its exact build, workload and helper processes. Linux evidence does not establish another platform, and a merge is not release acceptance.
-- Explain any skipped test, removed assertion, empty error handler or unfinished stub, and prove the behavior that replaces it.
+- Keep observed, inferred, proposed and unproved claims separate. A source or unit check does not establish native behavior. Silent, decoded or scheduled audio does not establish audible output. A debug build or dependency preparation does not establish release performance. A performance result names its exact build, workload and helper processes. Linux evidence does not establish another platform, and a merge is not release acceptance.
+- At review, look for secrets. Explain any skipped test, removed assertion, empty error handler or unfinished stub, and prove the behavior that replaces it.
 - Wrap a test that binds, drops and checks its own listener in `alone`. No check catches a missing one.
 
 ## Branches and integration
 
 - Make each change on a branch in its own worktree under `.worktrees/`. Keep exploratory source under `experiments/<name>/`.
 - Never use an admin bypass or merge without the owner's approval. Merging, installing and replacing a demo are separate owner decisions.
-- Keep each PR to one complete, user-visible behavior. Open it against main or the PR it depends on. Stack with GitHub PRs, not Graphite.
-- Give each PR a fresh-context review with the code-review skill.
+- Work in small, complete increments, user-visible where the change allows. Keep each PR to one complete behavior. Open it against main or the PR it depends on. Stack with a native GitHub PR stack, not Graphite.
+- Give each PR a fresh-context review with the code-review skill, and another after any fix. Report every Required issue that remains, and start no work that depends on that PR until it is resolved.
 - Before a merge, post `journeys/merge` on a PR that changes any file the app is built or tested from.
-- Keep selected source committed, pushed and on a PR path to main. At handoff, report failed checks and any work that is uncommitted, unpushed or outside a PR, and never call a build from that state canonical.
+- Keep selected source committed, pushed and on a PR path to main. At handoff, report checks that failed or have not run, and any work that is uncommitted, unpushed or outside a PR, and never call a build from that state canonical.
 - Link a superseded PR to its replacement. Delete a merged branch only after checking that its changes are on main. Keep experiment branches, and any checkout that a running session or build still uses.
 - Release with `scripts/release VERSION` once main has its `CHANGELOG.md` entry.
 
