@@ -1,7 +1,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { parse } = require("./yaml.cjs");
-const { nested } = require("./owners.cjs");
+const { claims, nested } = require("./owners.cjs");
 const { phrases, isText } = require("./vocabulary.cjs");
 
 const MAP = "docs/context-map.md";
@@ -14,12 +14,6 @@ function model(table) {
   const terms = table.terms ?? [];
   const retired = table.retired ?? [];
   return { contexts, terms, retired };
-}
-
-function owns(entry, names) {
-  return names.filter((name) =>
-    entry.endsWith("/") ? name.startsWith(entry) : name === entry,
-  );
 }
 
 function validate(table, snapshot) {
@@ -37,7 +31,7 @@ function validate(table, snapshot) {
     if (!(context.owns ?? []).length)
       problems.push(`context ${context.id} owns no files`);
     for (const entry of context.owns ?? []) {
-      if (!owns(entry, names).length)
+      if (!names.some((name) => claims(entry, name)))
         problems.push(`context ${context.id} owns ${entry}, which has no file`);
       if (claimed.has(entry))
         problems.push(
@@ -46,6 +40,12 @@ function validate(table, snapshot) {
       claimed.set(entry, context.id);
     }
   }
+  for (const context of contexts)
+    for (const used of context.may_use ?? [])
+      if (used === context.id || !contextIds.has(used))
+        problems.push(
+          `context ${context.id} may use ${used}, which is not another context`,
+        );
   problems.push(...nested(contexts));
   const byName = new Map();
   for (const term of terms) {
@@ -102,6 +102,7 @@ function retiredUse(rules, table) {
 
 function contextMap(table) {
   const { terms, contexts } = model(table);
+  const nameOf = (id) => contexts.find((context) => context.id === id)?.name;
   const lines = [
     "# Context map",
     "",
@@ -110,7 +111,9 @@ function contextMap(table) {
     "The app is split into bounded contexts. A bounded context is one area of the",
     "app with its own files and its own words. Each context below owns the files",
     "and the words listed with it. A context defines its own words and may use the",
-    "words of another context that it lists.",
+    "words of another context that it lists. A path that ends in neither a slash nor",
+    "an extension is a Rust module, which is its file and its folder. The architecture",
+    "check fails when code in one context uses a context it may not use.",
   ];
   for (const context of contexts) {
     const own = terms.filter((term) => term.context === context.id);
@@ -119,6 +122,10 @@ function contextMap(table) {
       `## ${context.name}`,
       "",
       context.summary,
+      "",
+      context.may_use?.length
+        ? `Its code may use ${context.may_use.map(nameOf).join(", ")}.`
+        : "Its code may use no other context.",
       "",
       "Owns files:",
       "",

@@ -1,11 +1,13 @@
-const { parse, stringify } = require("./yaml.cjs");
-
 const ROOTS = ["app/", "contract/", "desktop/", "content/"];
 const UNIT = /\.(rs|ts)$/;
 const SCRIPT_KINDS = new Set(["module", "script", "binary"]);
 
+const folderOf = (entry) => (entry.endsWith("/") ? entry : `${entry}/`);
+
 function claims(entry, file) {
-  return entry.endsWith("/") ? file.startsWith(entry) : file === entry;
+  return (
+    file === entry || file === `${entry}.rs` || file.startsWith(folderOf(entry))
+  );
 }
 
 function owners(contexts, file) {
@@ -31,7 +33,7 @@ function ownership(contexts, files) {
     const found = owners(contexts, file);
     if (!found.length)
       problems.push({
-        id: `${file} is in no context, list it under one context in vocabulary.yaml`,
+        id: `${file} is in no context, list its module or folder under one context in vocabulary.yaml`,
         at: file,
       });
     else if (found.length > 1)
@@ -53,8 +55,7 @@ function nested(contexts) {
       if (
         outer.context !== inner.context &&
         outer.entry !== inner.entry &&
-        outer.entry.endsWith("/") &&
-        inner.entry.startsWith(outer.entry)
+        inner.entry.startsWith(folderOf(outer.entry))
       )
         problems.push(
           `${inner.entry} of ${inner.context} is inside ${outer.entry} of ${outer.context}`,
@@ -62,84 +63,29 @@ function nested(contexts) {
   return problems;
 }
 
-function crossEdges(contexts, nodes, edges) {
+function direction(contexts, nodes, edges) {
   const byId = new Map(nodes.map((node) => [node.id, node]));
-  const ownerOf = (node) =>
-    node?.file && SCRIPT_KINDS.has(node.kind)
+  const allowed = new Map(
+    contexts.map((context) => [context.id, context.may_use ?? []]),
+  );
+  const ownerOf = (id) => {
+    const node = byId.get(id);
+    return node?.file && SCRIPT_KINDS.has(node.kind)
       ? owners(contexts, node.file)[0]
       : undefined;
-  const found = new Map();
-  for (const edge of edges) {
-    if (edge.kind !== "uses" && edge.kind !== "imports") continue;
-    const from = ownerOf(byId.get(edge.from));
-    const to = ownerOf(byId.get(edge.to));
-    if (!from || !to || from === to) continue;
-    const key = `${edge.from} -> ${edge.to} (${from} -> ${to})`;
-    if (!found.has(key))
-      found.set(key, {
-        key,
-        from: edge.from,
-        to: edge.to,
-        from_owner: from,
-        to_owner: to,
-        at: `${edge.evidence[0].path}:${edge.evidence[0].line}`,
-      });
-  }
-  return [...found.values()].sort((a, b) => (a.key < b.key ? -1 : 1));
+  };
+  return edges
+    .filter((edge) => edge.kind === "uses" || edge.kind === "imports")
+    .map((edge) => ({ edge, from: ownerOf(edge.from), to: ownerOf(edge.to) }))
+    .filter(
+      ({ from, to }) =>
+        from && to && from !== to && !allowed.get(from).includes(to),
+    )
+    .map(({ edge, from, to }) => ({
+      id: `${edge.from} -> ${edge.to} (${from} -> ${to})`,
+      at: `${edge.evidence[0].path}:${edge.evidence[0].line}`,
+      fix: `${from} may use ${allowed.get(from).join(", ") || "no other context"}, so move the shared code into a context both may use or have ${to} call ${from}`,
+    }));
 }
 
-function entryKey(entry) {
-  return `${entry.from} -> ${entry.to} (${entry.from_owner} -> ${entry.to_owner})`;
-}
-
-function loadIntended(text) {
-  const entries = parse(text).edges ?? [];
-  for (const entry of entries)
-    for (const key of ["from", "to", "from_owner", "to_owner"])
-      if (!entry[key])
-        throw new Error(`Intended edge needs ${key}: ${JSON.stringify(entry)}`);
-  return entries;
-}
-
-function intendedViolations(current, listed) {
-  const recorded = new Set(listed.map(entryKey));
-  const present = new Set(current.map((edge) => edge.key));
-  return [
-    ...current
-      .filter((edge) => !recorded.has(edge.key))
-      .map((edge) => ({
-        id: edge.key,
-        at: edge.at,
-        fix: "if the edge is intended, run npm run architecture:intended and commit intended.yaml",
-      })),
-    ...[...recorded]
-      .filter((key) => !present.has(key))
-      .sort()
-      .map((key) => ({
-        id: `${key}, remove it from intended.yaml`,
-        at: null,
-        label: "STALE",
-      })),
-  ];
-}
-
-function intendedText(current) {
-  return stringify({
-    edges: current.map(({ from, to, from_owner, to_owner }) => ({
-      from,
-      to,
-      from_owner,
-      to_owner,
-    })),
-  });
-}
-
-module.exports = {
-  owners,
-  ownership,
-  nested,
-  crossEdges,
-  loadIntended,
-  intendedViolations,
-  intendedText,
-};
+module.exports = { claims, owners, ownership, nested, direction };

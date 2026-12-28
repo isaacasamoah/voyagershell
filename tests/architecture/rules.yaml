@@ -49,12 +49,14 @@ rules:
     principle: agnostic-of-agent-and-workflow
     check: forbid_code
     from: ['rs:voyager_app::voice*']
-    to: ['rs:voyager_app::voyager::agent*', 'rs:voyager_app::core', 'rs:voyager_app::core::*']
+    to: ['rs:voyager_app::voyager', 'rs:voyager_app::voyager::*', 'rs:voyager_app::core', 'rs:voyager_app::core::*']
     kinds: [uses]
+    fix: 'go through voyager_adapter, and add what is missing there'
   - id: no-module-cycles
     principle: one-source-for-each-fact
     check: acyclic
     kind: uses
+    fix: 'move what they share into one of them or a third module, so the uses run one way'
   - id: no-child-cycles
     principle: one-source-for-each-fact
     check: acyclic
@@ -104,9 +106,9 @@ rules:
   - id: one-owner-per-module
     principle: one-source-for-each-fact
     check: one_owner
-  - id: intended-edges
+  - id: context-direction
     principle: one-source-for-each-fact
-    check: intended_edges
+    check: context_direction
   - id: vessel-type-admitted-in-one-place
     principle: one-source-for-each-fact
     check: forbid_literal
