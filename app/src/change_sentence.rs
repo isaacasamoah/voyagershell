@@ -185,31 +185,7 @@ fn intent(action: &Action, names: &Names) -> Option<Intent> {
                 )
             }
         }
-        Action::Home
-        | Action::UpdateCanvas { .. }
-        | Action::SetSidebar { .. }
-        | Action::SaveArrangement { .. }
-        | Action::LoadArrangement { .. }
-        | Action::CreateVoyage { .. }
-        | Action::CreateVoyageFromSource { .. }
-        | Action::StartNewShell { .. }
-        | Action::RemoveVesselPackage { .. }
-        | Action::RestoreVesselPackage { .. }
-        | Action::ResizePlacementSplit { .. }
-        | Action::CloseVoyage { .. }
-        | Action::ConfirmVoyageClose { .. }
-        | Action::CancelVoyageClose { .. }
-        | Action::ReopenVoyage { .. }
-        | Action::FocusVessel { .. }
-        | Action::CloseFleet { .. }
-        | Action::ReopenFleet { .. }
-        | Action::RevealPlacement { .. }
-        | Action::ReopenPlacement { .. }
-        | Action::SetPlacementHidden { .. }
-        | Action::RemoveArrangement { .. }
-        | Action::SetPortalPresentation { .. } => {
-            both("Made that change.".into(), "make that change".into())
-        }
+        _ => both("Made that change.".into(), "make that change".into()),
     }
 }
 
