@@ -2,7 +2,7 @@ use super::{COUNTER, Scene, label, run};
 use gpui::{AsyncApp, point, px};
 use std::{
     fs,
-    path::Path,
+    path::{Path, PathBuf},
     process::Command,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
@@ -282,6 +282,46 @@ fn the_git_graph_lists_what_changes_by_itself() {
         fs::create_dir(&folder).unwrap();
         repository(&folder);
         says(&scene, cx, "No commits yet").await;
+    });
+}
+
+fn object(repository: &Path, revision: &str) -> PathBuf {
+    let output = Command::new("git")
+        .arg("-C")
+        .arg(repository)
+        .args(["rev-parse", revision])
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let hash = String::from_utf8(output.stdout).unwrap();
+    let (folder, name) = hash.trim().split_at(2);
+    repository.join(".git/objects").join(folder).join(name)
+}
+
+#[test]
+fn the_git_graph_reads_a_failed_list_again_and_keeps_its_words_still() {
+    run("graph-retry", &[COUNTER], async |scene, cx| {
+        let folder = scene.root.join("broken");
+        repository(&folder);
+        commit(&folder, seconds_now(), "one");
+        commit(&folder, seconds_now(), "two");
+        let parent = object(&folder, "HEAD~1");
+        let aside = scene.root.join("aside");
+        fs::rename(&parent, &aside).unwrap();
+        shows_the_watched_graph(&scene);
+        reads(&scene, &folder);
+        let failed = says(&scene, cx, "Could not read").await;
+        let words = note(&failed).unwrap().to_owned();
+        let lists_asked = || asked(&scene).iter().filter(|read| *read == "log").count();
+        let before = lists_asked();
+        let began = Instant::now();
+        while began.elapsed() < TWO_CHECKS {
+            let frame = scene.until(cx, "the next frame", |_| true).await;
+            assert_eq!(note(&frame), Some(words.as_str()));
+        }
+        assert!(lists_asked() > before, "the failed list was not read again");
+        fs::rename(&aside, &parent).unwrap();
+        lists(&scene, cx, &["two", "one"]).await;
     });
 }
 

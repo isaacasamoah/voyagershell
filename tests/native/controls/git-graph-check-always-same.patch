@@ -10,4 +10,4 @@ index 0edb43026..7da02749a 100644
 +    if (this.checked !== null) return this.freshenAges(cx);
      const shown = listing(await this.git(LOG));
      if (this.turn !== turn) return;
-     this.checked = checked;
+     this.checked = shown.failure ? null : checked;

@@ -123,7 +123,8 @@ export default class GitGraph extends View {
     if (checked === this.checked) return this.freshenAges(cx);
     const shown = listing(await this.git(LOG));
     if (this.turn !== turn) return;
-    this.checked = checked;
+    this.checked = shown.failure ? null : checked;
+    if (shown.failure && shown.failure === this.shown.failure) return;
     this.shown = shown;
     cx.notify();
   }
