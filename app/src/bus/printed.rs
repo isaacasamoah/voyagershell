@@ -1,7 +1,7 @@
 use super::plans::{Author, who};
 use serde::Serialize;
 use std::{fmt::Write as _, num::NonZeroUsize};
-use voyager_contract::bus::{ItemState, ItemView, PlanView, Proof, Proofs, Sender};
+use voyager_contract::bus::{ItemState, ItemView, PlanView, Proof, Proofs, Sender, SessionName};
 
 #[derive(Debug, Serialize)]
 #[serde(tag = "kind", rename_all = "kebab-case")]
@@ -14,15 +14,20 @@ pub enum Printed {
 }
 
 #[must_use]
-pub fn printed(named: Option<&str>, plans: &[PlanView], unread: usize) -> Printed {
+pub fn printed(
+    named: Option<&str>,
+    plans: &[PlanView],
+    unread: usize,
+    here: &SessionName,
+) -> Printed {
     let mut picture = Vec::new();
     for plan in plans {
-        picture.push(heading(plan));
+        picture.push(heading(plan, here));
         if named.is_some() {
             picture.extend(
                 plan.items
                     .iter()
-                    .map(|item| format!("  {}", line(item, &plan.owner))),
+                    .map(|item| format!("  {}", line(item, &plan.owner, here))),
             );
         }
     }
@@ -32,11 +37,11 @@ pub fn printed(named: Option<&str>, plans: &[PlanView], unread: usize) -> Printe
     }
 }
 
-fn heading(plan: &PlanView) -> String {
+fn heading(plan: &PlanView, here: &SessionName) -> String {
     let tally = plan.tally();
     let mut line = format!(
         "{}: {} ({}), {} of {} done",
-        who(&plan.owner),
+        who(&plan.owner, here),
         plan.title,
         plan.id,
         tally.done,
@@ -58,7 +63,7 @@ fn heading(plan: &PlanView) -> String {
     line
 }
 
-fn line(item: &ItemView, owner: &Sender) -> String {
+fn line(item: &ItemView, owner: &Sender, here: &SessionName) -> String {
     let (label, mut notes) = match &item.state {
         ItemState::Open { reopened: None } => ("open", Vec::new()),
         ItemState::Open {
@@ -74,7 +79,7 @@ fn line(item: &ItemView, owner: &Sender) -> String {
             };
             let mut notes = shown(proof);
             if Author::from(by) != Author::from(owner) {
-                notes.push(format!("Ticked by {}", who(by)));
+                notes.push(format!("Ticked by {}", who(by, here)));
             }
             (label, notes)
         }
@@ -105,8 +110,18 @@ fn shown(proofs: &Proofs) -> Vec<String> {
         .as_slice()
         .iter()
         .map(|proof| match proof {
-            Proof::Ran { command, exit } => format!("Ran {command}, exit {exit}"),
-            Proof::Commit { folder, hash } => format!("Commit {hash} in {}", folder.display()),
+            Proof::Ran { command, exit } => {
+                let lines: Vec<&str> = command
+                    .as_str()
+                    .lines()
+                    .map(str::trim)
+                    .filter(|line| !line.is_empty())
+                    .collect();
+                format!("Ran {}, exit {exit}", lines.join(" "))
+            }
+            Proof::Commit { folder, hash } => {
+                format!("Commit {hash} in {}", folder.as_path().display())
+            }
             Proof::Link { url } => format!("Link {url}"),
             Proof::Seen { what } => format!("Saw {what}"),
             Proof::Unchecked { why } if checked => format!("Not checked: {why}"),

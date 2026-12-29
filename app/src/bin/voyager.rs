@@ -5,7 +5,7 @@ use std::{
 use voyager_app::voyager::agent::Hooked;
 use voyager_contract::{
     Context, Outcome, Reply, Request, Unapplied,
-    bus::Draft,
+    bus::{Draft, SessionName},
     content,
     socket::{SendRequest, SocketReply, SocketRequest, VesselRequest},
     worktree,
@@ -427,7 +427,10 @@ fn main() -> ExitCode {
                         SocketRequest::Agents { named } => named.as_deref(),
                         _ => None,
                     };
-                    serde_json::to_string_pretty(&voyager_app::bus::printed(named, plans, *unread))
+                    let here = SessionName(std::env::var("HC_SESSION").unwrap_or_default());
+                    serde_json::to_string_pretty(&voyager_app::bus::printed(
+                        named, plans, *unread, &here,
+                    ))
                 }
                 other => serde_json::to_string_pretty(other),
             };

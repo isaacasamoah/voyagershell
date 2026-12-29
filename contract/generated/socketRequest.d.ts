@@ -439,7 +439,7 @@ export type Step =
     };
 export type Proof =
   | {
-      command: Line;
+      command: Command;
       exit: number;
       kind: "ran";
     }
@@ -460,6 +460,7 @@ export type Proof =
       kind: "unchecked";
       why: Line;
     };
+export type Command = string;
 export type Proofs = Proof[];
 export type Receiver =
   | ("person" | "voyager")

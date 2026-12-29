@@ -3,7 +3,7 @@ use voyager_contract::{
     Layout, Placement, VesselId,
     bus::{
         Dropped, Entry, Item, ItemId, ItemState, ItemView, Line, PlanId, PlanView, RouteName, Say,
-        Sender, Step,
+        Sender, SessionName, Step,
     },
 };
 
@@ -11,7 +11,7 @@ use voyager_contract::{
 pub(super) enum Author {
     Person,
     Voyager,
-    Vessel(String),
+    Vessel(SessionName, String),
     Route(RouteName),
 }
 
@@ -20,7 +20,7 @@ impl From<&Sender> for Author {
         match sender {
             Sender::Person => Self::Person,
             Sender::Voyager => Self::Voyager,
-            Sender::Vessel(sender) => Self::Vessel(sender.vessel.0.clone()),
+            Sender::Vessel(sender) => Self::Vessel(sender.session.clone(), sender.vessel.0.clone()),
             Sender::Route(sender) => Self::Route(sender.route.clone()),
         }
     }
@@ -33,6 +33,19 @@ pub(super) struct Plans {
 }
 
 impl Plans {
+    pub(super) fn permits(&self, entry: &Entry, here: &SessionName) -> Result<(), String> {
+        if let Say::Plan { id, .. } = &entry.say
+            && let Some(held) = self.get(id)
+            && Author::from(&held.owner) != Author::from(&entry.from)
+        {
+            return Err(format!(
+                "Plan \"{id}\" belongs to {}. Send take for it first, or pick another id",
+                who(&held.owner, here)
+            ));
+        }
+        Ok(())
+    }
+
     pub(super) fn apply(&self, entry: &Entry) -> Result<PlanView, String> {
         let mut plan = match &entry.say {
             Say::Plan {
@@ -43,14 +56,6 @@ impl Plans {
             } => {
                 once_each(items.iter().map(|item| &item.id))?;
                 let held = self.get(id);
-                if let Some(held) = held
-                    && Author::from(&held.owner) != Author::from(&entry.from)
-                {
-                    return Err(format!(
-                        "Plan \"{id}\" belongs to {}. Send take for it first, or pick another id",
-                        who(&held.owner)
-                    ));
-                }
                 PlanView {
                     id: id.clone(),
                     title: title.clone(),
@@ -111,6 +116,7 @@ impl Plans {
     pub(super) fn read(
         &self,
         layout: &Layout,
+        here: &SessionName,
         named: Option<&str>,
     ) -> Result<Vec<PlanView>, String> {
         let latest_first = self.oldest_first.values().rev();
@@ -118,7 +124,7 @@ impl Plans {
             let mut owners = HashSet::new();
             return Ok(latest_first
                 .filter(|plan| owners.insert(Author::from(&plan.owner)))
-                .map(|plan| view(plan, layout))
+                .map(|plan| view(plan, layout, here))
                 .filter(|plan| plan.placed || plan.finished_ms.is_none())
                 .collect());
         };
@@ -127,7 +133,7 @@ impl Plans {
         let mut names = BTreeSet::new();
         let mut found = Vec::new();
         for held in latest_first {
-            let shown = view(held, layout);
+            let shown = view(held, layout, here);
             let owned_by_it = match (&held.owner, &shown.owner) {
                 (Sender::Vessel(saved), Sender::Vessel(current)) => {
                     is(&current.vessel.0)
@@ -144,7 +150,7 @@ impl Plans {
                     .name
                     .as_ref()
                     .map_or_else(|| sender.vessel.0.clone(), ToString::to_string),
-                other => who(other),
+                other => who(other, here),
             });
             if owned_by_it || is(held.id.as_str()) {
                 found.push(shown);
@@ -186,14 +192,21 @@ impl Plans {
     }
 }
 
-pub(super) fn who(sender: &Sender) -> String {
+pub(super) fn who(sender: &Sender, here: &SessionName) -> String {
     match sender {
         Sender::Person => "the person".into(),
         Sender::Voyager => "Voyager".into(),
-        Sender::Vessel(sender) => match &sender.name {
-            Some(name) => format!("{name} ({})", sender.vessel.0),
-            None => sender.vessel.0.clone(),
-        },
+        Sender::Vessel(sender) => {
+            let vessel = if &sender.session == here {
+                sender.vessel.0.clone()
+            } else {
+                format!("{} in {}", sender.vessel.0, sender.session.0)
+            };
+            match &sender.name {
+                Some(name) => format!("{name} ({vessel})"),
+                None => vessel,
+            }
+        }
         Sender::Route(sender) => format!("route {}", sender.route),
     }
 }
@@ -211,11 +224,12 @@ pub(super) fn placement<'a>(layout: &'a Layout, vessel: &VesselId) -> Option<&'a
         .find(|placement| &placement.vessel == vessel)
 }
 
-fn view(plan: &PlanView, layout: &Layout) -> PlanView {
+fn view(plan: &PlanView, layout: &Layout, here: &SessionName) -> PlanView {
     let mut view = plan.clone();
     view.placed = true;
     if let Sender::Vessel(sender) = &mut view.owner {
-        match placement(layout, &sender.vessel) {
+        let resident = &sender.session == here;
+        match placement(layout, &sender.vessel).filter(|_| resident) {
             Some(placed) => {
                 if let Ok(name) = Line::try_from(placed.name.clone()) {
                     sender.name = Some(name);

@@ -90,16 +90,22 @@ test("an entry from the voyager command names its kind and proof and no sender",
   assert.equal(socketRequest(send({ ...step, now: { is: "done" } })), false);
   assert.equal(socketRequest({ command: "agents" }), true);
   assert.equal(socketRequest({ command: "agents", named: 4 }), false);
+  const graph = { vessel: "vessel-1", session: "voyager-a", name: "graph" };
   const plan = {
     id: "git-graph",
     title: "Git graph",
-    owner: { vessel: "vessel-1", name: "graph" },
+    owner: graph,
     placed: true,
     submittedMs: 1798761600000,
     changedMs: 1798761600000,
     items: [{ id: "proofs", text: "Two proofs", state: { is: "never-done" } }],
   };
   assert.equal(socketReply({ kind: "agents", plans: [plan], unread: 0 }), true);
+  const nowhere = { ...plan, owner: { vessel: "vessel-1", name: "graph" } };
+  assert.equal(
+    socketReply({ kind: "agents", plans: [nowhere], unread: 0 }),
+    false,
+  );
   assert.equal(
     socketReply({ kind: "agents", plans: [plan], unread: -1 }),
     false,

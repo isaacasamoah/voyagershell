@@ -71,6 +71,7 @@ impl Owner {
                 load(core, &self.cwd, &self.layout, self.version)?;
             let mut home_terminal = None;
             if missing {
+                layout.next_id = self.sockets.bus().first_id();
                 let request_id = format!("home-{}", self.client.request_id());
                 let (created, id) =
                     structure::first_voyage(layout, &self.cwd, &start_operation(&request_id))?;

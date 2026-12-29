@@ -2,10 +2,15 @@ use crate::VesselId;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
-use std::{fmt, path::PathBuf, str::FromStr};
+use std::{
+    convert::identity,
+    fmt,
+    path::{Path, PathBuf},
+    str::FromStr,
+};
 
-macro_rules! line {
-    ($name:ident, $what:literal) => {
+macro_rules! text {
+    ($name:ident, $what:literal, $kept:expr) => {
         #[derive(
             Clone, Debug, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize, JsonSchema,
         )]
@@ -22,11 +27,11 @@ macro_rules! line {
             type Error = String;
 
             fn try_from(value: String) -> Result<Self, String> {
-                let words: Vec<&str> = value.split_whitespace().collect();
-                if words.is_empty() {
+                let kept: String = $kept(value);
+                if kept.trim().is_empty() {
                     return Err(concat!($what, " is empty").into());
                 }
-                Ok(Self(words.join(" ")))
+                Ok(Self(kept))
             }
         }
 
@@ -44,11 +49,51 @@ macro_rules! line {
     };
 }
 
-line!(Line, "a line of text");
-line!(PlanId, "a plan id");
-line!(ItemId, "an item id");
-line!(RoleName, "a role name");
-line!(RouteName, "a route name");
+text!(Line, "a line of text", one_line);
+text!(PlanId, "a plan id", one_line);
+text!(ItemId, "an item id", one_line);
+text!(RoleName, "a role name", one_line);
+text!(RouteName, "a route name", one_line);
+text!(Command, "a command", identity);
+
+fn one_line(text: String) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, Hash, PartialEq, Serialize, JsonSchema)]
+#[serde(transparent)]
+pub struct SessionName(pub String);
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, JsonSchema)]
+#[serde(try_from = "PathBuf", into = "PathBuf")]
+#[schemars(with = "String")]
+pub struct Folder(PathBuf);
+
+impl Folder {
+    pub fn as_path(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl TryFrom<PathBuf> for Folder {
+    type Error = String;
+
+    fn try_from(value: PathBuf) -> Result<Self, String> {
+        if value.is_absolute() {
+            Ok(Self(value))
+        } else {
+            Err(format!(
+                "folder {value:?} is relative; give its absolute path"
+            ))
+        }
+    }
+}
+
+impl From<Folder> for PathBuf {
+    fn from(value: Folder) -> Self {
+        value.0
+    }
+}
 
 #[derive(Clone, Debug, Deserialize, Eq, Hash, PartialEq, Serialize, JsonSchema)]
 #[serde(try_from = "String", into = "String")]
@@ -133,6 +178,7 @@ pub enum Sender {
 #[serde(deny_unknown_fields)]
 pub struct VesselSender {
     pub vessel: VesselId,
+    pub session: SessionName,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<Line>,
 }
@@ -184,7 +230,7 @@ pub enum Say {
         title: Line,
         items: Vec<Item>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        folder: Option<PathBuf>,
+        folder: Option<Folder>,
     },
     Step {
         plan: PlanId,
@@ -204,6 +250,18 @@ pub enum Say {
     Take {
         plan: PlanId,
     },
+}
+
+impl Say {
+    pub fn plan(&self) -> &PlanId {
+        match self {
+            Self::Plan { id, .. } => id,
+            Self::Step { plan, .. }
+            | Self::Change { plan, .. }
+            | Self::Finish { plan }
+            | Self::Take { plan } => plan,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, JsonSchema)]
@@ -270,12 +328,12 @@ impl From<Proofs> for Vec<Proof> {
 #[serde(tag = "kind", rename_all = "kebab-case", deny_unknown_fields)]
 pub enum Proof {
     Ran {
-        command: Line,
+        command: Command,
         #[schemars(transform = unformatted)]
         exit: i32,
     },
     Commit {
-        folder: PathBuf,
+        folder: Folder,
         hash: Line,
     },
     Link {
@@ -358,7 +416,7 @@ pub struct PlanView {
     pub owner: Sender,
     pub placed: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub folder: Option<PathBuf>,
+    pub folder: Option<Folder>,
     #[schemars(transform = unformatted)]
     pub submitted_ms: u64,
     #[schemars(transform = unformatted)]

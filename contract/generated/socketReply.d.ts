@@ -229,7 +229,7 @@ export type Sender = ("person" | "voyager") | VesselSender | RouteSender;
 export type RouteName = string;
 export type Proof =
   | {
-      command: Line;
+      command: Command;
       exit: number;
       kind: "ran";
     }
@@ -250,6 +250,7 @@ export type Proof =
       kind: "unchecked";
       why: Line;
     };
+export type Command = string;
 export type Proofs = Proof[];
 
 export interface VesselStatus {
@@ -461,6 +462,7 @@ export interface ItemView {
 }
 export interface VesselSender {
   name?: Line | null;
+  session: string;
   vessel: string;
 }
 export interface RouteSender {

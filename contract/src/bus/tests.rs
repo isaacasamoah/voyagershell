@@ -91,9 +91,10 @@ fn every_sender_reads_back_as_itself() {
         (
             Sender::Vessel(VesselSender {
                 vessel: VesselId("vessel-3".into()),
+                session: SessionName("voyager-a".into()),
                 name: Some(Line::try_from("graph".to_owned()).unwrap()),
             }),
-            json!({"vessel":"vessel-3","name":"graph"}),
+            json!({"vessel":"vessel-3","session":"voyager-a","name":"graph"}),
         ),
         (
             Sender::Route(RouteSender {
@@ -105,6 +106,39 @@ fn every_sender_reads_back_as_itself() {
         assert_eq!(serde_json::to_value(&sender).unwrap(), written);
         assert_eq!(serde_json::from_value::<Sender>(written).unwrap(), sender);
     }
+}
+
+#[test]
+fn a_saved_vessel_sender_always_names_its_session() {
+    let error = serde_json::from_value::<VesselSender>(json!({"vessel":"vessel-3"})).unwrap_err();
+    assert!(error.to_string().contains("missing field `session`"));
+}
+
+#[test]
+fn a_folder_is_absolute_in_a_plan_and_in_a_commit() {
+    let plan =
+        |folder: &str| json!({"kind":"plan","id":"p","title":"T","items":[],"folder":folder});
+    let commit = |folder: &str| tick(&json!([{"kind":"commit","folder":folder,"hash":"abc123"}]));
+    for entry in [plan("/work"), commit("/work")] {
+        assert!(draft(&entry).is_ok(), "{entry}");
+    }
+    for entry in [plan("."), commit("work/app"), commit("")] {
+        let message = refusal(&entry);
+        assert!(
+            message.contains("is relative; give its absolute path"),
+            "{entry}: {message}"
+        );
+    }
+}
+
+#[test]
+fn a_command_is_kept_exactly_as_sent_and_a_blank_one_is_refused() {
+    let sent = " grep 'a  b' x \\\n\t&& cargo test\n";
+    let entry = tick(&json!([{"kind":"ran","command":sent,"exit":0}]));
+    let written = serde_json::to_value(draft(&entry).unwrap()).unwrap();
+    assert_eq!(written["say"]["now"]["proof"][0]["command"], sent);
+    let blank = tick(&json!([{"kind":"ran","command":" \n","exit":0}]));
+    assert!(refusal(&blank).contains("a command is empty"));
 }
 
 #[test]

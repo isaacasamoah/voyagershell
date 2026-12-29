@@ -15,7 +15,7 @@ use std::{
 use store::{Failed, Opened, Store};
 use voyager_contract::{
     Layout, VesselId,
-    bus::{Entry, EntryId, Line, PlanView, Sender, VesselSender},
+    bus::{Entry, EntryId, Line, PlanView, Sender, SessionName, VesselSender},
     socket::SendRequest,
 };
 
@@ -25,15 +25,16 @@ pub enum Unsaved {
     Unknown(String),
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug)]
 pub struct Bus {
+    session: SessionName,
+    profile: Option<PathBuf>,
     record: Arc<Mutex<Record>>,
     layout: Arc<Mutex<Arc<Layout>>>,
 }
 
 #[derive(Debug, Default)]
 struct Record {
-    profile: Option<PathBuf>,
     memory: Option<Memory>,
     told: bool,
 }
@@ -72,8 +73,8 @@ impl Memory {
 }
 
 impl Record {
-    fn memory(&mut self) -> Result<&mut Memory, String> {
-        let Some(profile) = &self.profile else {
+    fn memory(&mut self, profile: Option<&Path>) -> Result<&mut Memory, String> {
+        let Some(profile) = profile else {
             return Err("Plans are kept in a profile, and this app has none".into());
         };
         let memory = match self.memory.take() {
@@ -102,30 +103,35 @@ impl Record {
 
 impl Bus {
     #[must_use]
-    pub fn open(profile: &Path) -> Self {
-        let bus = Self::unloaded(profile);
-        let early = bus.clone();
-        std::thread::spawn(move || {
-            if let Err(error) = early.record().memory() {
-                eprintln!("{error}");
-            }
-        });
+    pub fn open(profile: Option<&Path>, session: &str) -> Self {
+        let bus = Self::unloaded(profile, session);
+        if bus.profile.is_some() {
+            let early = bus.clone();
+            std::thread::spawn(move || {
+                if let Err(error) = early.record().memory(early.profile.as_deref()) {
+                    eprintln!("{error}");
+                }
+            });
+        }
         bus
     }
 
-    fn unloaded(profile: &Path) -> Self {
+    fn unloaded(profile: Option<&Path>, session: &str) -> Self {
         Self {
-            record: Arc::new(Mutex::new(Record {
-                profile: Some(profile.to_owned()),
-                ..Record::default()
-            })),
+            session: SessionName(session.into()),
+            profile: profile.map(Path::to_owned),
+            record: Arc::default(),
             layout: Arc::default(),
         }
     }
 
     #[must_use]
-    pub fn unbound() -> Self {
-        Self::default()
+    pub fn first_id(&self) -> u64 {
+        let recorded = self
+            .profile
+            .as_ref()
+            .is_some_and(|profile| profile.join(store::FOLDER).try_exists().unwrap_or(true));
+        if recorded { now_ms() } else { 0 }
     }
 
     pub fn follow(&self, layout: &Arc<Layout>) {
@@ -137,6 +143,7 @@ impl Bus {
         let layout = self.layout().clone();
         Sender::Vessel(VesselSender {
             vessel: vessel.clone(),
+            session: self.session.clone(),
             name: plans::placement(&layout, vessel)
                 .and_then(|placed| Line::try_from(placed.name.clone()).ok()),
         })
@@ -144,11 +151,16 @@ impl Bus {
 
     pub fn send(&self, from: Sender, request: SendRequest) -> Result<EntryId, Unsaved> {
         let mut record = self.record();
-        let memory = record.memory().map_err(refused)?;
+        let memory = record.memory(self.profile.as_deref()).map_err(refused)?;
         let SendRequest { request_id, draft } = request;
         let key = (Author::from(&from), request_id);
         if let Some(id) = memory.sent.get(&key) {
             return Ok(id.clone());
+        }
+        if draft.to.is_some() {
+            return Err(refused(
+                "`to` does nothing yet, so nobody would receive this; send it without `to`".into(),
+            ));
         }
         let entry = Entry {
             id: memory.store.next(),
@@ -160,6 +172,10 @@ impl Bus {
             cause: None,
             say: draft.say,
         };
+        memory
+            .plans
+            .permits(&entry, &self.session)
+            .map_err(refused)?;
         let plan = memory.plans.apply(&entry).map_err(refused)?;
         if let Err(failed) = memory.store.append(&entry) {
             record.memory = None;
@@ -173,8 +189,11 @@ impl Bus {
     pub fn plans(&self, named: Option<&str>) -> Result<(Vec<PlanView>, usize), String> {
         let layout = self.layout().clone();
         let mut record = self.record();
-        let memory = record.memory()?;
-        Ok((memory.plans.read(&layout, named)?, memory.unread))
+        let memory = record.memory(self.profile.as_deref())?;
+        Ok((
+            memory.plans.read(&layout, &self.session, named)?,
+            memory.unread,
+        ))
     }
 
     fn record(&self) -> MutexGuard<'_, Record> {

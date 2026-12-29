@@ -338,3 +338,40 @@ fn an_exit_closure_is_dropped_while_voyager_quits() {
     quiet();
     assert!(script.requests("doc.set").is_empty());
 }
+
+fn first_vessel_number(name: &str, saved: Option<serde_json::Value>, recorded: bool) -> u64 {
+    let profile = std::env::temp_dir().join(format!("{name}-{}", std::process::id()));
+    std::fs::create_dir_all(&profile).unwrap();
+    if recorded {
+        std::fs::create_dir_all(profile.join("record")).unwrap();
+    }
+    let script = plant(name, |_, _, _| None);
+    if let Some(saved) = saved {
+        script.seed_document(DOCUMENT, saved);
+    }
+    let client = Client::open_with_profile(name.into(), "/tmp".into(), profile.clone());
+    let inspected = client.inspect().unwrap();
+    assert_eq!(inspected.status, Outcome::Applied, "{inspected:?}");
+    std::fs::remove_dir_all(profile).unwrap();
+    let vessel = &terminals(&inspected.layout)[0].0;
+    vessel.rsplit('-').next().unwrap().parse().unwrap()
+}
+
+#[test]
+fn a_lost_or_unreadable_workspace_never_gives_a_vessel_an_id_the_record_may_hold() {
+    let now = || {
+        u64::try_from(
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_millis(),
+        )
+        .unwrap()
+    };
+    let unreadable = Some(json!("not a workspace"));
+    assert!(first_vessel_number("voyager-scripted-first", None, false) < 100);
+    let before = now();
+    let lost = first_vessel_number("voyager-scripted-lost", None, true);
+    let fresh = first_vessel_number("voyager-scripted-unreadable", unreadable, true);
+    assert!(lost > before && fresh > before, "{before}: {lost}, {fresh}");
+}

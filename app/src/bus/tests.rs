@@ -7,6 +7,10 @@ use voyager_contract::{
     bus::{ItemState, ItemView, Proof},
 };
 
+mod sending;
+
+const SESSION: &str = "voyager-test";
+
 struct Profile(PathBuf);
 
 impl Profile {
@@ -23,7 +27,19 @@ impl Profile {
     }
 
     fn open(&self) -> Bus {
-        Bus::open(&self.0)
+        self.open_in(SESSION)
+    }
+
+    fn open_in(&self, session: &str) -> Bus {
+        Bus::open(Some(&self.0), session)
+    }
+
+    fn entries(&self) -> Vec<Entry> {
+        self.held()
+            .split(|byte| *byte == b'\n')
+            .filter(|line| !line.is_empty())
+            .map(|line| serde_json::from_slice(line).unwrap())
+            .collect()
     }
 
     fn month(&self) -> PathBuf {
@@ -49,6 +65,7 @@ impl Drop for Profile {
 fn vessel(id: &str) -> Sender {
     Sender::Vessel(VesselSender {
         vessel: VesselId(id.into()),
+        session: SessionName(SESSION.into()),
         name: None,
     })
 }
@@ -141,7 +158,7 @@ fn open() -> ItemState {
 
 fn lines(bus: &Bus, named: Option<&str>) -> Value {
     let (plans, unread) = bus.plans(named).unwrap();
-    serde_json::to_value(printed(named, &plans, unread)).unwrap()
+    serde_json::to_value(printed(named, &plans, unread, &bus.session)).unwrap()
 }
 
 fn canvas(seats: &[(&str, &str)]) -> Arc<Layout> {
@@ -321,12 +338,7 @@ fn the_record_is_in_a_private_folder_one_entry_on_each_line() {
         .permissions()
         .mode();
     assert_eq!(mode & 0o777, 0o700);
-    let entries: Vec<Entry> = profile
-        .held()
-        .split(|byte| *byte == b'\n')
-        .filter(|line| !line.is_empty())
-        .map(|line| serde_json::from_slice(line).unwrap())
-        .collect();
+    let entries = profile.entries();
     assert_eq!(entries.len(), 2);
     assert_eq!((&entries[0].id, &entries[0].from), (&id, &from));
 }
@@ -390,7 +402,7 @@ fn a_write_that_fails_partway_is_cut_back_and_refused() {
 #[test]
 fn a_write_that_cannot_be_cut_back_is_unknown_and_the_record_is_read_again() {
     let profile = Profile::new();
-    let bus = Bus::unloaded(&profile.0);
+    let bus = Bus::unloaded(Some(&profile.0), SESSION);
     sent(&bus, &author(), &graph());
     let month = profile.month();
     let aside = profile.0.join("aside");
@@ -703,7 +715,7 @@ fn a_reading_shows_each_owners_latest_plan_and_a_name_shows_every_match() {
 
 #[test]
 fn an_app_with_no_profile_refuses_with_a_plain_reason() {
-    let bus = Bus::unbound();
+    let bus = Bus::open(None, SESSION);
     let message = refusal(&bus, &author(), &graph());
     assert_eq!(
         message,

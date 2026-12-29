@@ -110,6 +110,9 @@
       ],
       "type": "object"
     },
+    "Command": {
+      "type": "string"
+    },
     "Context": {
       "oneOf": [
         {
@@ -1197,7 +1200,7 @@
           "additionalProperties": false,
           "properties": {
             "command": {
-              "$ref": "#/definitions/Line"
+              "$ref": "#/definitions/Command"
             },
             "exit": {
               "type": "integer"
@@ -1948,12 +1951,16 @@
             }
           ]
         },
+        "session": {
+          "type": "string"
+        },
         "vessel": {
           "type": "string"
         }
       },
       "required": [
-        "vessel"
+        "vessel",
+        "session"
       ],
       "type": "object"
     },

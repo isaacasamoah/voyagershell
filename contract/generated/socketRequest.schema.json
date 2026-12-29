@@ -918,6 +918,9 @@
       ],
       "type": "object"
     },
+    "Command": {
+      "type": "string"
+    },
     "ContentDestination": {
       "oneOf": [
         {
@@ -1471,7 +1474,7 @@
           "additionalProperties": false,
           "properties": {
             "command": {
-              "$ref": "#/definitions/Line"
+              "$ref": "#/definitions/Command"
             },
             "exit": {
               "type": "integer"

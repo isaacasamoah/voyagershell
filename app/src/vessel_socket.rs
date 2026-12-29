@@ -78,6 +78,10 @@ impl Sockets {
         &self.binding
     }
 
+    pub(crate) fn bus(&self) -> &Bus {
+        &self.services.bus
+    }
+
     pub(crate) fn turns(&self) -> Arc<Mutex<TurnLedger>> {
         self.replies.turns()
     }

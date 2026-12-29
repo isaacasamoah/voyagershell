@@ -120,7 +120,7 @@ pub(super) fn services(call: &Call) -> Services {
         tools: Arc::new(Refusing),
         profile: None,
         settings: crate::settings::Store::unbound(),
-        bus: crate::bus::Bus::unbound(),
+        bus: crate::bus::Bus::open(None, "voyager-test"),
     }
 }
 
@@ -593,7 +593,7 @@ fn a_send_is_signed_by_the_terminal_it_came_from_and_never_reaches_core() {
     std::fs::create_dir_all(&profile).unwrap();
     let (call, seen) = recorded();
     let services = Services {
-        bus: crate::bus::Bus::open(&profile),
+        bus: crate::bus::Bus::open(Some(&profile), "voyager-test"),
         ..services(&call)
     };
     let mut model = crate::workspace::Model::default();
@@ -646,6 +646,7 @@ fn a_send_is_signed_by_the_terminal_it_came_from_and_never_reaches_core() {
                 "mine",
                 Sender::Vessel(voyager_contract::bus::VesselSender {
                     vessel: shell.vessel.clone(),
+                    session: voyager_contract::bus::SessionName("voyager-test".into()),
                     name: Some(shell.name.clone().try_into().unwrap()),
                 })
             ),
