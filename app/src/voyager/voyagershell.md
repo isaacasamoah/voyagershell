@@ -49,7 +49,7 @@ hc kill <terminal id>
 
 ## Make a Vessel type
 
-A Vessel type is a folder in `vessels` in the profile folder. It needs no build and no restart. A script draws anything you like. A manifest draws only its data, and buttons that change it.
+A Vessel type is a folder in `vessels` in the profile folder. It needs no build and no restart. It holds a script, which can draw anything, or a manifest.
 
 ### With a script
 
@@ -66,7 +66,7 @@ A Vessel type is a folder in `vessels` in the profile folder. It needs no build 
 
 4. Place one as step 3 below shows, with `"typeId":"tally"`.
 
-A saved edit appears by itself, and the script starts again. If the new version can't start, the last good one stays and the Vessel says why. A call that runs for more than 30 ms is stopped, so split long work with `await cx.sleep(1)`.
+A saved edit appears by itself, and the script starts again. If the new version can't start, the last good one stays and the Vessel says why. A call that runs for more than 30 ms is stopped.
 
 ### With a manifest
 

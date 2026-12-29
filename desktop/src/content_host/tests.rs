@@ -76,14 +76,15 @@ impl Scene {
         view.read_with(cx, |view, _| view.engine())
     }
 
-    fn says(&self, words: &str) -> bool {
+    fn says(&self, role: Role, words: &str) -> bool {
         fs::read(self.profile.join("frame.json"))
             .ok()
             .and_then(|bytes| serde_json::from_slice::<Frame>(&bytes).ok())
             .is_some_and(|frame| {
-                frame.elements.iter().any(|element| {
-                    element.role == Role::VesselPart && element.label.as_deref() == Some(words)
-                })
+                frame
+                    .elements
+                    .iter()
+                    .any(|element| element.role == role && element.label.as_deref() == Some(words))
             })
     }
 
@@ -273,7 +274,9 @@ fn a_vessel_follows_its_package_out_and_back() {
         let type_id = || "still".to_owned();
         let engine = scene.started(&vessel, cx).await;
         scene
-            .until(cx, "the script drawing", |_| scene.says("drawn"))
+            .until(cx, "the script drawing", |_| {
+                scene.says(Role::VesselPart, "drawn")
+            })
             .await;
 
         scene.host.look_up_again();
@@ -286,7 +289,11 @@ fn a_vessel_follows_its_package_out_and_back() {
         scene.host.look_up_again();
         scene
             .until(cx, "the script ending", |_| {
-                engine.upgrade().is_none() && !scene.says("drawn")
+                engine.upgrade().is_none()
+                    && scene.says(
+                        Role::VesselProblem,
+                        "Still isn't installed. Anything it saved is still there.",
+                    )
             })
             .await;
 
@@ -296,7 +303,9 @@ fn a_vessel_follows_its_package_out_and_back() {
         );
         scene.host.look_up_again();
         scene
-            .until(cx, "the script drawing again", |_| scene.says("drawn"))
+            .until(cx, "the script drawing again", |_| {
+                scene.says(Role::VesselPart, "drawn")
+            })
             .await;
     });
 }

@@ -1,13 +1,13 @@
 diff --git a/desktop/src/script_vessel.rs b/desktop/src/script_vessel.rs
-index 6318a3c2..7b2a9524 100644
+index b756c793..dc7ba9dd 100644
 --- a/desktop/src/script_vessel.rs
 +++ b/desktop/src/script_vessel.rs
-@@ -188,7 +188,7 @@ impl ScriptVessel {
+@@ -242,7 +242,7 @@ impl ScriptVessel {
  
      fn observe(&mut self, settled: Option<&Source>, cx: &mut Context<Self>) {
-         if let Some(source) = settled
--            && self.latest.as_ref() != Some(source)
-+            && self.latest.is_none()
-         {
-             self.latest = Some(source.clone());
-             self.waiting = self.latest.clone();
+         if let Some(source) = settled {
+-            if self.latest.as_ref() != Some(source) {
++            if self.latest.is_none() {
+                 self.latest = Some(source.clone());
+                 self.reload(cx);
+             }

@@ -1,11 +1,12 @@
 use super::terminal_input::type_into_cat;
-use super::vessel_packages::{made, open_picker};
+use super::vessel_packages::{made, open_picker, package as send_package};
+use super::voyager_do::Voyager;
 use super::{Cases, Verdict, cases};
 use crate::inspection::Target;
 use crate::native::{Native, Terminal};
 use anyhow::{Context as _, Result, ensure};
 use std::fs;
-use voyager_contract::{RenameTarget, VesselId};
+use voyager_contract::{Action, RenameTarget, VesselId};
 
 cases! {
     Opens => "a-script-package-is-offered-by-name-opens-draws-and-counts" setup,
@@ -13,6 +14,7 @@ cases! {
     BrokenEdit serves Principle::WorkIsNeverLost => "a-broken-edit-keeps-the-last-good-version-usable-and-says-what-is-wrong",
     StuckScript serves Principle::ResponsiveAtAnyLoad => "an-endless-loop-is-stopped-with-a-reason-while-typing-beside-it-stays-quick",
     BadPackage => "a-wrong-field-in-vessel-json-is-named-on-screen",
+    PackageRemoved serves Principle::WorkIsNeverLost => "removing-its-package-ends-the-script-and-restoring-it-starts-the-script-again",
     Closing serves Principle::ResponsiveAtAnyLoad => "closing-a-vessel-ends-its-script-and-reopening-starts-it-again",
 }
 
@@ -220,6 +222,41 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
                 draws(native, &vessel, &running),
             )
             .observed("problem", said)
+    })?;
+    cases.check(native, Case::PackageRemoved, |native| {
+        let first = drawn(native)?;
+        let counted = counts(native, &first)?;
+        let voyager = Voyager::bound(native, "vessel-script")?;
+        let type_id = || TYPE.to_owned();
+        let removed = send_package(
+            native,
+            &voyager,
+            Action::RemoveVesselPackage { type_id: type_id() },
+        )?;
+        let said = native
+            .observe("the removed type named inside its Vessel", |seen| {
+                (!seen.shows(&Target::vessel_part(TYPE)))
+                    .then(|| seen.label(&Target::vessel_problem(&vessel)))?
+                    .map(str::to_owned)
+            })
+            .unwrap_or_else(|error| error.to_string());
+        native.keep("removed", &native.window_look()?)?;
+        let restored = send_package(
+            native,
+            &voyager,
+            Action::RestoreVesselPackage { type_id: type_id() },
+        )?;
+        Verdict::new()
+            .expect(
+                "the open Vessel stopped drawing its script and said that its type isn't installed",
+                removed.applied()
+                    && said == "Counter isn't installed. Anything it saved is still there.",
+            )
+            .expect(
+                "restoring the package started the script again from 0 in the same Vessel",
+                counted && restored.applied() && draws(native, &vessel, &first),
+            )
+            .observed("said while removed", said)
     })?;
     cases.check(native, Case::Closing, |native| {
         let first = drawn(native)?;

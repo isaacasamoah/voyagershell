@@ -1,12 +1,12 @@
-diff --git a/app/src/content/manifest/registry.rs b/app/src/content/manifest/registry.rs
-index 1629a636..b2ae4223 100644
---- a/app/src/content/manifest/registry.rs
-+++ b/app/src/content/manifest/registry.rs
-@@ -164,9 +164,7 @@ impl Registry {
+diff --git a/app/src/content/registry.rs b/app/src/content/registry.rs
+index d433a1b0..a7b8f9cc 100644
+--- a/app/src/content/registry.rs
++++ b/app/src/content/registry.rs
+@@ -167,9 +167,7 @@ impl Registry {
                  package.problems.clear();
              }
              Err(problems) => {
--                if matches!(package.listing, Listing::Script { .. }) {
+-                if matches!(package.listing, Listing::Script(_)) {
 -                    package.listing = Listing::Manifest(None);
 -                }
 +                package.listing = Listing::Manifest(None);

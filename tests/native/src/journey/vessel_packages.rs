@@ -192,7 +192,7 @@ fn offered(native: &Native, terminal: &Terminal) -> Result<bool> {
     Ok(listed)
 }
 
-fn package(native: &Native, voyager: &Voyager, action: Action) -> Result<Called> {
+pub(super) fn package(native: &Native, voyager: &Voyager, action: Action) -> Result<Called> {
     let inspected = voyager.inspect(native)?;
     voyager.workspace(native, inspected.version(), serde_json::to_value(action)?)
 }

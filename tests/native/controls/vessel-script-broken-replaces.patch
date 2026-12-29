@@ -1,16 +1,16 @@
 diff --git a/desktop/src/script_vessel.rs b/desktop/src/script_vessel.rs
-index 6318a3c2..9e8ed19c 100644
+index b756c793..7b5afa38 100644
 --- a/desktop/src/script_vessel.rs
 +++ b/desktop/src/script_vessel.rs
-@@ -258,7 +258,10 @@ impl Render for ScriptVessel {
-                     self.problem = None;
-                     self.struck = 0;
-                 }
--                Err(problem) => self.problem = Some(problem),
-+                Err(problem) => {
-+                    self.running = None;
-+                    self.problem = Some(problem);
-+                }
+@@ -283,7 +283,10 @@ impl ScriptVessel {
+                     at: Instant::now(),
+                 });
              }
+-            Err(refused) => self.problem = Some(refused.words),
++            Err(refused) => {
++                self.running = None;
++                self.problem = Some(refused.words);
++            }
          }
-         let frame = div()
+         let took = began.elapsed();
+         cx.spawn(async move |_, cx| {

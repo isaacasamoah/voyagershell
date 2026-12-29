@@ -1,12 +1,20 @@
 diff --git a/desktop/src/script_vessel.rs b/desktop/src/script_vessel.rs
-index 6318a3c2..688c6d3e 100644
+index b756c793..5273e4bc 100644
 --- a/desktop/src/script_vessel.rs
 +++ b/desktop/src/script_vessel.rs
-@@ -104,7 +104,6 @@ impl Running {
-         cx: &mut App,
-     ) -> Result<Self> {
-         let engine = ShellRuntime::new_isolated_with_components(components()?)?;
--        engine.set_limits(LIMITS.engine());
+@@ -116,7 +116,6 @@ impl Running {
+         let engine = components()
+             .and_then(ShellRuntime::new_isolated_with_components)
+             .map_err(|error| format!("{error:#}"))?;
+-        engine.set_limits(starting_limits());
          engine.set_editor_files(false);
-         let view = {
-             let _guard = LoadGuard::enter(policy(serde_json::to_string(data)?)?)?;
+         let view = policy(&package, focus)
+             .and_then(|policy| Self::mount(&engine, folder, policy, window, cx))
+@@ -124,7 +123,6 @@ impl Running {
+                 words: format!("{error:#}"),
+                 limit: engine.retirement().map(|retirement| retirement.last()),
+             })?;
+-        engine.set_limits(limits());
+         Ok(Self {
+             view,
+             engine,
