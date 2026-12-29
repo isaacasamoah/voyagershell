@@ -536,7 +536,7 @@ fn answer(
             }
         }
         SocketRequest::Agents { named: wanted } => match services.bus.plans(wanted.as_deref()) {
-            Ok((plans, unread)) => SocketReply::Agents { plans, unread },
+            Ok(listing) => SocketReply::Agents { listing },
             Err(message) => SocketReply::Refused { message },
         },
     }

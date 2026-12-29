@@ -1,17 +1,18 @@
 diff --git a/app/src/bus/plans.rs b/app/src/bus/plans.rs
-index 4233ff3..4702fc5 100644
+index 7188103..609a9a5 100644
 --- a/app/src/bus/plans.rs
 +++ b/app/src/bus/plans.rs
-@@ -392,10 +392,8 @@ fn changed(
-         }
+@@ -426,10 +426,9 @@ fn change(plan: &mut PlanView, add: &[Item], drop: &[Dropped], by: &Sender) -> R
      }
-     for dropped in drop {
--        let state = ItemState::Dropped {
--            why: Some(dropped.why.clone()),
--        };
--        put(find(&mut plan, &dropped.item)?, state, by);
-+        find(&mut plan, &dropped.item)?;
-+        plan.items.retain(|item| item.id != dropped.item);
+     let places = drop.iter().map(|dropped| position(plan, &dropped.item));
+     let places = places.collect::<Result<Vec<_>, _>>()?;
+-    for (at, dropped) in places.into_iter().zip(drop) {
+-        let why = Some(dropped.why.clone());
+-        let state = ItemState::Settled(Settled::Dropped { why });
+-        put(&mut plan.items[at], state, by);
++    if !places.is_empty() {
++        plan.items
++            .retain(|view| drop.iter().all(|dropped| dropped.item != view.item.id));
      }
-     Ok(plan)
- }
+     if !add.is_empty() {
+         plan.finished = None;

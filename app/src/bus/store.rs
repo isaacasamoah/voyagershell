@@ -1,4 +1,4 @@
-use super::printed::reading;
+use super::{printed::reading, utc};
 use crate::core::CallError;
 use serde::Deserialize;
 use std::{
@@ -12,8 +12,6 @@ use std::{
 use voyager_contract::bus::{Entry, EntryId, ProfileId};
 
 pub(super) const FOLDER: &str = "record";
-
-const DAY_MS: u64 = 86_400_000;
 
 #[derive(Debug)]
 pub(super) struct Store {
@@ -116,7 +114,9 @@ impl Store {
     }
 
     pub(super) fn append(&mut self, entry: &Entry) -> Result<(), CallError> {
-        let path = self.folder.join(month_file(entry.at_ms));
+        let path = self
+            .folder
+            .join(format!("{}.jsonl", utc::month(entry.at_ms)));
         let unsaved = |error: io::Error| {
             CallError::Rejected(format!(
                 "{}. Nothing was saved",
@@ -211,39 +211,4 @@ fn months(folder: &Path) -> io::Result<Vec<PathBuf>> {
         }
     }
     Ok(months)
-}
-
-fn month_file(at_ms: u64) -> String {
-    let days = at_ms / DAY_MS + 719_468;
-    let era = days / 146_097;
-    let day_of_era = days % 146_097;
-    let year_of_era =
-        (day_of_era - day_of_era / 1_460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
-    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
-    let from_march = (5 * day_of_year + 2) / 153;
-    let month = if from_march < 10 {
-        from_march + 3
-    } else {
-        from_march - 9
-    };
-    let year = era * 400 + year_of_era + u64::from(month <= 2);
-    format!("{year:04}-{month:02}.jsonl")
-}
-
-#[cfg(test)]
-mod tests {
-    use super::month_file;
-
-    #[test]
-    fn an_entry_is_filed_under_its_month_in_utc() {
-        for (at_ms, month) in [
-            (0, "1970-01.jsonl"),
-            (1_798_761_599_999, "2026-12.jsonl"),
-            (1_798_761_600_000, "2027-01.jsonl"),
-            (1_835_481_599_999, "2028-02.jsonl"),
-            (1_835_481_600_000, "2028-03.jsonl"),
-        ] {
-            assert_eq!(month_file(at_ms), month, "{at_ms}");
-        }
-    }
 }

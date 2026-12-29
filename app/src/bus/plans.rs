@@ -7,12 +7,12 @@ use std::{
 use voyager_contract::{
     Layout, Placement, VesselId,
     bus::{
-        Dropped, EarlierDrop, Entry, Finished, Item, ItemId, ItemState, ItemView, Line, PlanId,
-        PlanView, Say, Sender, SessionName, Step,
+        Dropped, Earlier, Entry, Finished, Item, ItemId, ItemState, ItemView, Line, PlanId,
+        PlanView, Say, Sender, SessionName, Settled, Step, Unfinished,
     },
 };
 
-const NAMED_IN_A_REFUSAL: usize = 10;
+const LATEST: usize = 10;
 
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub(super) enum Author {
@@ -29,184 +29,224 @@ impl From<&Sender> for Author {
     }
 }
 
+#[derive(Debug)]
+struct Held {
+    number: u64,
+    plan: PlanView,
+    senders: Vec<Sender>,
+}
+
 #[derive(Debug, Default)]
-pub(super) struct Plans(HashMap<PlanId, (u64, PlanView)>);
+pub(super) struct Plans(HashMap<PlanId, Held>);
 
 impl Plans {
     pub(super) fn permits(&self, entry: &Entry, here: &SessionName) -> Result<(), String> {
         if let Say::Plan { id, .. } = &entry.say
-            && let Some(held) = self.get(id)
-            && Author::from(&held.owner) != Author::from(&entry.from)
+            && let Some(Held { plan, .. }) = self.0.get(id)
+            && Author::from(&plan.owner) != Author::from(&entry.from)
         {
             return Err(format!(
                 "Plan \"{id}\" belongs to {}. Send take for it first, or pick another id",
-                who(&held.owner, here)
+                who(&plan.owner, here)
             ));
         }
         Ok(())
     }
 
-    pub(super) fn apply(&self, entry: &Entry) -> Result<PlanView, String> {
+    pub(super) fn apply(&mut self, entry: &Entry) -> Result<(), String> {
         let from = &entry.from;
-        let mut plan = match &entry.say {
+        let id = entry.say.plan();
+        if let Say::Plan {
+            title,
+            items,
+            folder,
+            ..
+        } = &entry.say
+            && !self.0.contains_key(id)
+        {
+            once_each(items.iter().map(|item| &item.id))?;
+            let plan = PlanView {
+                id: id.clone(),
+                title: title.clone(),
+                owner: from.clone(),
+                taken_from: Vec::new(),
+                placed: false,
+                folder: folder.clone(),
+                submitted_ms: entry.at_ms,
+                changed_ms: entry.at_ms,
+                finished: None,
+                items: items.iter().map(|item| fresh(item, from)).collect(),
+            };
+            let held = Held {
+                number: entry.id.number,
+                plan,
+                senders: vec![from.clone()],
+            };
+            self.0.insert(id.clone(), held);
+            return Ok(());
+        }
+        let Some(Held {
+            number,
+            plan,
+            senders,
+        }) = self.0.get_mut(id)
+        else {
+            return Err(self.unknown(id));
+        };
+        let was_finished = plan.finished.is_some();
+        match &entry.say {
             Say::Plan {
-                id,
                 title,
                 items,
                 folder,
+                ..
             } => {
                 once_each(items.iter().map(|item| &item.id))?;
-                let held = self.get(id);
-                PlanView {
-                    id: id.clone(),
-                    title: title.clone(),
-                    owner: from.clone(),
-                    placed: false,
-                    folder: folder.clone(),
-                    submitted_ms: held.map_or(entry.at_ms, |held| held.submitted_ms),
-                    changed_ms: entry.at_ms,
-                    finished: None,
-                    items: match held {
-                        Some(held) => resubmitted(&held.items, items, from),
-                        None => items.iter().map(|item| fresh(item, from)).collect(),
-                    },
-                }
+                plan.title.clone_from(title);
+                plan.folder.clone_from(folder);
+                plan.finished = None;
+                plan.items = resubmitted(mem::take(&mut plan.items), items, from);
             }
-            Say::Step { plan, item, now } => {
-                let mut plan = self.existing(plan)?;
-                if !matches!(now, Step::Done { .. }) {
+            Say::Step { item, now, .. } => {
+                let at = position(plan, item)?;
+                let view = &mut plan.items[at];
+                let state = match now {
+                    Step::Done { proof } => ItemState::Settled(Settled::Done {
+                        proof: proof.clone(),
+                        of: view.item.clone(),
+                    }),
+                    Step::Started {} => ItemState::Unfinished(Unfinished::Started),
+                    Step::Blocked { on } => {
+                        ItemState::Unfinished(Unfinished::Blocked { on: on.clone() })
+                    }
+                    Step::Reopened { why } => ItemState::Unfinished(Unfinished::Open {
+                        reopened: Some(why.clone()),
+                    }),
+                };
+                if matches!(state, ItemState::Unfinished(_)) {
                     plan.finished = None;
                 }
-                let state = match now {
-                    Step::Started {} => ItemState::Started,
-                    Step::Done { proof } => ItemState::Done {
-                        proof: proof.clone(),
-                    },
-                    Step::Blocked { on } => ItemState::Blocked { on: on.clone() },
-                    Step::Reopened { why } => ItemState::Open {
-                        reopened: Some(why.clone()),
-                    },
-                };
-                put(find(&mut plan, item)?, state, from);
-                plan
+                put(view, state, from);
             }
-            Say::Change { plan, add, drop } => changed(self.existing(plan)?, add, drop, from)?,
-            Say::Finish { plan } => {
-                let mut plan = self.existing(plan)?;
+            Say::Change { add, drop, .. } => change(plan, add, drop, from)?,
+            Say::Finish { .. } => {
                 plan.finished.get_or_insert_with(|| Finished {
                     at_ms: entry.at_ms,
                     by: from.clone(),
                 });
-                plan
             }
-            Say::Take { plan } => {
-                let mut plan = self.existing(plan)?;
-                plan.owner = from.clone();
-                plan
-            }
-        };
+            Say::Take { .. } => {}
+        }
+        if Author::from(&plan.owner) == Author::from(from) {
+            plan.owner = from.clone();
+        } else if matches!(entry.say, Say::Plan { .. } | Say::Take { .. }) {
+            plan.taken_from
+                .push(mem::replace(&mut plan.owner, from.clone()));
+        }
         plan.changed_ms = entry.at_ms;
-        Ok(plan)
+        if !was_finished || plan.finished.is_none() {
+            *number = entry.id.number;
+        }
+        if !senders.contains(from) {
+            senders.push(from.clone());
+        }
+        Ok(())
     }
 
-    pub(super) fn keep(&mut self, number: u64, plan: PlanView) {
-        let number = match self.0.get(&plan.id) {
-            Some((ended, held)) if held.finished.is_some() && plan.finished.is_some() => *ended,
-            _ => number,
-        };
-        self.0.insert(plan.id.clone(), (number, plan));
+    pub(super) fn listed(&self, layout: &Layout, here: &SessionName) -> Vec<PlanView> {
+        let latest_first = self.latest_first();
+        let mut shown: HashSet<Author> = latest_first
+            .iter()
+            .filter(|held| held.plan.finished.is_none())
+            .map(|held| Author::from(&held.plan.owner))
+            .collect();
+        latest_first
+            .into_iter()
+            .map(|held| &held.plan)
+            .filter(|plan| {
+                plan.finished.is_none()
+                    || (shown.insert(Author::from(&plan.owner))
+                        && placed(&plan.owner, layout, here))
+            })
+            .map(|plan| view(plan, layout, here))
+            .collect()
     }
 
-    pub(super) fn read(
+    pub(super) fn named(
         &self,
+        wanted: &str,
         layout: &Layout,
         here: &SessionName,
-        named: Option<&str>,
-    ) -> Result<Vec<PlanView>, String> {
-        let latest_first = self.latest_first();
-        let Some(wanted) = named else {
-            let open = |plan: &PlanView| plan.finished.is_none();
-            let mut shown: HashSet<Author> = latest_first
-                .iter()
-                .filter(|plan| open(plan))
-                .map(|plan| Author::from(&plan.owner))
-                .collect();
-            return Ok(latest_first
-                .into_iter()
-                .filter(|plan| open(plan) || shown.insert(Author::from(&plan.owner)))
-                .map(|plan| view(plan, layout, here))
-                .filter(|plan| open(plan) || plan.placed)
-                .collect());
-        };
+    ) -> Result<(Vec<PlanView>, usize), String> {
         let folded = wanted.to_lowercase();
         let is = |text: &str| text.to_lowercase() == folded;
-        let mut names = Vec::new();
+        let called = |sender: &Sender| match renamed(sender, layout, here) {
+            Sender::Voyager => "Voyager".to_owned(),
+            Sender::Vessel(sender) => sender.name.map_or(sender.vessel.0, String::from),
+        };
+        let sent_it = |sender: &Sender| {
+            is(&called(sender))
+                || matches!(sender, Sender::Vessel(sender) if is(&sender.vessel.0)
+                    || sender.name.as_ref().is_some_and(|name| is(name.as_str())))
+        };
+        let latest_first = self.latest_first();
         let mut found = Vec::new();
-        for held in latest_first {
-            let shown = view(held, layout, here);
-            let owned_by_it = match (&held.owner, &shown.owner) {
-                (Sender::Vessel(saved), Sender::Vessel(current)) => {
-                    is(&current.vessel.0)
-                        || [&saved.name, &current.name]
-                            .into_iter()
-                            .flatten()
-                            .any(|name| is(name.as_str()))
+        let mut finished = 0;
+        for Held { plan, senders, .. } in &latest_first {
+            if !is(plan.id.as_str()) {
+                if !senders.iter().any(sent_it) {
+                    continue;
                 }
-                _ => is("voyager"),
-            };
-            names.push(match &shown.owner {
-                Sender::Vessel(sender) => sender
-                    .name
-                    .as_ref()
-                    .map_or_else(|| sender.vessel.0.clone(), ToString::to_string),
-                other => who(other, here),
-            });
-            if owned_by_it || is(held.id.as_str()) {
-                found.push(shown);
+                if plan.finished.is_some() {
+                    finished += 1;
+                    if finished > LATEST {
+                        continue;
+                    }
+                }
             }
+            found.push(view(plan, layout, here));
         }
         if !found.is_empty() {
-            Ok(found)
-        } else if names.is_empty() {
-            Err("No plan has been sent yet".into())
-        } else {
-            let mut told = HashSet::new();
-            names.retain(|name| told.insert(name.clone()));
-            Err(format!(
-                "No plan or agent is called \"{wanted}\". The names are {}",
-                latest(&names)
-            ))
+            return Ok((found, finished.saturating_sub(LATEST)));
         }
+        if latest_first.is_empty() {
+            return Err("No plan has been sent yet".into());
+        }
+        let mut told = HashSet::new();
+        let names: Vec<String> = latest_first
+            .iter()
+            .flat_map(|held| held.senders.iter().rev())
+            .map(called)
+            .filter(|name| told.insert(name.clone()))
+            .collect();
+        Err(format!(
+            "No plan or agent is called \"{wanted}\". The names are {}",
+            latest(&names)
+        ))
     }
 
-    fn latest_first(&self) -> Vec<&PlanView> {
-        let mut held: Vec<&(u64, PlanView)> = self.0.values().collect();
-        held.sort_unstable_by_key(|(number, _)| Reverse(*number));
-        held.into_iter().map(|(_, plan)| plan).collect()
+    fn latest_first(&self) -> Vec<&Held> {
+        let mut held: Vec<&Held> = self.0.values().collect();
+        held.sort_unstable_by_key(|held| Reverse(held.number));
+        held
     }
 
-    fn get(&self, id: &PlanId) -> Option<&PlanView> {
-        self.0.get(id).map(|(_, plan)| plan)
-    }
-
-    fn existing(&self, id: &PlanId) -> Result<PlanView, String> {
-        self.get(id).cloned().ok_or_else(|| {
-            let ids: Vec<&str> = self
-                .latest_first()
-                .into_iter()
-                .map(|plan| plan.id.as_str())
-                .collect();
-            if ids.is_empty() {
-                format!("There is no plan \"{id}\"; no plan has been sent yet")
-            } else {
-                format!("There is no plan \"{id}\". The plans are {}", latest(&ids))
-            }
-        })
+    fn unknown(&self, id: &PlanId) -> String {
+        let latest_first = self.latest_first();
+        let ids: Vec<&str> = latest_first
+            .iter()
+            .map(|held| held.plan.id.as_str())
+            .collect();
+        if ids.is_empty() {
+            format!("There is no plan \"{id}\"; no plan has been sent yet")
+        } else {
+            format!("There is no plan \"{id}\". The plans are {}", latest(&ids))
+        }
     }
 }
 
 fn latest(names: &[impl AsRef<str>]) -> String {
-    let (told, rest) = names.split_at(names.len().min(NAMED_IN_A_REFUSAL));
+    let (told, rest) = names.split_at(names.len().min(LATEST));
     let told: Vec<&str> = told.iter().map(AsRef::as_ref).collect();
     let told = told.join(", ");
     if rest.is_empty() {
@@ -248,22 +288,39 @@ pub(super) fn seat<'a>(layout: &'a Layout, vessel: &VesselId) -> Option<(&'a Pla
         .max_by_key(|(_, placed)| *placed)
 }
 
+fn seated<'a>(
+    sender: &Sender,
+    layout: &'a Layout,
+    here: &SessionName,
+) -> Option<(&'a Placement, bool)> {
+    match sender {
+        Sender::Vessel(sender) if &sender.session == here => seat(layout, &sender.vessel),
+        Sender::Vessel(_) | Sender::Voyager => None,
+    }
+}
+
+fn placed(sender: &Sender, layout: &Layout, here: &SessionName) -> bool {
+    matches!(sender, Sender::Voyager)
+        || seated(sender, layout, here).is_some_and(|(_, placed)| placed)
+}
+
+fn renamed(sender: &Sender, layout: &Layout, here: &SessionName) -> Sender {
+    let mut renamed = sender.clone();
+    if let Sender::Vessel(vessel) = &mut renamed
+        && let Some((seat, _)) = seated(sender, layout, here)
+        && let Ok(name) = Line::try_from(seat.name.clone())
+    {
+        vessel.name = Some(name);
+    }
+    renamed
+}
+
 fn view(plan: &PlanView, layout: &Layout, here: &SessionName) -> PlanView {
-    let mut view = plan.clone();
-    view.placed = match &mut view.owner {
-        Sender::Vessel(sender) if &sender.session == here => match seat(layout, &sender.vessel) {
-            Some((seat, placed)) => {
-                if let Ok(name) = Line::try_from(seat.name.clone()) {
-                    sender.name = Some(name);
-                }
-                placed
-            }
-            None => false,
-        },
-        Sender::Vessel(_) => false,
-        Sender::Voyager => true,
-    };
-    view
+    PlanView {
+        owner: renamed(&plan.owner, layout, here),
+        placed: placed(&plan.owner, layout, here),
+        ..plan.clone()
+    }
 }
 
 fn once_each<'a>(ids: impl IntoIterator<Item = &'a ItemId>) -> Result<(), String> {
@@ -278,14 +335,12 @@ fn once_each<'a>(ids: impl IntoIterator<Item = &'a ItemId>) -> Result<(), String
 
 fn fresh(item: &Item, by: &Sender) -> ItemView {
     ItemView {
-        id: item.id.clone(),
-        text: item.text.clone(),
-        first_text: None,
-        check: item.check.clone(),
+        item: item.clone(),
+        first: item.clone(),
         added_by: None,
-        state: ItemState::Open { reopened: None },
+        state: open(),
         by: by.clone(),
-        earlier_drops: Vec::new(),
+        earlier: Vec::new(),
     }
 }
 
@@ -296,99 +351,94 @@ fn added(item: &Item, by: &Sender) -> ItemView {
     }
 }
 
-fn put(item: &mut ItemView, state: ItemState, by: &Sender) {
-    let earlier = mem::replace(&mut item.by, by.clone());
-    if let ItemState::Dropped { why } = mem::replace(&mut item.state, state) {
-        item.earlier_drops.push(EarlierDrop { why, by: earlier });
+fn open() -> ItemState {
+    ItemState::Unfinished(Unfinished::Open { reopened: None })
+}
+
+fn put(view: &mut ItemView, state: ItemState, by: &Sender) {
+    let by = mem::replace(&mut view.by, by.clone());
+    if let ItemState::Settled(was) = mem::replace(&mut view.state, state) {
+        view.earlier.push(Earlier { was, by });
     }
 }
 
-fn revise(held: &mut ItemView, item: &Item, by: &Sender) {
-    let text = mem::replace(&mut held.text, item.text.clone());
-    let first = held.first_text.take().unwrap_or(text);
-    held.first_text = (first != item.text).then_some(first);
-    held.check.clone_from(&item.check);
-    if matches!(held.state, ItemState::Dropped { .. }) {
-        put(held, ItemState::Open { reopened: None }, by);
+fn revise(view: &mut ItemView, item: &Item, by: &Sender) {
+    view.item = item.clone();
+    if matches!(view.state, ItemState::Settled(Settled::Dropped { .. })) {
+        put(view, open(), by);
     }
 }
 
-fn resubmitted(held: &[ItemView], items: &[Item], by: &Sender) -> Vec<ItemView> {
-    let sent = items
-        .iter()
-        .map(|item| match held.iter().find(|held| held.id == item.id) {
-            Some(held) => {
-                let mut held = held.clone();
-                revise(&mut held, item, by);
-                held
+fn resubmitted(mut held: Vec<ItemView>, items: &[Item], by: &Sender) -> Vec<ItemView> {
+    let mut sent = Vec::new();
+    for item in items {
+        match held.iter().position(|view| view.item.id == item.id) {
+            Some(at) => {
+                let mut view = held.remove(at);
+                revise(&mut view, item, by);
+                sent.push(view);
             }
-            None => added(item, by),
-        });
-    let left_out = held
-        .iter()
-        .filter(|held| items.iter().all(|item| item.id != held.id))
-        .map(|held| {
-            let mut left = held.clone();
-            if !matches!(
-                left.state,
-                ItemState::Done { .. } | ItemState::Dropped { .. }
-            ) {
-                put(&mut left, ItemState::Dropped { why: None }, by);
-            }
-            left
-        });
-    sent.chain(left_out).collect()
+            None => sent.push(added(item, by)),
+        }
+    }
+    for view in &mut held {
+        if matches!(view.state, ItemState::Unfinished(_)) {
+            put(view, ItemState::Settled(Settled::Dropped { why: None }), by);
+        }
+    }
+    sent.append(&mut held);
+    sent
 }
 
-fn find<'a>(plan: &'a mut PlanView, id: &ItemId) -> Result<&'a mut ItemView, String> {
-    let Some(index) = plan.items.iter().position(|item| &item.id == id) else {
-        let ids: Vec<&str> = plan.items.iter().map(|item| item.id.as_str()).collect();
-        let listed = if ids.is_empty() {
-            "it has no items".to_owned()
-        } else {
-            format!("its items are {}", ids.join(", "))
-        };
-        return Err(format!(
-            "Plan \"{}\" has no item \"{id}\"; {listed}",
-            plan.id
-        ));
+fn position(plan: &PlanView, id: &ItemId) -> Result<usize, String> {
+    let ids: Vec<&str> = plan
+        .items
+        .iter()
+        .map(|view| view.item.id.as_str())
+        .collect();
+    if let Some(at) = ids.iter().position(|held| *held == id.as_str()) {
+        return Ok(at);
+    }
+    let listed = if ids.is_empty() {
+        "it has no items".to_owned()
+    } else {
+        format!("its items are {}", ids.join(", "))
     };
-    Ok(&mut plan.items[index])
+    Err(format!(
+        "Plan \"{}\" has no item \"{id}\"; {listed}",
+        plan.id
+    ))
 }
 
-fn changed(
-    mut plan: PlanView,
-    add: &[Item],
-    drop: &[Dropped],
-    by: &Sender,
-) -> Result<PlanView, String> {
-    once_each(
-        add.iter()
-            .map(|item| &item.id)
-            .chain(drop.iter().map(|dropped| &dropped.item)),
-    )?;
+fn change(plan: &mut PlanView, add: &[Item], drop: &[Dropped], by: &Sender) -> Result<(), String> {
+    let ids = add.iter().map(|item| &item.id);
+    once_each(ids.chain(drop.iter().map(|dropped| &dropped.item)))?;
+    for item in add {
+        if plan.items.iter().any(|view| {
+            view.item.id == item.id
+                && !matches!(view.state, ItemState::Settled(Settled::Dropped { .. }))
+        }) {
+            return Err(format!(
+                "Plan \"{}\" already has item \"{}\"; pick another id",
+                plan.id, item.id
+            ));
+        }
+    }
+    let places = drop.iter().map(|dropped| position(plan, &dropped.item));
+    let places = places.collect::<Result<Vec<_>, _>>()?;
+    for (at, dropped) in places.into_iter().zip(drop) {
+        let why = Some(dropped.why.clone());
+        let state = ItemState::Settled(Settled::Dropped { why });
+        put(&mut plan.items[at], state, by);
+    }
     if !add.is_empty() {
         plan.finished = None;
     }
     for item in add {
-        match plan.items.iter_mut().find(|held| held.id == item.id) {
-            Some(held) if matches!(held.state, ItemState::Dropped { .. }) => {
-                revise(held, item, by);
-            }
-            Some(_) => {
-                return Err(format!(
-                    "Plan \"{}\" already has item \"{}\"; pick another id",
-                    plan.id, item.id
-                ));
-            }
+        match plan.items.iter_mut().find(|view| view.item.id == item.id) {
+            Some(view) => revise(view, item, by),
             None => plan.items.push(added(item, by)),
         }
     }
-    for dropped in drop {
-        let state = ItemState::Dropped {
-            why: Some(dropped.why.clone()),
-        };
-        put(find(&mut plan, &dropped.item)?, state, by);
-    }
-    Ok(plan)
+    Ok(())
 }

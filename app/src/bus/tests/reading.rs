@@ -1,11 +1,11 @@
 use super::*;
 use voyager_contract::bus::{Finished, Folder};
 
-fn one(id: &str) -> Value {
+pub(super) fn one(id: &str) -> Value {
     plan(id, &[("a", "A")])
 }
 
-fn step(item: &str, now: &Value) -> Value {
+pub(super) fn step(item: &str, now: &Value) -> Value {
     json!({"kind":"step","plan":"git-graph","item":item,"now":now})
 }
 
@@ -13,12 +13,16 @@ fn add(item: &str, text: &str) -> Value {
     json!({"kind":"change","plan":"git-graph","add":[{"id":item,"text":text}]})
 }
 
-fn ids(bus: &Bus, named: Option<&str>) -> Vec<String> {
-    let (plans, _) = bus.plans(named).unwrap();
-    plans.iter().map(|plan| plan.id.to_string()).collect()
+pub(super) fn ids(bus: &Bus, named: Option<&str>) -> Vec<String> {
+    let listing = bus.plans(named).unwrap();
+    listing
+        .plans
+        .iter()
+        .map(|plan| plan.id.to_string())
+        .collect()
 }
 
-fn printed_line(bus: &Bus, item: &str) -> String {
+pub(super) fn printed_line(bus: &Bus, item: &str) -> String {
     let marked = format!("({item})");
     let printed = lines(bus, Some("git-graph"));
     let mut found = printed["picture"].as_array().unwrap()[1..]
@@ -30,7 +34,7 @@ fn printed_line(bus: &Bus, item: &str) -> String {
     line
 }
 
-fn heading(bus: &Bus) -> String {
+pub(super) fn heading(bus: &Bus) -> String {
     let printed = lines(bus, Some("git-graph"));
     printed["picture"][0].as_str().unwrap().to_owned()
 }
@@ -58,7 +62,7 @@ fn every_unfinished_plan_is_listed_and_an_owner_with_none_shows_its_latest_finis
     assert_eq!(ids(&bus, None), ["two", "one", "big"]);
     bus.follow(&canvas(&[]));
     assert_eq!(ids(&bus, None), ["two", "one", "big"]);
-    let shown = bus.plans(None).unwrap().0;
+    let shown = bus.plans(None).unwrap().plans;
     assert!(shown.iter().all(|plan| !plan.placed));
 
     bus.follow(&seats);
@@ -151,7 +155,12 @@ fn a_step_shows_what_an_item_is_doing_and_who_did_it_when_not_the_owner() {
         "  blocked: Example docs (docs). A review",
         "  reopened: Draw under a second (speed). Slow",
     ];
-    let marks = ["", "Ticked", "Started", "Marked blocked", "Reopened"];
+    let helped = [
+        ". Ticked by vessel-3. Ticked earlier: Ran cargo test, exit 0",
+        ". Started by vessel-3",
+        ". Marked blocked by vessel-3",
+        ". Reopened by vessel-3",
+    ];
     sent(&bus, &author(), &graph());
     for (item, now) in &steps {
         sent(&bus, &author(), &step(item, now));
@@ -160,14 +169,11 @@ fn a_step_shows_what_an_item_is_doing_and_who_did_it_when_not_the_owner() {
     for (item, now) in &steps {
         sent(&bus, &helper, &step(item, now));
     }
-    let helped = own.iter().zip(marks).map(|(line, did)| match did {
-        "" => (*line).to_owned(),
-        did => format!("{line}. {did} by vessel-3"),
-    });
-    assert_eq!(
-        lines(&bus, Some("git-graph"))["picture"],
-        json!(helped.collect::<Vec<_>>())
-    );
+    let mut wanted = own.map(str::to_owned);
+    for (line, note) in wanted[1..].iter_mut().zip(helped) {
+        line.push_str(note);
+    }
+    assert_eq!(lines(&bus, Some("git-graph"))["picture"], json!(wanted));
 }
 
 #[test]

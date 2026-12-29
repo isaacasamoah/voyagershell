@@ -1,16 +1,13 @@
 diff --git a/app/src/bus/plans.rs b/app/src/bus/plans.rs
-index 4233ff3..588c2d6 100644
+index 7188103..fa5b13a 100644
 --- a/app/src/bus/plans.rs
 +++ b/app/src/bus/plans.rs
-@@ -336,10 +336,7 @@ fn resubmitted(held: &[ItemView], items: &[Item], by: &Sender) -> Vec<ItemView>
-         .filter(|held| items.iter().all(|item| item.id != held.id))
-         .map(|held| {
-             let mut left = held.clone();
--            if !matches!(
--                left.state,
--                ItemState::Done { .. } | ItemState::Dropped { .. }
--            ) {
-+            if !matches!(left.state, ItemState::Dropped { .. }) {
-                 put(&mut left, ItemState::Dropped { why: None }, by);
-             }
-             left
+@@ -382,7 +382,7 @@ fn resubmitted(mut held: Vec<ItemView>, items: &[Item], by: &Sender) -> Vec<Item
+         }
+     }
+     for view in &mut held {
+-        if matches!(view.state, ItemState::Unfinished(_)) {
++        if !matches!(view.state, ItemState::Settled(Settled::Dropped { .. })) {
+             put(view, ItemState::Settled(Settled::Dropped { why: None }), by);
+         }
+     }

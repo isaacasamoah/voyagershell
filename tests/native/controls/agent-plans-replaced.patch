@@ -1,13 +1,13 @@
 diff --git a/app/src/bus/plans.rs b/app/src/bus/plans.rs
-index 4233ff3..d87fe87 100644
+index 7188103..1d24290 100644
 --- a/app/src/bus/plans.rs
 +++ b/app/src/bus/plans.rs
-@@ -71,7 +71,7 @@ impl Plans {
-                     changed_ms: entry.at_ms,
-                     finished: None,
-                     items: match held {
--                        Some(held) => resubmitted(&held.items, items, from),
-+                        Some(_) => items.iter().map(|item| fresh(item, from)).collect(),
-                         None => items.iter().map(|item| fresh(item, from)).collect(),
-                     },
-                 }
+@@ -105,7 +105,7 @@ impl Plans {
+                 plan.title.clone_from(title);
+                 plan.folder.clone_from(folder);
+                 plan.finished = None;
+-                plan.items = resubmitted(mem::take(&mut plan.items), items, from);
++                plan.items = items.iter().map(|item| fresh(item, from)).collect();
+             }
+             Say::Step { item, now, .. } => {
+                 let at = position(plan, item)?;

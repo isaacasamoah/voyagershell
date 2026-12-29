@@ -459,12 +459,11 @@ fn main() -> ExitCode {
                 (_, SocketReply::Overview { overview }) => {
                     serde_json::to_string_pretty(&voyager_app::vessel_overview::printed(overview))
                 }
-                (SocketRequest::Agents { named }, SocketReply::Agents { plans, unread }) => {
+                (SocketRequest::Agents { named }, SocketReply::Agents { listing }) => {
                     let here = SessionName(std::env::var("HC_SESSION").unwrap_or_default());
                     serde_json::to_string_pretty(&voyager_app::bus::printed(
                         named.as_deref(),
-                        plans,
-                        *unread,
+                        listing,
                         &here,
                     ))
                 }

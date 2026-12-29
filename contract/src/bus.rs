@@ -330,8 +330,15 @@ pub enum Proof {
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, JsonSchema)]
-#[serde(tag = "is", rename_all = "kebab-case", deny_unknown_fields)]
+#[serde(untagged)]
 pub enum ItemState {
+    Unfinished(Unfinished),
+    Settled(Settled),
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, JsonSchema)]
+#[serde(tag = "is", rename_all = "kebab-case", deny_unknown_fields)]
+pub enum Unfinished {
     Open {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         reopened: Option<Line>,
@@ -340,8 +347,14 @@ pub enum ItemState {
     Blocked {
         on: Line,
     },
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, JsonSchema)]
+#[serde(tag = "is", rename_all = "kebab-case", deny_unknown_fields)]
+pub enum Settled {
     Done {
         proof: Proofs,
+        of: Item,
     },
     Dropped {
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -351,27 +364,22 @@ pub enum ItemState {
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub struct EarlierDrop {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub why: Option<Line>,
+pub struct Earlier {
+    pub was: Settled,
     pub by: Sender,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ItemView {
-    pub id: ItemId,
-    pub text: Line,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub first_text: Option<Line>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub check: Option<Line>,
+    pub item: Item,
+    pub first: Item,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub added_by: Option<Sender>,
     pub state: ItemState,
     pub by: Sender,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub earlier_drops: Vec<EarlierDrop>,
+    pub earlier: Vec<Earlier>,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, JsonSchema)]
@@ -388,6 +396,8 @@ pub struct PlanView {
     pub id: PlanId,
     pub title: Line,
     pub owner: Sender,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub taken_from: Vec<Sender>,
     pub placed: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub folder: Option<Folder>,
@@ -400,7 +410,17 @@ pub struct PlanView {
     pub items: Vec<ItemView>,
 }
 
-pub(crate) fn unformatted(schema: &mut schemars::Schema) {
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Listing {
+    pub plans: Vec<PlanView>,
+    #[schemars(transform = unformatted)]
+    pub more_finished: usize,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unread: Option<String>,
+}
+
+fn unformatted(schema: &mut schemars::Schema) {
     schema.remove("format");
 }
 
@@ -409,6 +429,7 @@ pub struct Tally {
     pub done: usize,
     pub unchecked: usize,
     pub failing: usize,
+    pub outdated: usize,
     pub open: usize,
     pub never_done: usize,
     pub dropped: usize,
@@ -422,29 +443,20 @@ impl Tally {
 }
 
 impl PlanView {
-    pub fn never_done(&self, item: &ItemView) -> bool {
-        self.finished.is_some()
-            && matches!(
-                item.state,
-                ItemState::Open { .. } | ItemState::Started | ItemState::Blocked { .. }
-            )
-    }
-
     pub fn tally(&self) -> Tally {
         let mut tally = Tally::default();
-        for item in &self.items {
-            tally.added += usize::from(item.added_by.is_some());
-            match &item.state {
-                _ if self.never_done(item) => tally.never_done += 1,
-                ItemState::Open { .. } | ItemState::Started | ItemState::Blocked { .. } => {
-                    tally.open += 1;
-                }
-                ItemState::Done { proof } => {
+        for view in &self.items {
+            tally.added += usize::from(view.added_by.is_some());
+            match &view.state {
+                ItemState::Unfinished(_) if self.finished.is_some() => tally.never_done += 1,
+                ItemState::Unfinished(_) => tally.open += 1,
+                ItemState::Settled(Settled::Done { proof, of }) => {
                     tally.done += 1;
                     tally.unchecked += usize::from(!proof.checked());
                     tally.failing += usize::from(proof.failing());
+                    tally.outdated += usize::from(of != &view.item);
                 }
-                ItemState::Dropped { .. } => tally.dropped += 1,
+                ItemState::Settled(Settled::Dropped { .. }) => tally.dropped += 1,
             }
         }
         tally

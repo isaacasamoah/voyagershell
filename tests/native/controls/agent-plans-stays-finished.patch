@@ -1,14 +1,14 @@
 diff --git a/app/src/bus/plans.rs b/app/src/bus/plans.rs
-index f6a8f20..4d00326 100644
+index 7188103..b3c6a63 100644
 --- a/app/src/bus/plans.rs
 +++ b/app/src/bus/plans.rs
-@@ -74,9 +74,6 @@ impl Plans {
-             }
-             Say::Step { plan, item, now } => {
-                 let mut plan = self.existing(plan)?;
--                if !matches!(now, Step::Done { .. }) {
+@@ -123,9 +123,6 @@ impl Plans {
+                         reopened: Some(why.clone()),
+                     }),
+                 };
+-                if matches!(state, ItemState::Unfinished(_)) {
 -                    plan.finished = None;
 -                }
-                 let state = match now {
-                     Step::Started {} => ItemState::Started,
-                     Step::Done { proof } => ItemState::Done {
+                 put(view, state, from);
+             }
+             Say::Change { add, drop, .. } => change(plan, add, drop, from)?,

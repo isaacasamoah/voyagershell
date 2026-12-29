@@ -1,6 +1,7 @@
 mod plans;
 mod printed;
 mod store;
+mod utc;
 
 pub use printed::{Printed, printed, reading};
 
@@ -15,7 +16,7 @@ use std::{
 use store::{Opened, Store, Unread};
 use voyager_contract::{
     Layout, VesselId,
-    bus::{Entry, EntryId, Line, PlanView, Sender, SessionName, VesselSender},
+    bus::{Entry, EntryId, Line, Listing, Sender, SessionName, VesselSender},
     socket::SendRequest,
 };
 
@@ -53,9 +54,8 @@ impl Memory {
         let mut plans = Plans::default();
         let mut sent = HashMap::new();
         for (place, entry) in entries {
-            match plans.apply(&entry) {
-                Ok(plan) => plans.keep(entry.id.number, plan),
-                Err(reason) => unread.push(Unread { place, reason }),
+            if let Err(reason) = plans.apply(&entry) {
+                unread.push(Unread { place, reason });
             }
             sent.insert((Author::from(&entry.from), entry.request_id), entry.id);
         }
@@ -171,28 +171,35 @@ impl Bus {
         memory
             .plans
             .permits(&entry, &self.session)
+            .and_then(|()| memory.plans.apply(&entry))
             .map_err(refused)?;
-        let plan = memory.plans.apply(&entry).map_err(refused)?;
         if let Err(failed) = memory.store.append(&entry) {
             record.memory = None;
             return Err(failed);
         }
-        memory.plans.keep(entry.id.number, plan);
         memory.sent.insert(key, entry.id.clone());
         Ok(entry.id)
     }
 
-    pub fn plans(&self, named: Option<&str>) -> Result<(Vec<PlanView>, usize), String> {
+    pub fn plans(&self, named: Option<&str>) -> Result<Listing, String> {
         let layout = self.layout().clone();
         let mut record = self.record();
         let memory = record.memory(self.profile.as_deref())?;
-        match memory.plans.read(&layout, &self.session, named) {
-            Ok(plans) => Ok((plans, memory.unread.len())),
-            Err(error) => Err(match memory.unreadable() {
-                Some(unreadable) => format!("{error}. {unreadable}"),
-                None => error,
-            }),
-        }
+        let unread = memory.unreadable();
+        let (plans, more_finished) = match named {
+            None => (memory.plans.listed(&layout, &self.session), 0),
+            Some(wanted) => memory.plans.named(wanted, &layout, &self.session).map_err(
+                |error| match &unread {
+                    Some(unread) => format!("{error}. {unread}"),
+                    None => error,
+                },
+            )?,
+        };
+        Ok(Listing {
+            plans,
+            more_finished,
+            unread,
+        })
     }
 
     fn record(&self) -> MutexGuard<'_, Record> {

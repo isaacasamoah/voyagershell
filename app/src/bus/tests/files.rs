@@ -23,7 +23,7 @@ fn reading_a_torn_record_changes_nothing_and_the_next_entry_starts_its_own_line(
     let torn = profile.held();
     mode(&profile.month(), 0o400);
     let bus = profile.open();
-    assert_eq!(bus.plans(None).unwrap().1, 1);
+    assert!(unread(&bus).contains("line 2 of"));
     let message = refusal(&bus, &author(), &step_to("git-graph"));
     let month = profile.month().display().to_string();
     assert!(
@@ -39,7 +39,7 @@ fn reading_a_torn_record_changes_nothing_and_the_next_entry_starts_its_own_line(
     let held = String::from_utf8(profile.held()).unwrap();
     let written: Vec<&str> = held.lines().collect();
     assert_eq!((written.len(), written[1]), (4, "{\"id\":\"torn"));
-    assert_eq!(profile.open().plans(None).unwrap().1, 1);
+    assert!(unread(&profile.open()).starts_with("1 line of the record"));
 }
 
 #[test]
@@ -49,7 +49,7 @@ fn the_folder_is_synced_again_when_the_first_sync_of_an_empty_month_failed() {
     fs::create_dir(&folder).unwrap();
     let bus = profile.open();
     for _ in 0..2 {
-        assert!(bus.plans(None).unwrap().0.is_empty());
+        assert!(bus.plans(None).unwrap().plans.is_empty());
         mode(&folder, 0o300);
         let message = refusal(&bus, &author(), &graph());
         mode(&folder, 0o700);
@@ -119,29 +119,29 @@ fn an_unread_line_is_told_with_its_file_its_place_and_its_reason() {
         &profile,
         &format!("{}\n", serde_json::to_string(&lost).unwrap()),
     );
-    let told = |bus: &Bus| {
-        let (_, unread) = bus.plans(None).unwrap();
-        (unread, bus.plans(Some("nobody")).unwrap_err())
-    };
     let month = profile.month().display().to_string();
-    let (unread, message) = told(&profile.open());
-    assert_eq!(unread, 1, "an entry that no longer applies is unread");
-    assert!(
-        message.ends_with(&format!(
-            "The names are vessel-12. 1 line of the record can't be read. The first is line 2 of {month}: There is no plan \"lost\". The plans are git-graph"
-        )),
-        "{message}"
+    let bus = profile.open();
+    let told = unread(&bus);
+    assert_eq!(
+        told,
+        format!(
+            "1 line of the record can't be read. The first is line 2 of {month}: There is no plan \"lost\". The plans are git-graph"
+        )
+    );
+    assert_eq!(lines(&bus, None)["unread"], told);
+    assert_eq!(
+        bus.plans(Some("nobody")).unwrap_err(),
+        format!("No plan or agent is called \"nobody\". The names are vessel-12. {told}")
     );
 
     let held = [b"{\"id\":4}\n", profile.held().as_slice()].concat();
     fs::write(profile.month(), held).unwrap();
-    let (unread, message) = told(&profile.open());
-    assert_eq!(unread, 2);
+    let told = unread(&profile.open());
     assert!(
-        message.contains(&format!(
+        told.starts_with(&format!(
             "2 lines of the record can't be read. The first is line 1 of {month}: invalid type: integer `4`"
         )),
-        "{message}"
+        "{told}"
     );
 }
 

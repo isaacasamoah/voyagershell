@@ -1,5 +1,5 @@
 use crate::activity::ActivityState;
-use crate::bus::{EntryId, PlanView, Say};
+use crate::bus::{EntryId, Listing, Say};
 use crate::context::Focus;
 use crate::reply::ReplyEvent;
 use crate::{
@@ -171,9 +171,7 @@ pub enum SocketReply {
         entry: EntryId,
     },
     Agents {
-        plans: Vec<PlanView>,
-        #[schemars(transform = crate::bus::unformatted)]
-        unread: usize,
+        listing: Listing,
     },
     Refused {
         message: String,

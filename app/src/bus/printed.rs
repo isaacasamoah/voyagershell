@@ -1,8 +1,12 @@
-use super::plans::{Author, who};
+use super::{
+    plans::{Author, who},
+    utc,
+};
 use serde::Serialize;
-use std::{fmt::Write as _, num::NonZeroUsize};
+use std::fmt::Write as _;
 use voyager_contract::bus::{
-    ItemState, ItemView, Line, PlanView, Proof, Proofs, Say, Sender, SessionName,
+    Item, ItemState, ItemView, Line, Listing, PlanView, Proof, Say, Sender, SessionName, Settled,
+    Unfinished,
 };
 
 #[derive(Debug, Serialize)]
@@ -11,21 +15,17 @@ pub enum Printed {
     Agents {
         picture: Vec<String>,
         #[serde(skip_serializing_if = "Option::is_none")]
-        unread: Option<NonZeroUsize>,
+        unread: Option<String>,
     },
 }
 
 #[must_use]
-pub fn printed(
-    named: Option<&str>,
-    plans: &[PlanView],
-    unread: usize,
-    here: &SessionName,
-) -> Printed {
+pub fn printed(named: Option<&str>, listing: &Listing, here: &SessionName) -> Printed {
     let mut picture = Vec::new();
-    for plan in plans {
+    for plan in &listing.plans {
         picture.push(heading(plan, here));
         if named.is_some() {
+            picture.push(whereabouts(plan));
             picture.extend(
                 plan.items
                     .iter()
@@ -33,9 +33,14 @@ pub fn printed(
             );
         }
     }
+    match listing.more_finished {
+        0 => {}
+        1 => picture.push("and 1 more finished plan".into()),
+        count => picture.push(format!("and {count} more finished plans")),
+    }
     Printed::Agents {
         picture,
-        unread: NonZeroUsize::new(unread),
+        unread: listing.unread.clone(),
     }
 }
 
@@ -67,6 +72,7 @@ fn heading(plan: &PlanView, here: &SessionName) -> String {
     for (count, word) in [
         (tally.unchecked, "not checked"),
         (tally.failing, "with a failing check"),
+        (tally.outdated, "changed since the tick"),
         (tally.never_done, "never done"),
         (tally.dropped, "dropped"),
         (tally.added, "added"),
@@ -81,51 +87,80 @@ fn heading(plan: &PlanView, here: &SessionName) -> String {
             let _ = write!(line, " by {helper}");
         }
     }
+    if !plan.taken_from.is_empty() {
+        let earlier: Vec<String> = plan.taken_from.iter().map(|from| who(from, here)).collect();
+        let _ = write!(line, ", taken from {}", earlier.join(" and then "));
+    }
     if !plan.placed {
         line.push_str(", not placed");
     }
     line
 }
 
-fn line(plan: &PlanView, item: &ItemView, here: &SessionName) -> String {
-    let (state, mut notes, did) = match &item.state {
-        ItemState::Open { reopened: None } => ("open", Vec::new(), None),
-        ItemState::Open {
-            reopened: Some(why),
-        } => ("reopened", vec![why.to_string()], Some("Reopened")),
-        ItemState::Started => ("started", Vec::new(), Some("Started")),
-        ItemState::Blocked { on } => ("blocked", vec![on.to_string()], Some("Marked blocked")),
-        ItemState::Done { proof } => (ticked(proof), shown(proof), Some("Ticked")),
-        ItemState::Dropped { why } => ("dropped", vec![reason(why.as_ref())], Some("Dropped")),
-    };
-    let label = if plan.never_done(item) {
-        if let Some(why) = notes.first_mut() {
-            *why = format!("Was {state}: {why}");
-        }
-        "never done"
-    } else {
-        state
-    };
-    if let Some(check) = &item.check {
-        notes.insert(0, format!("Check: {check}"));
+fn whereabouts(plan: &PlanView) -> String {
+    let changed = utc::minute(plan.changed_ms);
+    match &plan.folder {
+        Some(folder) => format!(
+            "  last changed {changed}, folder {}",
+            folder.as_path().display()
+        ),
+        None => format!("  last changed {changed}"),
     }
-    if let (Some(did), Some(helper)) = (did, helper(plan, &item.by, here)) {
+}
+
+fn line(plan: &PlanView, view: &ItemView, here: &SessionName) -> String {
+    let ItemView {
+        item, first, state, ..
+    } = view;
+    let mut notes = Vec::new();
+    if let Some(check) = &item.check {
+        notes.push(format!("Check: {check}"));
+    }
+    let (label, did) = match state {
+        ItemState::Unfinished(state) => {
+            let (label, did, why) = match state {
+                Unfinished::Open { reopened: None } => ("open", None, None),
+                Unfinished::Open { reopened } => ("reopened", Some("Reopened"), reopened.as_ref()),
+                Unfinished::Started => ("started", Some("Started"), None),
+                Unfinished::Blocked { on } => ("blocked", Some("Marked blocked"), Some(on)),
+            };
+            if plan.finished.is_some() {
+                notes.extend(why.map(|why| format!("Was {label}: {why}")));
+                ("never done".to_owned(), did)
+            } else {
+                notes.extend(why.map(ToString::to_string));
+                (label.to_owned(), did)
+            }
+        }
+        ItemState::Settled(state) => {
+            notes.extend(shown(state, item));
+            let (label, did, quality) = settled(state);
+            (format!("{label}{quality}"), Some(did))
+        }
+    };
+    if let (Some(did), Some(helper)) = (did, helper(plan, &view.by, here)) {
         notes.push(format!("{did} by {helper}"));
     }
-    if let Some(helper) = item.added_by.as_ref().and_then(|by| helper(plan, by, here)) {
+    if let Some(helper) = view.added_by.as_ref().and_then(|by| helper(plan, by, here)) {
         notes.push(format!("Added by {helper}"));
     }
-    for drop in &item.earlier_drops {
-        let by = helper(plan, &drop.by, here).map_or_else(String::new, |by| format!(" by {by}"));
+    for earlier in &view.earlier {
+        let (_, did, quality) = settled(&earlier.was);
+        let by = helper(plan, &earlier.by, here).map_or_else(String::new, |by| format!(" by {by}"));
         notes.push(format!(
-            "Dropped earlier{by}: {}",
-            reason(drop.why.as_ref())
+            "{did} earlier{by}{quality}: {}",
+            shown(&earlier.was, item).join(". ")
         ));
     }
-    if let Some(first) = &item.first_text {
-        notes.push(format!("First said: {first}"));
+    if first.text != item.text {
+        notes.push(format!("First said: {}", first.text));
     }
-    let added = item.added_by.as_ref().map_or("", |_| ", added");
+    if let Some(check) = &first.check
+        && first.check != item.check
+    {
+        notes.push(format!("First check: {check}"));
+    }
+    let added = view.added_by.as_ref().map_or("", |_| ", added");
     let mut line = format!("{label}{added}: {} ({})", item.text, item.id);
     for note in notes {
         line.push_str(". ");
@@ -134,23 +169,29 @@ fn line(plan: &PlanView, item: &ItemView, here: &SessionName) -> String {
     line
 }
 
-fn reason(why: Option<&Line>) -> String {
-    why.map_or_else(|| "No reason given".into(), ToString::to_string)
-}
-
-fn ticked(proofs: &Proofs) -> &'static str {
-    if proofs.failing() {
-        "done, with a failing check"
-    } else if proofs.checked() {
-        "done"
-    } else {
-        "done, not checked"
+fn settled(state: &Settled) -> (&'static str, &'static str, &'static str) {
+    match state {
+        Settled::Dropped { .. } => ("dropped", "Dropped", ""),
+        Settled::Done { proof, .. } if proof.failing() => {
+            ("done", "Ticked", ", with a failing check")
+        }
+        Settled::Done { proof, .. } if proof.checked() => ("done", "Ticked", ""),
+        Settled::Done { .. } => ("done", "Ticked", ", not checked"),
     }
 }
 
-fn shown(proofs: &Proofs) -> Vec<String> {
-    let checked = proofs.checked();
-    proofs
+fn shown(state: &Settled, now: &Item) -> Vec<String> {
+    let (proof, of) = match state {
+        Settled::Done { proof, of } => (proof, of),
+        Settled::Dropped { why } => {
+            return vec![
+                why.as_ref()
+                    .map_or_else(|| "No reason given".into(), Line::to_string),
+            ];
+        }
+    };
+    let checked = proof.checked();
+    let mut notes: Vec<String> = proof
         .as_slice()
         .iter()
         .map(|proof| match proof {
@@ -171,5 +212,15 @@ fn shown(proofs: &Proofs) -> Vec<String> {
             Proof::Unchecked { why } if checked => format!("Not checked: {why}"),
             Proof::Unchecked { why } => why.to_string(),
         })
-        .collect()
+        .collect();
+    if of.text != now.text {
+        notes.push(format!("Ticked when it said: {}", of.text));
+    }
+    if of.check != now.check {
+        notes.push(match &of.check {
+            Some(check) => format!("Ticked when the check was: {check}"),
+            None => "Ticked when it had no check".into(),
+        });
+    }
+    notes
 }

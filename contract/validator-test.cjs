@@ -91,28 +91,41 @@ test("an entry from the voyager command names its kind and proof and no sender",
   assert.equal(socketRequest({ command: "agents" }), true);
   assert.equal(socketRequest({ command: "agents", named: 4 }), false);
   const graph = { vessel: "vessel-1", session: "voyager-a", name: "graph" };
-  const plan = {
-    id: "git-graph",
-    title: "Git graph",
-    owner: graph,
-    placed: true,
-    submittedMs: 1798761600000,
-    changedMs: 1798761600000,
-    finished: { atMs: 1798761600000, by: graph },
-    items: [
-      { id: "proofs", text: "Two proofs", state: { is: "started" }, by: graph },
-    ],
-  };
-  assert.equal(socketReply({ kind: "agents", plans: [plan], unread: 0 }), true);
-  const nowhere = { ...plan, owner: { vessel: "vessel-1", name: "graph" } };
-  assert.equal(
-    socketReply({ kind: "agents", plans: [nowhere], unread: 0 }),
-    false,
-  );
-  assert.equal(
-    socketReply({ kind: "agents", plans: [plan], unread: -1 }),
-    false,
-  );
+  const item = { id: "proofs", text: "Two proofs" };
+  const tick = { is: "done", proof: step.now.proof, of: item };
+  const agents = (owner, unread, was) => ({
+    kind: "agents",
+    listing: {
+      plans: [
+        {
+          id: "git-graph",
+          title: "Git graph",
+          owner,
+          takenFrom: ["voyager"],
+          placed: true,
+          submittedMs: 1798761600000,
+          changedMs: 1798761600000,
+          finished: { atMs: 1798761600000, by: graph },
+          items: [
+            {
+              item,
+              first: item,
+              state: { is: "started" },
+              by: graph,
+              earlier: [{ was, by: graph }],
+            },
+          ],
+        },
+      ],
+      moreFinished: 0,
+      unread,
+    },
+  });
+  assert.equal(socketReply(agents(graph, "1 line", tick)), true);
+  assert.equal(socketReply(agents(graph, 1, tick)), false);
+  assert.equal(socketReply(agents(graph, "1 line", { is: "started" })), false);
+  const nowhere = { vessel: "vessel-1", name: "graph" };
+  assert.equal(socketReply(agents(nowhere, "1 line", tick)), false);
   assert.equal(
     socketReply({ kind: "sent", entry: "00000000000000ff-1" }),
     true,

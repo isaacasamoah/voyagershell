@@ -4,10 +4,11 @@ use serde_json::{Value, json};
 use std::fs;
 use voyager_contract::{
     Action, Axis, Placement, PlacementId, PortalLayout, Split, SplitShare,
-    bus::{ItemState, ItemView, Proof},
+    bus::{ItemState, ItemView, PlanView, Proof, Settled, Unfinished},
 };
 
 mod files;
+mod history;
 mod reading;
 mod sending;
 
@@ -136,31 +137,44 @@ fn drop_item(plan: &str, item: &str, why: &str) -> Value {
 }
 
 fn only(bus: &Bus, name: &str) -> PlanView {
-    let (mut plans, unread) = bus.plans(Some(name)).unwrap();
-    assert_eq!((plans.len(), unread), (1, 0), "{plans:?}");
+    let Listing {
+        mut plans, unread, ..
+    } = bus.plans(Some(name)).unwrap();
+    assert_eq!((plans.len(), unread), (1, None), "{plans:?}");
     plans.remove(0)
 }
 
 fn item<'a>(plan: &'a PlanView, id: &str) -> &'a ItemView {
     plan.items
         .iter()
-        .find(|item| item.id.as_str() == id)
+        .find(|view| view.item.id.as_str() == id)
         .unwrap_or_else(|| panic!("no item {id} in {plan:?}"))
 }
 
 fn dropped(why: Option<&str>) -> ItemState {
-    ItemState::Dropped {
+    ItemState::Settled(Settled::Dropped {
         why: why.map(|why| Line::try_from(why.to_owned()).unwrap()),
-    }
+    })
 }
 
 fn open() -> ItemState {
-    ItemState::Open { reopened: None }
+    ItemState::Unfinished(Unfinished::Open { reopened: None })
+}
+
+fn is_done(view: &ItemView) -> bool {
+    matches!(view.state, ItemState::Settled(Settled::Done { .. }))
+}
+
+fn unread(bus: &Bus) -> String {
+    bus.plans(None).unwrap().unread.unwrap_or_default()
 }
 
 fn lines(bus: &Bus, named: Option<&str>) -> Value {
-    let (plans, unread) = bus.plans(named).unwrap();
-    serde_json::to_value(printed(named, &plans, unread, &bus.session)).unwrap()
+    let listing = bus.plans(named).unwrap();
+    let mut told = serde_json::to_value(printed(named, &listing, &bus.session)).unwrap();
+    let picture = told["picture"].as_array_mut().unwrap();
+    picture.retain(|line| !line.as_str().unwrap().starts_with("  last changed "));
+    told
 }
 
 fn canvas(seats: &[(&str, &str)]) -> Arc<Layout> {
@@ -291,13 +305,10 @@ fn a_torn_last_line_stays_and_what_follows_it_is_still_read() {
         "nothing before the new entry was changed"
     );
 
-    let (plans, unread) = profile.open().plans(None).unwrap();
-    assert_eq!(unread, 1);
+    let Listing { plans, unread, .. } = profile.open().plans(None).unwrap();
+    assert!(unread.unwrap().starts_with("1 line of the record"));
     assert_eq!(plans.len(), 1);
-    assert!(matches!(
-        item(&plans[0], "proofs").state,
-        ItemState::Done { .. }
-    ));
+    assert!(is_done(item(&plans[0], "proofs")));
 }
 
 #[test]
@@ -315,12 +326,12 @@ fn a_line_from_a_newer_build_is_counted_and_keeps_its_number() {
     let bus = profile.open();
     let next = sent(&bus, &author(), &finish("git-graph"));
     assert_eq!((next.number, next.profile), (10, first.profile));
-    assert_eq!(bus.plans(None).unwrap().1, 1);
-    assert_eq!(
-        lines(&bus, None)["unread"],
-        1,
-        "the reading says how much it left out"
+    let told = unread(&bus);
+    assert!(
+        told.starts_with("1 line of the record can't be read") && told.contains("line 2 of"),
+        "{told}"
     );
+    assert_eq!(lines(&bus, None)["unread"], told);
     assert!(profile.held().starts_with(&held));
 }
 
@@ -408,11 +419,7 @@ fn a_write_that_fails_partway_is_cut_back_and_refused() {
         assert_eq!(profile.held(), held);
         assert_eq!(item(&only(&bus, "git-graph"), "proofs").state, open());
         bus.send(author(), request("refused", &step)).unwrap();
-        assert_eq!(profile.open().plans(None).unwrap().1, 0);
-        assert!(matches!(
-            item(&only(&profile.open(), "git-graph"), "proofs").state,
-            ItemState::Done { .. }
-        ));
+        assert!(is_done(item(&only(&profile.open(), "git-graph"), "proofs")));
     });
 }
 
@@ -440,9 +447,8 @@ fn a_write_that_cannot_be_cut_back_is_unknown_and_the_record_is_read_again() {
     let mut other = fs::read(&aside).unwrap();
     other.extend_from_slice(b"another build wrote here\n");
     fs::write(&month, other).unwrap();
-    assert_eq!(
-        bus.plans(None).unwrap().1,
-        1,
+    assert!(
+        unread(&bus).starts_with("1 line of the record"),
         "the record was read from disk again"
     );
     bus.send(author(), request("full", &step)).unwrap();
@@ -471,9 +477,9 @@ fn a_plan_sent_again_drops_what_it_leaves_out_and_marks_what_it_adds() {
     assert_eq!((&again.finished, again.submitted_ms), (&None, submitted));
     assert_eq!(again.items.len(), 5, "{again:?}");
     let proofs = item(&again, "proofs");
-    assert_eq!(proofs.text.as_str(), "Three proofs");
-    assert_eq!(proofs.first_text.as_ref().unwrap().as_str(), "Two proofs");
-    assert!(matches!(proofs.state, ItemState::Done { .. }) && proofs.added_by.is_none());
+    assert_eq!(proofs.item.text.as_str(), "Three proofs");
+    assert_eq!(proofs.first.text.as_str(), "Two proofs");
+    assert!(is_done(proofs) && proofs.added_by.is_none());
     let review = item(&again, "review");
     assert_eq!(
         (&review.added_by, &review.state),
@@ -494,7 +500,8 @@ fn a_plan_sent_again_drops_what_it_leaves_out_and_marks_what_it_adds() {
     let back = only(&bus, "git-graph");
     assert_eq!(item(&back, "docs").state, open());
     assert_eq!(item(&back, "docs").added_by, None);
-    assert_eq!(item(&back, "proofs").first_text, None);
+    let proofs = item(&back, "proofs");
+    assert_eq!(proofs.item, proofs.first);
     assert_eq!(item(&back, "review").state, dropped(None));
 }
 
@@ -537,7 +544,7 @@ fn every_kind_of_proof_reads_back_and_one_unchecked_proof_among_checks_is_said()
         "  done: Ship it (a). Commit abc1234 in /work. Link https://example.invalid/1. Not checked: Not tried on a Mac"
     );
     let read = only(&bus, "p");
-    let ItemState::Done { proof, .. } = &item(&read, "a").state else {
+    let ItemState::Settled(Settled::Done { proof, .. }) = &item(&read, "a").state else {
         panic!("the item is not done");
     };
     assert!(matches!(proof.as_slice(), [_, _, Proof::Unchecked { .. }]));
@@ -639,11 +646,11 @@ fn every_example_in_the_guide_is_accepted_in_order() {
         ["change", "finish", "plan", "step", "take"]
     );
     let shown = only(&bus, "git-graph");
-    assert!(shown.folder.is_some() && item(&shown, "proofs").check.is_some());
+    assert!(shown.folder.is_some() && item(&shown, "proofs").item.check.is_some());
     assert!(guide.contains("After a `voyager send`, read `voyager agents <plan>`"));
     let read = guide
         .lines()
         .find_map(|line| line.strip_prefix("voyager agents "))
         .expect("the guide shows how to read one agent");
-    assert!(!bus.plans(Some(read)).unwrap().0.is_empty(), "{read}");
+    assert!(!bus.plans(Some(read)).unwrap().plans.is_empty(), "{read}");
 }

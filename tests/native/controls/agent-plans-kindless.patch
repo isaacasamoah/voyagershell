@@ -1,5 +1,5 @@
 diff --git a/app/src/bin/voyager.rs b/app/src/bin/voyager.rs
-index 4b377c3..b879546 100644
+index b691896..c9e6388 100644
 --- a/app/src/bin/voyager.rs
 +++ b/app/src/bin/voyager.rs
 @@ -105,7 +105,11 @@ fn entry_from(

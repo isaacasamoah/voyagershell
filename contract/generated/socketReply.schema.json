@@ -201,24 +201,18 @@
         }
       ]
     },
-    "EarlierDrop": {
+    "Earlier": {
       "additionalProperties": false,
       "properties": {
         "by": {
           "$ref": "#/definitions/Sender"
         },
-        "why": {
-          "anyOf": [
-            {
-              "$ref": "#/definitions/Line"
-            },
-            {
-              "type": "null"
-            }
-          ]
+        "was": {
+          "$ref": "#/definitions/Settled"
         }
       },
       "required": [
+        "was",
         "by"
       ],
       "type": "object"
@@ -392,103 +386,42 @@
       ],
       "type": "object"
     },
+    "Item": {
+      "additionalProperties": false,
+      "properties": {
+        "check": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Line"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "id": {
+          "$ref": "#/definitions/ItemId"
+        },
+        "text": {
+          "$ref": "#/definitions/Line"
+        }
+      },
+      "required": [
+        "id",
+        "text"
+      ],
+      "type": "object"
+    },
     "ItemId": {
       "type": "string"
     },
     "ItemState": {
-      "oneOf": [
+      "anyOf": [
         {
-          "additionalProperties": false,
-          "properties": {
-            "is": {
-              "const": "open",
-              "type": "string"
-            },
-            "reopened": {
-              "anyOf": [
-                {
-                  "$ref": "#/definitions/Line"
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            }
-          },
-          "required": [
-            "is"
-          ],
-          "type": "object"
+          "$ref": "#/definitions/Unfinished"
         },
         {
-          "additionalProperties": false,
-          "properties": {
-            "is": {
-              "const": "started",
-              "type": "string"
-            }
-          },
-          "required": [
-            "is"
-          ],
-          "type": "object"
-        },
-        {
-          "additionalProperties": false,
-          "properties": {
-            "is": {
-              "const": "blocked",
-              "type": "string"
-            },
-            "on": {
-              "$ref": "#/definitions/Line"
-            }
-          },
-          "required": [
-            "is",
-            "on"
-          ],
-          "type": "object"
-        },
-        {
-          "additionalProperties": false,
-          "properties": {
-            "is": {
-              "const": "done",
-              "type": "string"
-            },
-            "proof": {
-              "$ref": "#/definitions/Proofs"
-            }
-          },
-          "required": [
-            "is",
-            "proof"
-          ],
-          "type": "object"
-        },
-        {
-          "additionalProperties": false,
-          "properties": {
-            "is": {
-              "const": "dropped",
-              "type": "string"
-            },
-            "why": {
-              "anyOf": [
-                {
-                  "$ref": "#/definitions/Line"
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            }
-          },
-          "required": [
-            "is"
-          ],
-          "type": "object"
+          "$ref": "#/definitions/Settled"
         }
       ]
     },
@@ -508,45 +441,25 @@
         "by": {
           "$ref": "#/definitions/Sender"
         },
-        "check": {
-          "anyOf": [
-            {
-              "$ref": "#/definitions/Line"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "earlierDrops": {
+        "earlier": {
           "items": {
-            "$ref": "#/definitions/EarlierDrop"
+            "$ref": "#/definitions/Earlier"
           },
           "type": "array"
         },
-        "firstText": {
-          "anyOf": [
-            {
-              "$ref": "#/definitions/Line"
-            },
-            {
-              "type": "null"
-            }
-          ]
+        "first": {
+          "$ref": "#/definitions/Item"
         },
-        "id": {
-          "$ref": "#/definitions/ItemId"
+        "item": {
+          "$ref": "#/definitions/Item"
         },
         "state": {
           "$ref": "#/definitions/ItemState"
-        },
-        "text": {
-          "$ref": "#/definitions/Line"
         }
       },
       "required": [
-        "id",
-        "text",
+        "item",
+        "first",
         "state",
         "by"
       ],
@@ -781,6 +694,32 @@
     },
     "Line": {
       "type": "string"
+    },
+    "Listing": {
+      "additionalProperties": false,
+      "properties": {
+        "moreFinished": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "plans": {
+          "items": {
+            "$ref": "#/definitions/PlanView"
+          },
+          "type": "array"
+        },
+        "unread": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "plans",
+        "moreFinished"
+      ],
+      "type": "object"
     },
     "NameOrigin": {
       "enum": [
@@ -1159,6 +1098,12 @@
         "submittedMs": {
           "minimum": 0,
           "type": "integer"
+        },
+        "takenFrom": {
+          "items": {
+            "$ref": "#/definitions/Sender"
+          },
+          "type": "array"
         },
         "title": {
           "$ref": "#/definitions/Line"
@@ -1658,6 +1603,54 @@
         }
       ]
     },
+    "Settled": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "is": {
+              "const": "done",
+              "type": "string"
+            },
+            "of": {
+              "$ref": "#/definitions/Item"
+            },
+            "proof": {
+              "$ref": "#/definitions/Proofs"
+            }
+          },
+          "required": [
+            "is",
+            "proof",
+            "of"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "is": {
+              "const": "dropped",
+              "type": "string"
+            },
+            "why": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Line"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "is"
+          ],
+          "type": "object"
+        }
+      ]
+    },
     "Size": {
       "oneOf": [
         {
@@ -1865,6 +1858,63 @@
         "uncertain"
       ],
       "type": "string"
+    },
+    "Unfinished": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "is": {
+              "const": "open",
+              "type": "string"
+            },
+            "reopened": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Line"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "is"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "is": {
+              "const": "started",
+              "type": "string"
+            }
+          },
+          "required": [
+            "is"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "is": {
+              "const": "blocked",
+              "type": "string"
+            },
+            "on": {
+              "$ref": "#/definitions/Line"
+            }
+          },
+          "required": [
+            "is",
+            "on"
+          ],
+          "type": "object"
+        }
+      ]
     },
     "Version": {
       "enum": [
@@ -2279,21 +2329,13 @@
           "const": "agents",
           "type": "string"
         },
-        "plans": {
-          "items": {
-            "$ref": "#/definitions/PlanView"
-          },
-          "type": "array"
-        },
-        "unread": {
-          "minimum": 0,
-          "type": "integer"
+        "listing": {
+          "$ref": "#/definitions/Listing"
         }
       },
       "required": [
         "kind",
-        "plans",
-        "unread"
+        "listing"
       ],
       "type": "object"
     },

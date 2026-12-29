@@ -635,8 +635,8 @@ fn the_socket_refuses_an_entry_with_no_kind_its_own_sender_or_no_proof() {
             "{say}: {reply:?}"
         );
     }
-    let (plans, _) = services.bus.plans(None).unwrap();
-    assert_eq!(plans[0].tally().open, 1);
+    let listing = services.bus.plans(None).unwrap();
+    assert_eq!(listing.plans[0].tally().open, 1);
     std::fs::remove_dir_all(profile).unwrap();
 }
 
@@ -693,14 +693,15 @@ fn a_send_is_signed_by_the_terminal_it_came_from_and_never_reaches_core() {
             "{plan}"
         );
     }
-    let SocketReply::Agents { plans, unread } = ask("t9", r#"{"command":"agents"}"#) else {
+    let SocketReply::Agents { listing } = ask("t9", r#"{"command":"agents"}"#) else {
         panic!("agents was not answered with plans");
     };
-    let owners: Vec<(&str, Sender)> = plans
+    let owners: Vec<(&str, Sender)> = listing
+        .plans
         .iter()
         .map(|plan| (plan.id.as_str(), plan.owner.clone()))
         .collect();
-    assert_eq!(unread, 0);
+    assert_eq!(listing.unread, None);
     assert_eq!(
         owners,
         [

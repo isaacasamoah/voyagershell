@@ -34,8 +34,7 @@ export type SocketReply =
     }
   | {
       kind: "agents";
-      plans: PlanView[];
-      unread: number;
+      listing: Listing;
     }
   | {
       kind: "refused";
@@ -201,27 +200,17 @@ export type Status = "applied" | "rejected" | "uncertain";
 export type Sender = "voyager" | VesselSender;
 export type Line = string;
 export type PlanId = string;
-export type ItemId = string;
-export type ItemState =
-  | {
-      is: "open";
-      reopened?: Line | null;
-    }
-  | {
-      is: "started";
-    }
-  | {
-      is: "blocked";
-      on: Line;
-    }
+export type Settled =
   | {
       is: "done";
+      of: Item;
       proof: Proofs;
     }
   | {
       is: "dropped";
       why?: Line | null;
     };
+export type ItemId = string;
 export type Proof =
   | {
       command: Command;
@@ -248,6 +237,19 @@ export type Proof =
 export type Command = string;
 export type CommitHash = string;
 export type Proofs = Proof[];
+export type ItemState = Unfinished | Settled;
+export type Unfinished =
+  | {
+      is: "open";
+      reopened?: Line | null;
+    }
+  | {
+      is: "started";
+    }
+  | {
+      is: "blocked";
+      on: Line;
+    };
 
 export interface VesselStatus {
   placements: VesselPlacement[];
@@ -437,6 +439,11 @@ export interface Checkout {
   path: string;
   prunable: boolean;
 }
+export interface Listing {
+  moreFinished: number;
+  plans: PlanView[];
+  unread?: string | null;
+}
 export interface PlanView {
   changedMs: number;
   finished?: Finished | null;
@@ -446,6 +453,7 @@ export interface PlanView {
   owner: Sender;
   placed: boolean;
   submittedMs: number;
+  takenFrom?: Sender[];
   title: Line;
 }
 export interface Finished {
@@ -460,14 +468,17 @@ export interface VesselSender {
 export interface ItemView {
   addedBy?: Sender | null;
   by: Sender;
-  check?: Line | null;
-  earlierDrops?: EarlierDrop[];
-  firstText?: Line | null;
-  id: ItemId;
+  earlier?: Earlier[];
+  first: Item;
+  item: Item;
   state: ItemState;
-  text: Line;
 }
-export interface EarlierDrop {
+export interface Earlier {
   by: Sender;
-  why?: Line | null;
+  was: Settled;
+}
+export interface Item {
+  check?: Line | null;
+  id: ItemId;
+  text: Line;
 }

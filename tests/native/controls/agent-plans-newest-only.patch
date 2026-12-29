@@ -1,21 +1,26 @@
 diff --git a/app/src/bus/plans.rs b/app/src/bus/plans.rs
-index 4233ff3..d246b28 100644
+index 7188103..4c71aeb 100644
 --- a/app/src/bus/plans.rs
 +++ b/app/src/bus/plans.rs
-@@ -130,14 +130,10 @@ impl Plans {
+@@ -155,18 +155,13 @@ impl Plans {
+ 
+     pub(super) fn listed(&self, layout: &Layout, here: &SessionName) -> Vec<PlanView> {
          let latest_first = self.latest_first();
-         let Some(wanted) = named else {
-             let open = |plan: &PlanView| plan.finished.is_none();
--            let mut shown: HashSet<Author> = latest_first
--                .iter()
--                .filter(|plan| open(plan))
--                .map(|plan| Author::from(&plan.owner))
--                .collect();
-+            let mut shown = HashSet::new();
-             return Ok(latest_first
-                 .into_iter()
--                .filter(|plan| open(plan) || shown.insert(Author::from(&plan.owner)))
-+                .filter(|plan| shown.insert(Author::from(&plan.owner)))
-                 .map(|plan| view(plan, layout, here))
-                 .filter(|plan| open(plan) || plan.placed)
-                 .collect());
+-        let mut shown: HashSet<Author> = latest_first
+-            .iter()
+-            .filter(|held| held.plan.finished.is_none())
+-            .map(|held| Author::from(&held.plan.owner))
+-            .collect();
++        let mut shown = HashSet::new();
+         latest_first
+             .into_iter()
+             .map(|held| &held.plan)
+             .filter(|plan| {
+-                plan.finished.is_none()
+-                    || (shown.insert(Author::from(&plan.owner))
+-                        && placed(&plan.owner, layout, here))
++                shown.insert(Author::from(&plan.owner))
++                    && (plan.finished.is_none() || placed(&plan.owner, layout, here))
+             })
+             .map(|plan| view(plan, layout, here))
+             .collect()
