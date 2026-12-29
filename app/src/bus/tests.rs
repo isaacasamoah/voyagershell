@@ -711,3 +711,30 @@ fn an_app_with_no_profile_refuses_with_a_plain_reason() {
     );
     assert!(bus.plans(None).unwrap_err().contains("this app has none"));
 }
+
+#[test]
+fn every_example_in_the_guide_is_accepted_in_order() {
+    let guide = crate::voyager::cli::guide(false);
+    let examples: Vec<&str> = guide
+        .lines()
+        .filter_map(|line| line.strip_prefix("voyager send '"))
+        .map(|line| line.strip_suffix('\'').unwrap())
+        .collect();
+    let profile = Profile::new();
+    let bus = profile.open();
+    let mut kinds = std::collections::BTreeSet::new();
+    for example in &examples {
+        let entry: Value = serde_json::from_str(example).unwrap();
+        kinds.insert(entry["kind"].as_str().unwrap().to_owned());
+        sent(&bus, &author(), &entry);
+    }
+    assert_eq!(
+        kinds.into_iter().collect::<Vec<_>>(),
+        ["change", "finish", "plan", "step", "take"]
+    );
+    let read = guide
+        .lines()
+        .find_map(|line| line.strip_prefix("voyager agents "))
+        .expect("the guide shows how to read one agent");
+    assert!(!bus.plans(Some(read)).unwrap().0.is_empty(), "{read}");
+}

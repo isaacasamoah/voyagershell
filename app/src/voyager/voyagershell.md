@@ -47,6 +47,26 @@ hc kill <terminal id>
 
 `voyager do --help` shows every other change, with examples and who may make it.
 
+## Share your plan
+
+Before you start a task, send your plan. Tick each item as you finish it, and say when you stop. The person and other agents read it with `voyager agents`, which shows what was done, dropped, added, not checked and never done.
+
+```sh
+voyager send '{"kind":"plan","id":"git-graph","title":"Git graph, round one","items":[{"id":"proofs","text":"Two proofs"},{"id":"limits","text":"Script limits"},{"id":"docs","text":"Example docs"}]}'
+voyager send '{"kind":"step","plan":"git-graph","item":"proofs","now":{"is":"done","proof":[{"kind":"ran","command":"cargo test","exit":0}]}}'
+voyager send '{"kind":"step","plan":"git-graph","item":"limits","now":{"is":"done","proof":[{"kind":"unchecked","why":"No display here"}]}}'
+voyager send '{"kind":"change","plan":"git-graph","drop":[{"item":"docs","why":"Moved to round two"}],"add":[{"id":"review","text":"Ask for a review"}]}'
+voyager send '{"kind":"take","plan":"git-graph"}'
+voyager send '{"kind":"finish","plan":"git-graph"}'
+voyager agents git-graph
+```
+
+- A `step` sets `is` to `started`, `blocked` with `on`, `done` with `proof`, or `reopened` with `why`.
+- A proof is `ran` with `command` and `exit`, `commit` with `folder` and `hash`, `link` with `url`, `seen` with `what`, or `unchecked` with `why`.
+- A plan is yours. Send it again to change its items: one that you leave out shows as dropped. `take` makes another agent's plan yours.
+- `finish` closes the plan. Items that are still open show as never done.
+- `voyager send -` reads the entry from standard input, for text that holds a quote mark.
+
 ## Make a Vessel type
 
 A Vessel type is one JSON file. It needs no build and no restart. Today a custom Vessel draws only its data, and a button for each action that takes no parameters. Only the person and Voyager can use the buttons, so ask the person to try a new type.
