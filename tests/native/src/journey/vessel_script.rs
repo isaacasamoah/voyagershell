@@ -13,6 +13,7 @@ cases! {
     LiveEdit => "a-saved-edit-appears-by-itself",
     BrokenEdit serves Principle::WorkIsNeverLost => "a-broken-edit-keeps-the-last-good-version-usable-and-says-what-is-wrong",
     StuckScript serves Principle::ResponsiveAtAnyLoad => "an-endless-loop-is-stopped-with-a-reason-while-typing-beside-it-stays-quick",
+    Unchanged serves Principle::ResponsiveAtAnyLoad => "a-terminal-that-prints-does-not-make-a-script-vessel-lay-its-rows-out-again",
     BadPackage => "a-wrong-field-in-vessel-json-is-named-on-screen",
     PackageRemoved serves Principle::WorkIsNeverLost => "removing-its-package-ends-the-script-and-restoring-it-starts-the-script-again",
     Closing serves Principle::ResponsiveAtAnyLoad => "closing-a-vessel-ends-its-script-and-reopening-starts-it-again",
@@ -28,6 +29,13 @@ const WORD: &str = "const WORD = \"Count\";";
 const SHOWN: &str = "const shown = ";
 const STARTED: &str = "this.count = 0;";
 const LOOP: &str = "this.count = 0;\n    cx.timer.every(500, () => { for (;;) {} });";
+const COUNTED: &str =
+    "import { v_virtual_list } from \"gpui-base\";\nlet laid = 0;\nconst WORD = \"Laid\";";
+const SHOWN_COUNT: &str = "${this.count}`";
+const SHOWN_LAID: &str = "${this.count} ${laid}`";
+const BUTTON: &str = ".child(\n        Button.new(\"add\")";
+const ROWS_AND_BUTTON: &str = ".child(\n        div().h(200).child(\n          v_virtual_list(\"rows\", 40, 20, (index) => `${index}`, (range) => {\n            laid += 1;\n            return Array.from({ length: range.end - range.start }, (_, index) =>\n              div().h(20).child(`row ${index}`),\n            );\n          }),\n        ),\n      )\n      .child(\n        Button.new(\"add\")";
+const PRINTS: u32 = 40;
 const STOPPED: &str = "This Vessel was stopped because its script ran too long.";
 
 fn edited(script: &str, edits: &[(&str, &str)]) -> Result<String> {
@@ -69,6 +77,16 @@ fn counts(native: &Native, before: &str) -> Result<bool> {
                 .map(str::to_owned)
         })
         .is_ok_and(|now| now.split(' ').next() == before.split(' ').next()))
+}
+
+fn laid(native: &Native, count: u32) -> Result<u32> {
+    native.click(&Target::vessel_part(ADD))?;
+    native.observe("how often the script Vessel laid its rows out", |seen| {
+        seen.label(&Target::vessel_part(TYPE))?
+            .strip_prefix(&format!("Laid {count} "))?
+            .parse()
+            .ok()
+    })
 }
 
 fn stopped(native: &Native, vessel: &VesselId) -> bool {
@@ -198,6 +216,51 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
                     draws(native, &vessel, "Back 0"),
                 ),
         )
+    })?;
+    cases.check(native, Case::Unchanged, |native| {
+        save(
+            native,
+            SCRIPT,
+            &edited(
+                &script,
+                &[
+                    (WORD, COUNTED),
+                    (SHOWN_COUNT, SHOWN_LAID),
+                    (BUTTON, ROWS_AND_BUTTON),
+                ],
+            )?,
+        )?;
+        ensure!(
+            draws(native, &vessel, "Laid 0 0"),
+            "the script with rows was not drawn"
+        );
+        let before = laid(native, 1)?;
+        terminal.line(
+            native,
+            &format!(
+                "for i in $(seq {PRINTS}); do echo $i; sleep 0.05; done; echo all-$((40 + 2))"
+            ),
+        )?;
+        let printed = terminal.printed(native, "all-42")?;
+        let after = laid(native, 2)?;
+        save(
+            native,
+            SCRIPT,
+            &edited(&script, &[(WORD, "const WORD = \"Back\";")])?,
+        )?;
+        Verdict::new()
+            .expect(
+                "the script Vessel kept its rows while the terminal beside it printed",
+                printed && after - before < PRINTS / 4,
+            )
+            .expect(
+                "the script Vessel drew the next version",
+                draws(native, &vessel, "Back 0"),
+            )
+            .observed(
+                "times the rows were laid out while printing",
+                after - before,
+            )
     })?;
     cases.check(native, Case::BadPackage, |native| {
         let running = drawn(native)?;

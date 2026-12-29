@@ -477,6 +477,9 @@ pub(super) fn vessel_script() -> Controls<super::vessel_script::Case> {
         Control::of("vessel-script-limits", K::StuckScript).on(&[
             "the endless loop was stopped with its reason and a Reload button inside the Vessel",
         ]),
+        Control::of("vessel-script-canvas-kept", K::Unchanged)
+            .picking(&[K::Unchanged])
+            .on(&["the script Vessel kept its rows while the terminal beside it printed"]),
         Control::of("vessel-script-package-change-unseen", K::PackageRemoved)
             .picking(&[K::PackageRemoved])
             .on(&[
