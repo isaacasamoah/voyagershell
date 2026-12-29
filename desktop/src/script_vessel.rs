@@ -92,9 +92,7 @@ fn policy(data: String) -> Result<Policy> {
 impl Running {
     fn start(source: &Source, window: &mut Window, cx: &mut App) -> Result<Self, String> {
         let package = source.package.read.as_ref().map_err(Clone::clone)?;
-        if let Err(error) = &source.files {
-            return Err(error.clone());
-        }
+        source.files.as_ref().map_err(Clone::clone)?;
         Self::mount(&source.package.folder, &package.data, window, cx)
             .map_err(|error| format!("{error:#}"))
     }

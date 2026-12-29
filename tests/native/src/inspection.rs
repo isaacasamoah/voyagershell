@@ -125,6 +125,18 @@ impl Target {
         Self::keyed(Role::ManifestAction, &format!("{}:{action}", vessel.0))
     }
 
+    pub fn vessel_part(key: &str) -> Self {
+        Self::keyed(Role::VesselPart, key)
+    }
+
+    pub fn vessel_problem(vessel: &VesselId) -> Self {
+        Self::keyed(Role::VesselProblem, &vessel.0)
+    }
+
+    pub fn vessel_reload(vessel: &VesselId) -> Self {
+        Self::keyed(Role::VesselReload, &vessel.0)
+    }
+
     pub fn agents_group(voyage: &VoyageId) -> Self {
         Self::keyed(Role::AgentsGroup, &voyage.0)
     }

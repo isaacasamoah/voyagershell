@@ -1,0 +1,221 @@
+use super::terminal_input::type_into_cat;
+use super::vessel_packages::{made, open_picker};
+use super::{Cases, Verdict, cases};
+use crate::inspection::Target;
+use crate::native::{Native, Terminal};
+use anyhow::{Context as _, Result, ensure};
+use std::fs;
+use voyager_contract::VesselId;
+
+cases! {
+    Opens => "a-script-package-is-offered-by-name-opens-draws-and-counts" setup,
+    LiveEdit => "a-saved-edit-appears-by-itself",
+    BrokenEdit serves Principle::WorkIsNeverLost => "a-broken-edit-keeps-the-last-good-version-usable-and-says-what-is-wrong",
+    StuckScript serves Principle::ResponsiveAtAnyLoad => "an-endless-loop-is-stopped-with-a-reason-while-typing-beside-it-stays-quick",
+    BadPackage => "a-wrong-field-in-vessel-json-is-named-on-screen",
+}
+
+pub const CONTROL: Case = Case::LiveEdit;
+
+const TYPE: &str = "counter";
+const ADD: &str = "counter-add";
+const SCRIPT: &str = "vessels/counter/main.js";
+const PACKAGE: &str = "vessels/counter/vessel.json";
+const WORD: &str = "const WORD = \"Count\";";
+const SHOWN: &str = "const shown = ";
+const STARTED: &str = "this.count = 0;";
+const LOOP: &str = "this.count = 0;\n    cx.timer.every(500, () => { for (;;) {} });";
+const STOPPED: &str = "This Vessel was stopped because its script ran too long.";
+
+fn edited(script: &str, edits: &[(&str, &str)]) -> Result<String> {
+    edits
+        .iter()
+        .try_fold(script.to_owned(), |script, (from, to)| {
+            ensure!(script.contains(from), "The fixture script has no {from}");
+            Ok(script.replacen(from, to, 1))
+        })
+}
+
+fn save(native: &Native, relative: &str, text: &str) -> Result<()> {
+    fs::write(native.profile_path(relative), text)
+        .with_context(|| format!("The package file {relative} cannot be saved"))
+}
+
+fn drawn(native: &Native) -> Result<String> {
+    native.observe("what the script Vessel draws", |seen| {
+        seen.label(&Target::vessel_part(TYPE)).map(str::to_owned)
+    })
+}
+
+fn draws(native: &Native, vessel: &VesselId, text: &str) -> bool {
+    native
+        .observe("the new drawing with no problem said", |seen| {
+            (seen.label(&Target::vessel_part(TYPE)) == Some(text)
+                && !seen.shows(&Target::vessel_problem(vessel)))
+            .then_some(())
+        })
+        .is_ok()
+}
+
+fn counts(native: &Native, before: &str) -> Result<bool> {
+    native.click(&Target::vessel_part(ADD))?;
+    Ok(native
+        .observe("the count after its button", |seen| {
+            seen.label(&Target::vessel_part(TYPE))
+                .filter(|now| *now != before)
+                .map(str::to_owned)
+        })
+        .is_ok_and(|now| now.split(' ').next() == before.split(' ').next()))
+}
+
+fn stopped(native: &Native, vessel: &VesselId) -> bool {
+    native
+        .observe("the stuck Vessel stopped with its reason", |seen| {
+            let said = seen.label(&Target::vessel_problem(vessel))?;
+            (said.starts_with(STOPPED) && seen.shows(&Target::vessel_reload(vessel))).then_some(())
+        })
+        .is_ok()
+}
+
+pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
+    let terminal = Terminal::first(native)?;
+    let (_, before) = native
+        .document()?
+        .context("The layout document is missing")?;
+    let script = fs::read_to_string(native.profile_path(SCRIPT))?;
+    let package = fs::read_to_string(native.profile_path(PACKAGE))?;
+    let vessel = cases.make(native, Case::Opens, |native| {
+        open_picker(native, &terminal)?;
+        let named = native.observe("the script type in the picker", |seen| {
+            seen.label(&Target::create_manifest(TYPE))
+                .map(str::to_owned)
+        })?;
+        native.click(&Target::create_manifest(TYPE))?;
+        let vessel = made(native, &before, TYPE, |_| Target::vessel_part(TYPE))?;
+        let first = drawn(native)?;
+        let counted = counts(native, &first)?;
+        Ok((
+            Verdict::new()
+                .expect(
+                    "the picker offers the script type by the name in vessel.json",
+                    named == "Counter",
+                )
+                .expect("the Vessel draws what its script draws", first == "Count 0")
+                .expect("its button counts", counted && drawn(native)? == "Count 1")
+                .observed("name in the picker", named)?,
+            Some(vessel),
+        ))
+    })?;
+    let Some(vessel) = vessel else { return Ok(()) };
+    cases.check(native, Case::LiveEdit, |native| {
+        save(
+            native,
+            SCRIPT,
+            &edited(&script, &[(WORD, "const WORD = \"Total\";")])?,
+        )?;
+        Ok(Verdict::new().expect(
+            "a saved edit appeared with nothing done in the app",
+            draws(native, &vessel, "Total 0"),
+        ))
+    })?;
+    cases.check(native, Case::BrokenEdit, |native| {
+        let running = drawn(native)?;
+        save(
+            native,
+            SCRIPT,
+            &edited(
+                &script,
+                &[
+                    (WORD, "const WORD = \"Broken\";"),
+                    (
+                        SHOWN,
+                        "throw Error(\"broken on purpose\");\n    const shown = ",
+                    ),
+                ],
+            )?,
+        )?;
+        let (said, kept) = native.observe("the problem said inside the Vessel", |seen| {
+            let said = seen.label(&Target::vessel_problem(&vessel))?;
+            let kept = seen.label(&Target::vessel_part(TYPE)).map(str::to_owned);
+            Some((said.to_owned(), kept))
+        })?;
+        let usable = kept.as_deref() == Some(running.as_str()) && counts(native, &running)?;
+        save(
+            native,
+            SCRIPT,
+            &edited(&script, &[(WORD, "const WORD = \"Fixed\";")])?,
+        )?;
+        Verdict::new()
+            .expect(
+                "the last good version stayed drawn and its button still counted",
+                usable,
+            )
+            .expect(
+                "the Vessel says what is wrong and in which file",
+                said.contains("broken on purpose") && said.contains("main.js"),
+            )
+            .expect(
+                "fixing the file cleared the problem and drew the new version",
+                draws(native, &vessel, "Fixed 0"),
+            )
+            .observed("problem", said)
+    })?;
+    cases.check(native, Case::StuckScript, |native| {
+        terminal.focus(native)?;
+        let stuck = edited(&script, &[(STARTED, LOOP)])?;
+        let typed = type_into_cat(native, &terminal, || {
+            save(native, SCRIPT, &stuck)
+        })?;
+        let ended = stopped(native, &vessel);
+        let restarted = ended && {
+            native.click(&Target::vessel_reload(&vessel))?;
+            native
+                .observe("the script running again", |seen| {
+                    seen.shows(&Target::vessel_part(TYPE)).then_some(())
+                })
+                .is_ok()
+                && stopped(native, &vessel)
+        };
+        save(
+            native,
+            SCRIPT,
+            &edited(&script, &[(WORD, "const WORD = \"Back\";")])?,
+        )?;
+        typed.judged(
+            Verdict::new()
+                .expect(
+                    "the endless loop was stopped with its reason and a Reload button inside the Vessel",
+                    ended,
+                )
+                .expect("Reload started the script again in place", restarted)
+                .expect(
+                    "once the file was fixed the Vessel drew again with no problem",
+                    draws(native, &vessel, "Back 0"),
+                ),
+        )
+    })?;
+    cases.check(native, Case::BadPackage, |native| {
+        let running = drawn(native)?;
+        save(native, PACKAGE, "{\"name\": 3}")?;
+        let (said, kept) = native.observe("the wrong field named inside the Vessel", |seen| {
+            let said = seen.label(&Target::vessel_problem(&vessel))?;
+            let kept = seen.label(&Target::vessel_part(TYPE)).map(str::to_owned);
+            said.contains("name:").then(|| (said.to_owned(), kept))
+        })?;
+        save(native, PACKAGE, &package)?;
+        Verdict::new()
+            .expect(
+                "the screen names the field of vessel.json that is wrong",
+                said.contains("name: invalid type: integer `3`, expected a string"),
+            )
+            .expect(
+                "the running version stayed drawn",
+                kept.as_deref() == Some(running.as_str()),
+            )
+            .expect(
+                "fixing vessel.json cleared the problem",
+                draws(native, &vessel, &running),
+            )
+            .observed("problem", said)
+    })
+}

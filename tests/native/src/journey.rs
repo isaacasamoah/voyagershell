@@ -27,6 +27,7 @@ mod terminal_input;
 mod terminal_scrolling_and_exit;
 mod unreadable_layout;
 mod vessel_packages;
+mod vessel_script;
 mod vessels_placed_by_agents;
 mod voice;
 mod voice_talk_over;
@@ -186,6 +187,7 @@ journeys! {
     HomeAndVesselCreation => "home-and-vessel-creation" in home_and_vessel_creation, sidebar: Some(Sidebar::Open), window: Some((1180, 1000));
     Worktrees => "worktrees" in worktrees, sidebar: Some(Sidebar::Open), window: Some((1180, 1000));
     VesselPackages => "vessel-packages" in vessel_packages, sidebar: Some(Sidebar::Open), window: Some((1180, 1000));
+    VesselScript => "vessel-script" in vessel_script, sidebar: Some(Sidebar::Open), window: Some((1180, 1000));
     CanvasUpdatesByVoyager => "canvas-updates-by-voyager" in canvas_updates_by_voyager, sidebar: Some(Sidebar::Open), window: Some((1180, 1000));
     Voice => "voice" in voice, sidebar: Some(Sidebar::Open), window: Some((1180, 1000));
     MissingVoyagerCommand => "missing-voyager-command" in missing_voyager_command, sidebar: None, window: None;

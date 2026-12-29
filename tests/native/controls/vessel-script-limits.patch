@@ -1,0 +1,12 @@
+diff --git a/desktop/src/script_vessel.rs b/desktop/src/script_vessel.rs
+index 6318a3c2..688c6d3e 100644
+--- a/desktop/src/script_vessel.rs
++++ b/desktop/src/script_vessel.rs
+@@ -104,7 +104,6 @@ impl Running {
+         cx: &mut App,
+     ) -> Result<Self> {
+         let engine = ShellRuntime::new_isolated_with_components(components()?)?;
+-        engine.set_limits(LIMITS.engine());
+         engine.set_editor_files(false);
+         let view = {
+             let _guard = LoadGuard::enter(policy(serde_json::to_string(data)?)?)?;

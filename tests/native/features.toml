@@ -242,11 +242,23 @@ debug = "covered"
 id = "vessel-packages"
 name = "Vessel packages"
 path = "Pick a Vessel type that only a manifest declares, open it, run its declared action and see the state change. A broken manifest edit leaves the last good type listed."
-sources = ["app/src/content/manifest.rs", "app/src/content/manifest/check.rs", "app/src/content/manifest/effect.rs", "app/src/content/manifest/eval.rs", "app/src/content/manifest/expression.rs", "app/src/content/manifest/instance.rs", "app/src/content/manifest/invoke.rs", "app/src/content/manifest/operations.rs", "app/src/content/manifest/problem.rs", "app/src/content/manifest/read.rs", "app/src/content/manifest/registry.rs", "desktop/src/manifest_view.rs", "desktop/canvas/creation.ts"]
+sources = ["app/src/content/manifest.rs", "app/src/content/manifest/check.rs", "app/src/content/manifest/effect.rs", "app/src/content/manifest/eval.rs", "app/src/content/manifest/expression.rs", "app/src/content/manifest/instance.rs", "app/src/content/manifest/invoke.rs", "app/src/content/manifest/operations.rs", "app/src/content/problem.rs", "app/src/content/manifest/read.rs", "app/src/content/manifest/registry.rs", "desktop/src/manifest_view.rs", "desktop/canvas/creation.ts"]
 journeys = ["vessel-packages"]
 platforms = ["linux"]
 behavior = "covered"
 performance = "none"
+visual = "none"
+debug = "none"
+
+[[feature]]
+id = "vessel-script"
+name = "Script Vessels"
+path = "Pick a Vessel type that a folder with vessel.json and main.js provides, see saved edits appear, keep the last good version through a broken save, and stop an endless loop with its reason while the terminal beside it stays quick."
+sources = ["app/src/content/script.rs", "desktop/src/script_vessel.rs", "desktop/src/load_guard.rs", "desktop/src/content_host.rs", "desktop/src/source_snapshot.rs"]
+journeys = ["vessel-script"]
+platforms = ["linux"]
+behavior = "covered"
+performance = "covered"
 visual = "none"
 debug = "none"
 

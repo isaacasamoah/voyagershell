@@ -466,6 +466,21 @@ pub(super) fn vessel_packages() -> Controls<super::vessel_packages::Case> {
     ROWS
 }
 
+pub(super) fn vessel_script() -> Controls<super::vessel_script::Case> {
+    use super::vessel_script as j;
+    type K = j::Case;
+    const ROWS: Controls<K> = &[
+        Control::of("vessel-script", j::CONTROL)
+            .on(&["a saved edit appeared with nothing done in the app"]),
+        Control::of("vessel-script-broken-replaces", K::BrokenEdit)
+            .on(&["the last good version stayed drawn and its button still counted"]),
+        Control::of("vessel-script-limits", K::StuckScript).on(&[
+            "the endless loop was stopped with its reason and a Reload button inside the Vessel",
+        ]),
+    ];
+    ROWS
+}
+
 pub(super) fn core_failures_and_refusals() -> Controls<super::core_failures_and_refusals::Case> {
     use super::core_failures_and_refusals as j;
     type K = j::Case;
