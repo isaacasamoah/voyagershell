@@ -2,10 +2,12 @@ import { View, div } from "gpui-kit";
 import { Button, Scrollbar, v_virtual_list } from "gpui-base";
 import { Marker } from "voyager_native";
 import { cancel, data, folder, output, read } from "vessel";
-import { LOG, age, commits } from "./commits.js";
+import { LOG, age, agesChanged, commits } from "./commits.js";
 
 const ROW = 24;
 const SHORT = 7;
+const LOOK_EVERY = 1500;
+const AGES_EVERY = 60;
 
 async function listing(id) {
   const { output: text, error, end } = await output(id);
@@ -76,7 +78,7 @@ function row(commit, index, now, cx) {
     )
     .child(
       div()
-        .w(52)
+        .w(64)
         .flex_shrink_0()
         .text_right()
         .text_color(colors.muted_foreground)
@@ -93,7 +95,22 @@ function row(commit, index, now, cx) {
 export default class GitGraph extends View {
   init(_props, cx) {
     this.folder = data().folder ?? folder();
+    this.aged = 0;
+    cx.spawn(async (cx) => {
+      for (;;) {
+        await cx.sleep(LOOK_EVERY);
+        this.freshenAges(cx);
+      }
+    });
     this.load(cx);
+  }
+
+  freshenAges(cx) {
+    const now = Date.now() / 1000;
+    if (now - this.aged < AGES_EVERY) return;
+    if (!agesChanged(this.shown.listed ?? [], this.drawn, now)) return;
+    this.aged = now;
+    cx.notify();
   }
 
   load(cx) {
@@ -116,6 +133,7 @@ export default class GitGraph extends View {
 
   list(listed, cx) {
     const now = Date.now() / 1000;
+    this.drawn = now;
     return div()
       .relative()
       .size_full()

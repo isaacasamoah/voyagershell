@@ -45,5 +45,13 @@ export function age(time, now) {
   if (seconds < DAY) return `${Math.floor(seconds / HOUR)}h`;
   if (seconds < 30 * DAY) return `${Math.floor(seconds / DAY)}d`;
   const then = new Date(time * 1000);
-  return `${MONTHS[then.getMonth()]} ${then.getDate()}`;
+  const month = MONTHS[then.getMonth()];
+  const year = then.getFullYear();
+  if (year === new Date(now * 1000).getFullYear())
+    return `${month} ${then.getDate()}`;
+  return `${month} ${year}`;
+}
+
+export function agesChanged(listed, drawn, now) {
+  return listed.some(({ time }) => age(time, drawn) !== age(time, now));
 }

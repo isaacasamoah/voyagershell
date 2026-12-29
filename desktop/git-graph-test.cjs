@@ -90,3 +90,14 @@ test("an age is now, minutes, hours, days, then the month and day", async () => 
     ["now", "now", "1m", "59m", "1h", "23h", "1d", "29d", "Mar 4"],
   );
 });
+
+test("a commit of another year shows the month and year", async () => {
+  const { age } = await load();
+  const then = Date.UTC(2024, 2, 4, 12) / 1000;
+  assert.deepEqual(
+    [Date.UTC(2024, 11, 4, 12), Date.UTC(2025, 2, 4, 12)].map((now) =>
+      age(then, now / 1000),
+    ),
+    ["Mar 4", "Mar 2024"],
+  );
+});

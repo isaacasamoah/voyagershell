@@ -22,7 +22,6 @@ struct Commit {
     hash: String,
     subject: String,
     author: &'static str,
-    day: u32,
 }
 
 #[derive(Default)]
@@ -32,8 +31,10 @@ struct History {
 
 impl History {
     fn record(&mut self, author: &'static str, subject: &str, args: &[&str]) -> Result<()> {
-        let day = u32::try_from(self.commits.len())? + 1;
-        let date = format!("{} +0000", MARCH_2024 + (day - 1) * DAY);
+        let date = format!(
+            "{} +0000",
+            MARCH_2024 + u32::try_from(self.commits.len())? * DAY
+        );
         run(Command::new("git")
             .args(args)
             .env("GIT_AUTHOR_NAME", author)
@@ -46,7 +47,6 @@ impl History {
             hash: git(&["rev-parse", "HEAD"])?,
             subject: subject.to_owned(),
             author,
-            day,
         });
         Ok(())
     }
@@ -74,11 +74,10 @@ impl History {
             .rev()
             .map(|commit| {
                 format!(
-                    "{}\t{}\t{}\tMar {}",
+                    "{}\t{}\t{}\tMar 2024",
                     &commit.hash[..7],
                     commit.subject,
-                    commit.author,
-                    commit.day
+                    commit.author
                 )
             })
             .collect()
