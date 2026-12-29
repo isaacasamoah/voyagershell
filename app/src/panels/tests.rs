@@ -267,3 +267,118 @@ fn portals_answer_the_same_questions_and_have_none_without_an_arrangement() {
     assert!(group.on_screen(&id("other")));
     assert!(group.shown(&id("portal")) && !group.on_screen(&id("portal")));
 }
+
+#[test]
+fn a_vessel_stays_open_until_no_open_voyage_has_it_in_a_split() {
+    let mut model = Model::default();
+    model
+        .apply(Action::CreateVoyage {
+            name: "Work".into(),
+            cwd: "/tmp".into(),
+        })
+        .unwrap();
+    let voyage = model.layout.voyages[0].id.clone();
+    let fleet = model.layout.voyages[0].fleets[0].id.clone();
+    let terminal = model.layout.voyages[0].fleets[0].placements[0].id.clone();
+    let made = |owner, insertion| Action::CreateVessel {
+        type_id: "dashboard".into(),
+        destination: ContentDestination::Placement { owner, insertion },
+        launch: None,
+    };
+    let beside = |id: PlacementId| PlacementInsertion::Beside {
+        id,
+        side: Side::Right,
+    };
+    let fleet_owner = PlacementOwner::Fleet { id: fleet.clone() };
+    let portals = PlacementOwner::Portals {
+        voyage: voyage.clone(),
+    };
+    model
+        .apply(made(fleet_owner, beside(terminal.clone())))
+        .unwrap();
+    model
+        .apply(made(portals.clone(), PlacementInsertion::Empty))
+        .unwrap();
+    let panel = model.layout.voyages[0].fleets[0].placements[1].clone();
+    let portal = model.layout.voyages[0].portals[0].clone();
+    let asked = vec![panel.vessel.clone(), portal.vessel.clone()];
+    let closed = |model: &Model| closed_among(&model.layout, asked.clone());
+    assert_eq!(closed(&model), []);
+
+    for out_of_sight in [
+        Action::SetPlacementMaximized {
+            id: terminal,
+            maximized: true,
+        },
+        Action::SetPlacementHidden {
+            id: panel.id.clone(),
+            hidden: true,
+        },
+        Action::SetPortalPresentation {
+            voyage: voyage.clone(),
+            visible: Some(false),
+            mode: None,
+            width: None,
+        },
+        Action::CreateFleet {
+            voyage: voyage.clone(),
+            name: "Next".into(),
+        },
+        Action::CreateVoyage {
+            name: "Other".into(),
+            cwd: "/tmp".into(),
+        },
+        Action::CloseFleet { id: fleet },
+    ] {
+        model.apply(out_of_sight.clone()).unwrap();
+        assert_eq!(closed(&model), [], "{out_of_sight:?}");
+    }
+
+    model
+        .apply(Action::RemovePlacement {
+            id: panel.id.clone(),
+        })
+        .unwrap();
+    assert_eq!(closed(&model), std::slice::from_ref(&panel.vessel));
+    assert_eq!(
+        closed_among(&model.layout, vec![portal.vessel.clone()]),
+        [],
+        "the answer names a Vessel that was not asked about"
+    );
+
+    let next = model.layout.voyages[0].fleets[1].clone();
+    model
+        .apply(Action::ReopenPlacement {
+            id: panel.id,
+            destination: ContentDestination::Placement {
+                owner: PlacementOwner::Fleet { id: next.id },
+                insertion: beside(next.placements[0].id.clone()),
+            },
+        })
+        .unwrap();
+    assert_eq!(closed(&model), []);
+
+    model
+        .apply(Action::RemovePlacement {
+            id: portal.id.clone(),
+        })
+        .unwrap();
+    assert_eq!(closed(&model), std::slice::from_ref(&portal.vessel));
+    model
+        .apply(Action::ReopenPlacement {
+            id: portal.id,
+            destination: ContentDestination::Placement {
+                owner: portals,
+                insertion: PlacementInsertion::Empty,
+            },
+        })
+        .unwrap();
+    assert_eq!(closed(&model), []);
+
+    model
+        .apply(Action::CloseVoyage { id: voyage.clone() })
+        .unwrap();
+    assert_eq!(closed(&model), asked);
+    model.apply(Action::ReopenVoyage { id: voyage }).unwrap();
+    assert_eq!(closed(&model), []);
+}

@@ -204,6 +204,13 @@ impl ScriptVessel {
         }
     }
 
+    #[cfg(test)]
+    pub(crate) fn engine(&self) -> Option<std::rc::Weak<ShellRuntime>> {
+        self.running
+            .as_ref()
+            .map(|running| Rc::downgrade(&running.engine))
+    }
+
     fn reload(&mut self, cx: &mut Context<Self>) {
         self.waiting = self.latest.clone();
         cx.notify();

@@ -4,7 +4,7 @@ pub(crate) use name::Name;
 use std::collections::BTreeSet;
 use voyager_contract::{
     Axis, Fleet, Layout, Placement, PlacementId, PlacementInsertion, PlacementOwner, PortalLayout,
-    Side, Split, SplitShare, Vessel, Voyage,
+    Side, Split, SplitShare, Vessel, VesselId, Voyage,
 };
 
 pub(crate) fn apply(layout: &mut Layout, action: voyager_contract::Action) -> Result<(), String> {
@@ -450,6 +450,25 @@ pub(crate) fn owners(layout: &Layout) -> Vec<PlacementOwner> {
                 }))
         })
         .collect()
+}
+
+pub(crate) fn closed_among(layout: &Layout, mut asked: Vec<VesselId>) -> Vec<VesselId> {
+    for voyage in layout.containers().filter(|voyage| !voyage.closed) {
+        let fleets = voyage
+            .fleets
+            .iter()
+            .map(|fleet| (&fleet.root, &fleet.placements));
+        let portals = voyage
+            .portal_layout
+            .iter()
+            .map(|column| (&column.root, &voyage.portals));
+        for (root, members) in fleets.chain(portals) {
+            for panel in members.iter().filter(|panel| contains(root, &panel.id)) {
+                asked.retain(|vessel| vessel != &panel.vessel);
+            }
+        }
+    }
+    asked
 }
 
 pub(crate) fn contains(root: &Option<Split>, id: &PlacementId) -> bool {

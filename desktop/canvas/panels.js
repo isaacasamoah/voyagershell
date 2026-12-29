@@ -129,7 +129,7 @@ export function hiddenPanels(layout, destination, processes) {
                 content.backend &&
                 live.has(JSON.stringify([content.id, content.backend])),
               )
-            : content.typeId === "agents" && !content.backend;
+            : !content.backend;
         })
         .map((panel) => ({
           ...panel,

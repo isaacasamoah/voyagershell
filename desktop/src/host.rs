@@ -508,6 +508,7 @@ impl CanvasHost {
         let changed_revision = workspace_binding.notice.clone();
         let changed_activity = workspace_binding.activity.clone();
         let changed_runtime = runtime.clone();
+        let changed_content = workspace_binding.content_host.clone();
         let changed_notices = notices.clone();
         let notice_window = window.window_handle();
         let notice_task = cx.spawn(async move |_, cx| notices.deliver_to(notice_window, cx).await);
@@ -537,6 +538,7 @@ impl CanvasHost {
                         Ok(notice) => {
                             after = Some(notice);
                             changed_revision.set(notice);
+                            changed_content.drop_closed(cx);
                             if let Some(activity) = activity {
                                 *changed_activity.borrow_mut() = activity;
                             }
