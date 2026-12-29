@@ -54,7 +54,7 @@ A Vessel type is a folder in `vessels` in the profile folder. It needs no build 
 ### With a script
 
 1. In `vessels`, make a folder named `tally`. The folder's name is the type's id.
-2. In that folder, save this as `vessel.json`. `data` is optional, and the script reads it:
+2. In that folder, save this as `vessel.json`. `data` is optional, and `data()` gives it to the script as an object:
 
 ```json
 {tally-package}```

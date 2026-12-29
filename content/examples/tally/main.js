@@ -2,7 +2,7 @@ import { div, View } from "gpui-kit";
 import { Button } from "gpui-base";
 import { data } from "vessel";
 
-const { step } = JSON.parse(data());
+const { step } = data();
 
 export default class Tally extends View {
   init() {

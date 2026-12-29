@@ -7,7 +7,7 @@ const WORD = "Count";
 
 export default class extends View {
   init(_props, cx) {
-    this.step = JSON.parse(data()).step;
+    this.step = data().step;
     this.count = 0;
   }
   render() {

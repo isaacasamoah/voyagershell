@@ -477,7 +477,7 @@
         "shape": {
           "kind": "sync",
           "parameters": [],
-          "returns": "text"
+          "returns": "object"
         }
       }
     ]

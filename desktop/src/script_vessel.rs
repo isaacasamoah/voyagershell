@@ -11,13 +11,18 @@ use gpui::{
     px, relative, rgb,
 };
 use gpui_shell::{
-    ComponentRegistry, EngineLimits, FrozenComponentRegistry, HostValue, Refusal, ScriptView,
-    ShellRuntime, policy::Policy,
+    ComponentRegistry, EngineLimits, FrozenComponentRegistry, Refusal, ScriptView, ShellRuntime,
+    policy::Policy,
 };
 use voyager_app::content::{ENTRY, VesselPackage, read_script_package};
 use voyager_contract::{VesselId, inspection::Role, operations};
 
-use crate::{bridge::Bridge, inspect, load_guard::LoadGuard, source_snapshot::source_snapshot};
+use crate::{
+    bridge::{Bridge, object},
+    inspect,
+    load_guard::LoadGuard,
+    source_snapshot::source_snapshot,
+};
 
 const WATCH_EVERY: Duration = Duration::from_millis(250);
 const CALL_LIMIT: Duration = Duration::from_secs(1);
@@ -69,9 +74,9 @@ fn components() -> Result<FrozenComponentRegistry> {
 }
 
 fn policy(package: &VesselPackage, focus: &FocusHandle) -> Result<Policy> {
-    let data = serde_json::to_string(&package.data)?;
+    let data = object(&package.data);
     let vessel = Bridge::new(&operations::VESSEL)
-        .function("data", move |_| Ok(HostValue::from(data.clone())))
+        .function("data", move |_| Ok(data.clone()))
         .finish()?;
     Ok(Policy::new()
         .with_focus_scope(focus.clone())

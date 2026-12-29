@@ -74,7 +74,7 @@ export default class extends View {{
   init(_props, cx) {{ this.count = 0; {init} }}
   render() {{
     {render}
-    const shown = `{word} ${{this.count}} ${{JSON.parse(data()).step}}`;
+    const shown = `{word} ${{this.count}} ${{data().step}}`;
     return div().flex().flex_col()
       .child(div().w(200).h(20).child(Marker.new("vessel-part", "{folder}", shown)))
       .child(Button.new("press").w(80).h(24).child("Press")
@@ -360,6 +360,24 @@ fn a_package_draws_with_its_starting_data_and_answers_a_click() {
         let frame = scene.shows(cx, "counter", "one 0 2").await;
         scene.press(cx, &frame, Role::VesselPart, "counter-press");
         scene.shows(cx, "counter", "one 1 2").await;
+    });
+}
+
+#[test]
+fn a_script_reads_its_starting_data_as_an_object_of_its_own() {
+    let script = Script {
+        render: "data().list.push('changed');
+          if (true) return Marker.new('vessel-part', 'counter', JSON.stringify(data()));",
+        ..COUNTER
+    };
+    run("data", &[COUNTER], async move |scene, cx| {
+        let data = r#"{"list":[1.5,null,true,"word",{"deep":{}}],"none":{}}"#;
+        scene.save_json(
+            "counter",
+            &format!(r#"{{"name": "Counter", "data": {data}}}"#),
+        );
+        scene.save(script);
+        scene.shows(cx, "counter", data).await;
     });
 }
 
