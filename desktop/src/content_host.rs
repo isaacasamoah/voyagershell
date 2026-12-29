@@ -1,7 +1,7 @@
 use std::{cell::RefCell, collections::HashMap, rc::Rc};
 
 use gpui::{
-    AnyElement, AnyView, App, AppContext as _, IntoElement as _, ParentElement as _,
+    AnyElement, AnyView, App, AppContext as _, ElementId, IntoElement as _, ParentElement as _,
     StyleRefinement, Styled as _, Window, div,
 };
 use gpui_shell::{HostError, HostModule, HostValue};
@@ -31,6 +31,7 @@ struct Opened {
     type_id: String,
     found: Found,
     view: AnyView,
+    shown: Rc<()>,
 }
 
 pub(crate) fn kept(view: AnyView, window: &Window) -> AnyElement {
@@ -76,9 +77,11 @@ impl Host {
         .detach();
     }
 
-    pub(crate) fn keeps_a_script(&self) -> bool {
-        let opened = self.opened.borrow();
-        opened.values().any(|opened| opened.found == Found::Script)
+    pub(crate) fn shows_a_script(&self) -> bool {
+        self.opened
+            .borrow()
+            .values()
+            .any(|opened| opened.found == Found::Script && Rc::strong_count(&opened.shown) > 1)
     }
 
     pub(crate) fn look_up_again(&self) {
@@ -89,14 +92,25 @@ impl Host {
         });
     }
 
-    fn draw(&self, vessel: VesselId, type_id: &str, window: &Window, cx: &mut App) -> AnyElement {
+    fn draw(
+        &self,
+        vessel: VesselId,
+        type_id: &str,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> AnyElement {
         let id = vessel.0.clone();
         let drawn_before = self.opened.borrow().contains_key(&id);
         if !drawn_before {
             self.open(vessel, type_id, cx);
         }
         let opened = self.opened.borrow();
-        let Opened { found, view, .. } = &opened[&id];
+        let Opened {
+            found, view, shown, ..
+        } = &opened[&id];
+        window.with_global_id(ElementId::Name(id.into()), |element, window| {
+            window.with_element_state(element, |_: Option<Rc<()>>, _| ((), shown.clone()));
+        });
         if drawn_before && *found == Found::Script {
             kept(view.clone(), window)
         } else {
@@ -124,6 +138,7 @@ impl Host {
             type_id: type_id.to_owned(),
             found,
             view,
+            shown: Rc::default(),
         };
         self.opened.borrow_mut().insert(id, opened);
         self.drop_closed(cx);

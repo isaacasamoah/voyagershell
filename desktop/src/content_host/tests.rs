@@ -120,10 +120,11 @@ impl Scene {
     }
 
     async fn drawn_once_is_dropped(&self, vessel: &VesselId, cx: &mut AsyncApp) {
-        cx.update_window(self.window, |_, window, cx| {
-            drop(self.host.draw(vessel.clone(), "still", window, cx));
-        })
-        .unwrap();
+        self.stage
+            .update(cx, |stage, _| stage.vessels.push(vessel.clone()));
+        cx.update_window(self.window, |_, window, cx| window.draw(cx).clear(cx))
+            .unwrap();
+        self.no_longer_drawn(vessel, cx);
         assert!(self.host.opened.borrow().contains_key(&vessel.0));
         self.until(cx, "a late drawing being dropped", |_| {
             !self.host.opened.borrow().contains_key(&vessel.0)
@@ -241,6 +242,28 @@ fn only_a_closed_vessel_loses_its_view_and_its_script_engine() {
             })
             .await;
         scene.drawn_once_is_dropped(&vessel, cx).await;
+    });
+}
+
+#[test]
+fn a_script_vessel_counts_as_shown_only_while_it_is_drawn() {
+    run("shown", async |scene, cx| {
+        let vessel = scene.placement.vessel.clone();
+        let engine = scene.started(&vessel, cx).await;
+        assert!(scene.host.shows_a_script());
+        scene.no_longer_drawn(&vessel, cx);
+        scene
+            .until(cx, "the script Vessel going out of sight", |_| {
+                !scene.host.shows_a_script()
+            })
+            .await;
+        assert!(engine.upgrade().is_some(), "a placed Vessel was dropped");
+        scene.started(&vessel, cx).await;
+        scene
+            .until(cx, "the script Vessel coming back", |_| {
+                scene.host.shows_a_script()
+            })
+            .await;
     });
 }
 

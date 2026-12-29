@@ -1,12 +1,12 @@
 diff --git a/desktop/src/host.rs b/desktop/src/host.rs
-index 39708cb16..e808d39d4 100644
+index 36bbdfae3..34685a4b8 100644
 --- a/desktop/src/host.rs
 +++ b/desktop/src/host.rs
 @@ -726,11 +726,7 @@ impl Render for CanvasHost {
          crate::diagnostics::redraw::record("canvas_renders", 1);
          let content = self.root.as_ref().map(|root| {
              let view = root.read(cx).content().clone();
--            if self.content_host.keeps_a_script() {
+-            if self.content_host.shows_a_script() {
 -                view.into_any_element()
 -            } else {
 -                crate::content_host::kept(view, window)

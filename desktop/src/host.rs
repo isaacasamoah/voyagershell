@@ -726,7 +726,7 @@ impl Render for CanvasHost {
         crate::diagnostics::redraw::record("canvas_renders", 1);
         let content = self.root.as_ref().map(|root| {
             let view = root.read(cx).content().clone();
-            if self.content_host.keeps_a_script() {
+            if self.content_host.shows_a_script() {
                 view.into_any_element()
             } else {
                 crate::content_host::kept(view, window)
