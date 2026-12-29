@@ -209,7 +209,7 @@ impl Install {
         let found = fs::symlink_metadata(&link)?;
         let there = if found.is_symlink() {
             let target = fs::read_link(&link)?;
-            if target.starts_with(self.root.join(BUILDS)) {
+            if self.holds_build_of(&folder.join(&target)) {
                 return replace_link(&link, &self.command());
             }
             if self.points_here(&link) {
@@ -542,11 +542,14 @@ impl Install {
         let Ok(target) = fs::read_link(link) else {
             return false;
         };
-        target == self.command()
-            || matches!(
-                (fs::canonicalize(link), fs::canonicalize(self.command())),
-                (Ok(linked), Ok(here)) if linked == here
-            )
+        target == self.command() || same_place(link, &self.command())
+    }
+
+    fn holds_build_of(&self, command: &Path) -> bool {
+        command
+            .ancestors()
+            .nth(2)
+            .is_some_and(|builds| same_place(builds, &self.root.join(BUILDS)))
     }
 
     pub fn prune(&self, running: &[PathBuf]) -> io::Result<Vec<String>> {
@@ -577,6 +580,13 @@ impl Install {
         }
         Ok(removed)
     }
+}
+
+fn same_place(one: &Path, other: &Path) -> bool {
+    matches!(
+        (fs::canonicalize(one), fs::canonicalize(other)),
+        (Ok(one), Ok(other)) if one == other
+    )
 }
 
 fn replace_link(link: &Path, target: &Path) -> io::Result<()> {

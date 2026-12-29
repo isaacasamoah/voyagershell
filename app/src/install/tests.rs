@@ -476,15 +476,22 @@ fn a_link_into_the_builds_is_replaced_with_the_current_link() {
     let laid = Home::lay_out(&scratch);
     let link = laid.command_link();
     let before = laid.files();
-    for build in ["0.0.9", "0.1.0", "0.1.1"] {
-        fs::remove_file(&link).unwrap();
-        symlink(laid.install.build(build).join(COMMAND), &link).unwrap();
-        laid.install.link_command(&laid.home).unwrap();
-        assert_eq!(
-            fs::read_link(&link).unwrap(),
-            laid.install.command(),
-            "{build}"
-        );
+    let alias = scratch.0.join("alias");
+    symlink(laid.install.root(), &alias).unwrap();
+    let up = Path::new("../..").join(laid.install.root().strip_prefix(&laid.home).unwrap());
+    for root in [laid.install.root(), &alias, &up] {
+        for build in ["0.0.9", "0.1.0", "0.1.1"] {
+            let stale = root.join(BUILDS).join(build).join(COMMAND);
+            fs::remove_file(&link).unwrap();
+            symlink(&stale, &link).unwrap();
+            laid.install.link_command(&laid.home).unwrap();
+            assert_eq!(
+                fs::read_link(&link).unwrap(),
+                laid.install.command(),
+                "{}",
+                stale.display()
+            );
+        }
     }
     assert_eq!(laid.files(), before);
 }
@@ -520,7 +527,9 @@ fn linking_the_command_leaves_another_link_alone_and_names_its_target() {
     fs::write(&own, "a voyager of your own").unwrap();
     let dangling = laid.home.join("unmounted/voyager");
     let another_install = scratch.0.join("another/builds/0.1.1/voyager");
-    for target in [own, dangling, another_install] {
+    let previous = laid.install.root().join("previous").join(COMMAND);
+    let beside_builds = laid.install.root().join("builds/../mine/voyager");
+    for target in [own, dangling, another_install, previous, beside_builds] {
         symlink(&target, &link).unwrap();
         let error = laid.install.link_command(&laid.home).unwrap_err();
         assert_eq!(error.kind(), io::ErrorKind::AlreadyExists, "{error}");
