@@ -35,6 +35,7 @@ impl ComponentMaterializer for Text {
             .w_full()
             .on_mouse_down(MouseButton::Left, move |_, window, cx| {
                 focus.update(cx, |state, cx| state.focus(window, cx));
+                window.prevent_default();
             });
         let frame = if self.composer {
             frame
