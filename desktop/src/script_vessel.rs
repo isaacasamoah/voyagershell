@@ -7,8 +7,8 @@ use std::{
 use anyhow::{Result, bail, ensure};
 use gpui::{
     App, Context, Entity, FocusHandle, Global, InteractiveElement as _, IntoElement, MouseButton,
-    ParentElement as _, Render, StatefulInteractiveElement as _, Styled as _, Task, Window, div,
-    px, relative, rgb,
+    ParentElement as _, Render, StatefulInteractiveElement as _, Styled as _, Task,
+    WeakFocusHandle, Window, div, px, relative, rgb,
 };
 use gpui_shell::{
     ComponentRegistry, EngineLimits, FrozenComponentRegistry, Refusal, ScriptView, ShellRuntime,
@@ -156,6 +156,7 @@ pub(crate) struct ScriptVessel {
     id: VesselId,
     folder: PathBuf,
     focus: FocusHandle,
+    standing_in_for: Option<WeakFocusHandle>,
     running: Option<Running>,
     latest: Option<Source>,
     waiting: bool,
@@ -206,6 +207,7 @@ impl ScriptVessel {
             id,
             folder: folder.clone(),
             focus: cx.focus_handle(),
+            standing_in_for: None,
             running: None,
             latest: None,
             waiting: false,
@@ -259,22 +261,34 @@ impl ScriptVessel {
             .map(|running| Rc::downgrade(&running.engine))
     }
 
-    fn keep_the_keyboard(&self, window: &mut Window, cx: &mut App) {
-        let vessel = self.focus.clone();
-        let Some(typed_in) = window
+    fn keep_the_keyboard(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let standing_in_for = self.standing_in_for.take();
+        let Some(focused) = window
             .focused(cx)
-            .filter(|focused| vessel.contains(focused, window))
-            .map(|focused| focused.downgrade())
+            .filter(|focused| self.focus.contains(focused, window))
         else {
             return;
         };
-        window.defer(cx, move |window, cx| {
-            let typed_in = typed_in.upgrade();
-            let still_drawn = typed_in
-                .as_ref()
-                .is_some_and(|typed_in| vessel.contains(typed_in, window));
-            if !still_drawn && window.focused(cx) == typed_in {
-                window.focus(&vessel, cx);
+        let typed_in = if focused == self.focus {
+            standing_in_for
+        } else {
+            Some(focused.downgrade())
+        };
+        let Some(typed_in) = typed_in else {
+            return;
+        };
+        let focused = focused.downgrade();
+        cx.defer_in(window, move |vessel, window, cx| {
+            if window.focused(cx) != focused.upgrade() {
+                return;
+            }
+            let element = typed_in.upgrade();
+            if let Some(element) = element.filter(|element| vessel.focus.contains(element, window))
+            {
+                window.focus(&element, cx);
+            } else {
+                vessel.standing_in_for = Some(typed_in);
+                window.focus(&vessel.focus, cx);
             }
         });
     }

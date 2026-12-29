@@ -8,7 +8,8 @@ use gpui::{
     AnyWindowHandle, AppContext as _, AsyncApp, Bounds, Context, Entity, FocusHandle,
     InteractiveElement as _, IntoElement, Keystroke, Modifiers, MouseButton, MouseDownEvent,
     MouseMoveEvent, MouseUpEvent, ParentElement as _, Pixels, PlatformInput, Point, Render,
-    Styled as _, Window, WindowBounds, WindowOptions, div, point, px, size,
+    ScrollDelta, ScrollEvent, Styled as _, Window, WindowBounds, WindowOptions, div, point, px,
+    size,
 };
 use std::{
     cell::Cell,
@@ -228,6 +229,21 @@ impl Scene {
                     position,
                     pressed_button: None,
                     modifiers: Modifiers::default(),
+                }),
+                cx,
+            );
+        })
+        .unwrap();
+    }
+
+    fn scroll(&self, cx: &mut AsyncApp, position: Point<Pixels>, down: f32) {
+        self.hover(cx, position);
+        cx.update_window(self.window, |_, window, cx| {
+            window.dispatch_event(
+                PlatformInput::Scroll(ScrollEvent {
+                    position,
+                    delta: ScrollDelta::Pixels(point(px(0.), px(down))),
+                    ..Default::default()
                 }),
                 cx,
             );

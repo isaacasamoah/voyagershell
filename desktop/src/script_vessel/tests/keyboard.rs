@@ -296,6 +296,168 @@ fn a_script_keeps_the_keyboard_when_it_is_saved_while_the_person_types_in_it() {
 }
 
 #[test]
+fn a_field_that_is_hidden_for_a_moment_keeps_the_keyboard() {
+    for (kind, top, state, value, field) in [
+        (
+            "div",
+            "",
+            "cx.focus_handle()",
+            "this.heard",
+            "div().id('field').h(40).track_focus(this.text)
+               .on_key_down((event, cx) => { this.heard += event.key; cx.notify(); })",
+        ),
+        (
+            "Composer",
+            "import { Composer, ComposerState } from 'voyager_native';",
+            "ComposerState.new('Search')",
+            "this.text.value()",
+            "Composer.new(this.text)",
+        ),
+        (
+            "Name",
+            "import { Name, NameState } from 'voyager_native';",
+            "NameState.new('')",
+            "this.text.value()",
+            "Name.new(this.text)",
+        ),
+        (
+            "Input",
+            "import { Input, InputState } from 'gpui-base';",
+            "InputState.new()",
+            "this.text.value()",
+            "Input.new(this.text).h(40)",
+        ),
+    ] {
+        let script = Script {
+            top,
+            init: format!(
+                "this.text = {state}; this.heard = ''; this.asked = ''; this.loading = false;
+                 cx.timer.every(20, async (cx) => {{
+                   if ({value} === this.asked || this.loading) return;
+                   this.asked = {value};
+                   this.loading = true;
+                   cx.notify();
+                   await cx.sleep(150);
+                   this.loading = false;
+                   cx.notify();
+                 }});"
+            )
+            .leak(),
+            render: format!(
+                "const now = this.loading ? 'loading' : 'ready';
+                 if (true) return div().flex().flex_col().size_full()
+                   .child(div().h(20).child(
+                     Marker.new('vessel-part', 'counter', `${{now}} [${{this.asked}}]`)))
+                   .child(this.loading ? div().h(40).child('Loading') : {field});"
+            )
+            .leak(),
+            ..COUNTER
+        };
+        run(&format!("hidden-{kind}"), &[script], async |scene, cx| {
+            scene.shows(cx, "counter", "ready []").await;
+            scene.focus_terminal(cx);
+            scene.click(cx, point(px(50.), px(36.)));
+            for (key, loading, ready) in [
+                ("a", "loading [a]", "ready [a]"),
+                ("b", "loading [ab]", "ready [ab]"),
+                ("c", "loading [abc]", "ready [abc]"),
+            ] {
+                scene.stroke(cx, key);
+                scene.shows(cx, "counter", loading).await;
+                scene.shows(cx, "counter", ready).await;
+            }
+            assert_eq!(scene.typed.get(), 0);
+        });
+    }
+}
+
+#[test]
+fn a_row_that_scrolls_out_and_back_keeps_the_keyboard() {
+    let script = Script {
+        top: "import { v_virtual_list } from 'gpui-base';",
+        init: "this.rows = Array.from({ length: 50 }, () => cx.focus_handle());",
+        render:
+            "const row = (index) => div().id(`row-${index}`).h(20).track_focus(this.rows[index])
+            .child(index === 0 ? Marker.new('vessel-part', 'counter-row', 'drawn') : `${index}`)
+            .on_key_down((_event, cx) => { this.count += 1; cx.notify(); });
+          if (true) return div().flex().flex_col().size_full()
+            .child(div().h(20).child(Marker.new('vessel-part', 'counter', `${this.count}`)))
+            .child(div().h(100).child(v_virtual_list('rows', 50, 20, (index) => `${index}`,
+              (range) => Array.from({ length: range.end - range.start },
+                (_, offset) => row(range.start + offset)))));",
+        ..COUNTER
+    };
+    run("scrolled", &[script], async |scene, cx| {
+        let drawn = |frame: &Frame| label(frame, Role::VesselPart, "counter-row").is_some();
+        scene.shows(cx, "counter", "0").await;
+        scene.focus_terminal(cx);
+        scene.click(cx, point(px(50.), px(30.)));
+        scene.key(cx);
+        scene.shows(cx, "counter", "1").await;
+        scene.scroll(cx, point(px(50.), px(60.)), -400.);
+        scene
+            .until(cx, "the row scrolling out", |frame| !drawn(frame))
+            .await;
+        scene.scroll(cx, point(px(50.), px(60.)), 400.);
+        scene.until(cx, "the row scrolling back", drawn).await;
+        scene.key(cx);
+        scene.shows(cx, "counter", "2").await;
+        assert_eq!(scene.typed.get(), 0);
+    });
+}
+
+#[test]
+fn a_field_that_comes_back_leaves_the_keyboard_where_the_person_has_put_it() {
+    let script = Script {
+        init: "this.fields = [cx.focus_handle(), cx.focus_handle()]; this.heard = [0, 0];
+          this.hidden = false;",
+        render: "const field = (index) => div().id(`field-${index}`).h(20).track_focus(this.fields[index])
+            .on_key_down((_event, cx) => { this.heard[index] += 1; cx.notify(); });
+          const heard = `${this.hidden ? 'hidden' : 'drawn'} ${this.heard.join(' ')}`;
+          if (true) return div().flex().flex_col().size_full()
+            .child(div().h(20).child(Marker.new('vessel-part', 'counter', heard)))
+            .child(div().id('swap').h(20)
+              .on_hover((_over, cx) => { this.hidden = !this.hidden; cx.notify(); }))
+            .child(field(1))
+            .child(this.hidden ? div().h(20) : field(0));",
+        ..COUNTER
+    };
+    run("put-elsewhere", &[script], async |scene, cx| {
+        let (first, second) = (point(px(50.), px(70.)), point(px(50.), px(50.)));
+        let (swap, away) = (point(px(50.), px(30.)), point(px(50.), px(200.)));
+        scene.shows(cx, "counter", "drawn 0 0").await;
+        scene.click(cx, first);
+        scene.key(cx);
+        scene.shows(cx, "counter", "drawn 1 0").await;
+
+        scene.hover(cx, swap);
+        scene.shows(cx, "counter", "hidden 1 0").await;
+        scene.focus_terminal(cx);
+        scene.hover(cx, away);
+        scene.shows(cx, "counter", "drawn 1 0").await;
+        scene.key(cx);
+        assert_eq!(scene.typed.get(), 1, "the field took it from the terminal");
+
+        scene.click(cx, first);
+        scene.hover(cx, swap);
+        scene.shows(cx, "counter", "hidden 1 0").await;
+        scene.click(cx, second);
+        scene.hover(cx, away);
+        scene.shows(cx, "counter", "drawn 1 0").await;
+        scene.key(cx);
+        scene.shows(cx, "counter", "drawn 1 1").await;
+
+        scene.click(cx, away);
+        scene.until(cx, "the next frame", |_| true).await;
+        scene.key(cx);
+        scene.click(cx, second);
+        scene.key(cx);
+        scene.shows(cx, "counter", "drawn 1 2").await;
+        assert_eq!(scene.typed.get(), 1);
+    });
+}
+
+#[test]
 fn a_vessel_never_takes_the_keyboard_from_somewhere_else() {
     let typing = Script {
         init: "this.field = cx.focus_handle(); this.editing = true;",
