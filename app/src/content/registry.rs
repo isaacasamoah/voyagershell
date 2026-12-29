@@ -24,7 +24,11 @@ type Stamp = (SystemTime, u64);
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Signature {
     Manifest(Stamp),
-    Script { file: Stamp, has_entry: bool },
+    Script {
+        file: Stamp,
+        has_entry: bool,
+        has_toolkit_file: bool,
+    },
 }
 
 #[derive(Clone, Debug)]
@@ -80,6 +84,7 @@ fn signature(folder: &Path) -> Option<Signature> {
         Some(Signature::Script {
             file: stamp(&folder.join(script::FILE))?,
             has_entry: folder.join(script::ENTRY).is_file(),
+            has_toolkit_file: script::has_toolkit_file(folder),
         })
     } else {
         stamp(&folder.join(FILE)).map(Signature::Manifest)
@@ -321,10 +326,6 @@ fn describe(entry: &Entry) -> Description {
         Listing::Script(Some(package)) => {
             description.name = package.name.clone();
             description.availability = availability;
-            description.state = (!entry.removed).then(|| DataDescription {
-                schema: None,
-                defaults: package.data.clone().into(),
-            });
         }
         Listing::Manifest(None) | Listing::Script(None) => {}
     }

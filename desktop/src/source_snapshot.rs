@@ -22,12 +22,13 @@ pub fn source_snapshot(package: &Path) -> Result<Vec<(PathBuf, u64)>> {
             }
             let kind = entry.file_type().context("Reading source file type")?;
             let path = entry.path();
+            let is_file = kind.is_file() || kind.is_symlink() && path.is_file();
             if kind.is_dir() {
                 if depth >= 8 {
                     bail!("Source watch exceeds directory depth 8: {}", path.display());
                 }
                 pending.push((path, depth + 1));
-            } else if kind.is_file()
+            } else if is_file
                 && matches!(
                     path.extension().and_then(|ext| ext.to_str()),
                     Some("js" | "mjs")
@@ -79,5 +80,28 @@ mod tests {
         assert_ne!(initial, edited);
         assert_ne!(edited, added);
         assert_eq!(edited, removed);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn source_snapshot_follows_a_link_to_a_file_and_not_to_a_folder() {
+        use std::os::unix::fs::symlink;
+        let root =
+            std::env::temp_dir().join(format!("voyager-source-links-{}", std::process::id()));
+        let package = root.join("package");
+        let elsewhere = root.join("elsewhere");
+        fs::create_dir_all(&package).unwrap();
+        fs::create_dir_all(&elsewhere).unwrap();
+        fs::write(elsewhere.join("real.js"), b"one").unwrap();
+        symlink(elsewhere.join("real.js"), package.join("main.js")).unwrap();
+        symlink(&elsewhere, package.join("folder")).unwrap();
+        symlink(elsewhere.join("gone.js"), package.join("gone.js")).unwrap();
+        let initial = source_snapshot(&package).unwrap();
+        fs::write(elsewhere.join("real.js"), b"two").unwrap();
+        let edited = source_snapshot(&package).unwrap();
+        fs::remove_dir_all(root).unwrap();
+        let paths: Vec<_> = initial.iter().map(|(path, _)| path.clone()).collect();
+        assert_eq!(paths, [package.join("main.js")]);
+        assert_ne!(initial, edited);
     }
 }

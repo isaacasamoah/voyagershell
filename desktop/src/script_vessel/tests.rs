@@ -347,6 +347,28 @@ fn a_package_draws_with_its_starting_data_and_answers_a_click() {
 }
 
 #[test]
+fn the_guide_example_starts_and_draws() {
+    run("guide", &[COUNTER], async |scene, cx| {
+        scene.shows(cx, "counter", "one").await;
+        scene.save_json(
+            "counter",
+            include_str!("../../../content/examples/tally/vessel.json"),
+        );
+        fs::write(
+            scene.root.join("counter/main.js"),
+            include_str!("../../../content/examples/tally/main.js"),
+        )
+        .unwrap();
+        let frame = scene
+            .until(cx, "the example drawing", |frame| {
+                label(frame, Role::VesselPart, "counter").is_none()
+            })
+            .await;
+        assert_eq!(label(&frame, Role::VesselProblem, "counter"), None);
+    });
+}
+
+#[test]
 fn a_saved_edit_of_the_script_or_its_data_replaces_the_running_version() {
     run("replaces", &[COUNTER], async |scene, cx| {
         scene.shows(cx, "counter", "one 0 2").await;

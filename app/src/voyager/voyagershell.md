@@ -49,9 +49,30 @@ hc kill <terminal id>
 
 ## Make a Vessel type
 
-A Vessel type is one JSON file. It needs no build and no restart. Today a custom Vessel draws only its data, and a button for each action that takes no parameters. Only the person and Voyager can use the buttons, so ask the person to try a new type.
+A Vessel type is a folder in `vessels` in the profile folder. It needs no build and no restart. A script draws anything you like. A manifest draws only its data, and buttons that change it.
 
-1. In `vessels` in the profile folder, make a folder with the same name as the type's `id`.
+### With a script
+
+1. In `vessels`, make a folder named `tally`. The folder's name is the type's id.
+2. In that folder, save this as `vessel.json`. `data` is optional, and the script reads it:
+
+```json
+{tally-package}```
+
+3. Save this as `main.js`. It is plain JavaScript:
+
+```js
+{tally-script}```
+
+4. Place one as step 3 below shows, with `"typeId":"tally"`.
+
+A saved edit appears by itself, and the script starts again. If the new version can't start, the last good one stays and the Vessel says why. A call that runs for more than 30 ms is stopped, so split long work with `await cx.sleep(1)`.
+
+### With a manifest
+
+Today a Vessel with a manifest draws only its data, and a button for each action that takes no parameters. Only the person and Voyager can use the buttons, so ask the person to try a new type.
+
+1. In `vessels`, make a folder with the same name as the type's `id`.
 2. In that folder, save an empty file named `view.vx`, and save this as `manifest.json`:
 
 ```json

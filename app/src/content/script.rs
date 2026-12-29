@@ -7,6 +7,7 @@ use std::path::Path;
 
 pub(crate) const FILE: &str = "vessel.json";
 pub const ENTRY: &str = "main.js";
+const TOOLKIT_FILE: &str = "gpui-shell.json";
 const FIELDS: &[&str] = &["name", "data"];
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -39,10 +40,20 @@ pub(crate) fn check(
     if !folder.join(ENTRY).is_file() {
         problems.push(Problem::new(ENTRY, "is missing"));
     }
+    if has_toolkit_file(folder) {
+        problems.push(Problem::new(
+            TOOLKIT_FILE,
+            format!("can't be in a Vessel package, which is only {FILE} and its scripts"),
+        ));
+    }
     match fields {
         Some(package) if problems.is_empty() => Ok(package),
         _ => Err(problems),
     }
+}
+
+pub(crate) fn has_toolkit_file(folder: &Path) -> bool {
+    folder.join(TOOLKIT_FILE).exists()
 }
 
 fn fields(folder: &Path, limit: usize, problems: &mut Vec<Problem>) -> Option<VesselPackage> {
@@ -70,6 +81,9 @@ fn fields(folder: &Path, limit: usize, problems: &mut Vec<Problem>) -> Option<Ve
         problems.push(Problem::new("name", "is required"));
     }
     let name = section::<String>(map.get("name"), "name", problems);
+    if name.as_ref().is_some_and(|name| name.trim().is_empty()) {
+        problems.push(Problem::new("name", "is blank"));
+    }
     let data = section::<Map<String, Value>>(map.get("data"), "data", problems);
     Some(VesselPackage {
         name: name?,
@@ -176,6 +190,8 @@ mod tests {
                 "data: invalid type: sequence, expected a map",
             ),
             ("array", "[]", "vessel.json: must be a JSON object"),
+            ("empty", r#"{"name": ""}"#, "name: is blank"),
+            ("blank", r#"{"name": " \t"}"#, "name: is blank"),
         ] {
             assert_eq!(problem(&profile.package(folder, text)), wanted, "{folder}");
         }
@@ -203,8 +219,8 @@ mod tests {
         let good = listed(&owner, "counter");
         assert_eq!(good.availability, Availability::Ready);
         assert_eq!(good.name, "Counter");
-        assert_eq!(good.state.unwrap().defaults, json!({"step": 2}));
-        assert!(good.actions.is_none() && good.problems.is_empty());
+        assert!(good.state.is_none() && good.actions.is_none());
+        assert!(good.problems.is_empty());
         profile.package("counter", r#"{"name": 3}"#);
         let kept = listed(&owner, "counter");
         assert_eq!(kept.availability, Availability::Ready);
@@ -239,6 +255,22 @@ mod tests {
     }
 
     #[test]
+    fn a_toolkit_file_that_could_run_git_is_refused_by_name() {
+        let profile = Profile::new("toolkit");
+        let dir = profile.package("counter", COUNTER);
+        let owner = Owner::open(&profile.0).unwrap();
+        assert!(listed(&owner, "counter").problems.is_empty());
+        let file = dir.join("gpui-shell.json");
+        fs::write(&file, r#"{"dependencies": {"kit": "git://host/kit"}}"#).unwrap();
+        let wanted = "gpui-shell.json: can't be in a Vessel package, which is only vessel.json and its scripts";
+        assert_eq!(problem(&dir), wanted);
+        assert_eq!(listed(&owner, "counter").problems, [wanted]);
+        fs::remove_file(file).unwrap();
+        assert_eq!(script(&owner, "counter").unwrap(), "Counter");
+        assert!(listed(&owner, "counter").problems.is_empty());
+    }
+
+    #[test]
     fn a_folder_with_vessel_json_is_a_script_package_beside_a_manifest() {
         let profile = Profile::new("both");
         let dir = profile.package("counter", COUNTER);
@@ -261,7 +293,6 @@ mod tests {
         );
         let removed = listed(&owner, "counter");
         assert_eq!(removed.availability, Availability::Removed);
-        assert!(removed.state.is_none());
         owner.restore_package("counter").unwrap();
         assert_eq!(script(&owner, "counter").unwrap(), "Counter");
     }
