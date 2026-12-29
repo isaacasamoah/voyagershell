@@ -54,7 +54,7 @@ mod linux {
         let said = String::from_utf8_lossy(&output.stdout);
         let full = fs::canonicalize(COMMAND).unwrap();
         let opening = format!(
-            "This command is at {}, and `voyager` is on PATH in most programs. An agent you start that can't find it needs this full path from you.\n\n",
+            "This command is at {}. Use that path where `voyager` isn't found, and give it to any agent you start that can't find it.\n\n",
             full.display()
         );
         assert!(said.starts_with(&opening), "{said}");
