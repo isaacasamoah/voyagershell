@@ -9,7 +9,7 @@ use std::{
 
 pub const FRAME: usize = 320;
 const SETTLE_FRAMES: usize = 15;
-const ONSET_FRAMES: usize = 5;
+const ONSET_FRAMES: usize = 8;
 pub(crate) const PAUSE_FRAMES: usize = 125;
 const PIECE_SPEECH_FRAMES: usize = 750;
 const PIECE_PAUSE_FRAMES: usize = 15;
@@ -18,7 +18,7 @@ const LEAD_FRAMES: usize = 50;
 const FLOOR_FRAMES: usize = 100;
 const MIN_THRESHOLD: f32 = 200.0;
 const FLOOR_FACTOR: f32 = 3.0;
-const START_PROBABILITY: f32 = 0.3;
+const START_PROBABILITY: f32 = 0.7;
 const SPEAKING_PROBABILITY: f32 = 0.15;
 const PLAYING_LOOK: Duration = Duration::from_millis(20);
 const HEADPHONE_FORMS: [&str; 3] = ["headset", "headphone", "hands-free"];
@@ -51,7 +51,7 @@ impl Piece {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Stage {
     Settling { seen: usize },
-    Waiting { run: usize },
+    Waiting { run: usize, silent: usize },
     Speaking { piece: Piece, quiet: usize },
 }
 
@@ -90,17 +90,22 @@ impl Gate {
                 if *seen < SETTLE_FRAMES {
                     None
                 } else {
-                    self.stage = Stage::Waiting { run: 0 };
+                    self.stage = Stage::Waiting { run: 0, silent: 0 };
                     Some(Heard::Settled)
                 }
             }
-            Stage::Waiting { run } => {
+            Stage::Waiting { run, silent } => {
                 *run = if probability >= START_PROBABILITY {
                     *run + 1
                 } else {
                     0
                 };
                 let run = *run;
+                *silent = if speech { 0 } else { *silent + 1 };
+                if *silent >= PAUSE_FRAMES {
+                    *silent = 0;
+                    self.detector.reset();
+                }
                 self.kept.push_back(frame);
                 if run >= ONSET_FRAMES {
                     self.kept_speech = true;
@@ -154,7 +159,7 @@ impl Gate {
     }
 
     pub fn take(&mut self) -> Vec<i16> {
-        self.stage = Stage::Waiting { run: 0 };
+        self.stage = Stage::Waiting { run: 0, silent: 0 };
         self.take_piece()
     }
 }

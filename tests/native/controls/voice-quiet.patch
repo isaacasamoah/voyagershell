@@ -1,19 +1,18 @@
 diff --git a/app/src/voice/audio_io.rs b/app/src/voice/audio_io.rs
-index c1e8e2bc..628eb187 100644
 --- a/app/src/voice/audio_io.rs
 +++ b/app/src/voice/audio_io.rs
 @@ -9,7 +9,7 @@ use std::{
  
  pub const FRAME: usize = 320;
  const SETTLE_FRAMES: usize = 15;
--const ONSET_FRAMES: usize = 5;
+-const ONSET_FRAMES: usize = 8;
 +const ONSET_FRAMES: usize = 10;
  pub(crate) const PAUSE_FRAMES: usize = 125;
  const PIECE_SPEECH_FRAMES: usize = 750;
  const PIECE_PAUSE_FRAMES: usize = 15;
 @@ -20,6 +20,7 @@ const MIN_THRESHOLD: f32 = 200.0;
  const FLOOR_FACTOR: f32 = 3.0;
- const START_PROBABILITY: f32 = 0.3;
+ const START_PROBABILITY: f32 = 0.7;
  const SPEAKING_PROBABILITY: f32 = 0.15;
 +const EMPHASIS: f32 = 0.97;
  const PLAYING_LOOK: Duration = Duration::from_millis(20);
@@ -49,7 +48,7 @@ index c1e8e2bc..628eb187 100644
          let sounding = above_floor(&mut self.floors, plain_level(&frame)) || speech;
          if !matches!(self.stage, Stage::Settling { .. }) {
              self.since_sound = if sounding { 0 } else { self.since_sound + 1 };
-@@ -136,6 +144,19 @@ impl Gate {
+@@ -141,6 +149,19 @@ impl Gate {
          }
      }
  

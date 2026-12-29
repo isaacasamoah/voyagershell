@@ -7,7 +7,7 @@ diff --git a/app/src/voice/audio_io.rs b/app/src/voice/audio_io.rs
  pub const FRAME: usize = 320;
 -const SETTLE_FRAMES: usize = 15;
 +const SETTLE_FRAMES: usize = 1;
- const ONSET_FRAMES: usize = 5;
+ const ONSET_FRAMES: usize = 8;
 -pub(crate) const PAUSE_FRAMES: usize = 125;
 +pub(crate) const PAUSE_FRAMES: usize = 30;
  const PIECE_SPEECH_FRAMES: usize = 750;

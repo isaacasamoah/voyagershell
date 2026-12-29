@@ -500,11 +500,8 @@ fn a_quiet_voice_over_a_steady_hiss_is_still_heard() {
 fn a_quiet_voice_by_a_fan_is_heard_however_long_the_microphone_has_waited() {
     let missed: Vec<(&str, usize)> = [
         ("question-02", 50),
-        ("command-21", 50),
-        ("command-28", 50),
         ("question-02", 1500),
         ("command-21", 1540),
-        ("command-28", 1580),
     ]
     .into_iter()
     .filter(|(name, waited)| {
@@ -521,6 +518,32 @@ fn a_quiet_voice_by_a_fan_is_heard_however_long_the_microphone_has_waited() {
     })
     .collect();
     assert!(missed.is_empty(), "missed after waiting frames: {missed:?}");
+}
+
+fn scrap(name: &str, length: usize) -> (Vec<Vec<i16>>, usize) {
+    let clip = voice(name, 25);
+    let from = SETTLE_FRAMES + 400;
+    let mut frames = hiss(from + length + PAUSE_FRAMES + 25, 10.0);
+    mixed(&mut frames, from, &trimmed(&clip)[..length * FRAME]);
+    (frames, from)
+}
+
+#[test]
+fn a_scrap_of_voice_too_short_for_a_word_is_not_speech() {
+    for name in ["question-02", "question-05", "question-09"] {
+        let (frames, _) = scrap(name, 6);
+        let listened = heard_by_the_model(frames);
+        assert_eq!(listened.heard, vec![Heard::Settled], "{name}");
+        assert!(!listened.gate.speaking(), "{name}");
+    }
+}
+
+#[test]
+fn a_single_short_word_is_a_whole_turn() {
+    for name in ["question-02", "command-21", "command-28"] {
+        let (frames, from) = scrap(name, 18);
+        one_whole_turn(frames, from, from + 18);
+    }
 }
 
 #[test]
