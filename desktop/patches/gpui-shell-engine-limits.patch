@@ -200,7 +200,7 @@ index 62bd6b87..16e828fc 100644
      ctx: &Ctx<'_>,
      runtime: &Weak<ShellRuntime>,
 diff --git a/crates/shell/src/engine/quickjs/mod.rs b/crates/shell/src/engine/quickjs/mod.rs
-index 5087d4a6..92b8720a 100644
+index 5087d4a6..580e2c0f 100644
 --- a/crates/shell/src/engine/quickjs/mod.rs
 +++ b/crates/shell/src/engine/quickjs/mod.rs
 @@ -889,8 +889,10 @@ mod component_callback_value_tests {
@@ -223,16 +223,18 @@ index 5087d4a6..92b8720a 100644
  mod scheduler;
  
  pub(crate) fn cancel_policy_tasks(policy: &Rc<Policy>) {
-@@ -1411,6 +1414,8 @@ pub struct ShellRuntime {
+@@ -1411,6 +1414,10 @@ pub struct ShellRuntime {
      /// pending-job removal, so terminal quarantine is the only way to prevent
      /// the unfinished wave from later running under another view.
      terminal_job_error: RefCell<Option<String>>,
 +    /// Spending against the host's [`EngineLimits`]. See [`Self::set_limits`].
 +    meter: Rc<sandbox::Meter>,
++    /// Jobs that have fallen due. See [`scheduler::Due`].
++    due: scheduler::Due,
      /// What the runtime is spending. See [`Self::metrics`].
      metrics: Metrics,
      /// An HTTP client supplied by tests that exercise a loopback server.
-@@ -1535,8 +1540,8 @@ impl ShellRuntime {
+@@ -1535,8 +1542,8 @@ impl ShellRuntime {
          entry: &str,
      ) -> Result<LoadedApplication> {
          Ok(LoadedApplication {
@@ -242,7 +244,7 @@ index 5087d4a6..92b8720a 100644
              mounted: Cell::new(false),
          })
      }
-@@ -1553,10 +1558,7 @@ impl ShellRuntime {
+@@ -1553,10 +1560,7 @@ impl ShellRuntime {
          cx: &mut App,
      ) -> Result<Entity<ScriptView>> {
          anyhow::ensure!(
@@ -254,7 +256,7 @@ index 5087d4a6..92b8720a 100644
              "loaded application belongs to a different ShellRuntime"
          );
          anyhow::ensure!(
-@@ -1700,7 +1702,10 @@ impl ShellRuntime {
+@@ -1700,7 +1704,10 @@ impl ShellRuntime {
          // where they are applied. A runaway script must not be able to hold the
          // UI thread (§19.3). The heap is deliberately unbounded; see `sandbox`.
          js_runtime.set_max_stack_size(sandbox::max_stack_size_bytes());
@@ -266,15 +268,16 @@ index 5087d4a6..92b8720a 100644
  
          let runtime = Rc::new(Self {
              callbacks: RefCell::new(CallbackArena::default()),
-@@ -1724,6 +1729,7 @@ impl ShellRuntime {
+@@ -1724,6 +1731,8 @@ impl ShellRuntime {
              panel_scripts: RefCell::new(HashMap::new()),
              active_context: Cell::new(None),
              terminal_job_error: RefCell::new(None),
 +            meter,
++            due: scheduler::Due::default(),
              metrics: Metrics::default(),
              #[cfg(test)]
              test_http_client: RefCell::new(None),
-@@ -1743,6 +1749,28 @@ impl ShellRuntime {
+@@ -1743,6 +1752,28 @@ impl ShellRuntime {
          Ok(runtime)
      }
  
@@ -303,7 +306,7 @@ index 5087d4a6..92b8720a 100644
      pub fn component_registry(&self) -> &FrozenComponentRegistry {
          &self.components
      }
-@@ -2150,6 +2178,9 @@ impl ShellRuntime {
+@@ -2150,6 +2181,9 @@ impl ShellRuntime {
      }
  
      fn job_queue_error(&self) -> Option<anyhow::Error> {
@@ -313,7 +316,7 @@ index 5087d4a6..92b8720a 100644
          self.terminal_job_error
              .borrow()
              .as_ref()
-@@ -3941,6 +3972,7 @@ impl ShellRuntime {
+@@ -3941,6 +3975,7 @@ impl ShellRuntime {
              policy,
              entry.application.clone(),
          );
@@ -321,7 +324,7 @@ index 5087d4a6..92b8720a 100644
          let click_count = event.click_count();
          let modifiers = event.modifiers();
  
-@@ -4501,6 +4533,7 @@ impl ShellRuntime {
+@@ -4501,6 +4536,7 @@ impl ShellRuntime {
              policy,
              entry.application.clone(),
          );
@@ -329,7 +332,7 @@ index 5087d4a6..92b8720a 100644
          let result = self.with_js(|ctx| {
              let handler = entry.value.clone().restore(ctx)?;
              let payload = Object::new(ctx.clone())?;
-@@ -5174,6 +5207,7 @@ impl ShellRuntime {
+@@ -5174,6 +5210,7 @@ impl ShellRuntime {
              return Err(error);
          }
          let pending_checkpoint = self.pending_nested.borrow().len();
@@ -337,7 +340,7 @@ index 5087d4a6..92b8720a 100644
          sandbox::begin_host_execution();
          let result = self.context.with(|ctx| {
              // Restored rather than cleared, because a `with_js` reached from
-@@ -12192,3 +12226,37 @@ mod reserved_element_method_tests {
+@@ -12192,3 +12229,37 @@ mod reserved_element_method_tests {
          }
      }
  }
@@ -938,9 +941,18 @@ index 15e694d0..7cddb607 100644
 +    }
  }
 diff --git a/crates/shell/src/engine/quickjs/scheduler.rs b/crates/shell/src/engine/quickjs/scheduler.rs
-index a3607609..414b237c 100644
+index a3607609..2ed89c69 100644
 --- a/crates/shell/src/engine/quickjs/scheduler.rs
 +++ b/crates/shell/src/engine/quickjs/scheduler.rs
+@@ -51,7 +51,7 @@
+ use crate::engine::quickjs::js_error;
+ use std::{
+     cell::{Cell, RefCell},
+-    collections::{HashMap, HashSet},
++    collections::{HashMap, HashSet, VecDeque},
+     future::Future,
+     rc::Rc,
+     time::Duration,
 @@ -173,7 +173,11 @@ fn drain_runtime_job_batch(
      cx: &mut gpui::App,
  ) -> bool {
@@ -965,10 +977,21 @@ index a3607609..414b237c 100644
          match runtime.js_runtime.execute_pending_job() {
              Ok(true) => {
                  if let Err(error) = runtime.flush_pending_nested_views(window, cx) {
-@@ -650,6 +658,15 @@ fn schedule<'js>(
+@@ -513,6 +521,7 @@ fn js_sleep<'js>(ctx: Ctx<'js>, ms: Opt<f64>) -> JsResult<Promise<'js>> {
+         .clone()
+         .spawn(async move {
+             host.background.timer(delay).await;
++            host.turn().await;
+ 
+             // A cancelled sleep leaves its promise pending for ever, which is
+             // what cancellation means for a promise: the continuation does not
+@@ -649,7 +658,17 @@ fn schedule<'js>(
+         .spawn(async move {
              loop {
                  host.background.timer(delay).await;
- 
+-
++                host.turn().await;
++
 +                // A retired engine refuses every call, so a repeating timer
 +                // would only wake the window for nothing.
 +                if host
@@ -981,7 +1004,104 @@ index a3607609..414b237c 100644
                  let Readiness::Ready(owner) = ticking.readiness() else {
                      break;
                  };
-@@ -1635,6 +1652,13 @@ fn owner_from_options<'js>(
+@@ -746,6 +765,48 @@ pub(super) struct Host {
+     runtime: std::rc::Weak<ShellRuntime>,
+ }
+ 
++/// One script's jobs that have fallen due, in order.
++#[derive(Default)]
++pub(super) struct Due(RefCell<VecDeque<async_channel::Sender<()>>>);
++
++impl Host {
++    /// Waits until the script's earlier jobs have run and the window has had a
++    /// turn of its event loop since the last of them.
++    ///
++    /// Jobs that fall due together would otherwise run back to back, and the
++    /// window could neither draw nor hear a key until the last had ended.
++    async fn turn(&self) {
++        let (start, started) = async_channel::bounded(1);
++        let Some(runtime) = self.runtime.upgrade() else {
++            return;
++        };
++        let waiting = {
++            let mut due = runtime.due.0.borrow_mut();
++            due.push_back(start);
++            due.len()
++        };
++        drop(runtime);
++        if waiting == 1 {
++            let runtime = self.runtime.clone();
++            self.foreground
++                .spawn(async move {
++                    while let Some(next) = runtime
++                        .upgrade()
++                        .and_then(|runtime| runtime.due.0.borrow().front().cloned())
++                    {
++                        _ = next.try_send(());
++                        smol::future::yield_now().await;
++                        if let Some(runtime) = runtime.upgrade() {
++                            runtime.due.0.borrow_mut().pop_front();
++                        }
++                    }
++                })
++                .detach();
++        }
++        _ = started.recv().await;
++    }
++}
++
+ /// The only part of an actor-owned promise that crosses threads.
+ ///
+ /// It deliberately contains no QuickJS value, foreground executor or task
+@@ -1067,6 +1128,7 @@ pub(super) fn stream<'js, E: StreamEvent>(
+                     continue;
+                 }
+                 ended = ended || batch.iter().any(StreamEvent::is_last);
++                host.turn().await;
+ 
+                 let Readiness::Ready(owner) = running.readiness() else {
+                     break;
+@@ -1199,6 +1261,7 @@ pub(super) fn actor_deferred<'js>(
+                     }
+                 }
+             };
++            host.turn().await;
+             settle_actor_task(&running, &host, outcome);
+         })
+         .detach();
+@@ -1273,6 +1336,7 @@ where
+                     }
+                 }
+             };
++            host.turn().await;
+             if let Readiness::Ready(owner) = running.readiness() {
+                 let resolve = running.take_callback();
+                 let reject = running.take_rejection();
+@@ -1335,6 +1399,7 @@ where
+         .clone()
+         .spawn(async move {
+             let outcome = host.background.spawn(work).await;
++            host.turn().await;
+ 
+             if let Readiness::Ready(owner) = running.readiness() {
+                 let resolve = running.take_callback();
+@@ -1405,6 +1470,7 @@ where
+         .clone()
+         .spawn(async move {
+             let outcome = host.background.spawn(async move { work() }).await;
++            host.turn().await;
+ 
+             if let Readiness::Ready(owner) = running.readiness() {
+                 let resolve = running.take_callback();
+@@ -1485,6 +1551,7 @@ where
+         .clone()
+         .spawn(async move {
+             let outcome = host.background.spawn(async move { work() }).await;
++            host.turn().await;
+             if let Readiness::Ready(owner) = running.readiness() {
+                 let resolve = running.take_callback();
+                 let reject = running.take_rejection();
+@@ -1635,6 +1702,13 @@ fn owner_from_options<'js>(
      }
  }
  
@@ -995,7 +1115,7 @@ index a3607609..414b237c 100644
  fn duration(ctx: &Ctx<'_>, api: &str, ms: f64) -> JsResult<Duration> {
      if !ms.is_finite() || ms < 0.0 {
          return Err(js_error::type_error(
-@@ -1642,12 +1666,14 @@ fn duration(ctx: &Ctx<'_>, api: &str, ms: f64) -> JsResult<Duration> {
+@@ -1642,12 +1716,14 @@ fn duration(ctx: &Ctx<'_>, api: &str, ms: f64) -> JsResult<Duration> {
              &format!("{api} expects a non-negative number of milliseconds, got {ms}"),
          ));
      }
@@ -1016,7 +1136,7 @@ index a3607609..414b237c 100644
  }
  
  fn outside_host_call(ctx: &Ctx<'_>, api: &str) -> rquickjs::Error {
-@@ -1986,6 +2012,240 @@ mod tests {
+@@ -1986,6 +2062,292 @@ mod tests {
          finish(&unrelated);
      }
  
@@ -1107,56 +1227,6 @@ index a3607609..414b237c 100644
 +        });
 +    }
 +
-+    /// The loops give up at 1,000 so that a delay which does not wait fails the
-+    /// count below instead of hanging the test.
-+    #[gpui::test]
-+    fn a_delay_of_nothing_still_gives_the_window_back(cx: &mut TestAppContext) {
-+        cx.update(crate::init);
-+        let runtime = ShellRuntime::new_isolated().expect("runtime");
-+        let window = cx.add_window(|_, _| Empty);
-+        let mut context = VisualTestContext::from_window(*window.deref(), cx);
-+        schedule_from(
-+            &runtime,
-+            "globalThis.ticks = 0; globalThis.naps = 0;
-+             const timer = __timer_every(0, () => { if (++ticks === 1000) timer.cancel(); });
-+             __spawn(async () => { while (naps < 1000) { await __sleep(0); naps += 1; } });",
-+            &mut context,
-+        );
-+
-+        context
-+            .executor()
-+            .advance_clock(std::time::Duration::from_millis(5));
-+
-+        let counted = |name: &str| {
-+            runtime
-+                .context
-+                .with(|ctx| ctx.globals().get::<_, u32>(name))
-+                .expect("count")
-+        };
-+        for name in ["ticks", "naps"] {
-+            let count = counted(name);
-+            assert!((1..=5).contains(&count), "{count} {name} in 5 ms");
-+        }
-+
-+        std::mem::forget(runtime);
-+    }
-+
-+    #[gpui::test]
-+    fn a_repeating_timer_ends_with_its_engine(cx: &mut TestAppContext) {
-+        cx.update(crate::init);
-+        let runtime = ShellRuntime::new_isolated().expect("runtime");
-+        runtime.set_limits(
-+            crate::EngineLimits::new()
-+                .with_call_limit(std::time::Duration::from_millis(20))
-+                .with_strike_limit(1),
-+        );
-+        let window = cx.add_window(|_, _| Empty);
-+        let mut context = VisualTestContext::from_window(*window.deref(), cx);
-+        schedule_from(
-+            &runtime,
-+            "__timer_every(10, () => { while (true) {} });",
-+            &mut context,
-+        );
 +    #[gpui::test]
 +    fn a_call_is_timed_from_its_outermost_scope(cx: &mut TestAppContext) {
 +        cx.update(crate::init);
@@ -1237,6 +1307,108 @@ index a3607609..414b237c 100644
 +        std::mem::forget(runtime);
 +    }
 +
++    /// The loops give up at 1,000 so that a delay which does not wait fails the
++    /// count below instead of hanging the test.
++    #[gpui::test]
++    fn a_delay_of_nothing_still_gives_the_window_back(cx: &mut TestAppContext) {
++        cx.update(crate::init);
++        let runtime = ShellRuntime::new_isolated().expect("runtime");
++        let window = cx.add_window(|_, _| Empty);
++        let mut context = VisualTestContext::from_window(*window.deref(), cx);
++        schedule_from(
++            &runtime,
++            "globalThis.ticks = 0; globalThis.naps = 0;
++             const timer = __timer_every(0, () => { if (++ticks === 1000) timer.cancel(); });
++             __spawn(async () => { while (naps < 1000) { await __sleep(0); naps += 1; } });",
++            &mut context,
++        );
++
++        context
++            .executor()
++            .advance_clock(std::time::Duration::from_millis(5));
++
++        let counted = |name: &str| {
++            runtime
++                .context
++                .with(|ctx| ctx.globals().get::<_, u32>(name))
++                .expect("count")
++        };
++        for name in ["ticks", "naps"] {
++            let count = counted(name);
++            assert!((1..=5).contains(&count), "{count} {name} in 5 ms");
++        }
++
++        std::mem::forget(runtime);
++    }
++
++    #[gpui::test]
++    fn jobs_due_together_let_the_window_in_between(cx: &mut TestAppContext) {
++        cx.update(crate::init);
++        let runtime = ShellRuntime::new_isolated().expect("runtime");
++        let turns = Rc::new(RefCell::new(String::new()));
++        let job = turns.clone();
++        runtime
++            .with_js(|ctx| {
++                ctx.globals().set(
++                    "job",
++                    Func::from(move |name: String| job.borrow_mut().push_str(&name)),
++                )
++            })
++            .expect("job");
++        let window = cx.add_window(|_, _| Empty);
++        let mut context = VisualTestContext::from_window(*window.deref(), cx);
++        schedule_from(
++            &runtime,
++            "__sleep(10).then(() => job('a'));
++             __sleep(10).then(() => job('b'));
++             __timer_after(10, () => job('c'));",
++            &mut context,
++        );
++        let window_turn = turns.clone();
++        let due = context
++            .executor()
++            .timer(std::time::Duration::from_millis(10));
++        context
++            .foreground_executor()
++            .spawn(async move {
++                due.await;
++                for _ in 0..20 {
++                    window_turn.borrow_mut().push('.');
++                    smol::future::yield_now().await;
++                }
++            })
++            .detach();
++        context
++            .executor()
++            .advance_clock(std::time::Duration::from_millis(10));
++        let turns = turns.borrow();
++        let jobs: Vec<&str> = turns.split('.').filter(|jobs| !jobs.is_empty()).collect();
++        assert_eq!(
++            jobs.len(),
++            3,
++            "one job for each turn of the window: {turns}"
++        );
++        assert!(jobs.iter().all(|jobs| jobs.len() == 1), "{turns}");
++
++        std::mem::forget(runtime);
++    }
++
++    #[gpui::test]
++    fn a_repeating_timer_ends_with_its_engine(cx: &mut TestAppContext) {
++        cx.update(crate::init);
++        let runtime = ShellRuntime::new_isolated().expect("runtime");
++        runtime.set_limits(
++            crate::EngineLimits::new()
++                .with_call_limit(std::time::Duration::from_millis(20))
++                .with_strike_limit(1),
++        );
++        let window = cx.add_window(|_, _| Empty);
++        let mut context = VisualTestContext::from_window(*window.deref(), cx);
++        schedule_from(
++            &runtime,
++            "__timer_every(10, () => { while (true) {} });",
++            &mut context,
++        );
 +        assert_eq!(task_count(), 1);
 +
 +        context

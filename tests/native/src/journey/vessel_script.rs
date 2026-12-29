@@ -13,6 +13,7 @@ cases! {
     LiveEdit => "a-saved-edit-appears-by-itself",
     BrokenEdit serves Principle::WorkIsNeverLost => "a-broken-edit-keeps-the-last-good-version-usable-and-says-what-is-wrong",
     StuckScript serves Principle::ResponsiveAtAnyLoad => "an-endless-loop-is-stopped-with-a-reason-and-typing-beside-it-is-quick-again",
+    Busy serves Principle::ResponsiveAtAnyLoad => "typing-stays-quick-beside-a-script-whose-jobs-fall-due-together",
     Unchanged serves Principle::ResponsiveAtAnyLoad => "a-terminal-that-prints-does-not-make-a-script-vessel-lay-its-rows-out-again",
     BadPackage => "a-wrong-field-in-vessel-json-is-named-on-screen",
     PackageRemoved serves Principle::WorkIsNeverLost => "removing-its-package-ends-the-script-and-restoring-it-starts-the-script-again",
@@ -29,6 +30,7 @@ const WORD: &str = "const WORD = \"Count\";";
 const SHOWN: &str = "const shown = ";
 const STARTED: &str = "this.count = 0;";
 const LOOP: &str = "this.count = 0;\n    const rows = Array.from({ length: 500 }, (_, id) => ({ id }));\n    cx.timer.every(500, () => { for (;;) rows.find((row) => row.id < 0); });";
+const JOBS: &str = "this.count = 0;\n    const work = () => { const end = Date.now() + 1; while (Date.now() < end); };\n    cx.timer.every(500, () => {\n      for (let job = 0; job < 100; job += 1) cx.spawn(async (cx) => { await cx.sleep(5); work(); });\n    });";
 const COUNTED: &str =
     "import { v_virtual_list } from \"gpui-base\";\nlet laid = 0;\nconst WORD = \"Laid\";";
 const SHOWN_COUNT: &str = "${this.count}`";
@@ -220,6 +222,18 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
                 )
                 .observed("typing while the loop was being stopped", held.timing())?,
         )
+    })?;
+    cases.check(native, Case::Busy, |native| {
+        let busy = edited(
+            &script,
+            &[(WORD, "const WORD = \"Busy\";"), (STARTED, JOBS)],
+        )?;
+        save(native, SCRIPT, &busy)?;
+        ensure!(
+            draws(native, &vessel, "Busy 0"),
+            "the script with jobs was not drawn"
+        );
+        type_into_cat(native, &terminal, || Ok(()))?.judged(Verdict::new())
     })?;
     cases.check(native, Case::Unchanged, |native| {
         save(
