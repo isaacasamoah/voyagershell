@@ -86,14 +86,15 @@ impl Running {
         window: &mut Window,
         cx: &mut App,
     ) -> Result<Self, String> {
-        let package = source.package.clone()?;
         source.files.as_ref().map_err(Clone::clone)?;
         let engine = components()
             .and_then(ShellRuntime::new_isolated_with_components)
             .map_err(|error| format!("{error:#}"))?;
         engine.set_limits(limits(1));
         engine.set_editor_files(false);
-        let view = policy(&package, focus)
+        let view = read_script_package(folder)
+            .map_err(anyhow::Error::msg)
+            .and_then(|package| policy(&package, focus))
             .and_then(|policy| Self::mount(&engine, folder, policy, window, cx))
             .map_err(|error| format!("{error:#}"))?;
         engine.set_limits(limits(STRIKES));

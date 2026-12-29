@@ -970,6 +970,28 @@ fn a_press_gives_the_keyboard_to_the_field_its_script_names() {
 }
 
 #[test]
+fn a_toolkit_file_put_in_after_the_last_look_is_refused() {
+    run("late-file", &[COUNTER], async |scene, cx| {
+        scene.shows(cx, "counter", "one").await;
+        let vessel = scene.vessel(0, cx);
+        fs::write(scene.root.join("counter/gpui-shell.json"), "{}").unwrap();
+        vessel.update(cx, |vessel, cx| vessel.reload(cx));
+        while vessel.read_with(cx, |vessel, _| vessel.waiting) {
+            cx.update_window(scene.window, |_, window, cx| window.draw(cx).clear(cx))
+                .unwrap();
+            cx.background_executor()
+                .timer(Duration::from_millis(1))
+                .await;
+        }
+        let problem = vessel.read_with(cx, |vessel, _| vessel.problem.clone());
+        assert!(
+            problem.is_some_and(|problem| problem.starts_with("gpui-shell.json: ")),
+            "the script started beside a toolkit file"
+        );
+    });
+}
+
+#[test]
 fn a_kept_drawing_follows_the_theme() {
     let script = Script {
         top: "let drawn = 0;",
