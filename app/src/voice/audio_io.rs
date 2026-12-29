@@ -18,7 +18,7 @@ const LEAD_FRAMES: usize = 50;
 const FLOOR_FRAMES: usize = 100;
 const MIN_THRESHOLD: f32 = 200.0;
 const FLOOR_FACTOR: f32 = 3.0;
-const START_PROBABILITY: f32 = 0.7;
+const START_PROBABILITY: f32 = 0.65;
 const SPEAKING_PROBABILITY: f32 = 0.15;
 const PLAYING_LOOK: Duration = Duration::from_millis(20);
 const HEADPHONE_FORMS: [&str; 3] = ["headset", "headphone", "hands-free"];
@@ -160,6 +160,7 @@ impl Gate {
 
     pub fn take(&mut self) -> Vec<i16> {
         self.stage = Stage::Waiting { run: 0, silent: 0 };
+        self.detector.reset();
         self.take_piece()
     }
 }

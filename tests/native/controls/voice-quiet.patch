@@ -12,7 +12,7 @@ diff --git a/app/src/voice/audio_io.rs b/app/src/voice/audio_io.rs
  const PIECE_PAUSE_FRAMES: usize = 15;
 @@ -20,6 +20,7 @@ const MIN_THRESHOLD: f32 = 200.0;
  const FLOOR_FACTOR: f32 = 3.0;
- const START_PROBABILITY: f32 = 0.7;
+ const START_PROBABILITY: f32 = 0.65;
  const SPEAKING_PROBABILITY: f32 = 0.15;
 +const EMPHASIS: f32 = 0.97;
  const PLAYING_LOOK: Duration = Duration::from_millis(20);

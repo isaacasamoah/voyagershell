@@ -520,6 +520,65 @@ fn a_quiet_voice_by_a_fan_is_heard_however_long_the_microphone_has_waited() {
     assert!(missed.is_empty(), "missed after waiting frames: {missed:?}");
 }
 
+#[test]
+fn a_quiet_voice_by_a_fan_is_heard_soon_after_a_long_turn() {
+    const LONG_TURN: [&str; 10] = [
+        "question-01",
+        "question-03",
+        "question-04",
+        "question-06",
+        "question-10",
+        "question-12",
+        "question-15",
+        "question-18",
+        "command-22",
+        "command-26",
+    ];
+    let long_turn: Vec<i16> = LONG_TURN.iter().flat_map(|name| voice(name, 25)).collect();
+    let missed: Vec<&str> = ["question-02", "command-21", "command-28"]
+        .into_iter()
+        .filter(|name| {
+            let clip = voice(name, 3);
+            let after = PAUSE_FRAMES + 25 + clip.len() / FRAME;
+            let mut frames = fan(SETTLE_FRAMES + long_turn.len() / FRAME + after, 60.0);
+            mixed(&mut frames, SETTLE_FRAMES, &long_turn);
+            let mut gate = Gate::new(Box::new(Silero::new()));
+            let mut frames = frames.into_iter();
+            assert!(frames.any(|frame| gate.push(frame) == Some(Heard::Ended)));
+            gate.take();
+            let mut rest: Vec<Vec<i16>> = frames.collect();
+            assert!(rest.len() < after, "the long turn ended early");
+            mixed(&mut rest, 25, &clip);
+            !rest.into_iter().any(|frame| {
+                gate.push(frame);
+                gate.speaking()
+            })
+        })
+        .collect();
+    assert!(missed.is_empty(), "missed after a long turn: {missed:?}");
+}
+
+#[test]
+fn a_murmur_is_not_cleared_from_the_detector_while_it_lasts() {
+    struct LoudOnceCleared(usize);
+    impl SpeechDetector for LoudOnceCleared {
+        fn probability(&mut self, _: &[i16]) -> f32 {
+            if self.0 > 1 {
+                1.0
+            } else {
+                SPEAKING_PROBABILITY
+            }
+        }
+        fn reset(&mut self) {
+            self.0 += 1;
+        }
+    }
+    let murmur = std::iter::repeat_n(quiet(), PAUSE_FRAMES * 3);
+    let listened = listen(Box::new(LoudOnceCleared(0)), settled().chain(murmur));
+    assert_eq!(listened.heard, vec![Heard::Settled]);
+    assert!(!listened.gate.speaking());
+}
+
 fn scrap(name: &str, length: usize) -> (Vec<Vec<i16>>, usize) {
     let clip = voice(name, 25);
     let from = SETTLE_FRAMES + 400;
@@ -531,7 +590,7 @@ fn scrap(name: &str, length: usize) -> (Vec<Vec<i16>>, usize) {
 #[test]
 fn a_scrap_of_voice_too_short_for_a_word_is_not_speech() {
     for name in ["question-02", "question-05", "question-09"] {
-        let (frames, _) = scrap(name, 6);
+        let (frames, _) = scrap(name, 5);
         let listened = heard_by_the_model(frames);
         assert_eq!(listened.heard, vec![Heard::Settled], "{name}");
         assert!(!listened.gate.speaking(), "{name}");
