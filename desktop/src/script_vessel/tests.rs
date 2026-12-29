@@ -538,8 +538,32 @@ fn a_version_that_cannot_start_leaves_the_running_one_and_says_why() {
         scene.press(cx, &frame, Role::VesselPart, "counter-press");
         scene.shows(cx, "counter", "one 1 2").await;
         scene.save_json("counter", r#"{"name": "Counter", "data": {"step": 2}}"#);
-        fs::create_dir_all(scene.root.join("counter/a/b/c/d/e/f/g/h/i/j")).unwrap();
-        scene.says(cx, "counter", "directory depth").await;
+    });
+}
+
+#[test]
+fn a_package_starts_and_follows_its_edits_whatever_its_folders_look_like() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let script = Script {
+        top: "import word from './a/b/c/d/e/f/g/h/i/j/word.cjs';",
+        render: "if (true) return Marker.new('vessel-part', 'counter', word);",
+        ..COUNTER
+    };
+    run("shape", &[COUNTER], async move |scene, cx| {
+        let package = scene.root.join("counter");
+        let deep = package.join("a/b/c/d/e/f/g/h/i/j");
+        let closed = package.join("closed");
+        let mode = |mode| fs::set_permissions(&closed, fs::Permissions::from_mode(mode)).unwrap();
+        fs::create_dir_all(&deep).unwrap();
+        fs::create_dir(&closed).unwrap();
+        mode(0o000);
+        fs::write(deep.join("word.cjs"), "export default 'first';").unwrap();
+        scene.save(script);
+        let frame = scene.shows(cx, "counter", "first").await;
+        assert_eq!(label(&frame, Role::VesselProblem, "counter"), None);
+        fs::write(deep.join("word.cjs"), "export default 'second';").unwrap();
+        scene.shows(cx, "counter", "second").await;
+        mode(0o700);
     });
 }
 
