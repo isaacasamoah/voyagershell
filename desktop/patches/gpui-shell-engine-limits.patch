@@ -1,5 +1,5 @@
 diff --git a/crates/shell/src/capability.rs b/crates/shell/src/capability.rs
-index 4baf8dc0..06d657ed 100644
+index 4baf8dc0..bc2912a3 100644
 --- a/crates/shell/src/capability.rs
 +++ b/crates/shell/src/capability.rs
 @@ -34,6 +34,7 @@ pub struct Capabilities {
@@ -10,15 +10,17 @@ index 4baf8dc0..06d657ed 100644
      env_variables: Vec<String>,
  }
  
-@@ -312,6 +313,20 @@ impl Capabilities {
+@@ -312,6 +313,22 @@ impl Capabilities {
          &self.env_variables
      }
  
-+    /// Whether script may change the whole window: its size, scale, focus,
-+    /// key bindings, dialogs, sheets and toasts, and its actions. Denied by
-+    /// default, because a view embedded among others shares that window with
++    /// Whether script may change the whole window: its size, scale, theme,
++    /// focus, key bindings, dialogs, sheets and toasts, and its actions. Denied
++    /// by default, because a view embedded among others shares that window with
 +    /// them. Reading the window stays allowed, and so does `cx.open_url`, which
-+    /// carries no more authority than a `Link`.
++    /// carries no more authority than a `Link`. A script without the grant may
++    /// still move the keyboard inside its own view; see
++    /// [`Policy::with_focus_scope`](crate::policy::Policy::with_focus_scope).
 +    pub fn window(mut self, allowed: bool) -> Self {
 +        self.window = allowed;
 +        self
@@ -44,8 +46,63 @@ index 14bb9f02..270e30a8 100644
  
  /// Points the script-visible store at its backing file.
  ///
+diff --git a/crates/shell/src/engine/quickjs/entity_api.rs b/crates/shell/src/engine/quickjs/entity_api.rs
+index 62bd6b87..16e828fc 100644
+--- a/crates/shell/src/engine/quickjs/entity_api.rs
++++ b/crates/shell/src/engine/quickjs/entity_api.rs
+@@ -13,7 +13,7 @@
+ use crate::engine::quickjs::js_error;
+ use std::rc::Weak;
+ 
+-use gpui::ScrollStrategy;
++use gpui::{App, ScrollStrategy, Window};
+ use gpui_base::NumberStep;
+ use gpui_base::VirtualListScrollHandle;
+ use gpui_base::input::{InputBaseState, InputModeKind};
+@@ -916,10 +916,9 @@ pub fn install(ctx: &Ctx<'_>, module: &Object<'_>, runtime: Weak<ShellRuntime>)
+         "__otp_focus",
+         Func::from(move |ctx: Ctx<'_>, handle: EntityHandle| -> JsResult<()> {
+             let state = live_otp(&ctx, &focus_otp, handle)?;
+-            scope::with_current(|window, cx| {
++            take_keyboard(&ctx, |window, cx| {
+                 state.update(cx, |state, cx| state.focus(window, cx));
+             })
+-            .ok_or_else(|| needs_call(&ctx, "focus()"))
+         }),
+     )?;
+ 
+@@ -1005,8 +1004,7 @@ pub fn install(ctx: &Ctx<'_>, module: &Object<'_>, runtime: Weak<ShellRuntime>)
+         Func::from(move |ctx: Ctx<'_>, handle: EntityHandle| -> JsResult<()> {
+             refuse_mutation_in_render(&ctx, "FocusHandle.focus()")?;
+             let focus = live_focus(&ctx, &take_focus, handle)?;
+-            scope::with_current(|window, cx| window.focus(&focus, cx))
+-                .ok_or_else(|| needs_call(&ctx, "focus()"))
++            take_keyboard(&ctx, |window, cx| window.focus(&focus, cx))
+         }),
+     )?;
+ 
+@@ -1613,6 +1611,19 @@ fn live_virtual_scroll(
+         .ok_or_else(|| js_error::type_error(ctx, "this scroll handle has been released"))
+ }
+ 
++/// Every script call that moves the keyboard. One its policy does not allow does
++/// nothing rather than throw, because where the focus was is not something the
++/// script could have known.
++fn take_keyboard(ctx: &Ctx<'_>, focus: impl FnOnce(&mut Window, &mut App)) -> JsResult<()> {
++    let policy = scope::policy();
++    scope::with_current(|window, cx| {
++        if policy.may_take_focus(window, cx) {
++            focus(window, cx);
++        }
++    })
++    .ok_or_else(|| needs_call(ctx, "focus()"))
++}
++
+ fn live_focus(
+     ctx: &Ctx<'_>,
+     runtime: &Weak<ShellRuntime>,
 diff --git a/crates/shell/src/engine/quickjs/mod.rs b/crates/shell/src/engine/quickjs/mod.rs
-index 5087d4a6..78c022ac 100644
+index 5087d4a6..6810a3bc 100644
 --- a/crates/shell/src/engine/quickjs/mod.rs
 +++ b/crates/shell/src/engine/quickjs/mod.rs
 @@ -889,8 +889,10 @@ mod component_callback_value_tests {
@@ -163,7 +220,23 @@ index 5087d4a6..78c022ac 100644
          self.terminal_job_error
              .borrow()
              .as_ref()
-@@ -5174,6 +5210,7 @@ impl ShellRuntime {
+@@ -3941,6 +3977,7 @@ impl ShellRuntime {
+             policy,
+             entry.application.clone(),
+         );
++        let _answering = scope::answer_person();
+         let click_count = event.click_count();
+         let modifiers = event.modifiers();
+ 
+@@ -4501,6 +4538,7 @@ impl ShellRuntime {
+             policy,
+             entry.application.clone(),
+         );
++        let _answering = scope::answer_person();
+         let result = self.with_js(|ctx| {
+             let handler = entry.value.clone().restore(ctx)?;
+             let payload = Object::new(ctx.clone())?;
+@@ -5174,6 +5212,7 @@ impl ShellRuntime {
              return Err(error);
          }
          let pending_checkpoint = self.pending_nested.borrow().len();
@@ -171,7 +244,7 @@ index 5087d4a6..78c022ac 100644
          sandbox::begin_host_execution();
          let result = self.context.with(|ctx| {
              // Restored rather than cleared, because a `with_js` reached from
-@@ -12192,3 +12229,37 @@ mod reserved_element_method_tests {
+@@ -12192,3 +12231,37 @@ mod reserved_element_method_tests {
          }
      }
  }
@@ -210,7 +283,7 @@ index 5087d4a6..78c022ac 100644
 +    }
 +}
 diff --git a/crates/shell/src/engine/quickjs/overlay.rs b/crates/shell/src/engine/quickjs/overlay.rs
-index 57dfec85..e9270ffd 100644
+index 57dfec85..30a9e1bc 100644
 --- a/crates/shell/src/engine/quickjs/overlay.rs
 +++ b/crates/shell/src/engine/quickjs/overlay.rs
 @@ -309,6 +309,7 @@ pub fn install(_ctx: &Ctx<'_>, globals: &Object<'_>) -> JsResult<()> {
@@ -229,7 +302,7 @@ index 57dfec85..e9270ffd 100644
  
          let runtime = cx.update(ShellRuntime::new).expect("runtime");
          // The views these tests open hold `Persistent` script values, and a
-@@ -725,6 +727,45 @@ mod tests {
+@@ -725,6 +727,46 @@ mod tests {
          })
      }
  
@@ -243,6 +316,7 @@ index 57dfec85..e9270ffd 100644
 +            "window.set_rem_size(40)",
 +            "window.open_dialog(() => __gpui.text('confirm'))",
 +            "cx.bind_keys([{ keystroke: 'ctrl-k', action: 'probe' }])",
++            "__gpui.set_theme({})",
 +        ] {
 +            let error = eval::<()>(
 +                &runtime,
@@ -275,7 +349,7 @@ index 57dfec85..e9270ffd 100644
      #[gpui::test]
      fn a_script_opens_a_dialog_on_the_root(cx: &mut TestAppContext) {
          let (runtime, root, cx) = shell(cx);
-@@ -765,6 +806,7 @@ mod tests {
+@@ -765,6 +807,7 @@ mod tests {
      #[gpui::test]
      fn overlays_reach_the_root_inside_the_catalog_window(cx: &mut TestAppContext) {
          cx.update(crate::components::init);
@@ -283,7 +357,7 @@ index 57dfec85..e9270ffd 100644
          let runtime = cx.update(ShellRuntime::new).expect("runtime");
          std::mem::forget(runtime.clone());
  
-@@ -816,6 +858,7 @@ mod tests {
+@@ -816,6 +859,7 @@ mod tests {
      #[gpui::test]
      fn an_isolated_runtime_owns_the_overlay_view_it_constructs(cx: &mut TestAppContext) {
          cx.update(crate::init);
@@ -840,7 +914,7 @@ index 15e694d0..13188489 100644
 +    }
  }
 diff --git a/crates/shell/src/engine/quickjs/scheduler.rs b/crates/shell/src/engine/quickjs/scheduler.rs
-index a3607609..3d42c49c 100644
+index a3607609..58c8c209 100644
 --- a/crates/shell/src/engine/quickjs/scheduler.rs
 +++ b/crates/shell/src/engine/quickjs/scheduler.rs
 @@ -173,7 +173,11 @@ fn drain_runtime_job_batch(
@@ -867,7 +941,58 @@ index a3607609..3d42c49c 100644
          match runtime.js_runtime.execute_pending_job() {
              Ok(true) => {
                  if let Err(error) = runtime.flush_pending_nested_views(window, cx) {
-@@ -1986,6 +1994,87 @@ mod tests {
+@@ -650,6 +658,15 @@ fn schedule<'js>(
+             loop {
+                 host.background.timer(delay).await;
+ 
++                // A retired engine refuses every call, so a repeating timer
++                // would only wake the window for nothing.
++                if host
++                    .runtime
++                    .upgrade()
++                    .is_none_or(|runtime| runtime.retirement().is_some())
++                {
++                    break;
++                }
+                 let Readiness::Ready(owner) = ticking.readiness() else {
+                     break;
+                 };
+@@ -1635,6 +1652,13 @@ fn owner_from_options<'js>(
+     }
+ }
+ 
++/// The shortest wait a script can ask for.
++///
++/// GPUI answers a timer of no length with a task that is already finished, and
++/// awaiting one never gives the UI thread back: a timer repeating every 0 ms
++/// would hold the window for ever, with no single call long enough to stop.
++const SHORTEST_DELAY: Duration = Duration::from_millis(1);
++
+ fn duration(ctx: &Ctx<'_>, api: &str, ms: f64) -> JsResult<Duration> {
+     if !ms.is_finite() || ms < 0.0 {
+         return Err(js_error::type_error(
+@@ -1642,12 +1666,14 @@ fn duration(ctx: &Ctx<'_>, api: &str, ms: f64) -> JsResult<Duration> {
+             &format!("{api} expects a non-negative number of milliseconds, got {ms}"),
+         ));
+     }
+-    Duration::try_from_secs_f64(ms / 1000.0).map_err(|_| {
+-        js_error::range_error(
+-            ctx,
+-            &format!("{api} milliseconds are outside the supported duration range"),
+-        )
+-    })
++    Duration::try_from_secs_f64(ms / 1000.0)
++        .map(|delay| delay.max(SHORTEST_DELAY))
++        .map_err(|_| {
++            js_error::range_error(
++                ctx,
++                &format!("{api} milliseconds are outside the supported duration range"),
++            )
++        })
+ }
+ 
+ fn outside_host_call(ctx: &Ctx<'_>, api: &str) -> rquickjs::Error {
+@@ -1986,6 +2012,164 @@ mod tests {
          finish(&unrelated);
      }
  
@@ -952,9 +1077,98 @@ index a3607609..3d42c49c 100644
 +        std::mem::forget(runtime);
 +    }
 +
++    /// Runs `source` in a live call, so it can schedule.
++    fn schedule_from(runtime: &Rc<ShellRuntime>, source: &str, context: &mut VisualTestContext) {
++        context.update(|window, cx| {
++            let (_scope, _) = scope::enter_runtime(runtime, window, cx, ScopePhase::Event, None);
++            runtime
++                .with_js(|ctx| ctx.eval::<(), _>(source))
++                .expect("schedule");
++        });
++    }
++
++    /// The loops give up at 1,000 so that a delay which does not wait fails the
++    /// count below instead of hanging the test.
++    #[gpui::test]
++    fn a_delay_of_nothing_still_gives_the_window_back(cx: &mut TestAppContext) {
++        cx.update(crate::init);
++        let runtime = ShellRuntime::new_isolated().expect("runtime");
++        let window = cx.add_window(|_, _| Empty);
++        let mut context = VisualTestContext::from_window(*window.deref(), cx);
++        schedule_from(
++            &runtime,
++            "globalThis.ticks = 0; globalThis.naps = 0;
++             const timer = __timer_every(0, () => { if (++ticks === 1000) timer.cancel(); });
++             __spawn(async () => { while (naps < 1000) { await __sleep(0); naps += 1; } });",
++            &mut context,
++        );
++
++        context
++            .executor()
++            .advance_clock(std::time::Duration::from_millis(5));
++
++        let counted = |name: &str| {
++            runtime
++                .context
++                .with(|ctx| ctx.globals().get::<_, u32>(name))
++                .expect("count")
++        };
++        for name in ["ticks", "naps"] {
++            let count = counted(name);
++            assert!((1..=5).contains(&count), "{count} {name} in 5 ms");
++        }
++
++        std::mem::forget(runtime);
++    }
++
++    #[gpui::test]
++    fn a_repeating_timer_ends_with_its_engine(cx: &mut TestAppContext) {
++        cx.update(crate::init);
++        let runtime = ShellRuntime::new_isolated().expect("runtime");
++        runtime.set_limits(
++            crate::EngineLimits::new()
++                .with_event_budget(std::time::Duration::from_millis(20))
++                .with_strike_limit(1),
++        );
++        let window = cx.add_window(|_, _| Empty);
++        let mut context = VisualTestContext::from_window(*window.deref(), cx);
++        schedule_from(
++            &runtime,
++            "__timer_every(10, () => { while (true) {} });",
++            &mut context,
++        );
++        assert_eq!(task_count(), 1);
++
++        context
++            .executor()
++            .advance_clock(std::time::Duration::from_millis(10));
++        assert!(
++            runtime.retirement().is_some(),
++            "the tick retires the engine"
++        );
++        context
++            .executor()
++            .advance_clock(std::time::Duration::from_millis(10));
++        assert_eq!(task_count(), 0, "a retired engine's timer keeps waking");
++
++        std::mem::forget(runtime);
++    }
++
      #[gpui::test]
      fn cancelling_a_policy_drops_its_queued_render_drain(cx: &mut TestAppContext) {
          cx.update(crate::init);
+diff --git a/crates/shell/src/engine/quickjs/theme_api.rs b/crates/shell/src/engine/quickjs/theme_api.rs
+index 16fc7fc6..152a3e4e 100644
+--- a/crates/shell/src/engine/quickjs/theme_api.rs
++++ b/crates/shell/src/engine/quickjs/theme_api.rs
+@@ -104,6 +104,7 @@ pub fn install(ctx: &Ctx<'_>, module: &Object<'_>) -> JsResult<()> {
+ }
+ 
+ fn set_theme<'js>(ctx: Ctx<'js>, value: Value<'js>) -> JsResult<()> {
++    super::window_api::window_gate(&ctx, "set_theme(theme)")?;
+     if matches!(
+         crate::scope::current_phase(),
+         Some(crate::scope::ScopePhase::Render) | Some(crate::scope::ScopePhase::Layout)
 diff --git a/crates/shell/src/engine/quickjs/window_api.rs b/crates/shell/src/engine/quickjs/window_api.rs
 index 6971fd8a..c6195b33 100644
 --- a/crates/shell/src/engine/quickjs/window_api.rs
@@ -1019,6 +1233,18 @@ index 83d29496..3da6ffa4 100644
  pub use error::ShellError;
  #[cfg(not(feature = "gpui-fast"))]
  pub use gpui;
+diff --git a/crates/shell/src/materialize.rs b/crates/shell/src/materialize.rs
+index 9fffd133..a4108f24 100644
+--- a/crates/shell/src/materialize.rs
++++ b/crates/shell/src/materialize.rs
+@@ -1783,6 +1783,7 @@ where
+             let runtime = Rc::downgrade(runtime);
+             let bounds = Rc::clone(&bounds);
+             element = element.on_mouse_down(button, move |event, window, cx| {
++                let _answering = crate::scope::answer_person();
+                 dispatch_mouse_button(&runtime, callback, event, bounds.get(), window, cx);
+             });
+         }
 diff --git a/crates/shell/src/plugin.rs b/crates/shell/src/plugin.rs
 index cb1b64f1..cb7a6163 100644
 --- a/crates/shell/src/plugin.rs
@@ -1067,10 +1293,65 @@ index cb1b64f1..cb7a6163 100644
              assert!(
                  schema.contains(grant),
 diff --git a/crates/shell/src/policy.rs b/crates/shell/src/policy.rs
-index 2194bfc6..5b3a2756 100644
+index 2194bfc6..7186a1cc 100644
 --- a/crates/shell/src/policy.rs
 +++ b/crates/shell/src/policy.rs
-@@ -263,6 +263,16 @@ pub fn update_default(edit: impl FnOnce(Policy) -> Policy) {
+@@ -49,6 +49,8 @@ use std::{
+     rc::Rc,
+ };
+ 
++use gpui::{App, FocusHandle, Window};
++
+ use crate::{
+     capability::Capabilities,
+     host_modules::{HostModule, HostModules},
+@@ -106,6 +108,9 @@ pub struct Policy {
+     /// process. Shared across copies of a policy for the same reason the other
+     /// two are: one application, one storage.
+     session: Rc<RefCell<Option<Storage>>>,
++    /// The part of the window this script's view fills. See
++    /// [`Policy::with_focus_scope`].
++    focus_scope: Option<FocusHandle>,
+ }
+ 
+ impl Default for Policy {
+@@ -124,6 +129,7 @@ impl Policy {
+             modules: Rc::new(RefCell::new(Rc::new(HostModules::default()))),
+             store: Rc::new(RefCell::new(None)),
+             session: Rc::new(RefCell::new(Some(Storage::in_memory()))),
++            focus_scope: None,
+         }
+     }
+ 
+@@ -213,6 +219,27 @@ impl Policy {
+         self
+     }
+ 
++    /// Names the handle tracked by the element the host puts the view in.
++    ///
++    /// Without [`Capabilities::window`], script may take the keyboard only while
++    /// the focus is already inside that element, or while it answers a click, a
++    /// press or a key the person made in the view. Any other `focus()` does
++    /// nothing, so a timer cannot take the keyboard from the view beside it.
++    pub fn with_focus_scope(mut self, scope: FocusHandle) -> Self {
++        self.focus_scope = Some(scope);
++        self
++    }
++
++    /// Whether the current call may move the keyboard into its own view.
++    pub(crate) fn may_take_focus(&self, window: &Window, cx: &App) -> bool {
++        self.capabilities.may_control_window()
++            || crate::scope::answers_person()
++            || self
++                .focus_scope
++                .as_ref()
++                .is_some_and(|scope| scope.contains_focused(window, cx))
++    }
++
+     pub fn capabilities(&self) -> &Capabilities {
+         &self.capabilities
+     }
+@@ -263,6 +290,16 @@ pub fn update_default(edit: impl FnOnce(Policy) -> Policy) {
      });
  }
  
@@ -1087,11 +1368,87 @@ index 2194bfc6..5b3a2756 100644
  /// The policy a view is created with.
  pub fn default() -> Rc<Policy> {
      DEFAULT.with(|current| current.borrow().clone())
+@@ -291,6 +328,7 @@ impl Policy {
+             modules: self.modules.clone(),
+             store: self.store.clone(),
+             session: self.session.clone(),
++            focus_scope: self.focus_scope.clone(),
+         }
+     }
+ }
+diff --git a/crates/shell/src/scope.rs b/crates/shell/src/scope.rs
+index 1c74ae62..62547df4 100644
+--- a/crates/shell/src/scope.rs
++++ b/crates/shell/src/scope.rs
+@@ -87,6 +87,7 @@ thread_local! {
+     static STACK: RefCell<Vec<Frame>> = const { RefCell::new(Vec::new()) };
+     static NEXT_GENERATION: Cell<u64> = const { Cell::new(1) };
+     static HOST_CONTEXT_BORROWED: Cell<bool> = const { Cell::new(false) };
++    static ANSWERS_PERSON: Cell<bool> = const { Cell::new(false) };
+ }
+ 
+ struct HostContextBorrow;
+@@ -327,6 +328,31 @@ pub fn current_phase() -> Option<ScopePhase> {
+     STACK.with(|stack| stack.borrow().last().map(|frame| frame.phase))
+ }
+ 
++/// Marks the script calls below it as the answer to something the person did in
++/// the calling view. See [`answer_person`].
++pub(crate) struct AnsweringPerson {
++    outer: bool,
++}
++
++impl Drop for AnsweringPerson {
++    fn drop(&mut self) {
++        ANSWERS_PERSON.with(|answers| answers.set(self.outer));
++    }
++}
++
++/// Opened around the delivery of a click, a press or a key, and by nothing else:
++/// a hover, a press outside the element or a timer is not a person choosing this
++/// view, so none of them lets script take the keyboard.
++pub(crate) fn answer_person() -> AnsweringPerson {
++    AnsweringPerson {
++        outer: ANSWERS_PERSON.with(|answers| answers.replace(true)),
++    }
++}
++
++pub(crate) fn answers_person() -> bool {
++    ANSWERS_PERSON.with(Cell::get)
++}
++
+ /// Runs `f` with the innermost scope's `App`, whatever its generation.
+ ///
+ /// Used by conversions that need to read globals (theme tokens) while a script
 diff --git a/crates/shell/src/tests/render.rs b/crates/shell/src/tests/render.rs
-index 053ec66a..869fc129 100644
+index 053ec66a..4fa5d100 100644
 --- a/crates/shell/src/tests/render.rs
 +++ b/crates/shell/src/tests/render.rs
-@@ -7559,6 +7559,7 @@ export default class Bar extends View {
+@@ -5567,6 +5567,7 @@ fn theme_tokens_resolve_outside_a_call_scope(cx: &mut TestAppContext) {
+ #[gpui::test]
+ fn javascript_can_replace_the_active_gpui_base_theme(cx: &mut TestAppContext) {
+     cx.update(|cx| crate::init(cx));
++    crate::policy::grant_window_control();
+     let runtime = ShellRuntime::new_isolated().expect("runtime");
+     cx.update(|cx| runtime.set_global(cx));
+     let source = r##"
+@@ -5618,6 +5619,7 @@ export default class ThemeSwitch extends View {
+ #[gpui::test]
+ fn javascript_can_state_the_type_scale(cx: &mut TestAppContext) {
+     cx.update(|cx| crate::init(cx));
++    crate::policy::grant_window_control();
+     let runtime = ShellRuntime::new_isolated().expect("runtime");
+     cx.update(|cx| runtime.set_global(cx));
+     let source = r##"
+@@ -5682,6 +5684,7 @@ export default class TypeScale extends View {
+ #[gpui::test]
+ fn a_type_scale_of_zero_is_refused(cx: &mut TestAppContext) {
+     cx.update(|cx| crate::init(cx));
++    crate::policy::grant_window_control();
+     let runtime = ShellRuntime::new_isolated().expect("runtime");
+     cx.update(|cx| runtime.set_global(cx));
+     let source = r##"
+@@ -7559,6 +7562,7 @@ export default class Bar extends View {
  #[gpui::test]
  fn a_script_binds_a_chord_and_the_action_reaches_its_handler(cx: &mut TestAppContext) {
      cx.update(|cx| crate::init(cx));
@@ -1099,7 +1456,7 @@ index 053ec66a..869fc129 100644
  
      let runtime = ShellRuntime::new_isolated().expect("runtime");
      cx.update(|cx| runtime.set_global(cx));
-@@ -7900,6 +7901,7 @@ export default class Picker extends View {
+@@ -7900,6 +7904,7 @@ export default class Picker extends View {
  #[gpui::test]
  fn every_added_script_api_is_reachable_under_its_documented_name(cx: &mut TestAppContext) {
      cx.update(|cx| crate::init(cx));
@@ -1107,7 +1464,7 @@ index 053ec66a..869fc129 100644
  
      let runtime = ShellRuntime::new_isolated().expect("runtime");
      cx.update(|cx| runtime.set_global(cx));
-@@ -8260,6 +8262,7 @@ export default class People extends View {
+@@ -8260,6 +8265,7 @@ export default class People extends View {
  #[gpui::test]
  fn an_unclaimed_action_carries_on_to_an_outer_element(cx: &mut TestAppContext) {
      cx.update(|cx| crate::init(cx));
@@ -1115,7 +1472,180 @@ index 053ec66a..869fc129 100644
  
      let runtime = ShellRuntime::new_isolated().expect("runtime");
      cx.update(|cx| runtime.set_global(cx));
-@@ -10764,6 +10767,7 @@ export default class LargeLists extends View {
+@@ -8903,6 +8909,172 @@ export default class Form extends View {
+     );
+ }
+ 
++const KEYBOARD_TAKER: &str = r#"
++import { View, div } from "gpui-kit";
++import { OtpState, OtpInput } from "gpui-base";
++
++export default class Taker extends View {
++  init(_props, cx) {
++    this.field = cx.focus_handle();
++    this.code = OtpState.new(4);
++    cx.timer.every(10, () => { this.code.focus(); this.field.focus(); });
++  }
++
++  render() {
++    const take = () => this.field.focus();
++    return div()
++      .size_full()
++      .on_mouse_down_out(take)
++      .child(div().id("click").h(20).on_click(take))
++      .child(div().id("press").h(20).on_mouse_down("left", (_event, cx) => {
++        cx.stop_propagation();
++        take();
++      }))
++      .child(div().id("hover").h(20).on_hover(take))
++      .child(div().id("field").h(20).track_focus(this.field).on_key_down(() => this.code.focus()))
++      .child(OtpInput.new(this.code));
++  }
++}
++"#;
++
++/// A script view in the element its host tracks, beside a view of the host's own.
++struct Neighbours {
++    view: gpui::Entity<ScriptView>,
++    around: gpui::FocusHandle,
++    neighbour: gpui::FocusHandle,
++}
++
++impl gpui::Render for Neighbours {
++    fn render(
++        &mut self,
++        _: &mut gpui::Window,
++        _: &mut gpui::Context<Self>,
++    ) -> impl gpui::IntoElement {
++        use gpui::{InteractiveElement as _, Styled as _, div};
++        div()
++            .flex()
++            .size_full()
++            .child(
++                div()
++                    .track_focus(&self.around)
++                    .w(px(200.))
++                    .h_full()
++                    .child(self.view.clone()),
++            )
++            .child(div().track_focus(&self.neighbour).size(px(100.)))
++    }
++}
++
++struct Keyboard {
++    context: VisualTestContext,
++    around: gpui::FocusHandle,
++    neighbour: gpui::FocusHandle,
++    field: gpui::FocusHandle,
++}
++
++impl Keyboard {
++    fn open(cx: &mut TestAppContext, policy: impl FnOnce(&gpui::FocusHandle) -> Policy) -> Self {
++        cx.update(crate::init);
++        let (around, neighbour) = cx.update(|cx| (cx.focus_handle(), cx.focus_handle()));
++        let policy = Rc::new(policy(&around));
++        let runtime = ShellRuntime::new_isolated().expect("runtime");
++        let view_type = runtime.load_source("taker", KEYBOARD_TAKER).expect("load");
++        let entered = Rc::clone(&runtime);
++        let (tracked, beside) = (around.clone(), neighbour.clone());
++        let window = cx.add_window(move |window, cx| Neighbours {
++            view: entered
++                .instantiate_view_with_policy(&view_type, policy, window, cx)
++                .expect("instantiate"),
++            around: tracked,
++            neighbour: beside,
++        });
++        let field = runtime.entities().focus_handles()[0].clone();
++        let mut keyboard = Self {
++            context: VisualTestContext::from_window(*window.deref(), cx),
++            around,
++            neighbour,
++            field,
++        };
++        keyboard.leave();
++        keyboard
++    }
++
++    fn focused(&mut self) -> Option<gpui::FocusHandle> {
++        self.context.update(|window, cx| {
++            window.draw(cx).clear(cx);
++            window.focused(cx)
++        })
++    }
++
++    fn leave(&mut self) {
++        let neighbour = self.neighbour.clone();
++        self.context
++            .update(|window, cx| window.focus(&neighbour, cx));
++        assert_eq!(self.focused(), Some(neighbour));
++    }
++
++    fn tick(&mut self) {
++        self.context
++            .executor()
++            .advance_clock(std::time::Duration::from_millis(10));
++    }
++
++    #[track_caller]
++    fn is_in(&mut self, handle: impl FnOnce(&Self) -> &gpui::FocusHandle, after: &str) {
++        let focused = self.focused();
++        assert_eq!(focused.as_ref(), Some(handle(self)), "after {after}");
++    }
++}
++
++/// Without the window grant, a script takes the keyboard only from itself or
++/// when the person presses in its view.
++#[gpui::test]
++fn a_script_takes_the_keyboard_only_when_the_person_is_in_its_view(cx: &mut TestAppContext) {
++    let mut keyboard = Keyboard::open(cx, |around| Policy::new().with_focus_scope(around.clone()));
++
++    keyboard.tick();
++    keyboard.is_in(|on| &on.neighbour, "a timer");
++    let hovered = point(px(10.), px(50.));
++    keyboard
++        .context
++        .simulate_mouse_move(hovered, None, Modifiers::default());
++    keyboard.is_in(|on| &on.neighbour, "a hover");
++    let outside = point(px(400.), px(10.));
++    keyboard
++        .context
++        .simulate_click(outside, Modifiers::default());
++    keyboard.is_in(|on| &on.neighbour, "a press outside the view");
++
++    let pressed = point(px(10.), px(30.));
++    keyboard
++        .context
++        .simulate_mouse_down(pressed, gpui::MouseButton::Left, Modifiers::default());
++    keyboard.is_in(|on| &on.field, "a press");
++
++    let around = keyboard.around.clone();
++    keyboard
++        .context
++        .update(|window, cx| window.focus(&around, cx));
++    keyboard.is_in(|on| &on.around, "the host's own focus");
++    keyboard.tick();
++    keyboard.is_in(|on| &on.field, "a timer with the person in the view");
++}
++
++/// A host that names no focus scope still gets the person's own events.
++#[gpui::test]
++fn a_click_or_a_key_moves_the_keyboard_without_a_focus_scope(cx: &mut TestAppContext) {
++    let mut keyboard = Keyboard::open(cx, |_| Policy::new());
++
++    keyboard
++        .context
++        .simulate_click(point(px(10.), px(10.)), Modifiers::default());
++    keyboard.is_in(|on| &on.field, "a click");
++    keyboard.context.simulate_keystrokes("a");
++    let after_key = keyboard.focused();
++    assert_ne!(after_key, Some(keyboard.field), "after a key");
++    assert_ne!(after_key, Some(keyboard.around), "after a key");
++}
++
+ /// `is_focused()` answers about the element the handle was given to.
+ ///
+ /// The round trip is the whole point of a script-owned handle: the script asks
+@@ -10764,6 +10936,7 @@ export default class LargeLists extends View {
  #[gpui::test]
  fn a_dialog_rebuilds_from_the_state_it_closes_over(cx: &mut TestAppContext) {
      cx.update(|cx| crate::init(cx));

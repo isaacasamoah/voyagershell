@@ -17,7 +17,11 @@ implementation copied into the application.
 `gpui-shell-engine-limits.patch` applies after it. It adds `EngineLimits`,
 `ShellRuntime::set_limits`, strikes and retirement, a default-deny window
 capability with a `capabilities.window` manifest key, and an `Rc`-held engine in
-`LoadedApplication`.
+`LoadedApplication`. A script's timer or sleep waits at least 1 ms, and a
+repeating timer ends once its engine is retired. Without the window capability,
+`set_theme` is refused, and a script's `focus()` does nothing unless the focus is
+already in its view, which the host names with `Policy::with_focus_scope`, or the
+script is answering a click, a press or a key in it.
 
 `gpui-shell-window-drag.patch` applies after it. A drag area armed a window move
 on any mouse move with the left button held, wherever the press began. The patch
