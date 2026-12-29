@@ -1,0 +1,16 @@
+diff --git a/app/src/bus/plans.rs b/app/src/bus/plans.rs
+index 53de64529..3b93f791d 100644
+--- a/app/src/bus/plans.rs
++++ b/app/src/bus/plans.rs
+@@ -317,9 +317,8 @@ fn changed(mut plan: PlanView, add: &[Item], drop: &[Dropped]) -> Result<PlanVie
+         }
+     }
+     for dropped in drop {
+-        find(&mut plan, &dropped.item)?.state = ItemState::Dropped {
+-            why: Some(dropped.why.clone()),
+-        };
++        find(&mut plan, &dropped.item)?;
++        plan.items.retain(|item| item.id != dropped.item);
+     }
+     Ok(plan)
+ }

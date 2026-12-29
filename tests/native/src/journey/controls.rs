@@ -692,6 +692,26 @@ pub(super) fn close_and_reopen_voyages() -> Controls<super::close_and_reopen_voy
     ROWS
 }
 
+pub(super) fn agent_plans() -> Controls<super::agent_plans::Case> {
+    use super::agent_plans as j;
+    type K = j::Case;
+    const ROWS: Controls<K> = &[
+        Control::of("agent-plans", j::CONTROL)
+            .on(&["voyager agents prints the same lines after a restart"]),
+        Control::of("agent-plans-kindless", K::KindlessEntry)
+            .on(&["the record holds no entry that has no kind"]),
+        Control::of("agent-plans-claimed-sender", K::ClaimedSender)
+            .on(&["voyager agents lists no plan as Voyager's"]),
+        Control::of("agent-plans-unproven-tick", K::UnprovenTick)
+            .on(&["the record holds no entry for the tick without proof"]),
+        Control::of("agent-plans-drop-removes", K::DroppedItem)
+            .on(&["the dropped item stays listed with its reason"]),
+        Control::of("agent-plans-replaced", K::Resubmitted)
+            .on(&["the item left out of the second send is listed as dropped"]),
+    ];
+    ROWS
+}
+
 pub(super) fn missing_voyager_command() -> Controls<super::missing_voyager_command::Case> {
     use super::missing_voyager_command as j;
     type K = j::Case;

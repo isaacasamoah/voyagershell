@@ -1,0 +1,38 @@
+diff --git a/app/src/bus.rs b/app/src/bus.rs
+index 4192f046d..c65064c0f 100644
+--- a/app/src/bus.rs
++++ b/app/src/bus.rs
+@@ -146,6 +146,7 @@ impl Bus {
+         let mut record = self.record();
+         let memory = record.memory().map_err(refused)?;
+         let SendRequest { request_id, draft } = request;
++        let from = draft.from.clone().unwrap_or(from);
+         let key = (Author::from(&from), request_id);
+         if let Some(id) = memory.sent.get(&key) {
+             return Ok(id.clone());
+diff --git a/contract/src/bus.rs b/contract/src/bus.rs
+index 25147ee16..ddb718363 100644
+--- a/contract/src/bus.rs
++++ b/contract/src/bus.rs
+@@ -296,6 +296,8 @@ pub struct Draft {
+     pub to: Option<Receiver>,
+     #[serde(default, skip_serializing_if = "Option::is_none")]
+     pub about: Option<EntryId>,
++    #[serde(default, skip_serializing_if = "Option::is_none")]
++    pub from: Option<Sender>,
+     pub say: Say,
+ }
+ 
+@@ -305,10 +307,11 @@ impl FromStr for Draft {
+     fn from_str(text: &str) -> Result<Self, Self::Err> {
+         let mut fields: Map<String, Value> = serde_json::from_str(text)?;
+         let mut taken = |name: &str| fields.remove(name).unwrap_or_default();
+-        let (to, about) = (taken("to"), taken("about"));
++        let (to, about, from) = (taken("to"), taken("about"), taken("from"));
+         Ok(Self {
+             to: serde_json::from_value(to)?,
+             about: serde_json::from_value(about)?,
++            from: serde_json::from_value(from)?,
+             say: serde_json::from_value(Value::Object(fields))?,
+         })
+     }

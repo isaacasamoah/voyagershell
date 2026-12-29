@@ -1,4 +1,5 @@
 mod adopted_terminals;
+mod agent_plans;
 mod agents_list_and_exits;
 mod avatar_drag;
 mod canvas_updates_by_voyager;
@@ -197,6 +198,7 @@ journeys! {
     StartingAndSwitchingBuilds => "starting-and-switching-builds" in starting_and_switching_builds, sidebar: None, window: None;
     ReleaseUpdate => "release-update" in release_update, sidebar: None, window: None;
     Settings => "settings" in settings, sidebar: None, window: None;
+    AgentPlans => "agent-plans" in agent_plans, sidebar: None, window: None;
 }
 
 impl Journey {
@@ -935,6 +937,19 @@ mod tests {
     #[test]
     fn a_case_that_uses_the_state_of_earlier_cases_pulls_them_in_when_picked_alone() -> Result<()> {
         let table: &[(Journey, &str, &[&str])] = &[
+            (
+                Journey::AgentPlans,
+                "a-dropped-item-stays-listed-with-its-reason",
+                &["a-tick-without-proof-is-refused-and-nothing-is-saved"],
+            ),
+            (
+                Journey::AgentPlans,
+                "a-finished-plan-reads-the-same-after-a-restart",
+                &[
+                    "a-tick-without-proof-is-refused-and-nothing-is-saved",
+                    "a-dropped-item-stays-listed-with-its-reason",
+                ],
+            ),
             (
                 Journey::Workspace,
                 "a-new-vessel-shows-its-folder-and-branch-within-1-s",

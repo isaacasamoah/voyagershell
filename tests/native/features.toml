@@ -335,6 +335,18 @@ visual = "none"
 debug = "covered"
 
 [[feature]]
+id = "agent-plans"
+name = "Agents' plans"
+path = "In a shell Vessel, send a plan with voyager send, tick, drop and finish its items, restart the app and read it with voyager agents."
+sources = ["contract/src/bus.rs", "app/src/bus.rs", "app/src/bus/*.rs", "app/src/bin/voyager.rs", "app/src/vessel_socket.rs"]
+journeys = ["agent-plans"]
+platforms = ["linux"]
+behavior = "covered"
+performance = "none"
+visual = "none"
+debug = "covered"
+
+[[feature]]
 id = "missing-voyager-command"
 name = "Voyager without its command"
 path = "Start the app with no voyager command beside it and read, on the status line, that Voyager cannot reply, with no Voyager bound."

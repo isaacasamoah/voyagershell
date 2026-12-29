@@ -1,0 +1,13 @@
+diff --git a/app/src/bus/plans.rs b/app/src/bus/plans.rs
+index 53de64529..50b041560 100644
+--- a/app/src/bus/plans.rs
++++ b/app/src/bus/plans.rs
+@@ -58,7 +58,7 @@ impl Plans {
+                     changed_ms: entry.at_ms,
+                     finished_ms: None,
+                     items: match held {
+-                        Some(held) => resubmitted(&held.items, items),
++                        Some(_) => items.iter().map(|item| fresh(item, false)).collect(),
+                         None => items.iter().map(|item| fresh(item, false)).collect(),
+                     },
+                 }

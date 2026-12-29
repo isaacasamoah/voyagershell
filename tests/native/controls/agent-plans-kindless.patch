@@ -1,0 +1,12 @@
+diff --git a/contract/src/bus.rs b/contract/src/bus.rs
+index 25147ee16..e86d1f88f 100644
+--- a/contract/src/bus.rs
++++ b/contract/src/bus.rs
+@@ -304,6 +304,7 @@ impl FromStr for Draft {
+ 
+     fn from_str(text: &str) -> Result<Self, Self::Err> {
+         let mut fields: Map<String, Value> = serde_json::from_str(text)?;
++        fields.entry("kind").or_insert_with(|| "plan".into());
+         let mut taken = |name: &str| fields.remove(name).unwrap_or_default();
+         let (to, about) = (taken("to"), taken("about"));
+         Ok(Self {
