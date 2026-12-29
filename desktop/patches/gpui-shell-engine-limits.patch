@@ -559,7 +559,7 @@ index 57dfec85..30a9e1bc 100644
          let isolated = ShellRuntime::new_isolated().expect("isolated runtime");
          std::mem::forget(default);
 diff --git a/crates/shell/src/engine/quickjs/sandbox.rs b/crates/shell/src/engine/quickjs/sandbox.rs
-index 15e694d0..7cddb607 100644
+index 15e694d0..25664537 100644
 --- a/crates/shell/src/engine/quickjs/sandbox.rs
 +++ b/crates/shell/src/engine/quickjs/sandbox.rs
 @@ -674,7 +674,8 @@ fn granted_env<'js>(ctx: Ctx<'js>) -> JsResult<Object<'js>> {
@@ -598,7 +598,7 @@ index 15e694d0..7cddb607 100644
  }
  
  fn reached(limit: u64, advice: &str) -> String {
-@@ -809,6 +810,253 @@ fn spoken(duration: Duration) -> String {
+@@ -809,6 +810,244 @@ fn spoken(duration: Duration) -> String {
      }
  }
  
@@ -638,10 +638,6 @@ index 15e694d0..7cddb607 100644
 +        self
 +    }
 +
-+    pub fn call_limit(&self) -> Option<Duration> {
-+        self.call_limit
-+    }
-+
 +    /// How many refused calls retire the engine. A retired engine refuses every
 +    /// later call at once, so a stopped script cannot keep stalling the window
 +    /// each time its timer fires.
@@ -649,15 +645,10 @@ index 15e694d0..7cddb607 100644
 +        self.strike_limit = Some(strikes);
 +        self
 +    }
-+
-+    pub fn strike_limit(&self) -> Option<u32> {
-+        self.strike_limit
-+    }
 +}
 +
 +/// Why the engine refused a call.
 +#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-+#[non_exhaustive]
 +pub enum Refusal {
 +    /// One call ran past its time limit.
 +    Budget,
@@ -852,7 +843,7 @@ index 15e694d0..7cddb607 100644
  /// A deadline-based interrupt handler for `Runtime::set_interrupt_handler`.
  ///
  /// QuickJS calls this periodically while interpreting; returning `true` unwinds
-@@ -871,6 +1119,10 @@ thread_local! {
+@@ -871,6 +1110,10 @@ thread_local! {
      static INTERRUPTION: Cell<Option<Interruption>> = const { Cell::new(None) };
  }
  
@@ -863,7 +854,7 @@ index 15e694d0..7cddb607 100644
  /// Rewrites QuickJS's `interrupted` into what was stopped and why.
  ///
  /// `None` for any other message, and for an `interrupted` the handler did not
-@@ -946,8 +1198,7 @@ fn deadline(budgets: Budgets) -> impl FnMut() -> bool + 'static {
+@@ -946,8 +1189,7 @@ fn deadline(budgets: Budgets) -> impl FnMut() -> bool + 'static {
  
          let expired = elapsed > budget;
          if expired {
@@ -873,7 +864,7 @@ index 15e694d0..7cddb607 100644
          }
          expired
      }
-@@ -1339,4 +1590,163 @@ mod tests {
+@@ -1339,4 +1581,163 @@ mod tests {
          assert!(budgets.render < budgets.event);
          assert!(budgets.event < budgets.detached);
      }

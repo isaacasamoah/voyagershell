@@ -192,7 +192,6 @@ fn stopped_words(last: Refusal, problem: Option<&str>) -> String {
     let reason = match last {
         Refusal::Budget => "ran too long",
         Refusal::OutOfMemory => "used too much memory",
-        _ => "passed its limits",
     };
     let words = format!("This Vessel was stopped because its script {reason}.");
     match problem {
