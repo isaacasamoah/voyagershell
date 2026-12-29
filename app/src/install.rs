@@ -98,13 +98,6 @@ pub enum Staged {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum CommandLink {
-    Made,
-    AlreadyOurs,
-    Taken,
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Choice {
     Newest,
     Skipped(Version),
@@ -205,21 +198,33 @@ impl Install {
         self.root.join(link.name())
     }
 
-    pub fn link_command(&self, home: &Path) -> io::Result<CommandLink> {
+    fn link_command(&self, home: &Path) -> io::Result<()> {
         let folder = home.join(BIN);
         fs::create_dir_all(&folder)?;
         let link = folder.join(COMMAND);
-        match symlink(self.command(), &link) {
-            Ok(()) => Ok(CommandLink::Made),
-            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
-                Ok(if self.points_here(&link) {
-                    CommandLink::AlreadyOurs
-                } else {
-                    CommandLink::Taken
-                })
+        let taken = match symlink(self.command(), &link) {
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => error,
+            made => return made,
+        };
+        let found = fs::symlink_metadata(&link)?;
+        let there = if found.is_symlink() {
+            let target = fs::read_link(&link)?;
+            if target.starts_with(self.root.join(BUILDS)) {
+                return replace_link(&link, &self.command());
             }
-            Err(error) => Err(error),
-        }
+            if self.points_here(&link) {
+                return Ok(());
+            }
+            format!("a link to {}", target.display())
+        } else if found.is_dir() {
+            "a folder".to_owned()
+        } else {
+            "a file".to_owned()
+        };
+        Err(io::Error::new(
+            taken.kind(),
+            format!("{there} is already there"),
+        ))
     }
 
     pub fn linked(&self, link: Link) -> io::Result<Option<String>> {
@@ -242,12 +247,7 @@ impl Install {
     }
 
     fn point(&self, link: Link, name: &str) -> io::Result<()> {
-        let temporary = self
-            .root
-            .join(format!(".{}.{}.tmp", link.name(), std::process::id()));
-        absent(fs::remove_file(&temporary))?;
-        symlink(Path::new(BUILDS).join(name), &temporary)?;
-        fs::rename(&temporary, self.link_path(link))
+        replace_link(&self.link_path(link), &Path::new(BUILDS).join(name))
     }
 
     fn clear(&self, link: Link) -> io::Result<()> {
@@ -577,6 +577,31 @@ impl Install {
         }
         Ok(removed)
     }
+}
+
+fn replace_link(link: &Path, target: &Path) -> io::Result<()> {
+    let name = link.file_name().unwrap_or_default().to_string_lossy();
+    let temporary = link.with_file_name(format!(".{name}.{}.tmp", std::process::id()));
+    absent(fs::remove_file(&temporary))?;
+    symlink(target, &temporary)?;
+    fs::rename(temporary, link)
+}
+
+pub fn link_running_command() -> io::Result<()> {
+    link_command_for(
+        &std::env::current_exe()?,
+        std::env::var_os("HOME").map(PathBuf::from),
+    )
+}
+
+fn link_command_for(executable: &Path, home: Option<PathBuf>) -> io::Result<()> {
+    let Some(install) = Install::locate(executable) else {
+        return Ok(());
+    };
+    let home = home
+        .filter(|home| home.is_absolute())
+        .ok_or_else(|| io::Error::other("HOME is not set to an absolute path"))?;
+    install.link_command(&home)
 }
 
 fn starts(launcher: &Path, command: &Path) -> bool {

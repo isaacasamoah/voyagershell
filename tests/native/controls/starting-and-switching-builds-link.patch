@@ -1,13 +1,13 @@
-diff --git a/app/src/client.rs b/app/src/client.rs
-index 2576ea5c..ed5a1b85 100644
---- a/app/src/client.rs
-+++ b/app/src/client.rs
-@@ -304,7 +304,7 @@ pub fn open_profile(
-         eprintln!("AGENTS.md was not written: {error}");
-     }
-     #[cfg(unix)]
--    link_installed_command();
-+    let _ = link_installed_command;
-     Ok(OpenedProfile {
-         lock,
-         updates: installed.updates,
+diff --git a/desktop/src/lib.rs b/desktop/src/lib.rs
+--- a/desktop/src/lib.rs
++++ b/desktop/src/lib.rs
+@@ -123,9 +123,6 @@ fn become_ready(
+ pub fn run(profile: PathBuf, session: String, inspect: Option<PathBuf>) -> Result<()> {
+     let opened = voyager_app::client::open_profile(&profile, &shipped::files())
+         .map_err(anyhow::Error::msg)?;
+-    if let Err(error) = voyager_app::install::link_running_command() {
+-        eprintln!("~/.local/bin/voyager was not linked: {error}");
+-    }
+     let package = profile.join("canvas");
+     let theme = profile.join("themes/voyager.json");
+     let _lock = opened.lock;
