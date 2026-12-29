@@ -27,6 +27,13 @@ struct Count {
     open: usize,
 }
 
+pub fn vessel_socket(runtime: &Path, session: &str, terminal: &str) -> PathBuf {
+    runtime
+        .join("herdr-core")
+        .join(format!("{session}.vessels"))
+        .join(format!("{terminal}.sock"))
+}
+
 pub struct RequestRelay {
     runtime: String,
     count: Arc<Mutex<Count>>,
@@ -34,16 +41,10 @@ pub struct RequestRelay {
 
 impl RequestRelay {
     pub fn vessel(session: &str, terminal: &str) -> Result<Self> {
-        let socket = |runtime: &Path| {
-            runtime
-                .join("herdr-core")
-                .join(format!("{session}.vessels"))
-                .join(format!("{terminal}.sock"))
-        };
         let runtime = Path::new(sandbox::RUNTIME).join(FOLDER);
         Self::between(
-            socket(Path::new(sandbox::RUNTIME)),
-            &socket(&runtime),
+            vessel_socket(Path::new(sandbox::RUNTIME), session, terminal),
+            &vessel_socket(&runtime, session, terminal),
             &runtime,
         )
     }

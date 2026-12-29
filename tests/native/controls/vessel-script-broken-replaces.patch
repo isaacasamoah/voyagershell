@@ -1,0 +1,12 @@
+diff --git a/desktop/src/script_vessel.rs b/desktop/src/script_vessel.rs
+index 612995839..59392ef1c 100644
+--- a/desktop/src/script_vessel.rs
++++ b/desktop/src/script_vessel.rs
+@@ -246,6 +246,7 @@ impl ScriptVessel {
+                 self.problem = None;
+             }
+             Err(words) => {
++                self.running = None;
+                 self.problem = Some(words);
+                 if let Some(typed_in) = typed_in {
+                     window.focus(&typed_in, cx);

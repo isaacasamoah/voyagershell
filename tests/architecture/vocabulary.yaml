@@ -302,7 +302,7 @@ terms:
     code: [Layout]
   - term: Context
     context: placement
-    meaning: 'What the avatar acts on, which is the workspace, a Voyage, a Fleet, a Vessel or a Portal. Docking sets it. It stays separate from keyboard focus, visual selection and delegated assignment.'
+    meaning: 'What the avatar acts on, which is the workspace, a Voyage, a Fleet, a Vessel or a Portal. Docking sets it. It stays separate from keyboard focus, visual selection and what an agent may do.'
     code: [Context]
   - term: Overwatch
     context: placement
@@ -321,7 +321,7 @@ terms:
     code: [AGENTS_TYPE]
   - term: Vessel package
     context: content
-    meaning: 'The source folder under vessels/ in the profile that provides one scripted Vessel type. Its manifest is manifest.json.'
+    meaning: 'The source folder under vessels/ in the profile that provides one scripted Vessel type. It holds manifest.json and its view, or vessel.json, which names the type and gives its starting data, beside the script main.js.'
   - term: Backend
     context: content
     meaning: 'The Core terminal that runs behind a Vessel. Hiding, moving or uninstalling the Vessel leaves it running.'

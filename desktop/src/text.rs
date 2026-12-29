@@ -13,7 +13,7 @@ use gpui_shell::{
     ArgumentDescriptor, ArgumentSchema, ComponentArgument, ComponentDataValue, ComponentDescriptor,
     ComponentMaterializer, ComponentPayload, ComponentRegistry, ConstructorDescriptor,
     MaterializeRequest, RegistryError, StateDescriptor, StateMethodDescriptor,
-    input_token_state_methods,
+    input_token_state_methods, take_keyboard,
 };
 
 struct Text {
@@ -35,6 +35,7 @@ impl ComponentMaterializer for Text {
             .w_full()
             .on_mouse_down(MouseButton::Left, move |_, window, cx| {
                 focus.update(cx, |state, cx| state.focus(window, cx));
+                window.prevent_default();
             });
         let frame = if self.composer {
             frame
@@ -70,11 +71,13 @@ fn register_text(
         "(): void",
         move |state, args, window, cx| {
             ensure!(args.is_empty(), "focus takes no arguments");
-            state.update(cx, |state, cx| {
-                state.focus(window, cx);
-                if !composer {
-                    state.select_all(window, cx);
-                }
+            take_keyboard(window, cx, |window, cx| {
+                state.update(cx, |state, cx| {
+                    state.focus(window, cx);
+                    if !composer {
+                        state.select_all(window, cx);
+                    }
+                });
             });
             Ok(ComponentDataValue::Null)
         },

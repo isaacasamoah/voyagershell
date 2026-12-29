@@ -343,9 +343,10 @@ fn run<T: 'static>(
                     .size_full()
                     .into_any_element()
                 });
-            let _guard =
-                crate::host::LoadGuard::enter(Policy::new().with_host_module(module).unwrap())
-                    .unwrap();
+            let _guard = crate::load_guard::LoadGuard::enter(
+                Policy::new().with_host_module(module).unwrap(),
+            )
+            .unwrap();
             let package = scratch("package");
             fs::write(package.join("main.js"), SCRIPT).unwrap();
             let application = runtime.load_application(&package, "main.js").unwrap();

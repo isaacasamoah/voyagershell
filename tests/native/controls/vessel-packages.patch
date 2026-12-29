@@ -1,16 +1,15 @@
-diff --git a/app/src/content/manifest/registry.rs b/app/src/content/manifest/registry.rs
-index d38f74bd..854a6755 100644
---- a/app/src/content/manifest/registry.rs
-+++ b/app/src/content/manifest/registry.rs
-@@ -123,7 +123,10 @@ impl Registry {
-                     package.good = Some(manifest);
-                     package.problems.clear();
-                 }
--                Err(problems) => package.problems = problems,
-+                Err(problems) => {
-+                    package.problems = problems;
-+                    package.good = None;
-+                }
+diff --git a/app/src/content/registry.rs b/app/src/content/registry.rs
+index f0a8833f..f5bde81d 100644
+--- a/app/src/content/registry.rs
++++ b/app/src/content/registry.rs
+@@ -180,9 +180,7 @@ impl Registry {
+                 package.problems.clear();
+             }
+             Err(problems) => {
+-                if matches!(package.listing, Listing::Script(_)) {
+-                    package.listing = Listing::Manifest(None);
+-                }
++                package.listing = Listing::Manifest(None);
+                 package.problems = problems;
              }
          }
-         let mut owners: BTreeMap<String, String> = BTreeMap::new();

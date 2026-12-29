@@ -15,8 +15,20 @@ use voyager_contract::{
 
 const GUIDE: &str = include_str!("voyagershell.md");
 const NEW: &str = "<new id>";
-const EXAMPLE: &str = "{flag-manifest}";
-const FLAG: &str = include_str!("../../../content/examples/flag.json");
+const EXAMPLES: [(&str, &str); 3] = [
+    (
+        "{tally-package}",
+        include_str!("../../../content/examples/tally/vessel.json"),
+    ),
+    (
+        "{tally-script}",
+        include_str!("../../../content/examples/tally/main.js"),
+    ),
+    (
+        "{flag-manifest}",
+        include_str!("../../../content/examples/flag.json"),
+    ),
+];
 
 enum Way {
     Label,
@@ -568,7 +580,11 @@ pub fn help() -> String {
 }
 
 pub fn guide(voyager: bool) -> String {
-    let guide = GUIDE.replacen(EXAMPLE, FLAG, 1);
+    let guide = EXAMPLES
+        .iter()
+        .fold(GUIDE.to_owned(), |guide, (name, example)| {
+            guide.replacen(name, example, 1)
+        });
     if voyager {
         format!("{guide}\n{VOYAGER}\n\n{}", help())
     } else {

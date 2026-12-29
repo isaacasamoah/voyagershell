@@ -304,7 +304,9 @@ fn each_row_says_what_the_socket_decides_for_its_callers() {
 #[test]
 fn any_vessel_may_send_every_change_and_label_in_the_guide() {
     let text = guide(false);
-    assert!(text.contains(&format!("```json\n{FLAG}```")));
+    for (name, example) in EXAMPLES {
+        assert!(text.contains(&format!("\n{example}```")), "{name}");
+    }
     let changes: Vec<Request> = text
         .lines()
         .filter_map(|line| line.strip_prefix("voyager do workspace '"))
