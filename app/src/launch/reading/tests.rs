@@ -1,4 +1,4 @@
-use super::{Answer, Output, Reading, STOP_GRACE};
+use super::{Output, Reading, STOP_GRACE};
 use crate::{
     alone::{alone, executable},
     launch::program::{Invocation, Life},
@@ -70,13 +70,22 @@ fn until<T>(what: &str, mut found: impl FnMut() -> Option<T>) -> T {
     panic!("{what} never happened");
 }
 
-fn answered(answers: &async_channel::Receiver<Answer>) -> Answer {
+fn answered(answers: &async_channel::Receiver<Output>) -> Output {
     until("an answer", || answers.try_recv().ok())
 }
 
 fn read(run: Invocation) -> Output {
     let (_reading, answers) = Reading::begin(run);
-    answered(&answers).expect("the program started")
+    answered(&answers)
+}
+
+fn why_not_started(run: Invocation) -> String {
+    let Output { output, error, end } = read(run);
+    assert_eq!((output.as_str(), error.as_str()), ("", ""));
+    match end {
+        Life::NotStarted { why } => why,
+        other => panic!("it started and ended as {other:?}"),
+    }
 }
 
 fn alive(pid: &str) -> bool {
@@ -120,22 +129,31 @@ fn a_relative_program_starts_at_the_folder_and_runs_in_it() {
 #[test]
 fn a_missing_folder_and_a_missing_program_are_named_apart() {
     let folder = Folder::new("missing");
-    let missing = |run: Invocation| answered(&Reading::begin(run).1).unwrap_err();
     let gone = format!("{}/gone", folder.text());
     let mut nowhere = folder.run("no-such-program", &[]);
     assert_eq!(
-        missing(nowhere.clone()),
+        why_not_started(nowhere.clone()),
         "No program named no-such-program is on your PATH"
     );
     nowhere.folder.clone_from(&gone);
     assert_eq!(
-        missing(nowhere),
+        why_not_started(nowhere),
         format!("The folder {gone} does not exist")
     );
     assert_eq!(
-        missing(folder.run("./absent", &[])),
+        why_not_started(folder.run("./absent", &[])),
         "./absent is not a program that can be run"
     );
+}
+
+#[test]
+fn a_program_the_system_refuses_to_start_answers_why() {
+    alone(|| {
+        let folder = Folder::new("refused");
+        executable(&folder.0.join("unrunnable"), "#!/no/such/interpreter\n");
+        let why = why_not_started(folder.run("./unrunnable", &[]));
+        assert!(why.starts_with("./unrunnable did not start: "), "{why}");
+    });
 }
 
 #[test]
@@ -187,7 +205,7 @@ fn a_cancel_before_the_start_never_starts_the_program() {
     let folder = Folder::new("before");
     let (reading, answers, job) = Reading::prepare(folder.shell("echo ran > ran"), 1 << 20);
     reading.cancel();
-    assert_eq!(answered(&answers).unwrap().end, cancelled());
+    assert_eq!(answered(&answers).end, cancelled());
     job();
     assert!(!folder.0.join("ran").exists());
 }
@@ -200,7 +218,7 @@ fn a_cancel_during_a_read_answers_at_once_with_what_was_printed() {
     let pid = folder.pid();
     let asked = Instant::now();
     reading.cancel();
-    let answer = answered(&answers).unwrap();
+    let answer = answered(&answers);
     assert!(asked.elapsed() < Duration::from_secs(1));
     assert_eq!(
         (answer.output.as_str(), answer.end),
@@ -238,7 +256,7 @@ fn a_program_that_ignores_the_first_signal_is_killed_two_seconds_later() {
 fn a_cancel_after_the_end_changes_nothing() {
     let folder = Folder::new("after");
     let (reading, answers) = Reading::begin(folder.shell("echo whole"));
-    let answer = answered(&answers).unwrap();
+    let answer = answered(&answers);
     assert_eq!(
         (answer.output.as_str(), answer.end),
         ("whole\n", Life::Exited { code: 0 })
@@ -284,7 +302,7 @@ fn a_program_that_prints_past_the_limit_is_stopped() {
         1 << 20,
     );
     let following = thread::spawn(job);
-    let answer = answered(&answers).unwrap();
+    let answer = answered(&answers);
     assert_eq!(
         answer.end,
         Life::Stopped {

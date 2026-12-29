@@ -8,7 +8,7 @@ use gpui_shell::{HostArguments, HostError, HostValue};
 use serde_json::json;
 use voyager_app::launch::{
     program::Invocation,
-    reading::{Answer, Output, Reading},
+    reading::{Output, Reading},
 };
 
 use crate::bridge::{Bridge, host_value};
@@ -17,7 +17,7 @@ const ENDED: &str = "This version of the Vessel has ended";
 
 struct Read {
     reading: Reading,
-    answer: Option<async_channel::Receiver<Answer>>,
+    answer: Option<async_channel::Receiver<Output>>,
 }
 
 #[derive(Default)]
@@ -43,7 +43,7 @@ impl Programs {
         id
     }
 
-    fn answer(&self, id: &str) -> Option<async_channel::Receiver<Answer>> {
+    fn answer(&self, id: &str) -> Option<async_channel::Receiver<Output>> {
         self.reads.borrow_mut().get_mut(id)?.answer.take()
     }
 
@@ -98,11 +98,11 @@ pub(super) fn bind(vessel: Bridge, programs: &Rc<Programs>, cwd: String) -> Brid
                 let Some(answer) = answer else {
                     return Err(HostError::new(format!("No output waits under {id}")));
                 };
-                let answer = answer
+                answer
                     .recv()
                     .await
-                    .map_err(|_| HostError::new("The read ended without an answer"))?;
-                answer.map(read_value).map_err(HostError::new)
+                    .map(read_value)
+                    .map_err(|_| HostError::new("The read ended without an answer"))
             })
         })
         .function("cancel", move |arguments| {
@@ -127,7 +127,7 @@ mod tests {
         };
         let first = programs.read(run());
         let answer = programs.answer(&first).unwrap();
-        answer.recv_blocking().unwrap().unwrap();
+        answer.recv_blocking().unwrap();
         let unasked = programs.read(run());
         assert!(!programs.reads.borrow().contains_key(&first));
         while !programs.reads.borrow()[&unasked].reading.is_over() {

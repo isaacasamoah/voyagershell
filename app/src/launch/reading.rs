@@ -29,7 +29,15 @@ pub struct Output {
     pub end: Life,
 }
 
-pub type Answer = Result<Output, String>;
+impl Output {
+    fn silent(end: Life) -> Self {
+        Self {
+            output: String::new(),
+            error: String::new(),
+            end,
+        }
+    }
+}
 
 #[derive(Clone, Copy, Debug)]
 enum State {
@@ -41,11 +49,11 @@ enum State {
 #[derive(Debug)]
 pub struct Reading {
     state: Arc<Mutex<State>>,
-    answer: async_channel::Sender<Answer>,
+    answer: async_channel::Sender<Output>,
 }
 
 impl Reading {
-    pub fn begin(run: Invocation) -> (Self, async_channel::Receiver<Answer>) {
+    pub fn begin(run: Invocation) -> (Self, async_channel::Receiver<Output>) {
         let (reading, answers, job) = Self::prepare(run, MOST_PRINTED);
         thread::spawn(job);
         (reading, answers)
@@ -56,7 +64,7 @@ impl Reading {
         most: usize,
     ) -> (
         Self,
-        async_channel::Receiver<Answer>,
+        async_channel::Receiver<Output>,
         impl FnOnce() + Send + 'static,
     ) {
         let (answer, answers) = async_channel::bounded(1);
@@ -76,12 +84,8 @@ impl Reading {
         let mut state = lock(&self.state);
         match *state {
             State::Waiting => {
-                let _ = self.answer.try_send(Ok(Output {
-                    output: String::new(),
-                    error: String::new(),
-                    end: Life::Stopped {
-                        why: CANCELLED.into(),
-                    },
+                let _ = self.answer.try_send(Output::silent(Life::Stopped {
+                    why: CANCELLED.into(),
                 }));
             }
             State::Running(group) => signal(group, Signal::TERM),
@@ -234,7 +238,7 @@ fn life(status: io::Result<ExitStatus>) -> Life {
 fn follow(
     run: Invocation,
     state: &Mutex<State>,
-    answer: &async_channel::Sender<Answer>,
+    answer: &async_channel::Sender<Output>,
     most: usize,
 ) {
     let program = run.program.clone();
@@ -246,7 +250,7 @@ fn follow(
         Ok(None) => return,
         Err(why) => {
             *lock(state) = State::Over;
-            let _ = answer.try_send(Err(why));
+            let _ = answer.try_send(Output::silent(Life::NotStarted { why }));
             return;
         }
     };
@@ -263,11 +267,11 @@ fn follow(
         Watched::Exited if !cancelled => {
             let end = life(child.wait());
             let [output, error] = &mut streams;
-            let _ = answer.try_send(Ok(Output {
+            let _ = answer.try_send(Output {
                 output: output.text(),
                 error: error.text(),
                 end,
-            }));
+            });
             return;
         }
         Watched::PrintedTooMuch if !cancelled => {
@@ -283,11 +287,11 @@ fn follow(
         }
     };
     let [output, error] = &mut streams;
-    let _ = answer.try_send(Ok(Output {
+    let _ = answer.try_send(Output {
         output: output.text(),
         error: error.text(),
         end: Life::Stopped { why },
-    }));
+    });
     stop(child, group, streams);
 }
 

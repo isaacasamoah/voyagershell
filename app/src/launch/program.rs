@@ -18,6 +18,7 @@ pub struct Resolved {
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
 #[serde(tag = "state", rename_all = "kebab-case")]
 pub enum Life {
+    NotStarted { why: String },
     Exited { code: i32 },
     Stopped { why: String },
 }

@@ -68,8 +68,7 @@ pub enum Supplied<'a> {
 
 const PALETTE_FIELDS: &str = "{\n    background: import(\"gpui-kit\").Color;\n    foreground: import(\"gpui-kit\").Color;\n    muted: import(\"gpui-kit\").Color;\n    accent: import(\"gpui-kit\").Color;\n}";
 
-const LIFE_STATES: &str =
-    "{ state: \"exited\"; code: number } | { state: \"stopped\"; why: string }";
+const LIFE_STATES: &str = "{ state: \"not-started\"; why: string } | { state: \"exited\"; code: number } | { state: \"stopped\"; why: string }";
 
 impl Ty {
     pub fn declaration(&self) -> String {
@@ -506,7 +505,7 @@ mod tests {
         );
         assert_eq!(
             VESSEL.entry("output").unwrap().declaration(),
-            "export function output(id: string): Promise<{ output: string; error: string; end: { state: \"exited\"; code: number } | { state: \"stopped\"; why: string } }>;"
+            "export function output(id: string): Promise<{ output: string; error: string; end: { state: \"not-started\"; why: string } | { state: \"exited\"; code: number } | { state: \"stopped\"; why: string } }>;"
         );
     }
 

@@ -24,12 +24,8 @@ fn asking(program: &str, args: &str, then: &str) -> Script {
     let init = format!(
         "const id = read('{program}', {args}, folder());
          cx.spawn(async (cx) => {{
-           try {{
-             const {{ output: text, error, end }} = await output(id);
-             this.said = {then};
-           }} catch (thrown) {{
-             this.said = thrown.message;
-           }}
+           const {{ output: text, error, end }} = await output(id);
+           this.said = {then};
            cx.notify();
          }});"
     );
@@ -91,10 +87,33 @@ fn every_one_of_44146_lines_of_a_read_arrives() {
 }
 
 #[test]
-fn a_program_that_cannot_start_rejects_the_output_with_the_reason() {
-    let script = asking("no-such-program", "[]", "'it ran'");
+fn a_program_that_cannot_start_answers_the_output_with_why() {
+    let script = asking(
+        "no-such-program",
+        "[]",
+        "`${end.state}: ${end.why}${text}${error}`",
+    );
     run("absent", &[script], async |scene, cx| {
-        let said = "`vessel.output`: No program named no-such-program is on your PATH 0";
+        let said = "not-started: No program named no-such-program is on your PATH 0";
+        scene.shows(cx, "counter", said).await;
+    });
+}
+
+#[test]
+fn an_id_that_read_never_returned_rejects() {
+    let script = reading(
+        "cx.spawn(async (cx) => {
+           try {
+             await output('read-7');
+             this.said = 'answered';
+           } catch (thrown) {
+             this.said = thrown.message;
+           }
+           cx.notify();
+         });",
+    );
+    run("unknown-id", &[script], async |scene, cx| {
+        let said = "`vessel.output`: No output waits under read-7 0";
         scene.shows(cx, "counter", said).await;
     });
 }

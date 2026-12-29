@@ -8,16 +8,12 @@ const ROW = 24;
 const SHORT = 7;
 
 async function listing(id) {
-  try {
-    const { output: text, error, end } = await output(id);
-    if (end.state === "exited" && end.code === 0)
-      return { listed: commits(text) };
-    const ended =
-      end.state === "exited" ? `git ended with code ${end.code}` : end.why;
-    return { failure: error.trim() || ended };
-  } catch (thrown) {
-    return { failure: thrown.message.replace("`vessel.output`: ", "") };
-  }
+  const { output: text, error, end } = await output(id);
+  if (end.state === "exited" && end.code === 0)
+    return { listed: commits(text) };
+  const ended =
+    end.state === "exited" ? `git ended with code ${end.code}` : end.why;
+  return { failure: error.trim() || ended };
 }
 
 function mark(key, words) {
