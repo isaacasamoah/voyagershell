@@ -74,7 +74,7 @@ fn shared_canvas_keeps_single_and_split_frames_inside_their_region() {
                 .into_any_element()
             });
         let _guard =
-            crate::host::LoadGuard::enter(Policy::new().with_host_module(probes).unwrap())
+            crate::load_guard::LoadGuard::enter(Policy::new().with_host_module(probes).unwrap())
                 .unwrap();
         let package = std::env::temp_dir().join(format!(
             "voyager-frame-layout-{}-{axis}",

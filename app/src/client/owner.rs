@@ -402,6 +402,9 @@ impl Owner {
             Message::Launches { reply } => {
                 let _ = reply.try_send(crate::launch::catalog(self.launches.as_deref(), &self.cwd));
             }
+            Message::ClosedAmong { asked, reply } => {
+                let _ = reply.try_send(crate::panels::closed_among(&self.layout, asked));
+            }
             Message::ContextFacts { reply } => {
                 let _ = reply.try_send(crate::context::capture(
                     &self.layout,

@@ -69,6 +69,10 @@ enum Message {
         request: ProgramRequest,
         reply: SyncSender<Result<ProgramReply, Error>>,
     },
+    ClosedAmong {
+        asked: Vec<VesselId>,
+        reply: async_channel::Sender<Vec<VesselId>>,
+    },
     ContextFacts {
         reply: async_channel::Sender<Result<voyager_contract::context::Facts, String>>,
     },
@@ -247,6 +251,7 @@ impl Message {
             | Self::RemovalListed { .. }
             | Self::Relisted { .. }
             | Self::Launches { .. }
+            | Self::ClosedAmong { .. }
             | Self::ContextFacts { .. }
             | Self::WorkspaceObservation { .. }
             | Self::WorkspaceChanges { .. }
@@ -601,6 +606,18 @@ impl Client {
             self.identity,
             self.sequence.fetch_add(1, Ordering::Relaxed)
         )
+    }
+
+    pub async fn closed_among(&self, asked: Vec<VesselId>) -> Result<Vec<VesselId>, String> {
+        let (reply, receive) = async_channel::bounded(1);
+        self.sender
+            .send(Message::ClosedAmong { asked, reply })
+            .await
+            .map_err(|_| "Workspace layout is unavailable".to_owned())?;
+        receive
+            .recv()
+            .await
+            .map_err(|_| "Workspace layout read was not confirmed".to_owned())
     }
 
     pub async fn context_facts(&self) -> Result<voyager_contract::context::Facts, String> {

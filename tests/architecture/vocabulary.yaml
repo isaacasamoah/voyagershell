@@ -305,7 +305,7 @@ terms:
     code: [AGENTS_TYPE]
   - term: Vessel package
     context: content
-    meaning: 'The source folder under vessels/ in the profile that provides one scripted Vessel type. Its manifest is manifest.json.'
+    meaning: 'The source folder under vessels/ in the profile that provides one scripted Vessel type. It holds manifest.json and its view, or vessel.json, which names the type and gives its starting data, beside the script main.js.'
   - term: Backend
     context: content
     meaning: 'The Core terminal that runs behind a Vessel. Hiding, moving or uninstalling the Vessel leaves it running.'

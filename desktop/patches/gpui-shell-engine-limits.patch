@@ -1,5 +1,178 @@
+diff --git a/Cargo.lock b/Cargo.lock
+index 8da0d023..c2d0574e 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -8354,9 +8354,9 @@ dependencies = [
+ 
+ [[package]]
+ name = "quickjs-jit"
+-version = "0.14.1"
++version = "0.14.2"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "70d41722208581628761f6e7c3ada5c357cc4df244c238c880e64a541bb32d0e"
++checksum = "f5f4423709e8709eb3ee02d23b30fba4cc6f3ab0ee90c3fc08edfb968b3c8b73"
+ dependencies = [
+  "quickjs-jit-core",
+  "quickjs-jit-macro",
+@@ -8364,9 +8364,9 @@ dependencies = [
+ 
+ [[package]]
+ name = "quickjs-jit-core"
+-version = "0.14.1"
++version = "0.14.2"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "d05311dece4caaf4f49a170d95ba34f82de26910128ad1d302ce607da81407b5"
++checksum = "c3dbd3a4da98e06d0bbc0f65a4719155b7923461194c3b26860b87e1568aff09"
+ dependencies = [
+  "async-lock",
+  "half",
+@@ -8377,9 +8377,9 @@ dependencies = [
+ 
+ [[package]]
+ name = "quickjs-jit-macro"
+-version = "0.14.1"
++version = "0.14.2"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "95d84c7d9ea1fbd6682660cc6d1357537d014ed1d14c87a57b5f8bb04f5f0685"
++checksum = "0e8f4ad21cdeaceb5e65e5b8ae8a3695a4a1b4e368a5dc65709da27d03110bbb"
+ dependencies = [
+  "convert_case 0.12.0",
+  "indexmap",
+@@ -8392,9 +8392,9 @@ dependencies = [
+ 
+ [[package]]
+ name = "quickjs-jit-runtime"
+-version = "0.14.1"
++version = "0.14.2"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "21a3532f21b3443082ea852c876c5bc7a46d4901e3253cd565927549537d6916"
++checksum = "ca05a5631f1c47f4b2641676a3510ebaab6ba0a82143167bf108faa134a67792"
+ dependencies = [
+  "cranelift-codegen",
+  "cranelift-frontend",
+@@ -8416,9 +8416,9 @@ dependencies = [
+ 
+ [[package]]
+ name = "quickjs-jit-stdlib"
+-version = "0.14.1"
++version = "0.14.2"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "b0599ae2a818de29d5e7618df383deb38a7c827dbe2dd57dcebf1694bc766d90"
++checksum = "a3ad9800d6824112e3d1032078c8e8bcabc47870bbedc858ef6b6fae12de3070"
+ dependencies = [
+  "aes 0.9.3",
+  "aes-gcm",
+@@ -8474,9 +8474,9 @@ dependencies = [
+ 
+ [[package]]
+ name = "quickjs-jit-sys"
+-version = "0.14.1"
++version = "0.14.2"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "de70d3b7f215521a57a1da2843ef54e0cdfcae1fadf2cfc712cb92d965931f77"
++checksum = "44983d24261238e3db9f543729c1ec806dc199f7dd360560699498608ff7cfb8"
+ dependencies = [
+  "cc",
+ ]
+diff --git a/crates/base/src/popover.rs b/crates/base/src/popover.rs
+index 5e2a2323..2f785629 100644
+--- a/crates/base/src/popover.rs
++++ b/crates/base/src/popover.rs
+@@ -40,6 +40,7 @@ pub struct PopoverState {
+     focus_handle: FocusHandle,
+     tracked_focus_handle: Option<FocusHandle>,
+     previous_focus_handle: Option<FocusHandle>,
++    focus_on_open: bool,
+     open: bool,
+     on_open_change: Option<OpenChangeHandler>,
+     dismiss_subscription: Option<Subscription>,
+@@ -54,6 +55,7 @@ impl PopoverState {
+             focus_handle: cx.focus_handle(),
+             tracked_focus_handle: None,
+             previous_focus_handle: None,
++            focus_on_open: true,
+             open: default_open,
+             on_open_change: None,
+             dismiss_subscription: None,
+@@ -113,10 +115,12 @@ impl PopoverState {
+             // handle would keep the state, and its deferred-popover
+             // registration, alive after its trigger is gone.
+             let state = cx.entity().downgrade();
+-            self.tracked_focus_handle
+-                .clone()
+-                .unwrap_or_else(|| self.focus_handle.clone())
+-                .focus(window, cx);
++            if announce || self.focus_on_open {
++                self.tracked_focus_handle
++                    .clone()
++                    .unwrap_or_else(|| self.focus_handle.clone())
++                    .focus(window, cx);
++            }
+ 
+             self.dismiss_subscription =
+                 Some(
+@@ -193,6 +197,7 @@ pub struct Popover {
+     on_position: Option<Box<dyn Fn(ResolvedPosition, gpui::Bounds<gpui::Pixels>)>>,
+     default_open: bool,
+     open: Option<bool>,
++    focus_on_open: bool,
+     tracked_focus_handle: Option<FocusHandle>,
+     trigger: Option<TriggerBuilder>,
+     content: Option<ContentBuilder>,
+@@ -211,6 +216,7 @@ impl Popover {
+             on_position: None,
+             default_open: false,
+             open: None,
++            focus_on_open: true,
+             tracked_focus_handle: None,
+             trigger: None,
+             content: None,
+@@ -276,6 +282,13 @@ impl Popover {
+         self
+     }
+ 
++    /// Whether [`Self::open`] moves the keyboard into the surface it opens, true
++    /// by default. A person opening it from the trigger always does.
++    pub fn focus_on_open(mut self, focus: bool) -> Self {
++        self.focus_on_open = focus;
++        self
++    }
++
+     pub fn track_focus(mut self, handle: &FocusHandle) -> Self {
+         self.tracked_focus_handle = Some(handle.clone());
+         self
+@@ -321,6 +334,7 @@ impl RenderOnce for Popover {
+         });
+         state.update(cx, |state, cx| {
+             state.track_focus(self.tracked_focus_handle);
++            state.focus_on_open = self.focus_on_open;
+             state.set_on_open_change(self.on_open_change);
+             if let Some(open) = self.open {
+                 state.sync_open(open, window, cx);
+diff --git a/crates/shell/Cargo.toml b/crates/shell/Cargo.toml
+index 4ff3af93..417e74e3 100644
+--- a/crates/shell/Cargo.toml
++++ b/crates/shell/Cargo.toml
+@@ -64,14 +64,14 @@ gpui-kit = { path = "../kit", version = "0.8.1", default-features = false }
+ wry = { version = "0.53.3", package = "lb-wry", optional = true }
+ 
+ # Keep bindings, JIT runtime and vendored standard modules on the same crates.io release.
+-rquickjs = { package = "quickjs-jit", version = "=0.14.1", features = [
++rquickjs = { package = "quickjs-jit", version = "=0.14.2", features = [
+     "macro",
+     "loader",
+     "jit-abi",
+ ], optional = true }
+-rquickjs-jit = { package = "quickjs-jit-runtime", version = "=0.14.1", features = ["compiler"], optional = true }
++rquickjs-jit = { package = "quickjs-jit-runtime", version = "=0.14.2", features = ["compiler"], optional = true }
+ # Standard modules are vendored and use the same QuickJS VM as the bindings.
+-quickjs-jit-stdlib = { version = "=0.14.1", default-features = false, features = ["buffer", "crypto", "path", "url", "zlib"], optional = true }
++quickjs-jit-stdlib = { version = "=0.14.2", default-features = false, features = ["buffer", "crypto", "path", "url", "zlib"], optional = true }
+ # The date type `gpui_base::Date` is built from, for the calendar binding. Same
+ # version as `gpui-base`'s, because the two exchange `NaiveDate` values.
+ chrono = "0.4.38"
 diff --git a/crates/shell/src/capability.rs b/crates/shell/src/capability.rs
-index 4baf8dc0..06d657ed 100644
+index 4baf8dc0..bc2912a3 100644
 --- a/crates/shell/src/capability.rs
 +++ b/crates/shell/src/capability.rs
 @@ -34,6 +34,7 @@ pub struct Capabilities {
@@ -10,15 +183,17 @@ index 4baf8dc0..06d657ed 100644
      env_variables: Vec<String>,
  }
  
-@@ -312,6 +313,20 @@ impl Capabilities {
+@@ -312,6 +313,22 @@ impl Capabilities {
          &self.env_variables
      }
  
-+    /// Whether script may change the whole window: its size, scale, focus,
-+    /// key bindings, dialogs, sheets and toasts, and its actions. Denied by
-+    /// default, because a view embedded among others shares that window with
++    /// Whether script may change the whole window: its size, scale, theme,
++    /// focus, key bindings, dialogs, sheets and toasts, and its actions. Denied
++    /// by default, because a view embedded among others shares that window with
 +    /// them. Reading the window stays allowed, and so does `cx.open_url`, which
-+    /// carries no more authority than a `Link`.
++    /// carries no more authority than a `Link`. A script without the grant may
++    /// still move the keyboard inside its own view; see
++    /// [`Policy::with_focus_scope`](crate::policy::Policy::with_focus_scope).
 +    pub fn window(mut self, allowed: bool) -> Self {
 +        self.window = allowed;
 +        self
@@ -44,8 +219,82 @@ index 14bb9f02..270e30a8 100644
  
  /// Points the script-visible store at its backing file.
  ///
+diff --git a/crates/shell/src/engine/quickjs/entity_api.rs b/crates/shell/src/engine/quickjs/entity_api.rs
+index 62bd6b87..14c9ee69 100644
+--- a/crates/shell/src/engine/quickjs/entity_api.rs
++++ b/crates/shell/src/engine/quickjs/entity_api.rs
+@@ -13,7 +13,7 @@
+ use crate::engine::quickjs::js_error;
+ use std::rc::Weak;
+ 
+-use gpui::ScrollStrategy;
++use gpui::{App, ScrollStrategy, Window};
+ use gpui_base::NumberStep;
+ use gpui_base::VirtualListScrollHandle;
+ use gpui_base::input::{InputBaseState, InputModeKind};
+@@ -916,10 +916,9 @@ pub fn install(ctx: &Ctx<'_>, module: &Object<'_>, runtime: Weak<ShellRuntime>)
+         "__otp_focus",
+         Func::from(move |ctx: Ctx<'_>, handle: EntityHandle| -> JsResult<()> {
+             let state = live_otp(&ctx, &focus_otp, handle)?;
+-            scope::with_current(|window, cx| {
++            take_keyboard(&ctx, |window, cx| {
+                 state.update(cx, |state, cx| state.focus(window, cx));
+             })
+-            .ok_or_else(|| needs_call(&ctx, "focus()"))
+         }),
+     )?;
+ 
+@@ -1005,8 +1004,7 @@ pub fn install(ctx: &Ctx<'_>, module: &Object<'_>, runtime: Weak<ShellRuntime>)
+         Func::from(move |ctx: Ctx<'_>, handle: EntityHandle| -> JsResult<()> {
+             refuse_mutation_in_render(&ctx, "FocusHandle.focus()")?;
+             let focus = live_focus(&ctx, &take_focus, handle)?;
+-            scope::with_current(|window, cx| window.focus(&focus, cx))
+-                .ok_or_else(|| needs_call(&ctx, "focus()"))
++            take_keyboard(&ctx, |window, cx| window.focus(&focus, cx))
+         }),
+     )?;
+ 
+@@ -1613,6 +1611,11 @@ fn live_virtual_scroll(
+         .ok_or_else(|| js_error::type_error(ctx, "this scroll handle has been released"))
+ }
+ 
++fn take_keyboard(ctx: &Ctx<'_>, focus: impl FnOnce(&mut Window, &mut App)) -> JsResult<()> {
++    scope::with_current(|window, cx| scope::take_keyboard(window, cx, focus))
++        .ok_or_else(|| needs_call(ctx, "focus()"))
++}
++
+ fn live_focus(
+     ctx: &Ctx<'_>,
+     runtime: &Weak<ShellRuntime>,
+diff --git a/crates/shell/src/engine/quickjs/host_modules.rs b/crates/shell/src/engine/quickjs/host_modules.rs
+index b8a950b9..204d16d9 100644
+--- a/crates/shell/src/engine/quickjs/host_modules.rs
++++ b/crates/shell/src/engine/quickjs/host_modules.rs
+@@ -63,6 +63,7 @@ use rquickjs::{
+     function::{Func, Rest},
+     loader::{ImportAttributes, Loader, Resolver},
+     module::Declared,
++    object::Property,
+ };
+ 
+ use crate::{
+@@ -434,7 +435,13 @@ pub(super) fn into_js<'js>(ctx: &Ctx<'js>, value: HostValue) -> JsResult<Value<'
+         HostValue::Object(fields) => {
+             let object = Object::new(ctx.clone())?;
+             for (key, value) in fields {
+-                object.set(key, into_js(ctx, value)?)?;
++                object.prop(
++                    key,
++                    Property::from(into_js(ctx, value)?)
++                        .writable()
++                        .enumerable()
++                        .configurable(),
++                )?;
+             }
+             object.into_value()
+         }
 diff --git a/crates/shell/src/engine/quickjs/mod.rs b/crates/shell/src/engine/quickjs/mod.rs
-index 5087d4a6..78c022ac 100644
+index 5087d4a6..7d61ec22 100644
 --- a/crates/shell/src/engine/quickjs/mod.rs
 +++ b/crates/shell/src/engine/quickjs/mod.rs
 @@ -889,8 +889,10 @@ mod component_callback_value_tests {
@@ -68,16 +317,18 @@ index 5087d4a6..78c022ac 100644
  mod scheduler;
  
  pub(crate) fn cancel_policy_tasks(policy: &Rc<Policy>) {
-@@ -1411,6 +1414,8 @@ pub struct ShellRuntime {
+@@ -1411,6 +1414,10 @@ pub struct ShellRuntime {
      /// pending-job removal, so terminal quarantine is the only way to prevent
      /// the unfinished wave from later running under another view.
      terminal_job_error: RefCell<Option<String>>,
 +    /// Spending against the host's [`EngineLimits`]. See [`Self::set_limits`].
 +    meter: Rc<sandbox::Meter>,
++    /// Jobs that have fallen due. See [`scheduler::Due`].
++    due: scheduler::Due,
      /// What the runtime is spending. See [`Self::metrics`].
      metrics: Metrics,
      /// An HTTP client supplied by tests that exercise a loopback server.
-@@ -1535,8 +1540,8 @@ impl ShellRuntime {
+@@ -1535,8 +1542,8 @@ impl ShellRuntime {
          entry: &str,
      ) -> Result<LoadedApplication> {
          Ok(LoadedApplication {
@@ -87,7 +338,7 @@ index 5087d4a6..78c022ac 100644
              mounted: Cell::new(false),
          })
      }
-@@ -1553,10 +1558,7 @@ impl ShellRuntime {
+@@ -1553,10 +1560,7 @@ impl ShellRuntime {
          cx: &mut App,
      ) -> Result<Entity<ScriptView>> {
          anyhow::ensure!(
@@ -99,7 +350,7 @@ index 5087d4a6..78c022ac 100644
              "loaded application belongs to a different ShellRuntime"
          );
          anyhow::ensure!(
-@@ -1700,7 +1702,10 @@ impl ShellRuntime {
+@@ -1700,7 +1704,10 @@ impl ShellRuntime {
          // where they are applied. A runaway script must not be able to hold the
          // UI thread (§19.3). The heap is deliberately unbounded; see `sandbox`.
          js_runtime.set_max_stack_size(sandbox::max_stack_size_bytes());
@@ -111,15 +362,16 @@ index 5087d4a6..78c022ac 100644
  
          let runtime = Rc::new(Self {
              callbacks: RefCell::new(CallbackArena::default()),
-@@ -1724,6 +1729,7 @@ impl ShellRuntime {
+@@ -1724,6 +1731,8 @@ impl ShellRuntime {
              panel_scripts: RefCell::new(HashMap::new()),
              active_context: Cell::new(None),
              terminal_job_error: RefCell::new(None),
 +            meter,
++            due: scheduler::Due::default(),
              metrics: Metrics::default(),
              #[cfg(test)]
              test_http_client: RefCell::new(None),
-@@ -1743,6 +1749,33 @@ impl ShellRuntime {
+@@ -1743,6 +1752,28 @@ impl ShellRuntime {
          Ok(runtime)
      }
  
@@ -132,14 +384,9 @@ index 5087d4a6..78c022ac 100644
 +        self.js_runtime
 +            .set_memory_limit(limits.heap_bytes().unwrap_or(0));
 +        self.meter.reset(limits);
-+        self.js_runtime
-+            .set_interrupt_handler(Some(Box::new(sandbox::metered_interrupt_handler(
-+                self.meter.clone(),
-+            ))));
 +    }
 +
-+    /// Calls refused so far: stopped by a budget or the share, or refused for
-+    /// memory.
++    /// Calls refused so far: stopped for time, or refused for memory.
 +    pub fn strikes(&self) -> u32 {
 +        self.meter.strikes()
 +    }
@@ -153,7 +400,7 @@ index 5087d4a6..78c022ac 100644
      pub fn component_registry(&self) -> &FrozenComponentRegistry {
          &self.components
      }
-@@ -2150,6 +2183,9 @@ impl ShellRuntime {
+@@ -2150,6 +2181,9 @@ impl ShellRuntime {
      }
  
      fn job_queue_error(&self) -> Option<anyhow::Error> {
@@ -163,7 +410,39 @@ index 5087d4a6..78c022ac 100644
          self.terminal_job_error
              .borrow()
              .as_ref()
-@@ -5174,6 +5210,7 @@ impl ShellRuntime {
+@@ -3758,6 +3792,7 @@ impl ShellRuntime {
+         window: &mut Window,
+         cx: &mut App,
+     ) {
++        let _answering = scope::answer_person(scope::Did::ClickOrKey);
+         self.dispatch_item(id, "item click", window, cx, |_, handler, context| {
+             handler.call::<_, ()>((key, context))
+         });
+@@ -3779,6 +3814,7 @@ impl ShellRuntime {
+         window: &mut Window,
+         cx: &mut App,
+     ) {
++        let _answering = scope::answer_person(scope::Did::Press);
+         self.dispatch_item(id, "item press", window, cx, |ctx, handler, context| {
+             let event =
+                 mouse_button_payload(ctx, button, position, click_count, modifiers, bounds)?;
+@@ -3941,6 +3977,7 @@ impl ShellRuntime {
+             policy,
+             entry.application.clone(),
+         );
++        let _answering = scope::answer_person(scope::Did::ClickOrKey);
+         let click_count = event.click_count();
+         let modifiers = event.modifiers();
+ 
+@@ -4501,6 +4538,7 @@ impl ShellRuntime {
+             policy,
+             entry.application.clone(),
+         );
++        let _answering = scope::answer_person(scope::Did::ClickOrKey);
+         let result = self.with_js(|ctx| {
+             let handler = entry.value.clone().restore(ctx)?;
+             let payload = Object::new(ctx.clone())?;
+@@ -5174,6 +5212,7 @@ impl ShellRuntime {
              return Err(error);
          }
          let pending_checkpoint = self.pending_nested.borrow().len();
@@ -171,7 +450,21 @@ index 5087d4a6..78c022ac 100644
          sandbox::begin_host_execution();
          let result = self.context.with(|ctx| {
              // Restored rather than cleared, because a `with_js` reached from
-@@ -12192,3 +12229,37 @@ mod reserved_element_method_tests {
+@@ -7560,7 +7599,12 @@ impl ShellRuntime {
+             constructor(&globals, "__collapsible", runtime.clone(), || {
+                 Component::Collapsible
+             })?;
+-            text_constructor(&globals, "__popover", runtime.clone(), Component::Popover)?;
++            text_constructor(&globals, "__popover", runtime.clone(), |id| {
++                Component::Popover(crate::spec::PopoverSpec {
++                    id,
++                    policy: scope::policy(),
++                })
++            })?;
+             text_constructor(
+                 &globals,
+                 "__hover_card",
+@@ -12192,3 +12236,37 @@ mod reserved_element_method_tests {
          }
      }
  }
@@ -210,7 +503,7 @@ index 5087d4a6..78c022ac 100644
 +    }
 +}
 diff --git a/crates/shell/src/engine/quickjs/overlay.rs b/crates/shell/src/engine/quickjs/overlay.rs
-index 57dfec85..e9270ffd 100644
+index 57dfec85..30a9e1bc 100644
 --- a/crates/shell/src/engine/quickjs/overlay.rs
 +++ b/crates/shell/src/engine/quickjs/overlay.rs
 @@ -309,6 +309,7 @@ pub fn install(_ctx: &Ctx<'_>, globals: &Object<'_>) -> JsResult<()> {
@@ -229,7 +522,7 @@ index 57dfec85..e9270ffd 100644
  
          let runtime = cx.update(ShellRuntime::new).expect("runtime");
          // The views these tests open hold `Persistent` script values, and a
-@@ -725,6 +727,45 @@ mod tests {
+@@ -725,6 +727,46 @@ mod tests {
          })
      }
  
@@ -243,6 +536,7 @@ index 57dfec85..e9270ffd 100644
 +            "window.set_rem_size(40)",
 +            "window.open_dialog(() => __gpui.text('confirm'))",
 +            "cx.bind_keys([{ keystroke: 'ctrl-k', action: 'probe' }])",
++            "__gpui.set_theme({})",
 +        ] {
 +            let error = eval::<()>(
 +                &runtime,
@@ -275,7 +569,7 @@ index 57dfec85..e9270ffd 100644
      #[gpui::test]
      fn a_script_opens_a_dialog_on_the_root(cx: &mut TestAppContext) {
          let (runtime, root, cx) = shell(cx);
-@@ -765,6 +806,7 @@ mod tests {
+@@ -765,6 +807,7 @@ mod tests {
      #[gpui::test]
      fn overlays_reach_the_root_inside_the_catalog_window(cx: &mut TestAppContext) {
          cx.update(crate::components::init);
@@ -283,7 +577,7 @@ index 57dfec85..e9270ffd 100644
          let runtime = cx.update(ShellRuntime::new).expect("runtime");
          std::mem::forget(runtime.clone());
  
-@@ -816,6 +858,7 @@ mod tests {
+@@ -816,6 +859,7 @@ mod tests {
      #[gpui::test]
      fn an_isolated_runtime_owns_the_overlay_view_it_constructs(cx: &mut TestAppContext) {
          cx.update(crate::init);
@@ -292,7 +586,7 @@ index 57dfec85..e9270ffd 100644
          let isolated = ShellRuntime::new_isolated().expect("isolated runtime");
          std::mem::forget(default);
 diff --git a/crates/shell/src/engine/quickjs/sandbox.rs b/crates/shell/src/engine/quickjs/sandbox.rs
-index 15e694d0..13188489 100644
+index 15e694d0..25664537 100644
 --- a/crates/shell/src/engine/quickjs/sandbox.rs
 +++ b/crates/shell/src/engine/quickjs/sandbox.rs
 @@ -674,7 +674,8 @@ fn granted_env<'js>(ctx: Ctx<'js>) -> JsResult<Object<'js>> {
@@ -331,33 +625,19 @@ index 15e694d0..13188489 100644
  }
  
  fn reached(limit: u64, advice: &str) -> String {
-@@ -758,9 +759,9 @@ pub fn max_stack_size_bytes() -> usize {
- /// anything a working application takes, and a call that is merely slow is
- /// reported in the log at `warn_after` instead, where its author will see it.
- ///
--/// Kept private: the numbers are policy, not API, and tests need a version with
--/// a millisecond deadline so they finish quickly.
--#[derive(Clone, Copy)]
-+/// The defaults are policy, not API. A host that runs several engines in one
-+/// window, each sharing its frames, sets tighter ones through [`EngineLimits`].
-+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
- struct Budgets {
-     /// Render and layout run inside GPUI's frame, so the window is frozen for
-     /// as long as they take; this is the tightest limit.
-@@ -809,6 +810,293 @@ fn spoken(duration: Duration) -> String {
+@@ -809,6 +810,244 @@ fn spoken(duration: Duration) -> String {
      }
  }
  
 +/// What a host lets one [`ShellRuntime`](super::ShellRuntime) spend.
 +///
 +/// The default is the shell's own policy: no heap ceiling, the watchdog
-+/// budgets above, no share and no strike limit. A host that embeds engines it
-+/// does not trust, several to a window, tightens them before the first load.
++/// budgets above and no strike limit. A host that embeds engines it does not
++/// trust sets its own before the first load.
 +#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 +pub struct EngineLimits {
 +    heap_bytes: Option<usize>,
-+    budgets: Budgets,
-+    share_per_second: Option<Duration>,
++    call_limit: Option<Duration>,
 +    strike_limit: Option<u32>,
 +}
 +
@@ -377,46 +657,12 @@ index 15e694d0..13188489 100644
 +        self.heap_bytes
 +    }
 +
-+    /// How long one render or layout call may run before it is stopped.
-+    pub fn with_render_budget(mut self, budget: Duration) -> Self {
-+        self.budgets.render = budget;
++    /// How long one call may run before it is stopped, whatever it does. It
++    /// takes the place of the watchdog budgets. A call and the promise jobs
++    /// that run before the window has its next turn share one limit.
++    pub fn with_call_limit(mut self, limit: Duration) -> Self {
++        self.call_limit = Some(limit);
 +        self
-+    }
-+
-+    pub fn render_budget(&self) -> Duration {
-+        self.budgets.render
-+    }
-+
-+    /// How long one event handler or resumed task may run before it is stopped.
-+    pub fn with_event_budget(mut self, budget: Duration) -> Self {
-+        self.budgets.event = budget;
-+        self
-+    }
-+
-+    pub fn event_budget(&self) -> Duration {
-+        self.budgets.event
-+    }
-+
-+    /// How long one module evaluation may run before it is stopped.
-+    pub fn with_load_budget(mut self, budget: Duration) -> Self {
-+        self.budgets.detached = budget;
-+        self
-+    }
-+
-+    pub fn load_budget(&self) -> Duration {
-+        self.budgets.detached
-+    }
-+
-+    /// How much of each second the engine's calls may hold the UI thread
-+    /// together. A call that takes the total past it is stopped, so many short
-+    /// calls cannot hold the window where one long call could not.
-+    pub fn with_share_per_second(mut self, share: Duration) -> Self {
-+        self.share_per_second = Some(share);
-+        self
-+    }
-+
-+    pub fn share_per_second(&self) -> Option<Duration> {
-+        self.share_per_second
 +    }
 +
 +    /// How many refused calls retire the engine. A retired engine refuses every
@@ -426,20 +672,13 @@ index 15e694d0..13188489 100644
 +        self.strike_limit = Some(strikes);
 +        self
 +    }
-+
-+    pub fn strike_limit(&self) -> Option<u32> {
-+        self.strike_limit
-+    }
 +}
 +
 +/// Why the engine refused a call.
 +#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-+#[non_exhaustive]
 +pub enum Refusal {
-+    /// One call ran past its render, event or load budget.
++    /// One call ran past its time limit.
 +    Budget,
-+    /// The engine's calls together passed their share of one second.
-+    Share,
 +    /// The JavaScript heap reached its ceiling.
 +    OutOfMemory,
 +}
@@ -447,8 +686,7 @@ index 15e694d0..13188489 100644
 +impl Refusal {
 +    fn reason(self) -> &'static str {
 +        match self {
-+            Self::Budget => "a call ran past its time budget",
-+            Self::Share => "its calls used more than their share of the window's time",
++            Self::Budget => "a call ran past its time limit",
 +            Self::OutOfMemory => "its JavaScript heap reached its limit",
 +        }
 +    }
@@ -499,9 +737,17 @@ index 15e694d0..13188489 100644
 +    limits: Cell<EngineLimits>,
 +    strikes: Cell<u32>,
 +    retirement: Cell<Option<Retirement>>,
-+    second_started: Cell<Instant>,
-+    busy: Cell<Duration>,
-+    entered: Cell<Option<Instant>>,
++    entered: Cell<bool>,
++    call: Cell<Option<Call>>,
++}
++
++/// The call the engine is in, or was in last.
++#[derive(Clone, Copy)]
++struct Call {
++    /// The outermost scope it runs in. A nested scope is part of the same call,
++    /// so a loop that opens one each turn cannot start its clock again.
++    scope: Option<u64>,
++    started: Instant,
 +}
 +
 +impl Meter {
@@ -510,14 +756,9 @@ index 15e694d0..13188489 100644
 +            limits: Cell::new(EngineLimits::default()),
 +            strikes: Cell::new(0),
 +            retirement: Cell::new(None),
-+            second_started: Cell::new(Instant::now()),
-+            busy: Cell::new(Duration::ZERO),
-+            entered: Cell::new(None),
++            entered: Cell::new(false),
++            call: Cell::new(None),
 +        }
-+    }
-+
-+    pub(super) fn limits(&self) -> EngineLimits {
-+        self.limits.get()
 +    }
 +
 +    /// Applies new limits and forgives earlier strikes and a retirement.
@@ -525,8 +766,6 @@ index 15e694d0..13188489 100644
 +        self.limits.set(limits);
 +        self.strikes.set(0);
 +        self.retirement.set(None);
-+        self.busy.set(Duration::ZERO);
-+        self.second_started.set(Instant::now());
 +    }
 +
 +    pub(super) fn strikes(&self) -> u32 {
@@ -537,39 +776,41 @@ index 15e694d0..13188489 100644
 +        self.retirement.get()
 +    }
 +
-+    /// Times one entry into the engine. A nested entry is part of the outer
-+    /// one, so only the outermost is timed and counted.
++    /// Counts one entry into the engine. A nested entry is part of the outer
++    /// one, so only the outermost can strike.
 +    pub(super) fn enter(&self) -> Metered<'_> {
-+        if self.entered.get().is_some() {
++        if self.entered.replace(true) {
 +            return Metered {
 +                meter: self,
 +                outer: None,
 +            };
 +        }
-+        self.entered.set(Some(Instant::now()));
++        let scope = scope::outermost_generation();
++        if scope.is_none() || self.call.get().is_none_or(|call| call.scope != scope) {
++            self.call.set(Some(Call {
++                scope,
++                started: Instant::now(),
++            }));
++            // An interrupt nobody reported belongs to a call that is over.
++            INTERRUPTION.with(|interruption| interruption.set(None));
++        }
 +        Metered {
 +            meter: self,
 +            outer: Some(REFUSED.with(Cell::take)),
 +        }
 +    }
 +
-+    fn rolled_busy(&self, now: Instant) -> Duration {
-+        if now.duration_since(self.second_started.get()) >= Duration::from_secs(1) {
-+            self.second_started.set(now);
-+            self.busy.set(Duration::ZERO);
-+        }
-+        self.busy.get()
-+    }
-+
-+    fn overspent(&self, now: Instant) -> Option<Duration> {
-+        let share = self.limits.get().share_per_second?;
-+        let current = self.entered.get().map_or(Duration::ZERO, |started| {
-+            now.saturating_duration_since(started)
-+        });
-+        (self.rolled_busy(now) + current > share).then_some(share)
++    /// The limit the current call has passed.
++    fn passed(&self) -> Option<Duration> {
++        let limit = self.limits.get().call_limit?;
++        let call = self.call.get()?;
++        (call.started.elapsed() > limit).then_some(limit)
 +    }
 +
 +    fn strike(&self, refusal: Refusal) {
++        // The next promise job in the same scope is not the one that was
++        // stopped, so it gets a clock of its own.
++        self.call.set(None);
 +        let strikes = self.strikes.get().saturating_add(1);
 +        self.strikes.set(strikes);
 +        if self.retirement.get().is_none()
@@ -597,94 +838,60 @@ index 15e694d0..13188489 100644
 +        let Some(outer) = self.outer else {
 +            return;
 +        };
-+        let now = Instant::now();
-+        if let Some(started) = self.meter.entered.take() {
-+            let busy = self.meter.rolled_busy(now) + now.saturating_duration_since(started);
-+            self.meter.busy.set(busy);
-+        }
++        self.meter.entered.set(false);
 +        if let Some(refusal) = REFUSED.with(|refused| refused.replace(outer)) {
 +            self.meter.strike(refusal);
 +        }
 +    }
 +}
 +
-+/// The interrupt handler an engine installs: the per-call [`deadline`] for its
-+/// limits, plus the per-second share.
++/// The interrupt handler an engine installs: the host's limit for a call, or
++/// the shell's own [`deadline`] where the host set none.
 +pub(super) fn metered_interrupt_handler(
 +    meter: std::rc::Rc<Meter>,
 +) -> impl FnMut() -> bool + 'static {
-+    let mut call_deadline = deadline(meter.limits().budgets);
++    let mut watchdog = deadline(Budgets::default());
 +    move || {
-+        if call_deadline() {
-+            refuse(Refusal::Budget);
-+            return true;
-+        }
-+        let Some(share) = meter.overspent(Instant::now()) else {
-+            return false;
++        let stopped = if meter.limits.get().call_limit.is_some() {
++            meter.passed().is_some_and(|limit| {
++                interrupted(scope::current_phase(), limit);
++                true
++            })
++        } else {
++            watchdog()
 +        };
-+        let phase = scope::current_phase();
-+        INTERRUPTION.with(|interruption| {
-+            interruption.set(Some(Interruption {
-+                phase,
-+                budget: share,
-+                refusal: Refusal::Share,
-+            }))
-+        });
-+        refuse(Refusal::Share);
-+        true
++        if stopped {
++            refuse(Refusal::Budget);
++        }
++        stopped
 +    }
 +}
 +
  /// A deadline-based interrupt handler for `Runtime::set_interrupt_handler`.
  ///
  /// QuickJS calls this periodically while interpreting; returning `true` unwinds
-@@ -865,6 +1153,7 @@ enum ExecutionWindow {
- struct Interruption {
-     phase: Option<ScopePhase>,
-     budget: Duration,
-+    refusal: Refusal,
+@@ -871,6 +1110,10 @@ thread_local! {
+     static INTERRUPTION: Cell<Option<Interruption>> = const { Cell::new(None) };
  }
  
- thread_local! {
-@@ -879,8 +1168,20 @@ pub(super) fn explain_interruption(message: &str) -> Option<String> {
-     if message != "interrupted" {
-         return None;
-     }
--    let Interruption { phase, budget } = INTERRUPTION.with(Cell::take)?;
-+    let Interruption {
-+        phase,
-+        budget,
-+        refusal,
-+    } = INTERRUPTION.with(Cell::take)?;
-     let limit = spoken(budget);
-+    if refusal == Refusal::Share {
-+        return Some(format!(
-+            "The script used more than its {limit} share of the window's time in one second \
-+             and its {} call was stopped.\n\
-+             Do less work per call; await between chunks of work so other views can draw.",
-+            phase.map_or("module", ScopePhase::as_str)
-+        ));
-+    }
-     Some(match phase {
-         Some(ScopePhase::Render) => format!(
-             "render() ran for {limit} without returning and was stopped.\n\
-@@ -946,8 +1247,13 @@ fn deadline(budgets: Budgets) -> impl FnMut() -> bool + 'static {
++fn interrupted(phase: Option<ScopePhase>, budget: Duration) {
++    INTERRUPTION.with(|interruption| interruption.set(Some(Interruption { phase, budget })));
++}
++
+ /// Rewrites QuickJS's `interrupted` into what was stopped and why.
+ ///
+ /// `None` for any other message, and for an `interrupted` the handler did not
+@@ -946,8 +1189,7 @@ fn deadline(budgets: Budgets) -> impl FnMut() -> bool + 'static {
  
          let expired = elapsed > budget;
          if expired {
 -            INTERRUPTION
 -                .with(|interruption| interruption.set(Some(Interruption { phase, budget })));
-+            INTERRUPTION.with(|interruption| {
-+                interruption.set(Some(Interruption {
-+                    phase,
-+                    budget,
-+                    refusal: Refusal::Budget,
-+                }))
-+            });
++            interrupted(phase, budget);
          }
          expired
      }
-@@ -1339,4 +1645,154 @@ mod tests {
+@@ -1339,4 +1581,163 @@ mod tests {
          assert!(budgets.render < budgets.event);
          assert!(budgets.event < budgets.detached);
      }
@@ -699,32 +906,6 @@ index 15e694d0..13188489 100644
 +        runtime
 +            .load_source("limits", &format!("{source}\nexport default class {{}}"))
 +            .map(drop)
-+    }
-+
-+    #[test]
-+    fn test_engine_limits_builder() {
-+        let shell = EngineLimits::new();
-+        assert_eq!(shell, EngineLimits::default());
-+        assert_eq!(shell.heap_bytes(), None);
-+        assert_eq!(shell.render_budget(), Budgets::default().render);
-+        assert_eq!(shell.event_budget(), Budgets::default().event);
-+        assert_eq!(shell.load_budget(), Budgets::default().detached);
-+        assert_eq!(shell.share_per_second(), None);
-+        assert_eq!(shell.strike_limit(), None);
-+
-+        let host = EngineLimits::new()
-+            .with_heap_bytes(32 << 20)
-+            .with_render_budget(Duration::from_millis(50))
-+            .with_event_budget(Duration::from_millis(60))
-+            .with_load_budget(Duration::from_secs(2))
-+            .with_share_per_second(Duration::from_millis(200))
-+            .with_strike_limit(3);
-+        assert_eq!(host.heap_bytes(), Some(32 << 20));
-+        assert_eq!(host.render_budget(), Duration::from_millis(50));
-+        assert_eq!(host.event_budget(), Duration::from_millis(60));
-+        assert_eq!(host.load_budget(), Duration::from_secs(2));
-+        assert_eq!(host.share_per_second(), Some(Duration::from_millis(200)));
-+        assert_eq!(host.strike_limit(), Some(3));
 +    }
 +
 +    #[test]
@@ -747,11 +928,11 @@ index 15e694d0..13188489 100644
 +    }
 +
 +    #[test]
-+    fn a_host_load_budget_stops_a_spinning_module() {
-+        let runtime = limited(EngineLimits::new().with_load_budget(Duration::from_millis(50)));
++    fn a_host_call_limit_stops_a_spinning_module() {
++        let runtime = limited(EngineLimits::new().with_call_limit(Duration::from_millis(50)));
 +
 +        let started = Instant::now();
-+        let error = load(&runtime, "while (true) {}").expect_err("the budget stops the loop");
++        let error = load(&runtime, "while (true) {}").expect_err("the limit stops the loop");
 +
 +        assert!(started.elapsed() < Duration::from_secs(1));
 +        assert!(
@@ -763,33 +944,68 @@ index 15e694d0..13188489 100644
 +        assert_eq!(runtime.strikes(), 1);
 +    }
 +
++    /// The clock is read every so many steps, and a turn of a search takes two:
++    /// one in the search and one in its callback. One call more ahead of the
++    /// loop moves the stop from one to the other.
 +    #[test]
-+    fn many_short_calls_cannot_pass_the_share() {
-+        let runtime = limited(
-+            EngineLimits::new()
-+                .with_load_budget(Duration::from_secs(5))
-+                .with_share_per_second(Duration::from_millis(60)),
-+        );
-+        let busy = "const until = Date.now() + 15; while (Date.now() < until) {}";
++    fn a_native_search_that_is_stopped_leaves_its_values_whole() {
++        let searches = [
++            "items.find(no)",
++            "items.findIndex(no)",
++            "items.findLast(no)",
++            "items.findLastIndex(no)",
++            "items.every(yes)",
++            "items.some(no)",
++            "items.forEach(no)",
++            "items.map(yes)",
++            "items.filter(yes)",
++            "items.reduce(yes, 0)",
++            "items.reduceRight(yes, 0)",
++            "items.includes(missing)",
++            "items.indexOf(missing)",
++            "items.lastIndexOf(missing)",
++            "for (const key in wide) no(key)",
++            "Array.prototype.isPrototypeOf(items)",
++            "wide.__lookupGetter__('missing')",
++        ];
++        let brief = EngineLimits::new().with_call_limit(Duration::from_millis(20));
++        let runtime = limited(brief);
++        for item in ["({ id: 'commit ' + index })", "('commit ' + index)"] {
++            for search in searches {
++                for calls_before in 0..2 {
++                    runtime.set_limits(brief);
++                    let error = load(
++                        &runtime,
++                        &format!(
++                            "const yes = () => true, no = () => false, missing = {{}};
++                             const items = globalThis.kept = Array.from({{ length: 500 }}, (_, index) => {item});
++                             const wide = Object.fromEntries(items.map((_, index) => ['key ' + index, index]));
++                             {}
++                             for (;;) {search};",
++                            "no();".repeat(calls_before)
++                        ),
++                    )
++                    .expect_err("the limit stops the search")
++                    .to_string();
++                    assert!(error.contains("ran for 20 ms"), "{search}: {error}");
 +
-+        let refused = (0..8)
-+            .map(|_| load(&runtime, busy))
-+            .find_map(Result::err)
-+            .expect("the share stops one of the calls");
-+
-+        assert!(
-+            refused
-+                .to_string()
-+                .starts_with("The script used more than its 60 ms share"),
-+            "{refused}"
-+        );
-+        assert_eq!(runtime.strikes(), 1);
++                    runtime.set_limits(EngineLimits::new());
++                    load(
++                        &runtime,
++                        "if (kept.map((item) => item.id ?? item).join().length !== 5389) throw Error('changed');
++                         kept = null;",
++                    )
++                    .unwrap_or_else(|error| panic!("after {search}: {error}"));
++                    runtime.js_runtime.run_gc();
++                }
++            }
++        }
 +    }
 +
 +    #[test]
 +    fn the_strike_limit_retires_the_engine_until_new_limits_are_set() {
 +        let limits = EngineLimits::new()
-+            .with_load_budget(Duration::from_millis(20))
++            .with_call_limit(Duration::from_millis(20))
 +            .with_strike_limit(2);
 +        let runtime = limited(limits);
 +
@@ -840,9 +1056,18 @@ index 15e694d0..13188489 100644
 +    }
  }
 diff --git a/crates/shell/src/engine/quickjs/scheduler.rs b/crates/shell/src/engine/quickjs/scheduler.rs
-index a3607609..3d42c49c 100644
+index a3607609..39edb0ba 100644
 --- a/crates/shell/src/engine/quickjs/scheduler.rs
 +++ b/crates/shell/src/engine/quickjs/scheduler.rs
+@@ -51,7 +51,7 @@
+ use crate::engine::quickjs::js_error;
+ use std::{
+     cell::{Cell, RefCell},
+-    collections::{HashMap, HashSet},
++    collections::{HashMap, HashSet, VecDeque},
+     future::Future,
+     rc::Rc,
+     time::Duration,
 @@ -173,7 +173,11 @@ fn drain_runtime_job_batch(
      cx: &mut gpui::App,
  ) -> bool {
@@ -867,7 +1092,243 @@ index a3607609..3d42c49c 100644
          match runtime.js_runtime.execute_pending_job() {
              Ok(true) => {
                  if let Err(error) = runtime.flush_pending_nested_views(window, cx) {
-@@ -1986,6 +1994,87 @@ mod tests {
+@@ -513,11 +521,12 @@ fn js_sleep<'js>(ctx: Ctx<'js>, ms: Opt<f64>) -> JsResult<Promise<'js>> {
+         .clone()
+         .spawn(async move {
+             host.background.timer(delay).await;
++            let turn = host.turn(&sleeping).await;
+ 
+             // A cancelled sleep leaves its promise pending for ever, which is
+             // what cancellation means for a promise: the continuation does not
+             // run, and no error is invented for code that asked to stop.
+-            if let Readiness::Ready(owner) = sleeping.readiness()
++            if let Some(owner) = turn
+                 && let Some(resolve) = sleeping.take_callback()
+             {
+                 resume(
+@@ -649,10 +658,18 @@ fn schedule<'js>(
+         .spawn(async move {
+             loop {
+                 host.background.timer(delay).await;
+-
+-                let Readiness::Ready(owner) = ticking.readiness() else {
++                let turn = host.turn(&ticking).await;
++
++                // A retired engine refuses every call, so a repeating timer
++                // would only wake the window for nothing.
++                if host
++                    .runtime
++                    .upgrade()
++                    .is_none_or(|runtime| runtime.retirement().is_some())
++                {
+                     break;
+-                };
++                }
++                let Some(owner) = turn else { break };
+                 let callback = match repeat {
+                     Repeat::Once => ticking.take_callback(),
+                     Repeat::Forever => ticking.clone_callback(),
+@@ -746,6 +763,56 @@ pub(super) struct Host {
+     runtime: std::rc::Weak<ShellRuntime>,
+ }
+ 
++/// One script's jobs that have fallen due, in order.
++#[derive(Default)]
++pub(super) struct Due(RefCell<VecDeque<async_channel::Sender<()>>>);
++
++/// The right of a task that may still run to call into its script, and the owner
++/// its scope belongs to. [`Host::turn`] gives one and [`resume`] takes it, so no
++/// job can skip the line.
++struct Turn(Option<Entity<ScriptView>>);
++
++impl Host {
++    /// Waits until the script's earlier jobs have run and the window has had a
++    /// turn of its event loop since the last of them. Nothing comes back if the
++    /// task may no longer run by then.
++    ///
++    /// Jobs that fall due together would otherwise run back to back, and the
++    /// window could neither draw nor hear a key until the last had ended.
++    async fn turn(&self, task: &TaskState) -> Option<Turn> {
++        let (start, started) = async_channel::bounded(1);
++        let runtime = self.runtime.upgrade()?;
++        let waiting = {
++            let mut due = runtime.due.0.borrow_mut();
++            due.push_back(start);
++            due.len()
++        };
++        drop(runtime);
++        if waiting == 1 {
++            let runtime = self.runtime.clone();
++            self.foreground
++                .spawn(async move {
++                    while let Some(next) = runtime
++                        .upgrade()
++                        .and_then(|runtime| runtime.due.0.borrow().front().cloned())
++                    {
++                        _ = next.try_send(());
++                        smol::future::yield_now().await;
++                        if let Some(runtime) = runtime.upgrade() {
++                            runtime.due.0.borrow_mut().pop_front();
++                        }
++                    }
++                })
++                .detach();
++        }
++        _ = started.recv().await;
++        match task.readiness() {
++            Readiness::Ready(owner) => Some(Turn(owner)),
++            Readiness::Cancelled | Readiness::OwnerGone => None,
++        }
++    }
++}
++
+ /// The only part of an actor-owned promise that crosses threads.
+ ///
+ /// It deliberately contains no QuickJS value, foreground executor or task
+@@ -793,7 +860,7 @@ fn resume(
+     host: &Host,
+     policy: &Rc<Policy>,
+     application: Option<Rc<ApplicationGeneration>>,
+-    owner: Option<Entity<ScriptView>>,
++    Turn(owner): Turn,
+     body: impl FnOnce(&Ctx<'_>, u64) -> JsResult<()>,
+ ) {
+     let policy = policy.clone();
+@@ -1068,7 +1135,7 @@ pub(super) fn stream<'js, E: StreamEvent>(
+                 }
+                 ended = ended || batch.iter().any(StreamEvent::is_last);
+ 
+-                let Readiness::Ready(owner) = running.readiness() else {
++                let Some(owner) = host.turn(&running).await else {
+                     break;
+                 };
+                 let Some(callback) = running.clone_callback() else {
+@@ -1137,31 +1204,10 @@ pub(super) fn deferred<'js>(
+         .with_rejection(Persistent::save(ctx, reject)),
+     )?;
+     Ok(Box::new(move |outcome| {
+-        if let Readiness::Ready(owner) = task.readiness() {
+-            let resolve = task.take_callback();
+-            let reject = task.take_rejection();
+-            let policy = task.policy();
+-            resume(
+-                &host,
+-                &policy,
+-                task.application.clone(),
+-                owner,
+-                move |ctx, _| match outcome {
+-                    Ok(()) => match resolve {
+-                        Some(resolve) => resolve.restore(ctx)?.call::<_, ()>(()),
+-                        None => Ok(()),
+-                    },
+-                    Err(message) => match reject {
+-                        Some(reject) => {
+-                            let error = Exception::from_message(ctx.clone(), &message)?;
+-                            reject.restore(ctx)?.call::<_, ()>((error,))
+-                        }
+-                        None => Ok(()),
+-                    },
+-                },
+-            );
+-        }
+-        finish(&task);
++        host.foreground
++            .clone()
++            .spawn(async move { settle_task(&task, &host, outcome).await })
++            .detach();
+     }))
+ }
+ 
+@@ -1199,14 +1245,14 @@ pub(super) fn actor_deferred<'js>(
+                     }
+                 }
+             };
+-            settle_actor_task(&running, &host, outcome);
++            settle_task(&running, &host, outcome).await;
+         })
+         .detach();
+     Ok((promise, ActorCompletion(completion)))
+ }
+ 
+-fn settle_actor_task(task: &Rc<TaskState>, host: &Host, outcome: std::result::Result<(), String>) {
+-    if let Readiness::Ready(owner) = task.readiness() {
++async fn settle_task(task: &Rc<TaskState>, host: &Host, outcome: std::result::Result<(), String>) {
++    if let Some(owner) = host.turn(task).await {
+         let resolve = task.take_callback();
+         let reject = task.take_rejection();
+         resume(
+@@ -1273,7 +1319,7 @@ where
+                     }
+                 }
+             };
+-            if let Readiness::Ready(owner) = running.readiness() {
++            if let Some(owner) = host.turn(&running).await {
+                 let resolve = running.take_callback();
+                 let reject = running.take_rejection();
+                 resume(
+@@ -1336,7 +1382,7 @@ where
+         .spawn(async move {
+             let outcome = host.background.spawn(work).await;
+ 
+-            if let Readiness::Ready(owner) = running.readiness() {
++            if let Some(owner) = host.turn(&running).await {
+                 let resolve = running.take_callback();
+                 let reject = running.take_rejection();
+                 resume(
+@@ -1406,7 +1452,7 @@ where
+         .spawn(async move {
+             let outcome = host.background.spawn(async move { work() }).await;
+ 
+-            if let Readiness::Ready(owner) = running.readiness() {
++            if let Some(owner) = host.turn(&running).await {
+                 let resolve = running.take_callback();
+                 let reject = running.take_rejection();
+                 resume(
+@@ -1485,7 +1531,7 @@ where
+         .clone()
+         .spawn(async move {
+             let outcome = host.background.spawn(async move { work() }).await;
+-            if let Readiness::Ready(owner) = running.readiness() {
++            if let Some(owner) = host.turn(&running).await {
+                 let resolve = running.take_callback();
+                 let reject = running.take_rejection();
+                 resume(
+@@ -1635,6 +1681,13 @@ fn owner_from_options<'js>(
+     }
+ }
+ 
++/// The shortest wait a script can ask for.
++///
++/// GPUI answers a timer of no length with a task that is already finished, and
++/// awaiting one never gives the UI thread back: a timer repeating every 0 ms
++/// would hold the window for ever, with no single call long enough to stop.
++const SHORTEST_DELAY: Duration = Duration::from_millis(1);
++
+ fn duration(ctx: &Ctx<'_>, api: &str, ms: f64) -> JsResult<Duration> {
+     if !ms.is_finite() || ms < 0.0 {
+         return Err(js_error::type_error(
+@@ -1642,12 +1695,14 @@ fn duration(ctx: &Ctx<'_>, api: &str, ms: f64) -> JsResult<Duration> {
+             &format!("{api} expects a non-negative number of milliseconds, got {ms}"),
+         ));
+     }
+-    Duration::try_from_secs_f64(ms / 1000.0).map_err(|_| {
+-        js_error::range_error(
+-            ctx,
+-            &format!("{api} milliseconds are outside the supported duration range"),
+-        )
+-    })
++    Duration::try_from_secs_f64(ms / 1000.0)
++        .map(|delay| delay.max(SHORTEST_DELAY))
++        .map_err(|_| {
++            js_error::range_error(
++                ctx,
++                &format!("{api} milliseconds are outside the supported duration range"),
++            )
++        })
+ }
+ 
+ fn outside_host_call(ctx: &Ctx<'_>, api: &str) -> rquickjs::Error {
+@@ -1986,6 +2041,378 @@ mod tests {
          finish(&unrelated);
      }
  
@@ -878,9 +1339,7 @@ index a3607609..3d42c49c 100644
 +        let budget = std::time::Duration::from_millis(20);
 +        runtime.set_limits(
 +            crate::EngineLimits::new()
-+                .with_render_budget(budget)
-+                .with_event_budget(budget)
-+                .with_load_budget(budget)
++                .with_call_limit(budget)
 +                .with_strike_limit(1),
 +        );
 +        runtime
@@ -919,9 +1378,7 @@ index a3607609..3d42c49c 100644
 +        let budget = std::time::Duration::from_millis(20);
 +        runtime.set_limits(
 +            crate::EngineLimits::new()
-+                .with_render_budget(budget)
-+                .with_event_budget(budget)
-+                .with_load_budget(budget)
++                .with_call_limit(budget)
 +                .with_strike_limit(1),
 +        );
 +        runtime
@@ -952,9 +1409,316 @@ index a3607609..3d42c49c 100644
 +        std::mem::forget(runtime);
 +    }
 +
++    /// Runs `source` in a live call, so it can schedule.
++    fn schedule_from(runtime: &Rc<ShellRuntime>, source: &str, context: &mut VisualTestContext) {
++        context.update(|window, cx| {
++            let (_scope, _) = scope::enter_runtime(runtime, window, cx, ScopePhase::Event, None);
++            runtime
++                .with_js(|ctx| ctx.eval::<(), _>(source))
++                .expect("schedule");
++        });
++    }
++
++    #[gpui::test]
++    fn a_call_is_timed_from_its_outermost_scope(cx: &mut TestAppContext) {
++        cx.update(crate::init);
++        let runtime = ShellRuntime::new_isolated().expect("runtime");
++        runtime.set_limits(
++            crate::EngineLimits::new().with_call_limit(std::time::Duration::from_millis(50)),
++        );
++        let window = cx.add_window(|_, _| Empty);
++        let mut context = VisualTestContext::from_window(*window.deref(), cx);
++        context.update(|window, cx| {
++            let (_scope, _) = scope::enter_runtime(&runtime, window, cx, ScopePhase::Event, None);
++            let nested = Rc::downgrade(&runtime);
++            let error = runtime
++                .with_js(|ctx| {
++                    let open = move || {
++                        let runtime = nested.upgrade().expect("runtime");
++                        scope::with_current(|window, cx| {
++                            drop(scope::enter_runtime(
++                                &runtime,
++                                window,
++                                cx,
++                                ScopePhase::Layout,
++                                None,
++                            ));
++                        });
++                    };
++                    ctx.globals().set("open_scope", Func::from(open))?;
++                    ctx.eval::<(), _>(
++                        "const end = Date.now() + 1000; while (Date.now() < end) open_scope();",
++                    )
++                })
++                .expect_err("the limit stops the loop");
++            assert!(error.to_string().contains("ran for 50 ms"), "{error}");
++        });
++        assert_eq!(runtime.strikes(), 1);
++
++        std::mem::forget(runtime);
++    }
++
++    #[gpui::test]
++    fn a_call_and_its_promise_jobs_share_one_limit(cx: &mut TestAppContext) {
++        cx.update(crate::init);
++        let runtime = ShellRuntime::new_isolated().expect("runtime");
++        runtime.set_limits(
++            crate::EngineLimits::new().with_call_limit(std::time::Duration::from_millis(200)),
++        );
++        let window = cx.add_window(|_, _| Empty);
++        let mut context = VisualTestContext::from_window(*window.deref(), cx);
++        context.update(|window, cx| {
++            let (_scope, _) = scope::enter_runtime(&runtime, window, cx, ScopePhase::Event, None);
++            runtime
++                .with_js(|ctx| {
++                    ctx.eval::<(), _>(
++                        "globalThis.ended = '';
++                         const work = (name) => {
++                           const end = Date.now() + 120;
++                           while (Date.now() < end);
++                           ended += name;
++                         };
++                         work('a');
++                         Promise.resolve().then(() => work('b'));
++                         Promise.resolve().then(() => work('c'));",
++                    )
++                })
++                .expect("the call itself is within the limit");
++            drain_runtime_jobs(&runtime, window, cx);
++        });
++        let ended = runtime
++            .context
++            .with(|ctx| ctx.globals().get::<_, String>("ended"))
++            .expect("read marker");
++        assert_eq!(
++            ended, "ac",
++            "the job after the stopped one has its own time"
++        );
++        assert_eq!(runtime.strikes(), 1);
++
++        std::mem::forget(runtime);
++    }
++
++    /// The loops give up at 1,000 so that a delay which does not wait fails the
++    /// count below instead of hanging the test.
++    #[gpui::test]
++    fn a_delay_of_nothing_still_gives_the_window_back(cx: &mut TestAppContext) {
++        cx.update(crate::init);
++        let runtime = ShellRuntime::new_isolated().expect("runtime");
++        let window = cx.add_window(|_, _| Empty);
++        let mut context = VisualTestContext::from_window(*window.deref(), cx);
++        schedule_from(
++            &runtime,
++            "globalThis.ticks = 0; globalThis.naps = 0;
++             const timer = __timer_every(0, () => { if (++ticks === 1000) timer.cancel(); });
++             __spawn(async () => { while (naps < 1000) { await __sleep(0); naps += 1; } });",
++            &mut context,
++        );
++
++        context
++            .executor()
++            .advance_clock(std::time::Duration::from_millis(5));
++
++        let counted = |name: &str| {
++            runtime
++                .context
++                .with(|ctx| ctx.globals().get::<_, u32>(name))
++                .expect("count")
++        };
++        for name in ["ticks", "naps"] {
++            let count = counted(name);
++            assert!((1..=5).contains(&count), "{count} {name} in 5 ms");
++        }
++
++        std::mem::forget(runtime);
++    }
++
++    #[gpui::test(iterations = 10)]
++    fn jobs_due_together_run_in_order_and_let_the_window_in_between(cx: &mut TestAppContext) {
++        cx.update(crate::init);
++        let runtime = ShellRuntime::new_isolated().expect("runtime");
++        let turns = Rc::new(RefCell::new(String::new()));
++        let job = turns.clone();
++        runtime
++            .with_js(|ctx| {
++                ctx.globals().set(
++                    "job",
++                    Func::from(move |name: String| job.borrow_mut().push_str(&name)),
++                )
++            })
++            .expect("job");
++        let window = cx.add_window(|_, _| Empty);
++        let mut context = VisualTestContext::from_window(*window.deref(), cx);
++        schedule_from(
++            &runtime,
++            "__sleep(10).then(() => job('a'));
++             __sleep(10).then(() => job('b'));
++             __timer_after(10, () => job('c'));",
++            &mut context,
++        );
++        let in_order = context.update(|window, cx| {
++            let (_scope, _) = scope::enter_runtime(&runtime, window, cx, ScopePhase::Event, None);
++            ["1", "2", "3", "4"].map(|name| {
++                runtime
++                    .with_js(|ctx| {
++                        let (promise, resolve, reject) = ctx.promise()?;
++                        ctx.globals().set("settled", promise)?;
++                        ctx.eval::<(), _>(format!("settled.then(() => job('{name}'));"))?;
++                        deferred(&ctx, "settled", resolve, reject)
++                    })
++                    .expect("a promise to settle")
++            })
++        });
++        let window_turn = turns.clone();
++        let due = context
++            .executor()
++            .timer(std::time::Duration::from_millis(10));
++        context
++            .foreground_executor()
++            .spawn(async move {
++                due.await;
++                for settle in in_order {
++                    settle(Ok(()));
++                }
++                for _ in 0..20 {
++                    window_turn.borrow_mut().push('.');
++                    smol::future::yield_now().await;
++                }
++            })
++            .detach();
++        context
++            .executor()
++            .advance_clock(std::time::Duration::from_millis(10));
++        let turns = turns.borrow();
++        let jobs: Vec<&str> = turns.split('.').filter(|jobs| !jobs.is_empty()).collect();
++        assert_eq!(
++            jobs.len(),
++            7,
++            "one job for each turn of the window: {turns}"
++        );
++        assert!(jobs.iter().all(|jobs| jobs.len() == 1), "{turns}");
++        let joined_in_order: String = turns.matches(char::is_numeric).collect();
++        assert_eq!(joined_in_order, "1234", "{turns}");
++
++        std::mem::forget(runtime);
++    }
++
++    #[gpui::test]
++    fn a_job_whose_view_the_job_before_it_closes_never_runs_and_is_forgotten(
++        cx: &mut TestAppContext,
++    ) {
++        use gpui::AppContext as _;
++
++        cx.update(crate::init);
++        let runtime = ShellRuntime::new_isolated().expect("runtime");
++        let window = cx.add_window(|_, _| Empty);
++        let mut context = VisualTestContext::from_window(*window.deref(), cx);
++        let object = runtime.context.with(|ctx| {
++            ViewObject::unscoped(Persistent::save(
++                &ctx,
++                Object::new(ctx.clone()).expect("object"),
++            ))
++        });
++        let view = context.update(|_, cx| cx.new(|_| ScriptView::new(runtime.clone(), object)));
++        let open = Rc::new(RefCell::new(Some(view.clone())));
++        let closing = open.clone();
++        runtime
++            .with_js(|ctx| {
++                let close = Func::from(move || drop(closing.take()));
++                ctx.globals().set("close", close)
++            })
++            .expect("close");
++        let mut promise = |owner, source: &str| {
++            context.update(|window, cx| {
++                let (_scope, _) =
++                    scope::enter_runtime(&runtime, window, cx, ScopePhase::Event, owner);
++                runtime
++                    .with_js(|ctx| {
++                        let (promise, resolve, reject) = ctx.promise()?;
++                        ctx.globals().set("settled", promise)?;
++                        ctx.eval::<(), _>(source)?;
++                        deferred(&ctx, "settled", resolve, reject)
++                    })
++                    .expect("a promise to settle")
++            })
++        };
++        let closes = promise(None, "globalThis.ran = 0; settled.then(close);");
++        let waits = promise(
++            Some(view),
++            "const job = () => { ran += 1; };
++             settled.then(job);
++             __sleep(10).then(job);
++             __timer_after(10, job);
++             __timer_every(10, job);",
++        );
++        assert_eq!(task_count(), 5);
++
++        context.update(|_, _| {
++            closes(Ok(()));
++            waits(Ok(()));
++        });
++        context
++            .executor()
++            .advance_clock(std::time::Duration::from_millis(10));
++        assert!(open.borrow().is_none(), "the first job closed the view");
++        let ran = runtime
++            .context
++            .with(|ctx| ctx.globals().get::<_, u32>("ran"))
++            .expect("read count");
++        assert_eq!(ran, 0, "a job ran after its view had closed");
++        assert_eq!(task_count(), 0);
++
++        std::mem::forget(runtime);
++    }
++
++    #[gpui::test]
++    fn a_repeating_timer_ends_with_its_engine(cx: &mut TestAppContext) {
++        cx.update(crate::init);
++        let runtime = ShellRuntime::new_isolated().expect("runtime");
++        runtime.set_limits(
++            crate::EngineLimits::new()
++                .with_call_limit(std::time::Duration::from_millis(20))
++                .with_strike_limit(1),
++        );
++        let window = cx.add_window(|_, _| Empty);
++        let mut context = VisualTestContext::from_window(*window.deref(), cx);
++        schedule_from(
++            &runtime,
++            "__timer_every(10, () => { while (true) {} });",
++            &mut context,
++        );
++        assert_eq!(task_count(), 1);
++
++        context
++            .executor()
++            .advance_clock(std::time::Duration::from_millis(10));
++        assert!(
++            runtime.retirement().is_some(),
++            "the tick retires the engine"
++        );
++        context
++            .executor()
++            .advance_clock(std::time::Duration::from_millis(10));
++        assert_eq!(task_count(), 0, "a retired engine's timer keeps waking");
++
++        std::mem::forget(runtime);
++    }
++
      #[gpui::test]
      fn cancelling_a_policy_drops_its_queued_render_drain(cx: &mut TestAppContext) {
          cx.update(crate::init);
+diff --git a/crates/shell/src/engine/quickjs/theme_api.rs b/crates/shell/src/engine/quickjs/theme_api.rs
+index 16fc7fc6..152a3e4e 100644
+--- a/crates/shell/src/engine/quickjs/theme_api.rs
++++ b/crates/shell/src/engine/quickjs/theme_api.rs
+@@ -104,6 +104,7 @@ pub fn install(ctx: &Ctx<'_>, module: &Object<'_>) -> JsResult<()> {
+ }
+ 
+ fn set_theme<'js>(ctx: Ctx<'js>, value: Value<'js>) -> JsResult<()> {
++    super::window_api::window_gate(&ctx, "set_theme(theme)")?;
+     if matches!(
+         crate::scope::current_phase(),
+         Some(crate::scope::ScopePhase::Render) | Some(crate::scope::ScopePhase::Layout)
 diff --git a/crates/shell/src/engine/quickjs/window_api.rs b/crates/shell/src/engine/quickjs/window_api.rs
 index 6971fd8a..c6195b33 100644
 --- a/crates/shell/src/engine/quickjs/window_api.rs
@@ -1007,7 +1771,7 @@ index 39cc6177..398224eb 100644
  
  /// The window an application opens in. `window_size` is the manifest's
 diff --git a/crates/shell/src/lib.rs b/crates/shell/src/lib.rs
-index 83d29496..3da6ffa4 100644
+index 83d29496..81f3a00a 100644
 --- a/crates/shell/src/lib.rs
 +++ b/crates/shell/src/lib.rs
 @@ -120,7 +120,7 @@ pub use component_registry::{
@@ -1019,6 +1783,106 @@ index 83d29496..3da6ffa4 100644
  pub use error::ShellError;
  #[cfg(not(feature = "gpui-fast"))]
  pub use gpui;
+@@ -133,7 +133,7 @@ pub use runtime::{
+     ExitHandler, ExitRequest, clear_exit_handler, failure_surface, on_exit_request,
+     resolve_app_root,
+ };
+-pub use scope::{ScopePhase, with_current_app};
++pub use scope::{ScopePhase, take_keyboard, with_current_app};
+ pub use snapshot::RenderSnapshot;
+ pub use view::ScriptView;
+ pub use watch::Watcher;
+diff --git a/crates/shell/src/materialize.rs b/crates/shell/src/materialize.rs
+index 9fffd133..38794987 100644
+--- a/crates/shell/src/materialize.rs
++++ b/crates/shell/src/materialize.rs
+@@ -1394,8 +1394,11 @@ fn materialize_component(
+         Component::Collapsible => {
+             components::collapsible::collapsible(refinement, behavior, states, slots, children)
+         }
+-        Component::Popover(id) => {
+-            components::popover::popover(runtime, id, refinement, behavior, states, slots, children)
++        Component::Popover(spec) => {
++            let focus = spec.policy.may_take_focus(window, cx);
++            components::popover::popover(
++                runtime, spec.id, focus, refinement, behavior, states, slots, children,
++            )
+         }
+         Component::HoverCard(id) => components::popover::hover_card(
+             runtime, id, refinement, behavior, states, slots, children,
+@@ -1521,6 +1524,7 @@ fn materialize_component(
+                 .w_full()
+                 .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                     focus_target.update(cx, |state, cx| state.focus(window, cx));
++                    window.prevent_default();
+                 });
+ 
+             frame.style().refine(&refinement);
+@@ -1783,6 +1787,7 @@ where
+             let runtime = Rc::downgrade(runtime);
+             let bounds = Rc::clone(&bounds);
+             element = element.on_mouse_down(button, move |event, window, cx| {
++                let _answering = crate::scope::answer_person(crate::scope::Did::Press);
+                 dispatch_mouse_button(&runtime, callback, event, bounds.get(), window, cx);
+             });
+         }
+@@ -2409,7 +2414,7 @@ fn motion_element_id(
+         | Component::Toggle(id)
+         | Component::RadioGroup(id)
+         | Component::ToggleGroup(id)
+-        | Component::Popover(id)
++        | Component::Popover(crate::spec::PopoverSpec { id, .. })
+         | Component::HoverCard(id)
+         | Component::Popup(id)
+         | Component::Select(id)
+diff --git a/crates/shell/src/materialize/components/otp_input.rs b/crates/shell/src/materialize/components/otp_input.rs
+index 09e6ad6b..9435edbb 100644
+--- a/crates/shell/src/materialize/components/otp_input.rs
++++ b/crates/shell/src/materialize/components/otp_input.rs
+@@ -184,6 +184,7 @@ pub(in crate::materialize) fn otp_input(
+             // gaps between the cells.
+             .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                 focus_target.update(cx, |state, cx| state.focus(window, cx));
++                window.prevent_default();
+             })
+             .map(
+                 |cell| match cell_content(&value, index, masked, active, caret_visible) {
+diff --git a/crates/shell/src/materialize/components/popover.rs b/crates/shell/src/materialize/components/popover.rs
+index 4cb3d906..28769cda 100644
+--- a/crates/shell/src/materialize/components/popover.rs
++++ b/crates/shell/src/materialize/components/popover.rs
+@@ -136,9 +136,11 @@ pub(in crate::materialize) fn popup(
+ /// A click-driven anchored surface. Controlled through `open` and
+ /// `on_open_change`, exactly as a `Checkbox` is controlled through `checked`
+ /// and `on_change`.
++#[allow(clippy::too_many_arguments)]
+ pub(in crate::materialize) fn popover(
+     runtime: &Rc<ShellRuntime>,
+     id: String,
++    focus_on_open: bool,
+     refinement: StyleRefinement,
+     behavior: Behavior,
+     states: StateStyles,
+@@ -171,6 +173,7 @@ pub(in crate::materialize) fn popover(
+ 
+     Popover::new(SharedString::from(id))
+         .default_open(behavior.default_open)
++        .focus_on_open(focus_on_open)
+         .when_some(trigger, |popover, trigger| {
+             // `trigger` rather than `trigger_with` needs a `Selectable`, which a
+             // materialized `AnyElement` is not. The hidden builder exists for
+diff --git a/crates/shell/src/materialize/components/textarea.rs b/crates/shell/src/materialize/components/textarea.rs
+index 1b02a975..f50565e6 100644
+--- a/crates/shell/src/materialize/components/textarea.rs
++++ b/crates/shell/src/materialize/components/textarea.rs
+@@ -52,6 +52,7 @@ pub(in crate::materialize) fn textarea(
+         .w_full()
+         .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+             focus_target.update(cx, |state, cx| state.focus(window, cx));
++            window.prevent_default();
+         });
+ 
+     frame.style().refine(&refinement);
 diff --git a/crates/shell/src/plugin.rs b/crates/shell/src/plugin.rs
 index cb1b64f1..cb7a6163 100644
 --- a/crates/shell/src/plugin.rs
@@ -1067,10 +1931,65 @@ index cb1b64f1..cb7a6163 100644
              assert!(
                  schema.contains(grant),
 diff --git a/crates/shell/src/policy.rs b/crates/shell/src/policy.rs
-index 2194bfc6..5b3a2756 100644
+index 2194bfc6..5be0a57c 100644
 --- a/crates/shell/src/policy.rs
 +++ b/crates/shell/src/policy.rs
-@@ -263,6 +263,16 @@ pub fn update_default(edit: impl FnOnce(Policy) -> Policy) {
+@@ -49,6 +49,8 @@ use std::{
+     rc::Rc,
+ };
+ 
++use gpui::{App, FocusHandle, Window};
++
+ use crate::{
+     capability::Capabilities,
+     host_modules::{HostModule, HostModules},
+@@ -106,6 +108,9 @@ pub struct Policy {
+     /// process. Shared across copies of a policy for the same reason the other
+     /// two are: one application, one storage.
+     session: Rc<RefCell<Option<Storage>>>,
++    /// The part of the window this script's view fills. See
++    /// [`Policy::with_focus_scope`].
++    focus_scope: Option<FocusHandle>,
+ }
+ 
+ impl Default for Policy {
+@@ -124,6 +129,7 @@ impl Policy {
+             modules: Rc::new(RefCell::new(Rc::new(HostModules::default()))),
+             store: Rc::new(RefCell::new(None)),
+             session: Rc::new(RefCell::new(Some(Storage::in_memory()))),
++            focus_scope: None,
+         }
+     }
+ 
+@@ -213,6 +219,27 @@ impl Policy {
+         self
+     }
+ 
++    /// Names the handle tracked by the element the host puts the view in.
++    ///
++    /// Without [`Capabilities::window`], script may take the keyboard only while
++    /// the focus is already inside that element, or while it answers a click, a
++    /// press or a key the person made in the view. Any other `focus()` does
++    /// nothing, so a timer cannot take the keyboard from the view beside it.
++    pub fn with_focus_scope(mut self, scope: FocusHandle) -> Self {
++        self.focus_scope = Some(scope);
++        self
++    }
++
++    /// Whether the current call may move the keyboard into its own view.
++    pub(crate) fn may_take_focus(&self, window: &Window, cx: &App) -> bool {
++        self.capabilities.may_control_window()
++            || crate::scope::answers_person().is_some()
++            || self
++                .focus_scope
++                .as_ref()
++                .is_some_and(|scope| scope.contains_focused(window, cx))
++    }
++
+     pub fn capabilities(&self) -> &Capabilities {
+         &self.capabilities
+     }
+@@ -263,6 +290,16 @@ pub fn update_default(edit: impl FnOnce(Policy) -> Policy) {
      });
  }
  
@@ -1087,11 +2006,177 @@ index 2194bfc6..5b3a2756 100644
  /// The policy a view is created with.
  pub fn default() -> Rc<Policy> {
      DEFAULT.with(|current| current.borrow().clone())
+@@ -291,6 +328,7 @@ impl Policy {
+             modules: self.modules.clone(),
+             store: self.store.clone(),
+             session: self.session.clone(),
++            focus_scope: self.focus_scope.clone(),
+         }
+     }
+ }
+diff --git a/crates/shell/src/scope.rs b/crates/shell/src/scope.rs
+index 1c74ae62..b8c784cb 100644
+--- a/crates/shell/src/scope.rs
++++ b/crates/shell/src/scope.rs
+@@ -87,6 +87,7 @@ thread_local! {
+     static STACK: RefCell<Vec<Frame>> = const { RefCell::new(Vec::new()) };
+     static NEXT_GENERATION: Cell<u64> = const { Cell::new(1) };
+     static HOST_CONTEXT_BORROWED: Cell<bool> = const { Cell::new(false) };
++    static ANSWERS: Cell<Option<Did>> = const { Cell::new(None) };
+ }
+ 
+ struct HostContextBorrow;
+@@ -322,11 +323,69 @@ pub fn current_generation() -> Option<u64> {
+     STACK.with(|stack| stack.borrow().last().map(|frame| frame.generation))
+ }
+ 
++/// The generation of the outermost scope, if any.
++pub(crate) fn outermost_generation() -> Option<u64> {
++    STACK.with(|stack| stack.borrow().first().map(|frame| frame.generation))
++}
++
+ /// The phase of the innermost scope, if any.
+ pub fn current_phase() -> Option<ScopePhase> {
+     STACK.with(|stack| stack.borrow().last().map(|frame| frame.phase))
+ }
+ 
++/// What the person did in the calling view.
++#[derive(Clone, Copy, PartialEq, Eq)]
++pub(crate) enum Did {
++    /// Pressed a button that is still down.
++    Press,
++    ClickOrKey,
++}
++
++/// Marks the script calls below it as the answer to something the person did in
++/// the calling view. See [`answer_person`].
++pub(crate) struct AnsweringPerson {
++    outer: Option<Did>,
++}
++
++impl Drop for AnsweringPerson {
++    fn drop(&mut self) {
++        ANSWERS.with(|answers| answers.set(self.outer));
++    }
++}
++
++/// Opened around the delivery of a click, a press or a key, and by nothing else:
++/// a hover, a press outside the element or a timer is not a person choosing this
++/// view, so none of them lets script take the keyboard.
++pub(crate) fn answer_person(did: Did) -> AnsweringPerson {
++    AnsweringPerson {
++        outer: ANSWERS.with(|answers| answers.replace(Some(did))),
++    }
++}
++
++/// What the script is answering, if a person did something.
++pub(crate) fn answers_person() -> Option<Did> {
++    ANSWERS.with(Cell::get)
++}
++
++/// Every script call that moves the keyboard, a host component's own included.
++/// One the calling policy does not allow does nothing rather than throw, because
++/// where the focus was is not something the script could have known.
++///
++/// One that answers a press claims it, or the first focusable parent of the
++/// pressed element would take the keyboard straight back.
++pub fn take_keyboard(
++    window: &mut Window,
++    cx: &mut App,
++    focus: impl FnOnce(&mut Window, &mut App),
++) {
++    if policy().may_take_focus(window, cx) {
++        focus(window, cx);
++        if answers_person() == Some(Did::Press) {
++            window.prevent_default();
++        }
++    }
++}
++
+ /// Runs `f` with the innermost scope's `App`, whatever its generation.
+ ///
+ /// Used by conversions that need to read globals (theme tokens) while a script
+diff --git a/crates/shell/src/spec.rs b/crates/shell/src/spec.rs
+index f90025cf..cd8d407a 100644
+--- a/crates/shell/src/spec.rs
++++ b/crates/shell/src/spec.rs
+@@ -244,6 +244,29 @@ impl PartialEq for TextViewSpec {
+     }
+ }
+ 
++/// A popover keeps the authority of the script that described it, because its
++/// surface opens in a later native phase, after the script scope ends.
++#[derive(Clone)]
++pub(crate) struct PopoverSpec {
++    pub(crate) id: String,
++    pub(crate) policy: Rc<crate::policy::Policy>,
++}
++
++impl std::fmt::Debug for PopoverSpec {
++    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
++        formatter
++            .debug_struct("PopoverSpec")
++            .field("id", &self.id)
++            .finish_non_exhaustive()
++    }
++}
++
++impl PartialEq for PopoverSpec {
++    fn eq(&self, other: &Self) -> bool {
++        self.id == other.id && Rc::ptr_eq(&self.policy, &other.policy)
++    }
++}
++
+ /// Which constructor produced a node.
+ #[derive(Clone, Debug, PartialEq)]
+ pub(crate) enum Component {
+@@ -411,7 +434,7 @@ pub(crate) enum Component {
+     /// A click-driven anchored surface with a `trigger` slot and a `content`
+     /// slot. Controlled: the script holds the open state and is told when the
+     /// pointer changed it.
+-    Popover(String),
++    Popover(PopoverSpec),
+     /// A hover-driven anchored surface with the same two slots. It owns its own
+     /// open state, so there is nothing to control — only how long the pointer
+     /// has to rest before it appears and after it leaves.
+@@ -1396,7 +1419,7 @@ impl SpecArena {
+             | Component::Toggle(value)
+             | Component::RadioGroup(value)
+             | Component::ToggleGroup(value)
+-            | Component::Popover(value)
++            | Component::Popover(PopoverSpec { id: value, .. })
+             | Component::HoverCard(value)
+             | Component::Popup(value)
+             | Component::Select(value)
 diff --git a/crates/shell/src/tests/render.rs b/crates/shell/src/tests/render.rs
-index 053ec66a..869fc129 100644
+index 053ec66a..4fa5d100 100644
 --- a/crates/shell/src/tests/render.rs
 +++ b/crates/shell/src/tests/render.rs
-@@ -7559,6 +7559,7 @@ export default class Bar extends View {
+@@ -5567,6 +5567,7 @@ fn theme_tokens_resolve_outside_a_call_scope(cx: &mut TestAppContext) {
+ #[gpui::test]
+ fn javascript_can_replace_the_active_gpui_base_theme(cx: &mut TestAppContext) {
+     cx.update(|cx| crate::init(cx));
++    crate::policy::grant_window_control();
+     let runtime = ShellRuntime::new_isolated().expect("runtime");
+     cx.update(|cx| runtime.set_global(cx));
+     let source = r##"
+@@ -5618,6 +5619,7 @@ export default class ThemeSwitch extends View {
+ #[gpui::test]
+ fn javascript_can_state_the_type_scale(cx: &mut TestAppContext) {
+     cx.update(|cx| crate::init(cx));
++    crate::policy::grant_window_control();
+     let runtime = ShellRuntime::new_isolated().expect("runtime");
+     cx.update(|cx| runtime.set_global(cx));
+     let source = r##"
+@@ -5682,6 +5684,7 @@ export default class TypeScale extends View {
+ #[gpui::test]
+ fn a_type_scale_of_zero_is_refused(cx: &mut TestAppContext) {
+     cx.update(|cx| crate::init(cx));
++    crate::policy::grant_window_control();
+     let runtime = ShellRuntime::new_isolated().expect("runtime");
+     cx.update(|cx| runtime.set_global(cx));
+     let source = r##"
+@@ -7559,6 +7562,7 @@ export default class Bar extends View {
  #[gpui::test]
  fn a_script_binds_a_chord_and_the_action_reaches_its_handler(cx: &mut TestAppContext) {
      cx.update(|cx| crate::init(cx));
@@ -1099,7 +2184,7 @@ index 053ec66a..869fc129 100644
  
      let runtime = ShellRuntime::new_isolated().expect("runtime");
      cx.update(|cx| runtime.set_global(cx));
-@@ -7900,6 +7901,7 @@ export default class Picker extends View {
+@@ -7900,6 +7904,7 @@ export default class Picker extends View {
  #[gpui::test]
  fn every_added_script_api_is_reachable_under_its_documented_name(cx: &mut TestAppContext) {
      cx.update(|cx| crate::init(cx));
@@ -1107,7 +2192,7 @@ index 053ec66a..869fc129 100644
  
      let runtime = ShellRuntime::new_isolated().expect("runtime");
      cx.update(|cx| runtime.set_global(cx));
-@@ -8260,6 +8262,7 @@ export default class People extends View {
+@@ -8260,6 +8265,7 @@ export default class People extends View {
  #[gpui::test]
  fn an_unclaimed_action_carries_on_to_an_outer_element(cx: &mut TestAppContext) {
      cx.update(|cx| crate::init(cx));
@@ -1115,7 +2200,180 @@ index 053ec66a..869fc129 100644
  
      let runtime = ShellRuntime::new_isolated().expect("runtime");
      cx.update(|cx| runtime.set_global(cx));
-@@ -10764,6 +10767,7 @@ export default class LargeLists extends View {
+@@ -8903,6 +8909,172 @@ export default class Form extends View {
+     );
+ }
+ 
++const KEYBOARD_TAKER: &str = r#"
++import { View, div } from "gpui-kit";
++import { OtpState, OtpInput } from "gpui-base";
++
++export default class Taker extends View {
++  init(_props, cx) {
++    this.field = cx.focus_handle();
++    this.code = OtpState.new(4);
++    cx.timer.every(10, () => { this.code.focus(); this.field.focus(); });
++  }
++
++  render() {
++    const take = () => this.field.focus();
++    return div()
++      .size_full()
++      .on_mouse_down_out(take)
++      .child(div().id("click").h(20).on_click(take))
++      .child(div().id("press").h(20).on_mouse_down("left", (_event, cx) => {
++        cx.stop_propagation();
++        take();
++      }))
++      .child(div().id("hover").h(20).on_hover(take))
++      .child(div().id("field").h(20).track_focus(this.field).on_key_down(() => this.code.focus()))
++      .child(OtpInput.new(this.code));
++  }
++}
++"#;
++
++/// A script view in the element its host tracks, beside a view of the host's own.
++struct Neighbours {
++    view: gpui::Entity<ScriptView>,
++    around: gpui::FocusHandle,
++    neighbour: gpui::FocusHandle,
++}
++
++impl gpui::Render for Neighbours {
++    fn render(
++        &mut self,
++        _: &mut gpui::Window,
++        _: &mut gpui::Context<Self>,
++    ) -> impl gpui::IntoElement {
++        use gpui::{InteractiveElement as _, Styled as _, div};
++        div()
++            .flex()
++            .size_full()
++            .child(
++                div()
++                    .track_focus(&self.around)
++                    .w(px(200.))
++                    .h_full()
++                    .child(self.view.clone()),
++            )
++            .child(div().track_focus(&self.neighbour).size(px(100.)))
++    }
++}
++
++struct Keyboard {
++    context: VisualTestContext,
++    around: gpui::FocusHandle,
++    neighbour: gpui::FocusHandle,
++    field: gpui::FocusHandle,
++}
++
++impl Keyboard {
++    fn open(cx: &mut TestAppContext, policy: impl FnOnce(&gpui::FocusHandle) -> Policy) -> Self {
++        cx.update(crate::init);
++        let (around, neighbour) = cx.update(|cx| (cx.focus_handle(), cx.focus_handle()));
++        let policy = Rc::new(policy(&around));
++        let runtime = ShellRuntime::new_isolated().expect("runtime");
++        let view_type = runtime.load_source("taker", KEYBOARD_TAKER).expect("load");
++        let entered = Rc::clone(&runtime);
++        let (tracked, beside) = (around.clone(), neighbour.clone());
++        let window = cx.add_window(move |window, cx| Neighbours {
++            view: entered
++                .instantiate_view_with_policy(&view_type, policy, window, cx)
++                .expect("instantiate"),
++            around: tracked,
++            neighbour: beside,
++        });
++        let field = runtime.entities().focus_handles()[0].clone();
++        let mut keyboard = Self {
++            context: VisualTestContext::from_window(*window.deref(), cx),
++            around,
++            neighbour,
++            field,
++        };
++        keyboard.leave();
++        keyboard
++    }
++
++    fn focused(&mut self) -> Option<gpui::FocusHandle> {
++        self.context.update(|window, cx| {
++            window.draw(cx).clear(cx);
++            window.focused(cx)
++        })
++    }
++
++    fn leave(&mut self) {
++        let neighbour = self.neighbour.clone();
++        self.context
++            .update(|window, cx| window.focus(&neighbour, cx));
++        assert_eq!(self.focused(), Some(neighbour));
++    }
++
++    fn tick(&mut self) {
++        self.context
++            .executor()
++            .advance_clock(std::time::Duration::from_millis(10));
++    }
++
++    #[track_caller]
++    fn is_in(&mut self, handle: impl FnOnce(&Self) -> &gpui::FocusHandle, after: &str) {
++        let focused = self.focused();
++        assert_eq!(focused.as_ref(), Some(handle(self)), "after {after}");
++    }
++}
++
++/// Without the window grant, a script takes the keyboard only from itself or
++/// when the person presses in its view.
++#[gpui::test]
++fn a_script_takes_the_keyboard_only_when_the_person_is_in_its_view(cx: &mut TestAppContext) {
++    let mut keyboard = Keyboard::open(cx, |around| Policy::new().with_focus_scope(around.clone()));
++
++    keyboard.tick();
++    keyboard.is_in(|on| &on.neighbour, "a timer");
++    let hovered = point(px(10.), px(50.));
++    keyboard
++        .context
++        .simulate_mouse_move(hovered, None, Modifiers::default());
++    keyboard.is_in(|on| &on.neighbour, "a hover");
++    let outside = point(px(400.), px(10.));
++    keyboard
++        .context
++        .simulate_click(outside, Modifiers::default());
++    keyboard.is_in(|on| &on.neighbour, "a press outside the view");
++
++    let pressed = point(px(10.), px(30.));
++    keyboard
++        .context
++        .simulate_mouse_down(pressed, gpui::MouseButton::Left, Modifiers::default());
++    keyboard.is_in(|on| &on.field, "a press");
++
++    let around = keyboard.around.clone();
++    keyboard
++        .context
++        .update(|window, cx| window.focus(&around, cx));
++    keyboard.is_in(|on| &on.around, "the host's own focus");
++    keyboard.tick();
++    keyboard.is_in(|on| &on.field, "a timer with the person in the view");
++}
++
++/// A host that names no focus scope still gets the person's own events.
++#[gpui::test]
++fn a_click_or_a_key_moves_the_keyboard_without_a_focus_scope(cx: &mut TestAppContext) {
++    let mut keyboard = Keyboard::open(cx, |_| Policy::new());
++
++    keyboard
++        .context
++        .simulate_click(point(px(10.), px(10.)), Modifiers::default());
++    keyboard.is_in(|on| &on.field, "a click");
++    keyboard.context.simulate_keystrokes("a");
++    let after_key = keyboard.focused();
++    assert_ne!(after_key, Some(keyboard.field), "after a key");
++    assert_ne!(after_key, Some(keyboard.around), "after a key");
++}
++
+ /// `is_focused()` answers about the element the handle was given to.
+ ///
+ /// The round trip is the whole point of a script-owned handle: the script asks
+@@ -10764,6 +10936,7 @@ export default class LargeLists extends View {
  #[gpui::test]
  fn a_dialog_rebuilds_from_the_state_it_closes_over(cx: &mut TestAppContext) {
      cx.update(|cx| crate::init(cx));

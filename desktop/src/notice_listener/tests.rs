@@ -187,9 +187,10 @@ fn run(first: String, steps: impl AsyncFnOnce(Scene, &mut AsyncApp) + 'static) {
                     Ok(HostValue::Null)
                 },
             );
-            let _guard =
-                crate::host::LoadGuard::enter(Policy::new().with_host_module(module).unwrap())
-                    .unwrap();
+            let _guard = crate::load_guard::LoadGuard::enter(
+                Policy::new().with_host_module(module).unwrap(),
+            )
+            .unwrap();
             let package = scratch();
             fs::write(package.join("main.js"), first).unwrap();
             let watching = Rc::new(RefCell::new(None));

@@ -215,7 +215,7 @@ export class CreationPicker {
             `create-manifest-${declared.id}`,
             `Create ${declared.name} ${entity}`,
           )
-            .child(Marker.new("create-manifest", declared.id))
+            .child(Marker.new("create-manifest", declared.id, declared.name))
             .child(declared.name)
             .on_click((_event, cx) => {
               if (this.current !== opening) return;

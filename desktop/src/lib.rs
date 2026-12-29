@@ -14,12 +14,14 @@ mod diagnostics;
 mod host;
 mod inspect;
 mod lifecycle;
+mod load_guard;
 mod manifest_view;
 mod measure;
 mod notice_listener;
 mod occluding;
 mod platform;
 mod quit;
+mod script_vessel;
 mod settings_bridge;
 mod shipped;
 mod source_snapshot;
@@ -280,7 +282,9 @@ pub fn run(profile: PathBuf, session: String, inspect: Option<PathBuf>) -> Resul
                     cx,
                 );
                 cx.new(|cx| {
-                    ShellRoot::new(canvas.into(), window, cx).with_native_overlay(avatar_view)
+                    ShellRoot::new(canvas.into(), window, cx)
+                        .with_native_overlay(avatar_view)
+                        .with_content_keeping_itself()
                 })
             });
             match opened {

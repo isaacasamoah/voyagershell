@@ -2,10 +2,10 @@
   { "crate": "atomic-waker", "version": "1.1.2", "file": "LICENSE-THIRD-PARTY" },
   { "crate": "futures-lite", "version": "2.6.1", "file": "LICENSE-THIRD-PARTY" },
   { "crate": "parking", "version": "2.2.1", "file": "LICENSE-THIRD-PARTY" },
-  { "crate": "quickjs-jit-stdlib", "version": "0.14.1", "file": "NOTICE" },
+  { "crate": "quickjs-jit-stdlib", "version": "0.14.2", "file": "NOTICE" },
   {
     "crate": "quickjs-jit-sys",
-    "version": "0.14.1",
+    "version": "0.14.2",
     "file": "vendor/wasi-libc/NOTICE.md"
   },
   { "crate": "security-framework", "version": "3.7.0", "file": "THIRD_PARTY" },

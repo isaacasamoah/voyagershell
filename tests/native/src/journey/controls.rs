@@ -466,6 +466,40 @@ pub(super) fn vessel_packages() -> Controls<super::vessel_packages::Case> {
     ROWS
 }
 
+pub(super) fn vessel_script() -> Controls<super::vessel_script::Case> {
+    use super::vessel_script as j;
+    type K = j::Case;
+    const ROWS: Controls<K> = &[
+        Control::of("vessel-script", j::CONTROL)
+            .on(&["a saved edit appeared with nothing done in the app"]),
+        Control::of("vessel-script-broken-replaces", K::BrokenEdit)
+            .on(&["the last good version stayed drawn and its button still counted"]),
+        Control::of("vessel-script-limits", K::StuckScript).on(&[
+            "the endless loop was stopped with its reason and a Reload button inside the Vessel",
+        ]),
+        Control::of("vessel-script-focus-unbound", K::Popover)
+            .picking(&[K::Popover])
+            .on(&["the terminal ran the line typed after the popover opened"]),
+        Control::of("vessel-script-field-focus", K::Search)
+            .picking(&[K::Search])
+            .on(&["the terminal ran the line typed after the search Vessel was saved"]),
+        Control::of("vessel-script-frame-focus", K::Press)
+            .picking(&[K::Press])
+            .on(&["the field heard the key typed after the press"]),
+        Control::of("vessel-script-canvas-kept", K::Unchanged)
+            .picking(&[K::Unchanged])
+            .on(&["the script Vessel kept its rows while the terminal beside it printed"]),
+        Control::of("vessel-script-package-change-unseen", K::PackageRemoved)
+            .picking(&[K::PackageRemoved])
+            .on(&[
+                "the open Vessel stopped drawing its script and said that its type isn't installed",
+            ]),
+        Control::of("vessel-script-closed-keeps-view", K::Closing)
+            .on(&["reopening the closed Vessel started its script again from 0"]),
+    ];
+    ROWS
+}
+
 pub(super) fn core_failures_and_refusals() -> Controls<super::core_failures_and_refusals::Case> {
     use super::core_failures_and_refusals as j;
     type K = j::Case;

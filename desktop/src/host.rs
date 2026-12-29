@@ -7,17 +7,14 @@ use std::{
 };
 use voyager_app::core::RefusalKind;
 
-use anyhow::{Context as _, Result, bail};
+use anyhow::{Context as _, Result};
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    App, Context, Entity, IntoElement, ParentElement, Render, StyleRefinement, Styled,
-    Subscription, Task, Window, div, rgb,
+    App, Context, Entity, IntoElement, ParentElement, Render, Styled, Subscription, Task, Window,
+    div, rgb,
 };
 use gpui_base::{ColorTokens, ThemeAppearance};
-use gpui_shell::{
-    Capabilities, HostValue, ShellRoot, ShellRuntime, Watcher,
-    policy::{self, Policy},
-};
+use gpui_shell::{Capabilities, HostValue, ShellRoot, ShellRuntime, Watcher, policy::Policy};
 use voyager_app::{
     client::{Client, WorkspaceNotice},
     core::{Error, Viewer},
@@ -30,12 +27,11 @@ use voyager_contract::{Context as WorkspaceContext, Request};
 
 use crate::banner;
 use crate::bridge::{Bridge, decimal};
+use crate::load_guard::LoadGuard;
 use crate::settings_bridge;
 use crate::shipped::{Fallback, StandardCanvas};
 use crate::terminal::Viewers;
 use crate::theme_file::{Theme, apply_theme, projection, theme};
-
-thread_local! { static LOADING: Cell<bool> = const { Cell::new(false) }; }
 
 type SharedTheme = Rc<RefCell<Result<Theme>>>;
 
@@ -51,25 +47,6 @@ fn install_viewer(viewers: &Viewers, content: &str, viewer: Viewer) -> Result<()
     }
     viewers.insert(content.into(), viewer);
     Ok(())
-}
-
-pub(crate) struct LoadGuard;
-
-impl LoadGuard {
-    pub(crate) fn enter(bound: Policy) -> Result<Self> {
-        if LOADING.with(|loading| loading.replace(true)) {
-            bail!("Nested package load is not allowed");
-        }
-        policy::set_default(bound);
-        Ok(Self)
-    }
-}
-
-impl Drop for LoadGuard {
-    fn drop(&mut self) {
-        policy::set_default(Policy::new());
-        LOADING.with(|loading| loading.set(false));
-    }
 }
 
 struct WorkspaceBinding {
@@ -413,6 +390,7 @@ fn load_shipped(
 
 pub struct CanvasHost {
     root: Option<Entity<ShellRoot>>,
+    content_host: crate::content_host::Host,
     standard: StandardCanvas,
     _watch: Option<Watcher>,
     _avatar: Option<gpui::Subscription>,
@@ -483,12 +461,13 @@ impl CanvasHost {
             turn,
         };
         let decorated = workspace_binding.decorated.clone();
+        let content_host = workspace_binding.content_host.clone();
         let current = Rc::new(RefCell::new(theme(&initial_theme)));
         let base = gpui_base::Theme::global_mut(cx);
         base.appearance = ThemeAppearance::Dark;
         base.tokens.colors = ColorTokens::dark();
         let theme_error = match current.borrow().as_ref() {
-            Ok(value) => apply_theme(value, cx)
+            Ok(value) => apply_theme(value, window, cx)
                 .err()
                 .map(|error| format!("{error:#}")),
             Err(error) => Some(format!("{error:#}")),
@@ -531,6 +510,7 @@ impl CanvasHost {
         let changed_revision = workspace_binding.notice.clone();
         let changed_activity = workspace_binding.activity.clone();
         let changed_runtime = runtime.clone();
+        let changed_content = workspace_binding.content_host.clone();
         let changed_notices = notices.clone();
         let notice_window = window.window_handle();
         let notice_task = cx.spawn(async move |_, cx| notices.deliver_to(notice_window, cx).await);
@@ -559,7 +539,11 @@ impl CanvasHost {
                     match next {
                         Ok(notice) => {
                             after = Some(notice);
-                            changed_revision.set(notice);
+                            let last = changed_revision.replace(notice);
+                            if last.package_revision != notice.package_revision {
+                                changed_content.look_up_again();
+                            }
+                            changed_content.drop_closed(cx);
                             if let Some(activity) = activity {
                                 *changed_activity.borrow_mut() = activity;
                             }
@@ -639,7 +623,7 @@ impl CanvasHost {
                                 .context("Reading theme")
                                 .and_then(|bytes| theme(&bytes));
                             match parsed.and_then(|value| {
-                                apply_theme(&value, cx)?;
+                                apply_theme(&value, window, cx)?;
                                 Ok(value)
                             }) {
                                 Ok(value) => {
@@ -709,6 +693,7 @@ impl CanvasHost {
         });
         Self {
             root,
+            content_host,
             standard,
             _watch: watch,
             _avatar: avatar_observe,
@@ -741,11 +726,10 @@ impl Render for CanvasHost {
         crate::diagnostics::redraw::record("canvas_renders", 1);
         let content = self.root.as_ref().map(|root| {
             let view = root.read(cx).content().clone();
-            if window.is_a11y_active() {
+            if self.content_host.shows_a_script() {
                 view.into_any_element()
             } else {
-                view.cached(StyleRefinement::default().size_full())
-                    .into_any_element()
+                crate::content_host::kept(view, window)
             }
         });
         self.decorated.update(window);
@@ -778,38 +762,8 @@ impl Render for CanvasHost {
 
 #[cfg(test)]
 mod tests {
-    use super::{LoadGuard, RefusalKind, ShellRuntime, install_viewer};
-    use gpui_shell::{
-        Capabilities,
-        policy::{self, Policy},
-    };
+    use super::{RefusalKind, ShellRuntime, install_viewer};
     use std::fs;
-
-    #[test]
-    fn content_load_scope_restores_deny_after_normal_error_and_unwind() {
-        let bound = || {
-            Policy::new()
-                .with_application("first")
-                .with_capabilities(Capabilities::new().network_hosts(["example.test".to_owned()]))
-        };
-        let guard = LoadGuard::enter(bound()).unwrap();
-        assert!(policy::default().capabilities().may_reach("example.test"));
-        assert!(LoadGuard::enter(Policy::new().with_application("second")).is_err());
-        drop(guard);
-        assert!(!policy::default().capabilities().may_reach("example.test"));
-        let fail = || -> anyhow::Result<()> {
-            let _guard = LoadGuard::enter(bound())?;
-            anyhow::bail!("load failed")
-        };
-        assert!(fail().is_err());
-        assert!(!policy::default().capabilities().may_reach("example.test"));
-        let _ = std::panic::catch_unwind(|| {
-            let _guard = LoadGuard::enter(bound()).unwrap();
-            panic!("load failed");
-        });
-        assert!(!policy::default().capabilities().may_reach("example.test"));
-        assert!(LoadGuard::enter(Policy::new()).is_ok());
-    }
 
     #[test]
     fn workspace_builtin_imports_link_in_real_quickjs() {
