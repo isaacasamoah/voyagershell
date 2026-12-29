@@ -38,24 +38,6 @@ fn the_same_vessel_id_in_another_session_is_another_author_and_is_not_placed_her
 }
 
 #[test]
-fn an_entry_for_someone_is_refused_while_nothing_is_delivered_and_a_link_is_kept() {
-    let profile = Profile::new();
-    let bus = profile.open();
-    let first = sent(&bus, &author(), &graph());
-    let held = profile.held();
-    let mut addressed = finish("git-graph");
-    addressed["to"] = json!("person");
-    let message = refusal(&bus, &author(), &addressed);
-    assert!(message.contains("send it without `to`"), "{message}");
-    assert_eq!(profile.held(), held);
-
-    let mut linked = finish("git-graph");
-    linked["about"] = json!(first);
-    sent(&bus, &author(), &linked);
-    assert_eq!(profile.entries()[1].about, Some(first));
-}
-
-#[test]
 fn a_saved_plan_is_read_back_whoever_sent_it_again() {
     let profile = Profile::new();
     sent(&profile.open(), &author(), &graph());

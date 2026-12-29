@@ -113,6 +113,9 @@
     "Command": {
       "type": "string"
     },
+    "CommitHash": {
+      "type": "string"
+    },
     "Context": {
       "oneOf": [
         {
@@ -1266,7 +1269,7 @@
               "type": "string"
             },
             "hash": {
-              "$ref": "#/definitions/Line"
+              "$ref": "#/definitions/CommitHash"
             },
             "kind": {
               "const": "commit",
@@ -1642,35 +1645,16 @@
       ],
       "type": "object"
     },
-    "RouteName": {
-      "type": "string"
-    },
-    "RouteSender": {
-      "additionalProperties": false,
-      "properties": {
-        "route": {
-          "$ref": "#/definitions/RouteName"
-        }
-      },
-      "required": [
-        "route"
-      ],
-      "type": "object"
-    },
     "Sender": {
       "anyOf": [
         {
           "enum": [
-            "person",
             "voyager"
           ],
           "type": "string"
         },
         {
           "$ref": "#/definitions/VesselSender"
-        },
-        {
-          "$ref": "#/definitions/RouteSender"
         }
       ]
     },

@@ -1,5 +1,5 @@
 use crate::activity::ActivityState;
-use crate::bus::{Draft, EntryId, PlanView};
+use crate::bus::{EntryId, PlanView, Say};
 use crate::context::Focus;
 use crate::reply::ReplyEvent;
 use crate::{
@@ -48,7 +48,7 @@ pub enum SocketRequest {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SendRequest {
     pub request_id: String,
-    pub draft: Draft,
+    pub say: Say,
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize, JsonSchema)]

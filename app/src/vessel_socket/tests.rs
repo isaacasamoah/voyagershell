@@ -597,8 +597,8 @@ fn recording(call: &Call) -> (PathBuf, Services) {
     (profile, services)
 }
 
-fn sent(services: &Services, id: &str, draft: &str) -> SocketReply {
-    let line = format!(r#"{{"command":"send","request":{{"requestId":"{id}","draft":{draft}}}}}"#);
+fn sent(services: &Services, id: &str, say: &str) -> SocketReply {
+    let line = format!(r#"{{"command":"send","request":{{"requestId":"{id}","say":{say}}}}}"#);
     answer(
         services,
         &Binding::unbound(),
@@ -610,8 +610,7 @@ fn sent(services: &Services, id: &str, draft: &str) -> SocketReply {
     )
 }
 
-const PLAN: &str =
-    r#"{"say":{"kind":"plan","id":"p","title":"T","items":[{"id":"a","text":"A"}]}}"#;
+const PLAN: &str = r#"{"kind":"plan","id":"p","title":"T","items":[{"id":"a","text":"A"}]}"#;
 
 #[test]
 fn the_socket_refuses_an_entry_with_no_kind_its_own_sender_or_no_proof() {
@@ -619,21 +618,21 @@ fn the_socket_refuses_an_entry_with_no_kind_its_own_sender_or_no_proof() {
     let (profile, services) = recording(&call);
     let plan = sent(&services, "plan", PLAN);
     assert!(matches!(plan, SocketReply::Sent { .. }), "{plan:?}");
-    for (draft, reason) in [
-        (r#"{"say":{"plan":"p"}}"#, "missing field `kind`"),
+    for (say, reason) in [
+        (r#"{"plan":"p"}"#, "missing field `kind`"),
         (
-            r#"{"say":{"kind":"finish","plan":"p"},"from":"voyager"}"#,
+            r#"{"kind":"finish","plan":"p","from":"voyager"}"#,
             "unknown field `from`",
         ),
         (
-            r#"{"say":{"kind":"step","plan":"p","item":"a","now":{"is":"done"}}}"#,
+            r#"{"kind":"step","plan":"p","item":"a","now":{"is":"done"}}"#,
             "missing field `proof`",
         ),
     ] {
-        let reply = sent(&services, "bad", draft);
+        let reply = sent(&services, "bad", say);
         assert!(
             matches!(&reply, SocketReply::Refused { message } if message.contains(reason)),
-            "{draft}: {reply:?}"
+            "{say}: {reply:?}"
         );
     }
     let (plans, _) = services.bus.plans(None).unwrap();
@@ -651,11 +650,7 @@ fn a_save_that_may_have_landed_is_answered_as_uncertain() {
     let month = month.unwrap().path();
     std::fs::remove_file(&month).unwrap();
     std::os::unix::fs::symlink("/dev/full", &month).unwrap();
-    let reply = sent(
-        &services,
-        "finish",
-        r#"{"say":{"kind":"finish","plan":"p"}}"#,
-    );
+    let reply = sent(&services, "finish", r#"{"kind":"finish","plan":"p"}"#);
     assert!(
         matches!(&reply, SocketReply::Uncertain { message } if message.contains("Run voyager agents p before")),
         "{reply:?}"
@@ -691,7 +686,7 @@ fn a_send_is_signed_by_the_terminal_it_came_from_and_never_reaches_core() {
     };
     for (from, plan) in [("t9", "mine"), ("t8", "voyagers")] {
         let line = format!(
-            r#"{{"command":"send","request":{{"requestId":"{plan}","draft":{{"say":{{"kind":"plan","id":"{plan}","title":"T","items":[]}}}}}}}}"#
+            r#"{{"command":"send","request":{{"requestId":"{plan}","say":{{"kind":"plan","id":"{plan}","title":"T","items":[]}}}}}}"#
         );
         assert!(
             matches!(ask(from, &line), SocketReply::Sent { .. }),

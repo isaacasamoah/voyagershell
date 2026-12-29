@@ -1,11 +1,11 @@
 diff --git a/contract/src/bus.rs b/contract/src/bus.rs
-index 25147ee16..00cd6e5ab 100644
+index 5f0cc3d..f9e8085 100644
 --- a/contract/src/bus.rs
 +++ b/contract/src/bus.rs
-@@ -226,12 +226,15 @@ pub struct Dropped {
+@@ -260,12 +260,15 @@ pub struct Dropped {
  #[serde(tag = "is", rename_all = "kebab-case", deny_unknown_fields)]
  pub enum Step {
-     Started,
+     Started {},
 -    Done { proof: Proofs },
 +    Done {
 +        #[serde(default)]
@@ -20,7 +20,7 @@ index 25147ee16..00cd6e5ab 100644
  #[serde(try_from = "Vec<Proof>", into = "Vec<Proof>")]
  pub struct Proofs(#[schemars(length(min = 1))] Vec<Proof>);
  
-@@ -251,11 +254,6 @@ impl TryFrom<Vec<Proof>> for Proofs {
+@@ -291,11 +294,6 @@ impl TryFrom<Vec<Proof>> for Proofs {
      type Error = String;
  
      fn try_from(value: Vec<Proof>) -> Result<Self, String> {

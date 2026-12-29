@@ -156,25 +156,17 @@ impl Bus {
         let memory = record
             .memory(self.profile.as_deref())
             .map_err(|error| CallError::Rejected(format!("{error}. Nothing was saved")))?;
-        let SendRequest { request_id, draft } = request;
+        let SendRequest { request_id, say } = request;
         let key = (Author::from(&from), request_id);
         if let Some(id) = memory.sent.get(&key) {
             return Ok(id.clone());
-        }
-        if draft.to.is_some() {
-            return Err(refused(
-                "`to` does nothing yet, so nobody would receive this; send it without `to`".into(),
-            ));
         }
         let entry = Entry {
             id: memory.store.next(),
             at_ms: now_ms(),
             request_id: key.1.clone(),
             from,
-            to: draft.to,
-            about: draft.about,
-            cause: None,
-            say: draft.say,
+            say,
         };
         memory
             .plans

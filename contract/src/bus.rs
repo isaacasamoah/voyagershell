@@ -1,21 +1,18 @@
 use crate::VesselId;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value};
 use std::{
-    convert::identity,
     fmt,
     path::{Path, PathBuf},
-    str::FromStr,
 };
 
 macro_rules! text {
-    ($name:ident, $what:literal, $kept:expr) => {
+    ($name:ident, $parse:expr, $($schema:tt)+) => {
         #[derive(
             Clone, Debug, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize, JsonSchema,
         )]
         #[serde(try_from = "String", into = "String")]
-        pub struct $name(#[schemars(length(min = 1))] String);
+        pub struct $name(#[schemars($($schema)+)] String);
 
         impl $name {
             pub fn as_str(&self) -> &str {
@@ -27,11 +24,8 @@ macro_rules! text {
             type Error = String;
 
             fn try_from(value: String) -> Result<Self, String> {
-                let kept: String = $kept(value);
-                if kept.trim().is_empty() {
-                    return Err(concat!($what, " is empty").into());
-                }
-                Ok(Self(kept))
+                let parse: fn(String) -> Result<String, String> = $parse;
+                parse(value).map(Self)
             }
         }
 
@@ -49,15 +43,58 @@ macro_rules! text {
     };
 }
 
-text!(Line, "a line of text", one_line);
-text!(PlanId, "a plan id", one_line);
-text!(ItemId, "an item id", one_line);
-text!(RoleName, "a role name", one_line);
-text!(RouteName, "a route name", one_line);
-text!(Command, "a command", identity);
+text!(
+    Line,
+    |text| filled(one_line(&text), "a line of text"),
+    length(min = 1)
+);
+text!(
+    PlanId,
+    |text| filled(one_line(&text), "a plan id"),
+    length(min = 1)
+);
+text!(
+    ItemId,
+    |text| filled(one_line(&text), "an item id"),
+    length(min = 1)
+);
+text!(Command, |text| filled(text, "a command"), length(min = 1));
+text!(
+    CommitHash,
+    commit_hash,
+    regex(pattern = "^[0-9a-fA-F]{7,64}$")
+);
+text!(ProfileId, profile_id, regex(pattern = "^[0-9a-f]{16}$"));
 
-fn one_line(text: String) -> String {
+fn one_line(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+fn filled(text: String, what: &str) -> Result<String, String> {
+    if text.trim().is_empty() {
+        Err(format!("{what} is empty"))
+    } else {
+        Ok(text)
+    }
+}
+
+fn commit_hash(text: String) -> Result<String, String> {
+    if (7..=64).contains(&text.len()) && text.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        Ok(text)
+    } else {
+        Err(format!(
+            "hash {text:?} is not 7 to 64 hexadecimal characters; HEAD or a branch name can move, so give what git rev-parse prints"
+        ))
+    }
+}
+
+fn profile_id(text: String) -> Result<String, String> {
+    let hex = |byte: u8| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte);
+    if text.len() == 16 && text.bytes().all(hex) {
+        Ok(text)
+    } else {
+        Err(format!("{text:?} is not a profile id"))
+    }
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, Hash, PartialEq, Serialize, JsonSchema)]
@@ -95,38 +132,9 @@ impl From<Folder> for PathBuf {
     }
 }
 
-#[derive(Clone, Debug, Deserialize, Eq, Hash, PartialEq, Serialize, JsonSchema)]
-#[serde(try_from = "String", into = "String")]
-pub struct ProfileId(#[schemars(regex(pattern = "^[0-9a-f]{16}$"))] String);
-
 impl ProfileId {
     pub fn new(bits: u64) -> Self {
         Self(format!("{bits:016x}"))
-    }
-
-    pub fn as_str(&self) -> &str {
-        &self.0
-    }
-}
-
-impl TryFrom<String> for ProfileId {
-    type Error = String;
-
-    fn try_from(value: String) -> Result<Self, String> {
-        let hex = value
-            .bytes()
-            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte));
-        if value.len() == 16 && hex {
-            Ok(Self(value))
-        } else {
-            Err(format!("{value:?} is not a profile id"))
-        }
-    }
-}
-
-impl From<ProfileId> for String {
-    fn from(value: ProfileId) -> Self {
-        value.0
     }
 }
 
@@ -166,12 +174,9 @@ impl From<EntryId> for String {
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, JsonSchema)]
 #[serde(rename_all = "kebab-case")]
 pub enum Sender {
-    Person,
     Voyager,
     #[serde(untagged)]
     Vessel(VesselSender),
-    #[serde(untagged)]
-    Route(RouteSender),
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, JsonSchema)]
@@ -184,41 +189,12 @@ pub struct VesselSender {
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct RouteSender {
-    pub route: RouteName,
-}
-
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, JsonSchema)]
-#[serde(rename_all = "kebab-case")]
-pub enum Receiver {
-    Person,
-    Voyager,
-    Vessel(VesselId),
-    Role(RoleName),
-}
-
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct Cause {
-    pub route: RouteName,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub entry: Option<EntryId>,
-}
-
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Entry {
     pub id: EntryId,
     pub at_ms: u64,
     pub request_id: String,
     pub from: Sender,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub to: Option<Receiver>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub about: Option<EntryId>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub cause: Option<Cause>,
     pub say: Say,
 }
 
@@ -283,7 +259,7 @@ pub struct Dropped {
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, JsonSchema)]
 #[serde(tag = "is", rename_all = "kebab-case", deny_unknown_fields)]
 pub enum Step {
-    Started,
+    Started {},
     Done { proof: Proofs },
     Blocked { on: Line },
     Reopened { why: Line },
@@ -340,7 +316,7 @@ pub enum Proof {
     },
     Commit {
         folder: Folder,
-        hash: Line,
+        hash: CommitHash,
     },
     Link {
         url: Line,
@@ -351,31 +327,6 @@ pub enum Proof {
     Unchecked {
         why: Line,
     },
-}
-
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct Draft {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub to: Option<Receiver>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub about: Option<EntryId>,
-    pub say: Say,
-}
-
-impl FromStr for Draft {
-    type Err = serde_json::Error;
-
-    fn from_str(text: &str) -> Result<Self, Self::Err> {
-        let mut fields: Map<String, Value> = serde_json::from_str(text)?;
-        let mut taken = |name: &str| fields.remove(name).unwrap_or_default();
-        let (to, about) = (taken("to"), taken("about"));
-        Ok(Self {
-            to: serde_json::from_value(to)?,
-            about: serde_json::from_value(about)?,
-            say: serde_json::from_value(Value::Object(fields))?,
-        })
-    }
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, JsonSchema)]

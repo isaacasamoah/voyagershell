@@ -79,7 +79,7 @@ fn author() -> Sender {
 fn request(id: &str, entry: &Value) -> SendRequest {
     SendRequest {
         request_id: id.into(),
-        draft: entry.to_string().parse().unwrap(),
+        say: serde_json::from_str(&entry.to_string()).unwrap(),
     }
 }
 
@@ -523,7 +523,7 @@ fn every_kind_of_proof_reads_back_and_one_unchecked_proof_among_checks_is_said()
     let from = author();
     sent(&bus, &from, &plan("p", &[("a", "Ship it")]));
     let proofs = json!([
-        {"kind":"commit","folder":"/work","hash":"abc123"},
+        {"kind":"commit","folder":"/work","hash":"abc1234"},
         {"kind":"link","url":"https://example.invalid/1"},
         {"kind":"unchecked","why":"Not tried on a Mac"},
     ]);
@@ -534,7 +534,7 @@ fn every_kind_of_proof_reads_back_and_one_unchecked_proof_among_checks_is_said()
     );
     assert_eq!(
         lines(&bus, Some("p"))["picture"][1],
-        "  done: Ship it (a). Commit abc123 in /work. Link https://example.invalid/1. Not checked: Not tried on a Mac"
+        "  done: Ship it (a). Commit abc1234 in /work. Link https://example.invalid/1. Not checked: Not tried on a Mac"
     );
     let read = only(&bus, "p");
     let ItemState::Done { proof, .. } = &item(&read, "a").state else {

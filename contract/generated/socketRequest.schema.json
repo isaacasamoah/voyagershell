@@ -921,6 +921,9 @@
     "Command": {
       "type": "string"
     },
+    "CommitHash": {
+      "type": "string"
+    },
     "ContentDestination": {
       "oneOf": [
         {
@@ -1109,34 +1112,6 @@
           "type": "object"
         }
       ]
-    },
-    "Draft": {
-      "additionalProperties": false,
-      "properties": {
-        "about": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "say": {
-          "$ref": "#/definitions/Say"
-        },
-        "to": {
-          "anyOf": [
-            {
-              "$ref": "#/definitions/Receiver"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        }
-      },
-      "required": [
-        "say"
-      ],
-      "type": "object"
     },
     "Dropped": {
       "additionalProperties": false,
@@ -1498,7 +1473,7 @@
               "type": "string"
             },
             "hash": {
-              "$ref": "#/definitions/Line"
+              "$ref": "#/definitions/CommitHash"
             },
             "kind": {
               "const": "commit",
@@ -1570,41 +1545,6 @@
         "$ref": "#/definitions/Proof"
       },
       "type": "array"
-    },
-    "Receiver": {
-      "oneOf": [
-        {
-          "enum": [
-            "person",
-            "voyager"
-          ],
-          "type": "string"
-        },
-        {
-          "additionalProperties": false,
-          "properties": {
-            "vessel": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "vessel"
-          ],
-          "type": "object"
-        },
-        {
-          "additionalProperties": false,
-          "properties": {
-            "role": {
-              "$ref": "#/definitions/RoleName"
-            }
-          },
-          "required": [
-            "role"
-          ],
-          "type": "object"
-        }
-      ]
     },
     "Region": {
       "enum": [
@@ -1836,9 +1776,6 @@
       ],
       "type": "object"
     },
-    "RoleName": {
-      "type": "string"
-    },
     "Say": {
       "oneOf": [
         {
@@ -1968,16 +1905,16 @@
     "SendRequest": {
       "additionalProperties": false,
       "properties": {
-        "draft": {
-          "$ref": "#/definitions/Draft"
-        },
         "requestId": {
           "type": "string"
+        },
+        "say": {
+          "$ref": "#/definitions/Say"
         }
       },
       "required": [
         "requestId",
-        "draft"
+        "say"
       ],
       "type": "object"
     },

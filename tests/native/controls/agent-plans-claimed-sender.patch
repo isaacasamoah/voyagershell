@@ -1,38 +1,41 @@
 diff --git a/app/src/bus.rs b/app/src/bus.rs
-index 88212c8..1321861 100644
+index 83430e6..45661d7 100644
 --- a/app/src/bus.rs
 +++ b/app/src/bus.rs
-@@ -157,6 +157,7 @@ impl Bus {
+@@ -157,6 +157,11 @@ impl Bus {
              .memory(self.profile.as_deref())
              .map_err(|error| CallError::Rejected(format!("{error}. Nothing was saved")))?;
-         let SendRequest { request_id, draft } = request;
-+        let from = draft.from.clone().unwrap_or(from);
+         let SendRequest { request_id, say } = request;
++        let from = match &say {
++            voyager_contract::bus::Say::Plan { from: claimed, .. } => claimed.clone(),
++            _ => None,
++        }
++        .unwrap_or(from);
          let key = (Author::from(&from), request_id);
          if let Some(id) = memory.sent.get(&key) {
              return Ok(id.clone());
+diff --git a/app/src/bus/plans.rs b/app/src/bus/plans.rs
+index f6a8f20..9807394 100644
+--- a/app/src/bus/plans.rs
++++ b/app/src/bus/plans.rs
+@@ -54,6 +54,7 @@ impl Plans {
+                 title,
+                 items,
+                 folder,
++                ..
+             } => {
+                 once_each(items.iter().map(|item| &item.id))?;
+                 let held = self.get(id);
 diff --git a/contract/src/bus.rs b/contract/src/bus.rs
-index 19997dd..99ab2fe 100644
+index 5f0cc3d..cd18c03 100644
 --- a/contract/src/bus.rs
 +++ b/contract/src/bus.rs
-@@ -360,6 +360,8 @@ pub struct Draft {
-     pub to: Option<Receiver>,
-     #[serde(default, skip_serializing_if = "Option::is_none")]
-     pub about: Option<EntryId>,
-+    #[serde(default, skip_serializing_if = "Option::is_none")]
-+    pub from: Option<Sender>,
-     pub say: Say,
- }
- 
-@@ -369,10 +371,11 @@ impl FromStr for Draft {
-     fn from_str(text: &str) -> Result<Self, Self::Err> {
-         let mut fields: Map<String, Value> = serde_json::from_str(text)?;
-         let mut taken = |name: &str| fields.remove(name).unwrap_or_default();
--        let (to, about) = (taken("to"), taken("about"));
-+        let (to, about, from) = (taken("to"), taken("about"), taken("from"));
-         Ok(Self {
-             to: serde_json::from_value(to)?,
-             about: serde_json::from_value(about)?,
-+            from: serde_json::from_value(from)?,
-             say: serde_json::from_value(Value::Object(fields))?,
-         })
-     }
+@@ -206,6 +206,8 @@ pub enum Say {
+         title: Line,
+         items: Vec<Item>,
+         #[serde(default, skip_serializing_if = "Option::is_none")]
++        from: Option<Sender>,
++        #[serde(default, skip_serializing_if = "Option::is_none")]
+         folder: Option<Folder>,
+     },
+     Step {

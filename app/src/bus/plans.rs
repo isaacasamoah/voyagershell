@@ -8,7 +8,7 @@ use voyager_contract::{
     Layout, Placement, VesselId,
     bus::{
         Dropped, EarlierDrop, Entry, Finished, Item, ItemId, ItemState, ItemView, Line, PlanId,
-        PlanView, RouteName, Say, Sender, SessionName, Step,
+        PlanView, Say, Sender, SessionName, Step,
     },
 };
 
@@ -16,19 +16,15 @@ const NAMED_IN_A_REFUSAL: usize = 10;
 
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub(super) enum Author {
-    Person,
     Voyager,
     Vessel(SessionName, String),
-    Route(RouteName),
 }
 
 impl From<&Sender> for Author {
     fn from(sender: &Sender) -> Self {
         match sender {
-            Sender::Person => Self::Person,
             Sender::Voyager => Self::Voyager,
             Sender::Vessel(sender) => Self::Vessel(sender.session.clone(), sender.vessel.0.clone()),
-            Sender::Route(sender) => Self::Route(sender.route.clone()),
         }
     }
 }
@@ -82,7 +78,7 @@ impl Plans {
                     plan.finished = None;
                 }
                 let state = match now {
-                    Step::Started => ItemState::Started,
+                    Step::Started {} => ItemState::Started,
                     Step::Done { proof } => ItemState::Done {
                         proof: proof.clone(),
                     },
@@ -156,8 +152,7 @@ impl Plans {
                             .flatten()
                             .any(|name| is(name.as_str()))
                 }
-                (Sender::Voyager, _) => is("voyager"),
-                _ => false,
+                _ => is("voyager"),
             };
             names.push(match &shown.owner {
                 Sender::Vessel(sender) => sender
@@ -223,7 +218,6 @@ fn latest(names: &[impl AsRef<str>]) -> String {
 
 pub(super) fn who(sender: &Sender, here: &SessionName) -> String {
     match sender {
-        Sender::Person => "the person".into(),
         Sender::Voyager => "Voyager".into(),
         Sender::Vessel(sender) => {
             let vessel = if &sender.session == here {
@@ -236,7 +230,6 @@ pub(super) fn who(sender: &Sender, here: &SessionName) -> String {
                 None => vessel,
             }
         }
-        Sender::Route(sender) => format!("route {}", sender.route),
     }
 }
 
@@ -268,7 +261,7 @@ fn view(plan: &PlanView, layout: &Layout, here: &SessionName) -> PlanView {
             None => false,
         },
         Sender::Vessel(_) => false,
-        Sender::Person | Sender::Voyager | Sender::Route(_) => true,
+        Sender::Voyager => true,
     };
     view
 }

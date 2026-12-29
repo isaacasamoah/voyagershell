@@ -14,7 +14,7 @@ use voyager_app::{
 };
 use voyager_contract::{
     Context, Outcome, Reply, Request, Unapplied,
-    bus::{Draft, SessionName},
+    bus::{Say, SessionName},
     content,
     socket::{SendRequest, SocketReply, SocketRequest, VesselRequest},
     worktree,
@@ -96,20 +96,20 @@ fn entry_from(
     entry: &str,
     stdin: impl FnOnce() -> io::Result<String>,
 ) -> Result<SocketRequest, String> {
-    let draft = if entry == "-" {
-        stdin()
-            .map_err(|error| {
-                format!("Standard input could not be read: {error}. Nothing was sent")
-            })?
-            .parse::<Draft>()
+    let read;
+    let entry = if entry == "-" {
+        read = stdin().map_err(|error| {
+            format!("Standard input could not be read: {error}. Nothing was sent")
+        })?;
+        &read
     } else {
-        entry.parse::<Draft>()
+        entry
     };
-    draft
-        .map(|draft| SocketRequest::Send {
+    serde_json::from_str::<Say>(entry)
+        .map(|say| SocketRequest::Send {
             request: Box::new(SendRequest {
                 request_id: request_id(),
-                draft,
+                say,
             }),
         })
         .map_err(|error| format!("Invalid entry: {error}. Nothing was sent. {EXAMPLES}"))
@@ -191,7 +191,7 @@ fn delivered(
     mut ask: impl FnMut(&SocketRequest) -> Result<SocketReply, CallError>,
 ) -> Result<SocketReply, (ExitCode, String)> {
     let sent = match request {
-        SocketRequest::Send { request } => Some(&request.draft.say),
+        SocketRequest::Send { request } => Some(&request.say),
         _ => None,
     };
     let unconfirmed = |error: String| {
@@ -578,6 +578,14 @@ mod tests {
                 r#"{"kind":"finish","plan":"p","from":"voyager"}"#,
                 "unknown field `from`",
             ),
+            (
+                r#"{"kind":"finish","plan":"p","to":"person"}"#,
+                "unknown field `to`",
+            ),
+            (
+                r#"{"kind":"change","plan":"p","drop":[{"item":"a","why":"One"}],"drop":[{"item":"b","why":"Two"}]}"#,
+                "duplicate field `drop`",
+            ),
         ] {
             let message = command(&["send", entry]).unwrap_err();
             assert!(
@@ -602,7 +610,7 @@ mod tests {
         let SocketRequest::Send { request } = request else {
             panic!("the entry was not sent: {request:?}");
         };
-        assert_eq!(request.draft.say.plan().as_str(), "isaac's");
+        assert_eq!(request.say.plan().as_str(), "isaac's");
         let bytes = io::read_to_string(&b"{\"kind\":\xff}"[..]);
         let message = parse(&dash, || bytes).unwrap_err();
         assert!(

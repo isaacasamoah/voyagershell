@@ -114,7 +114,7 @@ fn an_unread_line_is_told_with_its_file_its_place_and_its_reason() {
     sent(&bus, &author(), &graph());
     let mut lost = profile.entries().remove(0);
     lost.id.number += 1;
-    lost.say = request("lost", &finish("lost")).draft.say;
+    lost.say = request("lost", &finish("lost")).say;
     append(
         &profile,
         &format!("{}\n", serde_json::to_string(&lost).unwrap()),
@@ -168,6 +168,6 @@ fn the_command_that_reads_a_plan_can_be_pasted_into_a_shell() {
         ("git graph", "voyager agents 'git graph'"),
         ("isaac's; ls", r"voyager agents 'isaac'\''s; ls'"),
     ] {
-        assert_eq!(reading(&request("one", &finish(id)).draft.say), command);
+        assert_eq!(reading(&request("one", &finish(id)).say), command);
     }
 }

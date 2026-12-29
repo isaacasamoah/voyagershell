@@ -198,9 +198,8 @@ export type Response2 =
     };
 export type Version = "1";
 export type Status = "applied" | "rejected" | "uncertain";
-export type Sender = ("person" | "voyager") | VesselSender | RouteSender;
+export type Sender = "voyager" | VesselSender;
 export type Line = string;
-export type RouteName = string;
 export type PlanId = string;
 export type ItemId = string;
 export type ItemState =
@@ -231,7 +230,7 @@ export type Proof =
     }
   | {
       folder: string;
-      hash: Line;
+      hash: CommitHash;
       kind: "commit";
     }
   | {
@@ -247,6 +246,7 @@ export type Proof =
       why: Line;
     };
 export type Command = string;
+export type CommitHash = string;
 export type Proofs = Proof[];
 
 export interface VesselStatus {
@@ -456,9 +456,6 @@ export interface VesselSender {
   name?: Line | null;
   session: string;
   vessel: string;
-}
-export interface RouteSender {
-  route: RouteName;
 }
 export interface ItemView {
   addedBy?: Sender | null;

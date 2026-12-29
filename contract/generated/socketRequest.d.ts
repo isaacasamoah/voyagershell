@@ -445,7 +445,7 @@ export type Proof =
     }
   | {
       folder: string;
-      hash: Line;
+      hash: CommitHash;
       kind: "commit";
     }
   | {
@@ -461,16 +461,8 @@ export type Proof =
       why: Line;
     };
 export type Command = string;
+export type CommitHash = string;
 export type Proofs = Proof[];
-export type Receiver =
-  | ("person" | "voyager")
-  | {
-      vessel: string;
-    }
-  | {
-      role: RoleName;
-    };
-export type RoleName = string;
 
 export interface Request {
   action: Action;
@@ -502,13 +494,8 @@ export interface Request2 {
   voyage: string;
 }
 export interface SendRequest {
-  draft: Draft;
   requestId: string;
-}
-export interface Draft {
-  about?: string | null;
   say: Say;
-  to?: Receiver | null;
 }
 export interface Item {
   check?: Line | null;

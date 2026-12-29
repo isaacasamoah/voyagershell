@@ -82,7 +82,7 @@ test("an entry from the voyager command names its kind and proof and no sender",
   };
   const send = (say) => ({
     command: "send",
-    request: { requestId: "one", draft: { say } },
+    request: { requestId: "one", say },
   });
   assert.equal(socketRequest(send(step)), true);
   assert.equal(socketRequest(send({ ...step, from: "voyager" })), false);
