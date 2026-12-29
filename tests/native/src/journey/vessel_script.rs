@@ -140,6 +140,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             let kept = seen.label(&Target::vessel_part(TYPE)).map(str::to_owned);
             Some((said.to_owned(), kept))
         })?;
+        native.keep("problem-bar", &native.window_look()?)?;
         let usable = kept.as_deref() == Some(running.as_str()) && counts(native, &running)?;
         save(
             native,
@@ -168,6 +169,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             save(native, SCRIPT, &stuck)
         })?;
         let ended = stopped(native, &vessel);
+        native.keep("stopped", &native.window_look()?)?;
         let restarted = ended && {
             native.click(&Target::vessel_reload(&vessel))?;
             native
