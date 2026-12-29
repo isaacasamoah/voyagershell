@@ -25,8 +25,8 @@ source = "the user, 3 Nov 2026; AGENTS.md context rules"
 
 [[principle]]
 id = "authority-is-the-persons"
-says = "The avatar and Voyager act with the person's authority. Any other agent instructs another only through a recorded assignment, and membership or parentage grants nothing. An agent gets only the permissions its launch names, and an irreversible act waits for the person's click. Spending waits for the person's fresh yes each time, whatever the settings say."
-source = "the user, 17 Nov and 1 Dec 2026; the admin plan's click-yes rule; the user, 19 Dec 2026, spending"
+says = "The avatar and Voyager act with the person's authority. What any other agent may do, and whom it may instruct, comes from the roles and policies in the person's settings. An agent gets only the permissions its launch names. An irreversible act waits for the person's click, and spending waits for their fresh yes each time, until the person's settings say otherwise."
+source = "the user, 17 Nov and 1 Dec 2026; the admin plan's click-yes rule; the user, 19 Dec 2026, spending; the user, 29 Dec 2026, roles, policies and what waits for the person"
 
 [[principle]]
 id = "every-effect-is-known"
