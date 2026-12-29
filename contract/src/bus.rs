@@ -107,7 +107,7 @@ fn url(text: String) -> Result<String, String> {
         Ok(text)
     } else {
         Err(format!(
-            "url {text:?} is not a whole address, such as https://example.org/pull/7; for anything else, send `seen` with `what`"
+            "url {text:?} is not a whole address with no spaces, such as https://example.org/pull/7; for anything else, send `seen` with `what`"
         ))
     }
 }

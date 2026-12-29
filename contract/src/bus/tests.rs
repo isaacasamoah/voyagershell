@@ -115,13 +115,16 @@ fn a_link_is_a_whole_address() {
         "example.org/7",
         "https://",
         "://x",
+        "7://x",
+        "PR:https://example.org/7",
+        "https://example.org/7\n",
         "see https://example.org",
         "https://example.org/a b",
         "",
     ] {
         let message = refusal(&link(url));
         assert!(
-            message.contains("is not a whole address"),
+            message.contains("is not a whole address with no spaces"),
             "{url}: {message}"
         );
     }
