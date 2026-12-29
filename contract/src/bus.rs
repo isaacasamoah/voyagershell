@@ -1,0 +1,394 @@
+use crate::VesselId;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+use std::{fmt, path::PathBuf, str::FromStr};
+
+macro_rules! line {
+    ($name:ident, $what:literal) => {
+        #[derive(
+            Clone, Debug, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize, JsonSchema,
+        )]
+        #[serde(try_from = "String", into = "String")]
+        pub struct $name(#[schemars(length(min = 1))] String);
+
+        impl $name {
+            pub fn as_str(&self) -> &str {
+                &self.0
+            }
+        }
+
+        impl TryFrom<String> for $name {
+            type Error = String;
+
+            fn try_from(value: String) -> Result<Self, String> {
+                let words: Vec<&str> = value.split_whitespace().collect();
+                if words.is_empty() {
+                    return Err(concat!($what, " is empty").into());
+                }
+                Ok(Self(words.join(" ")))
+            }
+        }
+
+        impl From<$name> for String {
+            fn from(value: $name) -> Self {
+                value.0
+            }
+        }
+
+        impl fmt::Display for $name {
+            fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+                formatter.write_str(&self.0)
+            }
+        }
+    };
+}
+
+line!(Line, "a line of text");
+line!(PlanId, "a plan id");
+line!(ItemId, "an item id");
+line!(RoleName, "a role name");
+line!(RouteName, "a route name");
+
+#[derive(Clone, Debug, Deserialize, Eq, Hash, PartialEq, Serialize, JsonSchema)]
+#[serde(try_from = "String", into = "String")]
+pub struct ProfileId(#[schemars(regex(pattern = "^[0-9a-f]{16}$"))] String);
+
+impl ProfileId {
+    pub fn new(bits: u64) -> Self {
+        Self(format!("{bits:016x}"))
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl TryFrom<String> for ProfileId {
+    type Error = String;
+
+    fn try_from(value: String) -> Result<Self, String> {
+        let hex = value
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte));
+        if value.len() == 16 && hex {
+            Ok(Self(value))
+        } else {
+            Err(format!("{value:?} is not a profile id"))
+        }
+    }
+}
+
+impl From<ProfileId> for String {
+    fn from(value: ProfileId) -> Self {
+        value.0
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, Hash, PartialEq, Serialize, JsonSchema)]
+#[serde(try_from = "String", into = "String")]
+#[schemars(with = "String")]
+pub struct EntryId {
+    pub profile: ProfileId,
+    pub number: u64,
+}
+
+impl fmt::Display for EntryId {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "{}-{}", self.profile.as_str(), self.number)
+    }
+}
+
+impl TryFrom<String> for EntryId {
+    type Error = String;
+
+    fn try_from(value: String) -> Result<Self, String> {
+        let unknown = || format!("{value:?} is not an entry id");
+        let (profile, number) = value.split_once('-').ok_or_else(unknown)?;
+        Ok(Self {
+            profile: ProfileId::try_from(profile.to_owned()).map_err(|_| unknown())?,
+            number: number.parse().map_err(|_| unknown())?,
+        })
+    }
+}
+
+impl From<EntryId> for String {
+    fn from(value: EntryId) -> Self {
+        value.to_string()
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+pub enum Sender {
+    Person,
+    Voyager,
+    #[serde(untagged)]
+    Vessel(VesselSender),
+    #[serde(untagged)]
+    Route(RouteSender),
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct VesselSender {
+    pub vessel: VesselId,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<Line>,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct RouteSender {
+    pub route: RouteName,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+pub enum Receiver {
+    Person,
+    Voyager,
+    Vessel(VesselId),
+    Role(RoleName),
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Cause {
+    pub route: RouteName,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub entry: Option<EntryId>,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Entry {
+    pub id: EntryId,
+    pub at_ms: u64,
+    pub request_id: String,
+    pub from: Sender,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to: Option<Receiver>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub about: Option<EntryId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cause: Option<Cause>,
+    pub say: Say,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, JsonSchema)]
+#[serde(tag = "kind", rename_all = "kebab-case", deny_unknown_fields)]
+pub enum Say {
+    Plan {
+        id: PlanId,
+        title: Line,
+        items: Vec<Item>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        folder: Option<PathBuf>,
+    },
+    Step {
+        plan: PlanId,
+        item: ItemId,
+        now: Step,
+    },
+    Change {
+        plan: PlanId,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        add: Vec<Item>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        drop: Vec<Dropped>,
+    },
+    Finish {
+        plan: PlanId,
+    },
+    Take {
+        plan: PlanId,
+    },
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Item {
+    pub id: ItemId,
+    pub text: Line,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub check: Option<Line>,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Dropped {
+    pub item: ItemId,
+    pub why: Line,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, JsonSchema)]
+#[serde(tag = "is", rename_all = "kebab-case", deny_unknown_fields)]
+pub enum Step {
+    Started,
+    Done { proof: Proofs },
+    Blocked { on: Line },
+    Reopened { why: Line },
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, JsonSchema)]
+#[serde(try_from = "Vec<Proof>", into = "Vec<Proof>")]
+pub struct Proofs(#[schemars(length(min = 1))] Vec<Proof>);
+
+impl Proofs {
+    pub fn as_slice(&self) -> &[Proof] {
+        &self.0
+    }
+
+    pub fn checked(&self) -> bool {
+        self.0
+            .iter()
+            .any(|proof| !matches!(proof, Proof::Unchecked { .. }))
+    }
+}
+
+impl TryFrom<Vec<Proof>> for Proofs {
+    type Error = String;
+
+    fn try_from(value: Vec<Proof>) -> Result<Self, String> {
+        if value.is_empty() {
+            return Err(
+                "`proof` is empty; say how it was checked, or send `unchecked` with a `why`".into(),
+            );
+        }
+        Ok(Self(value))
+    }
+}
+
+impl From<Proofs> for Vec<Proof> {
+    fn from(value: Proofs) -> Self {
+        value.0
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, JsonSchema)]
+#[serde(tag = "kind", rename_all = "kebab-case", deny_unknown_fields)]
+pub enum Proof {
+    Ran { command: Line, exit: i32 },
+    Commit { folder: PathBuf, hash: Line },
+    Link { url: Line },
+    Seen { what: Line },
+    Unchecked { why: Line },
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Draft {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to: Option<Receiver>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub about: Option<EntryId>,
+    pub say: Say,
+}
+
+impl FromStr for Draft {
+    type Err = serde_json::Error;
+
+    fn from_str(text: &str) -> Result<Self, Self::Err> {
+        let mut fields: Map<String, Value> = serde_json::from_str(text)?;
+        let mut taken = |name: &str| fields.remove(name).unwrap_or_default();
+        let (to, about) = (taken("to"), taken("about"));
+        Ok(Self {
+            to: serde_json::from_value(to)?,
+            about: serde_json::from_value(about)?,
+            say: serde_json::from_value(Value::Object(fields))?,
+        })
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, JsonSchema)]
+#[serde(tag = "is", rename_all = "kebab-case", deny_unknown_fields)]
+pub enum ItemState {
+    Open {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        reopened: Option<Line>,
+    },
+    Started,
+    Blocked {
+        on: Line,
+    },
+    Done {
+        proof: Proofs,
+        by: Sender,
+    },
+    Dropped {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        why: Option<Line>,
+    },
+    NeverDone,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ItemView {
+    pub id: ItemId,
+    pub text: Line,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub first_text: Option<Line>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub check: Option<Line>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub added: bool,
+    pub state: ItemState,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PlanView {
+    pub id: PlanId,
+    pub title: Line,
+    pub owner: Sender,
+    pub placed: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub folder: Option<PathBuf>,
+    pub submitted_ms: u64,
+    pub changed_ms: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub finished_ms: Option<u64>,
+    pub items: Vec<ItemView>,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct Tally {
+    pub done: usize,
+    pub unchecked: usize,
+    pub open: usize,
+    pub never_done: usize,
+    pub dropped: usize,
+    pub added: usize,
+}
+
+impl Tally {
+    pub fn live(self) -> usize {
+        self.done + self.open + self.never_done
+    }
+}
+
+impl PlanView {
+    pub fn tally(&self) -> Tally {
+        let mut tally = Tally::default();
+        for item in &self.items {
+            tally.added += usize::from(item.added);
+            match &item.state {
+                ItemState::Open { .. } | ItemState::Started | ItemState::Blocked { .. } => {
+                    tally.open += 1;
+                }
+                ItemState::Done { proof, .. } => {
+                    tally.done += 1;
+                    tally.unchecked += usize::from(!proof.checked());
+                }
+                ItemState::Dropped { .. } => tally.dropped += 1,
+                ItemState::NeverDone => tally.never_done += 1,
+            }
+        }
+        tally
+    }
+}
+
+#[cfg(test)]
+mod tests;
