@@ -12,7 +12,7 @@ cases! {
     Opens => "a-script-package-is-offered-by-name-opens-draws-and-counts" setup,
     LiveEdit => "a-saved-edit-appears-by-itself",
     BrokenEdit serves Principle::WorkIsNeverLost => "a-broken-edit-keeps-the-last-good-version-usable-and-says-what-is-wrong",
-    StuckScript serves Principle::ResponsiveAtAnyLoad => "an-endless-loop-is-stopped-with-a-reason-while-typing-beside-it-stays-quick",
+    StuckScript serves Principle::ResponsiveAtAnyLoad => "an-endless-loop-is-stopped-with-a-reason-and-typing-beside-it-is-quick-again",
     Unchanged serves Principle::ResponsiveAtAnyLoad => "a-terminal-that-prints-does-not-make-a-script-vessel-lay-its-rows-out-again",
     BadPackage => "a-wrong-field-in-vessel-json-is-named-on-screen",
     PackageRemoved serves Principle::WorkIsNeverLost => "removing-its-package-ends-the-script-and-restoring-it-starts-the-script-again",
@@ -28,7 +28,7 @@ const PACKAGE: &str = "vessels/counter/vessel.json";
 const WORD: &str = "const WORD = \"Count\";";
 const SHOWN: &str = "const shown = ";
 const STARTED: &str = "this.count = 0;";
-const LOOP: &str = "this.count = 0;\n    cx.timer.every(500, () => { for (;;) {} });";
+const LOOP: &str = "this.count = 0;\n    const rows = Array.from({ length: 500 }, (_, id) => ({ id }));\n    cx.timer.every(500, () => { for (;;) rows.find((row) => row.id < 0); });";
 const COUNTED: &str =
     "import { v_virtual_list } from \"gpui-base\";\nlet laid = 0;\nconst WORD = \"Laid\";";
 const SHOWN_COUNT: &str = "${this.count}`";
@@ -185,10 +185,9 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
     cases.check(native, Case::StuckScript, |native| {
         terminal.focus(native)?;
         let stuck = edited(&script, &[(STARTED, LOOP)])?;
-        let typed = type_into_cat(native, &terminal, || {
-            save(native, SCRIPT, &stuck)
-        })?;
+        let held = type_into_cat(native, &terminal, || save(native, SCRIPT, &stuck))?;
         let ended = stopped(native, &vessel);
+        let after = type_into_cat(native, &terminal, || Ok(()))?;
         native.keep("stopped", &native.window_look()?)?;
         let restarted = ended && {
             native.click(&Target::vessel_reload(&vessel))?;
@@ -204,8 +203,12 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             SCRIPT,
             &edited(&script, &[(WORD, "const WORD = \"Back\";")])?,
         )?;
-        typed.judged(
+        after.judged(
             Verdict::new()
+                .expect(
+                    "every key typed while the loop was being stopped arrived",
+                    held.arrived(),
+                )
                 .expect(
                     "the endless loop was stopped with its reason and a Reload button inside the Vessel",
                     ended,
@@ -214,7 +217,8 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
                 .expect(
                     "once the file was fixed the Vessel drew again with no problem",
                     draws(native, &vessel, "Back 0"),
-                ),
+                )
+                .observed("typing while the loop was being stopped", held.timing())?,
         )
     })?;
     cases.check(native, Case::Unchanged, |native| {

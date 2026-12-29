@@ -200,7 +200,7 @@ index 62bd6b87..16e828fc 100644
      ctx: &Ctx<'_>,
      runtime: &Weak<ShellRuntime>,
 diff --git a/crates/shell/src/engine/quickjs/mod.rs b/crates/shell/src/engine/quickjs/mod.rs
-index 5087d4a6..6810a3bc 100644
+index 5087d4a6..92b8720a 100644
 --- a/crates/shell/src/engine/quickjs/mod.rs
 +++ b/crates/shell/src/engine/quickjs/mod.rs
 @@ -889,8 +889,10 @@ mod component_callback_value_tests {
@@ -274,7 +274,7 @@ index 5087d4a6..6810a3bc 100644
              metrics: Metrics::default(),
              #[cfg(test)]
              test_http_client: RefCell::new(None),
-@@ -1743,6 +1749,33 @@ impl ShellRuntime {
+@@ -1743,6 +1749,28 @@ impl ShellRuntime {
          Ok(runtime)
      }
  
@@ -287,14 +287,9 @@ index 5087d4a6..6810a3bc 100644
 +        self.js_runtime
 +            .set_memory_limit(limits.heap_bytes().unwrap_or(0));
 +        self.meter.reset(limits);
-+        self.js_runtime
-+            .set_interrupt_handler(Some(Box::new(sandbox::metered_interrupt_handler(
-+                self.meter.clone(),
-+            ))));
 +    }
 +
-+    /// Calls refused so far: stopped by a budget or the share, or refused for
-+    /// memory.
++    /// Calls refused so far: stopped for time, or refused for memory.
 +    pub fn strikes(&self) -> u32 {
 +        self.meter.strikes()
 +    }
@@ -308,7 +303,7 @@ index 5087d4a6..6810a3bc 100644
      pub fn component_registry(&self) -> &FrozenComponentRegistry {
          &self.components
      }
-@@ -2150,6 +2183,9 @@ impl ShellRuntime {
+@@ -2150,6 +2178,9 @@ impl ShellRuntime {
      }
  
      fn job_queue_error(&self) -> Option<anyhow::Error> {
@@ -318,7 +313,7 @@ index 5087d4a6..6810a3bc 100644
          self.terminal_job_error
              .borrow()
              .as_ref()
-@@ -3941,6 +3977,7 @@ impl ShellRuntime {
+@@ -3941,6 +3972,7 @@ impl ShellRuntime {
              policy,
              entry.application.clone(),
          );
@@ -326,7 +321,7 @@ index 5087d4a6..6810a3bc 100644
          let click_count = event.click_count();
          let modifiers = event.modifiers();
  
-@@ -4501,6 +4538,7 @@ impl ShellRuntime {
+@@ -4501,6 +4533,7 @@ impl ShellRuntime {
              policy,
              entry.application.clone(),
          );
@@ -334,7 +329,7 @@ index 5087d4a6..6810a3bc 100644
          let result = self.with_js(|ctx| {
              let handler = entry.value.clone().restore(ctx)?;
              let payload = Object::new(ctx.clone())?;
-@@ -5174,6 +5212,7 @@ impl ShellRuntime {
+@@ -5174,6 +5207,7 @@ impl ShellRuntime {
              return Err(error);
          }
          let pending_checkpoint = self.pending_nested.borrow().len();
@@ -342,7 +337,7 @@ index 5087d4a6..6810a3bc 100644
          sandbox::begin_host_execution();
          let result = self.context.with(|ctx| {
              // Restored rather than cleared, because a `with_js` reached from
-@@ -12192,3 +12231,37 @@ mod reserved_element_method_tests {
+@@ -12192,3 +12226,37 @@ mod reserved_element_method_tests {
          }
      }
  }
@@ -464,7 +459,7 @@ index 57dfec85..30a9e1bc 100644
          let isolated = ShellRuntime::new_isolated().expect("isolated runtime");
          std::mem::forget(default);
 diff --git a/crates/shell/src/engine/quickjs/sandbox.rs b/crates/shell/src/engine/quickjs/sandbox.rs
-index 15e694d0..c0b302ac 100644
+index 15e694d0..7cddb607 100644
 --- a/crates/shell/src/engine/quickjs/sandbox.rs
 +++ b/crates/shell/src/engine/quickjs/sandbox.rs
 @@ -674,7 +674,8 @@ fn granted_env<'js>(ctx: Ctx<'js>) -> JsResult<Object<'js>> {
@@ -503,33 +498,19 @@ index 15e694d0..c0b302ac 100644
  }
  
  fn reached(limit: u64, advice: &str) -> String {
-@@ -758,9 +759,9 @@ pub fn max_stack_size_bytes() -> usize {
- /// anything a working application takes, and a call that is merely slow is
- /// reported in the log at `warn_after` instead, where its author will see it.
- ///
--/// Kept private: the numbers are policy, not API, and tests need a version with
--/// a millisecond deadline so they finish quickly.
--#[derive(Clone, Copy)]
-+/// The defaults are policy, not API. A host that runs several engines in one
-+/// window, each sharing its frames, sets tighter ones through [`EngineLimits`].
-+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
- struct Budgets {
-     /// Render and layout run inside GPUI's frame, so the window is frozen for
-     /// as long as they take; this is the tightest limit.
-@@ -809,6 +810,293 @@ fn spoken(duration: Duration) -> String {
+@@ -809,6 +810,253 @@ fn spoken(duration: Duration) -> String {
      }
  }
  
 +/// What a host lets one [`ShellRuntime`](super::ShellRuntime) spend.
 +///
 +/// The default is the shell's own policy: no heap ceiling, the watchdog
-+/// budgets above, no share and no strike limit. A host that embeds engines it
-+/// does not trust, several to a window, tightens them before the first load.
++/// budgets above and no strike limit. A host that embeds engines it does not
++/// trust sets its own before the first load.
 +#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 +pub struct EngineLimits {
 +    heap_bytes: Option<usize>,
-+    budgets: Budgets,
-+    share_per_second: Option<Duration>,
++    call_limit: Option<Duration>,
 +    strike_limit: Option<u32>,
 +}
 +
@@ -549,46 +530,16 @@ index 15e694d0..c0b302ac 100644
 +        self.heap_bytes
 +    }
 +
-+    /// How long one render or layout call may run before it is stopped.
-+    pub fn with_render_budget(mut self, budget: Duration) -> Self {
-+        self.budgets.render = budget;
++    /// How long one call may run before it is stopped, whatever it does. It
++    /// takes the place of the watchdog budgets. A call and the promise jobs
++    /// that run before the window has its next turn share one limit.
++    pub fn with_call_limit(mut self, limit: Duration) -> Self {
++        self.call_limit = Some(limit);
 +        self
 +    }
 +
-+    pub fn render_budget(&self) -> Duration {
-+        self.budgets.render
-+    }
-+
-+    /// How long one event handler or resumed task may run before it is stopped.
-+    pub fn with_event_budget(mut self, budget: Duration) -> Self {
-+        self.budgets.event = budget;
-+        self
-+    }
-+
-+    pub fn event_budget(&self) -> Duration {
-+        self.budgets.event
-+    }
-+
-+    /// How long one module evaluation may run before it is stopped.
-+    pub fn with_load_budget(mut self, budget: Duration) -> Self {
-+        self.budgets.detached = budget;
-+        self
-+    }
-+
-+    pub fn load_budget(&self) -> Duration {
-+        self.budgets.detached
-+    }
-+
-+    /// How much of each second the engine's calls may hold the UI thread
-+    /// together. A call that takes the total past it is stopped, so many short
-+    /// calls cannot hold the window where one long call could not.
-+    pub fn with_share_per_second(mut self, share: Duration) -> Self {
-+        self.share_per_second = Some(share);
-+        self
-+    }
-+
-+    pub fn share_per_second(&self) -> Option<Duration> {
-+        self.share_per_second
++    pub fn call_limit(&self) -> Option<Duration> {
++        self.call_limit
 +    }
 +
 +    /// How many refused calls retire the engine. A retired engine refuses every
@@ -608,10 +559,8 @@ index 15e694d0..c0b302ac 100644
 +#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 +#[non_exhaustive]
 +pub enum Refusal {
-+    /// One call ran past its render, event or load budget.
++    /// One call ran past its time limit.
 +    Budget,
-+    /// The engine's calls together passed their share of one second.
-+    Share,
 +    /// The JavaScript heap reached its ceiling.
 +    OutOfMemory,
 +}
@@ -619,8 +568,7 @@ index 15e694d0..c0b302ac 100644
 +impl Refusal {
 +    fn reason(self) -> &'static str {
 +        match self {
-+            Self::Budget => "a call ran past its time budget",
-+            Self::Share => "its calls used more than their share of the window's time",
++            Self::Budget => "a call ran past its time limit",
 +            Self::OutOfMemory => "its JavaScript heap reached its limit",
 +        }
 +    }
@@ -671,9 +619,17 @@ index 15e694d0..c0b302ac 100644
 +    limits: Cell<EngineLimits>,
 +    strikes: Cell<u32>,
 +    retirement: Cell<Option<Retirement>>,
-+    second_started: Cell<Instant>,
-+    busy: Cell<Duration>,
-+    entered: Cell<Option<Instant>>,
++    entered: Cell<bool>,
++    call: Cell<Option<Call>>,
++}
++
++/// The call the engine is in, or was in last.
++#[derive(Clone, Copy)]
++struct Call {
++    /// The outermost scope it runs in. A nested scope is part of the same call,
++    /// so a loop that opens one each turn cannot start its clock again.
++    scope: Option<u64>,
++    started: Instant,
 +}
 +
 +impl Meter {
@@ -682,14 +638,9 @@ index 15e694d0..c0b302ac 100644
 +            limits: Cell::new(EngineLimits::default()),
 +            strikes: Cell::new(0),
 +            retirement: Cell::new(None),
-+            second_started: Cell::new(Instant::now()),
-+            busy: Cell::new(Duration::ZERO),
-+            entered: Cell::new(None),
++            entered: Cell::new(false),
++            call: Cell::new(None),
 +        }
-+    }
-+
-+    pub(super) fn limits(&self) -> EngineLimits {
-+        self.limits.get()
 +    }
 +
 +    /// Applies new limits and forgives earlier strikes and a retirement.
@@ -697,8 +648,6 @@ index 15e694d0..c0b302ac 100644
 +        self.limits.set(limits);
 +        self.strikes.set(0);
 +        self.retirement.set(None);
-+        self.busy.set(Duration::ZERO);
-+        self.second_started.set(Instant::now());
 +    }
 +
 +    pub(super) fn strikes(&self) -> u32 {
@@ -709,39 +658,41 @@ index 15e694d0..c0b302ac 100644
 +        self.retirement.get()
 +    }
 +
-+    /// Times one entry into the engine. A nested entry is part of the outer
-+    /// one, so only the outermost is timed and counted.
++    /// Counts one entry into the engine. A nested entry is part of the outer
++    /// one, so only the outermost can strike.
 +    pub(super) fn enter(&self) -> Metered<'_> {
-+        if self.entered.get().is_some() {
++        if self.entered.replace(true) {
 +            return Metered {
 +                meter: self,
 +                outer: None,
 +            };
 +        }
-+        self.entered.set(Some(Instant::now()));
++        let scope = scope::outermost_generation();
++        if scope.is_none() || self.call.get().is_none_or(|call| call.scope != scope) {
++            self.call.set(Some(Call {
++                scope,
++                started: Instant::now(),
++            }));
++            // An interrupt nobody reported belongs to a call that is over.
++            INTERRUPTION.with(|interruption| interruption.set(None));
++        }
 +        Metered {
 +            meter: self,
 +            outer: Some(REFUSED.with(Cell::take)),
 +        }
 +    }
 +
-+    fn rolled_busy(&self, now: Instant) -> Duration {
-+        if now.duration_since(self.second_started.get()) >= Duration::from_secs(1) {
-+            self.second_started.set(now);
-+            self.busy.set(Duration::ZERO);
-+        }
-+        self.busy.get()
-+    }
-+
-+    fn overspent(&self, now: Instant) -> Option<Duration> {
-+        let share = self.limits.get().share_per_second?;
-+        let current = self.entered.get().map_or(Duration::ZERO, |started| {
-+            now.saturating_duration_since(started)
-+        });
-+        (self.rolled_busy(now) + current > share).then_some(share)
++    /// The limit the current call has passed.
++    fn passed(&self) -> Option<Duration> {
++        let limit = self.limits.get().call_limit?;
++        let call = self.call.get()?;
++        (call.started.elapsed() > limit).then_some(limit)
 +    }
 +
 +    fn strike(&self, refusal: Refusal) {
++        // The next promise job in the same scope is not the one that was
++        // stopped, so it gets a clock of its own.
++        self.call.set(None);
 +        let strikes = self.strikes.get().saturating_add(1);
 +        self.strikes.set(strikes);
 +        if self.retirement.get().is_none()
@@ -769,94 +720,60 @@ index 15e694d0..c0b302ac 100644
 +        let Some(outer) = self.outer else {
 +            return;
 +        };
-+        let now = Instant::now();
-+        if let Some(started) = self.meter.entered.take() {
-+            let busy = self.meter.rolled_busy(now) + now.saturating_duration_since(started);
-+            self.meter.busy.set(busy);
-+        }
++        self.meter.entered.set(false);
 +        if let Some(refusal) = REFUSED.with(|refused| refused.replace(outer)) {
 +            self.meter.strike(refusal);
 +        }
 +    }
 +}
 +
-+/// The interrupt handler an engine installs: the per-call [`deadline`] for its
-+/// limits, plus the per-second share.
++/// The interrupt handler an engine installs: the host's limit for a call, or
++/// the shell's own [`deadline`] where the host set none.
 +pub(super) fn metered_interrupt_handler(
 +    meter: std::rc::Rc<Meter>,
 +) -> impl FnMut() -> bool + 'static {
-+    let mut call_deadline = deadline(meter.limits().budgets);
++    let mut watchdog = deadline(Budgets::default());
 +    move || {
-+        if call_deadline() {
-+            refuse(Refusal::Budget);
-+            return true;
-+        }
-+        let Some(share) = meter.overspent(Instant::now()) else {
-+            return false;
++        let stopped = if meter.limits.get().call_limit.is_some() {
++            meter.passed().is_some_and(|limit| {
++                interrupted(scope::current_phase(), limit);
++                true
++            })
++        } else {
++            watchdog()
 +        };
-+        let phase = scope::current_phase();
-+        INTERRUPTION.with(|interruption| {
-+            interruption.set(Some(Interruption {
-+                phase,
-+                budget: share,
-+                refusal: Refusal::Share,
-+            }))
-+        });
-+        refuse(Refusal::Share);
-+        true
++        if stopped {
++            refuse(Refusal::Budget);
++        }
++        stopped
 +    }
 +}
 +
  /// A deadline-based interrupt handler for `Runtime::set_interrupt_handler`.
  ///
  /// QuickJS calls this periodically while interpreting; returning `true` unwinds
-@@ -865,6 +1153,7 @@ enum ExecutionWindow {
- struct Interruption {
-     phase: Option<ScopePhase>,
-     budget: Duration,
-+    refusal: Refusal,
+@@ -871,6 +1119,10 @@ thread_local! {
+     static INTERRUPTION: Cell<Option<Interruption>> = const { Cell::new(None) };
  }
  
- thread_local! {
-@@ -879,8 +1168,20 @@ pub(super) fn explain_interruption(message: &str) -> Option<String> {
-     if message != "interrupted" {
-         return None;
-     }
--    let Interruption { phase, budget } = INTERRUPTION.with(Cell::take)?;
-+    let Interruption {
-+        phase,
-+        budget,
-+        refusal,
-+    } = INTERRUPTION.with(Cell::take)?;
-     let limit = spoken(budget);
-+    if refusal == Refusal::Share {
-+        return Some(format!(
-+            "The script used more than its {limit} share of the window's time in one second \
-+             and its {} call was stopped.\n\
-+             Do less work per call; await between chunks of work so other views can draw.",
-+            phase.map_or("module", ScopePhase::as_str)
-+        ));
-+    }
-     Some(match phase {
-         Some(ScopePhase::Render) => format!(
-             "render() ran for {limit} without returning and was stopped.\n\
-@@ -946,8 +1247,13 @@ fn deadline(budgets: Budgets) -> impl FnMut() -> bool + 'static {
++fn interrupted(phase: Option<ScopePhase>, budget: Duration) {
++    INTERRUPTION.with(|interruption| interruption.set(Some(Interruption { phase, budget })));
++}
++
+ /// Rewrites QuickJS's `interrupted` into what was stopped and why.
+ ///
+ /// `None` for any other message, and for an `interrupted` the handler did not
+@@ -946,8 +1198,7 @@ fn deadline(budgets: Budgets) -> impl FnMut() -> bool + 'static {
  
          let expired = elapsed > budget;
          if expired {
 -            INTERRUPTION
 -                .with(|interruption| interruption.set(Some(Interruption { phase, budget })));
-+            INTERRUPTION.with(|interruption| {
-+                interruption.set(Some(Interruption {
-+                    phase,
-+                    budget,
-+                    refusal: Refusal::Budget,
-+                }))
-+            });
++            interrupted(phase, budget);
          }
          expired
      }
-@@ -1339,4 +1645,212 @@ mod tests {
+@@ -1339,4 +1590,163 @@ mod tests {
          assert!(budgets.render < budgets.event);
          assert!(budgets.event < budgets.detached);
      }
@@ -871,32 +788,6 @@ index 15e694d0..c0b302ac 100644
 +        runtime
 +            .load_source("limits", &format!("{source}\nexport default class {{}}"))
 +            .map(drop)
-+    }
-+
-+    #[test]
-+    fn test_engine_limits_builder() {
-+        let shell = EngineLimits::new();
-+        assert_eq!(shell, EngineLimits::default());
-+        assert_eq!(shell.heap_bytes(), None);
-+        assert_eq!(shell.render_budget(), Budgets::default().render);
-+        assert_eq!(shell.event_budget(), Budgets::default().event);
-+        assert_eq!(shell.load_budget(), Budgets::default().detached);
-+        assert_eq!(shell.share_per_second(), None);
-+        assert_eq!(shell.strike_limit(), None);
-+
-+        let host = EngineLimits::new()
-+            .with_heap_bytes(32 << 20)
-+            .with_render_budget(Duration::from_millis(50))
-+            .with_event_budget(Duration::from_millis(60))
-+            .with_load_budget(Duration::from_secs(2))
-+            .with_share_per_second(Duration::from_millis(200))
-+            .with_strike_limit(3);
-+        assert_eq!(host.heap_bytes(), Some(32 << 20));
-+        assert_eq!(host.render_budget(), Duration::from_millis(50));
-+        assert_eq!(host.event_budget(), Duration::from_millis(60));
-+        assert_eq!(host.load_budget(), Duration::from_secs(2));
-+        assert_eq!(host.share_per_second(), Some(Duration::from_millis(200)));
-+        assert_eq!(host.strike_limit(), Some(3));
 +    }
 +
 +    #[test]
@@ -919,11 +810,11 @@ index 15e694d0..c0b302ac 100644
 +    }
 +
 +    #[test]
-+    fn a_host_load_budget_stops_a_spinning_module() {
-+        let runtime = limited(EngineLimits::new().with_load_budget(Duration::from_millis(50)));
++    fn a_host_call_limit_stops_a_spinning_module() {
++        let runtime = limited(EngineLimits::new().with_call_limit(Duration::from_millis(50)));
 +
 +        let started = Instant::now();
-+        let error = load(&runtime, "while (true) {}").expect_err("the budget stops the loop");
++        let error = load(&runtime, "while (true) {}").expect_err("the limit stops the loop");
 +
 +        assert!(started.elapsed() < Duration::from_secs(1));
 +        assert!(
@@ -959,7 +850,7 @@ index 15e694d0..c0b302ac 100644
 +            "Array.prototype.isPrototypeOf(items)",
 +            "wide.__lookupGetter__('missing')",
 +        ];
-+        let brief = EngineLimits::new().with_load_budget(Duration::from_millis(20));
++        let brief = EngineLimits::new().with_call_limit(Duration::from_millis(20));
 +        let runtime = limited(brief);
 +        for item in ["({ id: 'commit ' + index })", "('commit ' + index)"] {
 +            for search in searches {
@@ -976,7 +867,7 @@ index 15e694d0..c0b302ac 100644
 +                            "no();".repeat(calls_before)
 +                        ),
 +                    )
-+                    .expect_err("the budget stops the search")
++                    .expect_err("the limit stops the search")
 +                    .to_string();
 +                    assert!(error.contains("ran for 20 ms"), "{search}: {error}");
 +
@@ -994,32 +885,9 @@ index 15e694d0..c0b302ac 100644
 +    }
 +
 +    #[test]
-+    fn many_short_calls_cannot_pass_the_share() {
-+        let runtime = limited(
-+            EngineLimits::new()
-+                .with_load_budget(Duration::from_secs(5))
-+                .with_share_per_second(Duration::from_millis(60)),
-+        );
-+        let busy = "const until = Date.now() + 15; while (Date.now() < until) {}";
-+
-+        let refused = (0..8)
-+            .map(|_| load(&runtime, busy))
-+            .find_map(Result::err)
-+            .expect("the share stops one of the calls");
-+
-+        assert!(
-+            refused
-+                .to_string()
-+                .starts_with("The script used more than its 60 ms share"),
-+            "{refused}"
-+        );
-+        assert_eq!(runtime.strikes(), 1);
-+    }
-+
-+    #[test]
 +    fn the_strike_limit_retires_the_engine_until_new_limits_are_set() {
 +        let limits = EngineLimits::new()
-+            .with_load_budget(Duration::from_millis(20))
++            .with_call_limit(Duration::from_millis(20))
 +            .with_strike_limit(2);
 +        let runtime = limited(limits);
 +
@@ -1070,7 +938,7 @@ index 15e694d0..c0b302ac 100644
 +    }
  }
 diff --git a/crates/shell/src/engine/quickjs/scheduler.rs b/crates/shell/src/engine/quickjs/scheduler.rs
-index a3607609..58c8c209 100644
+index a3607609..414b237c 100644
 --- a/crates/shell/src/engine/quickjs/scheduler.rs
 +++ b/crates/shell/src/engine/quickjs/scheduler.rs
 @@ -173,7 +173,11 @@ fn drain_runtime_job_batch(
@@ -1148,7 +1016,7 @@ index a3607609..58c8c209 100644
  }
  
  fn outside_host_call(ctx: &Ctx<'_>, api: &str) -> rquickjs::Error {
-@@ -1986,6 +2012,164 @@ mod tests {
+@@ -1986,6 +2012,240 @@ mod tests {
          finish(&unrelated);
      }
  
@@ -1159,9 +1027,7 @@ index a3607609..58c8c209 100644
 +        let budget = std::time::Duration::from_millis(20);
 +        runtime.set_limits(
 +            crate::EngineLimits::new()
-+                .with_render_budget(budget)
-+                .with_event_budget(budget)
-+                .with_load_budget(budget)
++                .with_call_limit(budget)
 +                .with_strike_limit(1),
 +        );
 +        runtime
@@ -1200,9 +1066,7 @@ index a3607609..58c8c209 100644
 +        let budget = std::time::Duration::from_millis(20);
 +        runtime.set_limits(
 +            crate::EngineLimits::new()
-+                .with_render_budget(budget)
-+                .with_event_budget(budget)
-+                .with_load_budget(budget)
++                .with_call_limit(budget)
 +                .with_strike_limit(1),
 +        );
 +        runtime
@@ -1283,7 +1147,7 @@ index a3607609..58c8c209 100644
 +        let runtime = ShellRuntime::new_isolated().expect("runtime");
 +        runtime.set_limits(
 +            crate::EngineLimits::new()
-+                .with_event_budget(std::time::Duration::from_millis(20))
++                .with_call_limit(std::time::Duration::from_millis(20))
 +                .with_strike_limit(1),
 +        );
 +        let window = cx.add_window(|_, _| Empty);
@@ -1293,6 +1157,86 @@ index a3607609..58c8c209 100644
 +            "__timer_every(10, () => { while (true) {} });",
 +            &mut context,
 +        );
++    #[gpui::test]
++    fn a_call_is_timed_from_its_outermost_scope(cx: &mut TestAppContext) {
++        cx.update(crate::init);
++        let runtime = ShellRuntime::new_isolated().expect("runtime");
++        runtime.set_limits(
++            crate::EngineLimits::new().with_call_limit(std::time::Duration::from_millis(50)),
++        );
++        let window = cx.add_window(|_, _| Empty);
++        let mut context = VisualTestContext::from_window(*window.deref(), cx);
++        context.update(|window, cx| {
++            let (_scope, _) = scope::enter_runtime(&runtime, window, cx, ScopePhase::Event, None);
++            let nested = Rc::downgrade(&runtime);
++            let error = runtime
++                .with_js(|ctx| {
++                    let open = move || {
++                        let runtime = nested.upgrade().expect("runtime");
++                        scope::with_current(|window, cx| {
++                            drop(scope::enter_runtime(
++                                &runtime,
++                                window,
++                                cx,
++                                ScopePhase::Layout,
++                                None,
++                            ));
++                        });
++                    };
++                    ctx.globals().set("open_scope", Func::from(open))?;
++                    ctx.eval::<(), _>(
++                        "const end = Date.now() + 1000; while (Date.now() < end) open_scope();",
++                    )
++                })
++                .expect_err("the limit stops the loop");
++            assert!(error.to_string().contains("ran for 50 ms"), "{error}");
++        });
++        assert_eq!(runtime.strikes(), 1);
++
++        std::mem::forget(runtime);
++    }
++
++    #[gpui::test]
++    fn a_call_and_its_promise_jobs_share_one_limit(cx: &mut TestAppContext) {
++        cx.update(crate::init);
++        let runtime = ShellRuntime::new_isolated().expect("runtime");
++        runtime.set_limits(
++            crate::EngineLimits::new().with_call_limit(std::time::Duration::from_millis(200)),
++        );
++        let window = cx.add_window(|_, _| Empty);
++        let mut context = VisualTestContext::from_window(*window.deref(), cx);
++        context.update(|window, cx| {
++            let (_scope, _) = scope::enter_runtime(&runtime, window, cx, ScopePhase::Event, None);
++            runtime
++                .with_js(|ctx| {
++                    ctx.eval::<(), _>(
++                        "globalThis.ended = '';
++                         const work = (name) => {
++                           const end = Date.now() + 120;
++                           while (Date.now() < end);
++                           ended += name;
++                         };
++                         work('a');
++                         Promise.resolve().then(() => work('b'));
++                         Promise.resolve().then(() => work('c'));",
++                    )
++                })
++                .expect("the call itself is within the limit");
++            drain_runtime_jobs(&runtime, window, cx);
++        });
++        let ended = runtime
++            .context
++            .with(|ctx| ctx.globals().get::<_, String>("ended"))
++            .expect("read marker");
++        assert_eq!(
++            ended, "ac",
++            "the job after the stopped one has its own time"
++        );
++        assert_eq!(runtime.strikes(), 1);
++
++        std::mem::forget(runtime);
++    }
++
 +        assert_eq!(task_count(), 1);
 +
 +        context
@@ -1533,7 +1477,7 @@ index 2194bfc6..7186a1cc 100644
      }
  }
 diff --git a/crates/shell/src/scope.rs b/crates/shell/src/scope.rs
-index 1c74ae62..62547df4 100644
+index 1c74ae62..c4377df8 100644
 --- a/crates/shell/src/scope.rs
 +++ b/crates/shell/src/scope.rs
 @@ -87,6 +87,7 @@ thread_local! {
@@ -1544,7 +1488,17 @@ index 1c74ae62..62547df4 100644
  }
  
  struct HostContextBorrow;
-@@ -327,6 +328,31 @@ pub fn current_phase() -> Option<ScopePhase> {
+@@ -322,11 +323,41 @@ pub fn current_generation() -> Option<u64> {
+     STACK.with(|stack| stack.borrow().last().map(|frame| frame.generation))
+ }
+ 
++/// The generation of the outermost scope, if any.
++pub(crate) fn outermost_generation() -> Option<u64> {
++    STACK.with(|stack| stack.borrow().first().map(|frame| frame.generation))
++}
++
+ /// The phase of the innermost scope, if any.
+ pub fn current_phase() -> Option<ScopePhase> {
      STACK.with(|stack| stack.borrow().last().map(|frame| frame.phase))
  }
  

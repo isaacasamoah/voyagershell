@@ -66,7 +66,7 @@ A Vessel type is a folder in `vessels` in the profile folder. It needs no build 
 
 4. Place one as step 3 below shows, with `"typeId":"tally"`.
 
-A saved edit appears by itself, and the script starts again. If the new version can't start, the last good one stays and the Vessel says why. A call that runs for more than 30 ms is stopped.
+A saved edit appears by itself, and the script starts again. If the new version can't start, the last good one stays and the Vessel says why. A call that hasn't finished after a second is stopped.
 
 ### With a manifest
 

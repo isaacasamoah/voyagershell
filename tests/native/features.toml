@@ -253,7 +253,7 @@ debug = "none"
 [[feature]]
 id = "vessel-script"
 name = "Script Vessels"
-path = "Pick a Vessel type that a folder with vessel.json and main.js provides, see saved edits appear, keep the last good version through a broken save, and stop an endless loop with its reason while the terminal beside it stays quick. A terminal that prints beside it does not make it lay its rows out again. A Vessel out of sight keeps its count, and reopening a closed one starts its script afresh. Remove the type and its Vessel says so, then restore it and the script starts again."
+path = "Pick a Vessel type that a folder with vessel.json and main.js provides, see saved edits appear, keep the last good version through a broken save, and stop an endless loop with its reason, after which typing in the terminal beside it is quick again. A terminal that prints beside it does not make it lay its rows out again. A Vessel out of sight keeps its count, and reopening a closed one starts its script afresh. Remove the type and its Vessel says so, then restore it and the script starts again."
 sources = ["app/src/panels.rs", "desktop/canvas/panels.ts", "app/src/content/problem.rs", "app/src/content/registry.rs", "app/src/content/script.rs", "desktop/src/script_vessel.rs", "desktop/src/load_guard.rs", "desktop/src/content_host.rs", "desktop/src/source_snapshot.rs", "desktop/src/host.rs", "desktop/src/lib.rs", "desktop/patches/gpui-shell-engine-limits.patch", "desktop/patches/gpui-shell-native-overlay.patch"]
 journeys = ["vessel-script"]
 platforms = ["linux"]

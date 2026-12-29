@@ -1,20 +1,13 @@
 diff --git a/desktop/src/script_vessel.rs b/desktop/src/script_vessel.rs
-index b756c793..5273e4bc 100644
+index 77b66010f..e97e4693b 100644
 --- a/desktop/src/script_vessel.rs
 +++ b/desktop/src/script_vessel.rs
-@@ -116,7 +116,6 @@ impl Running {
-         let engine = components()
-             .and_then(ShellRuntime::new_isolated_with_components)
-             .map_err(|error| format!("{error:#}"))?;
--        engine.set_limits(starting_limits());
-         engine.set_editor_files(false);
-         let view = policy(&package, focus)
-             .and_then(|policy| Self::mount(&engine, folder, policy, window, cx))
-@@ -124,7 +123,6 @@ impl Running {
-                 words: format!("{error:#}"),
-                 limit: engine.retirement().map(|retirement| retirement.last()),
-             })?;
--        engine.set_limits(limits());
-         Ok(Self {
-             view,
-             engine,
+@@ -21,7 +21,7 @@ use crate::{bridge::Bridge, inspect, load_guard::LoadGuard, source_snapshot::sou
+ 
+ const WATCH_EVERY: Duration = Duration::from_millis(250);
+ const CALL_LIMIT: Duration = Duration::from_secs(1);
+-const STRIKES: u32 = 3;
++const STRIKES: u32 = u32::MAX;
+ const FORGIVEN_AFTER: Duration = Duration::from_secs(10);
+ const STRUCK: &str =
+     "A call in this Vessel was stopped for running too long or using too much memory.";

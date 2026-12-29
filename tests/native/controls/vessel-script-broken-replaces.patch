@@ -1,15 +1,15 @@
 diff --git a/desktop/src/script_vessel.rs b/desktop/src/script_vessel.rs
-index b756c793..7b5afa38 100644
+index 77b66010f..accbb2d4d 100644
 --- a/desktop/src/script_vessel.rs
 +++ b/desktop/src/script_vessel.rs
-@@ -283,7 +283,10 @@ impl ScriptVessel {
-                     at: Instant::now(),
-                 });
+@@ -238,7 +238,10 @@ impl ScriptVessel {
+                 self.running = Some(running);
+                 self.problem = None;
              }
--            Err(refused) => self.problem = Some(refused.words),
-+            Err(refused) => {
+-            Err(words) => self.problem = Some(words),
++            Err(words) => {
 +                self.running = None;
-+                self.problem = Some(refused.words);
++                self.problem = Some(words);
 +            }
          }
          let took = began.elapsed();

@@ -20,26 +20,17 @@ use voyager_contract::{VesselId, inspection::Role, operations};
 use crate::{bridge::Bridge, inspect, load_guard::LoadGuard, source_snapshot::source_snapshot};
 
 const WATCH_EVERY: Duration = Duration::from_millis(250);
-const START_AGAIN_AFTER: Duration = Duration::from_secs(1);
-const STARTS_IN_TIME: u32 = 3;
+const CALL_LIMIT: Duration = Duration::from_secs(1);
+const STRIKES: u32 = 3;
 const FORGIVEN_AFTER: Duration = Duration::from_secs(10);
 const STRUCK: &str =
     "A call in this Vessel was stopped for running too long or using too much memory.";
 
-fn limits() -> EngineLimits {
+fn limits(strikes: u32) -> EngineLimits {
     EngineLimits::new()
-        .with_heap_bytes(32 << 20)
-        .with_render_budget(Duration::from_millis(30))
-        .with_event_budget(Duration::from_millis(30))
-        .with_load_budget(Duration::from_millis(30))
-        .with_share_per_second(Duration::from_millis(200))
-        .with_strike_limit(3)
-}
-
-fn starting_limits() -> EngineLimits {
-    limits()
-        .with_share_per_second(Duration::from_millis(30))
-        .with_strike_limit(1)
+        .with_heap_bytes(512 << 20)
+        .with_call_limit(CALL_LIMIT)
+        .with_strike_limit(strikes)
 }
 
 #[derive(Clone, PartialEq)]
@@ -62,22 +53,6 @@ struct Running {
     engine: Rc<ShellRuntime>,
     struck: u32,
     struck_at: Instant,
-}
-
-struct Refused {
-    words: String,
-    limit: Option<Refusal>,
-}
-
-impl From<String> for Refused {
-    fn from(words: String) -> Self {
-        Self { words, limit: None }
-    }
-}
-
-struct Late {
-    starts: u32,
-    at: Instant,
 }
 
 #[derive(Default)]
@@ -110,21 +85,18 @@ impl Running {
         focus: &FocusHandle,
         window: &mut Window,
         cx: &mut App,
-    ) -> Result<Self, Refused> {
+    ) -> Result<Self, String> {
         let package = source.package.clone()?;
         source.files.as_ref().map_err(Clone::clone)?;
         let engine = components()
             .and_then(ShellRuntime::new_isolated_with_components)
             .map_err(|error| format!("{error:#}"))?;
-        engine.set_limits(starting_limits());
+        engine.set_limits(limits(1));
         engine.set_editor_files(false);
         let view = policy(&package, focus)
             .and_then(|policy| Self::mount(&engine, folder, policy, window, cx))
-            .map_err(|error| Refused {
-                words: format!("{error:#}"),
-                limit: engine.retirement().map(|retirement| retirement.last()),
-            })?;
-        engine.set_limits(limits());
+            .map_err(|error| format!("{error:#}"))?;
+        engine.set_limits(limits(STRIKES));
         Ok(Self {
             view,
             engine,
@@ -167,7 +139,7 @@ impl Running {
             && self.engine.retirement().is_none()
             && self.struck_at.elapsed() >= FORGIVEN_AFTER;
         if forgiven {
-            self.engine.set_limits(limits());
+            self.engine.set_limits(limits(STRIKES));
             self.struck = 0;
         }
         forgiven
@@ -181,7 +153,6 @@ pub(crate) struct ScriptVessel {
     running: Option<Running>,
     latest: Option<Source>,
     waiting: bool,
-    late: Option<Late>,
     problem: Option<String>,
     _watch: Task<()>,
 }
@@ -214,7 +185,6 @@ fn watch(folder: PathBuf, cx: &mut Context<ScriptVessel>) -> Task<()> {
 fn stopped_words(last: Refusal, problem: Option<&str>) -> String {
     let reason = match last {
         Refusal::Budget => "ran too long",
-        Refusal::Share => "kept the window busy",
         Refusal::OutOfMemory => "used too much memory",
         _ => "passed its limits",
     };
@@ -234,23 +204,17 @@ impl ScriptVessel {
             running: None,
             latest: None,
             waiting: false,
-            late: None,
             problem: None,
             _watch: watch(folder, cx),
         }
     }
 
     fn observe(&mut self, settled: Option<&Source>, cx: &mut Context<Self>) {
-        if let Some(source) = settled {
-            if self.latest.as_ref() != Some(source) {
-                self.latest = Some(source.clone());
-                self.reload(cx);
-            }
-            let late = self.late.as_ref();
-            if late.is_some_and(|late| late.at.elapsed() >= START_AGAIN_AFTER) {
-                self.waiting = true;
-                cx.notify();
-            }
+        if let Some(source) = settled
+            && self.latest.as_ref() != Some(source)
+        {
+            self.latest = Some(source.clone());
+            self.reload(cx);
         }
         if self.running.as_mut().is_some_and(Running::recount) {
             cx.notify();
@@ -267,23 +231,13 @@ impl ScriptVessel {
             return;
         }
         self.waiting = false;
-        let starts = self.late.take().map_or(1, |late| late.starts + 1);
         let began = Instant::now();
         match Running::start(&self.folder, source, &self.focus, window, cx) {
             Ok(running) => {
                 self.running = Some(running);
                 self.problem = None;
             }
-            Err(Refused {
-                limit: Some(Refusal::Budget | Refusal::Share),
-                ..
-            }) if starts < STARTS_IN_TIME => {
-                self.late = Some(Late {
-                    starts,
-                    at: Instant::now(),
-                });
-            }
-            Err(refused) => self.problem = Some(refused.words),
+            Err(words) => self.problem = Some(words),
         }
         let took = began.elapsed();
         cx.spawn(async move |_, cx| {
@@ -302,7 +256,6 @@ impl ScriptVessel {
 
     fn reload(&mut self, cx: &mut Context<Self>) {
         self.waiting = true;
-        self.late = None;
         cx.notify();
     }
 

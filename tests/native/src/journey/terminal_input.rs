@@ -1014,8 +1014,16 @@ pub(super) fn type_into_cat(
 }
 
 impl Typed {
+    pub(super) fn arrived(&self) -> bool {
+        self.erased_to_blank && self.ended && self.echoes.iter().all(|echo| echo.seen.is_some())
+    }
+
+    pub(super) fn timing(&self) -> Timing {
+        Timing::of(&self.echoes)
+    }
+
     pub(super) fn judged(&self, verdict: Verdict) -> Result<Verdict> {
-        let timing = Timing::of(&self.echoes);
+        let timing = self.timing();
         let seen = Samples::judged(
             self.echoes
                 .iter()
@@ -1055,7 +1063,7 @@ fn typing_echo(native: &Native, terminal: &Terminal) -> Result<Verdict> {
 
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
-struct Timing {
+pub(super) struct Timing {
     measure: &'static str,
     keys: usize,
     missed: usize,

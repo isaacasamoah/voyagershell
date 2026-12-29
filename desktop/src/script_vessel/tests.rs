@@ -17,7 +17,7 @@ use std::{
     rc::Rc,
     sync::mpsc::{self, RecvTimeoutError},
     thread,
-    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
+    time::{Duration, Instant},
 };
 use voyager_contract::{
     Context as Scope, VesselId,
@@ -428,7 +428,7 @@ fn a_version_that_cannot_start_leaves_the_running_one_and_says_why() {
                     top: "for (;;) {}",
                     ..BROKEN
                 },
-                "30 ms",
+                "Loading the script ran for 1 s",
             ),
             (
                 Script {
@@ -449,7 +449,7 @@ fn a_version_that_cannot_start_leaves_the_running_one_and_says_why() {
                     render: "for (;;) {}",
                     ..BROKEN
                 },
-                "render call was stopped",
+                "render() ran for 1 s",
             ),
             (
                 Script {
@@ -586,6 +586,41 @@ fn a_long_problem_leaves_the_running_version_in_sight_and_reload_in_reach() {
 }
 
 #[test]
+fn a_slow_script_is_left_to_finish() {
+    let slow = Script {
+        top: "const work = (ms) => { const end = Date.now() + ms; while (Date.now() < end); };
+          work(400);",
+        init: "work(400); cx.spawn(async () => { work(400); this.count += 1; cx.notify(); });",
+        render: "if (this.count === 1) work(400);",
+        click: "work(400); this.count += 1; cx.notify();",
+        ..COUNTER
+    };
+    run("slow", &[slow], async |scene, cx| {
+        let frame = scene.shows(cx, "counter", "one 1").await;
+        scene.press(cx, &frame, Role::VesselPart, "counter-press");
+        let frame = scene.shows(cx, "counter", "one 2").await;
+        assert_eq!(label(&frame, Role::VesselProblem, "counter"), None);
+        let strikes = scene.vessel(0, cx).read_with(cx, |vessel, _| {
+            vessel.running.as_ref().unwrap().engine.strikes()
+        });
+        assert_eq!(strikes, 0);
+    });
+}
+
+#[test]
+fn a_script_that_holds_a_hundred_mebibytes_runs() {
+    let large = Script {
+        init: "this.held = Array.from({ length: 100 }, () => new Uint8Array(1 << 20).fill(1));
+          this.count = this.held.reduce((sum, part) => sum + part.length, 0) >> 20;",
+        ..COUNTER
+    };
+    run("large", &[large], async |scene, cx| {
+        let frame = scene.shows(cx, "counter", "one 100").await;
+        assert_eq!(label(&frame, Role::VesselProblem, "counter"), None);
+    });
+}
+
+#[test]
 fn one_stopped_call_is_said_at_once_and_the_view_stays() {
     let script = Script {
         click: "for (;;) {}",
@@ -680,11 +715,6 @@ fn an_engine_goes_with_its_version_and_with_its_vessel() {
     });
 }
 
-fn until_the_clock_passes(wait: Duration, body: &str) -> &'static str {
-    let passes = SystemTime::now().duration_since(UNIX_EPOCH).unwrap() + wait;
-    format!("{body}(Date.now() < {})", passes.as_millis()).leak()
-}
-
 #[test]
 fn a_timer_with_no_delay_leaves_the_window_running() {
     let ticking = Script {
@@ -700,21 +730,6 @@ fn a_timer_with_no_delay_leaves_the_window_running() {
                     .is_some_and(|count| count > 20)
             })
             .await;
-    });
-}
-
-#[test]
-fn a_start_that_is_long_only_in_all_is_stopped() {
-    let slow = Script {
-        top: "const spin = (ms) => { const end = Date.now() + ms; while (Date.now() < end); };
-          spin(25);",
-        init: "spin(25);",
-        render: "spin(25);",
-        ..COUNTER
-    };
-    run("slow", &[slow], async |scene, cx| {
-        let frame = scene.says(cx, "counter", "30 ms share").await;
-        assert_eq!(label(&frame, Role::VesselPart, "counter"), None);
     });
 }
 
@@ -757,50 +772,6 @@ fn a_window_starts_one_vessel_at_a_time_and_rests_as_long_after_it() {
         let (_, second_began, _) = draws.last().unwrap();
         let rest = second_began.duration_since(*first_ended);
         assert!(rest >= Duration::from_millis(12), "rested for {rest:?}");
-    });
-}
-
-#[test]
-fn a_start_that_ran_out_of_time_is_tried_again_by_itself() {
-    let late = Script {
-        top: until_the_clock_passes(Duration::from_millis(1500), "while"),
-        ..COUNTER
-    };
-    let late = Script {
-        top: format!("{};", late.top).leak(),
-        ..late
-    };
-    run("late", &[late], async |scene, cx| {
-        let frame = scene
-            .until(cx, "an answer", |frame| {
-                label(frame, Role::VesselPart, "counter")
-                    .or(label(frame, Role::VesselProblem, "counter"))
-                    .is_some()
-            })
-            .await;
-        assert_eq!(label(&frame, Role::VesselPart, "counter"), Some("one 0 2"));
-    });
-}
-
-#[test]
-fn a_start_that_threw_is_not_tried_again() {
-    let early = Script {
-        top: format!(
-            "{} throw Error('too early');",
-            until_the_clock_passes(Duration::from_millis(1500), "if ")
-        )
-        .leak(),
-        ..COUNTER
-    };
-    run("early", &[early], async |scene, cx| {
-        scene.says(cx, "counter", "too early").await;
-        cx.background_executor()
-            .timer(Duration::from_millis(3000))
-            .await;
-        let frame = scene.says(cx, "counter", "too early").await;
-        assert_eq!(label(&frame, Role::VesselPart, "counter"), None);
-        scene.press(cx, &frame, Role::VesselReload, "counter");
-        scene.shows(cx, "counter", "one").await;
     });
 }
 
