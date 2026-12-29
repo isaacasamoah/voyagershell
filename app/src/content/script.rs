@@ -321,14 +321,14 @@ mod tests {
             assert_eq!(script(&owner, "flag").unwrap(), "Counter");
             owner.remove_package("flag").unwrap();
             assert!(works(&owner), "{folder} beside a removed script");
-            let refused = owner.remove_package("flag").unwrap_err();
-            assert!(works(&owner), "{folder} after a second Remove: {refused}");
-            assert!(
-                refused.contains("\"flag\"") && refused.contains(&format!("\"{folder}\"")),
-                "{refused}"
-            );
+            owner.remove_package("flag").unwrap();
+            assert!(owner.require_available("flag").is_err());
+            assert!(owner.remove_package("flag").is_err());
             owner.restore_package("flag").unwrap();
             assert_eq!(script(&owner, "flag").unwrap(), "Counter");
+            owner.restore_package(folder).unwrap();
+            owner.remove_package("flag").unwrap();
+            assert!(works(&owner), "{folder} restored after the script");
         }
     }
 

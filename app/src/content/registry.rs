@@ -269,20 +269,11 @@ impl Registry {
     }
 
     pub(crate) fn removable(&self, type_id: &str) -> Result<String, String> {
-        let (removed, installed): (Vec<_>, Vec<_>) = self
-            .of_type(type_id)
+        self.of_type(type_id)
             .into_iter()
-            .partition(|entry| entry.removed);
-        let already_removed = removed.iter().any(|entry| entry.folder == type_id);
-        match installed.into_iter().next() {
-            Some(other) if already_removed => Err(format!(
-                "Vessel package \"{type_id}\" is already removed. Package \"{}\" has the same type id and was kept. To remove it too, move its folder out of vessels",
-                other.folder
-            )),
-            Some(package) => Ok(package.folder),
-            None if removed.is_empty() => Err("This Vessel type has no removable package".into()),
-            None => Err("Vessel package is already removed".into()),
-        }
+            .find(|entry| !entry.removed)
+            .map(|entry| entry.folder)
+            .ok_or_else(|| "This Vessel type has no removable package".into())
     }
 
     pub(crate) fn restorable(&self, type_id: &str) -> Result<String, String> {
