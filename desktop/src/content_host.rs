@@ -1,13 +1,14 @@
 use std::{cell::RefCell, collections::HashMap, rc::Rc};
 
 use gpui::{
-    AnyElement, AnyView, App, AppContext as _, IntoElement as _, ParentElement as _, Window, div,
+    AnyElement, AnyView, App, AppContext as _, IntoElement as _, ParentElement as _,
+    StyleRefinement, Styled as _, Window, div,
 };
 use gpui_shell::{HostError, HostModule, HostValue};
 use voyager_app::{client::Client, content::InstalledType};
 use voyager_contract::{VesselId, operations};
 
-use crate::{bridge::Bridge, host::kept, manifest_view::ManifestView, script_vessel::ScriptVessel};
+use crate::{bridge::Bridge, manifest_view::ManifestView, script_vessel::ScriptVessel};
 
 #[derive(Clone, Copy, PartialEq)]
 enum Found {
@@ -30,6 +31,15 @@ struct Opened {
     type_id: String,
     found: Found,
     view: AnyView,
+}
+
+pub(crate) fn kept(view: AnyView, window: &Window) -> AnyElement {
+    if window.is_a11y_active() {
+        view.into_any_element()
+    } else {
+        view.cached(StyleRefinement::default().size_full())
+            .into_any_element()
+    }
 }
 
 #[derive(Clone)]

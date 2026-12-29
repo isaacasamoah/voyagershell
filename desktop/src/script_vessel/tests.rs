@@ -1,5 +1,5 @@
 use super::{STRUCK, ScriptVessel, components};
-use crate::{host::kept, inspect};
+use crate::{content_host::kept, inspect};
 use gpui::{
     AnyWindowHandle, AppContext as _, AsyncApp, Bounds, Context, Entity, FocusHandle,
     InteractiveElement as _, IntoElement, Keystroke, Modifiers, MouseButton, MouseDownEvent,

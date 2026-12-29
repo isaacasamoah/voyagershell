@@ -172,7 +172,15 @@ impl Owner {
                 }
             };
             manifest::placed(layout, scope, id)?;
-            manifest::respond(&self.root, ENVELOPE_LIMIT, entry, id, request_id, request)
+            let manifest = entry.into_manifest()?;
+            manifest::respond(
+                &self.root,
+                ENVELOPE_LIMIT,
+                &manifest,
+                id,
+                request_id,
+                request,
+            )
         })();
         Some(outcome.unwrap_or_else(|message| reject(request, message)))
     }

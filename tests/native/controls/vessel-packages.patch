@@ -1,8 +1,8 @@
 diff --git a/app/src/content/registry.rs b/app/src/content/registry.rs
-index d433a1b0..a7b8f9cc 100644
+index f0a8833f..f5bde81d 100644
 --- a/app/src/content/registry.rs
 +++ b/app/src/content/registry.rs
-@@ -167,9 +167,7 @@ impl Registry {
+@@ -180,9 +180,7 @@ impl Registry {
                  package.problems.clear();
              }
              Err(problems) => {

@@ -59,6 +59,19 @@ impl Entry {
             _ => &self.folder,
         }
     }
+
+    pub(crate) fn into_manifest(self) -> Result<Box<Manifest>, String> {
+        if self.removed {
+            return Err("Vessel package is removed".into());
+        }
+        match self.listing {
+            Listing::Manifest(Some(manifest)) => Ok(manifest),
+            _ => Err(format!(
+                "Vessel type is unavailable: {}",
+                joined(&self.problems)
+            )),
+        }
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]

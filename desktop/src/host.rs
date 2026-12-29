@@ -10,8 +10,8 @@ use voyager_app::core::RefusalKind;
 use anyhow::{Context as _, Result};
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    AnyElement, AnyView, App, Context, Entity, IntoElement, ParentElement, Render, StyleRefinement,
-    Styled, Subscription, Task, Window, div, rgb,
+    App, Context, Entity, IntoElement, ParentElement, Render, Styled, Subscription, Task, Window,
+    div, rgb,
 };
 use gpui_base::{ColorTokens, ThemeAppearance};
 use gpui_shell::{Capabilities, HostValue, ShellRoot, ShellRuntime, Watcher, policy::Policy};
@@ -721,15 +721,6 @@ impl CanvasHost {
     }
 }
 
-pub(crate) fn kept(view: AnyView, window: &Window) -> AnyElement {
-    if window.is_a11y_active() {
-        view.into_any_element()
-    } else {
-        view.cached(StyleRefinement::default().size_full())
-            .into_any_element()
-    }
-}
-
 impl Render for CanvasHost {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         crate::diagnostics::redraw::record("canvas_renders", 1);
@@ -738,7 +729,7 @@ impl Render for CanvasHost {
             if self.content_host.keeps_a_script() {
                 view.into_any_element()
             } else {
-                kept(view, window)
+                crate::content_host::kept(view, window)
             }
         });
         self.decorated.update(window);

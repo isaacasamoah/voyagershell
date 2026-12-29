@@ -1,5 +1,5 @@
 diff --git a/desktop/src/host.rs b/desktop/src/host.rs
-index 9bda20d5..a1d0d99e 100644
+index 39708cb1..c8d7ec7d 100644
 --- a/desktop/src/host.rs
 +++ b/desktop/src/host.rs
 @@ -540,7 +540,7 @@ impl CanvasHost {
