@@ -150,8 +150,19 @@ fn a_vessel_in_a_closed_fleet_or_voyage_is_not_placed() {
         sent(&bus, &bus.sender(&seat.vessel), &finish(plan));
     }
     assert_eq!(ids(&bus, None), ["portal", "fleet"]);
-    bus.follow(&after(&seats, Action::CloseFleet { id: fleet }));
+    let closed = after(&seats, Action::CloseFleet { id: fleet });
+    bus.follow(&closed);
     assert_eq!(ids(&bus, None), ["portal"]);
+    let mut twice = Layout::clone(&closed);
+    let open = voyage.fleets[0].clone();
+    for fleets in [
+        [open.clone(), closed.voyages[0].fleets[0].clone()],
+        [closed.voyages[0].fleets[0].clone(), open],
+    ] {
+        twice.voyages[0].fleets = fleets.into();
+        bus.follow(&Arc::new(twice.clone()));
+        assert_eq!(ids(&bus, None), ["portal", "fleet"]);
+    }
     bus.follow(&after(&seats, Action::CloseVoyage { id: voyage_id }));
     assert_eq!(ids(&bus, None), Vec::<String>::new());
 }
@@ -255,6 +266,24 @@ fn a_dropped_item_that_comes_back_keeps_why_it_was_dropped_and_by_whom() {
             "{back}"
         );
     }
+}
+
+#[test]
+fn an_item_put_back_by_another_agent_shows_its_new_words_and_who_put_it_back() {
+    let profile = Profile::new();
+    let bus = profile.open();
+    let helper = vessel("vessel-3");
+    sent(&bus, &author(), &graph());
+    sent(
+        &bus,
+        &author(),
+        &drop_item("git-graph", "docs", "Not wanted"),
+    );
+    sent(&bus, &helper, &add("docs", "Write docs anyway"));
+    let rest = "Write docs anyway (docs). Put back by vessel-3. Dropped earlier: Not wanted. First said: Example docs";
+    assert_eq!(printed_line(&bus, "docs"), format!("open: {rest}"));
+    sent(&bus, &author(), &finish("git-graph"));
+    assert_eq!(printed_line(&bus, "docs"), format!("never done: {rest}"));
 }
 
 #[test]

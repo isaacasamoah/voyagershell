@@ -100,6 +100,34 @@ fn a_commit_is_named_by_its_hash_and_never_by_a_name_that_can_move() {
 }
 
 #[test]
+fn a_link_is_a_whole_address() {
+    let link = |url: &str| tick(&json!([{"kind":"link","url":url}]));
+    for url in [
+        "https://example.org/pull/7",
+        "http://localhost:3000",
+        "file:///work/a.png",
+    ] {
+        assert!(read(&link(url).to_string()).is_ok(), "{url}");
+    }
+    for url in [
+        "the PR",
+        "#769",
+        "example.org/7",
+        "https://",
+        "://x",
+        "see https://example.org",
+        "https://example.org/a b",
+        "",
+    ] {
+        let message = refusal(&link(url));
+        assert!(
+            message.contains("is not a whole address"),
+            "{url}: {message}"
+        );
+    }
+}
+
+#[test]
 fn an_entry_id_names_its_profile_and_survives_a_round_trip() {
     let first = EntryId {
         profile: ProfileId::new(1),

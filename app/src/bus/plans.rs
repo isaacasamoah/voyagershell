@@ -44,15 +44,15 @@ impl Plans {
         let held = self.0.get(entry.say.plan()).map(|held| &held.plan);
         match &entry.say {
             Say::Plan { id, items, .. } => match held {
-                Some(held) if held.finished.is_some() => Err(format!(
-                    "Plan \"{id}\" is finished. Go on with it by sending change or a step, or pick another id for new work"
-                )),
                 Some(held) if Author::from(&held.owner) != Author::from(&entry.from) => {
                     Err(format!(
                         "Plan \"{id}\" belongs to {}. Send take for it first, or pick another id",
                         who(&held.owner, here)
                     ))
                 }
+                Some(held) if held.finished.is_some() => Err(format!(
+                    "Plan \"{id}\" is finished. Go on with it by sending change or a step, or pick another id for new work"
+                )),
                 _ => once_each(items.iter().map(|item| &item.id)),
             },
             Say::Change { plan, add, drop } => {
@@ -93,6 +93,7 @@ impl Plans {
             let plan = PlanView {
                 id: id.clone(),
                 title: title.clone(),
+                first_title: title.clone(),
                 owner: from.clone(),
                 taken_from: Vec::new(),
                 placed: false,
@@ -201,7 +202,7 @@ impl Plans {
         wanted: &str,
         layout: &Layout,
         here: &SessionName,
-    ) -> Result<(Vec<PlanView>, usize), String> {
+    ) -> Result<(Vec<PlanView>, Vec<PlanId>), String> {
         let folded = wanted.to_lowercase();
         let is = |text: &str| text.to_lowercase() == folded;
         let called = |sender: &Sender| match renamed(sender, layout, here) {
@@ -216,6 +217,7 @@ impl Plans {
         let latest_first = self.latest_first();
         let mut found = Vec::new();
         let mut finished = 0;
+        let mut more = Vec::new();
         for Held { plan, senders, .. } in &latest_first {
             if !is(plan.id.as_str()) {
                 if !senders.iter().any(sent_it) {
@@ -224,6 +226,7 @@ impl Plans {
                 if plan.finished.is_some() {
                     finished += 1;
                     if finished > LATEST {
+                        more.push(plan.id.clone());
                         continue;
                     }
                 }
@@ -231,7 +234,7 @@ impl Plans {
             found.push(view(plan, layout, here));
         }
         if !found.is_empty() {
-            return Ok((found, finished.saturating_sub(LATEST)));
+            return Ok((found, more));
         }
         if latest_first.is_empty() {
             return Err("No plan has been sent yet".into());

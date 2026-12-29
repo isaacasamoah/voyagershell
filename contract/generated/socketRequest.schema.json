@@ -1495,7 +1495,7 @@
               "type": "string"
             },
             "url": {
-              "$ref": "#/definitions/Line"
+              "$ref": "#/definitions/Url"
             }
           },
           "required": [
@@ -2055,6 +2055,9 @@
           "type": "object"
         }
       ]
+    },
+    "Url": {
+      "type": "string"
     },
     "VesselRequest": {
       "additionalProperties": false,

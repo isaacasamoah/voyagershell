@@ -619,6 +619,10 @@ fn an_entry_that_cannot_apply_is_refused_with_what_exists_and_saved_nowhere() {
             "Item \"x\" is in this entry twice",
         ),
         (
+            json!({"kind":"change","plan":"git-graph","drop":[{"item":"docs","why":"No"},{"item":"docs","why":"No need"}]}),
+            "Item \"docs\" is in this entry twice",
+        ),
+        (
             json!({"kind":"change","plan":"git-graph"}),
             "This change adds nothing and drops nothing",
         ),
@@ -631,6 +635,14 @@ fn an_entry_that_cannot_apply_is_refused_with_what_exists_and_saved_nowhere() {
         assert!(message.contains(reason), "{entry}: {message}");
         assert_eq!(profile.held(), held, "{entry}");
     }
+    let message = refusal(&bus, &vessel("vessel-3"), &one("over"));
+    assert!(
+        message.starts_with(
+            "Plan \"over\" belongs to vessel-12. Send take for it first, or pick another id"
+        ),
+        "{message}"
+    );
+    assert_eq!(profile.held(), held);
 }
 
 #[test]

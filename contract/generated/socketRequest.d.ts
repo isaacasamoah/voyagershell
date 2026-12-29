@@ -450,7 +450,7 @@ export type Proof =
     }
   | {
       kind: "link";
-      url: Line;
+      url: Url;
     }
   | {
       kind: "seen";
@@ -462,6 +462,7 @@ export type Proof =
     };
 export type Command = string;
 export type CommitHash = string;
+export type Url = string;
 export type Proofs = Proof[];
 
 export interface Request {

@@ -197,9 +197,9 @@ export type Response2 =
     };
 export type Version = "1";
 export type Status = "applied" | "rejected" | "uncertain";
+export type PlanId = string;
 export type Sender = "voyager" | VesselSender;
 export type Line = string;
-export type PlanId = string;
 export type Settled =
   | {
       is: "done";
@@ -224,7 +224,7 @@ export type Proof =
     }
   | {
       kind: "link";
-      url: Line;
+      url: Url;
     }
   | {
       kind: "seen";
@@ -236,6 +236,7 @@ export type Proof =
     };
 export type Command = string;
 export type CommitHash = string;
+export type Url = string;
 export type Proofs = Proof[];
 export type ItemState = Unfinished | Settled;
 export type Unfinished =
@@ -440,13 +441,14 @@ export interface Checkout {
   prunable: boolean;
 }
 export interface Listing {
-  moreFinished: number;
+  moreFinished?: PlanId[];
   plans: PlanView[];
   unread?: string | null;
 }
 export interface PlanView {
   changedMs: number;
   finished?: Finished | null;
+  firstTitle: Line;
   folder?: string | null;
   id: PlanId;
   items: ItemView[];

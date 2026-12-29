@@ -5,8 +5,8 @@ use super::{
 use serde::Serialize;
 use std::fmt::Write as _;
 use voyager_contract::bus::{
-    Item, ItemState, ItemView, Line, Listing, PlanView, Proof, Say, Sender, SessionName, Settled,
-    Unfinished,
+    Item, ItemState, ItemView, Line, Listing, PlanId, PlanView, Proof, Say, Sender, SessionName,
+    Settled, Unfinished,
 };
 
 #[derive(Debug, Serialize)]
@@ -33,10 +33,9 @@ pub fn printed(named: Option<&str>, listing: &Listing, here: &SessionName) -> Pr
             );
         }
     }
-    match listing.more_finished {
-        0 => {}
-        1 => picture.push("and 1 more finished plan".into()),
-        count => picture.push(format!("and {count} more finished plans")),
+    if !listing.more_finished.is_empty() {
+        let more: Vec<&str> = listing.more_finished.iter().map(PlanId::as_str).collect();
+        picture.push(format!("also finished: {}", more.join(", ")));
     }
     Printed::Agents {
         picture,
@@ -87,6 +86,9 @@ fn heading(plan: &PlanView, here: &SessionName) -> String {
             let _ = write!(line, " by {helper}");
         }
     }
+    if plan.first_title != plan.title {
+        let _ = write!(line, ", first called {}", plan.first_title);
+    }
     if !plan.taken_from.is_empty() {
         let earlier: Vec<String> = plan.taken_from.iter().map(|from| who(from, here)).collect();
         let _ = write!(line, ", taken from {}", earlier.join(" and then "));
@@ -119,7 +121,10 @@ fn line(plan: &PlanView, view: &ItemView, here: &SessionName) -> String {
     let (label, did) = match state {
         ItemState::Unfinished(state) => {
             let (label, did, why) = match state {
-                Unfinished::Open { reopened: None } => ("open", None, None),
+                Unfinished::Open { reopened: None } => {
+                    let back = (!view.earlier.is_empty()).then_some("Put back");
+                    ("open", back, None)
+                }
                 Unfinished::Open { reopened } => ("reopened", Some("Reopened"), reopened.as_ref()),
                 Unfinished::Started => ("started", Some("Started"), None),
                 Unfinished::Blocked { on } => ("blocked", Some("Marked blocked"), Some(on)),

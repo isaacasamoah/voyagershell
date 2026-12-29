@@ -187,7 +187,7 @@ impl Bus {
         let memory = record.memory(self.profile.as_deref())?;
         let unread = memory.unreadable();
         let (plans, more_finished) = match named {
-            None => (memory.plans.listed(&layout, &self.session), 0),
+            None => (memory.plans.listed(&layout, &self.session), Vec::new()),
             Some(wanted) => memory.plans.named(wanted, &layout, &self.session).map_err(
                 |error| match &unread {
                     Some(unread) => format!("{error}. {unread}"),

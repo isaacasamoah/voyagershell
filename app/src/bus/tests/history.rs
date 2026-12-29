@@ -186,7 +186,7 @@ fn a_name_finds_every_plan_it_touched_in_any_way() {
 }
 
 #[test]
-fn a_name_shows_its_open_plans_and_latest_ten_finished_ones_and_counts_the_rest() {
+fn a_name_shows_its_open_plans_and_latest_ten_finished_ones_and_the_ids_of_the_rest() {
     let profile = Profile::new();
     let bus = profile.open();
     let finished =
@@ -197,21 +197,30 @@ fn a_name_shows_its_open_plans_and_latest_ten_finished_ones_and_counts_the_rest(
         sent(&bus, &author(), &one(&id));
         sent(&bus, &author(), &finish(&id));
         if number == 10 {
-            assert_eq!(bus.plans(Some("vessel-12")).unwrap().more_finished, 0);
+            assert!(
+                lines(&bus, Some("vessel-12"))["picture"]
+                    .to_string()
+                    .contains("plan-1)")
+            );
+            assert!(
+                !lines(&bus, Some("vessel-12"))["picture"]
+                    .to_string()
+                    .contains("also finished")
+            );
         }
     }
     let shown: Vec<String> = finished(3..=12).chain(["oldest".into()]).collect();
     assert_eq!(ids(&bus, Some("vessel-12")), shown);
     let told = |name: &str| lines(&bus, Some(name))["picture"].clone();
     let last = |name: &str| told(name).as_array().unwrap().last().unwrap().clone();
-    assert_eq!(last("vessel-12"), "and 2 more finished plans");
+    assert_eq!(last("vessel-12"), "also finished: plan-2, plan-1");
     sent(&bus, &author(), &step_of("plan-1"));
-    assert_eq!(last("vessel-12"), "and 1 more finished plan");
+    assert_eq!(last("vessel-12"), "also finished: plan-2");
     assert_eq!(told("plan-2").as_array().unwrap().len(), 2);
     assert_eq!(last("plan-2"), "  never done: A (a)");
     bus.follow(&canvas(&[("vessel-12", "plan-2")]));
     let both = bus.plans(Some("plan-2")).unwrap();
-    assert_eq!((both.plans.len(), both.more_finished), (13, 0));
+    assert_eq!((both.plans.len(), both.more_finished), (13, Vec::new()));
 }
 
 fn step_of(plan: &str) -> Value {
@@ -261,4 +270,23 @@ fn a_named_plan_tells_its_folder_and_when_it_last_changed() {
         second(&bus),
         format!("  last changed {}, folder /work/graph", at(1))
     );
+}
+
+#[test]
+fn a_plan_sent_again_with_a_new_title_says_what_it_was_first_called() {
+    let profile = Profile::new();
+    let bus = profile.open();
+    let mut entry = one("fix");
+    sent(&bus, &author(), &entry);
+    sent(&bus, &author(), &done("fix", "a", &ran()));
+    let head = |title: &str| format!("vessel-12: {title} (fix), 1 of 1 done");
+    let told = |bus: &Bus| lines(bus, None)["picture"][0].clone();
+    assert_eq!(told(&bus), head("Git graph, round one") + ", not placed");
+    for title in ["Fix the crash", "Fix the slow start"] {
+        entry["title"] = title.into();
+        sent(&bus, &author(), &entry);
+        let changed = head(title) + ", first called Git graph, round one, not placed";
+        assert_eq!(told(&bus), changed);
+        assert_eq!(told(&profile.open()), changed);
+    }
 }

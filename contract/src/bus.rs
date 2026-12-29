@@ -64,6 +64,11 @@ text!(
     commit_hash,
     regex(pattern = "^[0-9a-fA-F]{7,64}$")
 );
+text!(
+    Url,
+    url,
+    regex(pattern = r"^[A-Za-z][A-Za-z0-9+.-]*://\S+$")
+);
 text!(ProfileId, profile_id, regex(pattern = "^[0-9a-f]{16}$"));
 
 fn one_line(text: &str) -> String {
@@ -84,6 +89,25 @@ fn commit_hash(text: String) -> Result<String, String> {
     } else {
         Err(format!(
             "hash {text:?} is not 7 to 64 hexadecimal characters; HEAD or a branch name can move, so give what git rev-parse prints"
+        ))
+    }
+}
+
+fn url(text: String) -> Result<String, String> {
+    let scheme = |scheme: &str| {
+        scheme.starts_with(|first: char| first.is_ascii_alphabetic())
+            && scheme
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || b"+.-".contains(&byte))
+    };
+    let whole = text
+        .split_once("://")
+        .is_some_and(|(before, rest)| scheme(before) && !rest.is_empty());
+    if whole && !text.contains(char::is_whitespace) {
+        Ok(text)
+    } else {
+        Err(format!(
+            "url {text:?} is not a whole address, such as https://example.org/pull/7; for anything else, send `seen` with `what`"
         ))
     }
 }
@@ -319,7 +343,7 @@ pub enum Proof {
         hash: CommitHash,
     },
     Link {
-        url: Line,
+        url: Url,
     },
     Seen {
         what: Line,
@@ -395,6 +419,7 @@ pub struct Finished {
 pub struct PlanView {
     pub id: PlanId,
     pub title: Line,
+    pub first_title: Line,
     pub owner: Sender,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub taken_from: Vec<Sender>,
@@ -414,8 +439,8 @@ pub struct PlanView {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Listing {
     pub plans: Vec<PlanView>,
-    #[schemars(transform = unformatted)]
-    pub more_finished: usize,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub more_finished: Vec<PlanId>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unread: Option<String>,
 }

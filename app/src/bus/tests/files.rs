@@ -134,8 +134,16 @@ fn an_unread_line_is_told_with_its_file_its_place_and_its_reason() {
         format!("No plan or agent is called \"nobody\". The names are vessel-12. {told}")
     );
 
-    let held = [b"{\"id\":4}\n", profile.held().as_slice()].concat();
-    fs::write(profile.month(), held).unwrap();
+    let held = profile.held();
+    fs::write(profile.month(), [&held, &b"{\"id\":4}\n"[..]].concat()).unwrap();
+    let after = unread(&profile.open());
+    assert!(
+        after.starts_with(&format!(
+            "2 lines of the record can't be read. The first is line 2 of {month}: There is no plan"
+        )),
+        "{after}"
+    );
+    fs::write(profile.month(), [&b"{\"id\":4}\n"[..], &held].concat()).unwrap();
     let told = unread(&profile.open());
     assert!(
         told.starts_with(&format!(
