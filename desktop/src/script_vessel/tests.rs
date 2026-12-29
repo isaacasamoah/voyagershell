@@ -210,6 +210,13 @@ impl Scene {
         .unwrap();
     }
 
+    fn has_the_keyboard(&self, cx: &mut AsyncApp, place: &FocusHandle) -> bool {
+        cx.update_window(self.window, |_, window, cx| {
+            place.contains_focused(window, cx)
+        })
+        .unwrap()
+    }
+
     fn hover(&self, cx: &mut AsyncApp, position: Point<Pixels>) {
         cx.update_window(self.window, |_, window, cx| {
             window.dispatch_event(

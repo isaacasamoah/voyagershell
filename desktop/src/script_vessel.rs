@@ -255,6 +255,26 @@ impl ScriptVessel {
             .map(|running| Rc::downgrade(&running.engine))
     }
 
+    fn keep_the_keyboard(&self, window: &mut Window, cx: &mut App) {
+        let vessel = self.focus.clone();
+        let Some(typed_in) = window
+            .focused(cx)
+            .filter(|focused| vessel.contains(focused, window))
+            .map(|focused| focused.downgrade())
+        else {
+            return;
+        };
+        window.defer(cx, move |window, cx| {
+            let typed_in = typed_in.upgrade();
+            let still_drawn = typed_in
+                .as_ref()
+                .is_some_and(|typed_in| vessel.contains(typed_in, window));
+            if !still_drawn && window.focused(cx) == typed_in {
+                window.focus(&vessel, cx);
+            }
+        });
+    }
+
     fn reload(&mut self, cx: &mut Context<Self>) {
         self.waiting = true;
         cx.notify();
@@ -302,6 +322,7 @@ impl ScriptVessel {
 
 impl Render for ScriptVessel {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.keep_the_keyboard(window, cx);
         self.start(window, cx);
         let frame = div()
             .track_focus(&self.focus)

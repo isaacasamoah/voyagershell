@@ -214,3 +214,127 @@ fn the_apps_own_text_fields_leave_the_keyboard_where_the_person_types() {
         }
     }
 }
+
+const TURNS: &str = "if (true) return div().flex().flex_col().size_full()
+  .child(div().h(20).child(Marker.new('vessel-part', 'counter', `one ${this.count} ${this.editing}`)))
+  .child(this.editing
+    ? div().id('field').h(20).track_focus(this.field)
+        .on_key_down((_event, cx) => { this.count += 1; cx.notify(); })
+    : Button.new('edit').h(20).child('edit').on_click(async (_event, cx) => {
+        this.editing = true;
+        cx.notify();
+        await cx.sleep(100);
+        this.count = 100;
+        this.field.focus();
+      }));";
+
+const TURNING: Script = Script {
+    init: "this.field = cx.focus_handle(); this.editing = false;
+      cx.timer.every(50, () => cx.notify());",
+    render: TURNS,
+    ..COUNTER
+};
+
+#[test]
+fn a_script_keeps_the_keyboard_when_its_pressed_button_becomes_a_field() {
+    run("replaced", &[TURNING], async |scene, cx| {
+        scene.shows(cx, "counter", "one 0 false").await;
+        scene.focus_terminal(cx);
+        scene.click(cx, point(px(50.), px(30.)));
+        scene.shows(cx, "counter", "one 100 true").await;
+        scene.key(cx);
+        scene.shows(cx, "counter", "one 101").await;
+        assert_eq!(scene.typed.get(), 0);
+    });
+}
+
+#[test]
+fn a_script_keeps_the_keyboard_when_it_is_saved_while_the_person_types_in_it() {
+    let typing = Script {
+        init: "this.field = cx.focus_handle(); this.editing = true;",
+        ..TURNING
+    };
+    let saved = Script {
+        init: "this.field = cx.focus_handle(); this.editing = true;
+          cx.timer.after(300, () => { this.field.focus(); this.count = 200; cx.notify(); });",
+        ..TURNING
+    };
+    let soon = Script {
+        init: "this.field = cx.focus_handle(); this.editing = false; this.field.focus();
+          cx.timer.after(300, () => { this.editing = true; cx.notify(); });",
+        ..TURNING
+    };
+    run("saved-under", &[typing], async move |scene, cx| {
+        scene.shows(cx, "counter", "one 0 true").await;
+        scene.click(cx, point(px(50.), px(30.)));
+        scene.key(cx);
+        scene.shows(cx, "counter", "one 1 true").await;
+        scene.save(saved);
+        scene.shows(cx, "counter", "one 200").await;
+        scene.key(cx);
+        scene.shows(cx, "counter", "one 201").await;
+        scene.save(soon);
+        scene.shows(cx, "counter", "one 0 false").await;
+        scene.shows(cx, "counter", "one 0 true").await;
+        scene.key(cx);
+        scene.shows(cx, "counter", "one 1 true").await;
+        assert_eq!(scene.typed.get(), 0);
+    });
+}
+
+#[test]
+fn a_vessel_never_takes_the_keyboard_from_somewhere_else() {
+    let typing = Script {
+        init: "this.field = cx.focus_handle(); this.editing = true;",
+        ..TURNING
+    };
+    run("elsewhere", &[typing], async |scene, cx| {
+        scene.shows(cx, "counter", "one 0 true").await;
+        let vessel = scene.vessel(0, cx);
+        let frame = vessel.read_with(cx, |vessel, _| vessel.focus.clone());
+        let draws = async |cx: &mut AsyncApp| {
+            for _ in 0..3 {
+                scene.until(cx, "the next frame", |_| true).await;
+            }
+        };
+        let types_in_the_vessel = async |cx: &mut AsyncApp| {
+            scene.click(cx, point(px(50.), px(30.)));
+            draws(cx).await;
+            assert!(scene.has_the_keyboard(cx, &frame));
+        };
+
+        types_in_the_vessel(cx).await;
+        let soon = cx.update(|cx| cx.focus_handle());
+        cx.update_window(scene.window, |_, window, cx| window.focus(&soon, cx))
+            .unwrap();
+        draws(cx).await;
+        assert!(
+            scene.has_the_keyboard(cx, &soon),
+            "a field that is about to be drawn lost the keyboard"
+        );
+
+        scene.focus_terminal(cx);
+        let closed = scene.stage.update(cx, |stage, cx| {
+            cx.notify();
+            std::mem::replace(&mut stage.terminal, cx.focus_handle())
+        });
+        draws(cx).await;
+        assert!(
+            scene.has_the_keyboard(cx, &closed),
+            "the keyboard of a closed terminal went to the Vessel"
+        );
+
+        types_in_the_vessel(cx).await;
+        for vessels in [vec![], vec![vessel]] {
+            scene.stage.update(cx, |stage, cx| {
+                stage.vessels = vessels;
+                cx.notify();
+            });
+            draws(cx).await;
+            let on_frame = cx
+                .update_window(scene.window, |_, window, _| frame.is_focused(window))
+                .unwrap();
+            assert!(!on_frame, "a Vessel out of sight took the keyboard");
+        }
+    });
+}
