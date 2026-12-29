@@ -203,12 +203,13 @@ fn a_chat_answer_whose_only_words_come_after_its_turn_ended_is_drawn_once_and_th
 fn a_marked_chat_answer_is_drawn_once_when_its_turn_carries_on() {
     let (chat, _, replies) = chat(StandIn::default());
     let docked = "[vy] [aloud] Docked it.";
-    replies.accept_with(part("p1", 0, true, docked), |_| Kind::Chat);
-    replies.accept(end("p1", docked));
     let times_drawn = || {
         let drawn = answers(&chat);
         drawn.iter().filter(|text| *text == "Docked it.").count()
     };
+    replies.accept_with(part("p1", 0, true, docked), |_| Kind::Chat);
+    assert_eq!(times_drawn(), 0);
+    replies.accept(end("p1", docked));
     assert_eq!(times_drawn(), 1);
     let checked = "[vy] I checked it too.";
     replies.accept(ReplyEvent::Text {

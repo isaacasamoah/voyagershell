@@ -406,7 +406,7 @@ impl Slot {
         let arrived = self
             .messages
             .iter()
-            .any(|message| message.complete && message.text.trim_end() == whole.trim_end());
+            .any(|message| message.text.trim_end() == whole.trim_end());
         (!arrived).then_some(whole)
     }
 

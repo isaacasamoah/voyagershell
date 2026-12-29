@@ -1,5 +1,5 @@
 diff --git a/app/src/replies.rs b/app/src/replies.rs
-index 6e069db10..6e4088948 100644
+index 2ab04d99d..d44ba61e4 100644
 --- a/app/src/replies.rs
 +++ b/app/src/replies.rs
 @@ -449,7 +449,7 @@ impl Slot {
@@ -7,7 +7,7 @@ index 6e069db10..6e4088948 100644
                  };
                  Message {
 -                    text: strip_reply_marker(text).into_owned(),
-+                    text: text.clone(),
++                    text: text.to_owned(),
                      aloud: read_aloud(text),
                      ..message.clone()
                  }
