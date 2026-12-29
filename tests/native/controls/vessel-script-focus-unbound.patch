@@ -1,11 +1,11 @@
 diff --git a/desktop/src/script_vessel.rs b/desktop/src/script_vessel.rs
-index 77b66010f..5d5ff0f41 100644
+index 612995839..e6b64e9c5 100644
 --- a/desktop/src/script_vessel.rs
 +++ b/desktop/src/script_vessel.rs
-@@ -233,7 +233,13 @@ impl ScriptVessel {
-         }
+@@ -240,7 +240,13 @@ impl ScriptVessel {
          self.waiting = false;
          let began = Instant::now();
+         let typed_in = window.focused(cx);
 -        match Running::start(&self.folder, source, &self.focus, window, cx) {
 +        match Running::start(
 +            &self.folder,

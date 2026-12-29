@@ -239,12 +239,18 @@ impl ScriptVessel {
         }
         self.waiting = false;
         let began = Instant::now();
+        let typed_in = window.focused(cx);
         match Running::start(&self.folder, source, &self.focus, window, cx) {
             Ok(running) => {
                 self.running = Some(running);
                 self.problem = None;
             }
-            Err(words) => self.problem = Some(words),
+            Err(words) => {
+                self.problem = Some(words);
+                if let Some(typed_in) = typed_in {
+                    window.focus(&typed_in, cx);
+                }
+            }
         }
         let took = began.elapsed();
         cx.spawn(async move |_, cx| {

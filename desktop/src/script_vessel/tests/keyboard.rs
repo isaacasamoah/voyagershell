@@ -458,6 +458,30 @@ fn a_field_that_comes_back_leaves_the_keyboard_where_the_person_has_put_it() {
 }
 
 #[test]
+fn a_save_that_cannot_start_leaves_the_keyboard_with_the_running_version() {
+    let typing = Script {
+        init: "this.field = cx.focus_handle(); this.editing = true;",
+        ..TURNING
+    };
+    let broken = Script {
+        init: "this.field = cx.focus_handle(); this.field.focus();",
+        render: "throw new Error('broken on purpose');",
+        ..TURNING
+    };
+    run("broken-under", &[typing], async move |scene, cx| {
+        scene.shows(cx, "counter", "one 0 true").await;
+        scene.click(cx, point(px(50.), px(30.)));
+        scene.key(cx);
+        scene.shows(cx, "counter", "one 1 true").await;
+        scene.save(broken);
+        scene.says(cx, "counter", "broken on purpose").await;
+        scene.key(cx);
+        scene.shows(cx, "counter", "one 2 true").await;
+        assert_eq!(scene.typed.get(), 0);
+    });
+}
+
+#[test]
 fn a_vessel_never_takes_the_keyboard_from_somewhere_else() {
     let typing = Script {
         init: "this.field = cx.focus_handle(); this.editing = true;",
