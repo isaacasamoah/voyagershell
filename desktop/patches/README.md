@@ -8,6 +8,9 @@ It adds `ShellRoot::with_native_overlay(AnyView)`, an optional retained native
 view after cached application content and before sheets/dialogs/tooltips.
 Voyager uses it for the existing avatar. The SDK owns drawing order; Voyager
 owns motion, placement, context, input and sound.
+`ShellRoot::with_content_keeping_itself` stops the root from keeping its whole
+content between frames, because GPUI then draws every view kept inside it again
+whenever one of them changes.
 
 Run `desktop/prepare-sdk` from the repository root. It prepares the
 exact source and shared crate overrides. The upstream checkout retains its
