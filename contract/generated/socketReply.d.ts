@@ -29,6 +29,15 @@ export type SocketReply =
       response: Response3;
     }
   | {
+      entry: string;
+      kind: "sent";
+    }
+  | {
+      kind: "agents";
+      plans: PlanView[];
+      unread: number;
+    }
+  | {
       kind: "refused";
       message: string;
     }
@@ -189,6 +198,59 @@ export type Response2 =
     };
 export type Version = "1";
 export type Status = "applied" | "rejected" | "uncertain";
+export type PlanId = string;
+export type Line = string;
+export type ItemId = string;
+export type ItemState =
+  | {
+      is: "open";
+      reopened?: Line | null;
+    }
+  | {
+      is: "started";
+    }
+  | {
+      is: "blocked";
+      on: Line;
+    }
+  | {
+      by: Sender;
+      is: "done";
+      proof: Proofs;
+    }
+  | {
+      is: "dropped";
+      why?: Line | null;
+    }
+  | {
+      is: "never-done";
+    };
+export type Sender = ("person" | "voyager") | VesselSender | RouteSender;
+export type RouteName = string;
+export type Proof =
+  | {
+      command: Line;
+      exit: number;
+      kind: "ran";
+    }
+  | {
+      folder: string;
+      hash: Line;
+      kind: "commit";
+    }
+  | {
+      kind: "link";
+      url: Line;
+    }
+  | {
+      kind: "seen";
+      what: Line;
+    }
+  | {
+      kind: "unchecked";
+      why: Line;
+    };
+export type Proofs = Proof[];
 
 export interface VesselStatus {
   placements: VesselPlacement[];
@@ -377,4 +439,30 @@ export interface Checkout {
   main: boolean;
   path: string;
   prunable: boolean;
+}
+export interface PlanView {
+  changedMs: number;
+  finishedMs?: number | null;
+  folder?: string | null;
+  id: PlanId;
+  items: ItemView[];
+  owner: Sender;
+  placed: boolean;
+  submittedMs: number;
+  title: Line;
+}
+export interface ItemView {
+  added?: boolean;
+  check?: Line | null;
+  firstText?: Line | null;
+  id: ItemId;
+  state: ItemState;
+  text: Line;
+}
+export interface VesselSender {
+  name?: Line | null;
+  vessel: string;
+}
+export interface RouteSender {
+  route: RouteName;
 }

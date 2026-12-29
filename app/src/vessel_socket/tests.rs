@@ -120,6 +120,7 @@ pub(super) fn services(call: &Call) -> Services {
         tools: Arc::new(Refusing),
         profile: None,
         settings: crate::settings::Store::unbound(),
+        bus: crate::bus::Bus::unbound(),
     }
 }
 
@@ -577,4 +578,83 @@ fn voyagers_reply_text_arrives_through_its_socket_and_never_through_the_owner_qu
     let turns = replies.snapshot().turns;
     assert_eq!(turns.len(), 1);
     assert_eq!(turns[0].messages[0].text, "Done.");
+}
+
+#[test]
+fn a_send_is_signed_by_the_terminal_it_came_from_and_never_reaches_core() {
+    let profile = std::env::temp_dir().join(format!(
+        "voyager-send-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos()
+    ));
+    std::fs::create_dir_all(&profile).unwrap();
+    let (call, seen) = recorded();
+    let services = Services {
+        bus: crate::bus::Bus::open(&profile),
+        ..services(&call)
+    };
+    let mut model = crate::workspace::Model::default();
+    model
+        .apply(Action::CreateVoyage {
+            name: "Work".into(),
+            cwd: "/work".into(),
+        })
+        .unwrap();
+    let shell = model.layout.voyages[0].fleets[0].placements[0].clone();
+    services.bus.follow(&Arc::new(model.layout));
+    let binding = Binding::unbound();
+    binding.bind(terminal("t8")).unwrap();
+    let ask = |from: &str, line: &str| {
+        answer(
+            &services,
+            &binding,
+            &Mutex::default(),
+            &Replies::default(),
+            &shell.vessel,
+            &terminal(from),
+            line,
+        )
+    };
+    for (from, plan) in [("t9", "mine"), ("t8", "voyagers")] {
+        let line = format!(
+            r#"{{"command":"send","request":{{"requestId":"{plan}","draft":{{"say":{{"kind":"plan","id":"{plan}","title":"T","items":[]}}}}}}}}"#
+        );
+        assert!(
+            matches!(ask(from, &line), SocketReply::Sent { .. }),
+            "{plan}"
+        );
+    }
+    let forged = r#"{"command":"send","request":{"requestId":"forged","draft":{"say":{"kind":"finish","plan":"mine","from":"voyager"}}}}"#;
+    assert!(matches!(ask("t9", forged), SocketReply::Refused { .. }));
+
+    let SocketReply::Agents { plans, unread } = ask("t9", r#"{"command":"agents"}"#) else {
+        panic!("agents was not answered with plans");
+    };
+    let owners: Vec<(&str, Sender)> = plans
+        .iter()
+        .map(|plan| (plan.id.as_str(), plan.owner.clone()))
+        .collect();
+    assert_eq!(unread, 0);
+    assert_eq!(
+        owners,
+        [
+            ("voyagers", Sender::Voyager),
+            (
+                "mine",
+                Sender::Vessel(voyager_contract::bus::VesselSender {
+                    vessel: shell.vessel.clone(),
+                    name: Some(shell.name.clone().try_into().unwrap()),
+                })
+            ),
+        ]
+    );
+    assert!(matches!(
+        ask("t9", r#"{"command":"agents","named":"nobody"}"#),
+        SocketReply::Refused { .. }
+    ));
+    assert!(seen.lock().unwrap().is_empty());
+    std::fs::remove_dir_all(profile).unwrap();
 }

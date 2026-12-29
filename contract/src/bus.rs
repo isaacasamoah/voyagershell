@@ -269,11 +269,24 @@ impl From<Proofs> for Vec<Proof> {
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "kebab-case", deny_unknown_fields)]
 pub enum Proof {
-    Ran { command: Line, exit: i32 },
-    Commit { folder: PathBuf, hash: Line },
-    Link { url: Line },
-    Seen { what: Line },
-    Unchecked { why: Line },
+    Ran {
+        command: Line,
+        #[schemars(transform = unformatted)]
+        exit: i32,
+    },
+    Commit {
+        folder: PathBuf,
+        hash: Line,
+    },
+    Link {
+        url: Line,
+    },
+    Seen {
+        what: Line,
+    },
+    Unchecked {
+        why: Line,
+    },
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, JsonSchema)]
@@ -346,11 +359,18 @@ pub struct PlanView {
     pub placed: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub folder: Option<PathBuf>,
+    #[schemars(transform = unformatted)]
     pub submitted_ms: u64,
+    #[schemars(transform = unformatted)]
     pub changed_ms: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(transform = unformatted)]
     pub finished_ms: Option<u64>,
     pub items: Vec<ItemView>,
+}
+
+pub(crate) fn unformatted(schema: &mut schemars::Schema) {
+    schema.remove("format");
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]

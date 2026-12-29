@@ -71,6 +71,45 @@ test("a Vessel request from the voyager command carries an action and revision b
   );
 });
 
+test("an entry from the voyager command names its kind and proof and no sender", async () => {
+  const { socketReply, socketRequest } =
+    await import("./generated/validate.js");
+  const step = {
+    kind: "step",
+    plan: "git-graph",
+    item: "proofs",
+    now: { is: "done", proof: [{ kind: "ran", command: "test", exit: 0 }] },
+  };
+  const send = (say) => ({
+    command: "send",
+    request: { requestId: "one", draft: { say } },
+  });
+  assert.equal(socketRequest(send(step)), true);
+  assert.equal(socketRequest(send({ ...step, from: "voyager" })), false);
+  assert.equal(socketRequest(send({ ...step, kind: undefined })), false);
+  assert.equal(socketRequest(send({ ...step, now: { is: "done" } })), false);
+  assert.equal(socketRequest({ command: "agents" }), true);
+  assert.equal(socketRequest({ command: "agents", named: 4 }), false);
+  const plan = {
+    id: "git-graph",
+    title: "Git graph",
+    owner: { vessel: "vessel-1", name: "graph" },
+    placed: true,
+    submittedMs: 1798761600000,
+    changedMs: 1798761600000,
+    items: [{ id: "proofs", text: "Two proofs", state: { is: "never-done" } }],
+  };
+  assert.equal(socketReply({ kind: "agents", plans: [plan], unread: 0 }), true);
+  assert.equal(
+    socketReply({ kind: "agents", plans: [plan], unread: -1 }),
+    false,
+  );
+  assert.equal(
+    socketReply({ kind: "sent", entry: "00000000000000ff-1" }),
+    true,
+  );
+});
+
 test("generated wire validator rejects a forged caller and malformed split", async () => {
   const { request } = await import("./generated/validate.js");
   const valid = {

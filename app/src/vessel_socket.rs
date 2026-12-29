@@ -1,3 +1,4 @@
+use crate::bus::{Bus, Unsaved};
 use crate::core::CallError;
 use crate::offered::offered_request;
 use crate::replies::Replies;
@@ -12,6 +13,7 @@ use voyager_contract::{
     Action, Context, CoreTerminalId, Layout, PlacementOwner, Reply, Request, Response, Unanswered,
     VesselId,
     activity::ReportedActivity,
+    bus::Sender,
     content,
     reply::ReplyEvent,
     socket::{Overview, SocketReply, SocketRequest, VesselPlacement, VesselRequest, VesselStatus},
@@ -40,6 +42,7 @@ pub(crate) struct Services {
     pub(crate) tools: Arc<dyn Tools>,
     pub(crate) profile: Option<PathBuf>,
     pub(crate) settings: crate::settings::Store,
+    pub(crate) bus: Bus,
 }
 
 pub fn directory(session: &str) -> Option<PathBuf> {
@@ -112,6 +115,7 @@ impl Sockets {
         }
         self.synced = Some(layout.clone());
         self.synced_server = server.clone();
+        self.services.bus.follow(layout);
         let mut wanted = placed_terminals(layout);
         if let Some(server) = server
             && layout.vessels.iter().any(crate::workspace::is_voyager)
@@ -266,7 +270,11 @@ fn refusal(request: &SocketRequest, bound: bool) -> Option<String> {
         SocketRequest::Peek { .. } => Some(PEEK_NOT_OFFERED.into()),
         SocketRequest::Vessel { .. } => Some(VESSEL_TOOL_NOT_OFFERED.into()),
         SocketRequest::Worktree { .. } => Some(WORKTREE_NOT_OFFERED.into()),
-        SocketRequest::Status | SocketRequest::Overview | SocketRequest::Focus { .. } => None,
+        SocketRequest::Status
+        | SocketRequest::Overview
+        | SocketRequest::Focus { .. }
+        | SocketRequest::Send { .. }
+        | SocketRequest::Agents { .. } => None,
     }
 }
 
@@ -505,6 +513,22 @@ fn answer(
                 *request,
             )
             .into(),
+        },
+        SocketRequest::Send { request } => {
+            let from = if named {
+                Sender::Voyager
+            } else {
+                services.bus.sender(vessel)
+            };
+            match services.bus.send(from, *request) {
+                Ok(entry) => SocketReply::Sent { entry },
+                Err(Unsaved::Refused(message)) => SocketReply::Refused { message },
+                Err(Unsaved::Unknown(message)) => SocketReply::Uncertain { message },
+            }
+        }
+        SocketRequest::Agents { named: wanted } => match services.bus.plans(wanted.as_deref()) {
+            Ok((plans, unread)) => SocketReply::Agents { plans, unread },
+            Err(message) => SocketReply::Refused { message },
         },
     }
 }

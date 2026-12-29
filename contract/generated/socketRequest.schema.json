@@ -1107,6 +1107,50 @@
         }
       ]
     },
+    "Draft": {
+      "additionalProperties": false,
+      "properties": {
+        "about": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "say": {
+          "$ref": "#/definitions/Say"
+        },
+        "to": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Receiver"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "say"
+      ],
+      "type": "object"
+    },
+    "Dropped": {
+      "additionalProperties": false,
+      "properties": {
+        "item": {
+          "$ref": "#/definitions/ItemId"
+        },
+        "why": {
+          "$ref": "#/definitions/Line"
+        }
+      },
+      "required": [
+        "item",
+        "why"
+      ],
+      "type": "object"
+    },
     "Effort": {
       "enum": [
         "low",
@@ -1116,6 +1160,35 @@
         "max",
         "ultra"
       ],
+      "type": "string"
+    },
+    "Item": {
+      "additionalProperties": false,
+      "properties": {
+        "check": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Line"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "id": {
+          "$ref": "#/definitions/ItemId"
+        },
+        "text": {
+          "$ref": "#/definitions/Line"
+        }
+      },
+      "required": [
+        "id",
+        "text"
+      ],
+      "type": "object"
+    },
+    "ItemId": {
       "type": "string"
     },
     "LaunchRecord": {
@@ -1167,6 +1240,9 @@
         "kind"
       ],
       "type": "object"
+    },
+    "Line": {
+      "type": "string"
     },
     "Node": {
       "oneOf": [
@@ -1379,12 +1455,153 @@
         }
       ]
     },
+    "PlanId": {
+      "type": "string"
+    },
     "PortalMode": {
       "enum": [
         "overlay",
         "make-room"
       ],
       "type": "string"
+    },
+    "Proof": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "command": {
+              "$ref": "#/definitions/Line"
+            },
+            "exit": {
+              "type": "integer"
+            },
+            "kind": {
+              "const": "ran",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "command",
+            "exit"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "folder": {
+              "type": "string"
+            },
+            "hash": {
+              "$ref": "#/definitions/Line"
+            },
+            "kind": {
+              "const": "commit",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "folder",
+            "hash"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "link",
+              "type": "string"
+            },
+            "url": {
+              "$ref": "#/definitions/Line"
+            }
+          },
+          "required": [
+            "kind",
+            "url"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "seen",
+              "type": "string"
+            },
+            "what": {
+              "$ref": "#/definitions/Line"
+            }
+          },
+          "required": [
+            "kind",
+            "what"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "unchecked",
+              "type": "string"
+            },
+            "why": {
+              "$ref": "#/definitions/Line"
+            }
+          },
+          "required": [
+            "kind",
+            "why"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "Proofs": {
+      "items": {
+        "$ref": "#/definitions/Proof"
+      },
+      "type": "array"
+    },
+    "Receiver": {
+      "oneOf": [
+        {
+          "enum": [
+            "person",
+            "voyager"
+          ],
+          "type": "string"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "vessel": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "vessel"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "role": {
+              "$ref": "#/definitions/RoleName"
+            }
+          },
+          "required": [
+            "role"
+          ],
+          "type": "object"
+        }
+      ]
     },
     "Region": {
       "enum": [
@@ -1616,6 +1833,151 @@
       ],
       "type": "object"
     },
+    "RoleName": {
+      "type": "string"
+    },
+    "Say": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "folder": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "id": {
+              "$ref": "#/definitions/PlanId"
+            },
+            "items": {
+              "items": {
+                "$ref": "#/definitions/Item"
+              },
+              "type": "array"
+            },
+            "kind": {
+              "const": "plan",
+              "type": "string"
+            },
+            "title": {
+              "$ref": "#/definitions/Line"
+            }
+          },
+          "required": [
+            "kind",
+            "id",
+            "title",
+            "items"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "item": {
+              "$ref": "#/definitions/ItemId"
+            },
+            "kind": {
+              "const": "step",
+              "type": "string"
+            },
+            "now": {
+              "$ref": "#/definitions/Step"
+            },
+            "plan": {
+              "$ref": "#/definitions/PlanId"
+            }
+          },
+          "required": [
+            "kind",
+            "plan",
+            "item",
+            "now"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "add": {
+              "items": {
+                "$ref": "#/definitions/Item"
+              },
+              "type": "array"
+            },
+            "drop": {
+              "items": {
+                "$ref": "#/definitions/Dropped"
+              },
+              "type": "array"
+            },
+            "kind": {
+              "const": "change",
+              "type": "string"
+            },
+            "plan": {
+              "$ref": "#/definitions/PlanId"
+            }
+          },
+          "required": [
+            "kind",
+            "plan"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "finish",
+              "type": "string"
+            },
+            "plan": {
+              "$ref": "#/definitions/PlanId"
+            }
+          },
+          "required": [
+            "kind",
+            "plan"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "take",
+              "type": "string"
+            },
+            "plan": {
+              "$ref": "#/definitions/PlanId"
+            }
+          },
+          "required": [
+            "kind",
+            "plan"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "SendRequest": {
+      "additionalProperties": false,
+      "properties": {
+        "draft": {
+          "$ref": "#/definitions/Draft"
+        },
+        "requestId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "requestId",
+        "draft"
+      ],
+      "type": "object"
+    },
     "Side": {
       "enum": [
         "left",
@@ -1685,6 +2047,74 @@
       "maximum": 9999,
       "minimum": 1,
       "type": "integer"
+    },
+    "Step": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "is": {
+              "const": "started",
+              "type": "string"
+            }
+          },
+          "required": [
+            "is"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "is": {
+              "const": "done",
+              "type": "string"
+            },
+            "proof": {
+              "$ref": "#/definitions/Proofs"
+            }
+          },
+          "required": [
+            "is",
+            "proof"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "is": {
+              "const": "blocked",
+              "type": "string"
+            },
+            "on": {
+              "$ref": "#/definitions/Line"
+            }
+          },
+          "required": [
+            "is",
+            "on"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "is": {
+              "const": "reopened",
+              "type": "string"
+            },
+            "why": {
+              "$ref": "#/definitions/Line"
+            }
+          },
+          "required": [
+            "is",
+            "why"
+          ],
+          "type": "object"
+        }
+      ]
     },
     "VesselRequest": {
       "additionalProperties": false,
@@ -1841,6 +2271,42 @@
       "required": [
         "command",
         "request"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "properties": {
+        "command": {
+          "const": "send",
+          "type": "string"
+        },
+        "request": {
+          "$ref": "#/definitions/SendRequest"
+        }
+      },
+      "required": [
+        "command",
+        "request"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "properties": {
+        "command": {
+          "const": "agents",
+          "type": "string"
+        },
+        "named": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "command"
       ],
       "type": "object"
     }

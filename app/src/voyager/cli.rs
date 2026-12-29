@@ -488,7 +488,9 @@ fn command_line(request: &SocketRequest) -> Option<String> {
         SocketRequest::Status
         | SocketRequest::Overview
         | SocketRequest::Focus { .. }
-        | SocketRequest::Reply { .. } => return None,
+        | SocketRequest::Reply { .. }
+        | SocketRequest::Send { .. }
+        | SocketRequest::Agents { .. } => return None,
     };
     Some(format!("voyager do {family} '{body}'"))
 }

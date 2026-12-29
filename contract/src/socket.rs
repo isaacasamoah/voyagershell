@@ -1,5 +1,5 @@
 use crate::activity::ActivityState;
-use crate::bus::Draft;
+use crate::bus::{Draft, EntryId, PlanView};
 use crate::context::Focus;
 use crate::reply::ReplyEvent;
 use crate::{
@@ -34,6 +34,13 @@ pub enum SocketRequest {
     },
     Worktree {
         request: Box<worktree::Request>,
+    },
+    Send {
+        request: Box<SendRequest>,
+    },
+    Agents {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        named: Option<String>,
     },
 }
 
@@ -159,6 +166,14 @@ pub enum SocketReply {
     },
     Worktree {
         response: Box<worktree::Response>,
+    },
+    Sent {
+        entry: EntryId,
+    },
+    Agents {
+        plans: Vec<PlanView>,
+        #[schemars(transform = crate::bus::unformatted)]
+        unread: usize,
     },
     Refused {
         message: String,

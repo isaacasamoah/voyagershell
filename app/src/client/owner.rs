@@ -224,6 +224,9 @@ impl Owner {
                 &session,
                 crate::vessel_socket::Services {
                     settings: client.settings.clone(),
+                    bus: folder
+                        .as_deref()
+                        .map_or_else(crate::bus::Bus::unbound, crate::bus::Bus::open),
                     call,
                     activities,
                     tools: Arc::new(client.clone()),
