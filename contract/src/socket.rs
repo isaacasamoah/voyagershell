@@ -1,4 +1,5 @@
 use crate::activity::ActivityState;
+use crate::bus::Draft;
 use crate::context::Focus;
 use crate::reply::ReplyEvent;
 use crate::{
@@ -34,6 +35,13 @@ pub enum SocketRequest {
     Worktree {
         request: Box<worktree::Request>,
     },
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SendRequest {
+    pub request_id: String,
+    pub draft: Draft,
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize, JsonSchema)]
