@@ -162,3 +162,55 @@ fn a_press_gives_the_keyboard_to_the_field_its_script_names() {
         assert_eq!(scene.typed.get(), 0);
     });
 }
+
+#[test]
+fn the_apps_own_text_fields_leave_the_keyboard_where_the_person_types() {
+    for kind in ["Name", "Composer"] {
+        let vessel = Script {
+            top: format!("import {{ {kind}, {kind}State }} from 'voyager_native';").leak(),
+            render: format!(
+                "if (true) return div().flex().flex_col().size_full()
+                  .child(div().h(20).child(
+                    Marker.new('vessel-part', 'counter', `search ${{this.count}} [${{this.text.value()}}]`)))
+                  .child(div().id('find').h(20).on_click((_event, cx) => {{
+                    this.text.set_value(''); this.text.focus(); cx.notify(); }}))
+                  .child({kind}.new(this.text));"
+            )
+            .leak(),
+            ..COUNTER
+        };
+        let starts = format!(
+            "this.text = {kind}State.new('Find'); this.text.set_value('');
+             cx.timer.every(50, () => cx.notify());"
+        );
+        for (name, moment) in [
+            ("saved", "this.text.focus(); this.count = 100;"),
+            (
+                "timer",
+                "cx.timer.after(300, () => { this.text.focus(); this.count = 100; });",
+            ),
+        ] {
+            let vessel = Script {
+                init: format!("{starts} {moment}").leak(),
+                ..vessel
+            };
+            run(
+                &format!("{name}-{kind}"),
+                &[COUNTER],
+                async move |scene, cx| {
+                    scene.shows(cx, "counter", "one").await;
+                    scene.focus_terminal(cx);
+                    scene.key(cx);
+                    scene.save(vessel);
+                    scene.shows(cx, "counter", "search 100 []").await;
+                    scene.key(cx);
+                    assert_eq!(scene.typed.get(), 2, "{kind} took the keyboard when {name}");
+                    scene.click(cx, point(px(50.), px(30.)));
+                    scene.key(cx);
+                    scene.shows(cx, "counter", "search 100 [a]").await;
+                    assert_eq!(scene.typed.get(), 2);
+                },
+            );
+        }
+    }
+}

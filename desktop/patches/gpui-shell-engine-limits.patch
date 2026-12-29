@@ -220,7 +220,7 @@ index 14bb9f02..270e30a8 100644
  /// Points the script-visible store at its backing file.
  ///
 diff --git a/crates/shell/src/engine/quickjs/entity_api.rs b/crates/shell/src/engine/quickjs/entity_api.rs
-index 62bd6b87..586971a4 100644
+index 62bd6b87..14c9ee69 100644
 --- a/crates/shell/src/engine/quickjs/entity_api.rs
 +++ b/crates/shell/src/engine/quickjs/entity_api.rs
 @@ -13,7 +13,7 @@
@@ -254,27 +254,13 @@ index 62bd6b87..586971a4 100644
          }),
      )?;
  
-@@ -1613,6 +1611,25 @@ fn live_virtual_scroll(
+@@ -1613,6 +1611,11 @@ fn live_virtual_scroll(
          .ok_or_else(|| js_error::type_error(ctx, "this scroll handle has been released"))
  }
  
-+/// Every script call that moves the keyboard. One its policy does not allow does
-+/// nothing rather than throw, because where the focus was is not something the
-+/// script could have known.
-+///
-+/// One that answers a press claims it, or the first focusable parent of the
-+/// pressed element would take the keyboard straight back.
 +fn take_keyboard(ctx: &Ctx<'_>, focus: impl FnOnce(&mut Window, &mut App)) -> JsResult<()> {
-+    let policy = scope::policy();
-+    scope::with_current(|window, cx| {
-+        if policy.may_take_focus(window, cx) {
-+            focus(window, cx);
-+            if scope::answers_person() == Some(scope::Did::Press) {
-+                window.prevent_default();
-+            }
-+        }
-+    })
-+    .ok_or_else(|| needs_call(ctx, "focus()"))
++    scope::with_current(|window, cx| scope::take_keyboard(window, cx, focus))
++        .ok_or_else(|| needs_call(ctx, "focus()"))
 +}
 +
  fn live_focus(
@@ -1604,7 +1590,7 @@ index 39cc6177..398224eb 100644
  
  /// The window an application opens in. `window_size` is the manifest's
 diff --git a/crates/shell/src/lib.rs b/crates/shell/src/lib.rs
-index 83d29496..3da6ffa4 100644
+index 83d29496..81f3a00a 100644
 --- a/crates/shell/src/lib.rs
 +++ b/crates/shell/src/lib.rs
 @@ -120,7 +120,7 @@ pub use component_registry::{
@@ -1616,6 +1602,15 @@ index 83d29496..3da6ffa4 100644
  pub use error::ShellError;
  #[cfg(not(feature = "gpui-fast"))]
  pub use gpui;
+@@ -133,7 +133,7 @@ pub use runtime::{
+     ExitHandler, ExitRequest, clear_exit_handler, failure_surface, on_exit_request,
+     resolve_app_root,
+ };
+-pub use scope::{ScopePhase, with_current_app};
++pub use scope::{ScopePhase, take_keyboard, with_current_app};
+ pub use snapshot::RenderSnapshot;
+ pub use view::ScriptView;
+ pub use watch::Watcher;
 diff --git a/crates/shell/src/materialize.rs b/crates/shell/src/materialize.rs
 index 9fffd133..38794987 100644
 --- a/crates/shell/src/materialize.rs
@@ -1839,7 +1834,7 @@ index 2194bfc6..5be0a57c 100644
      }
  }
 diff --git a/crates/shell/src/scope.rs b/crates/shell/src/scope.rs
-index 1c74ae62..d3cdbd79 100644
+index 1c74ae62..b8c784cb 100644
 --- a/crates/shell/src/scope.rs
 +++ b/crates/shell/src/scope.rs
 @@ -87,6 +87,7 @@ thread_local! {
@@ -1850,7 +1845,7 @@ index 1c74ae62..d3cdbd79 100644
  }
  
  struct HostContextBorrow;
-@@ -322,11 +323,50 @@ pub fn current_generation() -> Option<u64> {
+@@ -322,11 +323,69 @@ pub fn current_generation() -> Option<u64> {
      STACK.with(|stack| stack.borrow().last().map(|frame| frame.generation))
  }
  
@@ -1896,6 +1891,25 @@ index 1c74ae62..d3cdbd79 100644
 +/// What the script is answering, if a person did something.
 +pub(crate) fn answers_person() -> Option<Did> {
 +    ANSWERS.with(Cell::get)
++}
++
++/// Every script call that moves the keyboard, a host component's own included.
++/// One the calling policy does not allow does nothing rather than throw, because
++/// where the focus was is not something the script could have known.
++///
++/// One that answers a press claims it, or the first focusable parent of the
++/// pressed element would take the keyboard straight back.
++pub fn take_keyboard(
++    window: &mut Window,
++    cx: &mut App,
++    focus: impl FnOnce(&mut Window, &mut App),
++) {
++    if policy().may_take_focus(window, cx) {
++        focus(window, cx);
++        if answers_person() == Some(Did::Press) {
++            window.prevent_default();
++        }
++    }
 +}
 +
  /// Runs `f` with the innermost scope's `App`, whatever its generation.
