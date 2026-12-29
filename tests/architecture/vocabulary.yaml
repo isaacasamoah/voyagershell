@@ -176,7 +176,7 @@ contexts:
     summary: 'The types that views, Vessels, agents and the voyager command exchange with the application, and the files generated from them.'
     owns: [contract/src/, contract/generated/]
     may_use: []
-    uses: [Voyage, Fleet, Placement, Portal, Layout, Context, Region, Vessel, Vessel type, Operation, Settings, Core terminal, Program]
+    uses: [Voyage, Fleet, Placement, Portal, Layout, Context, Region, Vessel, Vessel type, Operation, Entry, Plan, Settings, Core terminal, Program]
   - id: core-adapter
     name: Core adapter
     summary: 'Connects the application to Herdr Core. Core owns terminals, screens and processes.'

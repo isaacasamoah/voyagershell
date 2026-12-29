@@ -22,7 +22,7 @@ Owns files:
 
 It owns no words.
 
-It uses the words Voyage, Fleet, Placement, Portal, Layout, Context, Region, Vessel, Vessel type, Operation, Settings, Core terminal, Program.
+It uses the words Voyage, Fleet, Placement, Portal, Layout, Context, Region, Vessel, Vessel type, Operation, Entry, Plan, Settings, Core terminal, Program.
 
 ## Core adapter
 
