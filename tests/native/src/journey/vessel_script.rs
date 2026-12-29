@@ -14,6 +14,7 @@ cases! {
     BrokenEdit serves Principle::WorkIsNeverLost => "a-broken-edit-keeps-the-last-good-version-usable-and-says-what-is-wrong",
     StuckScript serves Principle::ResponsiveAtAnyLoad => "an-endless-loop-is-stopped-with-a-reason-and-typing-beside-it-is-quick-again",
     Busy serves Principle::ResponsiveAtAnyLoad => "typing-stays-quick-beside-a-script-whose-jobs-fall-due-together",
+    Popover serves Principle::AuthorityIsThePersons => "a-popover-a-script-opens-leaves-the-keyboard-in-the-terminal",
     Unchanged serves Principle::ResponsiveAtAnyLoad => "a-terminal-that-prints-does-not-make-a-script-vessel-lay-its-rows-out-again",
     BadPackage => "a-wrong-field-in-vessel-json-is-named-on-screen",
     PackageRemoved serves Principle::WorkIsNeverLost => "removing-its-package-ends-the-script-and-restoring-it-starts-the-script-again",
@@ -31,6 +32,11 @@ const SHOWN: &str = "const shown = ";
 const STARTED: &str = "this.count = 0;";
 const LOOP: &str = "this.count = 0;\n    const rows = Array.from({ length: 500 }, (_, id) => ({ id }));\n    cx.timer.every(500, () => { for (;;) rows.find((row) => row.id < 0); });";
 const JOBS: &str = "this.count = 0;\n    const work = () => { const end = Date.now() + 1; while (Date.now() < end); };\n    cx.timer.every(500, () => {\n      for (let job = 0; job < 100; job += 1) cx.spawn(async (cx) => { await cx.sleep(5); work(); });\n    });";
+const IMPORT: &str = "import { Button } from";
+const IMPORT_POPOVER: &str = "import { Button, Popover } from";
+const OPENS: &str = "this.count = 0;\n    this.open = false;\n    cx.timer.after(500, () => { this.open = true; cx.notify(); });";
+const POPOVER_AND_BUTTON: &str = ".child(\n        Popover.new(\"menu\")\n          .open(this.open)\n          .trigger(div().child(\"Menu\"))\n          .content(\n            div().w(80).h(24).child(\"Choice\").child(Marker.new(\"vessel-part\", \"counter-choice\")),\n          ),\n      )\n      .child(\n        Button.new(\"add\")";
+const CHOICE: &str = "counter-choice";
 const COUNTED: &str =
     "import { v_virtual_list } from \"gpui-base\";\nlet laid = 0;\nconst WORD = \"Laid\";";
 const SHOWN_COUNT: &str = "${this.count}`";
@@ -234,6 +240,29 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             "the script with jobs was not drawn"
         );
         type_into_cat(native, &terminal, || Ok(()))?.judged(Verdict::new())
+    })?;
+    cases.check(native, Case::Popover, |native| {
+        terminal.focus(native)?;
+        save(
+            native,
+            SCRIPT,
+            &edited(
+                &script,
+                &[
+                    (IMPORT, IMPORT_POPOVER),
+                    (STARTED, OPENS),
+                    (BUTTON, POPOVER_AND_BUTTON),
+                ],
+            )?,
+        )?;
+        native.observe("the popover the script opened", |seen| {
+            seen.shows(&Target::vessel_part(CHOICE)).then_some(())
+        })?;
+        native.type_text("echo heard-$((40 + 2))\n")?;
+        Ok(Verdict::new().expect(
+            "the terminal ran the line typed after the popover opened",
+            terminal.printed(native, "heard-42")?,
+        ))
     })?;
     cases.check(native, Case::Unchanged, |native| {
         save(

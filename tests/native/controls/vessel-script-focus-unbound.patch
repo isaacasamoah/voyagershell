@@ -1,0 +1,19 @@
+diff --git a/desktop/src/script_vessel.rs b/desktop/src/script_vessel.rs
+index 77b66010f..5d5ff0f41 100644
+--- a/desktop/src/script_vessel.rs
++++ b/desktop/src/script_vessel.rs
+@@ -233,7 +233,13 @@ impl ScriptVessel {
+         }
+         self.waiting = false;
+         let began = Instant::now();
+-        match Running::start(&self.folder, source, &self.focus, window, cx) {
++        match Running::start(
++            &self.folder,
++            source,
++            &window.focused(cx).unwrap_or_else(|| self.focus.clone()),
++            window,
++            cx,
++        ) {
+             Ok(running) => {
+                 self.running = Some(running);
+                 self.problem = None;

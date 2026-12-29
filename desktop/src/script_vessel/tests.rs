@@ -840,6 +840,94 @@ fn a_script_takes_the_keyboard_only_when_the_person_is_in_its_vessel() {
 }
 
 #[test]
+fn what_a_script_opens_by_itself_leaves_the_keyboard_where_it_was() {
+    let popup = "track_focus(this.a).content_focus_handle(this.b).child(
+      Popup.new('list', div().child('open')).when(this.count === 100,
+        (popup) => popup.content(div().track_focus(this.b).w(50).h(50).child('choice'))))";
+    let popover = "trigger(div().child('open')).content(div().w(50).h(50).child('choice'))";
+    for (name, surface) in [
+        (
+            "later",
+            format!("Popover.new('p').open(this.count === 100).{popover}"),
+        ),
+        ("at-once", format!("Popover.new('p').open(true).{popover}")),
+        (
+            "added",
+            format!("this.count === 100 ? Popover.new('p').default_open(true).{popover} : div()"),
+        ),
+        (
+            "select",
+            format!("Select.new('p').open(this.count === 100).{popup}"),
+        ),
+        (
+            "combobox",
+            format!("Combobox.new('p').open(this.count === 100).{popup}"),
+        ),
+    ] {
+        let script = Script {
+            top: "import { Combobox, Popover, Popup, Select } from 'gpui-base';",
+            init: "this.a = cx.focus_handle(); this.b = cx.focus_handle();
+              cx.timer.after(300, () => { this.count = 100; cx.notify(); });",
+            render: format!(
+                "if (true) return div().size_full()
+                  .child(div().h(20).child(Marker.new('vessel-part', 'counter', `${{this.count}}`)))
+                  .child({surface});"
+            )
+            .leak(),
+            ..COUNTER
+        };
+        run(name, &[script], async move |scene, cx| {
+            scene.focus_terminal(cx);
+            scene.shows(cx, "counter", "100").await;
+            for _ in 0..3 {
+                scene.until(cx, "the next frame", |_| true).await;
+            }
+            scene.key(cx);
+            assert_eq!(scene.typed.get(), 1, "{name} took the keyboard");
+        });
+    }
+}
+
+#[test]
+fn a_popover_the_person_opens_takes_the_keyboard() {
+    let script = Script {
+        top: "import { Popover } from 'gpui-base';",
+        init: "this.open = false;",
+        render: "const surface = () => div().w(50).h(50).child('choice');
+          if (true) return div().flex().flex_col().size_full()
+          .child(div().h(20).child(Marker.new('vessel-part', 'counter', `${this.count}`)))
+          .child(div().h(40).child(Popover.new('own').trigger(Button.new('t').w(80).h(40).child('own'))
+            .content(surface())))
+          .child(div().h(40).child(Popover.new('asked').open(this.open)
+            .on_open_change((open, cx) => { this.open = open; cx.notify(); })
+            .trigger(div().child('asked')).content(surface())))
+          .child(Button.new('ask').w(80).h(40).child('ask')
+            .on_click((_event, cx) => { this.open = true; cx.notify(); }));",
+        ..COUNTER
+    };
+    run("opened", &[script], async move |scene, cx| {
+        for height in [40., 120.] {
+            scene.shows(cx, "counter", "0").await;
+            scene.focus_terminal(cx);
+            scene.click(cx, point(px(20.), px(height)));
+            for _ in 0..3 {
+                scene.until(cx, "the next frame", |_| true).await;
+            }
+            let frame = scene
+                .vessel(0, cx)
+                .read_with(cx, |vessel, _| vessel.focus.clone());
+            let inside = cx
+                .update_window(scene.window, |_, window, cx| {
+                    frame.contains_focused(window, cx) && !frame.is_focused(window)
+                })
+                .unwrap();
+            assert!(inside, "the popover opened at {height} has no keyboard");
+            scene.save(script);
+        }
+    });
+}
+
+#[test]
 fn a_kept_drawing_follows_the_theme() {
     let script = Script {
         top: "let drawn = 0;",

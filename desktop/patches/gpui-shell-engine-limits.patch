@@ -74,6 +74,81 @@ index 8da0d023..c2d0574e 100644
  dependencies = [
   "cc",
  ]
+diff --git a/crates/base/src/popover.rs b/crates/base/src/popover.rs
+index 5e2a2323..2f785629 100644
+--- a/crates/base/src/popover.rs
++++ b/crates/base/src/popover.rs
+@@ -40,6 +40,7 @@ pub struct PopoverState {
+     focus_handle: FocusHandle,
+     tracked_focus_handle: Option<FocusHandle>,
+     previous_focus_handle: Option<FocusHandle>,
++    focus_on_open: bool,
+     open: bool,
+     on_open_change: Option<OpenChangeHandler>,
+     dismiss_subscription: Option<Subscription>,
+@@ -54,6 +55,7 @@ impl PopoverState {
+             focus_handle: cx.focus_handle(),
+             tracked_focus_handle: None,
+             previous_focus_handle: None,
++            focus_on_open: true,
+             open: default_open,
+             on_open_change: None,
+             dismiss_subscription: None,
+@@ -113,10 +115,12 @@ impl PopoverState {
+             // handle would keep the state, and its deferred-popover
+             // registration, alive after its trigger is gone.
+             let state = cx.entity().downgrade();
+-            self.tracked_focus_handle
+-                .clone()
+-                .unwrap_or_else(|| self.focus_handle.clone())
+-                .focus(window, cx);
++            if announce || self.focus_on_open {
++                self.tracked_focus_handle
++                    .clone()
++                    .unwrap_or_else(|| self.focus_handle.clone())
++                    .focus(window, cx);
++            }
+ 
+             self.dismiss_subscription =
+                 Some(
+@@ -193,6 +197,7 @@ pub struct Popover {
+     on_position: Option<Box<dyn Fn(ResolvedPosition, gpui::Bounds<gpui::Pixels>)>>,
+     default_open: bool,
+     open: Option<bool>,
++    focus_on_open: bool,
+     tracked_focus_handle: Option<FocusHandle>,
+     trigger: Option<TriggerBuilder>,
+     content: Option<ContentBuilder>,
+@@ -211,6 +216,7 @@ impl Popover {
+             on_position: None,
+             default_open: false,
+             open: None,
++            focus_on_open: true,
+             tracked_focus_handle: None,
+             trigger: None,
+             content: None,
+@@ -276,6 +282,13 @@ impl Popover {
+         self
+     }
+ 
++    /// Whether [`Self::open`] moves the keyboard into the surface it opens, true
++    /// by default. A person opening it from the trigger always does.
++    pub fn focus_on_open(mut self, focus: bool) -> Self {
++        self.focus_on_open = focus;
++        self
++    }
++
+     pub fn track_focus(mut self, handle: &FocusHandle) -> Self {
+         self.tracked_focus_handle = Some(handle.clone());
+         self
+@@ -321,6 +334,7 @@ impl RenderOnce for Popover {
+         });
+         state.update(cx, |state, cx| {
+             state.track_focus(self.tracked_focus_handle);
++            state.focus_on_open = self.focus_on_open;
+             state.set_on_open_change(self.on_open_change);
+             if let Some(open) = self.open {
+                 state.sync_open(open, window, cx);
 diff --git a/crates/shell/Cargo.toml b/crates/shell/Cargo.toml
 index 4ff3af93..417e74e3 100644
 --- a/crates/shell/Cargo.toml
@@ -200,7 +275,7 @@ index 62bd6b87..16e828fc 100644
      ctx: &Ctx<'_>,
      runtime: &Weak<ShellRuntime>,
 diff --git a/crates/shell/src/engine/quickjs/mod.rs b/crates/shell/src/engine/quickjs/mod.rs
-index 5087d4a6..580e2c0f 100644
+index 5087d4a6..2a842762 100644
 --- a/crates/shell/src/engine/quickjs/mod.rs
 +++ b/crates/shell/src/engine/quickjs/mod.rs
 @@ -889,8 +889,10 @@ mod component_callback_value_tests {
@@ -340,7 +415,21 @@ index 5087d4a6..580e2c0f 100644
          sandbox::begin_host_execution();
          let result = self.context.with(|ctx| {
              // Restored rather than cleared, because a `with_js` reached from
-@@ -12192,3 +12229,37 @@ mod reserved_element_method_tests {
+@@ -7560,7 +7597,12 @@ impl ShellRuntime {
+             constructor(&globals, "__collapsible", runtime.clone(), || {
+                 Component::Collapsible
+             })?;
+-            text_constructor(&globals, "__popover", runtime.clone(), Component::Popover)?;
++            text_constructor(&globals, "__popover", runtime.clone(), |id| {
++                Component::Popover(crate::spec::PopoverSpec {
++                    id,
++                    policy: scope::policy(),
++                })
++            })?;
+             text_constructor(
+                 &globals,
+                 "__hover_card",
+@@ -12192,3 +12234,37 @@ mod reserved_element_method_tests {
          }
      }
  }
@@ -1506,10 +1595,24 @@ index 83d29496..3da6ffa4 100644
  #[cfg(not(feature = "gpui-fast"))]
  pub use gpui;
 diff --git a/crates/shell/src/materialize.rs b/crates/shell/src/materialize.rs
-index 9fffd133..a4108f24 100644
+index 9fffd133..cc2f5c20 100644
 --- a/crates/shell/src/materialize.rs
 +++ b/crates/shell/src/materialize.rs
-@@ -1783,6 +1783,7 @@ where
+@@ -1394,8 +1394,11 @@ fn materialize_component(
+         Component::Collapsible => {
+             components::collapsible::collapsible(refinement, behavior, states, slots, children)
+         }
+-        Component::Popover(id) => {
+-            components::popover::popover(runtime, id, refinement, behavior, states, slots, children)
++        Component::Popover(spec) => {
++            let focus = spec.policy.may_take_focus(window, cx);
++            components::popover::popover(
++                runtime, spec.id, focus, refinement, behavior, states, slots, children,
++            )
+         }
+         Component::HoverCard(id) => components::popover::hover_card(
+             runtime, id, refinement, behavior, states, slots, children,
+@@ -1783,6 +1786,7 @@ where
              let runtime = Rc::downgrade(runtime);
              let bounds = Rc::clone(&bounds);
              element = element.on_mouse_down(button, move |event, window, cx| {
@@ -1517,6 +1620,39 @@ index 9fffd133..a4108f24 100644
                  dispatch_mouse_button(&runtime, callback, event, bounds.get(), window, cx);
              });
          }
+@@ -2409,7 +2413,7 @@ fn motion_element_id(
+         | Component::Toggle(id)
+         | Component::RadioGroup(id)
+         | Component::ToggleGroup(id)
+-        | Component::Popover(id)
++        | Component::Popover(crate::spec::PopoverSpec { id, .. })
+         | Component::HoverCard(id)
+         | Component::Popup(id)
+         | Component::Select(id)
+diff --git a/crates/shell/src/materialize/components/popover.rs b/crates/shell/src/materialize/components/popover.rs
+index 4cb3d906..28769cda 100644
+--- a/crates/shell/src/materialize/components/popover.rs
++++ b/crates/shell/src/materialize/components/popover.rs
+@@ -136,9 +136,11 @@ pub(in crate::materialize) fn popup(
+ /// A click-driven anchored surface. Controlled through `open` and
+ /// `on_open_change`, exactly as a `Checkbox` is controlled through `checked`
+ /// and `on_change`.
++#[allow(clippy::too_many_arguments)]
+ pub(in crate::materialize) fn popover(
+     runtime: &Rc<ShellRuntime>,
+     id: String,
++    focus_on_open: bool,
+     refinement: StyleRefinement,
+     behavior: Behavior,
+     states: StateStyles,
+@@ -171,6 +173,7 @@ pub(in crate::materialize) fn popover(
+ 
+     Popover::new(SharedString::from(id))
+         .default_open(behavior.default_open)
++        .focus_on_open(focus_on_open)
+         .when_some(trigger, |popover, trigger| {
+             // `trigger` rather than `trigger_with` needs a `Selectable`, which a
+             // materialized `AnyElement` is not. The hidden builder exists for
 diff --git a/crates/shell/src/plugin.rs b/crates/shell/src/plugin.rs
 index cb1b64f1..cb7a6163 100644
 --- a/crates/shell/src/plugin.rs
@@ -1702,6 +1838,58 @@ index 1c74ae62..c4377df8 100644
  /// Runs `f` with the innermost scope's `App`, whatever its generation.
  ///
  /// Used by conversions that need to read globals (theme tokens) while a script
+diff --git a/crates/shell/src/spec.rs b/crates/shell/src/spec.rs
+index f90025cf..cd8d407a 100644
+--- a/crates/shell/src/spec.rs
++++ b/crates/shell/src/spec.rs
+@@ -244,6 +244,29 @@ impl PartialEq for TextViewSpec {
+     }
+ }
+ 
++/// A popover keeps the authority of the script that described it, because its
++/// surface opens in a later native phase, after the script scope ends.
++#[derive(Clone)]
++pub(crate) struct PopoverSpec {
++    pub(crate) id: String,
++    pub(crate) policy: Rc<crate::policy::Policy>,
++}
++
++impl std::fmt::Debug for PopoverSpec {
++    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
++        formatter
++            .debug_struct("PopoverSpec")
++            .field("id", &self.id)
++            .finish_non_exhaustive()
++    }
++}
++
++impl PartialEq for PopoverSpec {
++    fn eq(&self, other: &Self) -> bool {
++        self.id == other.id && Rc::ptr_eq(&self.policy, &other.policy)
++    }
++}
++
+ /// Which constructor produced a node.
+ #[derive(Clone, Debug, PartialEq)]
+ pub(crate) enum Component {
+@@ -411,7 +434,7 @@ pub(crate) enum Component {
+     /// A click-driven anchored surface with a `trigger` slot and a `content`
+     /// slot. Controlled: the script holds the open state and is told when the
+     /// pointer changed it.
+-    Popover(String),
++    Popover(PopoverSpec),
+     /// A hover-driven anchored surface with the same two slots. It owns its own
+     /// open state, so there is nothing to control — only how long the pointer
+     /// has to rest before it appears and after it leaves.
+@@ -1396,7 +1419,7 @@ impl SpecArena {
+             | Component::Toggle(value)
+             | Component::RadioGroup(value)
+             | Component::ToggleGroup(value)
+-            | Component::Popover(value)
++            | Component::Popover(PopoverSpec { id: value, .. })
+             | Component::HoverCard(value)
+             | Component::Popup(value)
+             | Component::Select(value)
 diff --git a/crates/shell/src/tests/render.rs b/crates/shell/src/tests/render.rs
 index 053ec66a..4fa5d100 100644
 --- a/crates/shell/src/tests/render.rs
