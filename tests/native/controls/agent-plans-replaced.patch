@@ -1,8 +1,8 @@
 diff --git a/app/src/bus/plans.rs b/app/src/bus/plans.rs
-index 7188103..1d24290 100644
+index f9c5eff..ef28758 100644
 --- a/app/src/bus/plans.rs
 +++ b/app/src/bus/plans.rs
-@@ -105,7 +105,7 @@ impl Plans {
+@@ -129,7 +129,7 @@ impl Plans {
                  plan.title.clone_from(title);
                  plan.folder.clone_from(folder);
                  plan.finished = None;

@@ -63,9 +63,10 @@ voyager agents git-graph
 
 - `folder` is where you work, as an absolute path. `check` is how you will know that the item is done. You can leave out both.
 - A `step` sets `is` to `started`, `blocked` with `on`, `done` with `proof`, or `reopened` with `why`.
-- A proof is `ran` with `command` and `exit`, `commit` with `folder` and `hash`, `link` with `url`, `seen` with `what`, or `unchecked` with `why`.
-- A plan is yours. Send it again to change its items: an unfinished one that you leave out shows as dropped. `take` makes another agent's plan yours.
-- `finish` closes the plan. Items that are still open show as never done. A new item, or a step other than `done`, opens it again.
+- A proof is `ran` with `command` and `exit`, `commit` with `folder` and the `hash` that `git rev-parse HEAD` prints, `link` with `url`, `seen` with `what`, or `unchecked` with `why`.
+- A plan is yours. Send it again to change its items: an unfinished one that you leave out shows as dropped, and a ticked one that you reword shows as changed since the tick. `take` makes another agent's plan yours.
+- `finish` closes the plan. Items that are still open show as never done. A new item, or a step other than `done`, opens it again. A new task needs a new `id`.
+- `voyager agents <name>` shows each plan that an agent had a part in.
 - `voyager send -` reads the entry from standard input, for text that holds a quote mark.
 
 ## Make a Vessel type

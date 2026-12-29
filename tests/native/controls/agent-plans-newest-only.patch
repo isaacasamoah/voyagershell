@@ -1,8 +1,8 @@
 diff --git a/app/src/bus/plans.rs b/app/src/bus/plans.rs
-index 7188103..4c71aeb 100644
+index f9c5eff..3e80400 100644
 --- a/app/src/bus/plans.rs
 +++ b/app/src/bus/plans.rs
-@@ -155,18 +155,13 @@ impl Plans {
+@@ -179,18 +179,13 @@ impl Plans {
  
      pub(super) fn listed(&self, layout: &Layout, here: &SessionName) -> Vec<PlanView> {
          let latest_first = self.latest_first();

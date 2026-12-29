@@ -10,6 +10,7 @@ use voyager_contract::{
 mod files;
 mod history;
 mod reading;
+mod saved;
 mod sending;
 
 const SESSION: &str = "voyager-test";
