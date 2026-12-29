@@ -467,6 +467,11 @@ fn a_plan_sent_again_drops_what_it_leaves_out_and_marks_what_it_adds() {
     sent(&bus, &from, &graph());
     sent(&bus, &from, &done("git-graph", "proofs", &ran()));
     sent(&bus, &from, &drop_item("git-graph", "docs", "Round two"));
+    sent(
+        &bus,
+        &from,
+        &json!({"kind":"step","plan":"git-graph","item":"speed","now":{"is":"started"}}),
+    );
     let submitted = only(&bus, "git-graph").submitted_ms;
 
     sent(

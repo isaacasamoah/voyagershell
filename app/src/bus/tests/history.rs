@@ -209,6 +209,9 @@ fn a_name_shows_its_open_plans_and_latest_ten_finished_ones_and_counts_the_rest(
     assert_eq!(last("vessel-12"), "and 1 more finished plan");
     assert_eq!(told("plan-2").as_array().unwrap().len(), 2);
     assert_eq!(last("plan-2"), "  never done: A (a)");
+    bus.follow(&canvas(&[("vessel-12", "plan-2")]));
+    let both = bus.plans(Some("plan-2")).unwrap();
+    assert_eq!((both.plans.len(), both.more_finished), (13, 0));
 }
 
 fn step_of(plan: &str) -> Value {
