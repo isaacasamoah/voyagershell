@@ -266,6 +266,33 @@ index 62bd6b87..14c9ee69 100644
  fn live_focus(
      ctx: &Ctx<'_>,
      runtime: &Weak<ShellRuntime>,
+diff --git a/crates/shell/src/engine/quickjs/host_modules.rs b/crates/shell/src/engine/quickjs/host_modules.rs
+index b8a950b9..204d16d9 100644
+--- a/crates/shell/src/engine/quickjs/host_modules.rs
++++ b/crates/shell/src/engine/quickjs/host_modules.rs
+@@ -63,6 +63,7 @@ use rquickjs::{
+     function::{Func, Rest},
+     loader::{ImportAttributes, Loader, Resolver},
+     module::Declared,
++    object::Property,
+ };
+ 
+ use crate::{
+@@ -434,7 +435,13 @@ pub(super) fn into_js<'js>(ctx: &Ctx<'js>, value: HostValue) -> JsResult<Value<'
+         HostValue::Object(fields) => {
+             let object = Object::new(ctx.clone())?;
+             for (key, value) in fields {
+-                object.set(key, into_js(ctx, value)?)?;
++                object.prop(
++                    key,
++                    Property::from(into_js(ctx, value)?)
++                        .writable()
++                        .enumerable()
++                        .configurable(),
++                )?;
+             }
+             object.into_value()
+         }
 diff --git a/crates/shell/src/engine/quickjs/mod.rs b/crates/shell/src/engine/quickjs/mod.rs
 index 5087d4a6..7d61ec22 100644
 --- a/crates/shell/src/engine/quickjs/mod.rs

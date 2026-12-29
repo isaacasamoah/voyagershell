@@ -384,20 +384,27 @@ fn a_package_draws_with_its_starting_data_and_answers_a_click() {
 }
 
 #[test]
-fn a_script_reads_its_starting_data_as_an_object_of_its_own() {
+fn a_script_reads_its_starting_data_as_json_parse_gives_it_and_as_its_own() {
+    let data = r#"{"list":[1.5,null,true,"word",{"deep":{}}],"none":{},"alpha":1,"10":2,"9":3,"":4,
+        "constructor":{"toString":5,"step":6},"toString":"text","hasOwnProperty":null,
+        "__proto__":{"__proto__":{"step":7},"valueOf":[8]}}"#;
     let script = Script {
-        render: "data().list.push('changed');
-          if (true) return Marker.new('vessel-part', 'counter', JSON.stringify(data()));",
+        render: format!(
+            "const [mine, parsed] = [data(), JSON.parse({data:?})].map((data) => JSON.stringify(data));
+             data().list.push('changed');
+             const same = mine === parsed && mine === JSON.stringify(data());
+             if (true) return Marker.new('vessel-part', 'counter', same ? 'same' : `${{mine}} not ${{parsed}}`);"
+        )
+        .leak(),
         ..COUNTER
     };
     run("data", &[COUNTER], async move |scene, cx| {
-        let data = r#"{"list":[1.5,null,true,"word",{"deep":{}}],"none":{}}"#;
         scene.save_json(
             "counter",
             &format!(r#"{{"name": "Counter", "data": {data}}}"#),
         );
         scene.save(script);
-        scene.shows(cx, "counter", data).await;
+        scene.shows(cx, "counter", "same").await;
     });
 }
 
