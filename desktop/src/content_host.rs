@@ -35,7 +35,11 @@ struct Opened {
 }
 
 pub(crate) fn kept(view: AnyView, window: &Window) -> AnyElement {
-    if window.is_a11y_active() {
+    kept_unless(window.is_a11y_active(), view)
+}
+
+fn kept_unless(accessibility: bool, view: AnyView) -> AnyElement {
+    if accessibility {
         view.into_any_element()
     } else {
         view.cached(StyleRefinement::default().size_full())

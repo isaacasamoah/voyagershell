@@ -1,4 +1,4 @@
-use super::Host;
+use super::{Host, kept_unless};
 use gpui::{
     AnyWindowHandle, AppContext as _, AsyncApp, Context, Entity, IntoElement, ParentElement as _,
     Render, Styled as _, Window, WindowOptions, div,
@@ -243,6 +243,64 @@ fn only_a_closed_vessel_loses_its_view_and_its_script_engine() {
             .await;
         scene.drawn_once_is_dropped(&vessel, cx).await;
     });
+}
+
+struct Drawn(Rc<Cell<u32>>);
+
+impl Render for Drawn {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        self.0.set(self.0.get() + 1);
+        div()
+    }
+}
+
+struct Holder {
+    accessibility: bool,
+    drawn: Entity<Drawn>,
+}
+
+impl Render for Holder {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .size_full()
+            .child(kept_unless(self.accessibility, self.drawn.clone().into()))
+    }
+}
+
+#[test]
+fn a_drawing_is_kept_unless_accessibility_needs_it_again() {
+    let draws = Rc::new(Cell::new((0, 0)));
+    let seen = draws.clone();
+    let count = async |accessibility: bool, cx: &mut AsyncApp| {
+        let count = Rc::new(Cell::new(0));
+        let drawn = count.clone();
+        let window = cx
+            .open_window(WindowOptions::default(), |_, cx| {
+                let drawn = cx.new(|_| Drawn(drawn));
+                cx.new(|_| Holder {
+                    accessibility,
+                    drawn,
+                })
+            })
+            .unwrap();
+        for _ in 0..4 {
+            window.update(cx, |_, _, cx| cx.notify()).unwrap();
+            cx.update_window(window.into(), |_, window, cx| window.draw(cx).clear(cx))
+                .unwrap();
+        }
+        count.get()
+    };
+    gpui_platform::headless()
+        .with_quit_mode(gpui::QuitMode::Explicit)
+        .run(move |cx| {
+            cx.spawn(async move |cx| {
+                seen.set((count(false, cx).await, count(true, cx).await));
+                cx.update(|cx| cx.quit());
+            })
+            .detach();
+        });
+    let (kept, accessible) = draws.get();
+    assert!(kept < 4 && accessible >= 4, "{kept} and {accessible} draws");
 }
 
 #[test]
