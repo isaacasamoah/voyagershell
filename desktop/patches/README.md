@@ -8,9 +8,6 @@ It adds `ShellRoot::with_native_overlay(AnyView)`, an optional retained native
 view after cached application content and before sheets/dialogs/tooltips.
 Voyager uses it for the existing avatar. The SDK owns drawing order; Voyager
 owns motion, placement, context, input and sound.
-`ShellRoot::with_content_keeping_itself` stops the root from keeping its whole
-content between frames, because GPUI then draws every view kept inside it again
-whenever one of them changes.
 
 Run `desktop/prepare-sdk` from the repository root. It prepares the
 exact source and shared crate overrides. The upstream checkout retains its
@@ -20,11 +17,7 @@ implementation copied into the application.
 `gpui-shell-engine-limits.patch` applies after it. It adds `EngineLimits`,
 `ShellRuntime::set_limits`, strikes and retirement, a default-deny window
 capability with a `capabilities.window` manifest key, and an `Rc`-held engine in
-`LoadedApplication`. A script's timer or sleep waits at least 1 ms, and a
-repeating timer ends once its engine is retired. Without the window capability,
-`set_theme` is refused, and a script's `focus()` does nothing unless the focus is
-already in its view, which the host names with `Policy::with_focus_scope`, or the
-script is answering a click, a press or a key in it.
+`LoadedApplication`.
 
 `gpui-shell-window-drag.patch` applies after it. A drag area armed a window move
 on any mouse move with the left button held, wherever the press began. The patch
