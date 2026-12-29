@@ -2,11 +2,12 @@ use super::*;
 use crate::core::scripted::{Answer, Script, plant, terminal};
 use crate::core_state::RefusalKind;
 use crate::workspace::Model;
-use serde_json::json;
+use serde_json::{Value, json};
 use std::time::{Duration, Instant};
 use voyager_contract::{
     Action, ContentDestination, Outcome, PlacementInsertion, PlacementOwner, RenameTarget, Side,
-    layout_document::DOCUMENT,
+    administrator::{ProcessAction, ProcessInput},
+    layout_document::{DOCUMENT, LEGACY_DOCUMENT},
 };
 
 fn layout_of(backends: &[Option<&str>]) -> Layout {
@@ -339,7 +340,7 @@ fn an_exit_closure_is_dropped_while_voyager_quits() {
     assert!(script.requests("doc.set").is_empty());
 }
 
-fn first_vessel_number(name: &str, saved: Option<serde_json::Value>, recorded: bool) -> u64 {
+fn first_vessel_number(name: &str, saved: Option<Value>, recorded: bool) -> u64 {
     let profile = std::env::temp_dir().join(format!("{name}-{}", std::process::id()));
     std::fs::create_dir_all(&profile).unwrap();
     if recorded {
@@ -374,4 +375,43 @@ fn a_lost_or_unreadable_workspace_never_gives_a_vessel_an_id_the_record_may_hold
     let lost = first_vessel_number("voyager-scripted-lost", None, true);
     let fresh = first_vessel_number("voyager-scripted-unreadable", unreadable, true);
     assert!(lost > before && fresh > before, "{before}: {lost}, {fresh}");
+}
+
+#[test]
+fn a_workspace_lost_while_the_app_runs_goes_on_from_the_ids_the_app_still_holds() {
+    let older = serde_json::to_value(layout_of(&[Some("t1")])).unwrap();
+    for (name, document, legacy) in [
+        ("missing", Value::Null, Value::Null),
+        ("unreadable", json!("not a workspace"), Value::Null),
+        ("older", Value::Null, older),
+    ] {
+        let session = format!("voyager-scripted-lost-{name}");
+        let script = plant(&session, |_, _, _| None);
+        let held = layout_of(&[Some("t1"), Some("t2"), Some("t3")]);
+        script.seed_document(DOCUMENT, serde_json::to_value(&held).unwrap());
+        let client = Client::open(session, "/tmp".into());
+        let version = client.inspect().unwrap().version;
+        script.seed_document(DOCUMENT, document);
+        script.seed_document(LEGACY_DOCUMENT, legacy);
+        let input = ProcessInput {
+            expected_version: version,
+            action: ProcessAction::List,
+        };
+        let request_id = "list".into();
+        let list = ProcessRequest { request_id, input };
+        let seen = client.process(Context::Workspace, list).unwrap();
+        let create = Request {
+            request_id: "create".into(),
+            expected_version: seen.version,
+            action: Action::CreateVoyage {
+                name: "Work".into(),
+                cwd: "/tmp".into(),
+            },
+        };
+        let made = client.scoped_call(Context::Workspace, create).unwrap();
+        assert_eq!(made.status, Outcome::Applied, "{name}: {made:?}");
+        let new = terminals(&made.layout).pop().unwrap().0;
+        let number: u64 = new.rsplit('-').next().unwrap().parse().unwrap();
+        assert!(number > held.next_id, "{name}: {new}, {}", held.next_id);
+    }
 }
