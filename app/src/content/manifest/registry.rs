@@ -1,27 +1,45 @@
-use super::{check::Environment, problem::Problem, read::load};
+use super::{check::Environment, read::load};
+use crate::content::{
+    package::read_bounded,
+    problem::Problem,
+    script::{self, ScriptPackage},
+};
 use std::{
     collections::BTreeMap,
     fs,
-    io::Read,
     path::{Path, PathBuf},
     sync::Mutex,
     time::SystemTime,
 };
 use voyager_contract::content::{
     Actions, Availability, Backend, BackendKind, DataDescription, Description, Manifest,
-    NativeHost, NativeView, Placement,
+    NativeHost, NativeView, Placement, VesselPackage,
 };
 
 const FILE: &str = "manifest.json";
 const REMOVED_SUFFIX: &str = ".removed";
 
-type Signature = (SystemTime, u64);
+type Stamp = (SystemTime, u64);
 
-#[derive(Default)]
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Signature {
+    Manifest(Stamp),
+    Script { file: Stamp, has_entry: bool },
+}
+
+#[derive(Clone, Debug)]
+pub(crate) enum Listing {
+    Manifest(Option<Box<Manifest>>),
+    Script {
+        package: Box<ScriptPackage>,
+        good: Option<VesselPackage>,
+    },
+}
+
 struct Package {
     signature: Option<Signature>,
     removed: bool,
-    good: Option<Manifest>,
+    listing: Listing,
     problems: Vec<Problem>,
 }
 
@@ -29,8 +47,23 @@ struct Package {
 pub(crate) struct Entry {
     pub folder: String,
     pub removed: bool,
-    pub manifest: Option<Manifest>,
+    pub listing: Listing,
     pub problems: Vec<Problem>,
+}
+
+impl Entry {
+    fn type_id(&self) -> &str {
+        match &self.listing {
+            Listing::Manifest(Some(manifest)) => &manifest.id,
+            _ => &self.folder,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum InstalledType {
+    Manifest(Box<Manifest>),
+    Script(ScriptPackage),
 }
 
 pub struct Registry {
@@ -40,20 +73,24 @@ pub struct Registry {
     packages: Mutex<BTreeMap<String, Package>>,
 }
 
-fn signature(path: &Path) -> Option<Signature> {
+fn stamp(path: &Path) -> Option<Stamp> {
     let metadata = fs::metadata(path).ok()?;
     Some((metadata.modified().ok()?, metadata.len()))
 }
 
-fn read(path: &Path, limit: usize) -> Result<Vec<u8>, String> {
-    let mut bytes = Vec::new();
-    fs::File::open(path)
-        .and_then(|file| file.take(limit as u64 + 1).read_to_end(&mut bytes))
-        .map_err(|error| error.to_string())?;
-    if bytes.len() > limit {
-        return Err("exceeds the content envelope limit".into());
+fn signature(folder: &Path) -> Option<Signature> {
+    if folder.join(script::FILE).is_file() {
+        Some(Signature::Script {
+            file: stamp(&folder.join(script::FILE))?,
+            has_entry: folder.join(script::ENTRY).is_file(),
+        })
+    } else {
+        stamp(&folder.join(FILE)).map(Signature::Manifest)
     }
-    Ok(bytes)
+}
+
+fn holds_package(folder: &Path) -> bool {
+    folder.join(script::FILE).is_file() || folder.join(FILE).is_file()
 }
 
 impl Registry {
@@ -81,17 +118,58 @@ impl Registry {
                 .strip_prefix('.')
                 .and_then(|hidden| hidden.strip_suffix(REMOVED_SUFFIX))
             {
-                Some(original) if path.join(FILE).is_file() => {
+                Some(original) if holds_package(&path) => {
                     found.entry(original.to_owned()).or_insert((path, true));
                 }
                 Some(_) => {}
-                None if path.join(FILE).is_file() => {
+                None if holds_package(&path) => {
                     found.insert(name, (path, false));
                 }
                 None => {}
             }
         }
         found
+    }
+
+    fn read_manifest(&self, folder: &Path) -> Result<Manifest, Vec<Problem>> {
+        let exists = |relative: &str| folder.join(relative).is_file();
+        let reserved = |id: &str| (self.reserved)(id);
+        let environment = Environment {
+            exists: &exists,
+            reserved: &reserved,
+        };
+        read_bounded(&folder.join(FILE), self.limit)
+            .map_err(|error| vec![Problem::new(FILE, error)])
+            .and_then(|bytes| load(&bytes, &environment))
+    }
+
+    fn reread(&self, name: &str, folder: &Path, package: &mut Package) {
+        if matches!(package.signature, Some(Signature::Script { .. })) {
+            let checked = script::check(folder, name, self.limit, self.reserved);
+            let read = ScriptPackage::new(folder, &checked);
+            let previous = match &package.listing {
+                Listing::Script { good, .. } => good.clone(),
+                Listing::Manifest(_) => None,
+            };
+            package.problems = checked.as_ref().err().cloned().unwrap_or_default();
+            package.listing = Listing::Script {
+                package: Box::new(read),
+                good: checked.ok().or(previous),
+            };
+            return;
+        }
+        match self.read_manifest(folder) {
+            Ok(manifest) => {
+                package.listing = Listing::Manifest(Some(Box::new(manifest)));
+                package.problems.clear();
+            }
+            Err(problems) => {
+                if matches!(package.listing, Listing::Script { .. }) {
+                    package.listing = Listing::Manifest(None);
+                }
+                package.problems = problems;
+            }
+        }
     }
 
     pub(crate) fn refresh(&self) -> Vec<Entry> {
@@ -102,44 +180,38 @@ impl Registry {
             .unwrap_or_else(|error| error.into_inner());
         packages.retain(|folder, _| folders.contains_key(folder));
         for (folder, (path, removed)) in &folders {
-            let package = packages.entry(folder.clone()).or_default();
-            let current = signature(&path.join(FILE));
+            let package = packages.entry(folder.clone()).or_insert_with(|| Package {
+                signature: None,
+                removed: *removed,
+                listing: Listing::Manifest(None),
+                problems: Vec::new(),
+            });
+            let current = signature(path);
             if package.signature == current && package.removed == *removed && current.is_some() {
                 continue;
             }
             package.signature = current;
             package.removed = *removed;
-            let exists = |relative: &str| path.join(relative).is_file();
-            let reserved = |id: &str| (self.reserved)(id);
-            let environment = Environment {
-                exists: &exists,
-                reserved: &reserved,
-            };
-            match read(&path.join(FILE), self.limit)
-                .map_err(|error| vec![Problem::new(FILE, error)])
-                .and_then(|bytes| load(&bytes, &environment))
-            {
-                Ok(manifest) => {
-                    package.good = Some(manifest);
-                    package.problems.clear();
-                }
-                Err(problems) => package.problems = problems,
-            }
+            self.reread(folder, path, package);
         }
-        let mut owners: BTreeMap<String, String> = BTreeMap::new();
+        let mut owners: BTreeMap<String, String> = packages
+            .iter()
+            .filter(|(_, package)| matches!(package.listing, Listing::Script { .. }))
+            .map(|(folder, _)| (folder.clone(), folder.clone()))
+            .collect();
         packages
             .iter()
             .map(|(folder, package)| {
                 let mut problems = package.problems.clone();
-                let mut manifest = package.good.clone();
-                if let Some(good) = &manifest {
+                let mut listing = package.listing.clone();
+                if let Listing::Manifest(Some(good)) = &listing {
                     match owners.get(&good.id) {
                         Some(other) => {
                             problems.push(Problem::new(
                                 "id",
                                 format!("\"{}\" is also declared by package \"{other}\"", good.id),
                             ));
-                            manifest = None;
+                            listing = Listing::Manifest(None);
                         }
                         None => {
                             owners.insert(good.id.clone(), folder.clone());
@@ -149,7 +221,7 @@ impl Registry {
                 Entry {
                     folder: folder.clone(),
                     removed: package.removed,
-                    manifest,
+                    listing,
                     problems,
                 }
             })
@@ -157,31 +229,29 @@ impl Registry {
     }
 
     pub(crate) fn find(&self, type_id: &str) -> Option<Entry> {
-        self.refresh().into_iter().find(|entry| {
-            entry
-                .manifest
-                .as_ref()
-                .is_some_and(|manifest| manifest.id == type_id)
-                || (entry.manifest.is_none() && entry.folder == type_id)
-        })
+        if (self.reserved)(type_id) {
+            return None;
+        }
+        self.refresh()
+            .into_iter()
+            .find(|entry| entry.type_id() == type_id)
     }
 
     pub(crate) fn folder(&self, type_id: &str) -> Option<String> {
         self.find(type_id).map(|entry| entry.folder)
     }
 
-    pub fn installed(&self, type_id: &str) -> Result<Manifest, Option<String>> {
-        match self.find(type_id) {
-            Some(Entry {
-                manifest: Some(manifest),
-                removed: false,
-                ..
-            }) => Ok(manifest),
-            Some(Entry {
-                manifest: Some(manifest),
-                ..
-            }) => Err(Some(manifest.name)),
-            _ => Err(None),
+    pub fn installed(&self, type_id: &str) -> Result<InstalledType, Option<String>> {
+        let entry = self.find(type_id).ok_or(None)?;
+        match entry.listing {
+            Listing::Manifest(Some(manifest)) if !entry.removed => {
+                Ok(InstalledType::Manifest(manifest))
+            }
+            Listing::Manifest(manifest) => Err(manifest.map(|manifest| manifest.name)),
+            Listing::Script { package, .. } if !entry.removed => {
+                Ok(InstalledType::Script(*package))
+            }
+            Listing::Script { good, .. } => Err(good.map(|package| package.name)),
         }
     }
 
@@ -194,9 +264,9 @@ impl Registry {
     }
 }
 
-fn reason(problems: &[Problem]) -> String {
+fn reason(subject: &str, problems: &[Problem]) -> String {
     format!(
-        "Manifest has {} problem{}: {}",
+        "{subject} has {} problem{}: {}",
         problems.len(),
         if problems.len() == 1 { "" } else { "s" },
         problems
@@ -208,55 +278,64 @@ fn reason(problems: &[Problem]) -> String {
 }
 
 fn describe(entry: &Entry) -> Description {
-    let host = NativeHost {
-        runtime: "gpui-shell".into(),
-        version: "0.8.1".into(),
+    let subject = match entry.listing {
+        Listing::Manifest(_) => "Manifest",
+        Listing::Script { .. } => "Vessel package",
     };
-    let view = NativeView {
-        module: "voyager_content_view".into(),
-        component: "Vessel".into(),
+    let availability = if entry.removed {
+        Availability::Removed
+    } else {
+        Availability::Ready
     };
-    let problems: Vec<String> = entry.problems.iter().map(Problem::to_string).collect();
-    let Some(manifest) = &entry.manifest else {
-        return Description {
-            type_id: entry.folder.clone(),
-            name: entry.folder.clone(),
-            availability: Availability::Unavailable {
-                reason: reason(&entry.problems),
-            },
-            host,
-            view,
-            placements: vec![Placement::Fleet, Placement::Voyage],
-            state: None,
-            actions: None::<Actions>,
-            backend: None,
-            problems,
-        };
-    };
-    let ready = !entry.removed;
-    Description {
-        type_id: manifest.id.clone(),
-        name: manifest.name.clone(),
-        availability: if ready {
-            Availability::Ready
-        } else {
-            Availability::Removed
+    let mut description = Description {
+        type_id: entry.type_id().to_owned(),
+        name: entry.folder.clone(),
+        availability: Availability::Unavailable {
+            reason: reason(subject, &entry.problems),
         },
-        host,
-        view,
+        host: NativeHost {
+            runtime: "gpui-shell".into(),
+            version: "0.8.1".into(),
+        },
+        view: NativeView {
+            module: "voyager_content_view".into(),
+            component: "Vessel".into(),
+        },
         placements: vec![Placement::Fleet, Placement::Voyage],
-        state: ready.then(|| DataDescription {
-            schema: Some(manifest.state.schema.clone()),
-            defaults: manifest.state.initial.clone(),
-        }),
-        actions: ready
-            .then(|| super::operations::actions(manifest).ok())
-            .flatten(),
-        backend: manifest
-            .backend
-            .as_ref()
-            .filter(|backend| backend.kind == BackendKind::CoreTerminal)
-            .map(|_| Backend::CoreTerminal),
-        problems,
+        state: None,
+        actions: None::<Actions>,
+        backend: None,
+        problems: entry.problems.iter().map(Problem::to_string).collect(),
+    };
+    match &entry.listing {
+        Listing::Manifest(Some(manifest)) => {
+            description.name = manifest.name.clone();
+            description.availability = availability;
+            description.state = (!entry.removed).then(|| DataDescription {
+                schema: Some(manifest.state.schema.clone()),
+                defaults: manifest.state.initial.clone(),
+            });
+            description.actions = (!entry.removed)
+                .then(|| super::operations::actions(manifest).ok())
+                .flatten();
+            description.backend = manifest
+                .backend
+                .as_ref()
+                .filter(|backend| backend.kind == BackendKind::CoreTerminal)
+                .map(|_| Backend::CoreTerminal);
+        }
+        Listing::Script {
+            good: Some(package),
+            ..
+        } => {
+            description.name = package.name.clone();
+            description.availability = availability;
+            description.state = (!entry.removed).then(|| DataDescription {
+                schema: None,
+                defaults: package.data.clone().into(),
+            });
+        }
+        Listing::Manifest(None) | Listing::Script { good: None, .. } => {}
     }
+    description
 }

@@ -2,7 +2,7 @@ use std::{cell::RefCell, collections::HashMap, rc::Rc};
 
 use gpui::{AppContext as _, Entity, IntoElement as _, ParentElement as _, div};
 use gpui_shell::{HostError, HostModule, HostValue};
-use voyager_app::client::Client;
+use voyager_app::{client::Client, content::InstalledType};
 use voyager_contract::{VesselId, operations};
 
 use crate::{bridge::Bridge, manifest_view::ManifestView};
@@ -56,13 +56,15 @@ impl Host {
                 if let Some(view) = cached {
                     return view.into_any_element();
                 }
+                let manifest = match client.vessel_types().installed(&type_id) {
+                    Ok(InstalledType::Manifest(manifest)) => Ok(*manifest),
+                    Ok(InstalledType::Script(package)) => {
+                        Err(package.read.ok().map(|read| read.name))
+                    }
+                    Err(name) => Err(name),
+                };
                 let view = cx.new(|cx| {
-                    ManifestView::new(
-                        VesselId(id.clone()),
-                        client.vessel_types().installed(&type_id),
-                        client.clone(),
-                        cx,
-                    )
+                    ManifestView::new(VesselId(id.clone()), manifest, client.clone(), cx)
                 });
                 opened.borrow_mut().insert(id, view.clone());
                 view.into_any_element()

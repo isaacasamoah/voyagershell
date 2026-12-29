@@ -1,7 +1,19 @@
 use std::{
-    io,
+    fs,
+    io::{self, Read},
     path::{Path, PathBuf},
 };
+
+pub(crate) fn read_bounded(path: &Path, limit: usize) -> Result<Vec<u8>, String> {
+    let mut bytes = Vec::new();
+    fs::File::open(path)
+        .and_then(|file| file.take(limit as u64 + 1).read_to_end(&mut bytes))
+        .map_err(|error| error.to_string())?;
+    if bytes.len() > limit {
+        return Err("exceeds the content envelope limit".into());
+    }
+    Ok(bytes)
+}
 
 pub(crate) fn removed_path(package: &Path) -> PathBuf {
     package.with_file_name(format!(

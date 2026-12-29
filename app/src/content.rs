@@ -1,10 +1,14 @@
 mod description;
 mod manifest;
 mod package;
+mod problem;
 pub(crate) mod requests;
+mod script;
 use description::discover_all;
-pub use description::{describe, discover, require_action};
-pub(crate) use manifest::valid_type_id;
+pub use description::{describe, discover, read_script_package, require_action};
+pub use manifest::InstalledType;
+pub(crate) use problem::valid_type_id;
+pub use script::{ENTRY, ScriptPackage};
 pub mod install;
 
 pub use install::{Installed, Shipped, Update};
@@ -98,10 +102,7 @@ impl VesselTypes {
             .map_or_else(discover, |registry| discover_all(registry))
     }
 
-    pub fn installed(
-        &self,
-        type_id: &str,
-    ) -> Result<voyager_contract::content::Manifest, Option<String>> {
+    pub fn installed(&self, type_id: &str) -> Result<InstalledType, Option<String>> {
         self.0
             .as_ref()
             .map_or(Err(None), |registry| registry.installed(type_id))
@@ -141,7 +142,9 @@ impl Owner {
         id: &VesselId,
     ) -> Option<manifest::Entry> {
         let vessel = layout.vessels.iter().find(|vessel| vessel.id == *id)?;
-        self.registry.find(&vessel.type_id)
+        self.registry
+            .find(&vessel.type_id)
+            .filter(|entry| matches!(entry.listing, manifest::Listing::Manifest(_)))
     }
 
     fn manifest_call(

@@ -1,4 +1,7 @@
-use super::{effect, instance, registry::Entry};
+use super::{
+    effect, instance,
+    registry::{Entry, Listing},
+};
 use voyager_contract::{
     Context, Layout, VesselId,
     content::{Manifest, Rebase, Request, Response, StateSnapshot, Version},
@@ -42,8 +45,8 @@ pub(crate) fn respond(
     if entry.removed {
         return Err("Vessel package is removed".into());
     }
-    let manifest = entry.manifest.ok_or_else(|| {
-        format!(
+    let Listing::Manifest(Some(manifest)) = entry.listing else {
+        return Err(format!(
             "Vessel type is unavailable: {}",
             entry
                 .problems
@@ -51,8 +54,8 @@ pub(crate) fn respond(
                 .map(ToString::to_string)
                 .collect::<Vec<_>>()
                 .join("; ")
-        )
-    })?;
+        ));
+    };
     let request_id = request_id.to_owned();
     let stored = instance::load(root, &id.0, &manifest, limit)?;
     match request {

@@ -1,4 +1,4 @@
-use super::{manifest, manifest::Registry};
+use super::{ScriptPackage, manifest, manifest::Registry, script};
 use crate::vessel_type::AGENTS_TYPE;
 use voyager_contract::content::{
     Actions, Availability, Backend, Catalog, Description, NativeHost, NativeView, Placement,
@@ -61,6 +61,12 @@ fn implementation(type_id: &str) -> Result<&'static Implementation, String> {
 
 fn is_builtin(type_id: &str) -> bool {
     implementation(type_id).is_ok()
+}
+
+pub fn read_script_package(folder: &std::path::Path) -> ScriptPackage {
+    let type_id = folder.file_name().unwrap_or_default().to_string_lossy();
+    let checked = script::check(folder, &type_id, super::ENVELOPE_LIMIT, is_builtin);
+    ScriptPackage::new(folder, &checked)
 }
 
 pub(crate) fn open_registry(dir: std::path::PathBuf) -> Registry {
