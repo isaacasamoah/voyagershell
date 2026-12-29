@@ -1,4 +1,4 @@
-use super::voice::{bind_voyager, engine_ready, needs_the_engine, pieces_of, while_playing};
+use super::voice::{ADDED, bind_voyager, engine_ready, needs_the_engine, pieces_of, while_playing};
 use super::{Cases, Verdict, cases};
 use crate::audio::speech::{
     self as speech, DOCK_ON_THIS_FLEET, OPEN_THE_ROADMAP, STOP, Speech, WHAT_ABOUT_THE_TESTS, YEAH,
@@ -16,7 +16,7 @@ cases! {
     CutReplyStaysStopped serves Principle::VoiceIsThePersons => "a-cut-reply-stays-stopped-with-the-rest-in-the-chat",
     BackchannelIsSent serves Principle::VoiceIsThePersons => "saying-yeah-over-a-reply-cuts-it-and-sends-a-new-turn",
     WordsAreANewTurn serves Principle::VoiceIsThePersons => "words-over-a-reply-reach-voyager-as-a-new-turn",
-    SpeechDuringTheAcknowledgement serves Principle::VoiceIsThePersons => "speech-during-the-acknowledgement-cuts-it-and-gets-both-replies",
+    SpeechDuringTheAcknowledgement serves Principle::VoiceIsThePersons => "speech-during-the-acknowledgement-cuts-it-and-gets-one-answer",
 }
 
 pub const CONTROL: Case = Case::MicrophoneStaysOpen;
@@ -258,25 +258,25 @@ fn drive_cases(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
         let added = voice::new_chat_lines(&chat_before, &voice::chat_lines(native)?);
         let marks = &resumed.marks;
         let spoken = &resumed.spoken_texts;
+        let joining = format!("{SPOKEN} {ADDED}");
         Verdict::new()
             .expect(
                 "speech during the acknowledgement stops it",
                 first(marks, "acknowledgement-cut").is_some(),
             )
             .expect(
-                "Voyager receives the question and then the speech as a second plain spoken message",
+                "Voyager receives the question and then the speech, which says it joins the question",
                 heard_lines(&screen, SPOKEN) == heard_lines(&before, SPOKEN) + 2
+                    && heard_lines(&screen, &joining) == heard_lines(&before, &joining) + 1
                     && occurrences(&screen, "[whole]") == occurrences(&before, "[whole]")
                     && count(marks, "sent") == 2,
             )
             .expect(
-                "both replies are spoken, the question's and then the second message's",
-                spoken.len() == 2
-                    && spoken[0].starts_with(LONG_START)
-                    && spoken[1] == SPOKEN_AS,
+                "only the answer to the whole request is spoken",
+                spoken.len() == 1 && spoken[0] == SPOKEN_AS,
             )
             .expect(
-                "the chat gains both replies in that order",
+                "the chat gains the question's reply and then the answer to the whole request",
                 added.anchored
                     && added.lines.len() == 2
                     && added.lines[0].contains(LONG_START)

@@ -1,13 +1,13 @@
-diff --git a/app/src/voice/layer/decide.rs b/app/src/voice/layer/decide.rs
-index 590033cb..a157d3b6 100644
---- a/app/src/voice/layer/decide.rs
-+++ b/app/src/voice/layer/decide.rs
-@@ -16,7 +16,7 @@ impl Exchange<'_> {
-             self.trace.mark("dropped");
-             return Decided::Nothing;
-         }
--        Decided::Voyager(spoken::prompt(heard))
-+        Decided::Voyager(heard.to_owned())
-     }
- 
-     pub(super) fn deliver(&self, prompt: &str, interrupting: bool) -> Result<(), SendFailure> {
+diff --git a/app/src/voice/layer.rs b/app/src/voice/layer.rs
+index a9be05536..c207a7cdf 100644
+--- a/app/src/voice/layer.rs
++++ b/app/src/voice/layer.rs
+@@ -473,7 +473,7 @@ impl Exchange<'_> {
+                 let adding = interrupting || self.waiting.has_answer();
+                 let prompt = match adding {
+                     true => spoken::added_prompt(&words),
+-                    false => spoken::prompt(&words),
++                    false => words.clone(),
+                 };
+                 let standing = match interrupting {
+                     true => Standing::Idle,

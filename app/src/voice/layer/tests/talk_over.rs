@@ -141,7 +141,10 @@ fn speech_over_a_reply_drops_the_replies_waiting_behind_it_and_keeps_them_in_the
 fn read_aloud(text: &str, rendered: &[usize]) -> Reply {
     let (reply, _) = reply_from(text, rendered);
     Reply {
-        line: Line::ReadAloud(SpokenText::from_reply(text).unwrap()),
+        line: Line::ReadAloud {
+            text: SpokenText::from_reply(text).unwrap(),
+            joined: false,
+        },
         ..reply
     }
 }

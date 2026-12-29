@@ -16,7 +16,7 @@ impl Exchange<'_> {
             self.trace.mark("dropped");
             return Decided::Nothing;
         }
-        Decided::Voyager(spoken::prompt(heard))
+        Decided::Voyager(heard.to_owned())
     }
 
     pub(super) fn deliver(&self, prompt: &str, interrupting: bool) -> Result<(), SendFailure> {

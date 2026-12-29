@@ -1,11 +1,13 @@
 use crate::{
+    replies::Turn,
+    spoken::Kind,
     voice::audio_io::{Capture, Playing, SpeechDetector},
     voice::reply::Line,
     voice::silero::Silero,
-    voice::speech::{Clip, Phrase},
+    voice::speech::{Clip, Phrase, Standing},
 };
 use std::{
-    collections::VecDeque,
+    collections::{HashSet, VecDeque},
     fs::OpenOptions,
     io::{self, Write},
     path::PathBuf,
@@ -15,7 +17,7 @@ use std::{
         mpsc::{self, Receiver},
     },
     thread,
-    time::{SystemTime, UNIX_EPOCH},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
 pub type Vocabulary = Arc<dyn Fn() -> Vec<String> + Send + Sync>;
@@ -57,35 +59,119 @@ pub(crate) struct Reply {
     pub rest: Receiver<Rendered>,
 }
 
+pub(crate) const RESTED: Duration = Duration::from_secs(3);
+
 #[derive(Default)]
-pub(crate) struct Waiting(Mutex<VecDeque<Reply>>);
+struct Queue {
+    replies: VecDeque<Reply>,
+    held: HashSet<String>,
+    held_at: Option<Instant>,
+    resting_since: Option<Instant>,
+    rendering: bool,
+}
+
+impl Queue {
+    fn holds(&self, reply: &Reply) -> bool {
+        matches!(&reply.line, Line::Reply { turn, .. } if self.held.contains(turn))
+    }
+
+    fn later_spoken_turn_ended(&self, turns: &[Turn]) -> bool {
+        turns.iter().any(|turn| {
+            turn.kind == Kind::Spoken && turn.ending.is_some() && !self.held.contains(&turn.id)
+        })
+    }
+
+    fn take(&mut self, which: impl Fn(&Self, &Reply) -> bool) -> Vec<Reply> {
+        let (taken, kept): (Vec<Reply>, Vec<Reply>) = std::mem::take(&mut self.replies)
+            .into_iter()
+            .partition(|reply| which(self, reply));
+        self.replies = kept.into();
+        taken
+    }
+}
+
+#[derive(Default)]
+pub(crate) struct Waiting(Mutex<Queue>);
 
 impl Waiting {
-    fn queue(&self) -> MutexGuard<'_, VecDeque<Reply>> {
+    fn queue(&self) -> MutexGuard<'_, Queue> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    pub fn set_rendering(&self, line: Option<&Line>) {
+        self.queue().rendering = matches!(line, Some(Line::Reply { .. }));
+    }
+
     pub fn push(&self, reply: Reply) {
-        self.queue().push_back(reply);
+        let mut queue = self.queue();
+        queue.rendering = false;
+        queue.replies.push_back(reply);
     }
 
     pub fn next(&self) -> Option<Reply> {
-        self.queue().pop_front()
+        let mut queue = self.queue();
+        let ready = queue.replies.iter().position(|reply| !queue.holds(reply))?;
+        queue.replies.remove(ready)
     }
 
     pub fn any(&self) -> bool {
-        !self.queue().is_empty()
+        let queue = self.queue();
+        queue.replies.iter().any(|reply| !queue.holds(reply))
     }
 
     pub fn all(&self) -> Vec<Reply> {
-        self.queue().drain(..).collect()
+        self.queue().replies.drain(..).collect()
     }
 
-    pub fn take(&self, which: impl Fn(&Line) -> bool) -> Vec<Reply> {
+    pub fn has_answer(&self) -> bool {
+        let queue = self.queue();
+        let answers = |reply: &Reply| matches!(reply.line, Line::Reply { .. });
+        queue.rendering || queue.replies.iter().any(answers)
+    }
+
+    pub fn take_talked_over(&self) -> Vec<Reply> {
+        self.queue().take(|queue, reply| {
+            !queue.holds(reply) && !matches!(reply.line, Line::ReadAloud { .. })
+        })
+    }
+
+    pub fn hold(&self, turns: HashSet<String>) -> HashSet<String> {
         let mut queue = self.queue();
-        let (taken, kept): (Vec<Reply>, Vec<Reply>) =
-            queue.drain(..).partition(|reply| which(&reply.line));
-        queue.extend(kept);
+        let newly = &turns - &queue.held;
+        queue.held.extend(turns);
+        queue.held_at = Some(Instant::now());
+        queue.resting_since = None;
+        newly
+    }
+
+    pub fn let_go(&self, turns: &HashSet<String>) {
+        self.queue().held.retain(|turn| !turns.contains(turn));
+    }
+
+    pub fn release_after_rest(&self, standing: Standing, asked: Instant, turns: &[Turn]) {
+        let mut queue = self.queue();
+        if queue.held_at.is_some_and(|held_at| asked < held_at) {
+            return;
+        }
+        let busy = matches!(standing, Standing::Working | Standing::Blocked);
+        if busy && !queue.later_spoken_turn_ended(turns) {
+            queue.resting_since = None;
+            return;
+        }
+        let since = *queue.resting_since.get_or_insert(asked);
+        if asked.duration_since(since) >= RESTED {
+            queue.held.clear();
+        }
+    }
+
+    pub fn holding(&self) -> bool {
+        !self.queue().held.is_empty()
+    }
+
+    pub fn take_joined(&self) -> Vec<Reply> {
+        let mut queue = self.queue();
+        let taken = queue.take(Queue::holds);
+        queue.held.clear();
         taken
     }
 }

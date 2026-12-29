@@ -654,6 +654,7 @@ pub(super) fn voice() -> Controls<super::voice::Case> {
         Control::of("voice-escape", K::RestStopsTheRunningTurn),
         Control::of("voice-escape-read", K::EscapeReadCatchesABlockedVoyager),
         Control::of("voice-queued-credit", K::QueuedRestGetsBothReplies),
+        Control::of("voice-joined-answer", K::PausedRequestIsTwoMessages),
         Control::of("voice-ack-drop", K::SmallTalkIsSent),
         Control::of("voice-sent-first", K::RequestSaysSentAfterTheSend),
         Control::of("voice-sent-on-refusal", K::RefusalIsInTheChat),

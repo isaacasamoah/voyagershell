@@ -1,6 +1,6 @@
-use crate::spoken::{Kind, TurnLedger, has_reply_marker, read_aloud, strip_reply_marker};
+use crate::spoken::{Aloud, Kind, TurnLedger, has_reply_marker, read_aloud, strip_reply_marker};
 use std::{
-    collections::{BTreeMap, VecDeque},
+    collections::{BTreeMap, HashSet, VecDeque},
     io::Write,
     sync::{Arc, Mutex, PoisonError},
     time::{SystemTime, UNIX_EPOCH},
@@ -23,7 +23,7 @@ pub struct Message {
     pub id: String,
     pub text: String,
     pub complete: bool,
-    pub aloud: Option<String>,
+    pub aloud: Option<Aloud>,
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -47,7 +47,7 @@ impl Turn {
     pub fn marked(&self) -> impl Iterator<Item = (&Message, &str)> {
         self.finished()
             .filter(|_| self.kind != Kind::Spoken)
-            .filter_map(|message| Some((message, message.aloud.as_deref()?)))
+            .filter_map(|message| Some((message, message.aloud.as_ref()?.words.as_str())))
     }
 }
 
@@ -174,10 +174,16 @@ impl Replies {
 
     pub fn spoken_turn_running(&self) -> bool {
         let state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
-        !state.started.is_empty()
+        state.silent().is_some()
             || state.turns.back().is_some_and(|slot| {
                 slot.kind == Kind::Spoken && matches!(slot.course, Course::Open)
             })
+    }
+
+    pub fn turns_so_far(&self) -> HashSet<String> {
+        let state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        let begun = state.turns.iter().map(|slot| &slot.id);
+        begun.chain(&state.started).cloned().collect()
     }
 
     pub fn set_unbound(&self, reason: Option<Unbound>) {
@@ -191,8 +197,14 @@ impl Replies {
 
     pub fn snapshot(&self) -> Snapshot {
         let state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        let written = state.turns.iter().map(Slot::view);
+        let silent = state.silent().map(|id| Turn {
+            id: id.clone(),
+            kind: Kind::Spoken,
+            ..Turn::default()
+        });
         Snapshot {
-            turns: state.turns.iter().map(Slot::view).collect(),
+            turns: written.chain(silent).collect(),
             unreadable: state.unreadable.clone(),
         }
     }
@@ -267,6 +279,11 @@ fn note_miss(out: &mut impl Write, now: SystemTime) {
 }
 
 impl State {
+    fn silent(&self) -> Option<&String> {
+        let newest = self.started.back();
+        newest.filter(|id| self.latest.as_ref() == Some(id))
+    }
+
     fn accept(&mut self, event: ReplyEvent, observe: impl FnOnce(&str) -> Kind) -> (Step, bool) {
         match event {
             ReplyEvent::Unreadable { event, error } => {
@@ -846,6 +863,7 @@ mod tests {
     fn a_spoken_prompt_is_a_running_spoken_turn_from_its_arrival_until_its_stop() {
         let replies = Replies::default();
         assert!(!replies.spoken_turn_running());
+        replies.prompt_arrived("p1");
         replies.spoken_arrived("p1");
         assert!(replies.spoken_turn_running());
         replies.accept_with(chunk("p1", "m1", 0, false, "Working."), |_| Kind::Spoken);
@@ -859,6 +877,15 @@ mod tests {
         let replies = Replies::default();
         replies.accept(chunk("a1", "m1", 0, false, "Relaying."));
         replies.spoken_arrived("a1");
+        assert!(!replies.spoken_turn_running());
+    }
+
+    #[test]
+    fn a_spoken_prompt_that_wrote_nothing_stops_running_when_another_prompt_arrives() {
+        let replies = Replies::default();
+        replies.prompt_arrived("p1");
+        replies.spoken_arrived("p1");
+        replies.prompt_arrived("t2");
         assert!(!replies.spoken_turn_running());
     }
 

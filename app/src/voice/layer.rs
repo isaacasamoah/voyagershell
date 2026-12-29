@@ -10,7 +10,6 @@ use crate::{
         Audio, Finish, Frames, Headphones, Reply, SendFailure, Speaker, Trace, Waiting,
     },
     voice::pieces::{Ear, Hearer, Tries},
-    voice::reply::Line,
     voice::speaker,
     voice::speech::{
         Acknowledgement, Clip, Fault, Hearing, Kept, Phrase, Refusal, Speaking, Standing,
@@ -248,7 +247,7 @@ impl Exchange<'_> {
             return otherwise;
         }
         let decided = match record.unheard() {
-            Some(_) if quitting => Decided::Voyager(spoken::prompt(&record.text(""))),
+            Some(_) if quitting => Decided::Voyager(record.text("")),
             _ => self.decide(record),
         };
         self.seam.report(Event::Status(Phase::Hearing, None));
@@ -376,10 +375,7 @@ impl Exchange<'_> {
     }
 
     fn drop_waiting(&self) {
-        let answers = self
-            .waiting
-            .take(|line| !matches!(line, Line::ReadAloud(_)));
-        for reply in answers {
+        for reply in self.waiting.take_talked_over() {
             self.trace.mark("reply-dropped");
             if let Some(text) = reply.line.for_the_chat() {
                 self.seam.report(Event::Chat(text.to_owned()));
@@ -471,21 +467,32 @@ impl Exchange<'_> {
                     .mark_words("acknowledgement-started", Phrase::Missed.key());
                 finish
             }
-            Decided::Voyager(prompt) => {
+            Decided::Voyager(words) => {
                 let interrupting =
                     standing == Standing::Working && self.replies.spoken_turn_running();
+                let adding = interrupting || self.waiting.has_answer();
+                let prompt = match adding {
+                    true => spoken::added_prompt(&words),
+                    false => spoken::prompt(&words),
+                };
                 let standing = match interrupting {
                     true => Standing::Idle,
                     false => standing,
                 };
                 let said = match acknowledge(standing) {
                     Acknowledgement::Send => {
+                        let held = adding.then(|| self.waiting.hold(self.replies.turns_so_far()));
                         let send = || self.deliver(&prompt, interrupting);
-                        match microphone {
+                        let sent = match microphone {
                             Some(microphone) => self.keep_hearing(microphone, send),
                             None => send(),
+                        };
+                        if let Some(held) = held
+                            && matches!(sent, Err(SendFailure::Refused(_)))
+                        {
+                            self.waiting.let_go(&held);
                         }
-                        .map(|()| Phrase::Sent)
+                        sent.map(|()| Phrase::Sent)
                     }
                     Acknowledgement::Refuse(refusal) => Ok(refusal.phrase()),
                 };
