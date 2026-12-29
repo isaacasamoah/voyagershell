@@ -1,24 +1,31 @@
 use super::Host;
-use crate::script_vessel::ScriptVessel;
 use gpui::{
     AnyWindowHandle, AppContext as _, AsyncApp, Context, Entity, IntoElement, ParentElement as _,
-    Render, Styled as _, WeakEntity, Window, WindowOptions, div,
+    Render, Styled as _, Window, WindowOptions, div,
 };
 use gpui_shell::ShellRuntime;
 use std::{
     cell::Cell,
     fs,
-    path::Path,
+    path::PathBuf,
     rc::{Rc, Weak},
     time::{Duration, Instant},
 };
-use voyager_app::{client::Client, core::Core};
-use voyager_contract::{Action, Outcome, Request, VesselId};
+use voyager_app::{client::Client, content::Owner, core::Core};
+use voyager_contract::{
+    Action, Outcome, Placement, Request, Response, VesselId,
+    inspection::{Frame, Role},
+};
+
+use crate::{inspect, script_vessel::ScriptVessel};
 
 const PATIENCE: Duration = Duration::from_secs(10);
 const SCRIPT: &str = r#"
 import { View, div } from "gpui-kit";
-export default class extends View { render() { return div(); } }
+import { Marker } from "voyager_native";
+export default class extends View {
+  render() { return div().size_full().child(Marker.new("vessel-part", "still", "drawn")); }
+}
 "#;
 
 struct Session(String);
@@ -35,98 +42,140 @@ impl Drop for Session {
     }
 }
 
-struct Stage(Host);
+struct Stage {
+    host: Host,
+    vessels: Vec<VesselId>,
+}
 
 impl Render for Stage {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        div()
-            .size_full()
-            .children(self.0.opened.borrow().values().cloned())
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        inspect::stage(&voyager_contract::Context::Workspace, None, window, cx);
+        div().size_full().flex().children(
+            self.vessels
+                .clone()
+                .into_iter()
+                .map(|vessel| self.host.draw(vessel, "still", window, cx)),
+        )
     }
 }
 
-struct Script {
-    view: WeakEntity<ScriptVessel>,
-    engine: Weak<ShellRuntime>,
-}
-
-impl Script {
-    fn gone(&self) -> bool {
-        self.view.upgrade().is_none() && self.engine.upgrade().is_none()
-    }
-
-    fn running(&self) -> bool {
-        self.view.upgrade().is_some() && self.engine.upgrade().is_some()
-    }
-}
-
-async fn until(
-    cx: &mut AsyncApp,
+struct Scene {
+    client: Client,
+    profile: PathBuf,
+    placement: Placement,
+    host: Host,
     window: AnyWindowHandle,
-    what: &str,
-    done: impl Fn(&mut AsyncApp) -> bool,
-) {
-    let started = Instant::now();
-    while !done(cx) {
-        assert!(started.elapsed() < PATIENCE, "{what} never happened");
-        cx.update_window(window, |_, window, cx| window.draw(cx).clear(cx))
-            .unwrap();
-        cx.background_executor()
-            .timer(Duration::from_millis(20))
-            .await;
+    stage: Entity<Stage>,
+}
+
+impl Scene {
+    fn engine(&self, vessel: &VesselId, cx: &mut AsyncApp) -> Option<Weak<ShellRuntime>> {
+        let opened = self.host.opened.borrow();
+        let view = opened.get(&vessel.0)?.view.clone();
+        let view = view.downcast::<ScriptVessel>().ok()?;
+        view.read_with(cx, |view, _| view.engine())
     }
-}
 
-async fn opened(
-    cx: &mut AsyncApp,
-    window: AnyWindowHandle,
-    host: &Host,
-    vessel: &VesselId,
-    folder: &Path,
-) -> Script {
-    let view: Entity<ScriptVessel> =
-        cx.update(|cx| cx.new(|cx| ScriptVessel::new(vessel.clone(), folder.to_owned(), cx)));
-    host.opened
-        .borrow_mut()
-        .insert(vessel.0.clone(), view.clone().into());
-    let weak = view.downgrade();
-    drop(view);
-    until(cx, window, "the script starting", |cx| {
-        weak.read_with(cx, |view, _| view.engine().is_some())
-            .unwrap_or_default()
-    })
-    .await;
-    let engine = weak
-        .read_with(cx, |view, _| view.engine())
-        .unwrap()
-        .unwrap();
-    Script { view: weak, engine }
-}
-
-#[test]
-fn only_a_closed_vessel_loses_its_view_and_its_script_engine() {
-    let session = Session(format!("voyager-content-host-{}", std::process::id()));
-    let client = Client::open(session.0.clone(), "/tmp".into());
-    let inspect = {
-        let client = client.clone();
-        move || {
-            client
-                .call(Request {
-                    request_id: client.request_id(),
-                    expected_version: 0,
-                    action: Action::Inspect,
+    fn says(&self, words: &str) -> bool {
+        fs::read(self.profile.join("frame.json"))
+            .ok()
+            .and_then(|bytes| serde_json::from_slice::<Frame>(&bytes).ok())
+            .is_some_and(|frame| {
+                frame.elements.iter().any(|element| {
+                    element.role == Role::VesselPart && element.label.as_deref() == Some(words)
                 })
-                .unwrap()
+            })
+    }
+
+    async fn until(&self, cx: &mut AsyncApp, what: &str, done: impl Fn(&mut AsyncApp) -> bool) {
+        let started = Instant::now();
+        while !done(cx) {
+            assert!(started.elapsed() < PATIENCE, "{what} never happened");
+            cx.update_window(self.window, |_, window, cx| window.draw(cx).clear(cx))
+                .unwrap();
+            cx.background_executor()
+                .timer(Duration::from_millis(20))
+                .await;
         }
-    };
-    let placement = inspect().layout.voyages[0].fleets[0].placements[0].clone();
-    let folder = std::env::temp_dir().join(&session.0);
-    fs::create_dir_all(&folder).unwrap();
-    fs::write(folder.join("vessel.json"), r#"{"name": "Still"}"#).unwrap();
-    fs::write(folder.join("main.js"), SCRIPT).unwrap();
+    }
+
+    async fn started(&self, vessel: &VesselId, cx: &mut AsyncApp) -> Weak<ShellRuntime> {
+        self.stage.update(cx, |stage, _| {
+            if !stage.vessels.contains(vessel) {
+                stage.vessels.push(vessel.clone());
+            }
+        });
+        self.until(cx, "the script starting", |cx| {
+            self.engine(vessel, cx).is_some()
+        })
+        .await;
+        self.engine(vessel, cx).unwrap()
+    }
+
+    fn no_longer_drawn(&self, vessel: &VesselId, cx: &mut AsyncApp) {
+        self.stage.update(cx, |stage, _| {
+            stage.vessels.retain(|drawn| drawn != vessel);
+        });
+    }
+
+    async fn drawn_once_is_dropped(&self, vessel: &VesselId, cx: &mut AsyncApp) {
+        cx.update_window(self.window, |_, window, cx| {
+            drop(self.host.draw(vessel.clone(), "still", window, cx));
+        })
+        .unwrap();
+        assert!(self.host.opened.borrow().contains_key(&vessel.0));
+        self.until(cx, "a late drawing being dropped", |_| {
+            !self.host.opened.borrow().contains_key(&vessel.0)
+        })
+        .await;
+    }
+
+    fn close_placement(&self) {
+        applied(
+            &self.client,
+            Action::RemovePlacement {
+                id: self.placement.id.clone(),
+            },
+        );
+    }
+}
+
+fn call(client: &Client, expected_version: u64, action: Action) -> Response {
+    client
+        .call(Request {
+            request_id: client.request_id(),
+            expected_version,
+            action,
+        })
+        .unwrap()
+}
+
+fn applied(client: &Client, action: Action) {
+    let version = call(client, 0, Action::Inspect).version;
+    let response = call(client, version, action);
+    assert_eq!(response.status, Outcome::Applied, "{:?}", response.message);
+}
+
+fn run(name: &str, steps: impl AsyncFnOnce(&Scene, &mut AsyncApp) + 'static) {
+    let session = Session(format!(
+        "voyager-content-host-{name}-{}",
+        std::process::id()
+    ));
+    let profile = std::env::temp_dir().join(&session.0);
+    let package = profile.join("vessels/still");
+    fs::create_dir_all(&package).unwrap();
+    fs::write(package.join("vessel.json"), r#"{"name": "Still"}"#).unwrap();
+    fs::write(package.join("main.js"), SCRIPT).unwrap();
+    let client = Client::with_content(
+        session.0.clone(),
+        "/tmp".into(),
+        Owner::open(&profile).unwrap(),
+    );
+    let layout = call(&client, 0, Action::Inspect).layout;
+    let placement = layout.voyages[0].fleets[0].placements[0].clone();
     let finished = Rc::new(Cell::new(false));
     let done = finished.clone();
-    let used = folder.clone();
+    let used = profile.clone();
     gpui_platform::headless()
         .with_quit_mode(gpui::QuitMode::Explicit)
         .run(move |cx| {
@@ -136,55 +185,118 @@ fn only_a_closed_vessel_loses_its_view_and_its_script_engine() {
             );
             let host = Host::new(client.clone());
             let staged = host.clone();
-            let window: AnyWindowHandle = cx
+            let frames = used.join("frame.json");
+            let window = cx
                 .open_window(
                     WindowOptions {
                         focus: false,
                         show: false,
                         ..Default::default()
                     },
-                    move |_, cx| cx.new(|_| Stage(staged)),
+                    move |window, cx| {
+                        inspect::install(Some(frames), window, cx);
+                        cx.new(|_| Stage {
+                            host: staged,
+                            vessels: Vec::new(),
+                        })
+                    },
                 )
-                .unwrap()
-                .into();
+                .unwrap();
+            let scene = Scene {
+                client,
+                profile: used,
+                placement,
+                host,
+                window: window.into(),
+                stage: window.entity(cx).unwrap(),
+            };
             cx.spawn(async move |cx| {
-                let placed = opened(cx, window, &host, &placement.vessel, &used).await;
-                let unplaced = VesselId("never-placed".into());
-                let unplaced = opened(cx, window, &host, &unplaced, &used).await;
-
-                cx.update(|cx| host.drop_closed(cx));
-                until(cx, window, "the unplaced Vessel being dropped", |_| {
-                    unplaced.gone()
-                })
-                .await;
-                assert!(placed.running(), "a placed Vessel was dropped");
-
-                let version = inspect().version;
-                let removed = client
-                    .call(Request {
-                        request_id: client.request_id(),
-                        expected_version: version,
-                        action: Action::RemovePlacement { id: placement.id },
-                    })
-                    .unwrap();
-                assert_eq!(removed.status, Outcome::Applied, "{:?}", removed.message);
-                cx.update(|cx| host.drop_closed(cx));
-                until(cx, window, "the closed Vessel being dropped", |_| {
-                    placed.gone()
-                })
-                .await;
-
-                let late =
-                    cx.update(|cx| host.view(placement.vessel.clone(), "still", cx).downgrade());
-                until(cx, window, "a late drawing of it being dropped", |_| {
-                    late.upgrade().is_none()
-                })
-                .await;
+                steps(&scene, cx).await;
                 done.set(true);
                 cx.update(|cx| cx.quit());
             })
             .detach();
         });
-    assert!(finished.get(), "the steps did not finish");
-    fs::remove_dir_all(folder).unwrap();
+    assert!(finished.get(), "{name} did not finish");
+    fs::remove_dir_all(profile).unwrap();
+}
+
+#[test]
+fn only_a_closed_vessel_loses_its_view_and_its_script_engine() {
+    run("closed", async |scene, cx| {
+        let vessel = scene.placement.vessel.clone();
+        let engine = scene.started(&vessel, cx).await;
+        scene
+            .drawn_once_is_dropped(&VesselId("never-placed".into()), cx)
+            .await;
+        assert!(engine.upgrade().is_some(), "a placed Vessel was dropped");
+
+        scene.no_longer_drawn(&vessel, cx);
+        scene.close_placement();
+        cx.update(|cx| scene.host.drop_closed(cx));
+        scene
+            .until(cx, "the closed Vessel being dropped", |_| {
+                engine.upgrade().is_none()
+            })
+            .await;
+        scene.drawn_once_is_dropped(&vessel, cx).await;
+    });
+}
+
+#[test]
+fn a_vessel_that_closes_while_a_question_is_out_is_dropped() {
+    run("asked", async |scene, cx| {
+        let vessel = scene.placement.vessel.clone();
+        let engine = scene.started(&vessel, cx).await;
+        scene.no_longer_drawn(&vessel, cx);
+        let client = scene.client.clone();
+        let host = scene.host.clone();
+        let id = scene.placement.id.clone();
+        cx.update(|cx| host.drop_closed(cx));
+        cx.spawn(async move |cx| {
+            applied(&client, Action::RemovePlacement { id });
+            cx.update(|cx| host.drop_closed(cx));
+        })
+        .await;
+        scene
+            .until(cx, "the closed Vessel being dropped", |_| {
+                engine.upgrade().is_none()
+            })
+            .await;
+    });
+}
+
+#[test]
+fn a_vessel_follows_its_package_out_and_back() {
+    run("packages", async |scene, cx| {
+        let vessel = scene.placement.vessel.clone();
+        let type_id = || "still".to_owned();
+        let engine = scene.started(&vessel, cx).await;
+        scene
+            .until(cx, "the script drawing", |_| scene.says("drawn"))
+            .await;
+
+        scene.host.look_up_again();
+        assert!(engine.upgrade().is_some(), "an installed type was dropped");
+
+        applied(
+            &scene.client,
+            Action::RemoveVesselPackage { type_id: type_id() },
+        );
+        scene.host.look_up_again();
+        scene
+            .until(cx, "the script ending", |_| {
+                engine.upgrade().is_none() && !scene.says("drawn")
+            })
+            .await;
+
+        applied(
+            &scene.client,
+            Action::RestoreVesselPackage { type_id: type_id() },
+        );
+        scene.host.look_up_again();
+        scene
+            .until(cx, "the script drawing again", |_| scene.says("drawn"))
+            .await;
+    });
 }

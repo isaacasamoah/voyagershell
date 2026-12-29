@@ -1,16 +1,41 @@
 use std::{cell::RefCell, collections::HashMap, rc::Rc};
 
-use gpui::{AnyView, App, AppContext as _, IntoElement as _, ParentElement as _, div};
+use gpui::{
+    AnyElement, AnyView, App, AppContext as _, IntoElement as _, ParentElement as _, Window, div,
+};
 use gpui_shell::{HostError, HostModule, HostValue};
 use voyager_app::{client::Client, content::InstalledType};
 use voyager_contract::{VesselId, operations};
 
-use crate::{bridge::Bridge, manifest_view::ManifestView, script_vessel::ScriptVessel};
+use crate::{bridge::Bridge, host::kept, manifest_view::ManifestView, script_vessel::ScriptVessel};
+
+#[derive(Clone, Copy, PartialEq)]
+enum Found {
+    Script,
+    Manifest,
+    Nothing,
+}
+
+impl Found {
+    fn of(installed: &Result<InstalledType, Option<String>>) -> Self {
+        match installed {
+            Ok(InstalledType::Script(_)) => Self::Script,
+            Ok(InstalledType::Manifest(_)) => Self::Manifest,
+            Err(_) => Self::Nothing,
+        }
+    }
+}
+
+struct Opened {
+    type_id: String,
+    found: Found,
+    view: AnyView,
+}
 
 #[derive(Clone)]
 pub struct Host {
     client: Client,
-    opened: Rc<RefCell<HashMap<String, AnyView>>>,
+    opened: Rc<RefCell<HashMap<String, Opened>>>,
 }
 
 impl Host {
@@ -41,13 +66,40 @@ impl Host {
         .detach();
     }
 
-    fn view(&self, vessel: VesselId, type_id: &str, cx: &mut App) -> AnyView {
-        if let Some(view) = self.opened.borrow().get(&vessel.0) {
-            return view.clone();
+    pub(crate) fn keeps_a_script(&self) -> bool {
+        let opened = self.opened.borrow();
+        opened.values().any(|opened| opened.found == Found::Script)
+    }
+
+    pub(crate) fn look_up_again(&self) {
+        let types = self.client.vessel_types();
+        self.opened.borrow_mut().retain(|_, opened| {
+            opened.found == Found::Manifest
+                || opened.found == Found::of(&types.installed(&opened.type_id))
+        });
+    }
+
+    fn draw(&self, vessel: VesselId, type_id: &str, window: &Window, cx: &mut App) -> AnyElement {
+        let id = vessel.0.clone();
+        let drawn_before = self.opened.borrow().contains_key(&id);
+        if !drawn_before {
+            self.open(vessel, type_id, cx);
         }
+        let opened = self.opened.borrow();
+        let Opened { found, view, .. } = &opened[&id];
+        if drawn_before && *found == Found::Script {
+            kept(view.clone(), window)
+        } else {
+            view.clone().into_any_element()
+        }
+    }
+
+    fn open(&self, vessel: VesselId, type_id: &str, cx: &mut App) {
         let id = vessel.0.clone();
         let client = self.client.clone();
-        let view: AnyView = match self.client.vessel_types().installed(type_id) {
+        let installed = self.client.vessel_types().installed(type_id);
+        let found = Found::of(&installed);
+        let view: AnyView = match installed {
             Ok(InstalledType::Script(folder)) => {
                 cx.new(|cx| ScriptVessel::new(vessel, folder, cx)).into()
             }
@@ -58,9 +110,13 @@ impl Host {
                 .new(|cx| ManifestView::new(vessel, Err(name), client, cx))
                 .into(),
         };
-        self.opened.borrow_mut().insert(id, view.clone());
+        let opened = Opened {
+            type_id: type_id.to_owned(),
+            found,
+            view,
+        };
+        self.opened.borrow_mut().insert(id, opened);
         self.drop_closed(cx);
-        view
     }
 
     pub fn module(&self) -> Result<HostModule, HostError> {
@@ -81,7 +137,7 @@ impl Host {
                     Ok(HostValue::from(raw))
                 })
             })
-            .component("Vessel", move |args, _, cx| {
+            .component("Vessel", move |args, window, cx| {
                 let prop = |name: &str| match args.props() {
                     HostValue::Object(fields) => fields.iter().find_map(|(key, value)| {
                         (key == name)
@@ -96,7 +152,7 @@ impl Host {
                         .child("A Vessel needs an identity and a type")
                         .into_any_element();
                 };
-                host.view(VesselId(id), &type_id, cx).into_any_element()
+                host.draw(VesselId(id), &type_id, window, cx)
             })
             .finish()
     }

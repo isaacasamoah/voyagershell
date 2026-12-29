@@ -282,7 +282,9 @@ pub fn run(profile: PathBuf, session: String, inspect: Option<PathBuf>) -> Resul
                     cx,
                 );
                 cx.new(|cx| {
-                    ShellRoot::new(canvas.into(), window, cx).with_native_overlay(avatar_view)
+                    ShellRoot::new(canvas.into(), window, cx)
+                        .with_native_overlay(avatar_view)
+                        .with_content_keeping_itself()
                 })
             });
             match opened {

@@ -10,8 +10,8 @@ use voyager_app::core::RefusalKind;
 use anyhow::{Context as _, Result};
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    App, Context, Entity, IntoElement, ParentElement, Render, StyleRefinement, Styled,
-    Subscription, Task, Window, div, rgb,
+    AnyElement, AnyView, App, Context, Entity, IntoElement, ParentElement, Render, StyleRefinement,
+    Styled, Subscription, Task, Window, div, rgb,
 };
 use gpui_base::{ColorTokens, ThemeAppearance};
 use gpui_shell::{Capabilities, HostValue, ShellRoot, ShellRuntime, Watcher, policy::Policy};
@@ -390,6 +390,7 @@ fn load_shipped(
 
 pub struct CanvasHost {
     root: Option<Entity<ShellRoot>>,
+    content_host: crate::content_host::Host,
     standard: StandardCanvas,
     _watch: Option<Watcher>,
     _avatar: Option<gpui::Subscription>,
@@ -460,6 +461,7 @@ impl CanvasHost {
             turn,
         };
         let decorated = workspace_binding.decorated.clone();
+        let content_host = workspace_binding.content_host.clone();
         let current = Rc::new(RefCell::new(theme(&initial_theme)));
         let base = gpui_base::Theme::global_mut(cx);
         base.appearance = ThemeAppearance::Dark;
@@ -537,7 +539,10 @@ impl CanvasHost {
                     match next {
                         Ok(notice) => {
                             after = Some(notice);
-                            changed_revision.set(notice);
+                            let last = changed_revision.replace(notice);
+                            if last.package_revision != notice.package_revision {
+                                changed_content.look_up_again();
+                            }
                             changed_content.drop_closed(cx);
                             if let Some(activity) = activity {
                                 *changed_activity.borrow_mut() = activity;
@@ -688,6 +693,7 @@ impl CanvasHost {
         });
         Self {
             root,
+            content_host,
             standard,
             _watch: watch,
             _avatar: avatar_observe,
@@ -715,16 +721,24 @@ impl CanvasHost {
     }
 }
 
+pub(crate) fn kept(view: AnyView, window: &Window) -> AnyElement {
+    if window.is_a11y_active() {
+        view.into_any_element()
+    } else {
+        view.cached(StyleRefinement::default().size_full())
+            .into_any_element()
+    }
+}
+
 impl Render for CanvasHost {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         crate::diagnostics::redraw::record("canvas_renders", 1);
         let content = self.root.as_ref().map(|root| {
             let view = root.read(cx).content().clone();
-            if window.is_a11y_active() {
+            if self.content_host.keeps_a_script() {
                 view.into_any_element()
             } else {
-                view.cached(StyleRefinement::default().size_full())
-                    .into_any_element()
+                kept(view, window)
             }
         });
         self.decorated.update(window);

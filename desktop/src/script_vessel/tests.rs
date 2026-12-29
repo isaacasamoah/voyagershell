@@ -1,17 +1,19 @@
 use super::{STRUCK, ScriptVessel, components};
-use crate::inspect;
+use crate::{host::kept, inspect};
 use gpui::{
     AnyWindowHandle, AppContext as _, AsyncApp, Bounds, Context, Entity, FocusHandle,
     InteractiveElement as _, IntoElement, Keystroke, Modifiers, MouseButton, MouseDownEvent,
-    MouseUpEvent, ParentElement as _, Pixels, PlatformInput, Point, Render, Styled as _, Window,
-    WindowBounds, WindowOptions, div, point, px, size,
+    MouseMoveEvent, MouseUpEvent, ParentElement as _, Pixels, PlatformInput, Point, Render,
+    Styled as _, Window, WindowBounds, WindowOptions, div, point, px, size,
 };
 use std::{
     cell::Cell,
     fs,
     path::PathBuf,
     rc::Rc,
-    time::{Duration, Instant},
+    sync::mpsc::{self, RecvTimeoutError},
+    thread,
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 use voyager_contract::{
     Context as Scope, VesselId,
@@ -81,6 +83,7 @@ export default class extends View {{
 
 struct Stage {
     vessels: Vec<Entity<ScriptVessel>>,
+    width: f32,
     terminal: FocusHandle,
     typed: Rc<Cell<u32>>,
 }
@@ -94,10 +97,10 @@ impl Render for Stage {
             .flex()
             .children(self.vessels.iter().map(|vessel| {
                 div()
-                    .w(px(400.))
+                    .w(px(self.width))
                     .h_full()
                     .flex_shrink_0()
-                    .child(vessel.clone())
+                    .child(kept(vessel.clone().into(), window))
             }))
             .child(
                 div()
@@ -201,6 +204,20 @@ impl Scene {
         .unwrap();
     }
 
+    fn hover(&self, cx: &mut AsyncApp, position: Point<Pixels>) {
+        cx.update_window(self.window, |_, window, cx| {
+            window.dispatch_event(
+                PlatformInput::MouseMove(MouseMoveEvent {
+                    position,
+                    pressed_button: None,
+                    modifiers: Modifiers::default(),
+                }),
+                cx,
+            );
+        })
+        .unwrap();
+    }
+
     fn click(&self, cx: &mut AsyncApp, position: Point<Pixels>) {
         cx.update_window(self.window, |_, window, cx| {
             window.dispatch_event(
@@ -255,6 +272,14 @@ fn run(name: &str, scripts: &[Script], steps: impl AsyncFnOnce(Scene, &mut Async
     let finished = Rc::new(Cell::new(false));
     let done = finished.clone();
     let used = root.clone();
+    let (over, watched) = mpsc::channel::<()>();
+    let hung = format!("{name} held the window for a minute");
+    let watchdog = thread::spawn(move || {
+        if watched.recv_timeout(6 * PATIENCE) == Err(RecvTimeoutError::Timeout) {
+            eprintln!("{hung}");
+            std::process::abort();
+        }
+    });
     gpui_platform::headless()
         .with_quit_mode(gpui::QuitMode::Explicit)
         .run(move |cx| {
@@ -286,6 +311,7 @@ fn run(name: &str, scripts: &[Script], steps: impl AsyncFnOnce(Scene, &mut Async
                             .collect();
                         cx.new(|cx| Stage {
                             vessels,
+                            width: 400.,
                             terminal: cx.focus_handle(),
                             typed: seen,
                         })
@@ -305,6 +331,8 @@ fn run(name: &str, scripts: &[Script], steps: impl AsyncFnOnce(Scene, &mut Async
             })
             .detach();
         });
+    drop(over);
+    watchdog.join().unwrap();
     assert!(finished.get(), "{name} did not finish");
     fs::remove_dir_all(root).unwrap();
 }
@@ -333,6 +361,31 @@ fn a_saved_edit_of_the_script_or_its_data_replaces_the_running_version() {
 }
 
 #[test]
+fn a_file_that_is_still_being_written_waits() {
+    run("writing", &[COUNTER], async |scene, cx| {
+        scene.shows(cx, "counter", "one").await;
+        let path = scene.root.join("counter/main.js");
+        let whole = Script {
+            word: "two",
+            ..COUNTER
+        }
+        .source();
+        let writer = thread::spawn(move || {
+            for part in 1..=100 {
+                fs::write(&path, &whole[..whole.len() * part / 100]).unwrap();
+                thread::sleep(Duration::from_millis(20));
+            }
+        });
+        while !writer.is_finished() {
+            let frame = scene.until(cx, "the next frame", |_| true).await;
+            assert_eq!(label(&frame, Role::VesselProblem, "counter"), None);
+            assert_eq!(label(&frame, Role::VesselPart, "counter"), Some("one 0 2"));
+        }
+        scene.shows(cx, "counter", "two").await;
+    });
+}
+
+#[test]
 fn a_version_that_cannot_start_leaves_the_running_one_and_says_why() {
     run("candidates", &[COUNTER], async |scene, cx| {
         scene.shows(cx, "counter", "one").await;
@@ -349,7 +402,7 @@ fn a_version_that_cannot_start_leaves_the_running_one_and_says_why() {
                     top: "for (;;) {}",
                     ..BROKEN
                 },
-                "Loading the script ran for 60 ms",
+                "30 ms",
             ),
             (
                 Script {
@@ -370,7 +423,7 @@ fn a_version_that_cannot_start_leaves_the_running_one_and_says_why() {
                     render: "for (;;) {}",
                     ..BROKEN
                 },
-                "render() ran for 30 ms",
+                "render call was stopped",
             ),
             (
                 Script {
@@ -598,5 +651,255 @@ fn an_engine_goes_with_its_version_and_with_its_vessel() {
             .await;
         scene.until(cx, "the next frame", |_| true).await;
         assert!(second.upgrade().is_none());
+    });
+}
+
+fn until_the_clock_passes(wait: Duration, body: &str) -> &'static str {
+    let passes = SystemTime::now().duration_since(UNIX_EPOCH).unwrap() + wait;
+    format!("{body}(Date.now() < {})", passes.as_millis()).leak()
+}
+
+#[test]
+fn a_timer_with_no_delay_leaves_the_window_running() {
+    let ticking = Script {
+        init: "cx.timer.every(0, () => { this.count += 1; cx.notify(); });
+          cx.spawn(async (cx) => { for (;;) await cx.sleep(0); });",
+        ..COUNTER
+    };
+    run("ticking", &[ticking], async |scene, cx| {
+        scene
+            .until(cx, "the count passing 20", |frame| {
+                label(frame, Role::VesselPart, "counter")
+                    .and_then(|shown| shown.split(' ').nth(1)?.parse::<u32>().ok())
+                    .is_some_and(|count| count > 20)
+            })
+            .await;
+    });
+}
+
+#[test]
+fn a_start_that_is_long_only_in_all_is_stopped() {
+    let slow = Script {
+        top: "const spin = (ms) => { const end = Date.now() + ms; while (Date.now() < end); };
+          spin(25);",
+        init: "spin(25);",
+        render: "spin(25);",
+        ..COUNTER
+    };
+    run("slow", &[slow], async |scene, cx| {
+        let frame = scene.says(cx, "counter", "30 ms share").await;
+        assert_eq!(label(&frame, Role::VesselPart, "counter"), None);
+    });
+}
+
+#[test]
+fn a_window_starts_one_vessel_at_a_time_and_rests_as_long_after_it() {
+    let slow = Script {
+        top: "const end = Date.now() + 12; while (Date.now() < end);",
+        ..COUNTER
+    };
+    let neighbour = Script {
+        folder: "neighbour",
+        ..slow
+    };
+    run("turns", &[slow, neighbour], async |scene, cx| {
+        scene.shows(cx, "counter", "one").await;
+        scene.shows(cx, "neighbour", "one").await;
+        let vessels = [scene.vessel(0, cx), scene.vessel(1, cx)];
+        for vessel in &vessels {
+            vessel.update(cx, |vessel, cx| vessel.reload(cx));
+        }
+        let began = Instant::now();
+        let mut draws: Vec<(usize, Instant, Instant)> = Vec::new();
+        while draws.last().is_none_or(|(waiting, ..)| *waiting > 0) {
+            assert!(began.elapsed() < PATIENCE, "still waiting: {draws:?}");
+            let from = Instant::now();
+            cx.update_window(scene.window, |_, window, cx| window.draw(cx).clear(cx))
+                .unwrap();
+            let due = vessels
+                .iter()
+                .filter(|vessel| vessel.read_with(cx, |vessel, _| vessel.waiting));
+            draws.push((due.count(), from, Instant::now()));
+            cx.background_executor()
+                .timer(Duration::from_millis(1))
+                .await;
+        }
+        let (_, _, first_ended) = draws
+            .iter()
+            .find(|(waiting, ..)| *waiting == 1)
+            .expect("both started in one frame");
+        let (_, second_began, _) = draws.last().unwrap();
+        let rest = second_began.duration_since(*first_ended);
+        assert!(rest >= Duration::from_millis(12), "rested for {rest:?}");
+    });
+}
+
+#[test]
+fn a_start_that_ran_out_of_time_is_tried_again_by_itself() {
+    let late = Script {
+        top: until_the_clock_passes(Duration::from_millis(1500), "while"),
+        ..COUNTER
+    };
+    let late = Script {
+        top: format!("{};", late.top).leak(),
+        ..late
+    };
+    run("late", &[late], async |scene, cx| {
+        let frame = scene
+            .until(cx, "an answer", |frame| {
+                label(frame, Role::VesselPart, "counter")
+                    .or(label(frame, Role::VesselProblem, "counter"))
+                    .is_some()
+            })
+            .await;
+        assert_eq!(label(&frame, Role::VesselPart, "counter"), Some("one 0 2"));
+    });
+}
+
+#[test]
+fn a_start_that_threw_is_not_tried_again() {
+    let early = Script {
+        top: format!(
+            "{} throw Error('too early');",
+            until_the_clock_passes(Duration::from_millis(1500), "if ")
+        )
+        .leak(),
+        ..COUNTER
+    };
+    run("early", &[early], async |scene, cx| {
+        scene.says(cx, "counter", "too early").await;
+        cx.background_executor()
+            .timer(Duration::from_millis(3000))
+            .await;
+        let frame = scene.says(cx, "counter", "too early").await;
+        assert_eq!(label(&frame, Role::VesselPart, "counter"), None);
+        scene.press(cx, &frame, Role::VesselReload, "counter");
+        scene.shows(cx, "counter", "one").await;
+    });
+}
+
+#[test]
+fn a_warning_goes_after_ten_quiet_seconds_and_the_count_stays() {
+    let script = Script {
+        click: "this.count += 1; cx.notify(); if (this.count === 2) for (;;) {}",
+        ..COUNTER
+    };
+    run("forgiven", &[script], async |scene, cx| {
+        let frame = scene.shows(cx, "counter", "one 0").await;
+        scene.press(cx, &frame, Role::VesselPart, "counter-press");
+        let frame = scene.shows(cx, "counter", "one 1").await;
+        scene.press(cx, &frame, Role::VesselPart, "counter-press");
+        scene.says(cx, "counter", STRUCK).await;
+        cx.background_executor().timer(PATIENCE / 2).await;
+        scene.says(cx, "counter", STRUCK).await;
+        let frame = scene
+            .until(cx, "the warning going", |frame| {
+                label(frame, Role::VesselProblem, "counter").is_none()
+            })
+            .await;
+        assert_eq!(label(&frame, Role::VesselPart, "counter"), Some("one 2 2"));
+        let strikes = scene.vessel(0, cx).read_with(cx, |vessel, _| {
+            vessel.running.as_ref().unwrap().engine.strikes()
+        });
+        assert_eq!(strikes, 0);
+    });
+}
+
+const SEARCH: Script = Script {
+    init: "this.field = cx.focus_handle();",
+    render: "if (true) return div().flex().flex_col().size_full()
+      .child(div().h(20).child(Marker.new('vessel-part', 'counter', `${this.count}`)))
+      .child(div().id('open').h(20).on_click(() => this.field.focus()))
+      .child(div().id('field').h(20).track_focus(this.field)
+        .on_key_down((_event, cx) => { this.count += 1; cx.notify(); }));",
+    ..COUNTER
+};
+
+#[test]
+fn a_script_takes_the_keyboard_only_when_the_person_is_in_its_vessel() {
+    let script = Script {
+        init: "this.field = cx.focus_handle(); this.field.focus();
+          cx.timer.every(20, () => { this.field.focus(); this.ticks = (this.ticks ?? 0) + 1; });
+          cx.timer.after(300, () => { this.count = 100; cx.notify(); });",
+        ..SEARCH
+    };
+    run("keyboard", &[script], async |scene, cx| {
+        scene.focus_terminal(cx);
+        scene.shows(cx, "counter", "100").await;
+        scene.key(cx);
+        assert_eq!(scene.typed.get(), 1);
+        scene.click(cx, point(px(50.), px(300.)));
+        cx.background_executor()
+            .timer(Duration::from_millis(100))
+            .await;
+        scene.key(cx);
+        scene.shows(cx, "counter", "101").await;
+        scene.focus_terminal(cx);
+        scene.click(cx, point(px(50.), px(30.)));
+        scene.key(cx);
+        scene.shows(cx, "counter", "102").await;
+        assert_eq!(scene.typed.get(), 1);
+    });
+}
+
+#[test]
+fn an_unchanged_vessel_is_not_laid_out_again() {
+    let script = Script {
+        top: "import { v_virtual_list } from 'gpui-base'; let laid = 0;",
+        render: "if (true) return div().flex().flex_col().size_full()
+          .child(div().h(20).child(Marker.new('vessel-part', 'counter', `${this.count} ${laid}`)))
+          .child(div().id('ask').h(20).on_click((_event, cx) => { this.count += 1; cx.notify(); }))
+          .child(div().h(200).child(v_virtual_list('rows', 40, 20, (index) => `${index}`,
+            (range) => { laid += 1; return Array.from({ length: range.end - range.start },
+              (_, index) => div().h(20).child(`row ${index}`)); })));",
+        ..COUNTER
+    };
+    run("unchanged", &[script], async |scene, cx| {
+        let laid = |frame: &Frame| {
+            let shown = label(frame, Role::VesselPart, "counter").unwrap();
+            shown.split(' ').nth(1).unwrap().parse::<u32>().unwrap()
+        };
+        scene.shows(cx, "counter", "0").await;
+        scene.click(cx, point(px(50.), px(30.)));
+        let before = laid(&scene.shows(cx, "counter", "1").await);
+        for _ in 0..20 {
+            scene.stage.update(cx, |_, cx| cx.notify());
+            scene.until(cx, "the next frame", |_| true).await;
+        }
+        scene.click(cx, point(px(50.), px(30.)));
+        let after = laid(&scene.shows(cx, "counter", "2").await);
+        assert!(after - before < 10, "laid out {} times", after - before);
+    });
+}
+
+#[test]
+fn a_kept_drawing_still_follows_the_pointer_the_timers_and_the_frame() {
+    let script = Script {
+        init: "this.over = false; cx.timer.after(600, () => { this.count = 5; cx.notify(); });",
+        render: "if (true) return div().flex().flex_col().size_full()
+          .child(Marker.new('vessel-part', 'counter', `${this.count} ${this.over}`))
+          .child(div().id('over').absolute().top(100).left(0).w(80).h(40)
+            .on_hover((over, cx) => { this.over = over; cx.notify(); }));",
+        ..COUNTER
+    };
+    run("kept", &[script], async |scene, cx| {
+        scene.shows(cx, "counter", "0 false").await;
+        scene.shows(cx, "counter", "5 false").await;
+        scene.hover(cx, point(px(20.), px(120.)));
+        scene.shows(cx, "counter", "5 true").await;
+        scene.hover(cx, point(px(300.), px(300.)));
+        scene.shows(cx, "counter", "5 false").await;
+        scene.stage.update(cx, |stage, cx| {
+            stage.width = 250.;
+            cx.notify();
+        });
+        scene
+            .until(cx, "the Vessel narrowing", |frame| {
+                frame
+                    .elements
+                    .iter()
+                    .any(|element| element.role == Role::VesselPart && element.bounds.width == 250.)
+            })
+            .await;
     });
 }

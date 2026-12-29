@@ -328,11 +328,17 @@ fn a_vessel_stays_open_until_no_open_voyage_has_it_in_a_split() {
             name: "Other".into(),
             cwd: "/tmp".into(),
         },
-        Action::CloseFleet { id: fleet },
     ] {
         model.apply(out_of_sight.clone()).unwrap();
         assert_eq!(closed(&model), [], "{out_of_sight:?}");
     }
+
+    model
+        .apply(Action::CloseFleet { id: fleet.clone() })
+        .unwrap();
+    assert_eq!(closed(&model), std::slice::from_ref(&panel.vessel));
+    model.apply(Action::ReopenFleet { id: fleet }).unwrap();
+    assert_eq!(closed(&model), []);
 
     model
         .apply(Action::RemovePlacement {
