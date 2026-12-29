@@ -1,11 +1,11 @@
 use std::{cell::RefCell, collections::HashMap, rc::Rc};
 
-use gpui::{AppContext as _, Entity, IntoElement as _, ParentElement as _, div};
+use gpui::{AnyView, AppContext as _, IntoElement as _, ParentElement as _, div};
 use gpui_shell::{HostError, HostModule, HostValue};
 use voyager_app::{client::Client, content::InstalledType};
 use voyager_contract::{VesselId, operations};
 
-use crate::{bridge::Bridge, manifest_view::ManifestView};
+use crate::{bridge::Bridge, manifest_view::ManifestView, script_vessel::ScriptVessel};
 
 #[derive(Clone)]
 pub struct Host {
@@ -20,8 +20,7 @@ impl Host {
     pub fn module(&self) -> Result<HostModule, HostError> {
         let catalog = self.client.clone();
         let client = self.client.clone();
-        let opened: Rc<RefCell<HashMap<String, Entity<ManifestView>>>> =
-            Rc::new(RefCell::new(HashMap::new()));
+        let opened: Rc<RefCell<HashMap<String, AnyView>>> = Rc::new(RefCell::new(HashMap::new()));
         Bridge::new(&operations::CONTENT_VIEW)
             .async_function("descriptions", move |_| {
                 let client = catalog.clone();
@@ -56,16 +55,18 @@ impl Host {
                 if let Some(view) = cached {
                     return view.into_any_element();
                 }
-                let manifest = match client.vessel_types().installed(&type_id) {
-                    Ok(InstalledType::Manifest(manifest)) => Ok(*manifest),
-                    Ok(InstalledType::Script(package)) => {
-                        Err(package.read.ok().map(|read| read.name))
-                    }
-                    Err(name) => Err(name),
+                let vessel = VesselId(id.clone());
+                let view: AnyView = match client.vessel_types().installed(&type_id) {
+                    Ok(InstalledType::Script(package)) => cx
+                        .new(|cx| ScriptVessel::new(vessel, package.folder, cx))
+                        .into(),
+                    Ok(InstalledType::Manifest(manifest)) => cx
+                        .new(|cx| ManifestView::new(vessel, Ok(*manifest), client.clone(), cx))
+                        .into(),
+                    Err(name) => cx
+                        .new(|cx| ManifestView::new(vessel, Err(name), client.clone(), cx))
+                        .into(),
                 };
-                let view = cx.new(|cx| {
-                    ManifestView::new(VesselId(id.clone()), manifest, client.clone(), cx)
-                });
                 opened.borrow_mut().insert(id, view.clone());
                 view.into_any_element()
             })

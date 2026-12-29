@@ -357,6 +357,11 @@ pub const CONTENT_VIEW: Module = Module {
     ],
 };
 
+pub const VESSEL: Module = Module {
+    name: "vessel",
+    entries: &[function("data", &[], Ty::Text)],
+};
+
 pub const AVATAR: Module = Module {
     name: "voyager_avatar",
     entries: &[
@@ -386,7 +391,14 @@ pub const AVATAR: Module = Module {
 
 pub const CANVAS_MODULES: [&Module; 5] =
     [&THEME, &AVATAR, &WORKSPACE, &CONTENT_VIEW, &CONVERSATION];
-pub const MODULES: [&Module; 5] = [&THEME, &AVATAR, &WORKSPACE, &CONTENT_VIEW, &CONVERSATION];
+pub const MODULES: [&Module; 6] = [
+    &THEME,
+    &AVATAR,
+    &WORKSPACE,
+    &CONTENT_VIEW,
+    &CONVERSATION,
+    &VESSEL,
+];
 
 #[cfg(test)]
 mod tests {

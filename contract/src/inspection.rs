@@ -143,6 +143,9 @@ roles! {
     WorktreeConfirm => "worktree-confirm",
     WorktreeCancel => "worktree-cancel",
     WorktreeStatus => "worktree-status",
+    VesselPart => "vessel-part",
+    VesselProblem => "vessel-problem",
+    VesselReload => "vessel-reload",
 }
 
 #[cfg(test)]

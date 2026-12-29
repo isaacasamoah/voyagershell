@@ -7,17 +7,14 @@ use std::{
 };
 use voyager_app::core::RefusalKind;
 
-use anyhow::{Context as _, Result, bail};
+use anyhow::{Context as _, Result};
 use gpui::prelude::FluentBuilder;
 use gpui::{
     App, Context, Entity, IntoElement, ParentElement, Render, StyleRefinement, Styled,
     Subscription, Task, Window, div, rgb,
 };
 use gpui_base::{ColorTokens, ThemeAppearance};
-use gpui_shell::{
-    Capabilities, HostValue, ShellRoot, ShellRuntime, Watcher,
-    policy::{self, Policy},
-};
+use gpui_shell::{Capabilities, HostValue, ShellRoot, ShellRuntime, Watcher, policy::Policy};
 use voyager_app::{
     client::{Client, WorkspaceNotice},
     core::{Error, Viewer},
@@ -30,12 +27,11 @@ use voyager_contract::{Context as WorkspaceContext, Request};
 
 use crate::banner;
 use crate::bridge::{Bridge, decimal};
+use crate::load_guard::LoadGuard;
 use crate::settings_bridge;
 use crate::shipped::{Fallback, StandardCanvas};
 use crate::terminal::Viewers;
 use crate::theme_file::{Theme, apply_theme, projection, theme};
-
-thread_local! { static LOADING: Cell<bool> = const { Cell::new(false) }; }
 
 type SharedTheme = Rc<RefCell<Result<Theme>>>;
 
@@ -51,25 +47,6 @@ fn install_viewer(viewers: &Viewers, content: &str, viewer: Viewer) -> Result<()
     }
     viewers.insert(content.into(), viewer);
     Ok(())
-}
-
-pub(crate) struct LoadGuard;
-
-impl LoadGuard {
-    pub(crate) fn enter(bound: Policy) -> Result<Self> {
-        if LOADING.with(|loading| loading.replace(true)) {
-            bail!("Nested package load is not allowed");
-        }
-        policy::set_default(bound);
-        Ok(Self)
-    }
-}
-
-impl Drop for LoadGuard {
-    fn drop(&mut self) {
-        policy::set_default(Policy::new());
-        LOADING.with(|loading| loading.set(false));
-    }
 }
 
 struct WorkspaceBinding {
@@ -778,38 +755,8 @@ impl Render for CanvasHost {
 
 #[cfg(test)]
 mod tests {
-    use super::{LoadGuard, RefusalKind, ShellRuntime, install_viewer};
-    use gpui_shell::{
-        Capabilities,
-        policy::{self, Policy},
-    };
+    use super::{RefusalKind, ShellRuntime, install_viewer};
     use std::fs;
-
-    #[test]
-    fn content_load_scope_restores_deny_after_normal_error_and_unwind() {
-        let bound = || {
-            Policy::new()
-                .with_application("first")
-                .with_capabilities(Capabilities::new().network_hosts(["example.test".to_owned()]))
-        };
-        let guard = LoadGuard::enter(bound()).unwrap();
-        assert!(policy::default().capabilities().may_reach("example.test"));
-        assert!(LoadGuard::enter(Policy::new().with_application("second")).is_err());
-        drop(guard);
-        assert!(!policy::default().capabilities().may_reach("example.test"));
-        let fail = || -> anyhow::Result<()> {
-            let _guard = LoadGuard::enter(bound())?;
-            anyhow::bail!("load failed")
-        };
-        assert!(fail().is_err());
-        assert!(!policy::default().capabilities().may_reach("example.test"));
-        let _ = std::panic::catch_unwind(|| {
-            let _guard = LoadGuard::enter(bound()).unwrap();
-            panic!("load failed");
-        });
-        assert!(!policy::default().capabilities().may_reach("example.test"));
-        assert!(LoadGuard::enter(Policy::new()).is_ok());
-    }
 
     #[test]
     fn workspace_builtin_imports_link_in_real_quickjs() {

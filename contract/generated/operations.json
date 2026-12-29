@@ -468,5 +468,18 @@
         }
       }
     ]
+  },
+  {
+    "name": "vessel",
+    "entries": [
+      {
+        "name": "data",
+        "shape": {
+          "kind": "sync",
+          "parameters": [],
+          "returns": "text"
+        }
+      }
+    ]
   }
 ]
