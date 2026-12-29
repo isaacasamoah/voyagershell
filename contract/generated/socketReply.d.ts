@@ -29,6 +29,14 @@ export type SocketReply =
       response: Response3;
     }
   | {
+      entry: string;
+      kind: "sent";
+    }
+  | {
+      kind: "agents";
+      listing: Listing;
+    }
+  | {
       kind: "refused";
       message: string;
     }
@@ -189,6 +197,60 @@ export type Response2 =
     };
 export type Version = "1";
 export type Status = "applied" | "rejected" | "uncertain";
+export type PlanId = string;
+export type Sender = "voyager" | VesselSender;
+export type Line = string;
+export type Settled =
+  | {
+      is: "done";
+      of: Item;
+      proof: Proofs;
+    }
+  | {
+      is: "dropped";
+      why?: Line | null;
+    };
+export type ItemId = string;
+export type Proof =
+  | {
+      command: Command;
+      exit: number;
+      kind: "ran";
+    }
+  | {
+      folder: string;
+      hash: CommitHash;
+      kind: "commit";
+    }
+  | {
+      kind: "link";
+      url: Url;
+    }
+  | {
+      kind: "seen";
+      what: Line;
+    }
+  | {
+      kind: "unchecked";
+      why: Line;
+    };
+export type Command = string;
+export type CommitHash = string;
+export type Url = string;
+export type Proofs = Proof[];
+export type ItemState = Unfinished | Settled;
+export type Unfinished =
+  | {
+      is: "open";
+      reopened?: Line | null;
+    }
+  | {
+      is: "started";
+    }
+  | {
+      is: "blocked";
+      on: Line;
+    };
 
 export interface VesselStatus {
   placements: VesselPlacement[];
@@ -377,4 +439,48 @@ export interface Checkout {
   main: boolean;
   path: string;
   prunable: boolean;
+}
+export interface Listing {
+  moreFinished?: PlanId[];
+  plans: PlanView[];
+  unread?: string | null;
+}
+export interface PlanView {
+  changedMs: number;
+  finished?: Finished | null;
+  firstTitle: Line;
+  folder?: string | null;
+  id: PlanId;
+  items: ItemView[];
+  owner: Sender;
+  placed: boolean;
+  submittedMs: number;
+  takenFrom?: Sender[];
+  title: Line;
+}
+export interface Finished {
+  atMs: number;
+  by: Sender;
+}
+export interface VesselSender {
+  name?: Line | null;
+  session: string;
+  vessel: string;
+}
+export interface ItemView {
+  addedBy?: Sender | null;
+  by: Sender;
+  earlier?: Earlier[];
+  first: Item;
+  item: Item;
+  state: ItemState;
+}
+export interface Earlier {
+  by: Sender;
+  was: Settled;
+}
+export interface Item {
+  check?: Line | null;
+  id: ItemId;
+  text: Line;
 }

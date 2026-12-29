@@ -839,6 +839,10 @@ const SOURCES: &[(&str, &[u8])] = &[
         include_bytes!("journey/close_and_reopen_voyages.rs"),
     ),
     (
+        "src/journey/agent_plans.rs",
+        include_bytes!("journey/agent_plans.rs"),
+    ),
+    (
         "src/journey/missing_voyager_command.rs",
         include_bytes!("journey/missing_voyager_command.rs"),
     ),

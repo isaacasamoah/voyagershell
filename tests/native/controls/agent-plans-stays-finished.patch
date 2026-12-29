@@ -1,0 +1,14 @@
+diff --git a/app/src/bus/plans.rs b/app/src/bus/plans.rs
+index f9c5eff..4dd438b 100644
+--- a/app/src/bus/plans.rs
++++ b/app/src/bus/plans.rs
+@@ -147,9 +147,6 @@ impl Plans {
+                         reopened: Some(why.clone()),
+                     }),
+                 };
+-                if matches!(state, ItemState::Unfinished(_)) {
+-                    plan.finished = None;
+-                }
+                 put(view, state, from);
+             }
+             Say::Change { add, drop, .. } => change(plan, add, drop, from)?,

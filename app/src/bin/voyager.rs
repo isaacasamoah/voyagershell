@@ -1,8 +1,22 @@
-use std::process::ExitCode;
-use voyager_app::voyager::agent::Hooked;
+use serde::{
+    Deserialize,
+    de::{IntoDeserializer, value},
+};
+use std::{
+    io,
+    process::ExitCode,
+    time::{SystemTime, UNIX_EPOCH},
+};
+use voyager_app::{
+    bus::{EXAMPLES, reading},
+    client::CallError,
+    voyager::agent::Hooked,
+};
 use voyager_contract::{
-    Context, Outcome, Reply, Request, Unapplied, content,
-    socket::{SocketReply, SocketRequest, VesselRequest},
+    Context, Outcome, Reply, Request, Unapplied,
+    bus::{Say, SessionName},
+    content,
+    socket::{SendRequest, SocketReply, SocketRequest, VesselRequest},
     worktree,
 };
 
@@ -10,6 +24,9 @@ const USAGE: &str = "Usage: voyager status
        voyager focus [--hook <agent>]
        voyager reply --hook <agent>
        voyager skills --hook <agent>
+       voyager send '<entry json>'
+       voyager send -
+       voyager agents [<name>]
        voyager do workspace '<request json>'
        voyager do peek '<context json>'
        voyager do vessel '<request json>'
@@ -21,57 +38,120 @@ const USAGE: &str = "Usage: voyager status
        voyager update [--from <build folder>]
        voyager rollback
        voyager uninstall
-Run status, focus, reply, skills and do inside a VoyagerShell Vessel. `voyager do --help` lists every change, with examples and who may make it.
+Run status, focus, reply, skills, send, agents and do inside a VoyagerShell Vessel. `voyager do --help` lists every change, with examples and who may make it.
+send records an entry, such as your plan; `voyager --skill` shows each kind. `send -` reads the entry from standard input.
 start, update, rollback and uninstall run from an installed build and need no Vessel.
 
 Agent? Run: voyager --skill";
 
 const HELP: &str = "Run `voyager do --help` for an example of each request";
 
-fn parse(arguments: &[String]) -> Result<SocketRequest, String> {
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+enum Verb {
+    Status,
+    Focus,
+    Send,
+    Agents,
+    Do,
+}
+
+fn verb(word: &str) -> Option<Verb> {
+    Verb::deserialize(IntoDeserializer::<value::Error>::into_deserializer(word)).ok()
+}
+
+fn asks_for_usage(arguments: &[String]) -> bool {
+    let help = |flag: &str| flag == "--help" || flag == "-h";
     match arguments {
-        [command] if command == "status" => Ok(SocketRequest::Overview),
-        [command] if command == "focus" => Ok(SocketRequest::Focus {
+        [flag] => help(flag),
+        [word, flag] => help(flag) && verb(word).is_some(),
+        _ => false,
+    }
+}
+
+fn parse(
+    arguments: &[String],
+    stdin: impl FnOnce() -> io::Result<String>,
+) -> Result<SocketRequest, String> {
+    let Some((word, rest)) = arguments.split_first() else {
+        return Err(USAGE.into());
+    };
+    match (verb(word), rest) {
+        (Some(Verb::Status), []) => Ok(SocketRequest::Overview),
+        (Some(Verb::Focus), []) => Ok(SocketRequest::Focus {
             prompt: None,
             text: None,
         }),
-        [verb, family, request] if verb == "do" => match family.as_str() {
-            "workspace" => serde_json::from_str::<Request>(request)
-                .map(|request| SocketRequest::Workspace {
-                    request: Box::new(request),
-                })
-                .map_err(|error| format!("Invalid workspace request: {error}. {HELP}")),
-            "peek" => serde_json::from_str::<Context>(request)
-                .map(|target| SocketRequest::Peek { target })
-                .map_err(|error| format!("Invalid peek target: {error}. {HELP}")),
-            "vessel" => serde_json::from_str::<VesselRequest>(request)
-                .map(|request| SocketRequest::Vessel {
-                    request: Box::new(request),
-                })
-                .map_err(|error| format!("Invalid vessel request: {error}. {HELP}")),
-            "worktree" => serde_json::from_str::<worktree::Request>(request)
-                .map(|request| SocketRequest::Worktree {
-                    request: Box::new(request),
-                })
-                .map_err(|error| format!("Invalid worktree request: {error}. {HELP}")),
-            _ => Err(USAGE.into()),
-        },
+        (Some(Verb::Agents), []) => Ok(SocketRequest::Agents { named: None }),
+        (Some(Verb::Agents), [named]) => Ok(SocketRequest::Agents {
+            named: Some(named.clone()),
+        }),
+        (Some(Verb::Send), [entry]) => entry_from(entry, stdin),
+        (Some(Verb::Do), [family, request]) => change_from(family, request),
         _ => Err(USAGE.into()),
     }
 }
 
-#[cfg(unix)]
-fn send(request: &SocketRequest) -> Result<SocketReply, (ExitCode, String)> {
-    use std::io::{BufRead, BufReader, Write};
-    let refused = |message: String| (ExitCode::from(1), message);
-    let uncertain = |error: std::io::Error| {
-        (
-            ExitCode::from(2),
-            format!(
-                "The request was sent but its result is unconfirmed: {error}. Run voyager status before repeating it"
-            ),
-        )
+fn entry_from(
+    entry: &str,
+    stdin: impl FnOnce() -> io::Result<String>,
+) -> Result<SocketRequest, String> {
+    let read;
+    let entry = if entry == "-" {
+        read = stdin().map_err(|error| {
+            format!("Standard input could not be read: {error}. Nothing was sent")
+        })?;
+        &read
+    } else {
+        entry
     };
+    serde_json::from_str::<Say>(entry)
+        .map(|say| SocketRequest::Send {
+            request: Box::new(SendRequest {
+                request_id: request_id(),
+                say,
+            }),
+        })
+        .map_err(|error| format!("Invalid entry: {error}. Nothing was sent. {EXAMPLES}"))
+}
+
+fn change_from(family: &str, request: &str) -> Result<SocketRequest, String> {
+    match family {
+        "workspace" => serde_json::from_str::<Request>(request)
+            .map(|request| SocketRequest::Workspace {
+                request: Box::new(request),
+            })
+            .map_err(|error| format!("Invalid workspace request: {error}. {HELP}")),
+        "peek" => serde_json::from_str::<Context>(request)
+            .map(|target| SocketRequest::Peek { target })
+            .map_err(|error| format!("Invalid peek target: {error}. {HELP}")),
+        "vessel" => serde_json::from_str::<VesselRequest>(request)
+            .map(|request| SocketRequest::Vessel {
+                request: Box::new(request),
+            })
+            .map_err(|error| format!("Invalid vessel request: {error}. {HELP}")),
+        "worktree" => serde_json::from_str::<worktree::Request>(request)
+            .map(|request| SocketRequest::Worktree {
+                request: Box::new(request),
+            })
+            .map_err(|error| format!("Invalid worktree request: {error}. {HELP}")),
+        _ => Err(USAGE.into()),
+    }
+}
+
+fn request_id() -> String {
+    let since = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos();
+    format!("send-{since}-{}", std::process::id())
+}
+
+#[cfg(unix)]
+fn ask(request: &SocketRequest) -> Result<SocketReply, CallError> {
+    use std::io::{BufRead, BufReader, Write};
+    let refused = CallError::Rejected;
+    let uncertain = |error: io::Error| CallError::Unconfirmed(error.to_string());
     let variable = |name: &str| {
         std::env::var(name)
             .map_err(|_| refused(format!("{name} is unset; run voyager inside a Vessel")))
@@ -96,19 +176,46 @@ fn send(request: &SocketRequest) -> Result<SocketReply, (ExitCode, String)> {
     BufReader::new(&stream)
         .read_line(&mut line)
         .map_err(uncertain)?;
-    serde_json::from_str(&line).map_err(|error| uncertain(std::io::Error::other(error)))
+    serde_json::from_str(&line).map_err(|error| uncertain(io::Error::other(error)))
 }
 
 #[cfg(not(unix))]
-fn send(_: &SocketRequest) -> Result<SocketReply, (ExitCode, String)> {
-    Err((
-        ExitCode::from(1),
+fn ask(_: &SocketRequest) -> Result<SocketReply, CallError> {
+    Err(CallError::Rejected(
         "The voyager command needs a Unix socket; this platform is not supported yet".into(),
     ))
 }
 
-fn read_stdin() -> String {
-    std::io::read_to_string(std::io::stdin()).unwrap_or_default()
+fn delivered(
+    request: &SocketRequest,
+    mut ask: impl FnMut(&SocketRequest) -> Result<SocketReply, CallError>,
+) -> Result<SocketReply, (ExitCode, String)> {
+    let sent = match request {
+        SocketRequest::Send { request } => Some(&request.say),
+        _ => None,
+    };
+    let unconfirmed = |error: String| {
+        let check = sent.map_or_else(|| "voyager status".into(), reading);
+        (
+            ExitCode::from(2),
+            format!(
+                "The request was sent but its result is unconfirmed: {error}. Run {check} before repeating it"
+            ),
+        )
+    };
+    match ask(request) {
+        Ok(reply) => Ok(reply),
+        Err(CallError::Rejected(message)) => Err((ExitCode::from(1), message)),
+        Err(CallError::Unconfirmed(error)) if sent.is_none() => Err(unconfirmed(error)),
+        Err(CallError::Unconfirmed(_)) => ask(request).map_err(|again| {
+            let (CallError::Rejected(error) | CallError::Unconfirmed(error)) = again;
+            unconfirmed(error)
+        }),
+    }
+}
+
+fn read_stdin() -> io::Result<String> {
+    io::read_to_string(io::stdin())
 }
 
 fn code(reply: &SocketReply) -> ExitCode {
@@ -116,7 +223,9 @@ fn code(reply: &SocketReply) -> ExitCode {
         SocketReply::Status { .. }
         | SocketReply::Overview { .. }
         | SocketReply::Focus { .. }
-        | SocketReply::Noted => Outcome::Applied,
+        | SocketReply::Noted
+        | SocketReply::Sent { .. }
+        | SocketReply::Agents { .. } => Outcome::Applied,
         SocketReply::Refused { .. } => Outcome::Refused,
         SocketReply::Uncertain { .. } => Outcome::Uncertain,
         SocketReply::Vessel { response } => match **response {
@@ -319,11 +428,12 @@ fn main() -> ExitCode {
         println!("voyager {}", env!("CARGO_PKG_VERSION"));
         return ExitCode::SUCCESS;
     }
-    if matches!(arguments.as_slice(), [flag] if flag == "--help" || flag == "-h") {
+    if asks_for_usage(&arguments) {
         println!("{USAGE}");
         return ExitCode::SUCCESS;
     }
-    match voyager_app::voyager::agent::hook(&arguments, read_stdin, |request| send(&request).ok()) {
+    let hook_input = || read_stdin().unwrap_or_default();
+    match voyager_app::voyager::agent::hook(&arguments, hook_input, |request| ask(&request).ok()) {
         Some(Hooked::Printed(output)) => {
             print!("{output}");
             return ExitCode::SUCCESS;
@@ -331,25 +441,33 @@ fn main() -> ExitCode {
         Some(Hooked::Silent) => return ExitCode::SUCCESS,
         None => {}
     }
-    let request = match parse(&arguments) {
+    let request = match parse(&arguments, read_stdin) {
         Ok(request) => request,
         Err(message) => {
             eprintln!("{message}");
             return ExitCode::from(1);
         }
     };
-    match send(&request) {
+    match delivered(&request, ask) {
         Ok(reply) => {
             if let SocketRequest::Workspace { request } = &request
                 && let Some(sentence) = voyager_app::change_sentence::sentence(request, &reply)
             {
                 eprintln!("{sentence}");
             }
-            let text = match &reply {
-                SocketReply::Overview { overview } => {
+            let text = match (&request, &reply) {
+                (_, SocketReply::Overview { overview }) => {
                     serde_json::to_string_pretty(&voyager_app::vessel_overview::printed(overview))
                 }
-                other => serde_json::to_string_pretty(other),
+                (SocketRequest::Agents { named }, SocketReply::Agents { listing }) => {
+                    let here = SessionName(std::env::var("HC_SESSION").unwrap_or_default());
+                    serde_json::to_string_pretty(&voyager_app::bus::printed(
+                        named.as_deref(),
+                        listing,
+                        &here,
+                    ))
+                }
+                (_, other) => serde_json::to_string_pretty(other),
             };
             match text {
                 Ok(text) => println!("{text}"),
@@ -366,8 +484,161 @@ fn main() -> ExitCode {
 
 #[cfg(all(test, unix))]
 mod tests {
-    use super::{staged, uninstalled};
-    use voyager_app::install::{Staged, Uninstalled};
+    use super::{EXAMPLES, asks_for_usage, code, delivered, parse, staged, uninstalled};
+    use std::{io, process::ExitCode};
+    use voyager_app::{
+        client::CallError,
+        install::{Staged, Uninstalled},
+    };
+    use voyager_contract::{
+        bus::{EntryId, ProfileId},
+        socket::{SocketReply, SocketRequest},
+    };
+
+    fn command(arguments: &[&str]) -> Result<SocketRequest, String> {
+        parse(&words(arguments), || panic!("standard input was read"))
+    }
+
+    fn words(arguments: &[&str]) -> Vec<String> {
+        arguments.iter().map(|word| (*word).to_owned()).collect()
+    }
+
+    fn exits(code: ExitCode, wanted: u8) -> bool {
+        format!("{code:?}") == format!("{:?}", ExitCode::from(wanted))
+    }
+
+    fn finish() -> SocketRequest {
+        command(&["send", r#"{"kind":"finish","plan":"git-graph"}"#]).unwrap()
+    }
+
+    fn lost() -> Result<SocketReply, CallError> {
+        Err(CallError::Unconfirmed("the app closed".into()))
+    }
+
+    #[test]
+    fn a_send_whose_reply_is_lost_is_repeated_once_with_the_same_request_id() {
+        let request = finish();
+        let sent = SocketReply::Sent {
+            entry: EntryId {
+                profile: ProfileId::new(1),
+                number: 1,
+            },
+        };
+        let mut asked = Vec::new();
+        let reply = delivered(&request, |request| {
+            asked.push(request.clone());
+            if asked.len() == 1 {
+                lost()
+            } else {
+                Ok(sent.clone())
+            }
+        });
+        assert_eq!(reply.unwrap(), sent);
+        assert_eq!(asked, [request.clone(), request]);
+        assert_ne!(finish(), finish(), "each command makes its own request id");
+    }
+
+    #[test]
+    fn a_send_that_stays_unanswered_exits_2_and_says_to_read_before_sending_again() {
+        for second in [lost(), Err(CallError::Rejected("no Vessel socket".into()))] {
+            let mut answers = vec![second, lost()];
+            let (code, message) = delivered(&finish(), |_| answers.pop().unwrap()).unwrap_err();
+            assert!(answers.is_empty(), "the send is tried twice and no more");
+            assert!(exits(code, 2));
+            assert!(
+                message.contains("Run voyager agents git-graph before repeating it"),
+                "{message}"
+            );
+        }
+    }
+
+    #[test]
+    fn only_a_send_is_repeated_and_one_that_never_left_exits_1() {
+        let request = command(&["status"]).unwrap();
+        let mut asked = 0;
+        let (code, message) = delivered(&request, |_| {
+            asked += 1;
+            lost()
+        })
+        .unwrap_err();
+        assert_eq!(asked, 1);
+        assert!(exits(code, 2));
+        assert!(message.contains("Run voyager status"), "{message}");
+        let (code, _) =
+            delivered(&finish(), |_| Err(CallError::Rejected("unset".into()))).unwrap_err();
+        assert!(exits(code, 1));
+    }
+
+    #[test]
+    fn a_bad_entry_is_named_and_nothing_is_sent() {
+        for (entry, reason) in [
+            (r#"{"text":"still here"}"#, "missing field `kind`"),
+            (
+                r#"{"kind":"finish","plan":"p","from":"voyager"}"#,
+                "unknown field `from`",
+            ),
+            (
+                r#"{"kind":"finish","plan":"p","to":"person"}"#,
+                "unknown field `to`",
+            ),
+            (
+                r#"{"kind":"change","plan":"p","drop":[{"item":"a","why":"One"}],"drop":[{"item":"b","why":"Two"}]}"#,
+                "duplicate field `drop`",
+            ),
+        ] {
+            let message = command(&["send", entry]).unwrap_err();
+            assert!(
+                message.contains(reason)
+                    && message.ends_with(&format!("Nothing was sent. {EXAMPLES}")),
+                "{message}"
+            );
+        }
+        assert_eq!(
+            command(&["agents", "graph-design"]).unwrap(),
+            SocketRequest::Agents {
+                named: Some("graph-design".into())
+            }
+        );
+    }
+
+    #[test]
+    fn a_dash_reads_the_entry_from_standard_input_and_says_when_it_cannot() {
+        let dash = words(&["send", "-"]);
+        let read = |text: io::Result<&str>| parse(&dash, || text.map(str::to_owned));
+        let request = read(Ok("{\"kind\":\"finish\",\n\"plan\":\"isaac's\"}")).unwrap();
+        let SocketRequest::Send { request } = request else {
+            panic!("the entry was not sent: {request:?}");
+        };
+        assert_eq!(request.say.plan().as_str(), "isaac's");
+        let bytes = io::read_to_string(&b"{\"kind\":\xff}"[..]);
+        let message = parse(&dash, || bytes).unwrap_err();
+        assert!(
+            message.contains("Standard input could not be read")
+                && message.contains("UTF-8")
+                && message.ends_with("Nothing was sent"),
+            "{message}"
+        );
+    }
+
+    #[test]
+    fn every_word_that_needs_a_vessel_answers_help_with_the_usage() {
+        for word in ["send", "agents", "status", "focus"] {
+            for flag in ["--help", "-h"] {
+                assert!(asks_for_usage(&words(&[word, flag])), "{word} {flag}");
+            }
+        }
+        for other in [&["agents", "graph"][..], &["send", "-"], &["graph", "-h"]] {
+            assert!(!asks_for_usage(&words(other)), "{other:?}");
+        }
+    }
+
+    #[test]
+    fn a_save_that_may_have_landed_exits_2() {
+        let uncertain = SocketReply::Uncertain {
+            message: "The record could not be cut back".into(),
+        };
+        assert!(exits(code(&uncertain), 2));
+    }
 
     #[test]
     fn uninstalling_names_what_went_and_what_stayed() {

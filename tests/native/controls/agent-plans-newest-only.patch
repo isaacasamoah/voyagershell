@@ -1,0 +1,26 @@
+diff --git a/app/src/bus/plans.rs b/app/src/bus/plans.rs
+index f9c5eff..3e80400 100644
+--- a/app/src/bus/plans.rs
++++ b/app/src/bus/plans.rs
+@@ -179,18 +179,13 @@ impl Plans {
+ 
+     pub(super) fn listed(&self, layout: &Layout, here: &SessionName) -> Vec<PlanView> {
+         let latest_first = self.latest_first();
+-        let mut shown: HashSet<Author> = latest_first
+-            .iter()
+-            .filter(|held| held.plan.finished.is_none())
+-            .map(|held| Author::from(&held.plan.owner))
+-            .collect();
++        let mut shown = HashSet::new();
+         latest_first
+             .into_iter()
+             .map(|held| &held.plan)
+             .filter(|plan| {
+-                plan.finished.is_none()
+-                    || (shown.insert(Author::from(&plan.owner))
+-                        && placed(&plan.owner, layout, here))
++                shown.insert(Author::from(&plan.owner))
++                    && (plan.finished.is_none() || placed(&plan.owner, layout, here))
+             })
+             .map(|plan| view(plan, layout, here))
+             .collect()
