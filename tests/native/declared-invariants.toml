@@ -5,8 +5,8 @@
 
 [[principle]]
 id = "programs-outlive-views"
-says = "Only an explicit, confirmed stop ends a program, and only the programs it names. Quitting, closing, hiding, moving or switching a view, an update, a rollback and a failed start never start or stop one. Every program runs in Core."
-source = "the user, 3 Nov 2026 owner UX note; AGENTS.md lifecycle rules; #184, a close button wired to Stop session"
+says = "Only an explicit, confirmed stop ends a program, and only the programs it names. Quitting, closing, hiding, moving or switching a view, an update, a rollback and a failed start never start or stop one. Every program runs in Core. A quick read that a script makes belongs to that script and ends with it."
+source = "the user, 3 Nov 2026 owner UX note; AGENTS.md lifecycle rules; #184, a close button wired to Stop session; the user, 30 Dec 2026, a script's quick reads"
 
 [[principle]]
 id = "work-is-never-lost"
