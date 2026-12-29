@@ -1,0 +1,21 @@
+diff --git a/app/src/bus/plans.rs b/app/src/bus/plans.rs
+index 4233ff3..d246b28 100644
+--- a/app/src/bus/plans.rs
++++ b/app/src/bus/plans.rs
+@@ -130,14 +130,10 @@ impl Plans {
+         let latest_first = self.latest_first();
+         let Some(wanted) = named else {
+             let open = |plan: &PlanView| plan.finished.is_none();
+-            let mut shown: HashSet<Author> = latest_first
+-                .iter()
+-                .filter(|plan| open(plan))
+-                .map(|plan| Author::from(&plan.owner))
+-                .collect();
++            let mut shown = HashSet::new();
+             return Ok(latest_first
+                 .into_iter()
+-                .filter(|plan| open(plan) || shown.insert(Author::from(&plan.owner)))
++                .filter(|plan| shown.insert(Author::from(&plan.owner)))
+                 .map(|plan| view(plan, layout, here))
+                 .filter(|plan| open(plan) || plan.placed)
+                 .collect());

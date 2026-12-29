@@ -17,7 +17,10 @@ cases! {
     UnprovenTick serves Principle::EveryEffectIsKnown => "a-tick-without-proof-is-refused-and-nothing-is-saved",
     DroppedItem serves Principle::EveryEffectIsKnown => "a-dropped-item-stays-listed-with-its-reason",
     Restart serves Principle::WorkIsNeverLost => "a-finished-plan-reads-the-same-after-a-restart",
-    Resubmitted serves Principle::EveryEffectIsKnown => "a-plan-sent-again-without-an-item-shows-it-as-dropped";
+    Resubmitted serves Principle::EveryEffectIsKnown => "a-plan-sent-again-without-an-item-shows-it-as-dropped",
+    KeptTick serves Principle::WorkIsNeverLost => "a-done-item-left-out-of-a-second-send-stays-done",
+    OlderOpenPlan serves Principle::WorkIsNeverLost => "an-open-plan-stays-listed-when-a-later-one-finishes",
+    WorkAfterFinish serves Principle::EveryEffectIsKnown => "an-item-reopened-after-the-finish-opens-the-plan-again";
     "a-dropped-item-stays-listed-with-its-reason" needs "a-tick-without-proof-is-refused-and-nothing-is-saved",
     "a-finished-plan-reads-the-same-after-a-restart" needs "a-dropped-item-stays-listed-with-its-reason",
 }
@@ -36,6 +39,19 @@ const DROP: &str =
 const FINISH: &str = r#"{"kind":"finish","plan":"graph"}"#;
 const NOTES: &str = r#"{"kind":"plan","id":"notes","title":"Release notes","items":[{"id":"draft","text":"Draft them"},{"id":"post","text":"Post them"}]}"#;
 const NOTES_AGAIN: &str = r#"{"kind":"plan","id":"notes","title":"Release notes","items":[{"id":"draft","text":"Draft them"}]}"#;
+
+const RELEASE: &str = r#"{"kind":"plan","id":"release","title":"Release","items":[{"id":"build","text":"Build it"},{"id":"tag","text":"Tag it"}]}"#;
+const BUILT: &str = r#"{"kind":"step","plan":"release","item":"build","now":{"is":"done","proof":[{"kind":"ran","command":"cargo build","exit":0}]}}"#;
+const RELEASE_AGAIN: &str =
+    r#"{"kind":"plan","id":"release","title":"Release","items":[{"id":"tag","text":"Tag it"}]}"#;
+const LONG: &str =
+    r#"{"kind":"plan","id":"long","title":"Long work","items":[{"id":"all","text":"All of it"}]}"#;
+const SHORT: &str = r#"{"kind":"plan","id":"short","title":"Short work","items":[{"id":"bit","text":"A bit of it"}]}"#;
+const SHORT_FINISH: &str = r#"{"kind":"finish","plan":"short"}"#;
+const SPEED: &str = r#"{"kind":"plan","id":"speed","title":"Speed","items":[{"id":"draw","text":"Draw in a second"}]}"#;
+const DRAWN: &str = r#"{"kind":"step","plan":"speed","item":"draw","now":{"is":"done","proof":[{"kind":"seen","what":"0.4 s"}]}}"#;
+const SPEED_FINISH: &str = r#"{"kind":"finish","plan":"speed"}"#;
+const REOPENED: &str = r#"{"kind":"step","plan":"speed","item":"draw","now":{"is":"reopened","why":"It broke on main"}}"#;
 
 #[derive(Debug, Serialize)]
 struct Ran {
@@ -278,6 +294,83 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             )
             .expect("both sends exit 0", first.code == 0 && again.code == 0)
             .observed("sent", [&first, &again])?
+            .observed("shown", &shown)
+    })?;
+
+    cases.check(native, Case::KeptTick, |native| {
+        let sent = [
+            send(&terminal, native, "release", RELEASE)?,
+            send(&terminal, native, "built", BUILT)?,
+            send(&terminal, native, "release-again", RELEASE_AGAIN)?,
+        ];
+        let shown = read(&terminal, native, "after-release", "release")?;
+        Verdict::new()
+            .expect(
+                "the done item left out of the second send stays done with its proof",
+                shown.holds("  done: Build it (build). Ran cargo build, exit 0"),
+            )
+            .expect(
+                "the plan line still counts it as done",
+                shown.holds(&format!("{owner}: Release (release), 1 of 2 done")),
+            )
+            .expect(
+                "the three entries exit 0",
+                sent.iter().all(|ran| ran.code == 0),
+            )
+            .observed("sent", &sent)?
+            .observed("shown", &shown)
+    })?;
+
+    cases.check(native, Case::OlderOpenPlan, |native| {
+        let sent = [
+            send(&terminal, native, "long", LONG)?,
+            send(&terminal, native, "short", SHORT)?,
+            send(&terminal, native, "short-finish", SHORT_FINISH)?,
+        ];
+        let listed = read(&terminal, native, "after-short", "")?;
+        let short = read(&terminal, native, "short-shown", "short")?;
+        Verdict::new()
+            .expect(
+                "voyager agents lists the open plan sent before the finished one",
+                listed.holds(&format!("{owner}: Long work (long), 0 of 1 done")),
+            )
+            .expect(
+                "the later plan reads as finished",
+                short.holds(&format!(
+                    "{owner}: Short work (short), 0 of 1 done, 1 never done, finished"
+                )),
+            )
+            .expect(
+                "the three entries exit 0",
+                sent.iter().all(|ran| ran.code == 0),
+            )
+            .observed("sent", &sent)?
+            .observed("listed", &listed)?
+            .observed("short", &short)
+    })?;
+
+    cases.check(native, Case::WorkAfterFinish, |native| {
+        let sent = [
+            send(&terminal, native, "speed", SPEED)?,
+            send(&terminal, native, "drawn", DRAWN)?,
+            send(&terminal, native, "speed-finish", SPEED_FINISH)?,
+            send(&terminal, native, "reopened", REOPENED)?,
+        ];
+        let shown = read(&terminal, native, "after-reopened", "speed")?;
+        Verdict::new()
+            .expect(
+                "the item reopened after the finish reads as reopened with its reason",
+                shown.holds("  reopened: Draw in a second (draw). It broke on main"),
+            )
+            .expect(
+                "the plan line no longer says finished",
+                shown.holds(&format!("{owner}: Speed (speed), 0 of 1 done")),
+            )
+            .expect(
+                "the four entries exit 0",
+                sent.iter().all(|ran| ran.code == 0),
+            )
+            .observed("sent", &sent)?
             .observed("shown", &shown)
     })
 }

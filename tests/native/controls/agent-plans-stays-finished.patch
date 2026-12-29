@@ -1,0 +1,14 @@
+diff --git a/app/src/bus/plans.rs b/app/src/bus/plans.rs
+index 4233ff3..6c58f09 100644
+--- a/app/src/bus/plans.rs
++++ b/app/src/bus/plans.rs
+@@ -78,9 +78,6 @@ impl Plans {
+             }
+             Say::Step { plan, item, now } => {
+                 let mut plan = self.existing(plan)?;
+-                if !matches!(now, Step::Done { .. }) {
+-                    plan.finished = None;
+-                }
+                 let state = match now {
+                     Step::Started => ItemState::Started,
+                     Step::Done { proof } => ItemState::Done {

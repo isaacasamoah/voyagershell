@@ -708,6 +708,12 @@ pub(super) fn agent_plans() -> Controls<super::agent_plans::Case> {
             .on(&["the dropped item stays listed with its reason"]),
         Control::of("agent-plans-replaced", K::Resubmitted)
             .on(&["the item left out of the second send is listed as dropped"]),
+        Control::of("agent-plans-tick-dropped", K::KeptTick)
+            .on(&["the done item left out of the second send stays done with its proof"]),
+        Control::of("agent-plans-newest-only", K::OlderOpenPlan)
+            .on(&["voyager agents lists the open plan sent before the finished one"]),
+        Control::of("agent-plans-stays-finished", K::WorkAfterFinish)
+            .on(&["the item reopened after the finish reads as reopened with its reason"]),
     ];
     ROWS
 }
