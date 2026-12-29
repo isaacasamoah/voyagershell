@@ -7,7 +7,11 @@ use std::collections::HashSet;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Line {
-    Reply { turn: String, text: SpokenText },
+    Reply {
+        turn: String,
+        text: SpokenText,
+        chat: String,
+    },
     ReadAloud(SpokenText),
     Said(Phrase),
 }
@@ -20,9 +24,9 @@ impl Line {
         }
     }
 
-    pub fn for_the_chat(&self) -> Option<&SpokenText> {
+    pub fn for_the_chat(&self) -> Option<&str> {
         match self {
-            Self::Reply { text, .. } => Some(text),
+            Self::Reply { chat, .. } => Some(chat),
             Self::ReadAloud(_) | Self::Said(_) => None,
         }
     }
@@ -36,10 +40,16 @@ pub struct Watcher {
 }
 
 fn line_for(turn: &Turn, message: &Message) -> Option<Line> {
-    let text = SpokenText::from_reply(message.aloud.as_ref().unwrap_or(&message.text))?;
+    let aloud = message.aloud.as_ref().unwrap_or(&message.text);
+    let text = SpokenText::from_reply(aloud)?;
+    let chat = match *aloud == message.text {
+        true => text.as_str(),
+        false => message.text.trim_end(),
+    };
     Some(match turn.kind {
         Kind::Spoken => Line::Reply {
             turn: turn.id.clone(),
+            chat: chat.to_owned(),
             text,
         },
         Kind::Typed | Kind::Chat | Kind::App => Line::ReadAloud(text),
@@ -308,10 +318,13 @@ mod tests {
 
     #[test]
     fn a_spoken_turn_is_read_aloud_once_with_or_without_the_mark() {
-        for words in [
-            "[vy] [aloud] Docked it.",
-            "[vy] Docked it.",
-            "[vy] An agent tidied up. [vy] [aloud] Docked it.",
+        for (words, chat) in [
+            ("[vy] [aloud] Docked it.", "Docked it."),
+            ("[vy] Docked it.", "Docked it."),
+            (
+                "[vy] [aloud] Docked it.\n\n[vy] Six tabs are open.",
+                "Docked it.\n\nSix tabs are open.",
+            ),
         ] {
             let (replies, mut watcher) = (Replies::default(), Watcher::default());
             spoken(&replies, text("p1", "m1", 0, true, words));
@@ -319,6 +332,7 @@ mod tests {
             let answer = Line::Reply {
                 turn: "p1".into(),
                 text: SpokenText::from_reply("Docked it.").unwrap(),
+                chat: chat.into(),
             };
             assert_eq!(lines, vec![answer], "{words}");
         }

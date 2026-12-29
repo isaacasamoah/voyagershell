@@ -114,7 +114,7 @@ pub(crate) fn unspoken(seam: &Seam, trace: &Trace, text: &str) {
 fn say(parts: &Parts, line: Line) {
     if !parts.seam.is_on() {
         if let Some(text) = line.for_the_chat() {
-            unspoken(&parts.seam, &parts.trace, text.as_str());
+            unspoken(&parts.seam, &parts.trace, text);
         }
         return;
     }
@@ -126,7 +126,7 @@ fn say(parts: &Parts, line: Line) {
         Err(reason) => {
             eprintln!("The reply could not be spoken: {reason}");
             if let Some(text) = line.for_the_chat() {
-                unspoken(&parts.seam, &parts.trace, text.as_str());
+                unspoken(&parts.seam, &parts.trace, text);
             }
             return;
         }
@@ -149,7 +149,7 @@ mod tests {
     use super::*;
     use crate::{
         voice::adapter::{Phase, Shared},
-        voice::speech::{Clip, Fault, Phrase, Piece, SpokenText, Standing},
+        voice::speech::{Clip, Fault, Phrase, Piece, Standing},
     };
     use std::{
         path::PathBuf,
@@ -318,7 +318,7 @@ mod tests {
         assert_eq!(queued.len(), 1);
         let reply = queued.into_iter().next().unwrap();
         assert_eq!(
-            reply.line.for_the_chat().map(SpokenText::as_str),
+            reply.line.for_the_chat(),
             Some("One two. Three four five! Six?")
         );
         assert_eq!(

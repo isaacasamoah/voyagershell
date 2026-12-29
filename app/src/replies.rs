@@ -104,10 +104,6 @@ impl Course {
         };
     }
 
-    fn ended_with(&self, words: &str) -> bool {
-        matches!(self.stopping(), Some(Stopping::Text(whole)) if whole.contains(words))
-    }
-
     fn reopen(&mut self) {
         *self = match self {
             Self::Open | Self::Stopped(_) => Self::Open,
@@ -374,7 +370,7 @@ impl Slot {
         let slot = match self.messages.iter().position(|seen| seen.id == message) {
             Some(slot) => slot,
             None => {
-                if !self.course.ended_with(&text) {
+                if self.carries_on_with(&text) {
                     self.course.reopen();
                 }
                 self.messages.push(Message {
@@ -403,6 +399,26 @@ impl Slot {
         }
     }
 
+    fn still_arriving(&self) -> Option<&str> {
+        let Some(Stopping::Text(whole)) = self.course.stopping() else {
+            return None;
+        };
+        let arrived = self
+            .messages
+            .iter()
+            .any(|message| message.complete && message.text.trim_end() == whole.trim_end());
+        (!arrived).then_some(whole)
+    }
+
+    fn carries_on_with(&self, words: &str) -> bool {
+        match self.course.stopping() {
+            Some(Stopping::Failed(_)) => false,
+            _ => self
+                .still_arriving()
+                .is_none_or(|whole| !whole.contains(words)),
+        }
+    }
+
     fn marker_missed(&mut self) -> bool {
         let Some(Stopping::Text(text)) = self.course.stopping() else {
             return false;
@@ -419,20 +435,17 @@ impl Slot {
     }
 
     fn view(&self) -> Turn {
-        let said_at_the_stop = match (self.messages.last(), self.course.stopping()) {
-            (Some(message), Some(Stopping::Text(whole)))
-                if !message.complete && whole.starts_with(&message.text) =>
-            {
-                Some((&message.id, whole))
-            }
-            _ => None,
-        };
+        let said_at_the_stop = self
+            .messages
+            .last()
+            .zip(self.still_arriving())
+            .filter(|(message, whole)| !message.complete && whole.starts_with(&message.text));
         let messages: Vec<Message> = self
             .messages
             .iter()
             .map(|message| {
                 let text = match said_at_the_stop {
-                    Some((id, whole)) if *id == message.id => whole,
+                    Some((last, whole)) if last.id == message.id => whole,
                     _ => &message.text,
                 };
                 Message {
@@ -653,7 +666,7 @@ mod tests {
         let replies = Replies::default();
         replies.spoken_arrived("t1");
         replies.accept_with(end("t1", "Docked it. Then renamed it."), |_| Kind::Spoken);
-        for (index, last, words) in [(0, false, "Docked it. "), (1, true, "Then renamed it.")] {
+        for (index, last, words) in [(1, true, "Then renamed it."), (0, false, "Docked it. ")] {
             replies.accept(chunk("t1", "m1", index, last, words));
             let turn = only(&replies);
             assert_eq!(turn.ending, stopped("Docked it. Then renamed it."));
@@ -663,13 +676,45 @@ mod tests {
     }
 
     #[test]
-    fn a_message_cut_short_keeps_its_own_words_when_its_turn_ends_with_an_earlier_one() {
-        for earlier in ["Let me check.", ""] {
+    fn a_turn_that_carries_on_with_the_words_it_ended_with_is_open_again() {
+        for opening in ["[vy] Done.\n\n", "[vy]\n", ""] {
             let replies = Replies::default();
-            replies.accept(chunk("t1", "m1", 0, true, "Let me check."));
-            replies.accept(chunk("t1", "m2", 0, false, "Two things are"));
-            replies.accept(end("t1", earlier));
-            assert_eq!(only(&replies).messages[1].text, "Two things are");
+            let first = "[vy] Done.\n\nThe build passed.";
+            replies.accept(chunk("t1", "m1", 0, true, first));
+            replies.accept(end("t1", first));
+            replies.accept(chunk("t1", "m2", 0, false, opening));
+            replies.accept(chunk("t1", "m2", 1, true, "The logs are clean."));
+            let turn = only(&replies);
+            assert_eq!(turn.ending, None, "{opening:?}");
+            assert!(turn.messages[1].text.ends_with("The logs are clean."));
+            assert!(!turn.messages[1].text.contains("The build passed."));
+        }
+    }
+
+    #[test]
+    fn a_message_that_arrives_after_its_turn_failed_leaves_it_failed() {
+        let replies = Replies::default();
+        replies.accept(ReplyEvent::TurnFailed {
+            turn: Some("t1".into()),
+            error: "rate_limit".into(),
+        });
+        replies.accept(chunk("t1", "m1", 0, true, "[vy] Reading it."));
+        let failed = Ending::Failed {
+            error: "rate_limit".into(),
+        };
+        assert_eq!(only(&replies).ending, Some(failed));
+    }
+
+    #[test]
+    fn a_message_cut_short_keeps_its_own_words_when_its_turn_ends_with_an_earlier_one() {
+        for earlier in ["Let me check.", "Two things are done."] {
+            for ending in [earlier, ""] {
+                let replies = Replies::default();
+                replies.accept(chunk("t1", "m1", 0, true, earlier));
+                replies.accept(chunk("t1", "m2", 0, false, "Two things are"));
+                replies.accept(end("t1", ending));
+                assert_eq!(only(&replies).messages[1].text, "Two things are");
+            }
         }
     }
 

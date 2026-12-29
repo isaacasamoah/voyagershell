@@ -200,6 +200,30 @@ fn a_chat_answer_whose_only_words_come_after_its_turn_ended_is_drawn_once_and_th
 }
 
 #[test]
+fn a_marked_chat_answer_is_drawn_once_when_its_turn_carries_on() {
+    let (chat, _, replies) = chat(StandIn::default());
+    let docked = "[vy] [aloud] Docked it.";
+    replies.accept_with(part("p1", 0, true, docked), |_| Kind::Chat);
+    replies.accept(end("p1", docked));
+    let times_drawn = || {
+        let drawn = answers(&chat);
+        drawn.iter().filter(|text| *text == "Docked it.").count()
+    };
+    assert_eq!(times_drawn(), 1);
+    let checked = "[vy] I checked it too.";
+    replies.accept(ReplyEvent::Text {
+        turn: "p1".into(),
+        message: "p1-second".into(),
+        index: 0,
+        last: true,
+        text: checked.into(),
+    });
+    assert_eq!(times_drawn(), 1);
+    replies.accept(end("p1", checked));
+    assert_eq!(times_drawn(), 1);
+}
+
+#[test]
 fn a_marked_message_from_before_the_chat_started_is_never_drawn() {
     let replies = Replies::default();
     replies.accept_with(part("p1", 0, true, "[vy] [aloud] An old result."), |_| {

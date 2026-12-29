@@ -1,8 +1,8 @@
 diff --git a/app/src/voice/reply.rs b/app/src/voice/reply.rs
-index 3c38ae40a..9df2ec03e 100644
+index 8ea591f0f..e52466273 100644
 --- a/app/src/voice/reply.rs
 +++ b/app/src/voice/reply.rs
-@@ -68,7 +68,7 @@ impl Watcher {
+@@ -78,7 +78,7 @@ impl Watcher {
  
      fn unsaid<'a>(&self, turn: &'a Turn) -> impl Iterator<Item = &'a Message> {
          turn.finished().filter(move |message| {

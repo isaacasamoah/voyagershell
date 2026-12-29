@@ -53,6 +53,7 @@ fn answer(text: &str) -> Line {
     Line::Reply {
         turn: "p1".into(),
         text: SpokenText::from_reply(text).unwrap(),
+        chat: text.into(),
     }
 }
 

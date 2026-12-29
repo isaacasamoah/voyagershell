@@ -1,5 +1,5 @@
 diff --git a/app/src/voice/layer.rs b/app/src/voice/layer.rs
-index d776e1981..724fe4b0c 100644
+index 1d621261d..d162448a2 100644
 --- a/app/src/voice/layer.rs
 +++ b/app/src/voice/layer.rs
 @@ -405,10 +405,26 @@ impl Exchange<'_> {

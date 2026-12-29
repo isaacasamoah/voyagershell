@@ -70,9 +70,11 @@ impl Record {
                 _ => None,
             };
             for (message, aloud) in turn.marked() {
-                let drawn_at_the_end =
-                    turn.in_chat && (turn.ending.is_none() || last_words == Some(&message.text));
-                if !drawn_at_the_end && self.read_aloud.insert(message_key(turn, message)) {
+                if turn.in_chat && turn.ending.is_none() {
+                    continue;
+                }
+                let drawn_at_the_end = turn.in_chat && last_words == Some(&message.text);
+                if self.read_aloud.insert(message_key(turn, message)) && !drawn_at_the_end {
                     self.push(next(), Role::Assistant, aloud.trim_end());
                     drawn = true;
                 }
