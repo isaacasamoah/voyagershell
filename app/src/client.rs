@@ -73,6 +73,10 @@ enum Message {
         asked: Vec<VesselId>,
         reply: async_channel::Sender<Vec<VesselId>>,
     },
+    VesselCwd {
+        id: VesselId,
+        reply: async_channel::Sender<Option<String>>,
+    },
     ContextFacts {
         reply: async_channel::Sender<Result<voyager_contract::context::Facts, String>>,
     },
@@ -252,6 +256,7 @@ impl Message {
             | Self::Relisted { .. }
             | Self::Launches { .. }
             | Self::ClosedAmong { .. }
+            | Self::VesselCwd { .. }
             | Self::ContextFacts { .. }
             | Self::WorkspaceObservation { .. }
             | Self::WorkspaceChanges { .. }
@@ -618,6 +623,15 @@ impl Client {
             .recv()
             .await
             .map_err(|_| "Workspace layout read was not confirmed".to_owned())
+    }
+
+    pub async fn vessel_cwd(&self, id: VesselId) -> Option<String> {
+        let (reply, receive) = async_channel::bounded(1);
+        self.sender
+            .send(Message::VesselCwd { id, reply })
+            .await
+            .ok()?;
+        receive.recv().await.ok()?
     }
 
     pub async fn context_facts(&self) -> Result<voyager_contract::context::Facts, String> {

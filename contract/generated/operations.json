@@ -479,6 +479,83 @@
           "parameters": [],
           "returns": "object"
         }
+      },
+      {
+        "name": "folder",
+        "shape": {
+          "kind": "sync",
+          "parameters": [],
+          "returns": "text"
+        }
+      },
+      {
+        "name": "read",
+        "shape": {
+          "kind": "sync",
+          "parameters": [
+            {
+              "name": "program",
+              "ty": "text",
+              "maxBytes": null
+            },
+            {
+              "name": "args",
+              "ty": {
+                "list": "text"
+              },
+              "maxBytes": null
+            },
+            {
+              "name": "folder",
+              "ty": "text",
+              "maxBytes": null
+            }
+          ],
+          "returns": "text"
+        }
+      },
+      {
+        "name": "output",
+        "shape": {
+          "kind": "async",
+          "parameters": [
+            {
+              "name": "id",
+              "ty": "text",
+              "maxBytes": null
+            }
+          ],
+          "returns": {
+            "record": [
+              {
+                "name": "output",
+                "ty": "text"
+              },
+              {
+                "name": "error",
+                "ty": "text"
+              },
+              {
+                "name": "end",
+                "ty": "life"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "name": "cancel",
+        "shape": {
+          "kind": "sync",
+          "parameters": [
+            {
+              "name": "id",
+              "ty": "text",
+              "maxBytes": null
+            }
+          ],
+          "returns": "void"
+        }
       }
     ]
   }

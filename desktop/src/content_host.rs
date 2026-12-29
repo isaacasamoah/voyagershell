@@ -129,7 +129,11 @@ impl Host {
         let found = Found::of(&installed);
         let view: AnyView = match installed {
             Ok(InstalledType::Script(folder)) => {
-                cx.new(|cx| ScriptVessel::new(vessel, folder, cx)).into()
+                let workspace = client.clone();
+                let of = vessel.clone();
+                let cwd = async move { workspace.vessel_cwd(of).await.unwrap_or_default() };
+                cx.new(|cx| ScriptVessel::new(vessel, folder, cwd, cx))
+                    .into()
             }
             Ok(InstalledType::Manifest(manifest)) => cx
                 .new(|cx| ManifestView::new(vessel, Ok(*manifest), client, cx))

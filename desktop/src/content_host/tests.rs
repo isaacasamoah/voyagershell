@@ -28,6 +28,15 @@ export default class extends View {
 }
 "#;
 
+const NAMES_ITS_FOLDER: &str = r#"
+import { View, div } from "gpui-kit";
+import { Marker } from "voyager_native";
+import { folder } from "vessel";
+export default class extends View {
+  render() { return div().size_full().child(Marker.new("vessel-part", "still", folder())); }
+}
+"#;
+
 struct Session(String);
 
 impl Drop for Session {
@@ -386,6 +395,28 @@ fn a_vessel_follows_its_package_out_and_back() {
         scene
             .until(cx, "the script drawing again", |_| {
                 scene.says(Role::VesselPart, "drawn")
+            })
+            .await;
+    });
+}
+
+#[test]
+fn a_script_vessels_folder_is_the_one_the_workspace_holds_for_it() {
+    run("folder", async |scene, cx| {
+        let vessel = scene.placement.vessel.clone();
+        let layout = call(&scene.client, 0, Action::Inspect).layout;
+        let held = layout.vessels.iter().find(|held| held.id == vessel);
+        let cwd = held.unwrap().cwd.clone();
+        assert!(!cwd.is_empty());
+        fs::write(
+            scene.profile.join("vessels/still/main.js"),
+            NAMES_ITS_FOLDER,
+        )
+        .unwrap();
+        scene.started(&vessel, cx).await;
+        scene
+            .until(cx, "the script naming its folder", |_| {
+                scene.says(Role::VesselPart, &cwd)
             })
             .await;
     });

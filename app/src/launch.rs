@@ -1,6 +1,10 @@
 use std::{collections::HashSet, io::Read as _, path::Path};
 use voyager_contract::launch::{Catalog, Launch, LaunchSettings};
 
+pub mod program;
+#[cfg(unix)]
+pub mod reading;
+
 pub(crate) const VOYAGER_ENTRY: &str = "voyager";
 
 pub fn load(path: &Path) -> Result<LaunchSettings, String> {

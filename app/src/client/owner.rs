@@ -405,6 +405,10 @@ impl Owner {
             Message::ClosedAmong { asked, reply } => {
                 let _ = reply.try_send(crate::panels::closed_among(&self.layout, asked));
             }
+            Message::VesselCwd { id, reply } => {
+                let vessel = self.layout.vessels.iter().find(|vessel| vessel.id == id);
+                let _ = reply.try_send(vessel.map(|vessel| vessel.cwd.clone()));
+            }
             Message::ContextFacts { reply } => {
                 let _ = reply.try_send(crate::context::capture(
                     &self.layout,

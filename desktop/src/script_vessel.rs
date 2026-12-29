@@ -1,4 +1,5 @@
 use std::{
+    future::Future,
     path::{Path, PathBuf},
     rc::Rc,
     time::{Duration, Instant},
@@ -23,6 +24,10 @@ use crate::{
     load_guard::LoadGuard,
     source_snapshot::source_snapshot,
 };
+
+use programs::Programs;
+
+mod programs;
 
 const WATCH_EVERY: Duration = Duration::from_millis(250);
 const CALL_LIMIT: Duration = Duration::from_secs(1);
@@ -56,6 +61,7 @@ impl Source {
 struct Running {
     view: Entity<ScriptView>,
     engine: Rc<ShellRuntime>,
+    programs: Rc<Programs>,
     struck: u32,
     struck_at: Instant,
 }
@@ -73,11 +79,15 @@ fn components() -> Result<FrozenComponentRegistry> {
     Ok(registry.freeze()?)
 }
 
-fn policy(package: &VesselPackage, focus: &FocusHandle) -> Result<Policy> {
+fn policy(
+    package: &VesselPackage,
+    focus: &FocusHandle,
+    programs: &Rc<Programs>,
+    cwd: &str,
+) -> Result<Policy> {
     let data = object(&package.data);
-    let vessel = Bridge::new(&operations::VESSEL)
-        .function("data", move |_| Ok(data.clone()))
-        .finish()?;
+    let vessel = Bridge::new(&operations::VESSEL).function("data", move |_| Ok(data.clone()));
+    let vessel = programs::bind(vessel, programs, cwd.to_owned()).finish()?;
     Ok(Policy::new()
         .with_focus_scope(focus.clone())
         .with_host_module(vessel)?)
@@ -87,6 +97,7 @@ impl Running {
     fn start(
         folder: &Path,
         source: &Source,
+        cwd: &str,
         focus: &FocusHandle,
         window: &mut Window,
         cx: &mut App,
@@ -97,15 +108,17 @@ impl Running {
             .map_err(|error| format!("{error:#}"))?;
         engine.set_limits(limits(1));
         engine.set_editor_files(false);
+        let programs = Rc::default();
         let view = read_script_package(folder)
             .map_err(anyhow::Error::msg)
-            .and_then(|package| policy(&package, focus))
+            .and_then(|package| policy(&package, focus, &programs, cwd))
             .and_then(|policy| Self::mount(&engine, folder, policy, window, cx))
             .map_err(|error| format!("{error:#}"))?;
         engine.set_limits(limits(STRIKES));
         Ok(Self {
             view,
             engine,
+            programs,
             struck: 0,
             struck_at: Instant::now(),
         })
@@ -155,6 +168,7 @@ impl Running {
 pub(crate) struct ScriptVessel {
     id: VesselId,
     folder: PathBuf,
+    cwd: String,
     focus: FocusHandle,
     standing_in_for: Option<WeakFocusHandle>,
     running: Option<Running>,
@@ -164,8 +178,16 @@ pub(crate) struct ScriptVessel {
     _watch: Task<()>,
 }
 
-fn watch(folder: PathBuf, cx: &mut Context<ScriptVessel>) -> Task<()> {
+fn watch(
+    folder: PathBuf,
+    cwd: impl Future<Output = String> + 'static,
+    cx: &mut Context<ScriptVessel>,
+) -> Task<()> {
     cx.spawn(async move |vessel, cx| {
+        let cwd = cwd.await;
+        if vessel.update(cx, |vessel, _| vessel.cwd = cwd).is_err() {
+            return;
+        }
         let mut previous = None;
         loop {
             let read = {
@@ -202,17 +224,30 @@ fn stopped_words(last: Refusal, problem: Option<&str>) -> String {
 }
 
 impl ScriptVessel {
-    pub(crate) fn new(id: VesselId, folder: PathBuf, cx: &mut Context<Self>) -> Self {
+    pub(crate) fn new(
+        id: VesselId,
+        folder: PathBuf,
+        cwd: impl Future<Output = String> + 'static,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        cx.on_app_quit(|vessel, _| {
+            if let Some(running) = &vessel.running {
+                running.programs.stop();
+            }
+            std::future::ready(())
+        })
+        .detach();
         Self {
             id,
             folder: folder.clone(),
+            cwd: String::new(),
             focus: cx.focus_handle(),
             standing_in_for: None,
             running: None,
             latest: None,
             waiting: false,
             problem: None,
-            _watch: watch(folder, cx),
+            _watch: watch(folder, cwd, cx),
         }
     }
 
@@ -240,7 +275,7 @@ impl ScriptVessel {
         self.waiting = false;
         let began = Instant::now();
         let typed_in = window.focused(cx);
-        match Running::start(&self.folder, source, &self.focus, window, cx) {
+        match Running::start(&self.folder, source, &self.cwd, &self.focus, window, cx) {
             Ok(running) => {
                 self.running = Some(running);
                 self.problem = None;
