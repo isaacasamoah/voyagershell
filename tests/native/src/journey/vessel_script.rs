@@ -5,7 +5,7 @@ use crate::inspection::Target;
 use crate::native::{Native, Terminal};
 use anyhow::{Context as _, Result, ensure};
 use std::fs;
-use voyager_contract::VesselId;
+use voyager_contract::{RenameTarget, VesselId};
 
 cases! {
     Opens => "a-script-package-is-offered-by-name-opens-draws-and-counts" setup,
@@ -13,6 +13,7 @@ cases! {
     BrokenEdit serves Principle::WorkIsNeverLost => "a-broken-edit-keeps-the-last-good-version-usable-and-says-what-is-wrong",
     StuckScript serves Principle::ResponsiveAtAnyLoad => "an-endless-loop-is-stopped-with-a-reason-while-typing-beside-it-stays-quick",
     BadPackage => "a-wrong-field-in-vessel-json-is-named-on-screen",
+    Closing serves Principle::ResponsiveAtAnyLoad => "closing-a-vessel-ends-its-script-and-reopening-starts-it-again",
 }
 
 pub const CONTROL: Case = Case::LiveEdit;
@@ -217,5 +218,49 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
                 draws(native, &vessel, &running),
             )
             .observed("problem", said)
+    })?;
+    cases.check(native, Case::Closing, |native| {
+        let first = drawn(native)?;
+        let counted = counts(native, &first)?;
+        let kept = drawn(native)?;
+        let (voyage, fleet, panel) =
+            native.observe("the script Vessel's place in its Fleet", |seen| {
+                seen.document.voyages.iter().find_map(|voyage| {
+                    voyage.fleets.iter().find_map(|fleet| {
+                        fleet
+                            .placements
+                            .iter()
+                            .find(|panel| panel.vessel == vessel)
+                            .map(|panel| (voyage.id.clone(), fleet.id.clone(), panel.id.clone()))
+                    })
+                })
+            })?;
+        native.click(&Target::create_fleet(&voyage))?;
+        native.click(&Target::worker("terminal"))?;
+        native.observe("another Fleet drawn without the script Vessel", |seen| {
+            (seen.document.selected_fleet.as_ref() != Some(&fleet)
+                && !seen.shows(&Target::vessel_part(TYPE)))
+            .then_some(())
+        })?;
+        native.click(&Target::name(&RenameTarget::Fleet { id: fleet }))?;
+        let returned = drawn(native)?;
+        native.hover(&Target::name(&RenameTarget::Vessel { id: panel.clone() }))?;
+        native.click(&Target::close_panel(&panel))?;
+        native.observe("the closed script Vessel gone from the screen", |seen| {
+            (!seen.shows(&Target::vessel_part(TYPE))).then_some(())
+        })?;
+        open_picker(native, &terminal)?;
+        native.click(&Target::HIDDEN_PANELS)?;
+        native.click(&Target::reopen_panel(&panel))?;
+        Verdict::new()
+            .expect(
+                "the count was kept while its Fleet was out of sight",
+                counted && returned == kept,
+            )
+            .expect(
+                "reopening the closed Vessel started its script again from 0",
+                draws(native, &vessel, &first),
+            )
+            .observed("count before leaving", kept)
     })
 }

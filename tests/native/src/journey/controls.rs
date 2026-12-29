@@ -477,6 +477,8 @@ pub(super) fn vessel_script() -> Controls<super::vessel_script::Case> {
         Control::of("vessel-script-limits", K::StuckScript).on(&[
             "the endless loop was stopped with its reason and a Reload button inside the Vessel",
         ]),
+        Control::of("vessel-script-closed-keeps-view", K::Closing)
+            .on(&["reopening the closed Vessel started its script again from 0"]),
     ];
     ROWS
 }
