@@ -124,17 +124,12 @@ impl Owner {
         })
     }
 
-    fn package_path(&self, type_id: &str) -> Result<PathBuf, String> {
-        let name = self
-            .registry
-            .folder(type_id)
-            .ok_or("This Vessel type has no removable package")?;
-        Ok(self
-            .root
+    fn package_path(&self, folder: &str) -> PathBuf {
+        self.root
             .parent()
             .expect("profile root")
             .join("vessels")
-            .join(name))
+            .join(folder)
     }
 
     fn manifest_entry(
@@ -190,11 +185,11 @@ impl Owner {
     }
 
     pub fn remove_package(&mut self, type_id: &str) -> Result<(), String> {
-        package::remove(&self.package_path(type_id)?)
+        package::remove(&self.package_path(&self.registry.removable(type_id)?))
     }
 
     pub fn restore_package(&mut self, type_id: &str) -> Result<(), String> {
-        package::restore(&self.package_path(type_id)?)
+        package::restore(&self.package_path(&self.registry.restorable(type_id)?))
     }
 }
 

@@ -321,7 +321,38 @@ mod tests {
             assert_eq!(script(&owner, "flag").unwrap(), "Counter");
             owner.remove_package("flag").unwrap();
             assert!(works(&owner), "{folder} beside a removed script");
+            let refused = owner.remove_package("flag").unwrap_err();
+            assert!(works(&owner), "{folder} after a second Remove: {refused}");
+            assert!(
+                refused.contains("\"flag\"") && refused.contains(&format!("\"{folder}\"")),
+                "{refused}"
+            );
+            owner.restore_package("flag").unwrap();
+            assert_eq!(script(&owner, "flag").unwrap(), "Counter");
         }
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_script_named_for_a_removed_manifest_type_can_be_removed_too() {
+        let profile = Profile::new("both-removed");
+        let dir = profile.0.join("vessels/older");
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(
+            dir.join("manifest.json"),
+            include_str!("../../../content/examples/flag.json"),
+        )
+        .unwrap();
+        fs::write(dir.join("view.vx"), "").unwrap();
+        let mut owner = Owner::open(&profile.0).unwrap();
+        owner.remove_package("flag").unwrap();
+        profile.package("flag", COUNTER);
+        assert_eq!(script(&owner, "flag").unwrap(), "Counter");
+        owner.remove_package("flag").unwrap();
+        owner.restore_package("flag").unwrap();
+        assert_eq!(script(&owner, "flag").unwrap(), "Counter");
+        owner.restore_package("older").unwrap();
+        assert!(profile.0.join("vessels/older").exists());
     }
 
     #[test]
