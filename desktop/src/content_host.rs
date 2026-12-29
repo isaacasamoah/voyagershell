@@ -1,18 +1,16 @@
-use std::{
-    cell::RefCell,
-    collections::HashMap,
-    rc::{Rc, Weak},
-};
+use std::{cell::RefCell, collections::HashMap, rc::Rc};
 
 use gpui::{
-    AnyElement, AnyView, App, AppContext as _, ElementId, IntoElement as _, ParentElement as _,
+    AnyElement, AnyView, App, AppContext as _, IntoElement as _, ParentElement as _,
     StyleRefinement, Styled as _, Window, div,
 };
 use gpui_shell::{HostError, HostModule, HostValue};
 use voyager_app::{client::Client, content::InstalledType};
 use voyager_contract::{VesselId, operations};
 
-use crate::{bridge::Bridge, manifest_view::ManifestView, script_vessel::ScriptVessel};
+use crate::{
+    bridge::Bridge, manifest_view::ManifestView, on_screen::OnScreen, script_vessel::ScriptVessel,
+};
 
 #[derive(Clone, Copy, PartialEq)]
 enum Found {
@@ -35,7 +33,7 @@ struct Opened {
     type_id: String,
     found: Found,
     view: AnyView,
-    shown: Rc<()>,
+    shown: OnScreen,
 }
 
 pub(crate) fn kept(view: AnyView, window: &Window) -> AnyElement {
@@ -49,16 +47,6 @@ fn kept_unless(accessibility: bool, view: AnyView) -> AnyElement {
         view.cached(StyleRefinement::default().size_full())
             .into_any_element()
     }
-}
-
-pub(crate) fn mark_drawn(id: String, shown: &Rc<()>, window: &mut Window) {
-    window.with_global_id(ElementId::Name(id.into()), |element, window| {
-        window.with_element_state(element, |_: Option<Rc<()>>, _| ((), shown.clone()));
-    });
-}
-
-pub(crate) fn is_drawn(shown: &Weak<()>) -> bool {
-    shown.strong_count() > 1
 }
 
 #[derive(Clone)]
@@ -99,7 +87,7 @@ impl Host {
         self.opened
             .borrow()
             .values()
-            .any(|opened| opened.found == Found::Script && is_drawn(&Rc::downgrade(&opened.shown)))
+            .any(|opened| opened.found == Found::Script && opened.shown.watch().now())
     }
 
     pub(crate) fn look_up_again(&self) {
@@ -126,7 +114,7 @@ impl Host {
         let Opened {
             found, view, shown, ..
         } = &opened[&id];
-        mark_drawn(id, shown, window);
+        shown.mark(id, window);
         if drawn_before && *found == Found::Script {
             kept(view.clone(), window)
         } else {
@@ -139,13 +127,13 @@ impl Host {
         let client = self.client.clone();
         let installed = self.client.vessel_types().installed(type_id);
         let found = Found::of(&installed);
-        let shown = Rc::<()>::default();
+        let shown = OnScreen::default();
         let view: AnyView = match installed {
             Ok(InstalledType::Script(folder)) => {
                 let workspace = client.clone();
                 let of = vessel.clone();
                 let cwd = async move { workspace.vessel_cwd(of).await.unwrap_or_default() };
-                let shown = Rc::downgrade(&shown);
+                let shown = shown.watch();
                 cx.new(|cx| ScriptVessel::new(vessel, folder, cwd, shown, cx))
                     .into()
             }

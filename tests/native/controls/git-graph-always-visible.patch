@@ -1,13 +1,12 @@
-diff --git a/desktop/src/content_host.rs b/desktop/src/content_host.rs
-index f86912ee2..eb3b5e60d 100644
---- a/desktop/src/content_host.rs
-+++ b/desktop/src/content_host.rs
-@@ -58,7 +58,7 @@ pub(crate) fn mark_drawn(id: String, shown: &Rc<()>, window: &mut Window) {
- }
+diff --git a/desktop/src/on_screen.rs b/desktop/src/on_screen.rs
+index 849643a9f..ab5b650a0 100644
+--- a/desktop/src/on_screen.rs
++++ b/desktop/src/on_screen.rs
+@@ -22,6 +22,6 @@ impl OnScreen {
  
- pub(crate) fn is_drawn(shown: &Weak<()>) -> bool {
--    shown.strong_count() > 1
-+    shown.strong_count() > 0
+ impl OnScreenWatch {
+     pub(crate) fn now(&self) -> bool {
+-        self.0.strong_count() > 1
++        self.0.strong_count() > 0
+     }
  }
- 
- #[derive(Clone)]

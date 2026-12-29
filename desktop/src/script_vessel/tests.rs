@@ -1,8 +1,5 @@
 use super::{STRUCK, ScriptVessel, components};
-use crate::{
-    content_host::{kept, mark_drawn},
-    inspect,
-};
+use crate::{content_host::kept, inspect, on_screen::OnScreen};
 use gpui::{
     AnyWindowHandle, AppContext as _, AsyncApp, Bounds, Context, Entity, FocusHandle,
     InteractiveElement as _, IntoElement, Keystroke, Modifiers, MouseButton, MouseDownEvent,
@@ -93,7 +90,7 @@ export default class extends View {{
 
 struct Stage {
     vessels: Vec<Entity<ScriptVessel>>,
-    shown: Vec<Rc<()>>,
+    shown: Vec<OnScreen>,
     hidden: bool,
     width: f32,
     terminal: FocusHandle,
@@ -113,7 +110,7 @@ impl Render for Stage {
             .size_full()
             .flex()
             .children(drawn.iter().zip(&self.shown).map(|(vessel, shown)| {
-                mark_drawn(vessel.entity_id().to_string(), shown, window);
+                shown.mark(vessel.entity_id().to_string(), window);
                 div()
                     .w(px(self.width))
                     .h_full()
@@ -349,7 +346,7 @@ fn run(name: &str, scripts: &[Script], steps: impl AsyncFnOnce(Scene, &mut Async
                     },
                     move |window, cx| {
                         inspect::install(Some(frames), window, cx);
-                        let shown: Vec<Rc<()>> = folders.iter().map(|_| Rc::default()).collect();
+                        let shown: Vec<_> = folders.iter().map(|_| OnScreen::default()).collect();
                         let vessels = folders
                             .iter()
                             .zip(&shown)
@@ -357,7 +354,7 @@ fn run(name: &str, scripts: &[Script], steps: impl AsyncFnOnce(Scene, &mut Async
                                 let id = VesselId((*folder).into());
                                 let path = folder_root.join(folder);
                                 let cwd = folder_root.to_str().unwrap().to_owned();
-                                let shown = Rc::downgrade(shown);
+                                let shown = shown.watch();
                                 cx.new(|cx| ScriptVessel::new(id, path, ready(cwd), shown, cx))
                             })
                             .collect();

@@ -1,7 +1,7 @@
 use std::{
     future::Future,
     path::{Path, PathBuf},
-    rc::{Rc, Weak},
+    rc::Rc,
     time::{Duration, Instant},
 };
 
@@ -20,9 +20,9 @@ use voyager_contract::{VesselId, inspection::Role, operations};
 
 use crate::{
     bridge::{Bridge, object},
-    content_host::is_drawn,
     inspect,
     load_guard::LoadGuard,
+    on_screen::OnScreenWatch,
     source_snapshot::source_snapshot,
 };
 
@@ -85,12 +85,12 @@ fn policy(
     focus: &FocusHandle,
     programs: &Rc<Programs>,
     cwd: &str,
-    shown: Weak<()>,
+    shown: OnScreenWatch,
 ) -> Result<Policy> {
     let data = object(&package.data);
     let vessel = Bridge::new(&operations::VESSEL)
         .function("data", move |_| Ok(data.clone()))
-        .function("visible", move |_| Ok(HostValue::from(is_drawn(&shown))));
+        .function("visible", move |_| Ok(HostValue::from(shown.now())));
     let vessel = programs::bind(vessel, programs, cwd.to_owned()).finish()?;
     Ok(Policy::new()
         .with_focus_scope(focus.clone())
@@ -102,7 +102,7 @@ impl Running {
         folder: &Path,
         source: &Source,
         cwd: &str,
-        shown: Weak<()>,
+        shown: OnScreenWatch,
         focus: &FocusHandle,
         window: &mut Window,
         cx: &mut App,
@@ -174,7 +174,7 @@ pub(crate) struct ScriptVessel {
     id: VesselId,
     folder: PathBuf,
     cwd: String,
-    shown: Weak<()>,
+    shown: OnScreenWatch,
     focus: FocusHandle,
     standing_in_for: Option<WeakFocusHandle>,
     running: Option<Running>,
@@ -234,7 +234,7 @@ impl ScriptVessel {
         id: VesselId,
         folder: PathBuf,
         cwd: impl Future<Output = String> + 'static,
-        shown: Weak<()>,
+        shown: OnScreenWatch,
         cx: &mut Context<Self>,
     ) -> Self {
         cx.on_app_quit(|vessel, _| {
