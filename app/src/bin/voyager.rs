@@ -301,7 +301,7 @@ fn main() -> ExitCode {
     if matches!(arguments.as_slice(), [flag] if flag == "--skill") {
         match voyager_app::launch::command_path() {
             Some(path) => print!(
-                "This command is at {}. Run it by that full path when `voyager` is not on PATH, for example in a program started with `hc run`.\n\n",
+                "This command is at {}. Run it by that full path when `voyager` is not on PATH.\n\n",
                 path.display()
             ),
             None => print!(""),
