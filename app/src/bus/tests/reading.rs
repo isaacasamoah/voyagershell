@@ -35,12 +35,11 @@ pub(super) fn heading(bus: &Bus) -> String {
     printed["picture"][0].as_str().unwrap().to_owned()
 }
 
-fn off_the_canvas(layout: &Arc<Layout>, vessel: &str) -> Arc<Layout> {
+fn after(layout: &Arc<Layout>, action: Action) -> Arc<Layout> {
     let mut model = crate::workspace::Model {
         layout: Layout::clone(layout),
     };
-    let id = PlacementId(format!("portal-{vessel}"));
-    model.apply(Action::RemovePlacement { id }).unwrap();
+    model.apply(action).unwrap();
     Arc::new(model.layout)
 }
 
@@ -124,13 +123,37 @@ fn a_vessel_taken_off_the_canvas_keeps_its_name_and_is_not_placed() {
     sent(&bus, &author(), &one("done-with"));
     sent(&bus, &author(), &finish("done-with"));
     assert_eq!(ids(&bus, None), ["done-with"]);
-    bus.follow(&off_the_canvas(&seats, "vessel-12"));
+    let id = PlacementId("portal-vessel-12".into());
+    bus.follow(&after(&seats, Action::RemovePlacement { id }));
     assert_eq!(ids(&bus, None), Vec::<String>::new());
     sent(&bus, &author(), &one("open"));
     assert_eq!(
         lines(&bus, None)["picture"],
         json!(["graph-design (vessel-12): Git graph, round one (open), 0 of 1 done, not placed"])
     );
+}
+
+#[test]
+fn a_vessel_in_a_closed_fleet_or_voyage_is_not_placed() {
+    let profile = Profile::new();
+    let bus = profile.open();
+    let seats = canvas(&[("vessel-12", "graph-design")]);
+    let voyage = &seats.voyages[0];
+    let fleet = voyage.fleets[0].id.clone();
+    let voyage_id = voyage.id.clone();
+    bus.follow(&seats);
+    for (seat, plan) in [
+        (&voyage.fleets[0].placements[0], "fleet"),
+        (&voyage.portals[0], "portal"),
+    ] {
+        sent(&bus, &bus.sender(&seat.vessel), &one(plan));
+        sent(&bus, &bus.sender(&seat.vessel), &finish(plan));
+    }
+    assert_eq!(ids(&bus, None), ["portal", "fleet"]);
+    bus.follow(&after(&seats, Action::CloseFleet { id: fleet }));
+    assert_eq!(ids(&bus, None), ["portal"]);
+    bus.follow(&after(&seats, Action::CloseVoyage { id: voyage_id }));
+    assert_eq!(ids(&bus, None), Vec::<String>::new());
 }
 
 #[test]

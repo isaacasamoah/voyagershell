@@ -301,12 +301,15 @@ pub(super) fn seat<'a>(layout: &'a Layout, vessel: &VesselId) -> Option<(&'a Pla
     layout
         .containers()
         .flat_map(|voyage| {
-            let fleets = voyage.fleets.iter().map(Group::of_fleet);
-            fleets.chain(Group::of_portals(voyage))
+            let fleets = voyage.fleets.iter();
+            let fleets = fleets.map(|fleet| (Group::of_fleet(fleet), fleet.closed));
+            fleets
+                .chain(Group::of_portals(voyage).map(|portals| (portals, false)))
+                .map(|(group, closed)| (group, closed || voyage.closed))
         })
-        .flat_map(|group| {
+        .flat_map(|(group, closed)| {
             let seats = group.members.iter();
-            seats.map(move |seat| (seat, group.placed(&seat.id)))
+            seats.map(move |seat| (seat, !closed && group.placed(&seat.id)))
         })
         .filter(|(seat, _)| &seat.vessel == vessel)
         .max_by_key(|(_, placed)| *placed)
