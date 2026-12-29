@@ -69,9 +69,10 @@ mod tests {
         let directory =
             std::env::temp_dir().join(format!("voyager-source-snapshot-{}", std::process::id()));
         fs::create_dir(&directory).unwrap();
-        fs::write(directory.join("main.js"), b"one").unwrap();
+        let long = |end: &str| format!("{}{end}", " ".repeat(1 << 20));
+        fs::write(directory.join("main.js"), long("one")).unwrap();
         let initial = source_snapshot(&directory).unwrap();
-        fs::write(directory.join("main.js"), b"two").unwrap();
+        fs::write(directory.join("main.js"), long("two")).unwrap();
         let edited = source_snapshot(&directory).unwrap();
         fs::write(directory.join("helper.mjs"), b"helper").unwrap();
         let added = source_snapshot(&directory).unwrap();

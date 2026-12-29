@@ -185,8 +185,10 @@ fn the_apps_own_text_fields_leave_the_keyboard_where_the_person_types() {
                 "if (true) return div().flex().flex_col().size_full()
                   .child(div().h(20).child(
                     Marker.new('vessel-part', 'counter', `search ${{this.count}} [${{this.text.value()}}]`)))
-                  .child(div().id('find').h(20).on_click((_event, cx) => {{
-                    this.text.set_value(''); this.text.focus(); cx.notify(); }}))
+                  .child(div().id('find').h(20)
+                    .on_hover((_over, cx) => {{ this.text.focus(); this.count = 200; cx.notify(); }})
+                    .on_click((_event, cx) => {{
+                      this.text.set_value(''); this.text.focus(); cx.notify(); }}))
                   .child({kind}.new(this.text));"
             )
             .leak(),
@@ -222,6 +224,20 @@ fn the_apps_own_text_fields_leave_the_keyboard_where_the_person_types() {
                     scene.key(cx);
                     scene.shows(cx, "counter", "search 100 [a]").await;
                     assert_eq!(scene.typed.get(), 2);
+
+                    let field = cx
+                        .update_window(scene.window, |_, window, cx| window.focused(cx))
+                        .unwrap()
+                        .unwrap();
+                    scene.focus_terminal(cx);
+                    scene.hover(cx, point(px(50.), px(30.)));
+                    scene.shows(cx, "counter", "search 200 [a]").await;
+                    scene.key(cx);
+                    assert_eq!(scene.typed.get(), 3);
+                    cx.update_window(scene.window, |_, window, cx| window.focus(&field, cx))
+                        .unwrap();
+                    scene.stroke(cx, "b");
+                    scene.shows(cx, "counter", "search 200 [ab]").await;
                 },
             );
         }

@@ -317,6 +317,13 @@ mod tests {
             };
             profile.package("flag", r#"{"name": 3}"#);
             assert!(works(&owner), "{folder} beside a script that never loaded");
+            owner.remove_package("flag").unwrap();
+            assert!(
+                owner.require_available("flag").is_err(),
+                "Remove took the broken script and left {folder} working"
+            );
+            owner.restore_package("flag").unwrap();
+            assert!(works(&owner), "{folder} restored beside a broken script");
             profile.package("flag", COUNTER);
             assert_eq!(script(&owner, "flag").unwrap(), "Counter");
             owner.remove_package("flag").unwrap();
