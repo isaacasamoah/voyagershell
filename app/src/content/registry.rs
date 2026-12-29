@@ -60,6 +60,14 @@ impl Entry {
         }
     }
 
+    fn works(&self) -> bool {
+        !self.removed
+            && matches!(
+                self.listing,
+                Listing::Manifest(Some(_)) | Listing::Script(Some(_))
+            )
+    }
+
     pub(crate) fn into_manifest(self) -> Result<Box<Manifest>, String> {
         if self.removed {
             return Err("Vessel package is removed".into());
@@ -212,7 +220,9 @@ impl Registry {
         }
         let mut owners: BTreeMap<String, String> = packages
             .iter()
-            .filter(|(_, package)| matches!(package.listing, Listing::Script(_)))
+            .filter(|(_, package)| {
+                !package.removed && matches!(package.listing, Listing::Script(Some(_)))
+            })
             .map(|(folder, _)| (folder.clone(), folder.clone()))
             .collect();
         packages
@@ -250,7 +260,8 @@ impl Registry {
         }
         self.refresh()
             .into_iter()
-            .find(|entry| entry.type_id() == type_id)
+            .filter(|entry| entry.type_id() == type_id)
+            .min_by_key(|entry| !entry.works())
     }
 
     pub(crate) fn folder(&self, type_id: &str) -> Option<String> {

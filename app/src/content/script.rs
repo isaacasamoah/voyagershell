@@ -297,6 +297,33 @@ mod tests {
         assert_eq!(script(&owner, "counter").unwrap(), "Counter");
     }
 
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_manifest_type_works_while_a_script_folder_named_for_it_does_not() {
+        let manifest = include_str!("../../../content/examples/flag.json");
+        for folder in ["before", "later"] {
+            let profile = Profile::new(folder);
+            let dir = profile.0.join("vessels").join(folder);
+            fs::create_dir_all(&dir).unwrap();
+            fs::write(dir.join("manifest.json"), manifest).unwrap();
+            fs::write(dir.join("view.vx"), "").unwrap();
+            let mut owner = Owner::open(&profile.0).unwrap();
+            let works = |owner: &Owner| {
+                owner.require_available("flag").unwrap();
+                matches!(
+                    owner.vessel_types().installed("flag"),
+                    Ok(InstalledType::Manifest(_))
+                )
+            };
+            profile.package("flag", r#"{"name": 3}"#);
+            assert!(works(&owner), "{folder} beside a script that never loaded");
+            profile.package("flag", COUNTER);
+            assert_eq!(script(&owner, "flag").unwrap(), "Counter");
+            owner.remove_package("flag").unwrap();
+            assert!(works(&owner), "{folder} beside a removed script");
+        }
+    }
+
     #[test]
     fn a_folder_named_for_a_built_in_type_leaves_that_type_alone() {
         let profile = Profile::new("shadow");
