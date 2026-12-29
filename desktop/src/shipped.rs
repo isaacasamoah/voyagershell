@@ -248,6 +248,18 @@ const FILES: &[(&str, &[u8])] = &[
         "themes/voyager.json",
         include_bytes!("../themes/voyager.json").as_slice(),
     ),
+    (
+        "vessels/git-graph/vessel.json",
+        include_bytes!("../../content/vessels/git-graph/vessel.json").as_slice(),
+    ),
+    (
+        "vessels/git-graph/main.js",
+        include_bytes!("../../content/vessels/git-graph/main.js").as_slice(),
+    ),
+    (
+        "vessels/git-graph/commits.js",
+        include_bytes!("../../content/vessels/git-graph/commits.js").as_slice(),
+    ),
 ];
 
 pub enum StandardCanvas {

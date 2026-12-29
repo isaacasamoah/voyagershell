@@ -4,12 +4,18 @@ const SCOPE = [
   "app/",
   "desktop/sdk/",
   "desktop/src/",
+  "content/",
   "contract/src/",
   "desktop/canvas/",
   "tests/native/src/",
 ];
 const EXEMPT = ["desktop/patches/"];
-const LANGUAGES = { ".rs": "rust", ".ts": "typescript", ".tsx": "typescript" };
+const LANGUAGES = {
+  ".rs": "rust",
+  ".js": "typescript",
+  ".ts": "typescript",
+  ".tsx": "typescript",
+};
 
 const REGEX_PUNCTUATION = new Set([..."(,=:[!&|?{};+-*%<>~^"]);
 const REGEX_KEYWORDS = new Set([
@@ -267,7 +273,7 @@ function commentLines(text, language) {
 
 const check = {
   describe:
-    "Rejects a comment on an added line of Rust or TypeScript source under app/, desktop/src/, contract/src/, desktop/canvas/ and tests/native/src/.",
+    "Rejects a comment on an added line of Rust, TypeScript or JavaScript source under app/, content/, desktop/sdk/, desktop/src/, contract/src/, desktop/canvas/ and tests/native/src/.",
   select: (path) => languageOf(path) !== null,
   scan: (file) =>
     [...commentLines(file.text, languageOf(file.path))].map((line) => ({

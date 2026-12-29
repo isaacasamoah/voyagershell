@@ -263,6 +263,18 @@ visual = "none"
 debug = "none"
 
 [[feature]]
+id = "git-graph"
+name = "Git graph"
+path = "Pick Git graph beside a terminal whose folder is a Git repository and read every branch and remote's commits, newest first, each with its short hash, subject, author and age."
+sources = ["content/vessels/git-graph/vessel.json", "content/vessels/git-graph/main.js", "content/vessels/git-graph/commits.js", "desktop/src/script_vessel/programs.rs", "app/src/launch/program.rs", "app/src/launch/reading.rs", "desktop/src/shipped.rs"]
+journeys = ["git-graph"]
+platforms = ["linux"]
+behavior = "covered"
+performance = "none"
+visual = "none"
+debug = "none"
+
+[[feature]]
 id = "scripts-live-edit"
 name = "Scripts live edit"
 path = "Edit a canvas script and see the change appear live."

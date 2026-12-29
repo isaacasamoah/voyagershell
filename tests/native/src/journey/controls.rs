@@ -500,6 +500,14 @@ pub(super) fn vessel_script() -> Controls<super::vessel_script::Case> {
     ROWS
 }
 
+pub(super) fn git_graph() -> Controls<super::git_graph::Case> {
+    use super::git_graph as j;
+    type K = j::Case;
+    const ROWS: Controls<K> = &[Control::of("git-graph", j::CONTROL)
+        .on(&["every commit of every branch and remote is listed, newest first, with its short hash, subject, author and date"])];
+    ROWS
+}
+
 pub(super) fn core_failures_and_refusals() -> Controls<super::core_failures_and_refusals::Case> {
     use super::core_failures_and_refusals as j;
     type K = j::Case;

@@ -7,6 +7,7 @@ mod close_and_reopen_voyages;
 pub(crate) mod controls;
 mod core_failures_and_refusals;
 mod docking_and_keyboard_focus;
+mod git_graph;
 mod home_and_vessel_creation;
 mod layout;
 mod layout_from_a_newer_build;
@@ -188,6 +189,7 @@ journeys! {
     Worktrees => "worktrees" in worktrees, sidebar: Some(Sidebar::Open), window: Some((1180, 1000));
     VesselPackages => "vessel-packages" in vessel_packages, sidebar: Some(Sidebar::Open), window: Some((1180, 1000));
     VesselScript => "vessel-script" in vessel_script, sidebar: Some(Sidebar::Open), window: Some((1180, 1000));
+    GitGraph => "git-graph" in git_graph, sidebar: Some(Sidebar::Open), window: Some((1450, 940));
     CanvasUpdatesByVoyager => "canvas-updates-by-voyager" in canvas_updates_by_voyager, sidebar: Some(Sidebar::Open), window: Some((1180, 1000));
     Voice => "voice" in voice, sidebar: Some(Sidebar::Open), window: Some((1180, 1000));
     MissingVoyagerCommand => "missing-voyager-command" in missing_voyager_command, sidebar: None, window: None;

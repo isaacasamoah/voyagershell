@@ -22,6 +22,7 @@ use voyager_contract::{
     inspection::{Frame, Rect, Role},
 };
 
+mod git_graph;
 mod kept_drawing;
 mod keyboard;
 mod programs;
