@@ -93,13 +93,14 @@ test("an entry from the voyager command names its kind and proof and no sender",
   const graph = { vessel: "vessel-1", session: "voyager-a", name: "graph" };
   const item = { id: "proofs", text: "Two proofs" };
   const tick = { is: "done", proof: step.now.proof, of: item };
-  const agents = (owner, unread, was) => ({
+  const agents = (owner, unread, was, moreFinished = ["older"]) => ({
     kind: "agents",
     listing: {
       plans: [
         {
           id: "git-graph",
           title: "Git graph",
+          firstTitle: "Graph",
           owner,
           takenFrom: ["voyager"],
           placed: true,
@@ -117,11 +118,12 @@ test("an entry from the voyager command names its kind and proof and no sender",
           ],
         },
       ],
-      moreFinished: 0,
+      moreFinished,
       unread,
     },
   });
   assert.equal(socketReply(agents(graph, "1 line", tick)), true);
+  assert.equal(socketReply(agents(graph, "1 line", tick, 1)), false);
   assert.equal(socketReply(agents(graph, 1, tick)), false);
   assert.equal(socketReply(agents(graph, "1 line", { is: "started" })), false);
   const nowhere = { vessel: "vessel-1", name: "graph" };

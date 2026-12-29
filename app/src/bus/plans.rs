@@ -44,15 +44,22 @@ impl Plans {
         let held = self.0.get(entry.say.plan()).map(|held| &held.plan);
         match &entry.say {
             Say::Plan { id, items, .. } => match held {
+                Some(held) if held.finished.is_some() => {
+                    let theirs = if Author::from(&held.owner) == Author::from(&entry.from) {
+                        String::new()
+                    } else {
+                        format!(" belongs to {} and", who(&held.owner, here))
+                    };
+                    Err(format!(
+                        "Plan \"{id}\"{theirs} is finished. Pick another id for new work, or go on with that plan by sending change or a step"
+                    ))
+                }
                 Some(held) if Author::from(&held.owner) != Author::from(&entry.from) => {
                     Err(format!(
                         "Plan \"{id}\" belongs to {}. Send take for it first, or pick another id",
                         who(&held.owner, here)
                     ))
                 }
-                Some(held) if held.finished.is_some() => Err(format!(
-                    "Plan \"{id}\" is finished. Go on with it by sending change or a step, or pick another id for new work"
-                )),
                 _ => once_each(items.iter().map(|item| &item.id)),
             },
             Say::Change { plan, add, drop } => {

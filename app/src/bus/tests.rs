@@ -628,7 +628,7 @@ fn an_entry_that_cannot_apply_is_refused_with_what_exists_and_saved_nowhere() {
         ),
         (
             one("over"),
-            "Plan \"over\" is finished. Go on with it by sending change or a step, or pick another id",
+            "Plan \"over\" is finished. Pick another id for new work, or go on with that plan by sending change or a step",
         ),
     ] {
         let message = refusal(&bus, &from, &entry);
@@ -638,7 +638,7 @@ fn an_entry_that_cannot_apply_is_refused_with_what_exists_and_saved_nowhere() {
     let message = refusal(&bus, &vessel("vessel-3"), &one("over"));
     assert!(
         message.starts_with(
-            "Plan \"over\" belongs to vessel-12. Send take for it first, or pick another id"
+            "Plan \"over\" belongs to vessel-12 and is finished. Pick another id for new work, or go on with that plan by sending change or a step"
         ),
         "{message}"
     );
