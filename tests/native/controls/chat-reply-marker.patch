@@ -1,17 +1,17 @@
 diff --git a/app/src/replies.rs b/app/src/replies.rs
-index 04756cc2..6d1c7f55 100644
+index 87e1e55ef..124a04aab 100644
 --- a/app/src/replies.rs
 +++ b/app/src/replies.rs
-@@ -438,7 +438,7 @@ impl Slot {
-             .messages
-             .iter()
-             .map(|message| Message {
--                text: strip_reply_marker(&message.text).into_owned(),
-+                text: message.text.clone(),
-                 aloud: asks_to_be_read_aloud(&message.text),
-                 ..message.clone()
-             })
-@@ -446,7 +446,7 @@ impl Slot {
+@@ -427,7 +427,7 @@ impl Slot {
+                     _ => &message.text,
+                 };
+                 Message {
+-                    text: strip_reply_marker(text).into_owned(),
++                    text: text.clone(),
+                     aloud: read_aloud(text),
+                     ..message.clone()
+                 }
+@@ -436,7 +436,7 @@ impl Slot {
          let ending = match &self.course {
              Course::Stopped(Stopping::Text(text))
              | Course::StoppedAfterLost(Stopping::Text(text)) => Some(Ending::Stopped {

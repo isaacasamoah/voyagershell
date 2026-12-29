@@ -103,9 +103,14 @@ fn without_aloud(text: &str) -> &str {
         .map_or(text, str::trim_start)
 }
 
-pub fn asks_to_be_read_aloud(text: &str) -> bool {
-    text.split(REPLY_MARKER)
-        .any(|part| part.trim_start().starts_with(ALOUD))
+pub fn read_aloud(text: &str) -> Option<String> {
+    let reply = text
+        .split_once(REPLY_MARKER)
+        .map_or(text, |(_, reply)| reply);
+    let marked = |part: &str| part.trim_start().starts_with(ALOUD);
+    let parts = reply.split(REPLY_MARKER).filter(|part| marked(part));
+    let aloud: String = parts.map(without_aloud).collect();
+    (!aloud.is_empty()).then_some(aloud)
 }
 
 pub fn has_reply_marker(text: &str) -> bool {
@@ -115,7 +120,7 @@ pub fn has_reply_marker(text: &str) -> bool {
 pub const COMMANDS: &str =
     "Run voyager --skill to learn the commands, and voyager status before you change anything.";
 
-pub const BY_VOICE: &str = "A [spoken] prompt came by voice. Only a message that starts with [vy] [aloud] is read aloud. Start a message that way when it answers something the person said by voice, whichever turn you write it in, and when it gives the result of something they asked for by voice. An agent's report they did not ask for by voice is not an answer to them, so that message starts with [vy] alone.";
+pub const BY_VOICE: &str = "A [spoken] prompt came by voice. Only the parts of a message that start with [vy] [aloud] are read aloud. Start a part that way when it answers something the person said by voice, whichever turn you write it in, or gives the result of something they asked for by voice. Put everything else in a separate part that starts with [vy] alone, above all an agent's report they did not ask for by voice.";
 
 const PENDING_LIMIT: usize = 16;
 
@@ -709,12 +714,26 @@ mod tests {
     }
 
     #[test]
-    fn only_a_message_that_starts_with_the_mark_asks_to_be_read_aloud() {
-        for marked in ["[vy] [aloud] Done.", "[vy]\n[aloud] Done.", "[aloud] Done."] {
-            assert!(asks_to_be_read_aloud(marked), "{marked}");
-        }
-        for plain in ["[vy] Done.", "Done.", "[vy] I start it with [aloud]."] {
-            assert!(!asks_to_be_read_aloud(plain), "{plain}");
+    fn only_the_parts_that_start_with_the_mark_are_read_aloud() {
+        for (text, aloud) in [
+            ("[vy] [aloud] Done.", Some("Done.")),
+            ("[vy]\n[aloud] Done.", Some("Done.")),
+            ("[aloud] Done.", Some("Done.")),
+            (
+                "[vy] [aloud] Done.\n\n[vy] An agent tidied up.",
+                Some("Done.\n\n"),
+            ),
+            ("[vy] The loop is here. [vy] [aloud] Done.", Some("Done.")),
+            (
+                "[vy] [aloud] One. [vy] Two. [vy] [aloud] Three.",
+                Some("One. Three."),
+            ),
+            ("[vy] Done.", None),
+            ("Done.", None),
+            ("[vy] I start it with [aloud].", None),
+            ("[aloud] A thought.\n[vy] Done.", None),
+        ] {
+            assert_eq!(read_aloud(text).as_deref(), aloud, "{text}");
         }
         assert!(BY_VOICE.contains(&format!("{REPLY_MARKER} {ALOUD}")));
     }

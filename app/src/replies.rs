@@ -1,6 +1,4 @@
-use crate::spoken::{
-    Kind, TurnLedger, asks_to_be_read_aloud, has_reply_marker, strip_reply_marker,
-};
+use crate::spoken::{Kind, TurnLedger, has_reply_marker, read_aloud, strip_reply_marker};
 use std::{
     collections::{BTreeMap, VecDeque},
     io::Write,
@@ -25,7 +23,7 @@ pub struct Message {
     pub id: String,
     pub text: String,
     pub complete: bool,
-    pub aloud: bool,
+    pub aloud: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -46,8 +44,10 @@ impl Turn {
             .filter(move |message| message.complete || whole)
     }
 
-    pub fn is_read_aloud(&self, message: &Message) -> bool {
-        message.aloud && self.kind != Kind::Spoken
+    pub fn marked(&self) -> impl Iterator<Item = (&Message, &str)> {
+        self.finished()
+            .filter(|_| self.kind != Kind::Spoken)
+            .filter_map(|message| Some((message, message.aloud.as_deref()?)))
     }
 }
 
@@ -413,13 +413,24 @@ impl Slot {
     }
 
     fn view(&self) -> Turn {
+        let unfinished = self.messages.last().filter(|message| !message.complete);
+        let said_at_the_stop = match self.course.stopping() {
+            Some(Stopping::Text(text)) => unfinished.map(|message| (&message.id, text)),
+            _ => None,
+        };
         let messages: Vec<Message> = self
             .messages
             .iter()
-            .map(|message| Message {
-                text: strip_reply_marker(&message.text).into_owned(),
-                aloud: asks_to_be_read_aloud(&message.text),
-                ..message.clone()
+            .map(|message| {
+                let text = match said_at_the_stop {
+                    Some((id, whole)) if *id == message.id => whole,
+                    _ => &message.text,
+                };
+                Message {
+                    text: strip_reply_marker(text).into_owned(),
+                    aloud: read_aloud(text),
+                    ..message.clone()
+                }
             })
             .collect();
         let ending = match &self.course {

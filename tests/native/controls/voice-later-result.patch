@@ -1,12 +1,12 @@
 diff --git a/app/src/voice/reply.rs b/app/src/voice/reply.rs
-index e96e704a7..a7fab3293 100644
+index 3c38ae40a..9df2ec03e 100644
 --- a/app/src/voice/reply.rs
 +++ b/app/src/voice/reply.rs
 @@ -68,7 +68,7 @@ impl Watcher {
  
      fn unsaid<'a>(&self, turn: &'a Turn) -> impl Iterator<Item = &'a Message> {
          turn.finished().filter(move |message| {
--            (turn.kind == Kind::Spoken || turn.is_read_aloud(message))
+-            (turn.kind == Kind::Spoken || message.aloud.is_some())
 +            turn.kind == Kind::Spoken
                  && !self.said.contains(&(turn.id.clone(), message.id.clone()))
          })

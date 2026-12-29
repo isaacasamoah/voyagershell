@@ -1057,7 +1057,7 @@ fn drive_cases(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
         let said = voice::converse(native, &DOCK_ON_THIS_FLEET, "refused");
         native.edit_profile_file("voyager.json", &bound)?;
         let said = said?;
-        native.click(&Target::CHAT_TOGGLE)?;
+        voice::chat_lines(native)?;
         let lines = native.settle(
             "the chat drawn with the refusal",
             |seen| {

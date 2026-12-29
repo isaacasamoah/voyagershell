@@ -36,13 +36,13 @@ pub struct Watcher {
 }
 
 fn line_for(turn: &Turn, message: &Message) -> Option<Line> {
-    let text = SpokenText::from_reply(&message.text)?;
-    Some(match turn.is_read_aloud(message) {
-        true => Line::ReadAloud(text),
-        false => Line::Reply {
+    let text = SpokenText::from_reply(message.aloud.as_ref().unwrap_or(&message.text))?;
+    Some(match turn.kind {
+        Kind::Spoken => Line::Reply {
             turn: turn.id.clone(),
             text,
         },
+        Kind::Typed | Kind::Chat | Kind::App => Line::ReadAloud(text),
     })
 }
 
@@ -68,7 +68,7 @@ impl Watcher {
 
     fn unsaid<'a>(&self, turn: &'a Turn) -> impl Iterator<Item = &'a Message> {
         turn.finished().filter(move |message| {
-            (turn.kind == Kind::Spoken || turn.is_read_aloud(message))
+            (turn.kind == Kind::Spoken || message.aloud.is_some())
                 && !self.said.contains(&(turn.id.clone(), message.id.clone()))
         })
     }
@@ -260,11 +260,14 @@ mod tests {
     }
 
     #[test]
-    fn a_late_chunk_of_a_message_already_spoken_at_the_stop_is_not_spoken_again() {
+    fn a_message_whose_last_words_come_after_the_stop_is_spoken_whole_and_once() {
         let (replies, mut watcher) = (Replies::default(), Watcher::default());
         spoken(&replies, text("p1", "m1", 0, false, "Docked it. "));
         spoken(&replies, end("p1", "Docked it. Then renamed the fleet."));
-        assert_eq!(tick(&mut watcher, &replies, idle), vec!["Docked it."]);
+        assert_eq!(
+            tick(&mut watcher, &replies, idle),
+            vec!["Docked it. Then renamed the fleet."]
+        );
         spoken(
             &replies,
             text("p1", "m1", 1, true, "Then renamed the fleet."),
@@ -305,7 +308,11 @@ mod tests {
 
     #[test]
     fn a_spoken_turn_is_read_aloud_once_with_or_without_the_mark() {
-        for words in ["[vy] [aloud] Docked it.", "[vy] Docked it."] {
+        for words in [
+            "[vy] [aloud] Docked it.",
+            "[vy] Docked it.",
+            "[vy] An agent tidied up. [vy] [aloud] Docked it.",
+        ] {
             let (replies, mut watcher) = (Replies::default(), Watcher::default());
             spoken(&replies, text("p1", "m1", 0, true, words));
             let lines = watcher.lines(&replies.snapshot().turns, idle);

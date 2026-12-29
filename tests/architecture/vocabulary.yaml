@@ -255,7 +255,7 @@ terms:
     code: [REPLY_MARKER]
   - term: Read-aloud mark
     context: application-queue
-    meaning: 'The token [aloud] that Voyager puts after the reply marker when a message answers something the person said by voice, or gives the result of something they asked for by voice. The app reads that message aloud whichever turn it comes in, removes the mark, and shows the message in the chat.'
+    meaning: 'The token [aloud] that Voyager puts after the reply marker at the start of a part of its message. That part answers something the person said by voice, or gives the result of something they asked for by voice. The app reads only those parts aloud, whichever turn they come in, and removes the mark.'
     code: [ALOUD]
   - term: VOYAGER_BACKGROUND
     context: application-queue

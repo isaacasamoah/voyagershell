@@ -65,13 +65,15 @@ impl Record {
         let mut drawn = false;
         let mut ended = false;
         for turn in turns {
-            let marked = || {
-                turn.finished()
-                    .filter(|message| turn.is_read_aloud(message))
+            let last_words = match &turn.ending {
+                Some(Ending::Stopped { text, .. }) => Some(text),
+                _ => None,
             };
-            for message in marked() {
-                if self.read_aloud.insert(message_key(turn, message)) {
-                    self.push(next(), Role::Assistant, &message.text);
+            for (message, aloud) in turn.marked() {
+                let drawn_at_the_end =
+                    turn.in_chat && (turn.ending.is_none() || last_words == Some(&message.text));
+                if !drawn_at_the_end && self.read_aloud.insert(message_key(turn, message)) {
+                    self.push(next(), Role::Assistant, aloud.trim_end());
                     drawn = true;
                 }
             }
@@ -86,7 +88,6 @@ impl Record {
                 continue;
             }
             match ending {
-                Ending::Stopped { text, .. } if marked().any(|drawn| drawn.text == *text) => {}
                 Ending::Stopped { text, .. } => self.push(next(), Role::Assistant, text),
                 Ending::Failed { error } => {
                     self.push(next(), Role::Assistant, &format!("{FAILED} {error}"));
