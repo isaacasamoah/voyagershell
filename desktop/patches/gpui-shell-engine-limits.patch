@@ -220,7 +220,7 @@ index 14bb9f02..270e30a8 100644
  /// Points the script-visible store at its backing file.
  ///
 diff --git a/crates/shell/src/engine/quickjs/entity_api.rs b/crates/shell/src/engine/quickjs/entity_api.rs
-index 62bd6b87..16e828fc 100644
+index 62bd6b87..586971a4 100644
 --- a/crates/shell/src/engine/quickjs/entity_api.rs
 +++ b/crates/shell/src/engine/quickjs/entity_api.rs
 @@ -13,7 +13,7 @@
@@ -254,18 +254,24 @@ index 62bd6b87..16e828fc 100644
          }),
      )?;
  
-@@ -1613,6 +1611,19 @@ fn live_virtual_scroll(
+@@ -1613,6 +1611,25 @@ fn live_virtual_scroll(
          .ok_or_else(|| js_error::type_error(ctx, "this scroll handle has been released"))
  }
  
 +/// Every script call that moves the keyboard. One its policy does not allow does
 +/// nothing rather than throw, because where the focus was is not something the
 +/// script could have known.
++///
++/// One that answers a press claims it, or the first focusable parent of the
++/// pressed element would take the keyboard straight back.
 +fn take_keyboard(ctx: &Ctx<'_>, focus: impl FnOnce(&mut Window, &mut App)) -> JsResult<()> {
 +    let policy = scope::policy();
 +    scope::with_current(|window, cx| {
 +        if policy.may_take_focus(window, cx) {
 +            focus(window, cx);
++            if scope::answers_person() == Some(scope::Did::Press) {
++                window.prevent_default();
++            }
 +        }
 +    })
 +    .ok_or_else(|| needs_call(ctx, "focus()"))
@@ -275,7 +281,7 @@ index 62bd6b87..16e828fc 100644
      ctx: &Ctx<'_>,
      runtime: &Weak<ShellRuntime>,
 diff --git a/crates/shell/src/engine/quickjs/mod.rs b/crates/shell/src/engine/quickjs/mod.rs
-index 5087d4a6..2a842762 100644
+index 5087d4a6..7d61ec22 100644
 --- a/crates/shell/src/engine/quickjs/mod.rs
 +++ b/crates/shell/src/engine/quickjs/mod.rs
 @@ -889,8 +889,10 @@ mod component_callback_value_tests {
@@ -391,23 +397,39 @@ index 5087d4a6..2a842762 100644
          self.terminal_job_error
              .borrow()
              .as_ref()
-@@ -3941,6 +3975,7 @@ impl ShellRuntime {
+@@ -3758,6 +3792,7 @@ impl ShellRuntime {
+         window: &mut Window,
+         cx: &mut App,
+     ) {
++        let _answering = scope::answer_person(scope::Did::ClickOrKey);
+         self.dispatch_item(id, "item click", window, cx, |_, handler, context| {
+             handler.call::<_, ()>((key, context))
+         });
+@@ -3779,6 +3814,7 @@ impl ShellRuntime {
+         window: &mut Window,
+         cx: &mut App,
+     ) {
++        let _answering = scope::answer_person(scope::Did::Press);
+         self.dispatch_item(id, "item press", window, cx, |ctx, handler, context| {
+             let event =
+                 mouse_button_payload(ctx, button, position, click_count, modifiers, bounds)?;
+@@ -3941,6 +3977,7 @@ impl ShellRuntime {
              policy,
              entry.application.clone(),
          );
-+        let _answering = scope::answer_person();
++        let _answering = scope::answer_person(scope::Did::ClickOrKey);
          let click_count = event.click_count();
          let modifiers = event.modifiers();
  
-@@ -4501,6 +4536,7 @@ impl ShellRuntime {
+@@ -4501,6 +4538,7 @@ impl ShellRuntime {
              policy,
              entry.application.clone(),
          );
-+        let _answering = scope::answer_person();
++        let _answering = scope::answer_person(scope::Did::ClickOrKey);
          let result = self.with_js(|ctx| {
              let handler = entry.value.clone().restore(ctx)?;
              let payload = Object::new(ctx.clone())?;
-@@ -5174,6 +5210,7 @@ impl ShellRuntime {
+@@ -5174,6 +5212,7 @@ impl ShellRuntime {
              return Err(error);
          }
          let pending_checkpoint = self.pending_nested.borrow().len();
@@ -415,7 +437,7 @@ index 5087d4a6..2a842762 100644
          sandbox::begin_host_execution();
          let result = self.context.with(|ctx| {
              // Restored rather than cleared, because a `with_js` reached from
-@@ -7560,7 +7597,12 @@ impl ShellRuntime {
+@@ -7560,7 +7599,12 @@ impl ShellRuntime {
              constructor(&globals, "__collapsible", runtime.clone(), || {
                  Component::Collapsible
              })?;
@@ -429,7 +451,7 @@ index 5087d4a6..2a842762 100644
              text_constructor(
                  &globals,
                  "__hover_card",
-@@ -12192,3 +12234,37 @@ mod reserved_element_method_tests {
+@@ -12192,3 +12236,37 @@ mod reserved_element_method_tests {
          }
      }
  }
@@ -1595,7 +1617,7 @@ index 83d29496..3da6ffa4 100644
  #[cfg(not(feature = "gpui-fast"))]
  pub use gpui;
 diff --git a/crates/shell/src/materialize.rs b/crates/shell/src/materialize.rs
-index 9fffd133..cc2f5c20 100644
+index 9fffd133..38794987 100644
 --- a/crates/shell/src/materialize.rs
 +++ b/crates/shell/src/materialize.rs
 @@ -1394,8 +1394,11 @@ fn materialize_component(
@@ -1612,15 +1634,23 @@ index 9fffd133..cc2f5c20 100644
          }
          Component::HoverCard(id) => components::popover::hover_card(
              runtime, id, refinement, behavior, states, slots, children,
-@@ -1783,6 +1786,7 @@ where
+@@ -1521,6 +1524,7 @@ fn materialize_component(
+                 .w_full()
+                 .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                     focus_target.update(cx, |state, cx| state.focus(window, cx));
++                    window.prevent_default();
+                 });
+ 
+             frame.style().refine(&refinement);
+@@ -1783,6 +1787,7 @@ where
              let runtime = Rc::downgrade(runtime);
              let bounds = Rc::clone(&bounds);
              element = element.on_mouse_down(button, move |event, window, cx| {
-+                let _answering = crate::scope::answer_person();
++                let _answering = crate::scope::answer_person(crate::scope::Did::Press);
                  dispatch_mouse_button(&runtime, callback, event, bounds.get(), window, cx);
              });
          }
-@@ -2409,7 +2413,7 @@ fn motion_element_id(
+@@ -2409,7 +2414,7 @@ fn motion_element_id(
          | Component::Toggle(id)
          | Component::RadioGroup(id)
          | Component::ToggleGroup(id)
@@ -1629,6 +1659,18 @@ index 9fffd133..cc2f5c20 100644
          | Component::HoverCard(id)
          | Component::Popup(id)
          | Component::Select(id)
+diff --git a/crates/shell/src/materialize/components/otp_input.rs b/crates/shell/src/materialize/components/otp_input.rs
+index 09e6ad6b..9435edbb 100644
+--- a/crates/shell/src/materialize/components/otp_input.rs
++++ b/crates/shell/src/materialize/components/otp_input.rs
+@@ -184,6 +184,7 @@ pub(in crate::materialize) fn otp_input(
+             // gaps between the cells.
+             .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                 focus_target.update(cx, |state, cx| state.focus(window, cx));
++                window.prevent_default();
+             })
+             .map(
+                 |cell| match cell_content(&value, index, masked, active, caret_visible) {
 diff --git a/crates/shell/src/materialize/components/popover.rs b/crates/shell/src/materialize/components/popover.rs
 index 4cb3d906..28769cda 100644
 --- a/crates/shell/src/materialize/components/popover.rs
@@ -1653,6 +1695,18 @@ index 4cb3d906..28769cda 100644
          .when_some(trigger, |popover, trigger| {
              // `trigger` rather than `trigger_with` needs a `Selectable`, which a
              // materialized `AnyElement` is not. The hidden builder exists for
+diff --git a/crates/shell/src/materialize/components/textarea.rs b/crates/shell/src/materialize/components/textarea.rs
+index 1b02a975..f50565e6 100644
+--- a/crates/shell/src/materialize/components/textarea.rs
++++ b/crates/shell/src/materialize/components/textarea.rs
+@@ -52,6 +52,7 @@ pub(in crate::materialize) fn textarea(
+         .w_full()
+         .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+             focus_target.update(cx, |state, cx| state.focus(window, cx));
++            window.prevent_default();
+         });
+ 
+     frame.style().refine(&refinement);
 diff --git a/crates/shell/src/plugin.rs b/crates/shell/src/plugin.rs
 index cb1b64f1..cb7a6163 100644
 --- a/crates/shell/src/plugin.rs
@@ -1701,7 +1755,7 @@ index cb1b64f1..cb7a6163 100644
              assert!(
                  schema.contains(grant),
 diff --git a/crates/shell/src/policy.rs b/crates/shell/src/policy.rs
-index 2194bfc6..7186a1cc 100644
+index 2194bfc6..5be0a57c 100644
 --- a/crates/shell/src/policy.rs
 +++ b/crates/shell/src/policy.rs
 @@ -49,6 +49,8 @@ use std::{
@@ -1749,7 +1803,7 @@ index 2194bfc6..7186a1cc 100644
 +    /// Whether the current call may move the keyboard into its own view.
 +    pub(crate) fn may_take_focus(&self, window: &Window, cx: &App) -> bool {
 +        self.capabilities.may_control_window()
-+            || crate::scope::answers_person()
++            || crate::scope::answers_person().is_some()
 +            || self
 +                .focus_scope
 +                .as_ref()
@@ -1785,18 +1839,18 @@ index 2194bfc6..7186a1cc 100644
      }
  }
 diff --git a/crates/shell/src/scope.rs b/crates/shell/src/scope.rs
-index 1c74ae62..c4377df8 100644
+index 1c74ae62..d3cdbd79 100644
 --- a/crates/shell/src/scope.rs
 +++ b/crates/shell/src/scope.rs
 @@ -87,6 +87,7 @@ thread_local! {
      static STACK: RefCell<Vec<Frame>> = const { RefCell::new(Vec::new()) };
      static NEXT_GENERATION: Cell<u64> = const { Cell::new(1) };
      static HOST_CONTEXT_BORROWED: Cell<bool> = const { Cell::new(false) };
-+    static ANSWERS_PERSON: Cell<bool> = const { Cell::new(false) };
++    static ANSWERS: Cell<Option<Did>> = const { Cell::new(None) };
  }
  
  struct HostContextBorrow;
-@@ -322,11 +323,41 @@ pub fn current_generation() -> Option<u64> {
+@@ -322,11 +323,50 @@ pub fn current_generation() -> Option<u64> {
      STACK.with(|stack| stack.borrow().last().map(|frame| frame.generation))
  }
  
@@ -1810,29 +1864,38 @@ index 1c74ae62..c4377df8 100644
      STACK.with(|stack| stack.borrow().last().map(|frame| frame.phase))
  }
  
++/// What the person did in the calling view.
++#[derive(Clone, Copy, PartialEq, Eq)]
++pub(crate) enum Did {
++    /// Pressed a button that is still down.
++    Press,
++    ClickOrKey,
++}
++
 +/// Marks the script calls below it as the answer to something the person did in
 +/// the calling view. See [`answer_person`].
 +pub(crate) struct AnsweringPerson {
-+    outer: bool,
++    outer: Option<Did>,
 +}
 +
 +impl Drop for AnsweringPerson {
 +    fn drop(&mut self) {
-+        ANSWERS_PERSON.with(|answers| answers.set(self.outer));
++        ANSWERS.with(|answers| answers.set(self.outer));
 +    }
 +}
 +
 +/// Opened around the delivery of a click, a press or a key, and by nothing else:
 +/// a hover, a press outside the element or a timer is not a person choosing this
 +/// view, so none of them lets script take the keyboard.
-+pub(crate) fn answer_person() -> AnsweringPerson {
++pub(crate) fn answer_person(did: Did) -> AnsweringPerson {
 +    AnsweringPerson {
-+        outer: ANSWERS_PERSON.with(|answers| answers.replace(true)),
++        outer: ANSWERS.with(|answers| answers.replace(Some(did))),
 +    }
 +}
 +
-+pub(crate) fn answers_person() -> bool {
-+    ANSWERS_PERSON.with(Cell::get)
++/// What the script is answering, if a person did something.
++pub(crate) fn answers_person() -> Option<Did> {
++    ANSWERS.with(Cell::get)
 +}
 +
  /// Runs `f` with the innermost scope's `App`, whatever its generation.

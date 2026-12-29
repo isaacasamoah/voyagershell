@@ -480,6 +480,9 @@ pub(super) fn vessel_script() -> Controls<super::vessel_script::Case> {
         Control::of("vessel-script-focus-unbound", K::Popover)
             .picking(&[K::Popover])
             .on(&["the terminal ran the line typed after the popover opened"]),
+        Control::of("vessel-script-frame-focus", K::Press)
+            .picking(&[K::Press])
+            .on(&["the field heard the key typed after the press"]),
         Control::of("vessel-script-canvas-kept", K::Unchanged)
             .picking(&[K::Unchanged])
             .on(&["the script Vessel kept its rows while the terminal beside it printed"]),

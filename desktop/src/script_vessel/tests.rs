@@ -223,10 +223,14 @@ impl Scene {
     }
 
     fn click(&self, cx: &mut AsyncApp, position: Point<Pixels>) {
+        self.click_with(cx, MouseButton::Left, position);
+    }
+
+    fn click_with(&self, cx: &mut AsyncApp, button: MouseButton, position: Point<Pixels>) {
         cx.update_window(self.window, |_, window, cx| {
             window.dispatch_event(
                 PlatformInput::MouseDown(MouseDownEvent {
-                    button: MouseButton::Left,
+                    button,
                     position,
                     modifiers: Modifiers::default(),
                     click_count: 1,
@@ -236,7 +240,7 @@ impl Scene {
             );
             window.dispatch_event(
                 PlatformInput::MouseUp(MouseUpEvent {
-                    button: MouseButton::Left,
+                    button,
                     position,
                     modifiers: Modifiers::default(),
                     click_count: 1,
@@ -924,6 +928,44 @@ fn a_popover_the_person_opens_takes_the_keyboard() {
             assert!(inside, "the popover opened at {height} has no keyboard");
             scene.save(script);
         }
+    });
+}
+
+#[test]
+fn a_press_gives_the_keyboard_to_the_field_its_script_names() {
+    let script = Script {
+        top: "import { Input, InputState, v_virtual_list } from 'gpui-base';",
+        init: "this.field = cx.focus_handle(); this.text = InputState.new();
+          cx.timer.every(50, () => cx.notify());",
+        render: "const field = () => this.field.focus();
+          if (true) return div().flex().flex_col().size_full()
+          .child(div().h(20).child(
+            Marker.new('vessel-part', 'counter', `${this.count} [${this.text.value()}]`)))
+          .child(div().id('press').h(20).on_mouse_down('left', field))
+          .child(div().id('field').h(20).track_focus(this.field)
+            .on_key_down((_event, cx) => { this.count += 1; cx.notify(); }))
+          .child(Input.new(this.text).h(60).p(20))
+          .child(div().h(100).child(v_virtual_list('rows', 5, 20, (index) => `${index}`,
+            (range) => Array.from({ length: range.end - range.start },
+              (_, index) => div().h(20).child(`row ${index}`)))
+            .on_item_click(field).on_item_secondary_click(field)));",
+        ..COUNTER
+    };
+    run("pressed", &[script], async |scene, cx| {
+        scene.shows(cx, "counter", "0 []").await;
+        for (button, height, heard) in [
+            (MouseButton::Left, 30., "1 []"),
+            (MouseButton::Left, 130., "2 []"),
+            (MouseButton::Right, 130., "3 []"),
+            (MouseButton::Left, 65., "3 [a]"),
+        ] {
+            scene.focus_terminal(cx);
+            scene.until(cx, "the next frame", |_| true).await;
+            scene.click_with(cx, button, point(px(8.), px(height)));
+            scene.key(cx);
+            scene.shows(cx, "counter", heard).await;
+        }
+        assert_eq!(scene.typed.get(), 0);
     });
 }
 

@@ -1,0 +1,15 @@
+diff --git a/desktop/src/script_vessel.rs b/desktop/src/script_vessel.rs
+index 77b66010f..613674da8 100644
+--- a/desktop/src/script_vessel.rs
++++ b/desktop/src/script_vessel.rs
+@@ -305,6 +305,10 @@ impl Render for ScriptVessel {
+         self.start(window, cx);
+         let frame = div()
+             .track_focus(&self.focus)
++            .on_mouse_down(
++                MouseButton::Left,
++                cx.listener(|vessel, _, window, cx| window.focus(&vessel.focus, cx)),
++            )
+             .flex()
+             .flex_col()
+             .size_full()

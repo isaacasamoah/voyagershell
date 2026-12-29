@@ -4,6 +4,7 @@ use super::voyager_do::Voyager;
 use super::{Cases, Verdict, cases};
 use crate::inspection::Target;
 use crate::native::{Native, Terminal};
+use crate::x11::Key;
 use anyhow::{Context as _, Result, ensure};
 use std::fs;
 use voyager_contract::{Action, RenameTarget, VesselId};
@@ -15,6 +16,7 @@ cases! {
     StuckScript serves Principle::ResponsiveAtAnyLoad => "an-endless-loop-is-stopped-with-a-reason-and-typing-beside-it-is-quick-again",
     Busy serves Principle::ResponsiveAtAnyLoad => "typing-stays-quick-beside-a-script-whose-jobs-fall-due-together",
     Popover serves Principle::AuthorityIsThePersons => "a-popover-a-script-opens-leaves-the-keyboard-in-the-terminal",
+    Press serves Principle::AuthorityIsThePersons => "a-press-in-a-script-vessel-gives-the-keyboard-to-the-field-its-script-names",
     Unchanged serves Principle::ResponsiveAtAnyLoad => "a-terminal-that-prints-does-not-make-a-script-vessel-lay-its-rows-out-again",
     BadPackage => "a-wrong-field-in-vessel-json-is-named-on-screen",
     PackageRemoved serves Principle::WorkIsNeverLost => "removing-its-package-ends-the-script-and-restoring-it-starts-the-script-again",
@@ -37,6 +39,9 @@ const IMPORT_POPOVER: &str = "import { Button, Popover } from";
 const OPENS: &str = "this.count = 0;\n    this.open = false;\n    cx.timer.after(500, () => { this.open = true; cx.notify(); });";
 const POPOVER_AND_BUTTON: &str = ".child(\n        Popover.new(\"menu\")\n          .open(this.open)\n          .trigger(div().child(\"Menu\"))\n          .content(\n            div().w(80).h(24).child(\"Choice\").child(Marker.new(\"vessel-part\", \"counter-choice\")),\n          ),\n      )\n      .child(\n        Button.new(\"add\")";
 const CHOICE: &str = "counter-choice";
+const FIELD: &str = "this.count = 0;\n    this.field = cx.focus_handle();";
+const FIELD_AND_BUTTON: &str = ".child(\n        div()\n          .id(\"find\")\n          .h(24)\n          .child(\"Find\")\n          .child(Marker.new(\"vessel-part\", \"counter-find\"))\n          .on_mouse_down(\"left\", () => this.field.focus()),\n      )\n      .child(\n        div()\n          .id(\"field\")\n          .h(24)\n          .track_focus(this.field)\n          .on_key_down((_event, cx) => {\n            this.count += 1;\n            cx.notify();\n          }),\n      )\n      .child(\n        Button.new(\"add\")";
+const FIND: &str = "counter-find";
 const COUNTED: &str =
     "import { v_virtual_list } from \"gpui-base\";\nlet laid = 0;\nconst WORD = \"Laid\";";
 const SHOWN_COUNT: &str = "${this.count}`";
@@ -262,6 +267,31 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
         Ok(Verdict::new().expect(
             "the terminal ran the line typed after the popover opened",
             terminal.printed(native, "heard-42")?,
+        ))
+    })?;
+    cases.check(native, Case::Press, |native| {
+        save(
+            native,
+            SCRIPT,
+            &edited(
+                &script,
+                &[
+                    (WORD, "const WORD = \"Keys\";"),
+                    (STARTED, FIELD),
+                    (BUTTON, FIELD_AND_BUTTON),
+                ],
+            )?,
+        )?;
+        ensure!(
+            draws(native, &vessel, "Keys 0"),
+            "the script with a field was not drawn"
+        );
+        terminal.focus(native)?;
+        native.click(&Target::vessel_part(FIND))?;
+        native.press(Key::Char('a'))?;
+        Ok(Verdict::new().expect(
+            "the field heard the key typed after the press",
+            draws(native, &vessel, "Keys 1"),
         ))
     })?;
     cases.check(native, Case::Unchanged, |native| {
