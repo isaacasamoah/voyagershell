@@ -4,7 +4,7 @@ use std::{
     fs,
     path::{Path, PathBuf},
 };
-use voyager_app::content::install::{Absent, Shipped};
+use voyager_app::content::install::Shipped;
 use voyager_app::folders::{cache_folder, runtime_folder};
 
 const FILES: &[(&str, &[u8])] = &[
@@ -396,11 +396,7 @@ impl Drop for Fallback {
 pub fn files() -> Vec<Shipped<'static>> {
     FILES
         .iter()
-        .map(|(path, bytes)| Shipped {
-            path,
-            bytes,
-            absent: Absent::Write,
-        })
+        .map(|(path, bytes)| Shipped { path, bytes })
         .collect()
 }
 

@@ -9,11 +9,7 @@ fn profile(name: &str) -> PathBuf {
 }
 
 fn ship<'a>(path: &'a str, bytes: &'a [u8]) -> Shipped<'a> {
-    Shipped {
-        path,
-        bytes,
-        absent: Absent::Write,
-    }
+    Shipped { path, bytes }
 }
 
 fn stamp(path: &Path) -> SystemTime {
@@ -182,26 +178,158 @@ fn a_file_changed_during_the_swap_is_put_back_and_kept() {
 }
 
 #[test]
-fn a_missing_file_of_a_kept_package_is_not_repaired_and_a_removed_one_stays_recorded() {
-    let root = profile("keep");
-    install(&root, &[ship("p/a.js", b"a\n")]).unwrap();
-    fs::remove_file(root.join("p/a.js")).unwrap();
-    let keep = [Shipped {
-        absent: Absent::Keep,
-        ..ship("p/a.js", b"a\n")
-    }];
-    install(&root, &keep).unwrap();
-    assert!(!root.join("p/a.js").exists());
-    assert!(
-        fs::read_to_string(root.join(RECORD))
-            .unwrap()
-            .contains("p/a.js")
-    );
+fn the_history_of_versions_shipped_before_records_is_closed() {
+    assert_eq!(history().len(), 244);
+    assert_eq!(fingerprint(HISTORY.as_bytes()), 0x34c7_6367_3cdc_aaf6);
+}
+
+const PACKAGE: &str = "vessels/p";
+const ASIDE: &str = "vessels/.p.removed";
+
+fn ships<'a>(files: &[(&'a str, &'a str)]) -> Vec<Shipped<'a>> {
+    files
+        .iter()
+        .map(|(path, text)| ship(path, text.as_bytes()))
+        .collect()
+}
+
+fn held(root: &Path, path: &str) -> Option<String> {
+    fs::read_to_string(root.join(path)).ok()
+}
+
+fn offered(installed: &Installed) -> Vec<(&str, Reason)> {
+    installed
+        .updates
+        .iter()
+        .map(|update| (update.path.as_str(), update.reason))
+        .collect()
+}
+
+#[test]
+fn an_untouched_package_updates_as_a_whole() {
+    let root = profile("package-untouched");
+    install(
+        &root,
+        &ships(&[("vessels/p/a.js", "a1\n"), ("vessels/p/b.js", "b1\n")]),
+    )
+    .unwrap();
+    let newer = ships(&[("vessels/p/a.js", "a2\n"), ("vessels/p/c.js", "c1\n")]);
+    assert_eq!(install(&root, &newer).unwrap(), Installed::default());
+    assert_eq!(held(&root, "vessels/p/a.js").as_deref(), Some("a2\n"));
+    assert_eq!(held(&root, "vessels/p/b.js"), None);
+    assert_eq!(held(&root, "vessels/p/c.js").as_deref(), Some("c1\n"));
     fs::remove_dir_all(root).unwrap();
 }
 
 #[test]
-fn the_history_of_versions_shipped_before_records_is_closed() {
-    assert_eq!(history().len(), 244);
-    assert_eq!(fingerprint(HISTORY.as_bytes()), 0x34c7_6367_3cdc_aaf6);
+fn one_edited_file_holds_its_whole_package_until_the_edit_is_undone() {
+    let root = profile("package-edited");
+    let first = ships(&[
+        ("vessels/p/a.js", "a1\n"),
+        ("vessels/p/b.js", "b1\n"),
+        ("vessels/p/old.js", "old\n"),
+        ("vessels/q/a.js", "q1\n"),
+    ]);
+    install(&root, &first).unwrap();
+    fs::write(root.join("vessels/p/a.js"), "mine\n").unwrap();
+    let newer = ships(&[
+        ("vessels/p/a.js", "a1\n"),
+        ("vessels/p/b.js", "b2\n"),
+        ("vessels/p/c.js", "c1\n"),
+        ("vessels/q/a.js", "q2\n"),
+    ]);
+    for _ in 0..2 {
+        let installed = install(&root, &newer).unwrap();
+        assert_eq!(held(&root, "vessels/p/a.js").as_deref(), Some("mine\n"));
+        assert_eq!(held(&root, "vessels/p/b.js").as_deref(), Some("b1\n"));
+        assert_eq!(held(&root, "vessels/p/c.js"), None);
+        assert_eq!(held(&root, "vessels/p/old.js").as_deref(), Some("old\n"));
+        assert_eq!(held(&root, "vessels/q/a.js").as_deref(), Some("q2\n"));
+        assert_eq!(installed.kept, ["vessels/p/a.js"]);
+        assert_eq!(
+            offered(&installed),
+            [
+                ("vessels/p/b.js", Reason::WithPackage),
+                ("vessels/p/c.js", Reason::WithPackage),
+            ]
+        );
+        let diff = |name: &str| held(&root, &format!("updates/vessels__p__{name}.diff")).unwrap();
+        assert!(diff("b.js").contains("-b1\n+b2\n"));
+        assert!(diff("c.js").contains("+c1\n"));
+    }
+    fs::write(root.join("vessels/p/a.js"), "a1\n").unwrap();
+    assert_eq!(install(&root, &newer).unwrap(), Installed::default());
+    assert_eq!(held(&root, "vessels/p/b.js").as_deref(), Some("b2\n"));
+    assert_eq!(held(&root, "vessels/p/c.js").as_deref(), Some("c1\n"));
+    assert_eq!(held(&root, "vessels/p/old.js"), None);
+    assert_eq!(held(&root, "updates/vessels__p__b.js.diff"), None);
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn an_edit_to_a_file_the_new_version_drops_holds_the_package() {
+    let root = profile("package-dropped");
+    let first = ships(&[("vessels/p/a.js", "a1\n"), ("vessels/p/old.js", "old\n")]);
+    install(&root, &first).unwrap();
+    fs::write(root.join("vessels/p/old.js"), "mine\n").unwrap();
+    install(&root, &ships(&[("vessels/p/a.js", "a2\n")])).unwrap();
+    assert_eq!(held(&root, "vessels/p/a.js").as_deref(), Some("a1\n"));
+    assert_eq!(held(&root, "vessels/p/old.js").as_deref(), Some("mine\n"));
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn a_removed_package_stays_removed_and_updates_once_restored() {
+    let root = profile("package-removed");
+    let first = ships(&[("vessels/p/a.js", "a1\n"), ("vessels/p/old.js", "old\n")]);
+    install(&root, &first).unwrap();
+    fs::rename(root.join(PACKAGE), root.join(ASIDE)).unwrap();
+    let newer = ships(&[("vessels/p/a.js", "a2\n"), ("vessels/p/c.js", "c1\n")]);
+    for _ in 0..2 {
+        assert_eq!(install(&root, &newer).unwrap(), Installed::default());
+        assert!(!root.join(PACKAGE).exists());
+    }
+    assert_eq!(
+        held(&root, "vessels/.p.removed/a.js").as_deref(),
+        Some("a1\n")
+    );
+    fs::rename(root.join(ASIDE), root.join(PACKAGE)).unwrap();
+    install(&root, &newer).unwrap();
+    assert_eq!(held(&root, "vessels/p/a.js").as_deref(), Some("a2\n"));
+    assert_eq!(held(&root, "vessels/p/c.js").as_deref(), Some("c1\n"));
+    assert_eq!(held(&root, "vessels/p/old.js"), None);
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn a_file_missing_from_a_package_is_written_again_only_when_nothing_in_it_is_edited() {
+    let root = profile("package-missing");
+    let first = ships(&[("vessels/p/a.js", "a1\n"), ("vessels/p/b.js", "b1\n")]);
+    install(&root, &first).unwrap();
+    fs::remove_file(root.join("vessels/p/b.js")).unwrap();
+    install(&root, &first).unwrap();
+    assert_eq!(held(&root, "vessels/p/b.js").as_deref(), Some("b1\n"));
+    fs::write(root.join("vessels/p/a.js"), "mine\n").unwrap();
+    fs::remove_file(root.join("vessels/p/b.js")).unwrap();
+    assert!(install(&root, &first).unwrap().updates.is_empty());
+    assert_eq!(held(&root, "vessels/p/b.js"), None);
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn a_persons_own_package_under_a_shipped_name_gets_no_file_of_ours() {
+    let root = profile("package-theirs");
+    fs::create_dir_all(root.join(PACKAGE)).unwrap();
+    fs::write(root.join("vessels/p/a.js"), "mine\n").unwrap();
+    let files = ships(&[("vessels/p/a.js", "a1\n"), ("vessels/p/b.js", "b1\n")]);
+    let installed = install(&root, &files).unwrap();
+    assert_eq!(held(&root, "vessels/p/b.js"), None);
+    assert_eq!(
+        offered(&installed),
+        [
+            ("vessels/p/a.js", Reason::Unrecorded),
+            ("vessels/p/b.js", Reason::WithPackage),
+        ]
+    );
+    fs::remove_dir_all(root).unwrap();
 }

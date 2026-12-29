@@ -10,6 +10,7 @@ cases! {
     Edited serves Principle::WorkIsNeverLost => "a-new-build-leaves-every-edited-profile-file-byte-for-byte",
     Announced serves Principle::WorkIsNeverLost => "edited-files-are-announced-with-a-diff",
     Dropped serves Principle::WorkIsNeverLost => "a-dropped-file-is-deleted-only-when-untouched",
+    EditedPackage serves Principle::WorkIsNeverLost => "an-edited-shipped-package-takes-no-file-of-the-new-build",
     SecondStart => "a-second-start-changes-no-profile-file",
     LiveScriptEdit serves Principle::WorkIsNeverLost => "editing-a-canvas-script-redraws-the-window-without-a-relaunch",
     KeptEditDraws serves Principle::WorkIsNeverLost => "a-broken-kept-canvas-file-is-named-while-the-workspace-still-draws",
@@ -30,6 +31,10 @@ const BROKEN_AGAIN_BYTES: &[u8] = b"import \"retired_theme_again\";\n";
 const SHIPPED_FAILED: &str = "The shipped canvas also failed: ";
 const KEPT_LINE: &str = "Your edited file is kept: canvas/status.js";
 const DIFF: &str = "updates/canvas__icons-LICENSE.txt.diff";
+const EDITED_SCRIPT: &str = "vessels/git-graph/main.js";
+const HELD_MANIFEST: &str = "vessels/git-graph/vessel.json";
+const ADDED_SCRIPT: &str = "vessels/git-graph/commits.js";
+const ADDED_DIFF: &str = "updates/vessels__git-graph__commits.js.diff";
 
 const STATUS_LINE: &str = "return voyager_unbound() ?? \"\";";
 const EDITED_STATUS_LINE: &str = "return \"Edited while running\";";
@@ -143,6 +148,27 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
                 "an edited file the app no longer ships stays",
                 native.profile_path(RETIRED_EDITED).exists(),
             ))
+    })?;
+    cases.check(native, Case::EditedPackage, |native| {
+        let script = native.seeded_intact(EDITED_SCRIPT)?;
+        let manifest = native.seeded_intact(HELD_MANIFEST)?;
+        let added = native.profile_path(ADDED_SCRIPT).exists();
+        let offered = fs::read_to_string(native.profile_path(ADDED_DIFF)).unwrap_or_default();
+        Verdict::new()
+            .expect(
+                "the edited script of the shipped package is byte for byte as it was",
+                script,
+            )
+            .expect(
+                "an untouched file of the edited package is not replaced",
+                manifest,
+            )
+            .expect("the edited package gets no new file", !added)
+            .expect(
+                "the new file is offered as a diff",
+                offered.contains("(new version)") && offered.contains("+export const LOG"),
+            )
+            .observed("diff", offered)
     })?;
     cases.check(native, Case::SecondStart, |native| {
         let first = tree(native)?;

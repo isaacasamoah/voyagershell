@@ -549,6 +549,8 @@ pub(super) fn profile_updates() -> Controls<super::profile_updates::Case> {
             .on(&["the workspace is drawn although a kept first-party file cannot load"]),
         Control::of("profile-updates-script-edit", K::LiveScriptEdit)
             .on(&["the window draws the status line of the edited script while the app runs"]),
+        Control::of("profile-updates-edited-package", K::EditedPackage)
+            .on(&["the edited package gets no new file"]),
         Control::of(
             "profile-updates-failed-standard",
             K::FailedStandardStaysNamed,

@@ -1,7 +1,6 @@
 use std::{collections::BTreeMap, fs, path::Path};
 use voyager_app::client::open_profile;
 use voyager_app::content::Shipped;
-use voyager_app::content::install::Absent;
 
 fn files(root: &Path) -> BTreeMap<String, Vec<u8>> {
     let mut found = BTreeMap::new();
@@ -30,7 +29,6 @@ fn a_second_open_of_a_profile_is_refused_before_any_content_write() {
     let shipped = [Shipped {
         path: "canvas/late.json",
         bytes: b"{}",
-        absent: Absent::Write,
     }];
     let refusal = open_profile(&profile, &shipped).err().unwrap();
     assert!(refusal.contains("already running"), "{refusal}");
