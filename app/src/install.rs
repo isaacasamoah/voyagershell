@@ -98,6 +98,13 @@ pub enum Staged {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum CommandLink {
+    Made,
+    AlreadyOurs,
+    Taken,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Choice {
     Newest,
     Skipped(Version),
@@ -196,6 +203,23 @@ impl Install {
 
     fn link_path(&self, link: Link) -> PathBuf {
         self.root.join(link.name())
+    }
+
+    pub fn link_command(&self, home: &Path) -> io::Result<CommandLink> {
+        let folder = home.join(BIN);
+        fs::create_dir_all(&folder)?;
+        let link = folder.join(COMMAND);
+        match symlink(self.command(), &link) {
+            Ok(()) => Ok(CommandLink::Made),
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
+                Ok(if self.points_here(&link) {
+                    CommandLink::AlreadyOurs
+                } else {
+                    CommandLink::Taken
+                })
+            }
+            Err(error) => Err(error),
+        }
     }
 
     pub fn linked(&self, link: Link) -> io::Result<Option<String>> {

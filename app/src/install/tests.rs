@@ -428,3 +428,93 @@ fn uninstalling_while_the_app_runs_from_the_install_removes_nothing() {
     laid.install.uninstall(&laid.home, &elsewhere).unwrap();
     assert!(!laid.install.root().exists());
 }
+
+struct Unlinked {
+    _scratch: Scratch,
+    home: PathBuf,
+    install: Install,
+    link: PathBuf,
+}
+
+impl Unlinked {
+    fn lay_out(name: &str) -> Self {
+        let scratch = Scratch::new(name);
+        let install = installed(&scratch, &["a"]);
+        fs::write(install.build("a").join(COMMAND), "command a").unwrap();
+        install.stage("a").unwrap();
+        install.apply_next().unwrap();
+        let home = scratch.0.join("home");
+        fs::create_dir_all(home.join(BIN)).unwrap();
+        let link = home.join(BIN).join(COMMAND);
+        Self {
+            _scratch: scratch,
+            home,
+            install,
+            link,
+        }
+    }
+
+    fn link_command(&self) -> CommandLink {
+        self.install.link_command(&self.home).unwrap()
+    }
+}
+
+#[test]
+fn linking_the_command_makes_a_link_that_follows_the_current_build() {
+    let laid = Unlinked::lay_out("link-made");
+    assert_eq!(laid.link_command(), CommandLink::Made);
+    assert_eq!(fs::read_link(&laid.link).unwrap(), laid.install.command());
+    assert_eq!(fs::read_to_string(&laid.link).unwrap(), "command a");
+    fs::create_dir_all(laid.install.build("b")).unwrap();
+    fs::write(laid.install.build("b").join(COMMAND), "command b").unwrap();
+    laid.install.stage("b").unwrap();
+    laid.install.apply_next().unwrap();
+    assert_eq!(fs::read_to_string(&laid.link).unwrap(), "command b");
+}
+
+#[test]
+fn linking_the_command_again_finds_it_already_ours() {
+    let laid = Unlinked::lay_out("link-again");
+    assert_eq!(laid.link_command(), CommandLink::Made);
+    assert_eq!(laid.link_command(), CommandLink::AlreadyOurs);
+    assert_eq!(fs::read_link(&laid.link).unwrap(), laid.install.command());
+}
+
+#[test]
+fn linking_the_command_leaves_a_plain_file_alone() {
+    let laid = Unlinked::lay_out("link-file");
+    fs::write(&laid.link, "a voyager of your own").unwrap();
+    assert_eq!(laid.link_command(), CommandLink::Taken);
+    assert!(!laid.link.symlink_metadata().unwrap().is_symlink());
+    assert_eq!(
+        fs::read_to_string(&laid.link).unwrap(),
+        "a voyager of your own"
+    );
+}
+
+#[test]
+fn linking_the_command_leaves_another_link_alone() {
+    let laid = Unlinked::lay_out("link-other");
+    let other = laid.home.join("my-voyager");
+    fs::write(&other, "a voyager of your own").unwrap();
+    symlink(&other, &laid.link).unwrap();
+    assert_eq!(laid.link_command(), CommandLink::Taken);
+    assert_eq!(fs::read_link(&laid.link).unwrap(), other);
+}
+
+#[test]
+fn linking_the_command_leaves_a_dangling_link_alone() {
+    let laid = Unlinked::lay_out("link-dangling");
+    let gone = laid.home.join("unmounted/voyager");
+    symlink(&gone, &laid.link).unwrap();
+    assert_eq!(laid.link_command(), CommandLink::Taken);
+    assert_eq!(fs::read_link(&laid.link).unwrap(), gone);
+}
+
+#[test]
+fn linking_the_command_creates_the_folder_it_goes_in() {
+    let laid = Unlinked::lay_out("link-folder");
+    fs::remove_dir_all(laid.home.join(".local")).unwrap();
+    assert_eq!(laid.link_command(), CommandLink::Made);
+    assert_eq!(fs::read_link(&laid.link).unwrap(), laid.install.command());
+}

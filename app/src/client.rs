@@ -303,12 +303,35 @@ pub fn open_profile(
     if let Err(error) = crate::profile_agents::write(profile) {
         eprintln!("AGENTS.md was not written: {error}");
     }
+    #[cfg(unix)]
+    link_installed_command();
     Ok(OpenedProfile {
         lock,
         updates: installed.updates,
         kept: installed.kept,
         owner,
     })
+}
+
+#[cfg(unix)]
+fn link_installed_command() {
+    use crate::install::{CommandLink, Install};
+    let Some(install) = std::env::current_exe()
+        .ok()
+        .and_then(|executable| Install::locate(&executable))
+    else {
+        return;
+    };
+    let linked = std::env::var_os("HOME")
+        .ok_or_else(|| std::io::Error::other("HOME is unset"))
+        .and_then(|home| install.link_command(std::path::Path::new(&home)));
+    match linked {
+        Ok(CommandLink::Made | CommandLink::AlreadyOurs) => {}
+        Ok(CommandLink::Taken) => {
+            eprintln!("~/.local/bin/voyager was left alone: it is not this install's command");
+        }
+        Err(error) => eprintln!("~/.local/bin/voyager was not linked: {error}"),
+    }
 }
 
 pub enum StartUp {
