@@ -1607,6 +1607,15 @@ mod tests {
             ),
             (
                 Journey::Voice,
+                "a-later-result-of-a-spoken-request-is-heard-and-drawn-once",
+                &[
+                    "the-voice-engine-loads-and-the-control-reads-start-voice",
+                    "the-app-binds-a-live-voyager-at-launch",
+                    "voyagers-whole-final-message-is-spoken-after-the-words-are-sent",
+                ],
+            ),
+            (
+                Journey::Voice,
                 "a-sentence-over-25-words-splits-at-its-last-comma",
                 &[
                     "the-voice-engine-loads-and-the-control-reads-start-voice",

@@ -253,6 +253,10 @@ terms:
     context: application-queue
     meaning: 'The token [vy] that Voyager starts every reply with. The app keeps only the text after the first one where it stores the reply, and removes any later one, before the reply is spoken or noted in the chat.'
     code: [REPLY_MARKER]
+  - term: Read-aloud mark
+    context: application-queue
+    meaning: 'The token [aloud] that Voyager puts after the reply marker when a message answers something the person said by voice, or gives the result of something they asked for by voice. The app reads that message aloud whichever turn it comes in, removes the mark, and shows the message in the chat.'
+    code: [ALOUD]
   - term: VOYAGER_BACKGROUND
     context: application-queue
     meaning: 'The environment variable the app sets to 1 for Voyager, in its Claude launch settings and on its Codex server. It tells the user''s own agent instructions that this session has no human reader, so they skip their personal reply prefix. It also makes `voyager --skill` print the full guide for Voyager.'

@@ -52,7 +52,7 @@ fn reply_from(text: &str, rendered: &[usize]) -> (Reply, Sender<Rendered>) {
         rendering.send(Ok((piece(*length), String::new()))).unwrap();
     }
     let reply = Reply {
-        text: SpokenText::from_reply(text),
+        line: answer(text),
         label: text.into(),
         first: (piece(rendered[0]), String::new()),
         rest,
@@ -136,6 +136,30 @@ fn speech_over_a_reply_drops_the_replies_waiting_behind_it_and_keeps_them_in_the
     assert_eq!(rig.played(), vec![SHORT, LONG, mark(Phrase::Sent)]);
     assert_eq!(rig.said(), vec!["[spoken] Open the logs."]);
     assert_eq!(rig.notes(), vec![REPLY, NEXT]);
+}
+
+fn read_aloud(text: &str, rendered: &[usize]) -> Reply {
+    let (reply, _) = reply_from(text, rendered);
+    Reply {
+        line: Line::ReadAloud(SpokenText::from_reply(text).unwrap()),
+        ..reply
+    }
+}
+
+#[test]
+fn a_later_result_waiting_when_the_person_speaks_over_a_reply_is_still_heard() {
+    let (reply, _rendering) = reply_of(&[SHORT, LONG]);
+    let later = read_aloud("The build passed.", &[LAST]);
+    let mut mics = spoken_over(vec![reply, later], &Arc::default());
+    if let Some(Mic::Opens(steps)) = mics.first_mut() {
+        steps.push(Step::QuietUntil(Phase::SpeakingOpen, 3000));
+        steps.push(listening_again());
+    }
+    let rig = talking_over(mics);
+    rig.serve("Open the logs.");
+    assert_eq!(rig.played(), vec![SHORT, LONG, mark(Phrase::Sent), LAST]);
+    assert_eq!(rig.said(), vec!["[spoken] Open the logs."]);
+    assert_eq!(rig.notes(), vec![REPLY]);
 }
 
 #[test]
@@ -533,7 +557,7 @@ fn a_reply_with_the_microphone_paused_plays_every_piece_in_order_and_listening_r
     drop(rendering);
     let rig = Rig::new(vec![Mic::Opens(sentence())], Standing::Idle, false);
     rig.waiting.push(Reply {
-        text: SpokenText::from_reply(REPLY),
+        line: answer(REPLY),
         label: REPLY.into(),
         first: (piece(7), String::new()),
         rest,
@@ -565,6 +589,7 @@ serves!(
     Principle::VoiceIsThePersons,
     a_cough_over_a_reply_leaves_it_stopped_and_sends_nothing,
     a_reply_with_the_microphone_paused_plays_every_piece_in_order_and_listening_resumes,
+    a_later_result_waiting_when_the_person_speaks_over_a_reply_is_still_heard,
     speech_over_a_reply_drops_the_replies_waiting_behind_it_and_keeps_them_in_the_chat,
     speech_over_a_reply_stops_it_where_it_is_and_the_words_go_as_a_new_turn,
     speech_that_resumes_while_the_turn_is_heard_is_the_next_turn_and_no_audio_is_heard_twice,

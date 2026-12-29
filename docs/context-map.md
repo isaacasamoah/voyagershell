@@ -84,7 +84,7 @@ Owns files:
 - `app/src/tests`
 - `app/src/dock_tests`
 
-It owns the words Queue, Operation, Refusal, Uncertain effect, Reply marker, VOYAGER_BACKGROUND, Settings.
+It owns the words Queue, Operation, Refusal, Uncertain effect, Reply marker, Read-aloud mark, VOYAGER_BACKGROUND, Settings.
 
 It uses the words Placement, Vessel, Context, Core terminal, Program.
 

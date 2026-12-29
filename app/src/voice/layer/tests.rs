@@ -49,10 +49,17 @@ struct Script {
 
 const WAITING_CLIP: usize = 7;
 
+fn answer(text: &str) -> Line {
+    Line::Reply {
+        turn: "p1".into(),
+        text: SpokenText::from_reply(text).unwrap(),
+    }
+}
+
 fn waiting_reply() -> Reply {
     let (_, rest) = std::sync::mpsc::channel();
     Reply {
-        text: SpokenText::from_reply("Done."),
+        line: answer("Done."),
         label: "Done.".into(),
         first: (
             Clip {

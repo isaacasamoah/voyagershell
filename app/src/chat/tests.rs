@@ -112,6 +112,43 @@ fn spoken_and_typed_turns_are_never_drawn_in_the_chat() {
 }
 
 #[test]
+fn a_message_marked_to_be_read_aloud_is_drawn_once_without_its_mark() {
+    let (chat, _, replies) = chat(StandIn::default());
+    let result = |turn: &str, text: &str| ReplyEvent::Text {
+        turn: turn.into(),
+        message: "m1".into(),
+        index: 0,
+        last: true,
+        text: text.into(),
+    };
+    replies.accept_with(result("p1", "[vy] [aloud] The build passed."), |_| {
+        Kind::Typed
+    });
+    assert_eq!(answers(&chat), vec!["The build passed."]);
+    replies.accept_with(end("p1", "[vy] [aloud] The build passed."), |_| Kind::Typed);
+    assert_eq!(answers(&chat), vec!["The build passed."]);
+    replies.accept_with(result("p2", "[vy] [aloud] The logs are clean."), |_| {
+        Kind::Chat
+    });
+    replies.accept_with(end("p2", "[vy] [aloud] The logs are clean."), |_| {
+        Kind::Chat
+    });
+    replies.accept_with(result("p3", "[vy] [aloud] The tests passed."), |_| {
+        Kind::Chat
+    });
+    replies.accept_with(end("p3", "[vy] Here is the loop."), |_| Kind::Chat);
+    assert_eq!(
+        answers(&chat),
+        vec![
+            "The build passed.",
+            "The logs are clean.",
+            "The tests passed.",
+            "Here is the loop."
+        ]
+    );
+}
+
+#[test]
 fn a_spoken_turn_that_a_chat_message_joined_is_drawn_in_the_chat_and_ends_thinking() {
     let (chat, _, replies) = chat(StandIn::default());
     replies.accept_with(chunk("p1", "Tidying the fleet."), |_| Kind::Spoken);

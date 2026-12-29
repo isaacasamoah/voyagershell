@@ -1,4 +1,6 @@
-use crate::spoken::{Kind, TurnLedger, has_reply_marker, strip_reply_marker};
+use crate::spoken::{
+    Kind, TurnLedger, asks_to_be_read_aloud, has_reply_marker, strip_reply_marker,
+};
 use std::{
     collections::{BTreeMap, VecDeque},
     io::Write,
@@ -23,6 +25,7 @@ pub struct Message {
     pub id: String,
     pub text: String,
     pub complete: bool,
+    pub aloud: bool,
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -33,6 +36,19 @@ pub struct Turn {
     pub truncated: bool,
     pub kind: Kind,
     pub in_chat: bool,
+}
+
+impl Turn {
+    pub fn finished(&self) -> impl Iterator<Item = &Message> {
+        let whole = matches!(self.ending, Some(Ending::Stopped { .. }));
+        self.messages
+            .iter()
+            .filter(move |message| message.complete || whole)
+    }
+
+    pub fn is_read_aloud(&self, message: &Message) -> bool {
+        message.aloud && self.kind != Kind::Spoken
+    }
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -402,6 +418,7 @@ impl Slot {
             .iter()
             .map(|message| Message {
                 text: strip_reply_marker(&message.text).into_owned(),
+                aloud: asks_to_be_read_aloud(&message.text),
                 ..message.clone()
             })
             .collect();

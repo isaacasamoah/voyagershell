@@ -9,6 +9,7 @@ pub const MARKER: &str = "[spoken]";
 pub const CHAT: &str = "[chat]";
 pub const APP_MARKER: &str = "[app]";
 pub const REPLY_MARKER: &str = "[vy]";
+pub const ALOUD: &str = "[aloud]";
 
 pub fn prompt(words: &str) -> String {
     format!("{MARKER} {words}")
@@ -82,13 +83,29 @@ pub fn reply_rule() -> String {
 
 pub fn strip_reply_marker(text: &str) -> Cow<'_, str> {
     let Some((_, after)) = text.split_once(REPLY_MARKER) else {
-        return Cow::Borrowed(text);
+        return Cow::Borrowed(without_aloud(text));
     };
     if after.contains(REPLY_MARKER) {
-        Cow::Owned(after.split(REPLY_MARKER).map(str::trim_start).collect())
+        Cow::Owned(
+            after
+                .split(REPLY_MARKER)
+                .map(|part| without_aloud(part).trim_start())
+                .collect(),
+        )
     } else {
-        Cow::Borrowed(after.trim_start())
+        Cow::Borrowed(without_aloud(after).trim_start())
     }
+}
+
+fn without_aloud(text: &str) -> &str {
+    text.trim_start()
+        .strip_prefix(ALOUD)
+        .map_or(text, str::trim_start)
+}
+
+pub fn asks_to_be_read_aloud(text: &str) -> bool {
+    text.split(REPLY_MARKER)
+        .any(|part| part.trim_start().starts_with(ALOUD))
 }
 
 pub fn has_reply_marker(text: &str) -> bool {
@@ -98,7 +115,7 @@ pub fn has_reply_marker(text: &str) -> bool {
 pub const COMMANDS: &str =
     "Run voyager --skill to learn the commands, and voyager status before you change anything.";
 
-pub const BY_VOICE: &str = "A [spoken] prompt came by voice, and your answer is read aloud.";
+pub const BY_VOICE: &str = "A [spoken] prompt came by voice. Only a message that starts with [vy] [aloud] is read aloud. Start a message that way when it answers something the person said by voice, whichever turn you write it in, and when it gives the result of something they asked for by voice. An agent's report they did not ask for by voice is not an answer to them, so that message starts with [vy] alone.";
 
 const PENDING_LIMIT: usize = 16;
 
@@ -293,6 +310,12 @@ mod tests {
     #[test]
     fn later_markers_are_removed_wherever_they_sit() {
         assert_eq!(strip_reply_marker("[vy] [vy] Again."), "Again.");
+        assert_eq!(strip_reply_marker("[vy] [aloud] Done."), "Done.");
+        assert_eq!(strip_reply_marker("[aloud] Done."), "Done.");
+        assert_eq!(
+            strip_reply_marker("[vy] [aloud] Done. [vy] [aloud] More."),
+            "Done. More."
+        );
         assert_eq!(strip_reply_marker("[vy] Done. [vy] More."), "Done. More.");
         assert_eq!(
             strip_reply_marker("[vy] Done.\n[vy]\nMore."),
@@ -683,6 +706,17 @@ mod tests {
             ledger.arrived(&voyager, "p2", &app_prompt("take over")),
             Kind::Typed
         );
+    }
+
+    #[test]
+    fn only_a_message_that_starts_with_the_mark_asks_to_be_read_aloud() {
+        for marked in ["[vy] [aloud] Done.", "[vy]\n[aloud] Done.", "[aloud] Done."] {
+            assert!(asks_to_be_read_aloud(marked), "{marked}");
+        }
+        for plain in ["[vy] Done.", "Done.", "[vy] I start it with [aloud]."] {
+            assert!(!asks_to_be_read_aloud(plain), "{plain}");
+        }
+        assert!(BY_VOICE.contains(&format!("{REPLY_MARKER} {ALOUD}")));
     }
 
     serves!(

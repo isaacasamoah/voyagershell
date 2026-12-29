@@ -1,5 +1,7 @@
 use super::{Cases, Verdict, cases};
-use crate::agent::{BLOCKED_REPLY, QUEUED_REPLY, REPLY_MARKER, SLOW_REPLY, TYPED_REPLY};
+use crate::agent::{
+    BLOCKED_REPLY, LATER_RESULT, QUEUED_REPLY, REPLY_MARKER, SLOW_REPLY, TYPED_REPLY,
+};
 use crate::audio::engine::Sandboxed;
 use crate::audio::room;
 use crate::audio::speech::{
@@ -43,6 +45,7 @@ cases! {
     WordsReachVoyager serves Principle::VoiceIsThePersons | Principle::AgnosticOfAgentAndWorkflow => "spoken-words-reach-voyager-exactly-and-no-audio-is-logged",
     ReplyIsSpoken serves Principle::VoiceIsThePersons => "voyagers-whole-final-message-is-spoken-after-the-words-are-sent",
     TypedReplyIsSilent serves Principle::VoiceIsThePersons => "only-the-spoken-turn-gets-a-spoken-reply",
+    LaterResultIsHeard serves Principle::VoiceIsThePersons => "a-later-result-of-a-spoken-request-is-heard-and-drawn-once",
     LongReplyIsClear serves Principle::VoiceIsThePersons => "a-long-reply-is-heard-with-at-most-10-percent-word-errors",
     LongSentenceSplitsAtAComma serves Principle::VoiceIsThePersons => "a-sentence-over-25-words-splits-at-its-last-comma",
     LongSentenceIsCutAtTheLimit serves Principle::VoiceIsThePersons => "a-comma-free-sentence-over-25-words-is-cut-at-25-words",
@@ -68,6 +71,7 @@ cases! {
     BackstopPieceIsWrittenWhole serves Principle::VoiceIsThePersons => "run-on-speech-is-cut-at-60-s-and-written-down-whole";
     "small-talk-is-sent-to-voyager-and-says-sent" needs "a-run-on-sent-clip-in-the-cache-is-rendered-again-before-the-first-turn",
     "only-the-spoken-turn-gets-a-spoken-reply" needs "voyagers-whole-final-message-is-spoken-after-the-words-are-sent",
+    "a-later-result-of-a-spoken-request-is-heard-and-drawn-once" needs "voyagers-whole-final-message-is-spoken-after-the-words-are-sent",
     "a-sentence-over-25-words-splits-at-its-last-comma" needs "a-long-reply-is-heard-with-at-most-10-percent-word-errors",
     "a-comma-free-sentence-over-25-words-is-cut-at-25-words" needs "a-long-reply-is-heard-with-at-most-10-percent-word-errors",
     "numbers-are-spoken-as-words" needs "a-long-reply-is-heard-with-at-most-10-percent-word-errors",
@@ -114,6 +118,7 @@ const LONG_REST: [&str; 9] = [
     "question-17",
 ];
 const FAIL_QUESTION: &str = "question-08";
+const RESTART_COMMAND: &str = "command-40";
 const NEEDS_YOU: &str = "needs-you";
 const OTHER: &str = "Opened the roadmap on the right.";
 pub(super) const REPLY_PIECES: [&str; 2] = ["Docked on this fleet.", "The Fleet was already open."];
@@ -714,6 +719,26 @@ fn drive_cases(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             )
             .observed("spokenTexts", &said.spoken_texts)?
             .observed("spokenEver", ever)
+    })?;
+    cases.check(native, Case::LaterResultIsHeard, |native| {
+        let before = voice::chat_lines(native)?;
+        let asked =
+            voice::resume_during(native, &request(&[RESTART_COMMAND])?, None, "later-result")?;
+        let added = voice::new_chat_lines(&before, &voice::chat_lines(native)?);
+        Verdict::new()
+            .expect(
+                "the answer is spoken, then the result that comes in a later turn, and no other turn",
+                asked.spoken_texts == [SPOKEN_AS, LATER_RESULT],
+            )
+            .expect(
+                "the chat gains the answer and the later result, once each",
+                added.anchored
+                    && added.lines.len() == 2
+                    && added.lines.iter().any(|line| line == SPOKEN_AS)
+                    && added.lines.iter().any(|line| line == LATER_RESULT),
+            )
+            .observed("asked", &asked)?
+            .observed("chat", &added)
     })?;
     let long = cases.make(native, Case::LongReplyIsClear, |native| {
         let said = voice::converse_long(native, &OPEN_THE_ROADMAP, "long-reply")?;

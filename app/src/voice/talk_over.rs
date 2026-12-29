@@ -46,7 +46,7 @@ impl Sounding {
         let failure = Failure::default();
         let reported = failure.clone();
         let marking = trace.clone();
-        let spoken = reply.text.is_some();
+        let spoken = reply.line.text().is_some();
         let (first, words) = reply.first;
         let rate = first.rate;
         if spoken {
