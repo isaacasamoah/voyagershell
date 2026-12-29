@@ -1,7 +1,7 @@
 use std::{
     future::Future,
     path::{Path, PathBuf},
-    rc::Rc,
+    rc::{Rc, Weak},
     time::{Duration, Instant},
 };
 
@@ -12,14 +12,15 @@ use gpui::{
     WeakFocusHandle, Window, div, px, relative, rgb,
 };
 use gpui_shell::{
-    ComponentRegistry, EngineLimits, FrozenComponentRegistry, Refusal, ScriptView, ShellRuntime,
-    policy::Policy,
+    ComponentRegistry, EngineLimits, FrozenComponentRegistry, HostValue, Refusal, ScriptView,
+    ShellRuntime, policy::Policy,
 };
 use voyager_app::content::{ENTRY, VesselPackage, read_script_package};
 use voyager_contract::{VesselId, inspection::Role, operations};
 
 use crate::{
     bridge::{Bridge, object},
+    content_host::is_drawn,
     inspect,
     load_guard::LoadGuard,
     source_snapshot::source_snapshot,
@@ -84,9 +85,12 @@ fn policy(
     focus: &FocusHandle,
     programs: &Rc<Programs>,
     cwd: &str,
+    shown: Weak<()>,
 ) -> Result<Policy> {
     let data = object(&package.data);
-    let vessel = Bridge::new(&operations::VESSEL).function("data", move |_| Ok(data.clone()));
+    let vessel = Bridge::new(&operations::VESSEL)
+        .function("data", move |_| Ok(data.clone()))
+        .function("visible", move |_| Ok(HostValue::from(is_drawn(&shown))));
     let vessel = programs::bind(vessel, programs, cwd.to_owned()).finish()?;
     Ok(Policy::new()
         .with_focus_scope(focus.clone())
@@ -98,6 +102,7 @@ impl Running {
         folder: &Path,
         source: &Source,
         cwd: &str,
+        shown: Weak<()>,
         focus: &FocusHandle,
         window: &mut Window,
         cx: &mut App,
@@ -111,7 +116,7 @@ impl Running {
         let programs = Rc::default();
         let view = read_script_package(folder)
             .map_err(anyhow::Error::msg)
-            .and_then(|package| policy(&package, focus, &programs, cwd))
+            .and_then(|package| policy(&package, focus, &programs, cwd, shown))
             .and_then(|policy| Self::mount(&engine, folder, policy, window, cx))
             .map_err(|error| format!("{error:#}"))?;
         engine.set_limits(limits(STRIKES));
@@ -169,6 +174,7 @@ pub(crate) struct ScriptVessel {
     id: VesselId,
     folder: PathBuf,
     cwd: String,
+    shown: Weak<()>,
     focus: FocusHandle,
     standing_in_for: Option<WeakFocusHandle>,
     running: Option<Running>,
@@ -228,6 +234,7 @@ impl ScriptVessel {
         id: VesselId,
         folder: PathBuf,
         cwd: impl Future<Output = String> + 'static,
+        shown: Weak<()>,
         cx: &mut Context<Self>,
     ) -> Self {
         cx.on_app_quit(|vessel, _| {
@@ -241,6 +248,7 @@ impl ScriptVessel {
             id,
             folder: folder.clone(),
             cwd: String::new(),
+            shown,
             focus: cx.focus_handle(),
             standing_in_for: None,
             running: None,
@@ -275,7 +283,16 @@ impl ScriptVessel {
         self.waiting = false;
         let began = Instant::now();
         let typed_in = window.focused(cx);
-        match Running::start(&self.folder, source, &self.cwd, &self.focus, window, cx) {
+        let shown = self.shown.clone();
+        match Running::start(
+            &self.folder,
+            source,
+            &self.cwd,
+            shown,
+            &self.focus,
+            window,
+            cx,
+        ) {
             Ok(running) => {
                 self.running = Some(running);
                 self.problem = None;

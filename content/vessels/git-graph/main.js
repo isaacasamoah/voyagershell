@@ -1,16 +1,15 @@
 import { View, div } from "gpui-kit";
 import { Button, Scrollbar, v_virtual_list } from "gpui-base";
 import { Marker } from "voyager_native";
-import { cancel, data, folder, output, read } from "vessel";
-import { LOG, age, agesChanged, commits } from "./commits.js";
+import { cancel, data, folder, output, read, visible } from "vessel";
+import { CHECK, LOG, age, agesChanged, commits } from "./commits.js";
 
 const ROW = 24;
 const SHORT = 7;
 const LOOK_EVERY = 1500;
 const AGES_EVERY = 60;
 
-async function listing(id) {
-  const { output: text, error, end } = await output(id);
+function listing({ output: text, error, end }) {
   if (end.state === "exited" && end.code === 0)
     return { listed: commits(text) };
   const ended =
@@ -95,14 +94,38 @@ function row(commit, index, now, cx) {
 export default class GitGraph extends View {
   init(_props, cx) {
     this.folder = data().folder ?? folder();
+    this.shown = {};
     this.aged = 0;
+    this.follow(cx);
+  }
+
+  follow(cx) {
+    const turn = {};
+    this.turn = turn;
+    this.checked = null;
     cx.spawn(async (cx) => {
-      for (;;) {
+      while (this.turn === turn) {
+        if (visible()) await this.look(turn, cx);
         await cx.sleep(LOOK_EVERY);
-        this.freshenAges(cx);
       }
     });
-    this.load(cx);
+    cx.notify();
+  }
+
+  git(args) {
+    this.asked = read("git", args, this.folder);
+    return output(this.asked);
+  }
+
+  async look(turn, cx) {
+    const checked = JSON.stringify(await this.git(CHECK));
+    if (this.turn !== turn) return;
+    if (checked === this.checked) return this.freshenAges(cx);
+    const shown = listing(await this.git(LOG));
+    if (this.turn !== turn) return;
+    this.checked = checked;
+    this.shown = shown;
+    cx.notify();
   }
 
   freshenAges(cx) {
@@ -113,21 +136,9 @@ export default class GitGraph extends View {
     cx.notify();
   }
 
-  load(cx) {
-    const id = read("git", LOG, this.folder);
-    this.shown = { reading: id };
-    cx.spawn(async (cx) => {
-      const shown = await listing(id);
-      if (this.shown.reading !== id) return;
-      this.shown = shown;
-      cx.notify();
-    });
-    cx.notify();
-  }
-
   stop(cx) {
-    cancel(this.shown.reading);
-    this.shown = {};
+    this.turn = null;
+    cancel(this.asked);
     cx.notify();
   }
 
@@ -153,18 +164,18 @@ export default class GitGraph extends View {
   }
 
   body(cx) {
-    const { reading, failure, listed } = this.shown;
+    const { failure, listed } = this.shown;
     if (listed?.length) return this.list(listed, cx);
     if (listed) return note("No commits yet");
     if (failure) return note(failure);
-    if (reading)
+    if (this.turn)
       return note(
         "Reading Git",
         button("cancel", "Cancel", (cx) => this.stop(cx), cx),
       );
     return note(
       null,
-      button("read-again", "Read again", (cx) => this.load(cx), cx),
+      button("read-again", "Read again", (cx) => this.follow(cx), cx),
     );
   }
 

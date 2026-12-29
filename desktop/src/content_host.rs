@@ -1,4 +1,8 @@
-use std::{cell::RefCell, collections::HashMap, rc::Rc};
+use std::{
+    cell::RefCell,
+    collections::HashMap,
+    rc::{Rc, Weak},
+};
 
 use gpui::{
     AnyElement, AnyView, App, AppContext as _, ElementId, IntoElement as _, ParentElement as _,
@@ -47,6 +51,16 @@ fn kept_unless(accessibility: bool, view: AnyView) -> AnyElement {
     }
 }
 
+pub(crate) fn mark_drawn(id: String, shown: &Rc<()>, window: &mut Window) {
+    window.with_global_id(ElementId::Name(id.into()), |element, window| {
+        window.with_element_state(element, |_: Option<Rc<()>>, _| ((), shown.clone()));
+    });
+}
+
+pub(crate) fn is_drawn(shown: &Weak<()>) -> bool {
+    shown.strong_count() > 1
+}
+
 #[derive(Clone)]
 pub struct Host {
     client: Client,
@@ -85,7 +99,7 @@ impl Host {
         self.opened
             .borrow()
             .values()
-            .any(|opened| opened.found == Found::Script && Rc::strong_count(&opened.shown) > 1)
+            .any(|opened| opened.found == Found::Script && is_drawn(&Rc::downgrade(&opened.shown)))
     }
 
     pub(crate) fn look_up_again(&self) {
@@ -112,9 +126,7 @@ impl Host {
         let Opened {
             found, view, shown, ..
         } = &opened[&id];
-        window.with_global_id(ElementId::Name(id.into()), |element, window| {
-            window.with_element_state(element, |_: Option<Rc<()>>, _| ((), shown.clone()));
-        });
+        mark_drawn(id, shown, window);
         if drawn_before && *found == Found::Script {
             kept(view.clone(), window)
         } else {
@@ -127,12 +139,14 @@ impl Host {
         let client = self.client.clone();
         let installed = self.client.vessel_types().installed(type_id);
         let found = Found::of(&installed);
+        let shown = Rc::<()>::default();
         let view: AnyView = match installed {
             Ok(InstalledType::Script(folder)) => {
                 let workspace = client.clone();
                 let of = vessel.clone();
                 let cwd = async move { workspace.vessel_cwd(of).await.unwrap_or_default() };
-                cx.new(|cx| ScriptVessel::new(vessel, folder, cwd, cx))
+                let shown = Rc::downgrade(&shown);
+                cx.new(|cx| ScriptVessel::new(vessel, folder, cwd, shown, cx))
                     .into()
             }
             Ok(InstalledType::Manifest(manifest)) => cx
@@ -146,7 +160,7 @@ impl Host {
             type_id: type_id.to_owned(),
             found,
             view,
-            shown: Rc::default(),
+            shown,
         };
         self.opened.borrow_mut().insert(id, opened);
         self.drop_closed(cx);

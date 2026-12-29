@@ -489,6 +489,14 @@
         }
       },
       {
+        "name": "visible",
+        "shape": {
+          "kind": "sync",
+          "parameters": [],
+          "returns": "bool"
+        }
+      },
+      {
         "name": "read",
         "shape": {
           "kind": "sync",

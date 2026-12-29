@@ -13,6 +13,8 @@ export const LOG = [
   "--",
 ];
 
+export const CHECK = ["show-ref", "--head"];
+
 const FIELDS = 5;
 const MINUTE = 60;
 const HOUR = 60 * MINUTE;

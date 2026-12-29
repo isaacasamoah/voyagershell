@@ -1,5 +1,8 @@
 use super::{STRUCK, ScriptVessel, components};
-use crate::{content_host::kept, inspect};
+use crate::{
+    content_host::{kept, mark_drawn},
+    inspect,
+};
 use gpui::{
     AnyWindowHandle, AppContext as _, AsyncApp, Bounds, Context, Entity, FocusHandle,
     InteractiveElement as _, IntoElement, Keystroke, Modifiers, MouseButton, MouseDownEvent,
@@ -90,6 +93,8 @@ export default class extends View {{
 
 struct Stage {
     vessels: Vec<Entity<ScriptVessel>>,
+    shown: Vec<Rc<()>>,
+    hidden: bool,
     width: f32,
     terminal: FocusHandle,
     typed: Rc<Cell<u32>>,
@@ -99,10 +104,16 @@ impl Render for Stage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         inspect::stage(&Scope::Workspace, None, window, cx);
         let typed = self.typed.clone();
+        let drawn = if self.hidden {
+            &[]
+        } else {
+            self.vessels.as_slice()
+        };
         div()
             .size_full()
             .flex()
-            .children(self.vessels.iter().map(|vessel| {
+            .children(drawn.iter().zip(&self.shown).map(|(vessel, shown)| {
+                mark_drawn(vessel.entity_id().to_string(), shown, window);
                 div()
                     .w(px(self.width))
                     .h_full()
@@ -338,17 +349,22 @@ fn run(name: &str, scripts: &[Script], steps: impl AsyncFnOnce(Scene, &mut Async
                     },
                     move |window, cx| {
                         inspect::install(Some(frames), window, cx);
+                        let shown: Vec<Rc<()>> = folders.iter().map(|_| Rc::default()).collect();
                         let vessels = folders
                             .iter()
-                            .map(|folder| {
+                            .zip(&shown)
+                            .map(|(folder, shown)| {
                                 let id = VesselId((*folder).into());
                                 let path = folder_root.join(folder);
                                 let cwd = folder_root.to_str().unwrap().to_owned();
-                                cx.new(|cx| ScriptVessel::new(id, path, ready(cwd), cx))
+                                let shown = Rc::downgrade(shown);
+                                cx.new(|cx| ScriptVessel::new(id, path, ready(cwd), shown, cx))
                             })
                             .collect();
                         cx.new(|cx| Stage {
                             vessels,
+                            shown,
+                            hidden: false,
                             width: 400.,
                             terminal: cx.focus_handle(),
                             typed: seen,

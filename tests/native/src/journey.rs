@@ -1699,6 +1699,28 @@ mod tests {
                     "voyagers-whole-final-message-is-spoken-after-the-words-are-sent",
                 ],
             ),
+            (
+                Journey::GitGraph,
+                "a-commit-made-in-a-terminal-appears-by-itself",
+                &["the-graph-draws-the-commits-of-its-voyages-folder"],
+            ),
+            (
+                Journey::GitGraph,
+                "a-hidden-graph-runs-no-git-and-catches-up-when-shown",
+                &[
+                    "the-graph-draws-the-commits-of-its-voyages-folder",
+                    "a-commit-made-in-a-terminal-appears-by-itself",
+                ],
+            ),
+            (
+                Journey::GitGraph,
+                "a-folder-that-is-not-a-repository-shows-gits-own-words",
+                &[
+                    "the-graph-draws-the-commits-of-its-voyages-folder",
+                    "a-commit-made-in-a-terminal-appears-by-itself",
+                    "a-hidden-graph-runs-no-git-and-catches-up-when-shown",
+                ],
+            ),
         ];
         for (journey, later, earlier) in table {
             let selection = picked(*journey, &[*later])?;

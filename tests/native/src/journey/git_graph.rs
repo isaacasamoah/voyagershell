@@ -1,13 +1,23 @@
 use super::vessel_packages::{made, open_picker};
 use super::{Cases, Verdict, cases};
 use crate::inspection::Target;
-use crate::native::{Native, Terminal};
-use crate::sandbox::PROJECT;
+use crate::native::{Native, PAST_ONE_GRAPH_CHECK, PAST_TWO_GRAPH_CHECKS, Seen, Terminal, hold};
+use crate::sandbox::{HOME, PROJECT};
 use anyhow::{Context as _, Result, ensure};
+use std::fs;
+use std::io::ErrorKind;
+use std::path::Path;
 use std::process::Command;
+use voyager_contract::RenameTarget;
 
 cases! {
     Draws => "the-graph-draws-the-commits-of-its-voyages-folder",
+    Follows => "a-commit-made-in-a-terminal-appears-by-itself",
+    Hidden => "a-hidden-graph-runs-no-git-and-catches-up-when-shown",
+    NotARepository => "a-folder-that-is-not-a-repository-shows-gits-own-words";
+    "a-commit-made-in-a-terminal-appears-by-itself" needs "the-graph-draws-the-commits-of-its-voyages-folder",
+    "a-hidden-graph-runs-no-git-and-catches-up-when-shown" needs "a-commit-made-in-a-terminal-appears-by-itself",
+    "a-folder-that-is-not-a-repository-shows-gits-own-words" needs "a-hidden-graph-runs-no-git-and-catches-up-when-shown",
 }
 
 pub const CONTROL: Case = Case::Draws;
@@ -17,6 +27,9 @@ const FIRST_AUTHOR: &str = "Fixture Author";
 const SECOND_AUTHOR: &str = "Second Author";
 const MARCH_2024: u32 = 1_709_283_600;
 const DAY: u32 = 86_400;
+const TERMINAL_AUTHOR: &str = "Terminal Author";
+const WHILE_SHOWN: &str = "From the terminal";
+const WHILE_HIDDEN: &str = "Made while hidden";
 
 struct Commit {
     hash: String,
@@ -136,12 +149,52 @@ fn row(index: usize) -> Target {
     Target::vessel_part(&format!("commit-{index}"))
 }
 
+fn rows(seen: &Seen) -> Option<Vec<String>> {
+    seen.label(&row(0))?;
+    Some(
+        (0..)
+            .map_while(|index| seen.label(&row(index)).map(str::to_owned))
+            .collect(),
+    )
+}
+
+fn committing(subject: &str) -> String {
+    format!(
+        "git -C {PROJECT} -c user.name='{TERMINAL_AUTHOR}' -c user.email=author@example.invalid commit -q --allow-empty -m '{subject}'"
+    )
+}
+
+fn tops(native: &Native, subject: &str) -> Result<Vec<String>> {
+    let listed = format!("\t{subject}\t{TERMINAL_AUTHOR}\t");
+    native.observe(&format!("the commit {subject:?} at the top"), |seen| {
+        rows(seen).filter(|rows| rows[0].contains(&listed))
+    })
+}
+
+fn maximize_or_restore(native: &Native, terminal: &Terminal) -> Result<()> {
+    native.hover(&Target::name(&RenameTarget::Vessel {
+        id: terminal.placement().clone(),
+    }))?;
+    native.click(&Target::maximize_panel(terminal.placement()))
+}
+
+fn checks(trace: &Path) -> Result<usize> {
+    let traced = match fs::read_to_string(trace) {
+        Err(error) if error.kind() == ErrorKind::NotFound => String::new(),
+        traced => traced?,
+    };
+    Ok(traced
+        .lines()
+        .filter(|line| line.ends_with("show-ref --head"))
+        .count())
+}
+
 pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
     let terminal = Terminal::first(native)?;
     let (_, before) = native
         .document()?
         .context("The layout document is missing")?;
-    cases.check(native, Case::Draws, |native| {
+    let Some(history) = cases.make(native, Case::Draws, |native| {
         let history = repository()?;
         open_picker(native, &terminal)?;
         let named = native.observe("Git graph in the picker", |seen| {
@@ -150,21 +203,90 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
         })?;
         native.click(&Target::create_manifest(TYPE))?;
         made(native, &before, TYPE, |_| row(0))?;
-        let drawn = native.observe("the commit list", |seen| {
-            seen.label(&row(0))?;
-            Some(
-                (0..)
-                    .map_while(|index| seen.label(&row(index)).map(str::to_owned))
-                    .collect::<Vec<_>>(),
-            )
-        })?;
+        let drawn = native.observe("the commit list", rows)?;
         native.keep("commit-list", &native.window_look()?)?;
-        Verdict::new()
+        let verdict = Verdict::new()
             .expect("the picker offers Git graph by its name", named == "Git graph")
             .expect(
                 "every commit of every branch and remote is listed, newest first, with its short hash, subject, author and date",
                 drawn == history.rows(),
             )
-            .observed("drawn", drawn)
+            .observed("drawn", drawn);
+        Ok((verdict?, Some(history)))
+    })?
+    else {
+        return Ok(());
+    };
+    cases.check(native, Case::Follows, |native| {
+        terminal.line(native, &committing(WHILE_SHOWN))?;
+        let followed = tops(native, WHILE_SHOWN);
+        let head = git(&["rev-parse", "--short=7", "HEAD"])?;
+        Ok(Verdict::new().expect(
+            "a commit made in a terminal appears at the top of the list with nothing done in the app",
+            followed.is_ok_and(|rows| {
+                rows[0].starts_with(&head) && rows[1..] == history.rows()
+            }),
+        ))
+    })?;
+    cases.check(native, Case::Hidden, |native| {
+        let trace = Path::new(HOME).join("git-trace");
+        fs::write(
+            Path::new(HOME).join(".gitconfig"),
+            format!(
+                "[trace2]\n\tnormalTarget = {}\n\tnormalBrief = true\n",
+                trace.display()
+            ),
+        )?;
+        hold(PAST_TWO_GRAPH_CHECKS)?;
+        let shown = checks(&trace)?;
+        maximize_or_restore(native, &terminal)?;
+        native.observe("the graph out of sight", |seen| {
+            (!seen.shows(&row(0))).then_some(())
+        })?;
+        hold(PAST_ONE_GRAPH_CHECK)?;
+        let hidden = checks(&trace)?;
+        terminal.line(native, &committing(WHILE_HIDDEN))?;
+        hold(PAST_TWO_GRAPH_CHECKS)?;
+        let committed = checks(&trace)?;
+        maximize_or_restore(native, &terminal)?;
+        let caught_up = tops(native, WHILE_HIDDEN);
+        Verdict::new()
+            .expect("a graph on screen checks its folder by itself", shown > 0)
+            .expect(
+                "a hidden graph runs no Git, even after a commit",
+                committed == hidden,
+            )
+            .expect(
+                "the list catches up when the graph is shown again",
+                caught_up.is_ok(),
+            )
+            .observed(
+                "checks while shown, once hidden and after a commit",
+                [shown, hidden, committed],
+            )
+    })?;
+    cases.check(native, Case::NotARepository, |native| {
+        let repository = Path::new(PROJECT).join(".git");
+        let aside = Path::new(HOME).join("repository-aside");
+        fs::rename(&repository, &aside)?;
+        let said = native.observe("Git's words for a plain folder", |seen| {
+            seen.label(&Target::vessel_part("note"))
+                .filter(|said| said.contains("not a git repository"))
+                .map(str::to_owned)
+        });
+        fs::rename(&aside, &repository)?;
+        let listed = history.commits.len() + 2;
+        let returned = native.observe("the list again", |seen| {
+            rows(seen).filter(|rows| rows.len() == listed)
+        });
+        Ok(Verdict::new()
+            .expect(
+                "a folder that is not a repository shows Git's own words",
+                said.is_ok(),
+            )
+            .expect(
+                "the list comes back once the folder is a repository again",
+                returned.is_ok(),
+            ))
     })
 }

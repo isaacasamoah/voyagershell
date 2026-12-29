@@ -20,6 +20,7 @@ pub use settle::{
     UNHEARD_PIECE_MARKED, VESSEL_CLOSED, after_entry, clock, epoch_millis, hold, now_millis,
 };
 pub use settle::{MODEL_WORK_WAIT, PAST_FIRST_CHECK};
+pub use settle::{PAST_ONE_GRAPH_CHECK, PAST_TWO_GRAPH_CHECKS};
 pub use terminal::{EXPECTATION, LOOK, Lines, Patch, Program, Terminal, boxes, changed, repainted};
 
 pub use settle::AVATAR_AT_REST;

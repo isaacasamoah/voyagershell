@@ -503,8 +503,15 @@ pub(super) fn vessel_script() -> Controls<super::vessel_script::Case> {
 pub(super) fn git_graph() -> Controls<super::git_graph::Case> {
     use super::git_graph as j;
     type K = j::Case;
-    const ROWS: Controls<K> = &[Control::of("git-graph", j::CONTROL)
-        .on(&["every commit of every branch and remote is listed, newest first, with its short hash, subject, author and date"])];
+    const ROWS: Controls<K> = &[
+        Control::of("git-graph", j::CONTROL)
+            .on(&["every commit of every branch and remote is listed, newest first, with its short hash, subject, author and date"]),
+        Control::of("git-graph-check-always-same", K::Follows).on(&[
+            "a commit made in a terminal appears at the top of the list with nothing done in the app",
+        ]),
+        Control::of("git-graph-always-visible", K::Hidden)
+            .on(&["a hidden graph runs no Git, even after a commit"]),
+    ];
     ROWS
 }
 

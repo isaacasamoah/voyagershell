@@ -388,6 +388,7 @@ pub const VESSEL: Module = Module {
     entries: &[
         function("data", &[], Ty::Object),
         function("folder", &[], Ty::Text),
+        function("visible", &[], Ty::Bool),
         function(
             "read",
             &[text("program"), list("args", &Ty::Text), text("folder")],
