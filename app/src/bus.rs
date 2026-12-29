@@ -58,7 +58,7 @@ impl Memory {
         let mut sent = HashMap::new();
         for entry in entries {
             match plans.apply(&entry) {
-                Ok(plan) => plans.keep(plan),
+                Ok(plan) => plans.keep(entry.id.number, plan),
                 Err(_) => unread += 1,
             }
             sent.insert((Author::from(&entry.from), entry.request_id), entry.id);
@@ -144,8 +144,8 @@ impl Bus {
         Sender::Vessel(VesselSender {
             vessel: vessel.clone(),
             session: self.session.clone(),
-            name: plans::placement(&layout, vessel)
-                .and_then(|placed| Line::try_from(placed.name.clone()).ok()),
+            name: plans::seat(&layout, vessel)
+                .and_then(|(seat, _)| Line::try_from(seat.name.clone()).ok()),
         })
     }
 
@@ -181,7 +181,7 @@ impl Bus {
             record.memory = None;
             return Err(failed.into());
         }
-        memory.plans.keep(plan);
+        memory.plans.keep(entry.id.number, plan);
         memory.sent.insert(key, entry.id.clone());
         Ok(entry.id)
     }

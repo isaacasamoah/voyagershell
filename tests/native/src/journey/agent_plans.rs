@@ -251,7 +251,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
                 finish.code == 0
                     && after.holds("  never done: Ask for review (review)")
                     && after.holds(&format!(
-                        "{owner}: Git graph (graph), 2 of 3 done, 1 not checked, 1 never done, 1 dropped"
+                        "{owner}: Git graph (graph), 2 of 3 done, 1 not checked, 1 never done, 1 dropped, finished"
                     )),
             )
             .expect("the record holds the five entries that were taken", saved == 5)

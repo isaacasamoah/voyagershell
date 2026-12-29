@@ -3,10 +3,11 @@ use crate::alone::alone;
 use serde_json::{Value, json};
 use std::fs;
 use voyager_contract::{
-    Action, Placement, PlacementId,
+    Action, Axis, Placement, PlacementId, PortalLayout, Split, SplitShare,
     bus::{ItemState, ItemView, Proof},
 };
 
+mod reading;
 mod sending;
 
 const SESSION: &str = "voyager-test";
@@ -169,13 +170,28 @@ fn canvas(seats: &[(&str, &str)]) -> Arc<Layout> {
             cwd: "/work".into(),
         })
         .unwrap();
+    let voyage = &mut model.layout.voyages[0];
     for (vessel, name) in seats {
-        model.layout.voyages[0].portals.push(Placement {
-            id: PlacementId(format!("portal-{vessel}")),
+        let id = PlacementId(format!("portal-{vessel}"));
+        voyage.portals.push(Placement {
+            id: id.clone(),
             vessel: VesselId((*vessel).into()),
             name: (*name).into(),
             name_origin: voyager_contract::NameOrigin::Deliberate,
             hidden: false,
+        });
+        let column = voyage
+            .portal_layout
+            .get_or_insert_with(PortalLayout::default);
+        let leaf = Split::Leaf { placement: id };
+        column.root = Some(match column.root.take() {
+            None => leaf,
+            Some(first) => Split::Branch {
+                axis: Axis::Vertical,
+                share: SplitShare::default(),
+                first: Box::new(first),
+                second: Box::new(leaf),
+            },
         });
     }
     Arc::new(model.layout)
@@ -212,7 +228,7 @@ fn a_plan_reads_the_same_after_a_restart() {
     assert_eq!(
         before,
         json!({"kind":"agents","picture":[
-            "graph-design (vessel-12): Git graph, round one (git-graph), 2 of 3 done, 1 not checked, 1 never done, 1 dropped",
+            "graph-design (vessel-12): Git graph, round one (git-graph), 2 of 3 done, 1 not checked, 1 never done, 1 dropped, finished",
             "  done: Two proofs (proofs). Ran cargo test, exit 0",
             "  done, not checked: Script limits (limits). No display here",
             "  dropped: Example docs (docs). Moved to round two",
@@ -448,14 +464,17 @@ fn a_plan_sent_again_drops_what_it_leaves_out_and_marks_what_it_adds() {
         ),
     );
     let again = only(&bus, "git-graph");
-    assert_eq!((again.finished_ms, again.submitted_ms), (None, submitted));
+    assert_eq!((&again.finished, again.submitted_ms), (&None, submitted));
     assert_eq!(again.items.len(), 5, "{again:?}");
     let proofs = item(&again, "proofs");
     assert_eq!(proofs.text.as_str(), "Three proofs");
     assert_eq!(proofs.first_text.as_ref().unwrap().as_str(), "Two proofs");
-    assert!(matches!(proofs.state, ItemState::Done { .. }) && !proofs.added);
+    assert!(matches!(proofs.state, ItemState::Done { .. }) && proofs.added_by.is_none());
     let review = item(&again, "review");
-    assert!(review.added && review.state == open());
+    assert_eq!(
+        (&review.added_by, &review.state),
+        (&Some(from.clone()), &open())
+    );
     assert_eq!(item(&again, "limits").state, dropped(None));
     assert_eq!(item(&again, "speed").state, dropped(None));
     assert_eq!(item(&again, "docs").state, dropped(Some("Round two")));
@@ -470,7 +489,7 @@ fn a_plan_sent_again_drops_what_it_leaves_out_and_marks_what_it_adds() {
     );
     let back = only(&bus, "git-graph");
     assert_eq!(item(&back, "docs").state, open());
-    assert!(!item(&back, "docs").added);
+    assert_eq!(item(&back, "docs").added_by, None);
     assert_eq!(item(&back, "proofs").first_text, None);
     assert_eq!(item(&back, "review").state, dropped(None));
 }
@@ -489,53 +508,8 @@ fn a_change_adds_and_drops_items_and_a_dropped_one_can_come_back() {
     );
     let changed = only(&bus, "git-graph");
     assert_eq!(item(&changed, "docs").state, open());
-    assert!(!item(&changed, "docs").added);
-    assert!(item(&changed, "review").added);
-}
-
-#[test]
-fn a_step_shows_what_an_item_is_doing_and_who_ticked_it() {
-    let profile = Profile::new();
-    let bus = profile.open();
-    bus.follow(&canvas(&[
-        ("vessel-12", "graph-design"),
-        ("vessel-3", "helper"),
-    ]));
-    let from = bus.sender(&VesselId("vessel-12".into()));
-    let helper = bus.sender(&VesselId("vessel-3".into()));
-    sent(&bus, &from, &graph());
-    let step =
-        |item: &str, now: Value| json!({"kind":"step","plan":"git-graph","item":item,"now":now});
-    sent(&bus, &helper, &done("git-graph", "proofs", &ran()));
-    sent(&bus, &from, &step("limits", json!({"is":"started"})));
-    sent(
-        &bus,
-        &from,
-        &step("docs", json!({"is":"blocked","on":"A review"})),
-    );
-    sent(
-        &bus,
-        &from,
-        &done("git-graph", "speed", &json!({"kind":"seen","what":"0.4 s"})),
-    );
-    sent(
-        &bus,
-        &from,
-        &step(
-            "speed",
-            json!({"is":"reopened","why":"Slow on a big repository"}),
-        ),
-    );
-    assert_eq!(
-        lines(&bus, Some("git-graph"))["picture"],
-        json!([
-            "graph-design (vessel-12): Git graph, round one (git-graph), 1 of 4 done",
-            "  done: Two proofs (proofs). Ran cargo test, exit 0. Ticked by helper (vessel-3)",
-            "  started: Script limits (limits)",
-            "  blocked: Example docs (docs). A review",
-            "  reopened: Draw under a second (speed). Slow on a big repository",
-        ])
-    );
+    assert_eq!(item(&changed, "docs").added_by, None);
+    assert_eq!(item(&changed, "review").added_by, Some(from));
 }
 
 #[test]
@@ -627,90 +601,6 @@ fn an_entry_that_cannot_apply_is_refused_with_what_exists_and_saved_nowhere() {
         assert!(message.contains(reason), "{entry}: {message}");
         assert_eq!(profile.held(), held, "{entry}");
     }
-}
-
-#[test]
-fn finishing_leaves_open_items_never_done_and_a_later_tick_still_counts() {
-    let profile = Profile::new();
-    let bus = profile.open();
-    let from = author();
-    sent(&bus, &from, &graph());
-    sent(&bus, &from, &finish("git-graph"));
-    let finished = only(&bus, "git-graph").finished_ms;
-    assert!(finished.is_some());
-    assert!(
-        only(&bus, "git-graph")
-            .items
-            .iter()
-            .all(|item| item.state == ItemState::NeverDone)
-    );
-    sent(&bus, &from, &finish("git-graph"));
-    sent(&bus, &from, &done("git-graph", "proofs", &ran()));
-    let after = only(&bus, "git-graph");
-    assert_eq!(after.finished_ms, finished);
-    assert!(matches!(
-        item(&after, "proofs").state,
-        ItemState::Done { .. }
-    ));
-    assert_eq!(after.tally().never_done, 3);
-}
-
-fn ids(plans: &[PlanView]) -> Vec<&str> {
-    plans.iter().map(|plan| plan.id.as_str()).collect()
-}
-
-#[test]
-fn a_reading_shows_each_owners_latest_plan_and_a_name_shows_every_match() {
-    let profile = Profile::new();
-    let bus = profile.open();
-    let seats = [("vessel-1", "Graph-Design"), ("vessel-2", "docs")];
-    bus.follow(&canvas(&[seats[0], seats[1], ("vessel-3", "gone")]));
-    let [graph_design, docs, gone] =
-        ["vessel-1", "vessel-2", "vessel-3"].map(|id| bus.sender(&VesselId(id.into())));
-    let one = |id: &str| plan(id, &[("a", "A")]);
-    sent(&bus, &graph_design, &one("first"));
-    sent(&bus, &docs, &one("notes"));
-    sent(&bus, &gone, &one("left-open"));
-    sent(&bus, &Sender::Voyager, &one("tour"));
-    sent(&bus, &graph_design, &one("second"));
-    sent(&bus, &graph_design, &finish("second"));
-    let (plans, _) = bus.plans(None).unwrap();
-    assert_eq!(ids(&plans), ["second", "tour", "left-open", "notes"]);
-
-    bus.follow(&canvas(&[("vessel-1", "renamed")]));
-    let (plans, _) = bus.plans(None).unwrap();
-    assert_eq!(ids(&plans), ["second", "tour", "left-open", "notes"]);
-    assert_eq!(
-        plans.iter().map(|plan| plan.placed).collect::<Vec<_>>(),
-        [true, true, false, false]
-    );
-    sent(&bus, &docs, &finish("notes"));
-    let (plans, _) = bus.plans(None).unwrap();
-    assert_eq!(
-        ids(&plans),
-        ["second", "tour", "left-open"],
-        "a finished plan whose Vessel left the canvas is not listed"
-    );
-    assert_eq!(
-        lines(&bus, None)["picture"],
-        json!([
-            "renamed (vessel-1): Git graph, round one (second), 0 of 1 done, 1 never done",
-            "Voyager: Git graph, round one (tour), 0 of 1 done",
-            "gone (vessel-3): Git graph, round one (left-open), 0 of 1 done, not placed",
-        ])
-    );
-
-    for name in ["graph-design", "RENAMED", "vessel-1"] {
-        let (plans, _) = bus.plans(Some(name)).unwrap();
-        assert_eq!(ids(&plans), ["second", "first"], "{name}");
-    }
-    for (name, found) in [("Voyager", "tour"), ("docs", "notes"), ("NOTES", "notes")] {
-        assert_eq!(ids(&bus.plans(Some(name)).unwrap().0), [found], "{name}");
-    }
-    assert_eq!(
-        bus.plans(Some("nobody")).unwrap_err(),
-        "No plan or agent is called \"nobody\". The names are Voyager, docs, gone, renamed"
-    );
 }
 
 #[test]

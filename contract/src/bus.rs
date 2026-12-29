@@ -303,6 +303,12 @@ impl Proofs {
             .iter()
             .any(|proof| !matches!(proof, Proof::Unchecked { .. }))
     }
+
+    pub fn failing(&self) -> bool {
+        self.0
+            .iter()
+            .any(|proof| matches!(proof, Proof::Ran { exit, .. } if *exit != 0))
+    }
 }
 
 impl TryFrom<Vec<Proof>> for Proofs {
@@ -385,13 +391,19 @@ pub enum ItemState {
     },
     Done {
         proof: Proofs,
-        by: Sender,
     },
     Dropped {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         why: Option<Line>,
     },
-    NeverDone,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct EarlierDrop {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why: Option<Line>,
+    pub by: Sender,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, JsonSchema)]
@@ -403,9 +415,20 @@ pub struct ItemView {
     pub first_text: Option<Line>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub check: Option<Line>,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub added: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub added_by: Option<Sender>,
     pub state: ItemState,
+    pub by: Sender,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub earlier_drops: Vec<EarlierDrop>,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Finished {
+    #[schemars(transform = unformatted)]
+    pub at_ms: u64,
+    pub by: Sender,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, JsonSchema)]
@@ -422,8 +445,7 @@ pub struct PlanView {
     #[schemars(transform = unformatted)]
     pub changed_ms: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[schemars(transform = unformatted)]
-    pub finished_ms: Option<u64>,
+    pub finished: Option<Finished>,
     pub items: Vec<ItemView>,
 }
 
@@ -435,6 +457,7 @@ pub(crate) fn unformatted(schema: &mut schemars::Schema) {
 pub struct Tally {
     pub done: usize,
     pub unchecked: usize,
+    pub failing: usize,
     pub open: usize,
     pub never_done: usize,
     pub dropped: usize,
@@ -448,20 +471,29 @@ impl Tally {
 }
 
 impl PlanView {
+    pub fn never_done(&self, item: &ItemView) -> bool {
+        self.finished.is_some()
+            && matches!(
+                item.state,
+                ItemState::Open { .. } | ItemState::Started | ItemState::Blocked { .. }
+            )
+    }
+
     pub fn tally(&self) -> Tally {
         let mut tally = Tally::default();
         for item in &self.items {
-            tally.added += usize::from(item.added);
+            tally.added += usize::from(item.added_by.is_some());
             match &item.state {
+                _ if self.never_done(item) => tally.never_done += 1,
                 ItemState::Open { .. } | ItemState::Started | ItemState::Blocked { .. } => {
                     tally.open += 1;
                 }
-                ItemState::Done { proof, .. } => {
+                ItemState::Done { proof } => {
                     tally.done += 1;
                     tally.unchecked += usize::from(!proof.checked());
+                    tally.failing += usize::from(proof.failing());
                 }
                 ItemState::Dropped { .. } => tally.dropped += 1,
-                ItemState::NeverDone => tally.never_done += 1,
             }
         }
         tally

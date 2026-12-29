@@ -198,6 +198,28 @@
         }
       ]
     },
+    "EarlierDrop": {
+      "additionalProperties": false,
+      "properties": {
+        "by": {
+          "$ref": "#/definitions/Sender"
+        },
+        "why": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Line"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "by"
+      ],
+      "type": "object"
+    },
     "Entry": {
       "additionalProperties": false,
       "properties": {
@@ -229,6 +251,23 @@
         "vessel",
         "name",
         "typeId"
+      ],
+      "type": "object"
+    },
+    "Finished": {
+      "additionalProperties": false,
+      "properties": {
+        "atMs": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "by": {
+          "$ref": "#/definitions/Sender"
+        }
+      },
+      "required": [
+        "atMs",
+        "by"
       ],
       "type": "object"
     },
@@ -411,9 +450,6 @@
         {
           "additionalProperties": false,
           "properties": {
-            "by": {
-              "$ref": "#/definitions/Sender"
-            },
             "is": {
               "const": "done",
               "type": "string"
@@ -424,8 +460,7 @@
           },
           "required": [
             "is",
-            "proof",
-            "by"
+            "proof"
           ],
           "type": "object"
         },
@@ -451,27 +486,24 @@
             "is"
           ],
           "type": "object"
-        },
-        {
-          "additionalProperties": false,
-          "properties": {
-            "is": {
-              "const": "never-done",
-              "type": "string"
-            }
-          },
-          "required": [
-            "is"
-          ],
-          "type": "object"
         }
       ]
     },
     "ItemView": {
       "additionalProperties": false,
       "properties": {
-        "added": {
-          "type": "boolean"
+        "addedBy": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Sender"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "by": {
+          "$ref": "#/definitions/Sender"
         },
         "check": {
           "anyOf": [
@@ -482,6 +514,12 @@
               "type": "null"
             }
           ]
+        },
+        "earlierDrops": {
+          "items": {
+            "$ref": "#/definitions/EarlierDrop"
+          },
+          "type": "array"
         },
         "firstText": {
           "anyOf": [
@@ -506,7 +544,8 @@
       "required": [
         "id",
         "text",
-        "state"
+        "state",
+        "by"
       ],
       "type": "object"
     },
@@ -1083,11 +1122,14 @@
           "minimum": 0,
           "type": "integer"
         },
-        "finishedMs": {
-          "minimum": 0,
-          "type": [
-            "integer",
-            "null"
+        "finished": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Finished"
+            },
+            {
+              "type": "null"
+            }
           ]
         },
         "folder": {

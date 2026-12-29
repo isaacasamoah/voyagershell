@@ -98,7 +98,10 @@ test("an entry from the voyager command names its kind and proof and no sender",
     placed: true,
     submittedMs: 1798761600000,
     changedMs: 1798761600000,
-    items: [{ id: "proofs", text: "Two proofs", state: { is: "never-done" } }],
+    finished: { atMs: 1798761600000, by: graph },
+    items: [
+      { id: "proofs", text: "Two proofs", state: { is: "started" }, by: graph },
+    ],
   };
   assert.equal(socketReply({ kind: "agents", plans: [plan], unread: 0 }), true);
   const nowhere = { ...plan, owner: { vessel: "vessel-1", name: "graph" } };
