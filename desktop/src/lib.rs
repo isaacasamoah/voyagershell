@@ -125,6 +125,9 @@ fn become_ready(
 pub fn run(profile: PathBuf, session: String, inspect: Option<PathBuf>) -> Result<()> {
     let opened = voyager_app::client::open_profile(&profile, &shipped::files())
         .map_err(anyhow::Error::msg)?;
+    if let Err(error) = voyager_app::install::link_running_command() {
+        eprintln!("~/.local/bin/voyager was not linked: {error}");
+    }
     let package = profile.join("canvas");
     let theme = profile.join("themes/voyager.json");
     let _lock = opened.lock;

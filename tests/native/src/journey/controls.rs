@@ -396,6 +396,7 @@ pub(super) fn starting_and_switching_builds() -> Controls<super::starting_and_sw
             Control::of("starting-and-switching-builds-focus", K::SecondStartFocuses),
             Control::of("starting-and-switching-builds-rollback", K::FailedBuildReturns).on(&["previous still names the build it named before the failed start"]),
             Control::of("starting-and-switching-builds-counter", K::UpdateAndRestart).on(&["the counter in the counting terminal kept climbing across the switch"]),
+            Control::of("starting-and-switching-builds-link", K::HcRunFindsVoyager).picking(&[K::HcRunFindsVoyager]).on(&["in that program, voyager by name is the link in ~/.local/bin and runs the current build"]),
     ];
     ROWS
 }

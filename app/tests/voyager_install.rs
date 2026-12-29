@@ -43,7 +43,7 @@ mod linux {
     }
 
     #[test]
-    fn the_skill_flag_prints_the_full_path_of_the_command_when_voyager_is_not_on_path() {
+    fn the_skill_flag_opens_with_the_full_path_for_an_agent_that_cannot_find_voyager() {
         let output = Command::new(COMMAND)
             .arg("--skill")
             .env_clear()
@@ -53,10 +53,11 @@ mod linux {
         assert!(output.status.success());
         let said = String::from_utf8_lossy(&output.stdout);
         let full = fs::canonicalize(COMMAND).unwrap();
-        assert!(
-            said.starts_with(&format!("This command is at {}. ", full.display())),
-            "{said}"
+        let opening = format!(
+            "This command is at {}. Use that path where `voyager` isn't found, and give it to any agent you start that can't find it.\n\n",
+            full.display()
         );
+        assert!(said.starts_with(&opening), "{said}");
     }
 
     #[test]
