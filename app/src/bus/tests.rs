@@ -638,6 +638,9 @@ fn every_example_in_the_guide_is_accepted_in_order() {
         kinds.into_iter().collect::<Vec<_>>(),
         ["change", "finish", "plan", "step", "take"]
     );
+    let shown = only(&bus, "git-graph");
+    assert!(shown.folder.is_some() && item(&shown, "proofs").check.is_some());
+    assert!(guide.contains("After a `voyager send`, read `voyager agents <plan>`"));
     let read = guide
         .lines()
         .find_map(|line| line.strip_prefix("voyager agents "))

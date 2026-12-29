@@ -52,7 +52,7 @@ hc kill <terminal id>
 Before you start a task, send your plan. Tick each item as you finish it, and say when you stop. The person and other agents read it with `voyager agents`, which shows what was done, dropped, added, not checked and never done.
 
 ```sh
-voyager send '{"kind":"plan","id":"git-graph","title":"Git graph, round one","items":[{"id":"proofs","text":"Two proofs"},{"id":"limits","text":"Script limits"},{"id":"docs","text":"Example docs"}]}'
+voyager send '{"kind":"plan","id":"git-graph","title":"Git graph, round one","folder":"/home/me/graph","items":[{"id":"proofs","text":"Two proofs","check":"Both run on a display"},{"id":"limits","text":"Script limits"},{"id":"docs","text":"Example docs"}]}'
 voyager send '{"kind":"step","plan":"git-graph","item":"proofs","now":{"is":"done","proof":[{"kind":"ran","command":"cargo test","exit":0}]}}'
 voyager send '{"kind":"step","plan":"git-graph","item":"limits","now":{"is":"done","proof":[{"kind":"unchecked","why":"No display here"}]}}'
 voyager send '{"kind":"change","plan":"git-graph","drop":[{"item":"docs","why":"Moved to round two"}],"add":[{"id":"review","text":"Ask for a review"}]}'
@@ -61,10 +61,11 @@ voyager send '{"kind":"finish","plan":"git-graph"}'
 voyager agents git-graph
 ```
 
+- `folder` is where you work, as an absolute path. `check` is how you will know that the item is done. You can leave out both.
 - A `step` sets `is` to `started`, `blocked` with `on`, `done` with `proof`, or `reopened` with `why`.
 - A proof is `ran` with `command` and `exit`, `commit` with `folder` and `hash`, `link` with `url`, `seen` with `what`, or `unchecked` with `why`.
-- A plan is yours. Send it again to change its items: one that you leave out shows as dropped. `take` makes another agent's plan yours.
-- `finish` closes the plan. Items that are still open show as never done.
+- A plan is yours. Send it again to change its items: an unfinished one that you leave out shows as dropped. `take` makes another agent's plan yours.
+- `finish` closes the plan. Items that are still open show as never done. A new item, or a step other than `done`, opens it again.
 - `voyager send -` reads the entry from standard input, for text that holds a quote mark.
 
 ## Make a Vessel type
@@ -97,6 +98,6 @@ Beside it, `voyager.md` (who Voyager is and how it talks, at most 6000 character
 - Read `expectedVersion` from `voyager status` just before each change. A change is refused if something it touches has changed since that version.
 - Exit code 0 means that the change is done.
 - Exit code 1 means that it was refused and nothing changed. `message`, at the end of the reply on standard output, says why. If the version is out of date, read the new one and try again.
-- Exit code 2 means that the result is unknown. Read `voyager status` before you repeat anything.
+- Exit code 2 means that the result is unknown. Read `voyager status` before you repeat anything. After a `voyager send`, read `voyager agents <plan>` instead.
 - `hc run` succeeds even when its label is wrong, so check `voyager status` for the new Vessel.
 - Some changes are only for the person, or for Voyager, their assistant. Ask the person when you need one, and do not work round a refusal.
