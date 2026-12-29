@@ -111,6 +111,30 @@ fn hiss(count: usize, level: f32) -> Vec<Vec<i16>> {
     framed(&samples)
 }
 
+fn fan(count: usize, level: f32) -> Vec<Vec<i16>> {
+    const POLES: [(f32, f32); 3] = [(0.99765, 0.0990), (0.963, 0.2965), (0.57, 1.0527)];
+    const THROUGH: f32 = 0.1848;
+    let mut held = [0.0f32; POLES.len()];
+    let rumble: Vec<f32> = hiss(count, 1000.0)
+        .concat()
+        .into_iter()
+        .map(|sample| {
+            let white = f32::from(sample);
+            for (held, (keep, add)) in held.iter_mut().zip(POLES) {
+                *held = *held * keep + white * add;
+            }
+            held.iter().sum::<f32>() + white * THROUGH
+        })
+        .collect();
+    let power = rumble.iter().map(|sample| sample * sample).sum::<f32>() / rumble.len() as f32;
+    let scale = level / power.sqrt();
+    let samples: Vec<i16> = rumble
+        .iter()
+        .map(|sample| (sample * scale) as i16)
+        .collect();
+    framed(&samples)
+}
+
 fn thud(frames: usize, hertz: f32, peak: f32, decay: f32) -> Vec<Vec<i16>> {
     let samples: Vec<i16> = (0..frames * FRAME)
         .map(|index| {
@@ -470,6 +494,33 @@ fn a_quiet_voice_over_a_steady_hiss_is_still_heard() {
         100 + first_voiced_frame(&clip),
         100 + clip.len() / FRAME,
     );
+}
+
+#[test]
+fn a_quiet_voice_by_a_fan_is_heard_however_long_the_microphone_has_waited() {
+    let missed: Vec<(&str, usize)> = [
+        ("question-02", 50),
+        ("command-21", 50),
+        ("command-28", 50),
+        ("question-02", 1500),
+        ("command-21", 1540),
+        ("command-28", 1580),
+    ]
+    .into_iter()
+    .filter(|(name, waited)| {
+        let clip = voice(name, 3);
+        let from = SETTLE_FRAMES + waited;
+        let to = from + clip.len() / FRAME;
+        let mut frames = fan(to + PAUSE_FRAMES + 25, 60.0);
+        mixed(&mut frames, from, &clip);
+        let mut listened = heard_by_the_model(frames);
+        let first_kept = listened
+            .ended_at
+            .map(|ended| ended + 1 - listened.gate.take().len() / FRAME);
+        first_kept.is_none_or(|first| first > from + first_voiced_frame(&clip))
+    })
+    .collect();
+    assert!(missed.is_empty(), "missed after waiting frames: {missed:?}");
 }
 
 #[test]
