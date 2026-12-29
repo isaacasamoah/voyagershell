@@ -100,6 +100,10 @@ fn refusal(bus: &Bus, from: &Sender, entry: &Value) -> String {
     }
 }
 
+fn one(id: &str) -> Value {
+    plan(id, &[("a", "A")])
+}
+
 fn plan(id: &str, items: &[(&str, &str)]) -> Value {
     let items: Vec<Value> = items
         .iter()
@@ -462,7 +466,6 @@ fn a_plan_sent_again_drops_what_it_leaves_out_and_marks_what_it_adds() {
     sent(&bus, &from, &graph());
     sent(&bus, &from, &done("git-graph", "proofs", &ran()));
     sent(&bus, &from, &drop_item("git-graph", "docs", "Round two"));
-    sent(&bus, &from, &finish("git-graph"));
     let submitted = only(&bus, "git-graph").submitted_ms;
 
     sent(
@@ -474,7 +477,7 @@ fn a_plan_sent_again_drops_what_it_leaves_out_and_marks_what_it_adds() {
         ),
     );
     let again = only(&bus, "git-graph");
-    assert_eq!((&again.finished, again.submitted_ms), (&None, submitted));
+    assert_eq!(again.submitted_ms, submitted);
     assert_eq!(again.items.len(), 5, "{again:?}");
     let proofs = item(&again, "proofs");
     assert_eq!(proofs.item.text.as_str(), "Three proofs");
@@ -584,9 +587,11 @@ fn an_entry_that_cannot_apply_is_refused_with_what_exists_and_saved_nowhere() {
     );
     assert!(!profile.0.join(store::FOLDER).exists());
     sent(&bus, &from, &graph());
+    sent(&bus, &from, &one("over"));
+    sent(&bus, &from, &finish("over"));
     let held = profile.held();
     for (entry, reason) in [
-        (finish("nothing"), "The plans are git-graph"),
+        (finish("nothing"), "The plans are over, git-graph"),
         (
             done("git-graph", "nothing", &ran()),
             "has no item \"nothing\"; its items are proofs, limits, docs, speed",
@@ -606,6 +611,14 @@ fn an_entry_that_cannot_apply_is_refused_with_what_exists_and_saved_nowhere() {
         (
             json!({"kind":"change","plan":"git-graph","add":[{"id":"x","text":"X"}],"drop":[{"item":"x","why":"No"}]}),
             "Item \"x\" is in this entry twice",
+        ),
+        (
+            json!({"kind":"change","plan":"git-graph"}),
+            "This change adds nothing and drops nothing",
+        ),
+        (
+            one("over"),
+            "Plan \"over\" is finished. Go on with it by sending change or a step, or pick another id",
         ),
     ] {
         let message = refusal(&bus, &from, &entry);

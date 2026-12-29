@@ -38,21 +38,34 @@ fn the_same_vessel_id_in_another_session_is_another_author_and_is_not_placed_her
 }
 
 #[test]
-fn a_saved_plan_is_read_back_whoever_sent_it_again() {
+fn a_saved_entry_is_read_back_whatever_a_send_would_refuse_now() {
     let profile = Profile::new();
-    sent(&profile.open(), &author(), &graph());
-    let mut again = profile.entries().remove(0);
+    let bus = profile.open();
     let captain = vessel("vessel-13");
-    again.id.number += 1;
-    again.from = captain.clone();
+    sent(&bus, &author(), &one("git-graph"));
+    sent(&bus, &author(), &finish("git-graph"));
+    let refused = [
+        plan("git-graph", &[("a", "A"), ("b", "B"), ("b", "B")]),
+        json!({"kind":"change","plan":"git-graph"}),
+        json!({"kind":"change","plan":"git-graph","add":[{"id":"a","text":"Again"}]}),
+    ];
+    let mut entry = profile.entries().remove(0);
+    entry.from = captain.clone();
     let mut held = profile.held();
-    held.extend(serde_json::to_vec(&again).unwrap());
-    held.push(b'\n');
+    for (number, say) in (3..).zip(&refused) {
+        refusal(&bus, &captain, say);
+        entry.id.number = number;
+        entry.say = serde_json::from_value(say.clone()).unwrap();
+        held.extend(serde_json::to_vec(&entry).unwrap());
+        held.push(b'\n');
+    }
     fs::write(profile.month(), held).unwrap();
 
     let bus = profile.open();
-    assert_eq!(only(&bus, "git-graph").owner, captain);
-    assert!(refusal(&bus, &author(), &graph()).contains("belongs to vessel-13"));
+    let read = only(&bus, "git-graph");
+    assert_eq!((&read.owner, &read.finished), (&captain, &None));
+    assert_eq!(item(&read, "a").item.text.as_str(), "Again");
+    assert!(refusal(&bus, &author(), &one("git-graph")).contains("belongs to vessel-13"));
 }
 
 #[test]

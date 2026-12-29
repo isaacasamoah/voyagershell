@@ -1,10 +1,6 @@
 use super::*;
 use voyager_contract::bus::{Finished, Folder};
 
-pub(super) fn one(id: &str) -> Value {
-    plan(id, &[("a", "A")])
-}
-
 pub(super) fn step(item: &str, now: &Value) -> Value {
     json!({"kind":"step","plan":"git-graph","item":item,"now":now})
 }

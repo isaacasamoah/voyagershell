@@ -41,16 +41,42 @@ pub(super) struct Plans(HashMap<PlanId, Held>);
 
 impl Plans {
     pub(super) fn permits(&self, entry: &Entry, here: &SessionName) -> Result<(), String> {
-        if let Say::Plan { id, .. } = &entry.say
-            && let Some(Held { plan, .. }) = self.0.get(id)
-            && Author::from(&plan.owner) != Author::from(&entry.from)
-        {
-            return Err(format!(
-                "Plan \"{id}\" belongs to {}. Send take for it first, or pick another id",
-                who(&plan.owner, here)
-            ));
+        let held = self.0.get(entry.say.plan()).map(|held| &held.plan);
+        match &entry.say {
+            Say::Plan { id, items, .. } => match held {
+                Some(held) if held.finished.is_some() => Err(format!(
+                    "Plan \"{id}\" is finished. Go on with it by sending change or a step, or pick another id for new work"
+                )),
+                Some(held) if Author::from(&held.owner) != Author::from(&entry.from) => {
+                    Err(format!(
+                        "Plan \"{id}\" belongs to {}. Send take for it first, or pick another id",
+                        who(&held.owner, here)
+                    ))
+                }
+                _ => once_each(items.iter().map(|item| &item.id)),
+            },
+            Say::Change { plan, add, drop } => {
+                if add.is_empty() && drop.is_empty() {
+                    return Err("This change adds nothing and drops nothing".into());
+                }
+                let taken = |item: &&Item| {
+                    held.is_some_and(|held| {
+                        held.items
+                            .iter()
+                            .any(|view| view.item.id == item.id && !is_dropped(view))
+                    })
+                };
+                if let Some(item) = add.iter().find(taken) {
+                    return Err(format!(
+                        "Plan \"{plan}\" already has item \"{}\"; pick another id",
+                        item.id
+                    ));
+                }
+                let added = add.iter().map(|item| &item.id);
+                once_each(added.chain(drop.iter().map(|dropped| &dropped.item)))
+            }
+            Say::Step { .. } | Say::Finish { .. } | Say::Take { .. } => Ok(()),
         }
-        Ok(())
     }
 
     pub(super) fn apply(&mut self, entry: &Entry) -> Result<(), String> {
@@ -64,7 +90,6 @@ impl Plans {
         } = &entry.say
             && !self.0.contains_key(id)
         {
-            once_each(items.iter().map(|item| &item.id))?;
             let plan = PlanView {
                 id: id.clone(),
                 title: title.clone(),
@@ -101,7 +126,6 @@ impl Plans {
                 folder,
                 ..
             } => {
-                once_each(items.iter().map(|item| &item.id))?;
                 plan.title.clone_from(title);
                 plan.folder.clone_from(folder);
                 plan.finished = None;
@@ -362,9 +386,13 @@ fn put(view: &mut ItemView, state: ItemState, by: &Sender) {
     }
 }
 
+fn is_dropped(view: &ItemView) -> bool {
+    matches!(view.state, ItemState::Settled(Settled::Dropped { .. }))
+}
+
 fn revise(view: &mut ItemView, item: &Item, by: &Sender) {
     view.item = item.clone();
-    if matches!(view.state, ItemState::Settled(Settled::Dropped { .. })) {
+    if is_dropped(view) {
         put(view, open(), by);
     }
 }
@@ -411,19 +439,6 @@ fn position(plan: &PlanView, id: &ItemId) -> Result<usize, String> {
 }
 
 fn change(plan: &mut PlanView, add: &[Item], drop: &[Dropped], by: &Sender) -> Result<(), String> {
-    let ids = add.iter().map(|item| &item.id);
-    once_each(ids.chain(drop.iter().map(|dropped| &dropped.item)))?;
-    for item in add {
-        if plan.items.iter().any(|view| {
-            view.item.id == item.id
-                && !matches!(view.state, ItemState::Settled(Settled::Dropped { .. }))
-        }) {
-            return Err(format!(
-                "Plan \"{}\" already has item \"{}\"; pick another id",
-                plan.id, item.id
-            ));
-        }
-    }
     let places = drop.iter().map(|dropped| position(plan, &dropped.item));
     let places = places.collect::<Result<Vec<_>, _>>()?;
     for (at, dropped) in places.into_iter().zip(drop) {
