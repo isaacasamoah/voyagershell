@@ -1,3 +1,101 @@
+diff --git a/Cargo.lock b/Cargo.lock
+index 8da0d023..c2d0574e 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -8354,9 +8354,9 @@ dependencies = [
+ 
+ [[package]]
+ name = "quickjs-jit"
+-version = "0.14.1"
++version = "0.14.2"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "70d41722208581628761f6e7c3ada5c357cc4df244c238c880e64a541bb32d0e"
++checksum = "f5f4423709e8709eb3ee02d23b30fba4cc6f3ab0ee90c3fc08edfb968b3c8b73"
+ dependencies = [
+  "quickjs-jit-core",
+  "quickjs-jit-macro",
+@@ -8364,9 +8364,9 @@ dependencies = [
+ 
+ [[package]]
+ name = "quickjs-jit-core"
+-version = "0.14.1"
++version = "0.14.2"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "d05311dece4caaf4f49a170d95ba34f82de26910128ad1d302ce607da81407b5"
++checksum = "c3dbd3a4da98e06d0bbc0f65a4719155b7923461194c3b26860b87e1568aff09"
+ dependencies = [
+  "async-lock",
+  "half",
+@@ -8377,9 +8377,9 @@ dependencies = [
+ 
+ [[package]]
+ name = "quickjs-jit-macro"
+-version = "0.14.1"
++version = "0.14.2"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "95d84c7d9ea1fbd6682660cc6d1357537d014ed1d14c87a57b5f8bb04f5f0685"
++checksum = "0e8f4ad21cdeaceb5e65e5b8ae8a3695a4a1b4e368a5dc65709da27d03110bbb"
+ dependencies = [
+  "convert_case 0.12.0",
+  "indexmap",
+@@ -8392,9 +8392,9 @@ dependencies = [
+ 
+ [[package]]
+ name = "quickjs-jit-runtime"
+-version = "0.14.1"
++version = "0.14.2"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "21a3532f21b3443082ea852c876c5bc7a46d4901e3253cd565927549537d6916"
++checksum = "ca05a5631f1c47f4b2641676a3510ebaab6ba0a82143167bf108faa134a67792"
+ dependencies = [
+  "cranelift-codegen",
+  "cranelift-frontend",
+@@ -8416,9 +8416,9 @@ dependencies = [
+ 
+ [[package]]
+ name = "quickjs-jit-stdlib"
+-version = "0.14.1"
++version = "0.14.2"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "b0599ae2a818de29d5e7618df383deb38a7c827dbe2dd57dcebf1694bc766d90"
++checksum = "a3ad9800d6824112e3d1032078c8e8bcabc47870bbedc858ef6b6fae12de3070"
+ dependencies = [
+  "aes 0.9.3",
+  "aes-gcm",
+@@ -8474,9 +8474,9 @@ dependencies = [
+ 
+ [[package]]
+ name = "quickjs-jit-sys"
+-version = "0.14.1"
++version = "0.14.2"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "de70d3b7f215521a57a1da2843ef54e0cdfcae1fadf2cfc712cb92d965931f77"
++checksum = "44983d24261238e3db9f543729c1ec806dc199f7dd360560699498608ff7cfb8"
+ dependencies = [
+  "cc",
+ ]
+diff --git a/crates/shell/Cargo.toml b/crates/shell/Cargo.toml
+index 4ff3af93..417e74e3 100644
+--- a/crates/shell/Cargo.toml
++++ b/crates/shell/Cargo.toml
+@@ -64,14 +64,14 @@ gpui-kit = { path = "../kit", version = "0.8.1", default-features = false }
+ wry = { version = "0.53.3", package = "lb-wry", optional = true }
+ 
+ # Keep bindings, JIT runtime and vendored standard modules on the same crates.io release.
+-rquickjs = { package = "quickjs-jit", version = "=0.14.1", features = [
++rquickjs = { package = "quickjs-jit", version = "=0.14.2", features = [
+     "macro",
+     "loader",
+     "jit-abi",
+ ], optional = true }
+-rquickjs-jit = { package = "quickjs-jit-runtime", version = "=0.14.1", features = ["compiler"], optional = true }
++rquickjs-jit = { package = "quickjs-jit-runtime", version = "=0.14.2", features = ["compiler"], optional = true }
+ # Standard modules are vendored and use the same QuickJS VM as the bindings.
+-quickjs-jit-stdlib = { version = "=0.14.1", default-features = false, features = ["buffer", "crypto", "path", "url", "zlib"], optional = true }
++quickjs-jit-stdlib = { version = "=0.14.2", default-features = false, features = ["buffer", "crypto", "path", "url", "zlib"], optional = true }
+ # The date type `gpui_base::Date` is built from, for the calendar binding. Same
+ # version as `gpui-base`'s, because the two exchange `NaiveDate` values.
+ chrono = "0.4.38"
 diff --git a/crates/shell/src/capability.rs b/crates/shell/src/capability.rs
 index 4baf8dc0..bc2912a3 100644
 --- a/crates/shell/src/capability.rs
@@ -366,7 +464,7 @@ index 57dfec85..30a9e1bc 100644
          let isolated = ShellRuntime::new_isolated().expect("isolated runtime");
          std::mem::forget(default);
 diff --git a/crates/shell/src/engine/quickjs/sandbox.rs b/crates/shell/src/engine/quickjs/sandbox.rs
-index 15e694d0..13188489 100644
+index 15e694d0..c0b302ac 100644
 --- a/crates/shell/src/engine/quickjs/sandbox.rs
 +++ b/crates/shell/src/engine/quickjs/sandbox.rs
 @@ -674,7 +674,8 @@ fn granted_env<'js>(ctx: Ctx<'js>) -> JsResult<Object<'js>> {
@@ -758,7 +856,7 @@ index 15e694d0..13188489 100644
          }
          expired
      }
-@@ -1339,4 +1645,154 @@ mod tests {
+@@ -1339,4 +1645,212 @@ mod tests {
          assert!(budgets.render < budgets.event);
          assert!(budgets.event < budgets.detached);
      }
@@ -835,6 +933,64 @@ index 15e694d0..13188489 100644
 +            "{error}"
 +        );
 +        assert_eq!(runtime.strikes(), 1);
++    }
++
++    /// The clock is read every so many steps, and a turn of a search takes two:
++    /// one in the search and one in its callback. One call more ahead of the
++    /// loop moves the stop from one to the other.
++    #[test]
++    fn a_native_search_that_is_stopped_leaves_its_values_whole() {
++        let searches = [
++            "items.find(no)",
++            "items.findIndex(no)",
++            "items.findLast(no)",
++            "items.findLastIndex(no)",
++            "items.every(yes)",
++            "items.some(no)",
++            "items.forEach(no)",
++            "items.map(yes)",
++            "items.filter(yes)",
++            "items.reduce(yes, 0)",
++            "items.reduceRight(yes, 0)",
++            "items.includes(missing)",
++            "items.indexOf(missing)",
++            "items.lastIndexOf(missing)",
++            "for (const key in wide) no(key)",
++            "Array.prototype.isPrototypeOf(items)",
++            "wide.__lookupGetter__('missing')",
++        ];
++        let brief = EngineLimits::new().with_load_budget(Duration::from_millis(20));
++        let runtime = limited(brief);
++        for item in ["({ id: 'commit ' + index })", "('commit ' + index)"] {
++            for search in searches {
++                for calls_before in 0..2 {
++                    runtime.set_limits(brief);
++                    let error = load(
++                        &runtime,
++                        &format!(
++                            "const yes = () => true, no = () => false, missing = {{}};
++                             const items = globalThis.kept = Array.from({{ length: 500 }}, (_, index) => {item});
++                             const wide = Object.fromEntries(items.map((_, index) => ['key ' + index, index]));
++                             {}
++                             for (;;) {search};",
++                            "no();".repeat(calls_before)
++                        ),
++                    )
++                    .expect_err("the budget stops the search")
++                    .to_string();
++                    assert!(error.contains("ran for 20 ms"), "{search}: {error}");
++
++                    runtime.set_limits(EngineLimits::new());
++                    load(
++                        &runtime,
++                        "if (kept.map((item) => item.id ?? item).join().length !== 5389) throw Error('changed');
++                         kept = null;",
++                    )
++                    .unwrap_or_else(|error| panic!("after {search}: {error}"));
++                    runtime.js_runtime.run_gc();
++                }
++            }
++        }
 +    }
 +
 +    #[test]

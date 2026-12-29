@@ -2,7 +2,7 @@ VoyagerShell third-party notices
 ================================
 Regenerate with npm run notices:generate.
 
-Input-SHA256: 336ae80d1c56980216bcdac41064915252a2726894d6bef953d67ba9652ce11d Cargo.lock
+Input-SHA256: 7d00d58361343843a91aa1d74978b08e4746c0658247d3d29b6a91e2b5b8aba8 Cargo.lock
 Input-SHA256: e5ceea4b7ac5dc234d98be6e9d24dcab8b133e3315b647deea004bc938e2a906 Cargo.toml
 Input-SHA256: 9ab2aba015227420d69ce0b0eccbb62854f311cd2bc4570fafca1e43d4ce10e1 contract/Cargo.toml
 Input-SHA256: 221632c1f2c06d2efbc409fb9cc335fbda7e636a4e1c1ce3fdb00599850c9852 app/Cargo.toml
@@ -11,7 +11,7 @@ Input-SHA256: 894daceaf8a5e626c4f38700cd706b23e0e4d2d8632d92be7a4b6899828ce679 d
 Input-SHA256: 3a91d9d21a31e2d800af2c2de0f2a78f0de1abb5db4b1ff81aa3d308d62a950e tests/principles/Cargo.toml
 Input-SHA256: 8ee87a96edba66961db92a7212871d7d98378ad18538ffd341e9f2be2067926e about.toml
 Input-SHA256: 35f10b3bbcfec26d3722dc01b46e02901657affed4e8550f8f7a835ba7e7ca50 scripts/notices.hbs
-Input-SHA256: 688bc91aac8ed8888bdf9205a10215aae698bc137466337f758f498bad2069aa scripts/notices-inventory.json
+Input-SHA256: a1d7d4651e2ff6c44035f3351c5f42115760d45d5fa28615d562ba0c623e1de6 scripts/notices-inventory.json
 
 Rust libraries
 ==============
@@ -643,7 +643,7 @@ Apache License 2.0 (Apache-2.0)
 
 ----------------------------------------------------------------------
 Apache License 2.0 (Apache-2.0)
-  quickjs-jit-stdlib 0.14.1 https://github.com/longbridge/quickjs-jit
+  quickjs-jit-stdlib 0.14.2 https://github.com/longbridge/quickjs-jit
   serde_tokenstream 0.2.3 https://github.com/oxidecomputer/serde_tokenstream
 
 
@@ -15783,7 +15783,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 ----------------------------------------------------------------------
 MIT License (MIT)
-  quickjs-jit 0.14.1 https://github.com/longbridge/rquickjs.git
+  quickjs-jit 0.14.2 https://github.com/longbridge/rquickjs.git
 
 MIT License
 
@@ -16182,9 +16182,9 @@ MIT License (MIT)
   objc2 0.5.3 https://github.com/madsmtm/objc2
   objc2 0.6.5 https://github.com/madsmtm/objc2
   pulp-wasm-simd-flag 0.1.1 https://github.com/sarah-quinones/pulp/
-  quickjs-jit-core 0.14.1 https://github.com/longbridge/rquickjs.git
-  quickjs-jit-macro 0.14.1 https://github.com/longbridge/rquickjs.git
-  quickjs-jit-runtime 0.14.1 https://github.com/longbridge/rquickjs.git
+  quickjs-jit-core 0.14.2 https://github.com/longbridge/rquickjs.git
+  quickjs-jit-macro 0.14.2 https://github.com/longbridge/rquickjs.git
+  quickjs-jit-runtime 0.14.2 https://github.com/longbridge/rquickjs.git
   seahash 4.1.0 https://gitlab.redox-os.org/redox-os/seahash
   taffy 0.15.0 https://github.com/DioxusLabs/taffy
   uuid-simd 0.8.0 https://github.com/Nugine/simd
@@ -17080,7 +17080,7 @@ SOFTWARE.
 
 ----------------------------------------------------------------------
 MIT License (MIT)
-  quickjs-jit-sys 0.14.1 https://github.com/longbridge/rquickjs.git
+  quickjs-jit-sys 0.14.2 https://github.com/longbridge/rquickjs.git
 
 The MIT License (MIT)
  
@@ -18330,7 +18330,7 @@ option. All files in the project carrying such notice may not be
 copied, modified, or distributed except according to those terms.
 
 ----------------------------------------------------------------------
-quickjs-jit-stdlib 0.14.1
+quickjs-jit-stdlib 0.14.2
 NOTICE
 
 quickjs-jit-stdlib
@@ -18345,7 +18345,7 @@ LLRT
 Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 
 ----------------------------------------------------------------------
-quickjs-jit-sys 0.14.1
+quickjs-jit-sys 0.14.2
 vendor/wasi-libc/NOTICE.md
 
 # Vendored wasi-libc
