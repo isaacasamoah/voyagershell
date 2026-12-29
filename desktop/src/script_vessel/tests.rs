@@ -204,8 +204,12 @@ impl Scene {
     }
 
     fn key(&self, cx: &mut AsyncApp) {
+        self.stroke(cx, "a");
+    }
+
+    fn stroke(&self, cx: &mut AsyncApp, key: &'static str) {
         cx.update_window(self.window, |_, window, cx| {
-            window.dispatch_keystroke(Keystroke::parse("a").unwrap(), cx);
+            window.dispatch_keystroke(Keystroke::parse(key).unwrap(), cx);
         })
         .unwrap();
     }

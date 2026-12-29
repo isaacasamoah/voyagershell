@@ -1038,7 +1038,7 @@ index 15e694d0..7cddb607 100644
 +    }
  }
 diff --git a/crates/shell/src/engine/quickjs/scheduler.rs b/crates/shell/src/engine/quickjs/scheduler.rs
-index a3607609..2ed89c69 100644
+index a3607609..e5f17440 100644
 --- a/crates/shell/src/engine/quickjs/scheduler.rs
 +++ b/crates/shell/src/engine/quickjs/scheduler.rs
 @@ -51,7 +51,7 @@
@@ -1074,20 +1074,27 @@ index a3607609..2ed89c69 100644
          match runtime.js_runtime.execute_pending_job() {
              Ok(true) => {
                  if let Err(error) = runtime.flush_pending_nested_views(window, cx) {
-@@ -513,6 +521,7 @@ fn js_sleep<'js>(ctx: Ctx<'js>, ms: Opt<f64>) -> JsResult<Promise<'js>> {
+@@ -513,11 +521,12 @@ fn js_sleep<'js>(ctx: Ctx<'js>, ms: Opt<f64>) -> JsResult<Promise<'js>> {
          .clone()
          .spawn(async move {
              host.background.timer(delay).await;
-+            host.turn().await;
++            let turn = host.turn(&sleeping).await;
  
              // A cancelled sleep leaves its promise pending for ever, which is
              // what cancellation means for a promise: the continuation does not
-@@ -649,7 +658,17 @@ fn schedule<'js>(
+             // run, and no error is invented for code that asked to stop.
+-            if let Readiness::Ready(owner) = sleeping.readiness()
++            if let Some(owner) = turn
+                 && let Some(resolve) = sleeping.take_callback()
+             {
+                 resume(
+@@ -649,10 +658,18 @@ fn schedule<'js>(
          .spawn(async move {
              loop {
                  host.background.timer(delay).await;
 -
-+                host.turn().await;
+-                let Readiness::Ready(owner) = ticking.readiness() else {
++                let turn = host.turn(&ticking).await;
 +
 +                // A retired engine refuses every call, so a repeating timer
 +                // would only wake the window for nothing.
@@ -1096,12 +1103,14 @@ index a3607609..2ed89c69 100644
 +                    .upgrade()
 +                    .is_none_or(|runtime| runtime.retirement().is_some())
 +                {
-+                    break;
-+                }
-                 let Readiness::Ready(owner) = ticking.readiness() else {
                      break;
-                 };
-@@ -746,6 +765,48 @@ pub(super) struct Host {
+-                };
++                }
++                let Some(owner) = turn else { break };
+                 let callback = match repeat {
+                     Repeat::Once => ticking.take_callback(),
+                     Repeat::Forever => ticking.clone_callback(),
+@@ -746,6 +763,56 @@ pub(super) struct Host {
      runtime: std::rc::Weak<ShellRuntime>,
  }
  
@@ -1109,17 +1118,21 @@ index a3607609..2ed89c69 100644
 +#[derive(Default)]
 +pub(super) struct Due(RefCell<VecDeque<async_channel::Sender<()>>>);
 +
++/// The right of a task that may still run to call into its script, and the owner
++/// its scope belongs to. [`Host::turn`] gives one and [`resume`] takes it, so no
++/// job can skip the line.
++struct Turn(Option<Entity<ScriptView>>);
++
 +impl Host {
 +    /// Waits until the script's earlier jobs have run and the window has had a
-+    /// turn of its event loop since the last of them.
++    /// turn of its event loop since the last of them. Nothing comes back if the
++    /// task may no longer run by then.
 +    ///
 +    /// Jobs that fall due together would otherwise run back to back, and the
 +    /// window could neither draw nor hear a key until the last had ended.
-+    async fn turn(&self) {
++    async fn turn(&self, task: &TaskState) -> Option<Turn> {
 +        let (start, started) = async_channel::bounded(1);
-+        let Some(runtime) = self.runtime.upgrade() else {
-+            return;
-+        };
++        let runtime = self.runtime.upgrade()?;
 +        let waiting = {
 +            let mut due = runtime.due.0.borrow_mut();
 +            due.push_back(start);
@@ -1144,61 +1157,125 @@ index a3607609..2ed89c69 100644
 +                .detach();
 +        }
 +        _ = started.recv().await;
++        match task.readiness() {
++            Readiness::Ready(owner) => Some(Turn(owner)),
++            Readiness::Cancelled | Readiness::OwnerGone => None,
++        }
 +    }
 +}
 +
  /// The only part of an actor-owned promise that crosses threads.
  ///
  /// It deliberately contains no QuickJS value, foreground executor or task
-@@ -1067,6 +1128,7 @@ pub(super) fn stream<'js, E: StreamEvent>(
-                     continue;
+@@ -793,7 +860,7 @@ fn resume(
+     host: &Host,
+     policy: &Rc<Policy>,
+     application: Option<Rc<ApplicationGeneration>>,
+-    owner: Option<Entity<ScriptView>>,
++    Turn(owner): Turn,
+     body: impl FnOnce(&Ctx<'_>, u64) -> JsResult<()>,
+ ) {
+     let policy = policy.clone();
+@@ -1068,7 +1135,7 @@ pub(super) fn stream<'js, E: StreamEvent>(
                  }
                  ended = ended || batch.iter().any(StreamEvent::is_last);
-+                host.turn().await;
  
-                 let Readiness::Ready(owner) = running.readiness() else {
+-                let Readiness::Ready(owner) = running.readiness() else {
++                let Some(owner) = host.turn(&running).await else {
                      break;
-@@ -1199,6 +1261,7 @@ pub(super) fn actor_deferred<'js>(
+                 };
+                 let Some(callback) = running.clone_callback() else {
+@@ -1137,31 +1204,10 @@ pub(super) fn deferred<'js>(
+         .with_rejection(Persistent::save(ctx, reject)),
+     )?;
+     Ok(Box::new(move |outcome| {
+-        if let Readiness::Ready(owner) = task.readiness() {
+-            let resolve = task.take_callback();
+-            let reject = task.take_rejection();
+-            let policy = task.policy();
+-            resume(
+-                &host,
+-                &policy,
+-                task.application.clone(),
+-                owner,
+-                move |ctx, _| match outcome {
+-                    Ok(()) => match resolve {
+-                        Some(resolve) => resolve.restore(ctx)?.call::<_, ()>(()),
+-                        None => Ok(()),
+-                    },
+-                    Err(message) => match reject {
+-                        Some(reject) => {
+-                            let error = Exception::from_message(ctx.clone(), &message)?;
+-                            reject.restore(ctx)?.call::<_, ()>((error,))
+-                        }
+-                        None => Ok(()),
+-                    },
+-                },
+-            );
+-        }
+-        finish(&task);
++        host.foreground
++            .clone()
++            .spawn(async move { settle_task(&task, &host, outcome).await })
++            .detach();
+     }))
+ }
+ 
+@@ -1199,14 +1245,14 @@ pub(super) fn actor_deferred<'js>(
                      }
                  }
              };
-+            host.turn().await;
-             settle_actor_task(&running, &host, outcome);
+-            settle_actor_task(&running, &host, outcome);
++            settle_task(&running, &host, outcome).await;
          })
          .detach();
-@@ -1273,6 +1336,7 @@ where
+     Ok((promise, ActorCompletion(completion)))
+ }
+ 
+-fn settle_actor_task(task: &Rc<TaskState>, host: &Host, outcome: std::result::Result<(), String>) {
+-    if let Readiness::Ready(owner) = task.readiness() {
++async fn settle_task(task: &Rc<TaskState>, host: &Host, outcome: std::result::Result<(), String>) {
++    if let Some(owner) = host.turn(task).await {
+         let resolve = task.take_callback();
+         let reject = task.take_rejection();
+         resume(
+@@ -1273,7 +1319,7 @@ where
                      }
                  }
              };
-+            host.turn().await;
-             if let Readiness::Ready(owner) = running.readiness() {
+-            if let Readiness::Ready(owner) = running.readiness() {
++            if let Some(owner) = host.turn(&running).await {
                  let resolve = running.take_callback();
                  let reject = running.take_rejection();
-@@ -1335,6 +1399,7 @@ where
-         .clone()
+                 resume(
+@@ -1336,7 +1382,7 @@ where
          .spawn(async move {
              let outcome = host.background.spawn(work).await;
-+            host.turn().await;
  
-             if let Readiness::Ready(owner) = running.readiness() {
-                 let resolve = running.take_callback();
-@@ -1405,6 +1470,7 @@ where
-         .clone()
-         .spawn(async move {
-             let outcome = host.background.spawn(async move { work() }).await;
-+            host.turn().await;
- 
-             if let Readiness::Ready(owner) = running.readiness() {
-                 let resolve = running.take_callback();
-@@ -1485,6 +1551,7 @@ where
-         .clone()
-         .spawn(async move {
-             let outcome = host.background.spawn(async move { work() }).await;
-+            host.turn().await;
-             if let Readiness::Ready(owner) = running.readiness() {
+-            if let Readiness::Ready(owner) = running.readiness() {
++            if let Some(owner) = host.turn(&running).await {
                  let resolve = running.take_callback();
                  let reject = running.take_rejection();
-@@ -1635,6 +1702,13 @@ fn owner_from_options<'js>(
+                 resume(
+@@ -1406,7 +1452,7 @@ where
+         .spawn(async move {
+             let outcome = host.background.spawn(async move { work() }).await;
+ 
+-            if let Readiness::Ready(owner) = running.readiness() {
++            if let Some(owner) = host.turn(&running).await {
+                 let resolve = running.take_callback();
+                 let reject = running.take_rejection();
+                 resume(
+@@ -1485,7 +1531,7 @@ where
+         .clone()
+         .spawn(async move {
+             let outcome = host.background.spawn(async move { work() }).await;
+-            if let Readiness::Ready(owner) = running.readiness() {
++            if let Some(owner) = host.turn(&running).await {
+                 let resolve = running.take_callback();
+                 let reject = running.take_rejection();
+                 resume(
+@@ -1635,6 +1681,13 @@ fn owner_from_options<'js>(
      }
  }
  
@@ -1212,7 +1289,7 @@ index a3607609..2ed89c69 100644
  fn duration(ctx: &Ctx<'_>, api: &str, ms: f64) -> JsResult<Duration> {
      if !ms.is_finite() || ms < 0.0 {
          return Err(js_error::type_error(
-@@ -1642,12 +1716,14 @@ fn duration(ctx: &Ctx<'_>, api: &str, ms: f64) -> JsResult<Duration> {
+@@ -1642,12 +1695,14 @@ fn duration(ctx: &Ctx<'_>, api: &str, ms: f64) -> JsResult<Duration> {
              &format!("{api} expects a non-negative number of milliseconds, got {ms}"),
          ));
      }
@@ -1233,7 +1310,7 @@ index a3607609..2ed89c69 100644
  }
  
  fn outside_host_call(ctx: &Ctx<'_>, api: &str) -> rquickjs::Error {
-@@ -1986,6 +2062,292 @@ mod tests {
+@@ -1986,6 +2041,310 @@ mod tests {
          finish(&unrelated);
      }
  
@@ -1438,8 +1515,8 @@ index a3607609..2ed89c69 100644
 +        std::mem::forget(runtime);
 +    }
 +
-+    #[gpui::test]
-+    fn jobs_due_together_let_the_window_in_between(cx: &mut TestAppContext) {
++    #[gpui::test(iterations = 10)]
++    fn jobs_due_together_run_in_order_and_let_the_window_in_between(cx: &mut TestAppContext) {
 +        cx.update(crate::init);
 +        let runtime = ShellRuntime::new_isolated().expect("runtime");
 +        let turns = Rc::new(RefCell::new(String::new()));
@@ -1461,6 +1538,19 @@ index a3607609..2ed89c69 100644
 +             __timer_after(10, () => job('c'));",
 +            &mut context,
 +        );
++        let in_order = context.update(|window, cx| {
++            let (_scope, _) = scope::enter_runtime(&runtime, window, cx, ScopePhase::Event, None);
++            ["1", "2", "3", "4"].map(|name| {
++                runtime
++                    .with_js(|ctx| {
++                        let (promise, resolve, reject) = ctx.promise()?;
++                        ctx.globals().set("settled", promise)?;
++                        ctx.eval::<(), _>(format!("settled.then(() => job('{name}'));"))?;
++                        deferred(&ctx, "settled", resolve, reject)
++                    })
++                    .expect("a promise to settle")
++            })
++        });
 +        let window_turn = turns.clone();
 +        let due = context
 +            .executor()
@@ -1469,6 +1559,9 @@ index a3607609..2ed89c69 100644
 +            .foreground_executor()
 +            .spawn(async move {
 +                due.await;
++                for settle in in_order {
++                    settle(Ok(()));
++                }
 +                for _ in 0..20 {
 +                    window_turn.borrow_mut().push('.');
 +                    smol::future::yield_now().await;
@@ -1482,10 +1575,12 @@ index a3607609..2ed89c69 100644
 +        let jobs: Vec<&str> = turns.split('.').filter(|jobs| !jobs.is_empty()).collect();
 +        assert_eq!(
 +            jobs.len(),
-+            3,
++            7,
 +            "one job for each turn of the window: {turns}"
 +        );
 +        assert!(jobs.iter().all(|jobs| jobs.len() == 1), "{turns}");
++        let joined_in_order: String = turns.matches(char::is_numeric).collect();
++        assert_eq!(joined_in_order, "1234", "{turns}");
 +
 +        std::mem::forget(runtime);
 +    }

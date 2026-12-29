@@ -128,13 +128,15 @@ fn a_popover_the_person_opens_takes_the_keyboard() {
 #[test]
 fn a_press_gives_the_keyboard_to_the_field_its_script_names() {
     let script = Script {
-        top: "import { Input, InputState, v_virtual_list } from 'gpui-base';
+        top: "import { Input, InputState, OtpInput, OtpState, Textarea, TextareaState, v_virtual_list }
+            from 'gpui-base';
           import { Composer, ComposerState, Name, NameState } from 'voyager_native';",
         init: "this.field = cx.focus_handle();
-          this.texts = [InputState.new(), ComposerState.new('Find'), NameState.new('')];
+          this.texts = [InputState.new(), TextareaState.new({ rows: 1 }), OtpState.new(2),
+            ComposerState.new('Find'), NameState.new('')];
           cx.timer.every(50, () => cx.notify());",
         render: "const field = () => this.field.focus();
-          const [text, composer, name] = this.texts;
+          const [text, area, code, composer, name] = this.texts;
           const held = this.texts.map((text) => text.value()).join('|');
           if (true) return div().flex().flex_col().size_full()
           .child(div().h(20).child(Marker.new('vessel-part', 'counter', `${this.count} [${held}]`)))
@@ -146,24 +148,28 @@ fn a_press_gives_the_keyboard_to_the_field_its_script_names() {
             (range) => Array.from({ length: range.end - range.start },
               (_, index) => div().h(20).child(`row ${index}`)))
             .on_item_click(field).on_item_secondary_click(field)))
+          .child(Textarea.new(area).h(60).p(20))
+          .child(OtpInput.new(code).h(60).p(20))
           .child(Composer.new(composer))
           .child(Name.new(name));",
         ..COUNTER
     };
     run("pressed", &[script], async |scene, cx| {
-        scene.shows(cx, "counter", "0 [||]").await;
-        for (button, height, heard) in [
-            (MouseButton::Left, 30., "1 [||]"),
-            (MouseButton::Left, 130., "2 [||]"),
-            (MouseButton::Right, 130., "3 [||]"),
-            (MouseButton::Left, 65., "3 [a||]"),
-            (MouseButton::Left, 236., "3 [a|a|]"),
-            (MouseButton::Left, 260., "3 [a|a|a]"),
+        scene.shows(cx, "counter", "0 [||||]").await;
+        for (button, height, key, heard) in [
+            (MouseButton::Left, 30., "a", "1 [||||]"),
+            (MouseButton::Left, 130., "a", "2 [||||]"),
+            (MouseButton::Right, 130., "a", "3 [||||]"),
+            (MouseButton::Left, 65., "a", "3 [a||||]"),
+            (MouseButton::Left, 225., "a", "3 [a|a|||]"),
+            (MouseButton::Left, 285., "1", "3 [a|a|1||]"),
+            (MouseButton::Left, 356., "a", "3 [a|a|1|a|]"),
+            (MouseButton::Left, 380., "a", "3 [a|a|1|a|a]"),
         ] {
             scene.focus_terminal(cx);
             scene.until(cx, "the next frame", |_| true).await;
             scene.click_with(cx, button, point(px(4.), px(height)));
-            scene.key(cx);
+            scene.stroke(cx, key);
             scene.shows(cx, "counter", heard).await;
         }
         assert_eq!(scene.typed.get(), 0);
