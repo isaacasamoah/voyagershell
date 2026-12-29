@@ -1,5 +1,6 @@
 use super::*;
 use crate::core::scripted::{Answer, Script, plant, terminal};
+use crate::workspace::Model;
 use serde_json::{Value, json};
 use std::{
     future::Future,
@@ -8,6 +9,10 @@ use std::{
     task::{Context, Poll, Wake, Waker},
     thread::{self, JoinHandle},
     time::{Duration, Instant},
+};
+use voyager_contract::{
+    Action, Axis, ContentDestination, CoreTerminalId, Layout, PlacementId, PlacementInsertion,
+    PlacementOwner, Side, Split, layout_document::DOCUMENT,
 };
 
 struct Unpark(thread::Thread);
@@ -423,4 +428,200 @@ fn many_programs_started_at_once_all_start() {
     for start in starts {
         assert_eq!(start.join().unwrap(), Life::Running);
     }
+}
+
+struct Canvas {
+    script: Script,
+    client: Client,
+    vessel: VesselId,
+    placement: PlacementId,
+}
+
+fn canvas(session: &str) -> Canvas {
+    let mut model = Model::default();
+    let voyage = Action::CreateVoyage {
+        name: "Voyage".into(),
+        cwd: "/tmp".into(),
+    };
+    model.apply(voyage).unwrap();
+    let fleet = model.layout.voyages[0].fleets[0].id.clone();
+    let placement = model.layout.voyages[0].fleets[0].placements[0].id.clone();
+    let beside = Action::CreateVessel {
+        type_id: "terminal".into(),
+        launch: None,
+        destination: ContentDestination::Placement {
+            owner: PlacementOwner::Fleet { id: fleet },
+            insertion: PlacementInsertion::Beside {
+                id: placement.clone(),
+                side: Side::Right,
+            },
+        },
+    };
+    model.apply(beside).unwrap();
+    let placed: Vec<_> = model.layout.voyages[0].fleets[0]
+        .placements
+        .iter()
+        .map(|panel| panel.vessel.clone())
+        .collect();
+    for (vessel, address) in placed.iter().zip(["s1", "s2"]) {
+        let holds = model
+            .layout
+            .vessels
+            .iter_mut()
+            .find(|item| &item.id == vessel);
+        holds.unwrap().backend = Some(CoreTerminalId(address.into()));
+    }
+    model.layout.voyages[0].fleets[0].maximized_placement = Some(placement.clone());
+    let vessel = model.layout.voyages[0].fleets[0].placements[0]
+        .vessel
+        .clone();
+    let script = plant(session, |_, _, _| None);
+    script.seed_terminal(terminal("s1", "live", None));
+    let mut placed = terminal("s2", "live", None);
+    placed["labels"] = json!({"voyager-operation": "p0", "voyager-vessel": vessel.0});
+    script.seed_terminal(placed);
+    script.seed_document(DOCUMENT, serde_json::to_value(&model.layout).unwrap());
+    let client = Client::open(session.into(), "/tmp".into());
+    client.inspect().unwrap();
+    Canvas {
+        script,
+        client,
+        vessel,
+        placement,
+    }
+}
+
+impl Canvas {
+    fn seed_program(&self, state: &str) {
+        let mut seeded = terminal("t9", state, (state != "live").then_some("killed"));
+        seeded["labels"] = json!({"voyager-operation": "p1", "voyager-vessel": self.vessel.0});
+        self.script.seed_terminal(seeded);
+    }
+
+    fn stored(&self) -> Layout {
+        serde_json::from_value(self.script.document(DOCUMENT)).unwrap()
+    }
+
+    fn placed_right_of_the_vessel(&self, address: &str) -> bool {
+        let layout = self.stored();
+        let fleet = &layout.voyages[0].fleets[0];
+        let backend = Some(CoreTerminalId(address.into()));
+        let holds = layout.vessels.iter().find(|item| item.backend == backend);
+        let new = holds.and_then(|holds| {
+            let panel = fleet
+                .placements
+                .iter()
+                .find(|panel| panel.vessel == holds.id);
+            panel.map(|panel| panel.id.clone())
+        });
+        let root = fleet.root.as_ref();
+        new.zip(root)
+            .is_some_and(|(new, root)| side_by_side(root, &self.placement, &new))
+    }
+}
+
+fn side_by_side(split: &Split, left: &PlacementId, right: &PlacementId) -> bool {
+    let leaf = |split: &Split, wanted: &PlacementId| matches!(split, Split::Leaf { placement } if placement == wanted);
+    match split {
+        Split::Leaf { .. } => false,
+        Split::Branch {
+            axis,
+            first,
+            second,
+            ..
+        } => {
+            (*axis == Axis::Horizontal && leaf(first, left) && leaf(second, right))
+                || side_by_side(first, left, right)
+                || side_by_side(second, left, right)
+        }
+    }
+}
+
+#[test]
+fn show_places_a_running_programs_terminal_beside_its_vessel_past_a_maximized_one() {
+    let canvas = canvas("voyager-scripted-show");
+    canvas.seed_program("live");
+    let shown = block(canvas.client.show_program(&canvas.vessel, "p1"));
+    assert_eq!(shown, Ok(Life::Running));
+    until("the terminal placed", || {
+        canvas.placed_right_of_the_vessel("t9")
+    });
+    assert_eq!(
+        canvas.stored().voyages[0].fleets[0].maximized_placement,
+        None
+    );
+    let [labelled] = &canvas.script.requests("terminal.label")[..] else {
+        panic!("{:?}", canvas.script.requests("terminal.label"));
+    };
+    assert_eq!(labelled["terminal"], "t9");
+    let place = labelled["labels"]["voyager.place"].as_str().unwrap();
+    assert!(
+        place.ends_with(&format!(":right:{}", canvas.placement.0)),
+        "{place}"
+    );
+}
+
+#[test]
+fn show_brings_up_a_terminal_already_placed_behind_a_maximized_vessel() {
+    let canvas = canvas("voyager-scripted-show-again");
+    let shown = block(canvas.client.show_program(&canvas.vessel, "p0"));
+    assert_eq!(shown, Ok(Life::Running));
+    until("the maximize cleared", || {
+        canvas.stored().voyages[0].fleets[0]
+            .maximized_placement
+            .is_none()
+    });
+    assert_eq!(canvas.stored().voyages[0].fleets[0].placements.len(), 2);
+}
+
+#[test]
+fn show_of_an_ended_program_answers_its_life_and_places_nothing() {
+    let canvas = canvas("voyager-scripted-show-ended");
+    canvas.seed_program("finished");
+    let before = canvas.script.document(DOCUMENT);
+    let shown = block(canvas.client.show_program(&canvas.vessel, "p1"));
+    assert_eq!(shown, Ok(stopped("It was killed")));
+    canvas.client.inspect().unwrap();
+    assert!(canvas.script.requests("terminal.label").is_empty());
+    assert_eq!(canvas.script.document(DOCUMENT), before);
+}
+
+#[test]
+fn open_terminal_runs_in_the_asked_folder_and_places_it_beside_the_vessel() {
+    let canvas = canvas("voyager-scripted-open");
+    let opened = block(
+        canvas
+            .client
+            .open_terminal(&canvas.vessel, "/usr".into(), Vec::new()),
+    );
+    assert_eq!(opened, Ok(()));
+    let [run] = &canvas.script.requests("terminal.run")[..] else {
+        panic!("{:?}", canvas.script.requests("terminal.run"));
+    };
+    assert_eq!((&run["cwd"], &run["argv"]), (&json!("/usr"), &Value::Null));
+    assert!(run["labels"].get("voyager-vessel").is_none(), "{run}");
+    until("the terminal placed", || {
+        canvas.placed_right_of_the_vessel("t3")
+    });
+    assert_eq!(
+        canvas.stored().voyages[0].fleets[0].maximized_placement,
+        None
+    );
+    let listed = block(canvas.client.started_programs(&canvas.vessel)).unwrap();
+    assert_eq!(lives(&listed), [("p0", &Life::Running)]);
+}
+
+#[test]
+fn open_terminal_in_a_missing_folder_runs_nothing() {
+    let canvas = canvas("voyager-scripted-open-missing");
+    let opened = block(canvas.client.open_terminal(
+        &canvas.vessel,
+        "/no/such/folder".into(),
+        Vec::new(),
+    ));
+    assert_eq!(
+        opened,
+        Err("The folder /no/such/folder does not exist".into())
+    );
+    assert!(canvas.script.requests("terminal.run").is_empty());
 }

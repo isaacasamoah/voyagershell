@@ -385,6 +385,10 @@ impl Owner {
             } => self.close_done(&request, scope.as_ref(), &reply, result),
             Message::CoreReported => (),
             Message::Core(call) => call(self.core.as_mut().map_err(|error| error.clone())),
+            Message::Beside { vessel, reply } => {
+                let _ = reply.try_send(crate::panels::beside(&self.layout, &vessel));
+            }
+            Message::Adopt(labelled) => self.adoptions.found([*labelled]),
             Message::RefreshActivity { reply } => {
                 self.subscription.refresh(
                     &mut self.core,

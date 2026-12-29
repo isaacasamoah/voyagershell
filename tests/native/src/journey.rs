@@ -28,6 +28,7 @@ mod terminal_input;
 mod terminal_scrolling_and_exit;
 mod unreadable_layout;
 mod vessel_packages;
+mod vessel_programs;
 mod vessel_script;
 mod vessels_placed_by_agents;
 mod voice;
@@ -189,6 +190,7 @@ journeys! {
     Worktrees => "worktrees" in worktrees, sidebar: Some(Sidebar::Open), window: Some((1180, 1000));
     VesselPackages => "vessel-packages" in vessel_packages, sidebar: Some(Sidebar::Open), window: Some((1180, 1000));
     VesselScript => "vessel-script" in vessel_script, sidebar: Some(Sidebar::Open), window: Some((1180, 1000));
+    VesselPrograms => "vessel-programs" in vessel_programs, sidebar: Some(Sidebar::Open), window: Some((1450, 940));
     GitGraph => "git-graph" in git_graph, sidebar: Some(Sidebar::Open), window: Some((1450, 940));
     CanvasUpdatesByVoyager => "canvas-updates-by-voyager" in canvas_updates_by_voyager, sidebar: Some(Sidebar::Open), window: Some((1180, 1000));
     Voice => "voice" in voice, sidebar: Some(Sidebar::Open), window: Some((1180, 1000));
@@ -1719,6 +1721,49 @@ mod tests {
                     "the-graph-draws-the-commits-of-its-voyages-folder",
                     "a-commit-made-in-a-terminal-appears-by-itself",
                     "a-hidden-graph-runs-no-git-and-catches-up-when-shown",
+                ],
+            ),
+            (
+                Journey::VesselPrograms,
+                "a-started-program-outlives-the-app-and-has-run-once",
+                &["a-script-starts-a-program-and-lists-it-as-running"],
+            ),
+            (
+                Journey::VesselPrograms,
+                "show-places-the-programs-terminal-and-a-typed-answer-ends-it",
+                &[
+                    "a-script-starts-a-program-and-lists-it-as-running",
+                    "a-started-program-outlives-the-app-and-has-run-once",
+                ],
+            ),
+            (
+                Journey::VesselPrograms,
+                "open-terminal-opens-in-the-folder-beside-a-maximized-vessel",
+                &[
+                    "a-script-starts-a-program-and-lists-it-as-running",
+                    "a-started-program-outlives-the-app-and-has-run-once",
+                    "show-places-the-programs-terminal-and-a-typed-answer-ends-it",
+                ],
+            ),
+            (
+                Journey::VesselPrograms,
+                "a-forgotten-program-leaves-the-list-after-its-end",
+                &[
+                    "a-script-starts-a-program-and-lists-it-as-running",
+                    "a-started-program-outlives-the-app-and-has-run-once",
+                    "show-places-the-programs-terminal-and-a-typed-answer-ends-it",
+                    "open-terminal-opens-in-the-folder-beside-a-maximized-vessel",
+                ],
+            ),
+            (
+                Journey::VesselPrograms,
+                "closing-the-vessel-ends-its-reading-and-keeps-its-program",
+                &[
+                    "a-script-starts-a-program-and-lists-it-as-running",
+                    "a-started-program-outlives-the-app-and-has-run-once",
+                    "show-places-the-programs-terminal-and-a-typed-answer-ends-it",
+                    "open-terminal-opens-in-the-folder-beside-a-maximized-vessel",
+                    "a-forgotten-program-leaves-the-list-after-its-end",
                 ],
             ),
         ];

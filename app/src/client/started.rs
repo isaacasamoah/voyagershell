@@ -1,11 +1,12 @@
 use super::{Client, Message, turns::CoreCall};
+use crate::activity::Labelled;
 use crate::core::{Core, Error, Pending};
 use crate::core_shapes::{RunParams, Terminal};
 use crate::core_state::TerminalState;
-use crate::launch::program::{Invocation, Life, Started};
+use crate::launch::program::{Invocation, Life, Started, existing_folder};
 use serde::de::DeserializeOwned;
-use std::{collections::HashMap, thread};
-use voyager_contract::VesselId;
+use std::{collections::HashMap, path::PathBuf, thread};
+use voyager_contract::{VesselId, place};
 
 const PROGRAM: &str = "voyager-operation";
 const VESSEL: &str = "voyager-vessel";
@@ -44,6 +45,25 @@ fn ended(terminal: &Terminal) -> Life {
         (_, reason) => format!("Core ended it: {}", reason.unwrap_or("no reason given")),
     };
     Life::Stopped { why }
+}
+
+fn run_params(
+    argv: Vec<String>,
+    folder: PathBuf,
+    path: Option<String>,
+    labels: HashMap<String, String>,
+) -> Result<RunParams, String> {
+    let folder = folder.into_os_string().into_string();
+    Ok(RunParams {
+        argv,
+        cwd: Some(folder.map_err(|_| "The folder path is not UTF-8")?),
+        no_parent: true,
+        labels,
+        env: path
+            .map(|path| HashMap::from([("PATH".into(), path)]))
+            .unwrap_or_default(),
+        ..Default::default()
+    })
 }
 
 fn words(error: Error) -> String {
@@ -111,19 +131,10 @@ impl Client {
             Ok(resolved) => resolved,
             Err(why) => return not_started(why),
         };
-        let Ok(folder) = resolved.folder.into_os_string().into_string() else {
-            return not_started("The folder path is not UTF-8".into());
-        };
-        let params = RunParams {
-            argv: resolved.argv,
-            cwd: Some(folder),
-            no_parent: true,
-            labels: labelled([(VESSEL, &vessel.0), (PROGRAM, &id)]),
-            env: resolved
-                .path
-                .map(|path| HashMap::from([("PATH".into(), path)]))
-                .unwrap_or_default(),
-            ..Default::default()
+        let labels = labelled([(VESSEL, &vessel.0), (PROGRAM, &id)]);
+        let params = match run_params(resolved.argv, resolved.folder, resolved.path, labels) {
+            Ok(params) => params,
+            Err(why) => return not_started(why),
         };
         let (terminal, unsettled) = match self
             .ask_core(move |core| core.begin_terminal_run(params))
@@ -189,6 +200,84 @@ impl Client {
             .await
             .map(|read| read.text)
             .map_err(words)
+    }
+
+    pub async fn show_program(&self, vessel: &VesselId, id: &str) -> Result<Life, String> {
+        let terminal = match self.program(vessel, id).await {
+            Ok(Some(terminal)) => terminal,
+            Ok(None) => {
+                let why = format!("Core lists no program {id}");
+                return Ok(Life::Unknown { why });
+            }
+            Err(why) => return Ok(Life::Unknown { why }),
+        };
+        let life = life(&terminal);
+        if life == Life::Running {
+            let place = self.beside(vessel).await?;
+            let labels = labelled([(place::LABEL, &String::from(place.clone()))]);
+            let address = terminal.address.clone();
+            self.ask_core(move |core| core.begin_terminal_label(&address, labels))
+                .await
+                .map_err(words)?;
+            self.place(&terminal, place).await?;
+        }
+        Ok(life)
+    }
+
+    pub async fn open_terminal(
+        &self,
+        vessel: &VesselId,
+        folder: String,
+        command: Vec<String>,
+    ) -> Result<(), String> {
+        let place = self.beside(vessel).await?;
+        let (argv, folder, path) = match command.split_first() {
+            Some((program, args)) => {
+                let run = Invocation {
+                    program: program.clone(),
+                    args: args.to_vec(),
+                    folder,
+                };
+                let resolved = run.resolve()?;
+                (resolved.argv, resolved.folder, resolved.path)
+            }
+            None => (
+                Vec::new(),
+                existing_folder(&folder)?,
+                crate::launch::path_with_command(),
+            ),
+        };
+        let labels = labelled([(place::LABEL, &String::from(place.clone()))]);
+        let params = run_params(argv, folder, path, labels)?;
+        let terminal = self
+            .ask_core(move |core| core.begin_terminal_run(params))
+            .await
+            .map_err(words)?;
+        self.place(&terminal, place).await
+    }
+
+    async fn beside(&self, vessel: &VesselId) -> Result<place::Place, String> {
+        let (reply, receive) = async_channel::bounded(1);
+        let vessel = vessel.clone();
+        self.sender
+            .send(Message::Beside { vessel, reply })
+            .await
+            .map_err(|_| "Workspace layout is unavailable".to_owned())?;
+        receive
+            .recv()
+            .await
+            .map_err(|_| "Workspace layout read was not confirmed".to_owned())?
+    }
+
+    async fn place(&self, terminal: &Terminal, place: place::Place) -> Result<(), String> {
+        let argv = terminal.argv.clone();
+        let cwd = terminal.cwd.clone();
+        let labelled = Labelled::by_person(&terminal.address, argv, cwd, place)
+            .ok_or("The terminal carries no place")?;
+        self.sender
+            .send(Message::Adopt(Box::new(labelled)))
+            .await
+            .map_err(|_| "The workspace owner did not answer".to_owned())
     }
 
     pub async fn forget_program(&self, vessel: &VesselId, id: &str) -> Result<(), String> {

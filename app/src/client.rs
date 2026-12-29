@@ -50,6 +50,11 @@ pub struct WorkspaceNotice {
 
 enum Message {
     Core(turns::CoreCall),
+    Beside {
+        vessel: VesselId,
+        reply: async_channel::Sender<Result<voyager_contract::place::Place, String>>,
+    },
+    Adopt(Box<crate::activity::Labelled>),
     CloseDone {
         request: Request,
         scope: Option<Context>,
@@ -254,6 +259,8 @@ impl Message {
             | Self::WorktreeDone { .. } => return true,
             Self::CoreReported
             | Self::Core(_)
+            | Self::Beside { .. }
+            | Self::Adopt(_)
             | Self::RefreshActivity { .. }
             | Self::Subscribed
             | Self::RemovalListed { .. }

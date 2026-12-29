@@ -62,17 +62,20 @@ impl Programs {
     }
 }
 
-pub(super) fn invocation(arguments: &HostArguments) -> Result<Invocation, HostError> {
-    let args = arguments
-        .value(1)?
+pub(super) fn strings(arguments: &HostArguments, at: usize) -> Result<Vec<String>, HostError> {
+    Ok(arguments
+        .value(at)?
         .as_array()
         .unwrap_or_default()
         .iter()
         .filter_map(|argument| argument.as_str().map(str::to_owned))
-        .collect();
+        .collect())
+}
+
+pub(super) fn invocation(arguments: &HostArguments) -> Result<Invocation, HostError> {
     Ok(Invocation {
         program: arguments.string(0)?.to_owned(),
-        args,
+        args: strings(arguments, 1)?,
         folder: arguments.string(2)?.to_owned(),
     })
 }

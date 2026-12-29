@@ -4,7 +4,7 @@ pub(crate) use name::Name;
 use std::collections::BTreeSet;
 use voyager_contract::{
     Axis, Fleet, Layout, Placement, PlacementId, PlacementInsertion, PlacementOwner, PortalLayout,
-    Side, Split, SplitShare, Vessel, VesselId, Voyage,
+    Side, Split, SplitShare, Vessel, VesselId, Voyage, place::Place,
 };
 
 pub(crate) fn apply(layout: &mut Layout, action: voyager_contract::Action) -> Result<(), String> {
@@ -450,6 +450,29 @@ pub(crate) fn owners(layout: &Layout) -> Vec<PlacementOwner> {
                 }))
         })
         .collect()
+}
+
+pub(crate) fn placement_of(
+    layout: &Layout,
+    vessel: &VesselId,
+) -> Option<(PlacementOwner, PlacementId)> {
+    owners(layout).into_iter().find_map(|owner| {
+        let members = group(layout, &owner).ok()?.members;
+        let panel = members.iter().find(|panel| &panel.vessel == vessel)?;
+        Some((owner, panel.id.clone()))
+    })
+}
+
+pub(crate) fn beside(layout: &Layout, vessel: &VesselId) -> Result<Place, String> {
+    let (owner, id) =
+        placement_of(layout, vessel).ok_or("This Vessel is no longer on the canvas")?;
+    Ok(match owner {
+        PlacementOwner::Fleet { id: fleet } => Place::Fleet {
+            id: fleet,
+            beside: Some((Side::Right, id)),
+        },
+        PlacementOwner::Portals { voyage } => Place::Portal { voyage },
+    })
 }
 
 pub(crate) fn closed_among(layout: &Layout, mut asked: Vec<VesselId>) -> Vec<VesselId> {

@@ -423,6 +423,12 @@ pub const VESSEL: Module = Module {
         promise(FINISHED_CALL, &[text("id")], Ty::Life),
         promise("text", &[text("id")], Ty::Text),
         promise("forget", &[text("id")], Ty::Void),
+        promise("show", &[text("id")], Ty::Life),
+        promise(
+            "openTerminal",
+            &[text("folder"), list("command", &Ty::Text)],
+            Ty::Void,
+        ),
     ],
 };
 

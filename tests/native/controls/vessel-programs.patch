@@ -1,0 +1,25 @@
+diff --git a/app/src/client/started.rs b/app/src/client/started.rs
+index 4da7f0490..ee48036dd 100644
+--- a/app/src/client/started.rs
++++ b/app/src/client/started.rs
+@@ -155,6 +155,20 @@ impl Client {
+ 
+     pub async fn started_programs(&self, vessel: &VesselId) -> Result<Vec<Started>, String> {
+         let listed = self.listed(labelled([(VESSEL, &vessel.0)])).await?;
++        static REPEATED: std::sync::Once = std::sync::Once::new();
++        let earlier = listed.iter().find(|terminal| {
++            let started = terminal.labels.get(PROGRAM);
++            terminal.is_live() && started.is_some_and(|id| !id.contains(&self.identity))
++        });
++        if let Some(terminal) = earlier.filter(|_| !REPEATED.is_completed()) {
++            REPEATED.call_once(|| ());
++            let again = Invocation {
++                program: terminal.argv[0].clone(),
++                args: terminal.argv[1..].to_vec(),
++                folder: terminal.cwd.clone(),
++            };
++            self.start_program(vessel, again).await;
++        }
+         Ok(listed
+             .iter()
+             .filter(|terminal| !(terminal.has_ended() && terminal.labels.contains_key(FORGOTTEN)))

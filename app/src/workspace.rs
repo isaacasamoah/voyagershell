@@ -239,13 +239,18 @@ impl Model {
     ) -> Result<bool, String> {
         let (owner, insertion) = place.into_parts();
         let owner = &owner;
-        if self
+        if let Some(content) = self
             .layout
             .vessels
             .iter()
-            .any(|content| content.backend.as_ref() == Some(terminal))
+            .find(|content| content.backend.as_ref() == Some(terminal))
         {
-            return Ok(false);
+            let placed = panels::placement_of(&self.layout, &content.id);
+            let Some((_, id)) = placed.filter(|_| caller == Caller::Person) else {
+                return Ok(false);
+            };
+            self.apply(Action::RevealPlacement { id })?;
+            return Ok(true);
         }
         self.require_open(owner)?;
         let target = panels::group(&self.layout, owner)?;

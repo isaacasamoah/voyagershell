@@ -692,6 +692,41 @@
           ],
           "returns": "void"
         }
+      },
+      {
+        "name": "show",
+        "shape": {
+          "kind": "async",
+          "parameters": [
+            {
+              "name": "id",
+              "ty": "text",
+              "maxBytes": null
+            }
+          ],
+          "returns": "life"
+        }
+      },
+      {
+        "name": "openTerminal",
+        "shape": {
+          "kind": "async",
+          "parameters": [
+            {
+              "name": "folder",
+              "ty": "text",
+              "maxBytes": null
+            },
+            {
+              "name": "command",
+              "ty": {
+                "list": "text"
+              },
+              "maxBytes": null
+            }
+          ],
+          "returns": "void"
+        }
       }
     ]
   }

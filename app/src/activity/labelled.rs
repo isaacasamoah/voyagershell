@@ -2,6 +2,7 @@ use serde::Deserialize;
 use std::collections::HashMap;
 use voyager_contract::{
     CoreTerminalId,
+    caller::Caller,
     launch::Launch,
     place::{LABEL, Place},
 };
@@ -25,9 +26,28 @@ pub(crate) struct Labelled {
     pub(crate) cwd: String,
     pub(crate) launch: Launch,
     pub(crate) name: Option<String>,
+    pub(crate) caller: Caller,
 }
 
 impl Labelled {
+    pub(crate) fn by_person(
+        address: &str,
+        argv: Vec<String>,
+        cwd: String,
+        place: Place,
+    ) -> Option<Self> {
+        let origin = Origin {
+            labels: HashMap::from([(LABEL.into(), place.into())]),
+            argv,
+            cwd,
+            name: None,
+        };
+        Self::of(address, origin).map(|labelled| Self {
+            caller: Caller::Person,
+            ..labelled
+        })
+    }
+
     pub(crate) fn of(address: &str, origin: Origin) -> Option<Self> {
         let value = origin.labels.get(LABEL)?;
         let program = origin.argv.first().and_then(|program| {
@@ -43,6 +63,7 @@ impl Labelled {
                 .map_err(|error| format!("Terminal {address} was not placed: {error}")),
             cwd: origin.cwd,
             name: origin.name,
+            caller: Caller::Agent,
             launch: match program {
                 Some(program) if crate::agent_programs::is_agent_program(&program) => {
                     Launch::Program {

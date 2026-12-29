@@ -500,6 +500,19 @@ pub(super) fn vessel_script() -> Controls<super::vessel_script::Case> {
     ROWS
 }
 
+pub(super) fn vessel_programs() -> Controls<super::vessel_programs::Case> {
+    use super::vessel_programs as j;
+    type K = j::Case;
+    const ROWS: Controls<K> = &[
+        Control::of("vessel-programs", j::CONTROL).on(&["the program has run exactly once"]),
+        Control::of("vessel-programs-forget-does-nothing", K::Forgets)
+            .on(&["it leaves the list once it has ended"]),
+        Control::of("vessel-programs-reading-kept", K::Closing)
+            .on(&["closing the Vessel ends its reading"]),
+    ];
+    ROWS
+}
+
 pub(super) fn git_graph() -> Controls<super::git_graph::Case> {
     use super::git_graph as j;
     type K = j::Case;

@@ -34,13 +34,16 @@ pub enum Life {
     Unknown { why: String },
 }
 
+pub fn existing_folder(named: &str) -> Result<PathBuf, String> {
+    std::path::absolute(named)
+        .ok()
+        .filter(|folder| folder.is_dir())
+        .ok_or_else(|| format!("The folder {named} does not exist"))
+}
+
 impl Invocation {
     pub fn resolve(self) -> Result<Resolved, String> {
-        let missing = || format!("The folder {} does not exist", self.folder);
-        let folder = std::path::absolute(&self.folder).map_err(|_| missing())?;
-        if !folder.is_dir() {
-            return Err(missing());
-        }
+        let folder = existing_folder(&self.folder)?;
         let path = super::path_with_command();
         let search = path
             .clone()

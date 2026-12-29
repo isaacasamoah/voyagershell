@@ -8,7 +8,7 @@ use serde_json::json;
 use voyager_app::client::Client;
 use voyager_contract::{VesselId, operations};
 
-use super::programs::{ENDED, invocation};
+use super::programs::{ENDED, invocation, strings};
 use crate::bridge::{Bridge, host_value};
 
 pub(super) struct Starts {
@@ -58,6 +58,8 @@ pub(super) fn bind(vessel: Bridge, starts: &Rc<Starts>) -> Bridge {
     let finished = start.clone();
     let text = start.clone();
     let forget = start.clone();
+    let show = start.clone();
+    let open = start.clone();
     vessel
         .async_function("start", move |arguments| {
             let (_, client, of) = asking(&start)?;
@@ -93,6 +95,25 @@ pub(super) fn bind(vessel: Bridge, starts: &Rc<Starts>) -> Bridge {
             Ok(async move {
                 let forgotten = client.forget_program(&of, &id).await;
                 forgotten.map(|()| HostValue::Null).map_err(HostError::new)
+            })
+        })
+        .async_function("show", move |arguments| {
+            let (_, client, of) = asking(&show)?;
+            let id = arguments.string(0)?.to_owned();
+            Ok(async move {
+                let shown = client.show_program(&of, &id).await;
+                shown
+                    .map(|life| host_value(&json!(life)))
+                    .map_err(HostError::new)
+            })
+        })
+        .async_function("openTerminal", move |arguments| {
+            let (_, client, of) = asking(&open)?;
+            let folder = arguments.string(0)?.to_owned();
+            let command = strings(arguments, 1)?;
+            Ok(async move {
+                let opened = client.open_terminal(&of, folder, command).await;
+                opened.map(|()| HostValue::Null).map_err(HostError::new)
             })
         })
 }
