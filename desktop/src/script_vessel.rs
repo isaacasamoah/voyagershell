@@ -15,7 +15,10 @@ use gpui_shell::{
     ComponentRegistry, EngineLimits, FrozenComponentRegistry, HostValue, Refusal, ScriptView,
     ShellRuntime, policy::Policy,
 };
-use voyager_app::content::{ENTRY, VesselPackage, read_script_package};
+use voyager_app::{
+    content::{ENTRY, VesselPackage, read_script_package},
+    launch::reading::Reads,
+};
 use voyager_contract::{VesselId, inspection::Role, operations};
 
 use crate::{
@@ -62,7 +65,7 @@ impl Source {
 struct Running {
     view: Entity<ScriptView>,
     engine: Rc<ShellRuntime>,
-    programs: Rc<Programs>,
+    _programs: Rc<Programs>,
     struck: u32,
     struck_at: Instant,
 }
@@ -71,6 +74,24 @@ struct Running {
 struct RestingFromStart(bool);
 
 impl Global for RestingFromStart {}
+
+struct AppReads(Reads);
+
+impl Global for AppReads {}
+
+fn app_reads(cx: &mut App) -> Reads {
+    if !cx.has_global::<AppReads>() {
+        let reads = Reads::default();
+        let quitting = reads.clone();
+        cx.on_app_quit(move |_| {
+            quitting.end();
+            std::future::ready(())
+        })
+        .detach();
+        cx.set_global(AppReads(reads));
+    }
+    cx.global::<AppReads>().0.clone()
+}
 
 fn components() -> Result<FrozenComponentRegistry> {
     let mut registry =
@@ -113,7 +134,7 @@ impl Running {
             .map_err(|error| format!("{error:#}"))?;
         engine.set_limits(limits(1));
         engine.set_editor_files(false);
-        let programs = Rc::default();
+        let programs = Rc::new(Programs::new(app_reads(cx)));
         let view = read_script_package(folder)
             .map_err(anyhow::Error::msg)
             .and_then(|package| policy(&package, focus, &programs, cwd, shown))
@@ -123,7 +144,7 @@ impl Running {
         Ok(Self {
             view,
             engine,
-            programs,
+            _programs: programs,
             struck: 0,
             struck_at: Instant::now(),
         })
@@ -237,13 +258,6 @@ impl ScriptVessel {
         shown: OnScreenWatch,
         cx: &mut Context<Self>,
     ) -> Self {
-        cx.on_app_quit(|vessel, _| {
-            if let Some(running) = &vessel.running {
-                running.programs.stop();
-            }
-            std::future::ready(())
-        })
-        .detach();
         Self {
             id,
             folder: folder.clone(),

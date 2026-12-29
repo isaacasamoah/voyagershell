@@ -8,7 +8,7 @@ use gpui_shell::{HostArguments, HostError, HostValue};
 use serde_json::json;
 use voyager_app::launch::{
     program::Invocation,
-    reading::{Output, Reading},
+    reading::{Output, Reading, Reads},
 };
 
 use crate::bridge::{Bridge, host_value};
@@ -22,17 +22,25 @@ struct Read {
 
 #[derive(Default)]
 pub(super) struct Programs {
+    app: Reads,
     started: Cell<u64>,
     reads: RefCell<HashMap<String, Read>>,
 }
 
 impl Programs {
+    pub(super) fn new(app: Reads) -> Self {
+        Self {
+            app,
+            ..Self::default()
+        }
+    }
+
     fn read(&self, run: Invocation) -> String {
         let mut reads = self.reads.borrow_mut();
         reads.retain(|_, read| read.answer.is_some() || !read.reading.is_over());
         let number = self.started.replace(self.started.get() + 1);
         let id = format!("read-{number}");
-        let (reading, answer) = Reading::begin(run);
+        let (reading, answer) = self.app.begin(run);
         reads.insert(
             id.clone(),
             Read {
@@ -51,10 +59,6 @@ impl Programs {
         if let Some(read) = self.reads.borrow().get(id) {
             read.reading.cancel();
         }
-    }
-
-    pub(super) fn stop(&self) {
-        self.reads.borrow_mut().clear();
     }
 }
 

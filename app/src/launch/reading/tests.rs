@@ -1,4 +1,4 @@
-use super::{Output, Reading, STOP_GRACE};
+use super::{Output, Reading, Reads, STOP_GRACE};
 use crate::{
     alone::{alone, executable},
     launch::program::{Invocation, Life},
@@ -74,8 +74,12 @@ fn answered(answers: &async_channel::Receiver<Output>) -> Output {
     until("an answer", || answers.try_recv().ok())
 }
 
+fn begin(run: Invocation) -> (Reading, async_channel::Receiver<Output>) {
+    Reads::default().begin(run)
+}
+
 fn read(run: Invocation) -> Output {
-    let (_reading, answers) = Reading::begin(run);
+    let (_reading, answers) = begin(run);
     answered(&answers)
 }
 
@@ -203,7 +207,7 @@ fn text_that_is_not_utf8_is_replaced() {
 #[test]
 fn a_cancel_before_the_start_never_starts_the_program() {
     let folder = Folder::new("before");
-    let (reading, answers, job) = Reading::prepare(folder.shell("echo ran > ran"), 1 << 20);
+    let (reading, answers, job) = Reads::default().prepare(folder.shell("echo ran > ran"), 1 << 20);
     reading.cancel();
     assert_eq!(answered(&answers).end, cancelled());
     job();
@@ -213,8 +217,7 @@ fn a_cancel_before_the_start_never_starts_the_program() {
 #[test]
 fn a_cancel_during_a_read_answers_at_once_with_what_was_printed() {
     let folder = Folder::new("during");
-    let (reading, answers) =
-        Reading::begin(folder.shell("echo printed; echo $$ > pid; exec sleep 100"));
+    let (reading, answers) = begin(folder.shell("echo printed; echo $$ > pid; exec sleep 100"));
     let pid = folder.pid();
     let asked = Instant::now();
     reading.cancel();
@@ -231,7 +234,7 @@ fn a_cancel_during_a_read_answers_at_once_with_what_was_printed() {
 #[test]
 fn a_cancel_stops_a_grandchild() {
     let folder = Folder::new("grandchild");
-    let (reading, _answers) = Reading::begin(folder.shell("sleep 100 & echo $! > pid; wait"));
+    let (reading, _answers) = begin(folder.shell("sleep 100 & echo $! > pid; wait"));
     let grandchild = folder.pid();
     assert!(alive(&grandchild));
     let asked = Instant::now();
@@ -244,7 +247,7 @@ fn a_cancel_stops_a_grandchild() {
 fn a_program_that_ignores_the_first_signal_is_killed_two_seconds_later() {
     let folder = Folder::new("stubborn");
     let (reading, _answers) =
-        Reading::begin(folder.shell("trap '' TERM; echo $$ > pid; while :; do sleep 0.05; done"));
+        begin(folder.shell("trap '' TERM; echo $$ > pid; while :; do sleep 0.05; done"));
     let pid = folder.pid();
     reading.cancel();
     thread::sleep(Duration::from_secs(1));
@@ -255,7 +258,7 @@ fn a_program_that_ignores_the_first_signal_is_killed_two_seconds_later() {
 #[test]
 fn a_cancel_after_the_end_changes_nothing() {
     let folder = Folder::new("after");
-    let (reading, answers) = Reading::begin(folder.shell("echo whole"));
+    let (reading, answers) = begin(folder.shell("echo whole"));
     let answer = answered(&answers);
     assert_eq!(
         (answer.output.as_str(), answer.end),
@@ -276,7 +279,7 @@ fn a_cancel_after_the_end_changes_nothing() {
 #[test]
 fn dropping_a_reading_stops_its_program() {
     let folder = Folder::new("dropped");
-    let (reading, _answers) = Reading::begin(folder.shell("echo $$ > pid; exec sleep 100"));
+    let (reading, _answers) = begin(folder.shell("echo $$ > pid; exec sleep 100"));
     let pid = folder.pid();
     drop(reading);
     gone(&pid);
@@ -297,7 +300,7 @@ fn a_background_child_that_holds_the_pipe_does_not_hold_the_answer() {
 #[test]
 fn a_program_that_prints_past_the_limit_is_stopped() {
     let folder = Folder::new("endless");
-    let (_reading, answers, job) = Reading::prepare(
+    let (_reading, answers, job) = Reads::default().prepare(
         folder.shell("echo $$ > pid; exec head -c 64M /dev/zero"),
         1 << 20,
     );
@@ -312,4 +315,68 @@ fn a_program_that_prints_past_the_limit_is_stopped() {
     assert_eq!((answer.output.len(), answer.error.len()), (0, 0));
     gone(&folder.pid());
     following.join().unwrap();
+}
+
+#[test]
+fn a_quit_ends_a_read_that_ignores_the_first_signal_without_waiting_for_it() {
+    let folder = Folder::new("quit-stubborn");
+    let reads = Reads::default();
+    let (_reading, _answers) =
+        reads.begin(folder.shell("trap '' TERM; echo $$ > pid; while :; do sleep 0.05; done"));
+    let pid = folder.pid();
+    let asked = Instant::now();
+    reads.end();
+    gone(&pid);
+    assert!(asked.elapsed() < STOP_GRACE / 2, "quitting waited");
+}
+
+#[test]
+fn a_quit_gives_a_read_that_obeys_time_to_clean_up() {
+    let folder = Folder::new("quit-tidy");
+    let reads = Reads::default();
+    let (_reading, _answers) = reads.begin(folder.shell(
+        "trap 'sleep 0.03; echo > cleaned; exit' TERM; echo $$ > pid; while :; do sleep 0.05; done",
+    ));
+    folder.pid();
+    reads.end();
+    assert!(folder.0.join("cleaned").exists());
+}
+
+#[test]
+fn a_quit_ends_a_grandchild_that_ignores_the_first_signal() {
+    let folder = Folder::new("quit-grandchild");
+    let reads = Reads::default();
+    let (_reading, _answers) = reads.begin(
+        folder.shell("(trap '' TERM; exec sleep 100 >/dev/null 2>&1) & echo $! > pid; wait"),
+    );
+    let grandchild = folder.pid();
+    thread::sleep(Duration::from_millis(50));
+    assert!(alive(&grandchild));
+    reads.end();
+    gone(&grandchild);
+}
+
+#[test]
+fn a_quit_ends_the_read_that_a_cancel_is_still_stopping() {
+    let folder = Folder::new("quit-cancelled");
+    let reads = Reads::default();
+    let (reading, answers) =
+        reads.begin(folder.shell("trap '' TERM; echo $$ > pid; while :; do sleep 0.05; done"));
+    let pid = folder.pid();
+    drop(reading);
+    answered(&answers);
+    let asked = Instant::now();
+    reads.end();
+    gone(&pid);
+    assert!(asked.elapsed() < STOP_GRACE / 2, "quitting waited");
+}
+
+#[test]
+fn a_read_asked_for_while_the_app_quits_never_starts() {
+    let folder = Folder::new("quit-late");
+    let reads = Reads::default();
+    let (_reading, _answers, job) = reads.prepare(folder.shell("echo ran > ran"), 1 << 20);
+    reads.end();
+    job();
+    assert!(!folder.0.join("ran").exists());
 }

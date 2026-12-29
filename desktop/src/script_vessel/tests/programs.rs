@@ -6,6 +6,7 @@ use std::{
 };
 use voyager_contract::inspection::Role;
 
+const A_QUICK_QUIT: Duration = Duration::from_secs(1);
 const CALLS: &str = "import { cancel, folder, output, read } from 'vessel';";
 const SAID: &str = "${this.said ?? 'waiting'}";
 const CLICK: &str = "this.count += 1; if (this.id) cancel(this.id); cx.notify();";
@@ -208,5 +209,60 @@ fn quitting_the_app_stops_every_read() {
                 .timer(Duration::from_millis(10))
                 .await;
         }
+    });
+}
+
+const IGNORES_THE_FIRST_SIGNAL: &str = "read('sh', ['-c', 'trap \\'\\' TERM; echo $$ > pid; while :; do sleep 0.05; done'], folder());";
+
+async fn quits_and_ends(cx: &mut AsyncApp, pid: &str) {
+    let asked = Instant::now();
+    cx.update(|cx| cx.shutdown());
+    while alive(pid) {
+        assert!(
+            asked.elapsed() < A_QUICK_QUIT,
+            "the program outlived the app"
+        );
+        cx.background_executor()
+            .timer(Duration::from_millis(10))
+            .await;
+    }
+    assert!(asked.elapsed() < A_QUICK_QUIT, "quitting waited");
+}
+
+#[test]
+fn quitting_the_app_ends_a_read_that_ignores_the_first_signal() {
+    let script = reading(IGNORES_THE_FIRST_SIGNAL);
+    run("quit-stubborn", &[script], async |scene, cx| {
+        let pid = started(&scene, cx).await;
+        quits_and_ends(cx, &pid).await;
+    });
+}
+
+#[test]
+fn quitting_the_app_ends_the_read_a_closed_vessel_is_still_stopping() {
+    let script = reading(IGNORES_THE_FIRST_SIGNAL);
+    run("quit-closed", &[script], async |scene, cx| {
+        let pid = started(&scene, cx).await;
+        scene.stage.update(cx, |stage, cx| {
+            stage.vessels.clear();
+            cx.notify();
+        });
+        cx.background_executor()
+            .timer(Duration::from_millis(300))
+            .await;
+        assert!(alive(&pid), "it was given no time to end by itself");
+        quits_and_ends(cx, &pid).await;
+    });
+}
+
+#[test]
+fn a_read_that_obeys_the_quit_has_cleaned_up_when_the_app_has_quit() {
+    let script = reading(
+        "read('sh', ['-c', 'trap \\'sleep 0.03; echo > cleaned; exit\\' TERM; echo $$ > pid; while :; do sleep 0.05; done'], folder());",
+    );
+    run("quit-tidy", &[script], async |scene, cx| {
+        started(&scene, cx).await;
+        cx.update(|cx| cx.shutdown());
+        assert!(scene.root.join("cleaned").exists(), "it was given no time");
     });
 }

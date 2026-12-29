@@ -20,6 +20,7 @@ const MOST_PRINTED: usize = 512 << 20;
 const TICK: Duration = Duration::from_millis(10);
 const HELD_OUTPUT_WAIT: Duration = Duration::from_millis(200);
 const STOP_GRACE: Duration = Duration::from_secs(2);
+const QUIT_GRACE: Duration = Duration::from_millis(100);
 const CANCELLED: &str = "Cancelled";
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -46,36 +47,73 @@ enum State {
     Over,
 }
 
+#[derive(Clone, Debug, Default)]
+pub struct Reads(Arc<Mutex<Groups>>);
+
+#[derive(Debug, Default)]
+struct Groups {
+    unreaped: Vec<Pid>,
+    quitting: bool,
+}
+
 #[derive(Debug)]
 pub struct Reading {
     state: Arc<Mutex<State>>,
     answer: async_channel::Sender<Output>,
 }
 
-impl Reading {
-    pub fn begin(run: Invocation) -> (Self, async_channel::Receiver<Output>) {
-        let (reading, answers, job) = Self::prepare(run, MOST_PRINTED);
+impl Reads {
+    pub fn begin(&self, run: Invocation) -> (Reading, async_channel::Receiver<Output>) {
+        let (reading, answers, job) = self.prepare(run, MOST_PRINTED);
         thread::spawn(job);
         (reading, answers)
     }
 
     fn prepare(
+        &self,
         run: Invocation,
         most: usize,
     ) -> (
-        Self,
+        Reading,
         async_channel::Receiver<Output>,
         impl FnOnce() + Send + 'static,
     ) {
         let (answer, answers) = async_channel::bounded(1);
-        let reading = Self {
+        let reading = Reading {
             state: Arc::new(Mutex::new(State::Waiting)),
             answer: answer.clone(),
         };
-        let state = reading.state.clone();
-        (reading, answers, move || follow(run, &state, &answer, most))
+        let (reads, state) = (self.clone(), reading.state.clone());
+        let job = move || follow(run, &reads, &state, &answer, most);
+        (reading, answers, job)
     }
 
+    pub fn end(&self) {
+        let mut held = self.lock();
+        held.quitting = true;
+        let groups = &held.unreaped;
+        for &group in groups {
+            signal(group, Signal::TERM);
+        }
+        let asked = Instant::now();
+        while asked.elapsed() < QUIT_GRACE && !groups.iter().copied().all(has_exited) {
+            thread::sleep(TICK);
+        }
+        for &group in groups {
+            signal(group, Signal::KILL);
+        }
+    }
+
+    fn release(&self, group: Pid) {
+        self.lock().unreaped.retain(|&held| held != group);
+    }
+
+    fn lock(&self) -> MutexGuard<'_, Groups> {
+        self.0.lock().expect("the reads are never poisoned")
+    }
+}
+
+impl Reading {
     pub fn is_over(&self) -> bool {
         matches!(*lock(&self.state), State::Over)
     }
@@ -163,9 +201,14 @@ fn has_exited(program: Pid) -> bool {
     !matches!(waitid(WaitId::Pid(program), without_reaping), Ok(None))
 }
 
-fn start(resolved: &Resolved, state: &Mutex<State>) -> io::Result<Option<(Child, Pid)>> {
+fn start(
+    resolved: &Resolved,
+    reads: &Reads,
+    state: &Mutex<State>,
+) -> io::Result<Option<(Child, Pid)>> {
     let mut state = lock(state);
-    if matches!(*state, State::Over) {
+    let mut groups = reads.lock();
+    if matches!(*state, State::Over) || groups.quitting {
         return Ok(None);
     }
     let mut command = Command::new(&resolved.argv[0]);
@@ -181,6 +224,7 @@ fn start(resolved: &Resolved, state: &Mutex<State>) -> io::Result<Option<(Child,
     }
     let child = command.spawn()?;
     let group = Pid::from_child(&child);
+    groups.unreaped.push(group);
     *state = State::Running(group);
     Ok(Some((child, group)))
 }
@@ -237,13 +281,14 @@ fn life(status: io::Result<ExitStatus>) -> Life {
 
 fn follow(
     run: Invocation,
+    reads: &Reads,
     state: &Mutex<State>,
     answer: &async_channel::Sender<Output>,
     most: usize,
 ) {
     let program = run.program.clone();
     let started = run.resolve().and_then(|resolved| {
-        start(&resolved, state).map_err(|error| format!("{program} did not start: {error}"))
+        start(&resolved, reads, state).map_err(|error| format!("{program} did not start: {error}"))
     });
     let (mut child, group) = match started {
         Ok(Some(started)) => started,
@@ -265,6 +310,7 @@ fn follow(
     );
     let why = match watched {
         Watched::Exited if !cancelled => {
+            reads.release(group);
             let end = life(child.wait());
             let [output, error] = &mut streams;
             let _ = answer.try_send(Output {
@@ -292,10 +338,10 @@ fn follow(
         error: error.text(),
         end: Life::Stopped { why },
     });
-    stop(child, group, streams);
+    stop(child, group, streams, reads);
 }
 
-fn stop(mut child: Child, group: Pid, mut streams: [Stream; 2]) {
+fn stop(mut child: Child, group: Pid, mut streams: [Stream; 2], reads: &Reads) {
     let asked = Instant::now();
     while let Some(left) = STOP_GRACE.checked_sub(asked.elapsed()) {
         read_ready(&mut streams, left.min(TICK));
@@ -304,6 +350,7 @@ fn stop(mut child: Child, group: Pid, mut streams: [Stream; 2]) {
         }
     }
     signal(group, Signal::KILL);
+    reads.release(group);
     let _ = child.wait();
 }
 
