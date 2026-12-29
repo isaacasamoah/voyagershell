@@ -467,7 +467,7 @@ impl CanvasHost {
         base.appearance = ThemeAppearance::Dark;
         base.tokens.colors = ColorTokens::dark();
         let theme_error = match current.borrow().as_ref() {
-            Ok(value) => apply_theme(value, cx)
+            Ok(value) => apply_theme(value, window, cx)
                 .err()
                 .map(|error| format!("{error:#}")),
             Err(error) => Some(format!("{error:#}")),
@@ -623,7 +623,7 @@ impl CanvasHost {
                                 .context("Reading theme")
                                 .and_then(|bytes| theme(&bytes));
                             match parsed.and_then(|value| {
-                                apply_theme(&value, cx)?;
+                                apply_theme(&value, window, cx)?;
                                 Ok(value)
                             }) {
                                 Ok(value) => {

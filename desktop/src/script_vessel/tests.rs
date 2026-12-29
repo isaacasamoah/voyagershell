@@ -1,5 +1,9 @@
 use super::{STRUCK, ScriptVessel, components};
-use crate::{content_host::kept, inspect};
+use crate::{
+    content_host::kept,
+    inspect,
+    theme_file::{apply_theme, theme},
+};
 use gpui::{
     AnyWindowHandle, AppContext as _, AsyncApp, Bounds, Context, Entity, FocusHandle,
     InteractiveElement as _, IntoElement, Keystroke, Modifiers, MouseButton, MouseDownEvent,
@@ -861,6 +865,36 @@ fn a_script_takes_the_keyboard_only_when_the_person_is_in_its_vessel() {
         scene.key(cx);
         scene.shows(cx, "counter", "102").await;
         assert_eq!(scene.typed.get(), 1);
+    });
+}
+
+#[test]
+fn a_kept_drawing_follows_the_theme() {
+    let script = Script {
+        top: "let drawn = 0;",
+        render: "if (true) return div().child(div().h(20)
+          .child(Marker.new('vessel-part', 'counter', `drawn ${drawn += 1}`)));",
+        ..COUNTER
+    };
+    run("theme", &[script], async |scene, cx| {
+        let drawn = async |cx: &mut AsyncApp| {
+            for _ in 0..3 {
+                scene.until(cx, "the next frame", |_| true).await;
+            }
+            let frame = scene.shows(cx, "counter", "drawn").await;
+            label(&frame, Role::VesselPart, "counter").map(str::to_owned)
+        };
+        let before = drawn(cx).await;
+        assert_eq!(drawn(cx).await, before);
+        let theme =
+            theme(br##"{"background": "#102030", "foreground": "#ffffff", "muted": "#908caa"}"##)
+                .unwrap();
+        cx.update_window(scene.window, |_, window, cx| {
+            apply_theme(&theme, window, cx)
+        })
+        .unwrap()
+        .unwrap();
+        assert_ne!(drawn(cx).await, before, "it kept the old colours");
     });
 }
 
