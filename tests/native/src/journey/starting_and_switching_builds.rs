@@ -1,7 +1,8 @@
-use super::adopted_terminals::{address, bound_to};
+use super::adopted_terminals::{address, bound_to, fleet_of};
 use super::{Cases, Verdict, cases};
-use crate::native::{Build, Linked, Native, STAND_IN_LINE, Terminal, fleets};
-use crate::sandbox::{CORE, HOME, LOGIN_PATH};
+use crate::native::{Build, Linked, Native, STAND_IN_LINE, Terminal};
+use crate::request_relay::vessel_socket;
+use crate::sandbox::{CORE, HOME, LOGIN_PATH, RUNTIME};
 use crate::system::until;
 use anyhow::{Context as _, Result, ensure};
 use serde::Serialize;
@@ -34,19 +35,23 @@ pub const CORE_CONTROL: (&str, Case) = (
 const INSTALLED_CORE: &str = "/voyager/home/.local/bin/herdr-core";
 const DESKTOP_PATH: &str = "/usr/bin:/bin";
 const COMMAND_LINK: &str = "/voyager/home/.local/bin/voyager";
+const OWN_COMMAND: &str = "a voyager of the person's own";
+const NOT_LINKED: &str = "~/.local/bin/voyager was not linked: a file is already there";
 const ASKER: &str = "asker";
-const ASKS: &str = r#"for ask in before after; do
-  until [ -e "$HOME/ask-$ask" ]; do sleep 0.1; done
-  part="$HOME/answer-$ask.part"
-  mkdir "$part"
-  command -v voyager > "$part/name"
-  readlink -f "$(command -v voyager)" > "$part/runs"
-  printf %s "$PATH" > "$part/path"
-  voyager status > "$part/status" 2> "$part/refusal"
-  printf %s "$?" > "$part/code"
-  mv "$part" "$HOME/answer-$ask"
-done
+const ASKS: &str = r#"until [ -e "$HOME/ask" ]; do sleep 0.1; done
+part="$HOME/answer.part"
+mkdir "$part"
+command -v voyager > "$part/name"
+readlink -f "$(command -v voyager)" > "$part/runs"
+printf %s "$PATH" > "$part/path"
+voyager status > "$part/status" 2> "$part/refusal"
+printf %s "$?" > "$part/code"
+mv "$part" "$HOME/answer"
 exec sleep infinity"#;
+
+fn is_command_of(path: &Path, build: &Linked) -> bool {
+    path.ends_with(Path::new("builds").join(&build.name).join("voyager"))
+}
 
 #[derive(Serialize)]
 struct Answer {
@@ -60,10 +65,7 @@ struct Answer {
 
 impl Answer {
     fn ran(&self, build: &Linked) -> bool {
-        self.name == COMMAND_LINK
-            && self
-                .runs
-                .ends_with(&format!("/builds/{}/voyager", build.name))
+        self.name == COMMAND_LINK && is_command_of(Path::new(&self.runs), build)
     }
 
     fn shows_workspace(&self, counting: &PlacementId, asker: &PlacementId) -> bool {
@@ -86,12 +88,12 @@ impl Answer {
     }
 }
 
-fn ask(native: &Native, question: &str) -> Result<Option<Answer>> {
-    let asked = Path::new(HOME).join(format!("ask-{question}"));
+fn ask(native: &Native) -> Result<Option<Answer>> {
+    let asked = Path::new(HOME).join("ask");
     native.system.act(json!({"input":"ask","path":asked}), || {
         Ok(fs::write(&asked, "")?)
     })?;
-    let folder = Path::new(HOME).join(format!("answer-{question}"));
+    let folder = Path::new(HOME).join("answer");
     if native
         .watch(|_| Ok(folder.is_dir().then_some(())))?
         .is_none()
@@ -111,12 +113,20 @@ fn ask(native: &Native, question: &str) -> Result<Option<Answer>> {
     }))
 }
 
-fn vessel_socket_ready(native: &Native, address: &str) -> Result<()> {
-    let socket = native
+fn put_own_command(native: &Native) -> Result<()> {
+    let written = Path::new(HOME).join("own-voyager");
+    native
         .system
-        .socket()
-        .with_file_name(format!("{}.vessels", native.system.session))
-        .join(format!("{address}.sock"));
+        .act(json!({"input":"write","path":COMMAND_LINK}), || {
+            let command = Path::new(COMMAND_LINK);
+            fs::create_dir_all(command.parent().context("The command has no folder")?)?;
+            fs::write(&written, OWN_COMMAND)?;
+            Ok(fs::rename(&written, command)?)
+        })
+}
+
+fn vessel_socket_ready(native: &Native, address: &str) -> Result<()> {
+    let socket = vessel_socket(Path::new(RUNTIME), &native.system.session, address);
     until("the program's Vessel socket to answer", || {
         Ok(UnixStream::connect(&socket).is_ok().then_some(()))
     })
@@ -298,6 +308,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
         let program_after = terminal.program(native)?;
         let roster_after = native.live_terminals()?;
         let climbing = climbed(&terminal, native, counted)?;
+        let by_name = fs::canonicalize(COMMAND_LINK).ok();
         Verdict::new()
             .expect(
                 "the counter in the counting terminal kept climbing across the switch",
@@ -329,10 +340,19 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
                     && program_after.state.as_deref() == Some("live"),
             )
             .expect("Core lists the same live terminals", roster_after == roster)
+            .expect(
+                "~/.local/bin/voyager runs the second build after the switch",
+                holds(&links.current, &second)
+                    && by_name
+                        .as_deref()
+                        .zip(links.current.as_ref())
+                        .is_some_and(|(runs, build)| is_command_of(runs, build)),
+            )
             .observed("counter", json!({"before":counted,"after":climbing}))?
             .observed("update", &update)?
             .observed("start", &ran)?
             .observed("links", json!({"staged":staged,"after":links}))?
+            .observed("command", &by_name)?
             .observed("voyage", json!({"before":voyage,"after":voyage_after}))?
             .observed("program", json!({"before":program,"after":program_after}))?
             .observed("roster", json!({"before":roster,"after":roster_after}))
@@ -488,15 +508,9 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
     })?;
     cases.check(native, Case::HcRunFindsVoyager, |native| {
         let (_, layout) = native.document()?.context("The app saved no layout")?;
-        let fleet = fleets(&layout)
-            .find(|fleet| {
-                fleet
-                    .placements
-                    .iter()
-                    .any(|item| &item.id == terminal.placement())
-            })
+        let fleet = fleet_of(&layout, terminal.placement())
             .context("No Fleet holds the counting terminal")?;
-        let label = format!("{}=fleet:{}", place::LABEL, fleet.id.0);
+        let label = format!("{}=fleet:{}", place::LABEL, fleet.0);
         native.system.execute(
             CORE,
             &[
@@ -512,54 +526,46 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
         })?
         .id;
         vessel_socket_ready(native, &asker)?;
-        let on_first = native.install_links()?.current;
-        let before = ask(native, "before")?;
-        let update = native.install_update(Build::Second)?;
+        let current = native
+            .install_links()?
+            .current
+            .context("The install has no current build")?;
+        let sha256 = current
+            .sha256
+            .clone()
+            .context("The current build has no hash")?;
+        let answer = ask(native)?;
         native.close()?;
+        put_own_command(native)?;
         let ran = native.install_start()?;
-        vessel_socket_ready(native, &asker)?;
-        let on_second = native.install_links()?.current;
-        let after = ask(native, "after")?;
-        let ran_by_name = |answer: &Option<Answer>, build: &Option<Linked>| {
-            answer
-                .as_ref()
-                .zip(build.as_ref())
-                .is_some_and(|(answer, build)| answer.ran(build))
-        };
-        let shown = |answer: &Option<Answer>| {
-            answer
-                .as_ref()
-                .is_some_and(|answer| answer.shows_workspace(terminal.placement(), &placed))
-        };
+        let kept = fs::symlink_metadata(COMMAND_LINK)?.is_file()
+            && fs::read_to_string(COMMAND_LINK)? == OWN_COMMAND;
+        let told = ran
+            .log_of(&sha256)
+            .is_some_and(|log| fs::read_to_string(log).is_ok_and(|text| text.contains(NOT_LINKED)));
         Verdict::new()
             .expect(
                 "the program that hc run started has the login's PATH, with ~/.local/bin and no build folder",
-                before.as_ref().is_some_and(|answer| answer.path == LOGIN_PATH),
+                answer.as_ref().is_some_and(|answer| answer.path == LOGIN_PATH),
             )
             .expect(
-                "in that program, voyager by name is the link in ~/.local/bin and runs the first build",
-                holds(&on_first, &first) && ran_by_name(&before, &on_first),
+                "in that program, voyager by name is the link in ~/.local/bin and runs the current build",
+                answer.as_ref().is_some_and(|answer| answer.ran(&current)),
             )
             .expect(
                 "voyager status run by name exits 0 and shows the workspace with the program marked as you",
-                shown(&before),
+                answer
+                    .as_ref()
+                    .is_some_and(|answer| answer.shows_workspace(terminal.placement(), &placed)),
             )
             .expect(
-                "voyager update --from and voyager start switched to the second build",
-                update.code == Some(0) && ran.code == Some(0) && ran.launched_only(&second),
+                "with a file of the person's own at ~/.local/bin/voyager, voyager start runs the current build",
+                ran.code == Some(0) && ran.launched_only(&sha256) && runs(native, &sha256),
             )
-            .expect(
-                "after the switch the same program's voyager by name runs the second build",
-                holds(&on_second, &second) && ran_by_name(&after, &on_second),
-            )
-            .expect(
-                "after the switch voyager status run by name still shows the workspace",
-                shown(&after),
-            )
+            .expect("that start leaves the person's file unchanged", kept)
+            .expect("the start log says why ~/.local/bin/voyager was not linked", told)
             .observed("placement", &placed)?
-            .observed("before", &before)?
-            .observed("update", &update)?
-            .observed("start", &ran)?
-            .observed("after", &after)
+            .observed("answer", &answer)?
+            .observed("start", &ran)
     })
 }
