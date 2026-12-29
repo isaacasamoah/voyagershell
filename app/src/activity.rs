@@ -3,9 +3,11 @@ use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use voyager_contract::activity::{Projection, ReportedActivity};
 
+mod ends;
 mod fact;
 mod labelled;
 
+use ends::Ends;
 pub(crate) use fact::Lapse;
 use fact::{Fact, lapsed, observed, unknown};
 pub(crate) use labelled::{Labelled, Origin};
@@ -115,6 +117,7 @@ pub(crate) struct Activity {
     stalled: bool,
     inbox: VecDeque<Event>,
     wake: Option<Box<dyn Fn() + Send + Sync>>,
+    pub(crate) ends: Ends,
 }
 
 impl Activity {
@@ -159,6 +162,7 @@ impl Activity {
     }
 
     fn gap(&mut self, lapse: Lapse) {
+        self.ends.wake();
         self.stalled = true;
         self.push(Event {
             sequence: self.sequence.unwrap_or(0),
@@ -391,6 +395,7 @@ impl Activity {
         }
         self.sequence = Some(snapshot.seq);
         self.stalled = false;
+        self.ends.wake();
         let mut seen = Vec::new();
         let mut labelled = Vec::new();
         let tracked = self.entries.keys().cloned().collect();
@@ -521,6 +526,12 @@ impl Activity {
             Some("event") => {
                 let notice: Notice = serde_json::from_value(value["params"].clone())
                     .map_err(|error| error.to_string())?;
+                if matches!(
+                    notice.happening,
+                    Happening::Finished | Happening::Removed | Happening::Lost
+                ) {
+                    self.ends.wake();
+                }
                 if self.sequence.is_some_and(|prior| notice.seq <= prior) {
                     return Ok(());
                 }

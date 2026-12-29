@@ -21,7 +21,9 @@ pub use ready::FirstConnect;
 mod reply;
 mod restart;
 mod service;
+mod started;
 mod terminal_start;
+mod turns;
 use crate::activity::Activity;
 use crate::front_door::{Claim, Envelope, WAITING};
 use crate::layout_store::rejected;
@@ -47,6 +49,7 @@ pub struct WorkspaceNotice {
 }
 
 enum Message {
+    Core(turns::CoreCall),
     CloseDone {
         request: Request,
         scope: Option<Context>,
@@ -250,6 +253,7 @@ impl Message {
             | Self::WorktreeRemoveReady { .. }
             | Self::WorktreeDone { .. } => return true,
             Self::CoreReported
+            | Self::Core(_)
             | Self::RefreshActivity { .. }
             | Self::Subscribed
             | Self::RemovalListed { .. }
@@ -345,6 +349,7 @@ pub struct Client {
     settings: crate::settings::Store,
     binding: crate::voyager::binding::Binding,
     restart: Restart,
+    turns: turns::Turns,
 }
 
 impl Client {

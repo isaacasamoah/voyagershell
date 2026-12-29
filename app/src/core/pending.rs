@@ -21,12 +21,14 @@ const OBSERVATION_LIST: usize = 1;
 const FLIGHT: usize = 1;
 const SUBSCRIPTION: usize = 1;
 const OWNER_CALL: usize = 1;
+pub(crate) const SCRIPT_CALLS: usize = 8;
 const PENDING_LIMIT: usize = PROCESS_EFFECTS
     + PROCESS_READS * CALLS_PER_READ
     + OBSERVATION_LIST
     + FLIGHT
     + SUBSCRIPTION
-    + OWNER_CALL;
+    + OWNER_CALL
+    + SCRIPT_CALLS;
 pub(crate) const DEADLINE: Duration = Duration::from_secs(20);
 
 pub(crate) struct Pending<R> {

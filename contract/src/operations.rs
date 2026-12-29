@@ -68,7 +68,7 @@ pub enum Supplied<'a> {
 
 const PALETTE_FIELDS: &str = "{\n    background: import(\"gpui-kit\").Color;\n    foreground: import(\"gpui-kit\").Color;\n    muted: import(\"gpui-kit\").Color;\n    accent: import(\"gpui-kit\").Color;\n}";
 
-const LIFE_STATES: &str = "{ state: \"not-started\"; why: string } | { state: \"exited\"; code: number } | { state: \"stopped\"; why: string }";
+const LIFE_STATES: &str = "{ state: \"running\" } | { state: \"not-started\"; why: string } | { state: \"exited\"; code: number } | { state: \"stopped\"; why: string } | { state: \"unknown\"; why: string }";
 
 impl Ty {
     pub fn declaration(&self) -> String {
@@ -383,6 +383,16 @@ pub const CONTENT_VIEW: Module = Module {
     ],
 };
 
+const STARTED: Ty = Ty::Record(&[
+    field("id", Ty::Text),
+    field("program", Ty::Text),
+    field("args", Ty::List(&Ty::Text)),
+    field("folder", Ty::Text),
+    field("life", Ty::Life),
+]);
+
+pub const FINISHED_CALL: &str = "finished";
+
 pub const VESSEL: Module = Module {
     name: "vessel",
     entries: &[
@@ -404,6 +414,15 @@ pub const VESSEL: Module = Module {
             ]),
         ),
         function("cancel", &[text("id")], Ty::Void),
+        promise(
+            "start",
+            &[text("program"), list("args", &Ty::Text), text("folder")],
+            STARTED,
+        ),
+        promise("programs", &[], Ty::List(&STARTED)),
+        promise(FINISHED_CALL, &[text("id")], Ty::Life),
+        promise("text", &[text("id")], Ty::Text),
+        promise("forget", &[text("id")], Ty::Void),
     ],
 };
 
@@ -506,7 +525,7 @@ mod tests {
         );
         assert_eq!(
             VESSEL.entry("output").unwrap().declaration(),
-            "export function output(id: string): Promise<{ output: string; error: string; end: { state: \"not-started\"; why: string } | { state: \"exited\"; code: number } | { state: \"stopped\"; why: string } }>;"
+            "export function output(id: string): Promise<{ output: string; error: string; end: { state: \"running\" } | { state: \"not-started\"; why: string } | { state: \"exited\"; code: number } | { state: \"stopped\"; why: string } | { state: \"unknown\"; why: string } }>;"
         );
     }
 

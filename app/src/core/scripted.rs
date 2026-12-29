@@ -12,6 +12,7 @@ use std::{
 pub(crate) enum Answer {
     Refuse(&'static str),
     Hold,
+    Lose,
 }
 
 type Behave = Box<dyn FnMut(&str, &Value, usize) -> Option<Answer> + Send>;
@@ -119,6 +120,7 @@ fn serve(
                 sender,
             }),
             Some(Answer::Refuse(kind)) => drop(sender.send(refusal(id, kind))),
+            Some(Answer::Lose) => drop(answer(&mut world, id, method, &params)),
             None => drop(sender.send(answer(&mut world, id, method, &params))),
         }
     }
@@ -170,9 +172,33 @@ fn perform(world: &mut World, method: &str, params: &Value) -> Result<Value, &'s
         "terminal.run" => {
             let address = format!("t{}", world.terminals.len() + 1);
             let mut started = terminal(&address, "live", None);
-            started["labels"] = params["labels"].clone();
+            for field in ["labels", "argv", "cwd"] {
+                if !params[field].is_null() {
+                    started[field] = params[field].clone();
+                }
+            }
             world.terminals.push(started.clone());
             Ok(started)
+        }
+        "terminal.label" => {
+            let found = world
+                .terminals
+                .iter_mut()
+                .find(|item| item["address"] == params["terminal"])
+                .ok_or("not_found")?;
+            for (name, value) in params["labels"].as_object().into_iter().flatten() {
+                found["labels"][name] = value.clone();
+            }
+            Ok(found.clone())
+        }
+        "terminal.read" => {
+            let found = world
+                .terminals
+                .iter()
+                .find(|item| item["address"] == params["terminal"])
+                .ok_or("not_found")?;
+            let text = found["text"].as_str().unwrap_or_default();
+            Ok(json!({"text": text, "complete": true, "how": "history"}))
         }
         "events.subscribe" => Ok(json!({"seq": 0, "channel": 9, "terminals": []})),
         "terminal.attach" => {

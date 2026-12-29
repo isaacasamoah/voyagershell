@@ -1,13 +1,18 @@
 diff --git a/desktop/src/script_vessel.rs b/desktop/src/script_vessel.rs
-index b663828ad..af946655e 100644
+index 668b94073..be7d8c2d1 100644
 --- a/desktop/src/script_vessel.rs
 +++ b/desktop/src/script_vessel.rs
-@@ -289,7 +289,7 @@ impl ScriptVessel {
-             source,
-             &self.cwd,
-             shown,
--            &self.focus,
-+            &window.focused(cx).unwrap_or_else(|| self.focus.clone()),
-             window,
-             cx,
-         ) {
+@@ -139,11 +139,12 @@ impl Running {
+         engine.set_editor_files(false);
+         let programs = Rc::new(Programs::new(app_reads(cx)));
+         let starts = Rc::new(Starts::new(of.client.clone(), of.id.clone()));
++        let typed = window.focused(cx).unwrap_or_else(|| of.focus.clone());
+         let view = read_script_package(&of.folder)
+             .map_err(anyhow::Error::msg)
+             .and_then(|package| {
+                 let shown = of.shown.clone();
+-                policy(&package, &of.focus, &programs, &starts, &of.cwd, shown)
++                policy(&package, &typed, &programs, &starts, &of.cwd, shown)
+             })
+             .and_then(|policy| Self::mount(&engine, &of.folder, policy, window, cx))
+             .map_err(|error| format!("{error:#}"))?;

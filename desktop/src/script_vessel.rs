@@ -16,6 +16,7 @@ use gpui_shell::{
     ShellRuntime, policy::Policy,
 };
 use voyager_app::{
+    client::Client,
     content::{ENTRY, VesselPackage, read_script_package},
     launch::reading::Reads,
 };
@@ -30,8 +31,10 @@ use crate::{
 };
 
 use programs::Programs;
+use starts::Starts;
 
 mod programs;
+mod starts;
 
 const WATCH_EVERY: Duration = Duration::from_millis(250);
 const CALL_LIMIT: Duration = Duration::from_secs(1);
@@ -66,6 +69,7 @@ struct Running {
     view: Entity<ScriptView>,
     engine: Rc<ShellRuntime>,
     _programs: Rc<Programs>,
+    _starts: Rc<Starts>,
     struck: u32,
     struck_at: Instant,
 }
@@ -105,6 +109,7 @@ fn policy(
     package: &VesselPackage,
     focus: &FocusHandle,
     programs: &Rc<Programs>,
+    starts: &Rc<Starts>,
     cwd: &str,
     shown: OnScreenWatch,
 ) -> Result<Policy> {
@@ -112,7 +117,8 @@ fn policy(
     let vessel = Bridge::new(&operations::VESSEL)
         .function("data", move |_| Ok(data.clone()))
         .function("visible", move |_| Ok(HostValue::from(shown.now())));
-    let vessel = programs::bind(vessel, programs, cwd.to_owned()).finish()?;
+    let vessel = programs::bind(vessel, programs, cwd.to_owned());
+    let vessel = starts::bind(vessel, starts).finish()?;
     Ok(Policy::new()
         .with_focus_scope(focus.clone())
         .with_host_module(vessel)?)
@@ -120,11 +126,8 @@ fn policy(
 
 impl Running {
     fn start(
-        folder: &Path,
+        of: &ScriptVessel,
         source: &Source,
-        cwd: &str,
-        shown: OnScreenWatch,
-        focus: &FocusHandle,
         window: &mut Window,
         cx: &mut App,
     ) -> Result<Self, String> {
@@ -135,16 +138,21 @@ impl Running {
         engine.set_limits(limits(1));
         engine.set_editor_files(false);
         let programs = Rc::new(Programs::new(app_reads(cx)));
-        let view = read_script_package(folder)
+        let starts = Rc::new(Starts::new(of.client.clone(), of.id.clone()));
+        let view = read_script_package(&of.folder)
             .map_err(anyhow::Error::msg)
-            .and_then(|package| policy(&package, focus, &programs, cwd, shown))
-            .and_then(|policy| Self::mount(&engine, folder, policy, window, cx))
+            .and_then(|package| {
+                let shown = of.shown.clone();
+                policy(&package, &of.focus, &programs, &starts, &of.cwd, shown)
+            })
+            .and_then(|policy| Self::mount(&engine, &of.folder, policy, window, cx))
             .map_err(|error| format!("{error:#}"))?;
         engine.set_limits(limits(STRIKES));
         Ok(Self {
             view,
             engine,
             _programs: programs,
+            _starts: starts,
             struck: 0,
             struck_at: Instant::now(),
         })
@@ -193,6 +201,7 @@ impl Running {
 
 pub(crate) struct ScriptVessel {
     id: VesselId,
+    client: Client,
     folder: PathBuf,
     cwd: String,
     shown: OnScreenWatch,
@@ -256,10 +265,12 @@ impl ScriptVessel {
         folder: PathBuf,
         cwd: impl Future<Output = String> + 'static,
         shown: OnScreenWatch,
+        client: Client,
         cx: &mut Context<Self>,
     ) -> Self {
         Self {
             id,
+            client,
             folder: folder.clone(),
             cwd: String::new(),
             shown,
@@ -297,16 +308,7 @@ impl ScriptVessel {
         self.waiting = false;
         let began = Instant::now();
         let typed_in = window.focused(cx);
-        let shown = self.shown.clone();
-        match Running::start(
-            &self.folder,
-            source,
-            &self.cwd,
-            shown,
-            &self.focus,
-            window,
-            cx,
-        ) {
+        match Running::start(self, source, window, cx) {
             Ok(running) => {
                 self.running = Some(running);
                 self.problem = None;

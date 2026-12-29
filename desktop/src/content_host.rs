@@ -134,7 +134,7 @@ impl Host {
                 let of = vessel.clone();
                 let cwd = async move { workspace.vessel_cwd(of).await.unwrap_or_default() };
                 let shown = shown.watch();
-                cx.new(|cx| ScriptVessel::new(vessel, folder, cwd, shown, cx))
+                cx.new(|cx| ScriptVessel::new(vessel, folder, cwd, shown, client, cx))
                     .into()
             }
             Ok(InstalledType::Manifest(manifest)) => cx

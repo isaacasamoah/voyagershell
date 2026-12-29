@@ -17,6 +17,7 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
+use voyager_app::client::Client;
 use voyager_contract::{
     Context as Scope, VesselId,
     inspection::{Frame, Rect, Role},
@@ -355,7 +356,11 @@ fn run(name: &str, scripts: &[Script], steps: impl AsyncFnOnce(Scene, &mut Async
                                 let path = folder_root.join(folder);
                                 let cwd = folder_root.to_str().unwrap().to_owned();
                                 let shown = shown.watch();
-                                cx.new(|cx| ScriptVessel::new(id, path, ready(cwd), shown, cx))
+                                let client =
+                                    Client::open("script-vessel-tests".into(), "/tmp".into());
+                                cx.new(|cx| {
+                                    ScriptVessel::new(id, path, ready(cwd), shown, client, cx)
+                                })
                             })
                             .collect();
                         cx.new(|cx| Stage {

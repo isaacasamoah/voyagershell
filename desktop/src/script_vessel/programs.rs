@@ -13,7 +13,7 @@ use voyager_app::launch::{
 
 use crate::bridge::{Bridge, host_value};
 
-const ENDED: &str = "This version of the Vessel has ended";
+pub(super) const ENDED: &str = "This version of the Vessel has ended";
 
 struct Read {
     reading: Reading,
@@ -62,7 +62,7 @@ impl Programs {
     }
 }
 
-fn invocation(arguments: &HostArguments) -> Result<Invocation, HostError> {
+pub(super) fn invocation(arguments: &HostArguments) -> Result<Invocation, HostError> {
     let args = arguments
         .value(1)?
         .as_array()

@@ -16,18 +16,30 @@ pub struct Resolved {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
+pub struct Started {
+    pub id: String,
+    pub program: String,
+    pub args: Vec<String>,
+    pub folder: String,
+    pub life: Life,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
 #[serde(tag = "state", rename_all = "kebab-case")]
 pub enum Life {
+    Running,
     NotStarted { why: String },
     Exited { code: i32 },
     Stopped { why: String },
+    Unknown { why: String },
 }
 
 impl Invocation {
     pub fn resolve(self) -> Result<Resolved, String> {
-        let folder = PathBuf::from(&self.folder);
+        let missing = || format!("The folder {} does not exist", self.folder);
+        let folder = std::path::absolute(&self.folder).map_err(|_| missing())?;
         if !folder.is_dir() {
-            return Err(format!("The folder {} does not exist", self.folder));
+            return Err(missing());
         }
         let path = super::path_with_command();
         let search = path

@@ -1,0 +1,112 @@
+use std::{
+    cell::RefCell,
+    rc::{Rc, Weak},
+};
+
+use gpui_shell::{HostError, HostValue};
+use serde_json::json;
+use voyager_app::client::Client;
+use voyager_contract::{VesselId, operations};
+
+use super::programs::{ENDED, invocation};
+use crate::bridge::{Bridge, host_value};
+
+pub(super) struct Starts {
+    client: Client,
+    vessel: VesselId,
+    waits: RefCell<Vec<async_channel::WeakReceiver<()>>>,
+}
+
+impl Starts {
+    pub(super) fn new(client: Client, vessel: VesselId) -> Self {
+        Self {
+            client,
+            vessel,
+            waits: RefCell::default(),
+        }
+    }
+
+    fn watch_ends(&self) -> async_channel::Receiver<()> {
+        let ends = self.client.watch_ends();
+        let mut waits = self.waits.borrow_mut();
+        waits.retain(|wait| wait.upgrade().is_some());
+        waits.push(ends.downgrade());
+        ends
+    }
+}
+
+impl Drop for Starts {
+    fn drop(&mut self) {
+        for wait in self.waits.get_mut().drain(..) {
+            if let Some(wait) = wait.upgrade() {
+                wait.close();
+            }
+        }
+    }
+}
+
+fn asking(starts: &Weak<Starts>) -> Result<(Rc<Starts>, Client, VesselId), HostError> {
+    let starts = starts.upgrade().ok_or_else(|| HostError::new(ENDED))?;
+    let client = starts.client.clone();
+    let vessel = starts.vessel.clone();
+    Ok((starts, client, vessel))
+}
+
+pub(super) fn bind(vessel: Bridge, starts: &Rc<Starts>) -> Bridge {
+    let start = Rc::downgrade(starts);
+    let list = start.clone();
+    let finished = start.clone();
+    let text = start.clone();
+    let forget = start.clone();
+    vessel
+        .async_function("start", move |arguments| {
+            let (_, client, of) = asking(&start)?;
+            let run = invocation(arguments)?;
+            Ok(async move { Ok(host_value(&json!(client.start_program(&of, run).await))) })
+        })
+        .async_function("programs", move |_| {
+            let (_, client, of) = asking(&list)?;
+            Ok(async move {
+                let listed = client.started_programs(&of).await;
+                listed
+                    .map(|listed| host_value(&json!(listed)))
+                    .map_err(HostError::new)
+            })
+        })
+        .async_function(operations::FINISHED_CALL, move |arguments| {
+            let (starts, client, of) = asking(&finished)?;
+            let id = arguments.string(0)?.to_owned();
+            let ends = starts.watch_ends();
+            Ok(async move { Ok(host_value(&json!(client.program_end(&of, &id, ends).await))) })
+        })
+        .async_function("text", move |arguments| {
+            let (_, client, of) = asking(&text)?;
+            let id = arguments.string(0)?.to_owned();
+            Ok(async move {
+                let read = client.program_text(&of, &id).await;
+                read.map(HostValue::from).map_err(HostError::new)
+            })
+        })
+        .async_function("forget", move |arguments| {
+            let (_, client, of) = asking(&forget)?;
+            let id = arguments.string(0)?.to_owned();
+            Ok(async move {
+                let forgotten = client.forget_program(&of, &id).await;
+                forgotten.map(|()| HostValue::Null).map_err(HostError::new)
+            })
+        })
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_wait_for_a_program_ends_with_the_version_of_the_script_that_asked() {
+        let client = Client::open("script-vessel-tests".into(), "/tmp".into());
+        let starts = Starts::new(client, VesselId("content-1".into()));
+        let ends = starts.watch_ends();
+        drop(starts);
+        assert!(ends.is_closed());
+    }
+}
