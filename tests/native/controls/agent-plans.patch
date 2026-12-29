@@ -1,13 +1,13 @@
 diff --git a/app/src/bus/store.rs b/app/src/bus/store.rs
-index 452a972e0..919b7d57e 100644
+index 03044d5..52c00af 100644
 --- a/app/src/bus/store.rs
 +++ b/app/src/bus/store.rs
-@@ -102,7 +102,7 @@ impl Store {
-             .open(&path)
-             .map_err(Failed::Unsaved)?;
-         let before = file.metadata().map_err(Failed::Unsaved)?.len();
+@@ -131,7 +131,7 @@ impl Store {
+         if torn(&mut file, before).map_err(unsaved)? {
+             line.insert(0, b'\n');
+         }
 -        file.write_all(&line)
 +        file.write_all(&line[..0])
              .and_then(|()| file.sync_data())
-             .and_then(|()| if new { sync_new(&self.folder) } else { Ok(()) })
-             .map_err(
+             .and_then(|()| match before {
+                 0 => sync_new(&self.folder),

@@ -580,8 +580,7 @@ fn voyagers_reply_text_arrives_through_its_socket_and_never_through_the_owner_qu
     assert_eq!(turns[0].messages[0].text, "Done.");
 }
 
-#[test]
-fn a_send_is_signed_by_the_terminal_it_came_from_and_never_reaches_core() {
+fn recording(call: &Call) -> (PathBuf, Services) {
     let profile = std::env::temp_dir().join(format!(
         "voyager-send-{}-{}",
         std::process::id(),
@@ -591,11 +590,83 @@ fn a_send_is_signed_by_the_terminal_it_came_from_and_never_reaches_core() {
             .as_nanos()
     ));
     std::fs::create_dir_all(&profile).unwrap();
-    let (call, seen) = recorded();
     let services = Services {
         bus: crate::bus::Bus::open(Some(&profile), "voyager-test"),
-        ..services(&call)
+        ..services(call)
     };
+    (profile, services)
+}
+
+fn sent(services: &Services, id: &str, draft: &str) -> SocketReply {
+    let line = format!(r#"{{"command":"send","request":{{"requestId":"{id}","draft":{draft}}}}}"#);
+    answer(
+        services,
+        &Binding::unbound(),
+        &Mutex::default(),
+        &Replies::default(),
+        &VesselId("vessel-1".into()),
+        &terminal("t9"),
+        &line,
+    )
+}
+
+const PLAN: &str =
+    r#"{"say":{"kind":"plan","id":"p","title":"T","items":[{"id":"a","text":"A"}]}}"#;
+
+#[test]
+fn the_socket_refuses_an_entry_with_no_kind_its_own_sender_or_no_proof() {
+    let (call, _) = recorded();
+    let (profile, services) = recording(&call);
+    let plan = sent(&services, "plan", PLAN);
+    assert!(matches!(plan, SocketReply::Sent { .. }), "{plan:?}");
+    for (draft, reason) in [
+        (r#"{"say":{"plan":"p"}}"#, "missing field `kind`"),
+        (
+            r#"{"say":{"kind":"finish","plan":"p"},"from":"voyager"}"#,
+            "unknown field `from`",
+        ),
+        (
+            r#"{"say":{"kind":"step","plan":"p","item":"a","now":{"is":"done"}}}"#,
+            "missing field `proof`",
+        ),
+    ] {
+        let reply = sent(&services, "bad", draft);
+        assert!(
+            matches!(&reply, SocketReply::Refused { message } if message.contains(reason)),
+            "{draft}: {reply:?}"
+        );
+    }
+    let (plans, _) = services.bus.plans(None).unwrap();
+    assert_eq!(plans[0].tally().open, 1);
+    std::fs::remove_dir_all(profile).unwrap();
+}
+
+#[test]
+fn a_save_that_may_have_landed_is_answered_as_uncertain() {
+    let (call, _) = recorded();
+    let (profile, services) = recording(&call);
+    sent(&services, "plan", PLAN);
+    let record = profile.join("record");
+    let month = std::fs::read_dir(record).unwrap().next().unwrap();
+    let month = month.unwrap().path();
+    std::fs::remove_file(&month).unwrap();
+    std::os::unix::fs::symlink("/dev/full", &month).unwrap();
+    let reply = sent(
+        &services,
+        "finish",
+        r#"{"say":{"kind":"finish","plan":"p"}}"#,
+    );
+    assert!(
+        matches!(&reply, SocketReply::Uncertain { message } if message.contains("Run voyager agents p before")),
+        "{reply:?}"
+    );
+    std::fs::remove_dir_all(profile).unwrap();
+}
+
+#[test]
+fn a_send_is_signed_by_the_terminal_it_came_from_and_never_reaches_core() {
+    let (call, seen) = recorded();
+    let (profile, services) = recording(&call);
     let mut model = crate::workspace::Model::default();
     model
         .apply(Action::CreateVoyage {
@@ -627,9 +698,6 @@ fn a_send_is_signed_by_the_terminal_it_came_from_and_never_reaches_core() {
             "{plan}"
         );
     }
-    let forged = r#"{"command":"send","request":{"requestId":"forged","draft":{"say":{"kind":"finish","plan":"mine","from":"voyager"}}}}"#;
-    assert!(matches!(ask("t9", forged), SocketReply::Refused { .. }));
-
     let SocketReply::Agents { plans, unread } = ask("t9", r#"{"command":"agents"}"#) else {
         panic!("agents was not answered with plans");
     };

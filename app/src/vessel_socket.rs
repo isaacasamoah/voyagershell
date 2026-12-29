@@ -1,4 +1,4 @@
-use crate::bus::{Bus, Unsaved};
+use crate::bus::Bus;
 use crate::core::CallError;
 use crate::offered::offered_request;
 use crate::replies::Replies;
@@ -391,8 +391,14 @@ where
 {
     match result {
         Ok(response) => reply(Box::new(Arc::unwrap_or_clone(response))),
-        Err(CallError::Rejected(message)) => SocketReply::Refused { message },
-        Err(CallError::Unconfirmed(message)) => SocketReply::Uncertain { message },
+        Err(error) => unsettled(error),
+    }
+}
+
+fn unsettled(error: CallError) -> SocketReply {
+    match error {
+        CallError::Rejected(message) => SocketReply::Refused { message },
+        CallError::Unconfirmed(message) => SocketReply::Uncertain { message },
     }
 }
 
@@ -526,8 +532,7 @@ fn answer(
             };
             match services.bus.send(from, *request) {
                 Ok(entry) => SocketReply::Sent { entry },
-                Err(Unsaved::Refused(message)) => SocketReply::Refused { message },
-                Err(Unsaved::Unknown(message)) => SocketReply::Uncertain { message },
+                Err(error) => unsettled(error),
             }
         }
         SocketRequest::Agents { named: wanted } => match services.bus.plans(wanted.as_deref()) {

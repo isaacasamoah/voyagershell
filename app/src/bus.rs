@@ -2,28 +2,24 @@ mod plans;
 mod printed;
 mod store;
 
-pub use printed::{Printed, printed};
+pub use printed::{Printed, printed, reading};
 
+use crate::core::CallError;
 use plans::{Author, Plans};
 use std::{
     collections::HashMap,
-    io,
     path::{Path, PathBuf},
     sync::{Arc, Mutex, MutexGuard, PoisonError},
     time::{SystemTime, UNIX_EPOCH},
 };
-use store::{Failed, Opened, Store};
+use store::{Opened, Store, Unread};
 use voyager_contract::{
     Layout, VesselId,
     bus::{Entry, EntryId, Line, PlanView, Sender, SessionName, VesselSender},
     socket::SendRequest,
 };
 
-#[derive(Debug, Eq, PartialEq)]
-pub enum Unsaved {
-    Refused(String),
-    Unknown(String),
-}
+pub const EXAMPLES: &str = "Run voyager --skill for an example of each kind";
 
 #[derive(Clone, Debug)]
 pub struct Bus {
@@ -44,11 +40,11 @@ struct Memory {
     store: Store,
     plans: Plans,
     sent: HashMap<(Author, String), EntryId>,
-    unread: usize,
+    unread: Vec<Unread>,
 }
 
 impl Memory {
-    fn load(profile: &Path) -> io::Result<Self> {
+    fn load(profile: &Path) -> Result<Self, String> {
         let Opened {
             store,
             entries,
@@ -56,19 +52,32 @@ impl Memory {
         } = Store::open(profile)?;
         let mut plans = Plans::default();
         let mut sent = HashMap::new();
-        for entry in entries {
+        for (place, entry) in entries {
             match plans.apply(&entry) {
                 Ok(plan) => plans.keep(entry.id.number, plan),
-                Err(_) => unread += 1,
+                Err(reason) => unread.push(Unread { place, reason }),
             }
             sent.insert((Author::from(&entry.from), entry.request_id), entry.id);
         }
+        unread.sort_by(|one, other| one.place.cmp(&other.place));
         Ok(Self {
             store,
             plans,
             sent,
             unread,
         })
+    }
+
+    fn unreadable(&self) -> Option<String> {
+        let first = self.unread.first()?;
+        let lines = match self.unread.len() {
+            1 => "1 line".to_owned(),
+            count => format!("{count} lines"),
+        };
+        Some(format!(
+            "{lines} of the record can't be read. The first is {}: {}",
+            first.place, first.reason
+        ))
     }
 }
 
@@ -80,19 +89,12 @@ impl Record {
         let memory = match self.memory.take() {
             Some(memory) => memory,
             None => {
-                let memory = Memory::load(profile).map_err(|error| {
-                    format!(
-                        "The record in {} could not be read: {error}",
-                        profile.display()
-                    )
-                })?;
-                if memory.unread > 0 && !self.told {
+                let memory = Memory::load(profile)?;
+                if let Some(unreadable) = memory.unreadable()
+                    && !self.told
+                {
                     self.told = true;
-                    eprintln!(
-                        "The record in {} holds {} lines this version can't read; they are left as they are",
-                        profile.display(),
-                        memory.unread
-                    );
+                    eprintln!("{unreadable}");
                 }
                 memory
             }
@@ -149,9 +151,11 @@ impl Bus {
         })
     }
 
-    pub fn send(&self, from: Sender, request: SendRequest) -> Result<EntryId, Unsaved> {
+    pub fn send(&self, from: Sender, request: SendRequest) -> Result<EntryId, CallError> {
         let mut record = self.record();
-        let memory = record.memory(self.profile.as_deref()).map_err(refused)?;
+        let memory = record
+            .memory(self.profile.as_deref())
+            .map_err(|error| CallError::Rejected(format!("{error}. Nothing was saved")))?;
         let SendRequest { request_id, draft } = request;
         let key = (Author::from(&from), request_id);
         if let Some(id) = memory.sent.get(&key) {
@@ -179,7 +183,7 @@ impl Bus {
         let plan = memory.plans.apply(&entry).map_err(refused)?;
         if let Err(failed) = memory.store.append(&entry) {
             record.memory = None;
-            return Err(failed.into());
+            return Err(failed);
         }
         memory.plans.keep(entry.id.number, plan);
         memory.sent.insert(key, entry.id.clone());
@@ -190,10 +194,13 @@ impl Bus {
         let layout = self.layout().clone();
         let mut record = self.record();
         let memory = record.memory(self.profile.as_deref())?;
-        Ok((
-            memory.plans.read(&layout, &self.session, named)?,
-            memory.unread,
-        ))
+        match memory.plans.read(&layout, &self.session, named) {
+            Ok(plans) => Ok((plans, memory.unread.len())),
+            Err(error) => Err(match memory.unreadable() {
+                Some(unreadable) => format!("{error}. {unreadable}"),
+                None => error,
+            }),
+        }
     }
 
     fn record(&self) -> MutexGuard<'_, Record> {
@@ -205,19 +212,8 @@ impl Bus {
     }
 }
 
-impl From<Failed> for Unsaved {
-    fn from(failed: Failed) -> Self {
-        match failed {
-            Failed::Unsaved(error) => refused(format!("The record could not be written: {error}")),
-            Failed::Unknown(error) => Self::Unknown(format!(
-                "The record could not be written or cut back: {error}. Run voyager agents before sending it again"
-            )),
-        }
-    }
-}
-
-fn refused(reason: String) -> Unsaved {
-    Unsaved::Refused(format!("{reason}. Nothing was saved"))
+fn refused(reason: String) -> CallError {
+    CallError::Rejected(format!("{reason}. Nothing was saved. {EXAMPLES}"))
 }
 
 fn now_ms() -> u64 {

@@ -1,9 +1,13 @@
+use super::printed::reading;
+use crate::core::CallError;
 use serde::Deserialize;
 use std::{
-    fs::{self, DirBuilder, OpenOptions},
+    fmt,
+    fs::{self, DirBuilder, File, OpenOptions},
     hash::{BuildHasher, RandomState},
-    io::{self, Write},
+    io::{self, Read, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
+    sync::Arc,
 };
 use voyager_contract::bus::{Entry, EntryId, ProfileId};
 
@@ -21,14 +25,26 @@ pub(super) struct Store {
 #[derive(Debug)]
 pub(super) struct Opened {
     pub(super) store: Store,
-    pub(super) entries: Vec<Entry>,
-    pub(super) unread: usize,
+    pub(super) entries: Vec<(Place, Entry)>,
+    pub(super) unread: Vec<Unread>,
+}
+
+#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub(super) struct Place {
+    month: Arc<Path>,
+    line: usize,
+}
+
+impl fmt::Display for Place {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "line {} of {}", self.line, self.month.display())
+    }
 }
 
 #[derive(Debug)]
-pub(super) enum Failed {
-    Unsaved(io::Error),
-    Unknown(io::Error),
+pub(super) struct Unread {
+    pub(super) place: Place,
+    pub(super) reason: String,
 }
 
 #[derive(Deserialize)]
@@ -37,24 +53,33 @@ struct Numbered {
 }
 
 impl Store {
-    pub(super) fn open(profile: &Path) -> io::Result<Opened> {
+    pub(super) fn open(profile: &Path) -> Result<Opened, String> {
         let folder = profile.join(FOLDER);
         let mut entries = Vec::new();
-        let mut unread = 0;
+        let mut unread = Vec::new();
         let mut newest: Option<EntryId> = None;
-        for month in months(&folder)? {
-            for line in ended(&month)?
+        let months = months(&folder).map_err(|error| failed(&folder, "read", &error))?;
+        for month in months {
+            let held = fs::read(&month).map_err(|error| failed(&month, "read", &error))?;
+            let month: Arc<Path> = month.into();
+            for (index, line) in held
                 .split(|byte| *byte == b'\n')
-                .filter(|line| !line.is_empty())
+                .enumerate()
+                .filter(|(_, line)| !line.is_empty())
             {
+                let place = Place {
+                    month: month.clone(),
+                    line: index + 1,
+                };
                 let id = match serde_json::from_slice::<Entry>(line) {
                     Ok(entry) => {
                         let id = entry.id.clone();
-                        entries.push(entry);
+                        entries.push((place, entry));
                         Some(id)
                     }
-                    Err(_) => {
-                        unread += 1;
+                    Err(error) => {
+                        let reason = error.to_string().replace(" at line 1 ", " at ");
+                        unread.push(Unread { place, reason });
                         serde_json::from_slice::<Numbered>(line)
                             .ok()
                             .map(|line| line.id)
@@ -67,7 +92,7 @@ impl Store {
                 }
             }
         }
-        entries.sort_by_key(|entry| entry.id.number);
+        entries.sort_by_key(|(_, entry)| entry.id.number);
         let (profile, last) = match newest {
             Some(id) => (id.profile, id.number),
             None => (ProfileId::new(RandomState::new().hash_one(0_u8)), 0),
@@ -90,30 +115,63 @@ impl Store {
         }
     }
 
-    pub(super) fn append(&mut self, entry: &Entry) -> Result<(), Failed> {
-        let mut line = serde_json::to_vec(entry).map_err(|error| Failed::Unsaved(error.into()))?;
-        line.push(b'\n');
-        private_folder(&self.folder).map_err(Failed::Unsaved)?;
+    pub(super) fn append(&mut self, entry: &Entry) -> Result<(), CallError> {
         let path = self.folder.join(month_file(entry.at_ms));
-        let new = !path.try_exists().map_err(Failed::Unsaved)?;
-        let mut file = OpenOptions::new()
-            .append(true)
-            .create(true)
-            .open(&path)
-            .map_err(Failed::Unsaved)?;
-        let before = file.metadata().map_err(Failed::Unsaved)?.len();
+        let unsaved = |error: io::Error| {
+            CallError::Rejected(format!(
+                "{}. Nothing was saved",
+                failed(&path, "written", &error)
+            ))
+        };
+        let mut line = serde_json::to_vec(entry).map_err(|error| unsaved(error.into()))?;
+        line.push(b'\n');
+        private_folder(&self.folder).map_err(unsaved)?;
+        let mut file = private_file(&path).map_err(unsaved)?;
+        let before = file.metadata().map_err(unsaved)?.len();
+        if torn(&mut file, before).map_err(unsaved)? {
+            line.insert(0, b'\n');
+        }
         file.write_all(&line)
             .and_then(|()| file.sync_data())
-            .and_then(|()| if new { sync_new(&self.folder) } else { Ok(()) })
+            .and_then(|()| match before {
+                0 => sync_new(&self.folder),
+                _ => Ok(()),
+            })
             .map_err(
                 |error| match file.set_len(before).and_then(|()| file.sync_data()) {
-                    Ok(()) => Failed::Unsaved(error),
-                    Err(_) => Failed::Unknown(error),
+                    Ok(()) => unsaved(error),
+                    Err(_) => CallError::Unconfirmed(format!(
+                        "{}, and it could not be cut back. Run {} before you send it again",
+                        failed(&path, "written", &error),
+                        reading(&entry.say)
+                    )),
                 },
             )?;
         self.last = entry.id.number;
         Ok(())
     }
+}
+
+fn failed(path: &Path, what: &str, error: &io::Error) -> String {
+    format!("{} could not be {what}: {error}", path.display())
+}
+
+fn torn(file: &mut File, length: u64) -> io::Result<bool> {
+    if length == 0 {
+        return Ok(false);
+    }
+    let mut last = [0];
+    file.seek(SeekFrom::End(-1))?;
+    file.read_exact(&mut last)?;
+    Ok(last != *b"\n")
+}
+
+fn private_file(path: &Path) -> io::Result<File> {
+    let mut options = OpenOptions::new();
+    options.read(true).append(true).create(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    options.open(path)
 }
 
 fn private_folder(folder: &Path) -> io::Result<()> {
@@ -153,17 +211,6 @@ fn months(folder: &Path) -> io::Result<Vec<PathBuf>> {
         }
     }
     Ok(months)
-}
-
-fn ended(month: &Path) -> io::Result<Vec<u8>> {
-    let mut bytes = fs::read(month)?;
-    if bytes.last().is_some_and(|byte| *byte != b'\n') {
-        let mut file = OpenOptions::new().append(true).open(month)?;
-        file.write_all(b"\n")?;
-        file.sync_data()?;
-        bytes.push(b'\n');
-    }
-    Ok(bytes)
 }
 
 fn month_file(at_ms: u64) -> String {

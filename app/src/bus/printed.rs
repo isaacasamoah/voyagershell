@@ -2,7 +2,7 @@ use super::plans::{Author, who};
 use serde::Serialize;
 use std::{fmt::Write as _, num::NonZeroUsize};
 use voyager_contract::bus::{
-    ItemState, ItemView, Line, PlanView, Proof, Proofs, Sender, SessionName,
+    ItemState, ItemView, Line, PlanView, Proof, Proofs, Say, Sender, SessionName,
 };
 
 #[derive(Debug, Serialize)]
@@ -36,6 +36,17 @@ pub fn printed(
     Printed::Agents {
         picture,
         unread: NonZeroUsize::new(unread),
+    }
+}
+
+#[must_use]
+pub fn reading(say: &Say) -> String {
+    let plan = say.plan().as_str();
+    let plain = |byte: u8| byte.is_ascii_alphanumeric() || b"-_.".contains(&byte);
+    if plan.bytes().all(plain) {
+        format!("voyager agents {plan}")
+    } else {
+        format!("voyager agents '{}'", plan.replace('\'', r"'\''"))
     }
 }
 

@@ -1,20 +1,20 @@
 diff --git a/app/src/bus.rs b/app/src/bus.rs
-index 50df507..6b53c94 100644
+index 88212c8..1321861 100644
 --- a/app/src/bus.rs
 +++ b/app/src/bus.rs
-@@ -153,6 +153,7 @@ impl Bus {
-         let mut record = self.record();
-         let memory = record.memory(self.profile.as_deref()).map_err(refused)?;
+@@ -157,6 +157,7 @@ impl Bus {
+             .memory(self.profile.as_deref())
+             .map_err(|error| CallError::Rejected(format!("{error}. Nothing was saved")))?;
          let SendRequest { request_id, draft } = request;
 +        let from = draft.from.clone().unwrap_or(from);
          let key = (Author::from(&from), request_id);
          if let Some(id) = memory.sent.get(&key) {
              return Ok(id.clone());
 diff --git a/contract/src/bus.rs b/contract/src/bus.rs
-index c9def38..fd0bb39 100644
+index 19997dd..99ab2fe 100644
 --- a/contract/src/bus.rs
 +++ b/contract/src/bus.rs
-@@ -354,6 +354,8 @@ pub struct Draft {
+@@ -360,6 +360,8 @@ pub struct Draft {
      pub to: Option<Receiver>,
      #[serde(default, skip_serializing_if = "Option::is_none")]
      pub about: Option<EntryId>,
@@ -23,7 +23,7 @@ index c9def38..fd0bb39 100644
      pub say: Say,
  }
  
-@@ -363,10 +365,11 @@ impl FromStr for Draft {
+@@ -369,10 +371,11 @@ impl FromStr for Draft {
      fn from_str(text: &str) -> Result<Self, Self::Err> {
          let mut fields: Map<String, Value> = serde_json::from_str(text)?;
          let mut taken = |name: &str| fields.remove(name).unwrap_or_default();

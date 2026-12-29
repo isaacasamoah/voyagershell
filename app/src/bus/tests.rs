@@ -7,6 +7,7 @@ use voyager_contract::{
     bus::{ItemState, ItemView, Proof},
 };
 
+mod files;
 mod reading;
 mod sending;
 
@@ -93,7 +94,7 @@ fn sent(bus: &Bus, from: &Sender, entry: &Value) -> EntryId {
 
 fn refusal(bus: &Bus, from: &Sender, entry: &Value) -> String {
     match bus.send(from.clone(), request("refused", entry)) {
-        Err(Unsaved::Refused(message)) => message,
+        Err(CallError::Rejected(message)) => message,
         other => panic!("{entry} was not refused: {other:?}"),
     }
 }
@@ -427,10 +428,13 @@ fn a_write_that_cannot_be_cut_back_is_unknown_and_the_record_is_read_again() {
 
     let step = done("git-graph", "proofs", &ran());
     let outcome = bus.send(author(), request("full", &step));
-    let Err(Unsaved::Unknown(message)) = outcome else {
+    let Err(CallError::Unconfirmed(message)) = outcome else {
         panic!("a write that could not be undone reported {outcome:?}");
     };
-    assert!(message.contains("Run voyager agents"), "{message}");
+    assert!(
+        message.contains("Run voyager agents git-graph before"),
+        "{message}"
+    );
 
     fs::remove_file(&month).unwrap();
     let mut other = fs::read(&aside).unwrap();
@@ -569,7 +573,7 @@ fn an_entry_that_cannot_apply_is_refused_with_what_exists_and_saved_nowhere() {
     let from = author();
     assert_eq!(
         refusal(&bus, &from, &finish("git-graph")),
-        "There is no plan \"git-graph\"; no plan has been sent yet. Nothing was saved"
+        "There is no plan \"git-graph\"; no plan has been sent yet. Nothing was saved. Run voyager --skill for an example of each kind"
     );
     assert!(!profile.0.join(store::FOLDER).exists());
     sent(&bus, &from, &graph());
