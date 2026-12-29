@@ -1,8 +1,4 @@
-use std::{
-    cell::{Cell, RefCell},
-    collections::HashMap,
-    rc::Rc,
-};
+use std::{cell::RefCell, collections::HashMap, rc::Rc};
 
 use gpui::{AnyView, App, AppContext as _, IntoElement as _, ParentElement as _, div};
 use gpui_shell::{HostError, HostModule, HostValue};
@@ -15,7 +11,6 @@ use crate::{bridge::Bridge, manifest_view::ManifestView, script_vessel::ScriptVe
 pub struct Host {
     client: Client,
     opened: Rc<RefCell<HashMap<String, AnyView>>>,
-    asking: Rc<Cell<bool>>,
 }
 
 impl Host {
@@ -23,18 +18,16 @@ impl Host {
         Self {
             client,
             opened: Rc::default(),
-            asking: Rc::default(),
         }
     }
 
     pub(crate) fn drop_closed(&self, cx: &mut App) {
-        if self.opened.borrow().is_empty() || self.asking.replace(true) {
+        let drawn: Vec<_> = self.opened.borrow().keys().cloned().map(VesselId).collect();
+        if drawn.is_empty() {
             return;
         }
         let host = self.clone();
         cx.spawn(async move |cx| {
-            host.asking.set(false);
-            let drawn = host.opened.borrow().keys().cloned().map(VesselId).collect();
             let Ok(closed) = host.client.closed_among(drawn).await else {
                 return;
             };
@@ -55,9 +48,9 @@ impl Host {
         let id = vessel.0.clone();
         let client = self.client.clone();
         let view: AnyView = match self.client.vessel_types().installed(type_id) {
-            Ok(InstalledType::Script(package)) => cx
-                .new(|cx| ScriptVessel::new(vessel, package.folder, cx))
-                .into(),
+            Ok(InstalledType::Script(folder)) => {
+                cx.new(|cx| ScriptVessel::new(vessel, folder, cx)).into()
+            }
             Ok(InstalledType::Manifest(manifest)) => cx
                 .new(|cx| ManifestView::new(vessel, Ok(*manifest), client, cx))
                 .into(),

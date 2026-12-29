@@ -1,5 +1,6 @@
-use super::{
-    effect, instance,
+use super::{effect, instance};
+use crate::content::{
+    problem::joined,
     registry::{Entry, Listing},
 };
 use voyager_contract::{
@@ -48,12 +49,7 @@ pub(crate) fn respond(
     let Listing::Manifest(Some(manifest)) = entry.listing else {
         return Err(format!(
             "Vessel type is unavailable: {}",
-            entry
-                .problems
-                .iter()
-                .map(ToString::to_string)
-                .collect::<Vec<_>>()
-                .join("; ")
+            joined(&entry.problems)
         ));
     };
     let request_id = request_id.to_owned();

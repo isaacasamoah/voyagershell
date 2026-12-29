@@ -1,9 +1,11 @@
 use super::{
-    Registry,
     check::Environment,
     read::{load, read},
 };
-use crate::content::problem::{Problem, valid_type_id};
+use crate::content::{
+    problem::{Problem, valid_type_id},
+    registry::Registry,
+};
 use serde_json::{Value, json};
 use std::{fs, path::Path, time::Duration};
 

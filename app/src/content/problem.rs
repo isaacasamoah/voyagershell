@@ -25,6 +25,14 @@ impl fmt::Display for Problem {
     }
 }
 
+pub(crate) fn joined(problems: &[Problem]) -> String {
+    problems
+        .iter()
+        .map(Problem::to_string)
+        .collect::<Vec<_>>()
+        .join("; ")
+}
+
 pub(crate) fn valid_type_id(id: &str) -> bool {
     id.len() <= TYPE_ID_LIMIT
         && id.starts_with(|first: char| first.is_ascii_lowercase() || first.is_ascii_digit())

@@ -3,32 +3,16 @@ use super::{
     problem::{Problem, section, valid_type_id},
 };
 use serde_json::{Map, Value};
-use std::path::{Path, PathBuf};
-use voyager_contract::content::VesselPackage;
+use std::path::Path;
 
 pub(crate) const FILE: &str = "vessel.json";
 pub const ENTRY: &str = "main.js";
 const FIELDS: &[&str] = &["name", "data"];
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct ScriptPackage {
-    pub folder: PathBuf,
-    pub read: Result<VesselPackage, String>,
-}
-
-impl ScriptPackage {
-    pub(crate) fn new(folder: &Path, checked: &Result<VesselPackage, Vec<Problem>>) -> Self {
-        Self {
-            folder: folder.to_path_buf(),
-            read: checked.clone().map_err(|problems| {
-                problems
-                    .iter()
-                    .map(Problem::to_string)
-                    .collect::<Vec<_>>()
-                    .join("; ")
-            }),
-        }
-    }
+pub struct VesselPackage {
+    pub name: String,
+    pub data: Map<String, Value>,
 }
 
 pub(crate) fn check(
@@ -152,25 +136,23 @@ mod tests {
 
     fn script(owner: &Owner, type_id: &str) -> Result<String, String> {
         match owner.vessel_types().installed(type_id) {
-            Ok(InstalledType::Script(package)) => package.read.map(|read| read.name),
+            Ok(InstalledType::Script(folder)) => read_script_package(&folder).map(|read| read.name),
             other => panic!("{type_id} is not a script package: {other:?}"),
         }
     }
 
     fn problem(folder: &Path) -> String {
-        read_script_package(folder).read.unwrap_err()
+        read_script_package(folder).unwrap_err()
     }
 
     #[test]
     fn a_package_supplies_its_name_and_starting_data() {
         let profile = Profile::new("reads");
-        let read = read_script_package(&profile.package("counter", COUNTER))
-            .read
-            .unwrap();
+        let read = read_script_package(&profile.package("counter", COUNTER)).unwrap();
         assert_eq!(read.name, "Counter");
         assert_eq!(json!(read.data), json!({"step": 2}));
         let bare = read_script_package(&profile.package("bare", r#"{"name": "Bare"}"#));
-        assert!(bare.read.unwrap().data.is_empty());
+        assert!(bare.unwrap().data.is_empty());
     }
 
     #[test]

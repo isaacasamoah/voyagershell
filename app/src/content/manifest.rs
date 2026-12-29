@@ -5,15 +5,13 @@ mod eval;
 pub(crate) mod expression;
 mod instance;
 mod invoke;
-mod operations;
+pub(crate) mod operations;
 mod read;
-mod registry;
 
 pub(crate) use builtin::find as built_in;
+pub(crate) use check::Environment;
 pub(crate) use invoke::{placed, respond};
-pub use registry::InstalledType;
-pub use registry::Registry;
-pub(crate) use registry::{Entry, Listing};
+pub(crate) use read::load;
 
 #[cfg(test)]
 mod invoke_tests;

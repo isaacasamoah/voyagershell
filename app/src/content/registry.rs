@@ -1,8 +1,8 @@
-use super::{check::Environment, read::load};
-use crate::content::{
+use super::{
+    manifest,
     package::read_bounded,
-    problem::Problem,
-    script::{self, ScriptPackage},
+    problem::{Problem, joined},
+    script::{self, VesselPackage},
 };
 use std::{
     collections::BTreeMap,
@@ -13,7 +13,7 @@ use std::{
 };
 use voyager_contract::content::{
     Actions, Availability, Backend, BackendKind, DataDescription, Description, Manifest,
-    NativeHost, NativeView, Placement, VesselPackage,
+    NativeHost, NativeView, Placement,
 };
 
 const FILE: &str = "manifest.json";
@@ -30,10 +30,7 @@ enum Signature {
 #[derive(Clone, Debug)]
 pub(crate) enum Listing {
     Manifest(Option<Box<Manifest>>),
-    Script {
-        package: Box<ScriptPackage>,
-        good: Option<VesselPackage>,
-    },
+    Script(Option<VesselPackage>),
 }
 
 struct Package {
@@ -63,7 +60,7 @@ impl Entry {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum InstalledType {
     Manifest(Box<Manifest>),
-    Script(ScriptPackage),
+    Script(PathBuf),
 }
 
 pub struct Registry {
@@ -134,28 +131,29 @@ impl Registry {
     fn read_manifest(&self, folder: &Path) -> Result<Manifest, Vec<Problem>> {
         let exists = |relative: &str| folder.join(relative).is_file();
         let reserved = |id: &str| (self.reserved)(id);
-        let environment = Environment {
+        let environment = manifest::Environment {
             exists: &exists,
             reserved: &reserved,
         };
         read_bounded(&folder.join(FILE), self.limit)
             .map_err(|error| vec![Problem::new(FILE, error)])
-            .and_then(|bytes| load(&bytes, &environment))
+            .and_then(|bytes| manifest::load(&bytes, &environment))
     }
 
     fn reread(&self, name: &str, folder: &Path, package: &mut Package) {
         if matches!(package.signature, Some(Signature::Script { .. })) {
-            let checked = script::check(folder, name, self.limit, self.reserved);
-            let read = ScriptPackage::new(folder, &checked);
-            let previous = match &package.listing {
-                Listing::Script { good, .. } => good.clone(),
-                Listing::Manifest(_) => None,
-            };
-            package.problems = checked.as_ref().err().cloned().unwrap_or_default();
-            package.listing = Listing::Script {
-                package: Box::new(read),
-                good: checked.ok().or(previous),
-            };
+            match script::check(folder, name, self.limit, self.reserved) {
+                Ok(read) => {
+                    package.listing = Listing::Script(Some(read));
+                    package.problems.clear();
+                }
+                Err(problems) => {
+                    if matches!(package.listing, Listing::Manifest(_)) {
+                        package.listing = Listing::Script(None);
+                    }
+                    package.problems = problems;
+                }
+            }
             return;
         }
         match self.read_manifest(folder) {
@@ -164,7 +162,7 @@ impl Registry {
                 package.problems.clear();
             }
             Err(problems) => {
-                if matches!(package.listing, Listing::Script { .. }) {
+                if matches!(package.listing, Listing::Script(_)) {
                     package.listing = Listing::Manifest(None);
                 }
                 package.problems = problems;
@@ -196,7 +194,7 @@ impl Registry {
         }
         let mut owners: BTreeMap<String, String> = packages
             .iter()
-            .filter(|(_, package)| matches!(package.listing, Listing::Script { .. }))
+            .filter(|(_, package)| matches!(package.listing, Listing::Script(_)))
             .map(|(folder, _)| (folder.clone(), folder.clone()))
             .collect();
         packages
@@ -248,10 +246,10 @@ impl Registry {
                 Ok(InstalledType::Manifest(manifest))
             }
             Listing::Manifest(manifest) => Err(manifest.map(|manifest| manifest.name)),
-            Listing::Script { package, .. } if !entry.removed => {
-                Ok(InstalledType::Script(*package))
+            Listing::Script(_) if !entry.removed => {
+                Ok(InstalledType::Script(self.dir.join(entry.folder)))
             }
-            Listing::Script { good, .. } => Err(good.map(|package| package.name)),
+            Listing::Script(package) => Err(package.map(|package| package.name)),
         }
     }
 
@@ -269,18 +267,14 @@ fn reason(subject: &str, problems: &[Problem]) -> String {
         "{subject} has {} problem{}: {}",
         problems.len(),
         if problems.len() == 1 { "" } else { "s" },
-        problems
-            .iter()
-            .map(Problem::to_string)
-            .collect::<Vec<_>>()
-            .join("; ")
+        joined(problems)
     )
 }
 
 fn describe(entry: &Entry) -> Description {
     let subject = match entry.listing {
         Listing::Manifest(_) => "Manifest",
-        Listing::Script { .. } => "Vessel package",
+        Listing::Script(_) => "Vessel package",
     };
     let availability = if entry.removed {
         Availability::Removed
@@ -316,7 +310,7 @@ fn describe(entry: &Entry) -> Description {
                 defaults: manifest.state.initial.clone(),
             });
             description.actions = (!entry.removed)
-                .then(|| super::operations::actions(manifest).ok())
+                .then(|| manifest::operations::actions(manifest).ok())
                 .flatten();
             description.backend = manifest
                 .backend
@@ -324,10 +318,7 @@ fn describe(entry: &Entry) -> Description {
                 .filter(|backend| backend.kind == BackendKind::CoreTerminal)
                 .map(|_| Backend::CoreTerminal);
         }
-        Listing::Script {
-            good: Some(package),
-            ..
-        } => {
+        Listing::Script(Some(package)) => {
             description.name = package.name.clone();
             description.availability = availability;
             description.state = (!entry.removed).then(|| DataDescription {
@@ -335,7 +326,7 @@ fn describe(entry: &Entry) -> Description {
                 defaults: package.data.clone().into(),
             });
         }
-        Listing::Manifest(None) | Listing::Script { good: None, .. } => {}
+        Listing::Manifest(None) | Listing::Script(None) => {}
     }
     description
 }

@@ -2,13 +2,14 @@ mod description;
 mod manifest;
 mod package;
 mod problem;
+mod registry;
 pub(crate) mod requests;
 mod script;
 use description::discover_all;
 pub use description::{describe, discover, read_script_package, require_action};
-pub use manifest::InstalledType;
 pub(crate) use problem::valid_type_id;
-pub use script::{ENTRY, ScriptPackage};
+pub use registry::InstalledType;
+pub use script::{ENTRY, VesselPackage};
 pub mod install;
 
 pub use install::{Installed, Shipped, Update};
@@ -89,11 +90,11 @@ pub fn reject(request: &Request, message: String) -> Response {
 
 pub struct Owner {
     root: PathBuf,
-    registry: std::sync::Arc<manifest::Registry>,
+    registry: std::sync::Arc<registry::Registry>,
 }
 
 #[derive(Clone, Default)]
-pub struct VesselTypes(Option<std::sync::Arc<manifest::Registry>>);
+pub struct VesselTypes(Option<std::sync::Arc<registry::Registry>>);
 
 impl VesselTypes {
     pub fn catalog(&self) -> Result<voyager_contract::content::Catalog, String> {
@@ -140,11 +141,11 @@ impl Owner {
         &self,
         layout: &voyager_contract::Layout,
         id: &VesselId,
-    ) -> Option<manifest::Entry> {
+    ) -> Option<registry::Entry> {
         let vessel = layout.vessels.iter().find(|vessel| vessel.id == *id)?;
         self.registry
             .find(&vessel.type_id)
-            .filter(|entry| matches!(entry.listing, manifest::Listing::Manifest(_)))
+            .filter(|entry| matches!(entry.listing, registry::Listing::Manifest(_)))
     }
 
     fn manifest_call(

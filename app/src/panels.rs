@@ -454,16 +454,9 @@ pub(crate) fn owners(layout: &Layout) -> Vec<PlacementOwner> {
 
 pub(crate) fn closed_among(layout: &Layout, mut asked: Vec<VesselId>) -> Vec<VesselId> {
     for voyage in layout.containers().filter(|voyage| !voyage.closed) {
-        let fleets = voyage
-            .fleets
-            .iter()
-            .map(|fleet| (&fleet.root, &fleet.placements));
-        let portals = voyage
-            .portal_layout
-            .iter()
-            .map(|column| (&column.root, &voyage.portals));
-        for (root, members) in fleets.chain(portals) {
-            for panel in members.iter().filter(|panel| contains(root, &panel.id)) {
+        let fleets = voyage.fleets.iter().map(Group::of_fleet);
+        for group in fleets.chain(Group::of_portals(voyage)) {
+            for panel in group.members.iter().filter(|panel| group.placed(&panel.id)) {
                 asked.retain(|vessel| vessel != &panel.vessel);
             }
         }

@@ -14,8 +14,7 @@ use gpui_shell::{
     ComponentRegistry, EngineLimits, FrozenComponentRegistry, HostValue, Refusal, ScriptView,
     ShellRuntime, policy::Policy,
 };
-use serde_json::{Map, Value};
-use voyager_app::content::{ENTRY, ScriptPackage, read_script_package};
+use voyager_app::content::{ENTRY, VesselPackage, read_script_package};
 use voyager_contract::{VesselId, inspection::Role, operations};
 
 use crate::{bridge::Bridge, inspect, load_guard::LoadGuard, source_snapshot::source_snapshot};
@@ -24,39 +23,19 @@ const WATCH_EVERY: Duration = Duration::from_millis(250);
 const STRUCK: &str =
     "A call in this Vessel was stopped for running too long or using too much memory.";
 
-struct Limits {
-    heap_bytes: usize,
-    render: Duration,
-    event: Duration,
-    load: Duration,
-    share_per_second: Duration,
-    strikes: u32,
-}
-
-const LIMITS: Limits = Limits {
-    heap_bytes: 32 << 20,
-    render: Duration::from_millis(30),
-    event: Duration::from_millis(30),
-    load: Duration::from_millis(60),
-    share_per_second: Duration::from_millis(200),
-    strikes: 3,
-};
-
-impl Limits {
-    fn engine(&self) -> EngineLimits {
-        EngineLimits::new()
-            .with_heap_bytes(self.heap_bytes)
-            .with_render_budget(self.render)
-            .with_event_budget(self.event)
-            .with_load_budget(self.load)
-            .with_share_per_second(self.share_per_second)
-            .with_strike_limit(self.strikes)
-    }
+fn limits() -> EngineLimits {
+    EngineLimits::new()
+        .with_heap_bytes(32 << 20)
+        .with_render_budget(Duration::from_millis(30))
+        .with_event_budget(Duration::from_millis(30))
+        .with_load_budget(Duration::from_millis(60))
+        .with_share_per_second(Duration::from_millis(200))
+        .with_strike_limit(3)
 }
 
 #[derive(Clone, PartialEq)]
 struct Source {
-    package: ScriptPackage,
+    package: Result<VesselPackage, String>,
     files: Result<Vec<(PathBuf, u64)>, String>,
 }
 
@@ -72,6 +51,7 @@ impl Source {
 struct Running {
     view: Entity<ScriptView>,
     engine: Rc<ShellRuntime>,
+    struck: u32,
 }
 
 fn components() -> Result<FrozenComponentRegistry> {
@@ -82,7 +62,8 @@ fn components() -> Result<FrozenComponentRegistry> {
     Ok(registry.freeze()?)
 }
 
-fn policy(data: String) -> Result<Policy> {
+fn policy(package: &VesselPackage) -> Result<Policy> {
+    let data = serde_json::to_string(&package.data)?;
     let vessel = Bridge::new(&operations::VESSEL)
         .function("data", move |_| Ok(HostValue::from(data.clone())))
         .finish()?;
@@ -90,24 +71,28 @@ fn policy(data: String) -> Result<Policy> {
 }
 
 impl Running {
-    fn start(source: &Source, window: &mut Window, cx: &mut App) -> Result<Self, String> {
-        let package = source.package.read.as_ref().map_err(Clone::clone)?;
+    fn start(
+        folder: &Path,
+        source: &Source,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Result<Self, String> {
+        let package = source.package.as_ref().map_err(Clone::clone)?;
         source.files.as_ref().map_err(Clone::clone)?;
-        Self::mount(&source.package.folder, &package.data, window, cx)
-            .map_err(|error| format!("{error:#}"))
+        Self::mount(folder, package, window, cx).map_err(|error| format!("{error:#}"))
     }
 
     fn mount(
         folder: &Path,
-        data: &Map<String, Value>,
+        package: &VesselPackage,
         window: &mut Window,
         cx: &mut App,
     ) -> Result<Self> {
         let engine = ShellRuntime::new_isolated_with_components(components()?)?;
-        engine.set_limits(LIMITS.engine());
+        engine.set_limits(limits());
         engine.set_editor_files(false);
         let view = {
-            let _guard = LoadGuard::enter(policy(serde_json::to_string(data)?)?)?;
+            let _guard = LoadGuard::enter(policy(package)?)?;
             let application = engine.load_application(folder, ENTRY)?;
             engine.mount_application(&application, window, cx)?
         };
@@ -118,18 +103,22 @@ impl Running {
             bail!("{error}");
         }
         ensure!(engine.strikes() == 0, STRUCK);
-        Ok(Self { view, engine })
+        Ok(Self {
+            view,
+            engine,
+            struck: 0,
+        })
     }
 }
 
 pub(crate) struct ScriptVessel {
     id: VesselId,
+    folder: PathBuf,
     focus: FocusHandle,
     running: Option<Running>,
     latest: Option<Source>,
-    waiting: Option<Source>,
+    waiting: bool,
     problem: Option<String>,
-    struck: u32,
     _watch: Task<()>,
 }
 
@@ -176,12 +165,12 @@ impl ScriptVessel {
     pub(crate) fn new(id: VesselId, folder: PathBuf, cx: &mut Context<Self>) -> Self {
         Self {
             id,
+            folder: folder.clone(),
             focus: cx.focus_handle(),
             running: None,
             latest: None,
-            waiting: None,
+            waiting: false,
             problem: None,
-            struck: 0,
             _watch: watch(folder, cx),
         }
     }
@@ -191,16 +180,31 @@ impl ScriptVessel {
             && self.latest.as_ref() != Some(source)
         {
             self.latest = Some(source.clone());
-            self.waiting = self.latest.clone();
+            self.waiting = true;
             cx.notify();
         }
-        let struck = self
-            .running
-            .as_ref()
-            .map_or(0, |running| running.engine.strikes());
-        if struck != self.struck {
-            self.struck = struck;
-            cx.notify();
+        if let Some(running) = &mut self.running {
+            let struck = running.engine.strikes();
+            if struck != running.struck {
+                running.struck = struck;
+                cx.notify();
+            }
+        }
+    }
+
+    fn start(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !std::mem::take(&mut self.waiting) {
+            return;
+        }
+        let Some(source) = &self.latest else {
+            return;
+        };
+        match Running::start(&self.folder, source, window, cx) {
+            Ok(running) => {
+                self.running = Some(running);
+                self.problem = None;
+            }
+            Err(problem) => self.problem = Some(problem),
         }
     }
 
@@ -212,7 +216,7 @@ impl ScriptVessel {
     }
 
     fn reload(&mut self, cx: &mut Context<Self>) {
-        self.waiting = self.latest.clone();
+        self.waiting = true;
         cx.notify();
     }
 
@@ -258,16 +262,7 @@ impl ScriptVessel {
 
 impl Render for ScriptVessel {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        if let Some(source) = self.waiting.take() {
-            match Running::start(&source, window, cx) {
-                Ok(running) => {
-                    self.running = Some(running);
-                    self.problem = None;
-                    self.struck = 0;
-                }
-                Err(problem) => self.problem = Some(problem),
-            }
-        }
+        self.start(window, cx);
         let frame = div()
             .track_focus(&self.focus)
             .flex()
