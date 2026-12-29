@@ -2,14 +2,16 @@ use super::adopted_terminals::typed;
 use super::quit_and_restore::voyager_ask;
 use super::vessels_placed_by_agents::terminal_of;
 use super::{Cases, Verdict, cases};
+use crate::inspection::Target;
 use crate::native::{Native, Terminal, vessels};
 use crate::sandbox::PROJECT;
 use crate::system::until;
+use crate::x11::Key;
 use anyhow::{Context as _, Result};
 use serde::Serialize;
 use serde_json::Value;
 use std::{fs, io::ErrorKind};
-use voyager_contract::socket::SocketRequest;
+use voyager_contract::{Placement, socket::SocketRequest};
 
 cases! {
     KindlessEntry serves Principle::EveryEffectIsKnown => "an-entry-with-no-kind-is-refused-and-nothing-is-saved",
@@ -20,7 +22,8 @@ cases! {
     Resubmitted serves Principle::EveryEffectIsKnown => "a-plan-sent-again-without-an-item-shows-it-as-dropped",
     KeptTick serves Principle::WorkIsNeverLost => "a-done-item-left-out-of-a-second-send-stays-done",
     OlderOpenPlan serves Principle::WorkIsNeverLost => "an-open-plan-stays-listed-when-a-later-one-finishes",
-    WorkAfterFinish serves Principle::EveryEffectIsKnown => "an-item-reopened-after-the-finish-opens-the-plan-again";
+    WorkAfterFinish serves Principle::EveryEffectIsKnown => "an-item-reopened-after-the-finish-opens-the-plan-again",
+    StartedAgain serves Principle::WorkIsNeverLost => "a-tick-stays-readable-when-another-agent-starts-the-item-again";
     "a-dropped-item-stays-listed-with-its-reason" needs "a-tick-without-proof-is-refused-and-nothing-is-saved",
     "a-finished-plan-reads-the-same-after-a-restart" needs "a-dropped-item-stays-listed-with-its-reason",
 }
@@ -52,6 +55,9 @@ const SPEED: &str = r#"{"kind":"plan","id":"speed","title":"Speed","items":[{"id
 const DRAWN: &str = r#"{"kind":"step","plan":"speed","item":"draw","now":{"is":"done","proof":[{"kind":"seen","what":"0.4 s"}]}}"#;
 const SPEED_FINISH: &str = r#"{"kind":"finish","plan":"speed"}"#;
 const REOPENED: &str = r#"{"kind":"step","plan":"speed","item":"draw","now":{"is":"reopened","why":"It broke on main"}}"#;
+const MERGE: &str = r#"{"kind":"plan","id":"merge","title":"Merge","items":[{"id":"tests","text":"Run the tests"}]}"#;
+const TESTED: &str = r#"{"kind":"step","plan":"merge","item":"tests","now":{"is":"done","proof":[{"kind":"ran","command":"cargo test","exit":0}]}}"#;
+const STARTED: &str = r#"{"kind":"step","plan":"merge","item":"tests","now":{"is":"started"}}"#;
 
 #[derive(Debug, Serialize)]
 struct Ran {
@@ -129,13 +135,31 @@ fn recorded(native: &Native) -> Result<usize> {
     Ok(lines)
 }
 
+fn called(placed: &Placement) -> String {
+    format!("{} ({})", placed.name, placed.vessel.0)
+}
+
+fn beside(native: &mut Native, terminal: &Terminal) -> Result<(Terminal, String)> {
+    let known = native.observe("the workspace at rest", |seen| Some(seen.document.clone()))?;
+    terminal.focus(native)?;
+    native.press(Key::Char('o').ctrl().shift())?;
+    native.click(&Target::worker("terminal"))?;
+    let new = native.observe("a second shell drawn beside the first", |seen| {
+        vessels(seen.document)
+            .find(|placed| vessels(&known).all(|before| before.id != placed.id))
+            .filter(|placed| seen.shows(&Target::terminal(&placed.id)))
+            .cloned()
+    })?;
+    Ok((Terminal::bind(native, &new.id)?, called(&new)))
+}
+
 pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
     let terminal = Terminal::first(native)?;
     let (_, layout) = native.document()?.context("The app saved no layout")?;
     let shell = vessels(&layout)
         .find(|placed| &placed.id == terminal.placement())
         .context("The layout does not hold the first terminal")?;
-    let owner = format!("{} ({})", shell.name, shell.vessel.0);
+    let owner = called(shell);
     let address =
         terminal_of(&layout, terminal.placement()).context("The first Vessel has no terminal")?;
     typed(&terminal, native, "TIMEFORMAT=%3R")?;
@@ -360,7 +384,9 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
         Verdict::new()
             .expect(
                 "the item reopened after the finish reads as reopened with its reason",
-                shown.holds("  reopened: Draw in a second (draw). It broke on main"),
+                shown.holds(
+                    "  reopened: Draw in a second (draw). It broke on main. Ticked earlier: Saw 0.4 s",
+                ),
             )
             .expect(
                 "the plan line no longer says finished",
@@ -371,6 +397,35 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
                 sent.iter().all(|ran| ran.code == 0),
             )
             .observed("sent", &sent)?
+            .observed("shown", &shown)
+    })?;
+
+    cases.check(native, Case::StartedAgain, |native| {
+        let ticked = [
+            send(&terminal, native, "merge", MERGE)?,
+            send(&terminal, native, "tested", TESTED)?,
+        ];
+        let (second, helper) = beside(native, &terminal)?;
+        typed(&second, native, "TIMEFORMAT=%3R")?;
+        let started = send(&second, native, "started", STARTED)?;
+        let shown = read(&terminal, native, "after-started", "merge")?;
+        Verdict::new()
+            .expect(
+                "the item that another shell started again still shows the first shell's tick",
+                shown.holds(&format!(
+                    "  started: Run the tests (tests). Started by {helper}. Ticked earlier: Ran cargo test, exit 0"
+                )),
+            )
+            .expect(
+                "the plan line counts the item as open",
+                shown.holds(&format!("{owner}: Merge (merge), 0 of 1 done")),
+            )
+            .expect(
+                "the three entries exit 0",
+                ticked.iter().chain([&started]).all(|ran| ran.code == 0),
+            )
+            .observed("ticked", &ticked)?
+            .observed("started", &started)?
             .observed("shown", &shown)
     })
 }

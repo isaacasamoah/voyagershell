@@ -714,6 +714,8 @@ pub(super) fn agent_plans() -> Controls<super::agent_plans::Case> {
             .on(&["voyager agents lists the open plan sent before the finished one"]),
         Control::of("agent-plans-stays-finished", K::WorkAfterFinish)
             .on(&["the item reopened after the finish reads as reopened with its reason"]),
+        Control::of("agent-plans-tick-erased", K::StartedAgain)
+            .on(&["the item that another shell started again still shows the first shell's tick"]),
     ];
     ROWS
 }

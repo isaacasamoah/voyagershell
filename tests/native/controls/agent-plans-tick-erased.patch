@@ -1,0 +1,15 @@
+diff --git a/app/src/bus/plans.rs b/app/src/bus/plans.rs
+index f9c5eff..f2ac027 100644
+--- a/app/src/bus/plans.rs
++++ b/app/src/bus/plans.rs
+@@ -384,7 +384,9 @@ fn open() -> ItemState {
+ 
+ fn put(view: &mut ItemView, state: ItemState, by: &Sender) {
+     let by = mem::replace(&mut view.by, by.clone());
+-    if let ItemState::Settled(was) = mem::replace(&mut view.state, state) {
++    if let ItemState::Settled(was @ Settled::Dropped { .. }) =
++        mem::replace(&mut view.state, state)
++    {
+         view.earlier.push(Earlier { was, by });
+     }
+ }
