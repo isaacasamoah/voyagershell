@@ -75,6 +75,37 @@ struct Pane {
     _focus: Vec<Subscription>,
 }
 
+fn key_event(stroke: &gpui::Keystroke, held: bool) -> Result<key::Event<'static>> {
+    let mut input = key::Event::new()?;
+    input.set_key(input::key_code(&stroke.key));
+    input.set_action(if held {
+        key::Action::Repeat
+    } else {
+        key::Action::Press
+    });
+    let mut modifiers = Mods::empty();
+    modifiers.set(Mods::SHIFT, stroke.modifiers.shift);
+    modifiers.set(Mods::ALT, stroke.modifiers.alt);
+    modifiers.set(Mods::CTRL, stroke.modifiers.control);
+    modifiers.set(Mods::SUPER, stroke.modifiers.platform);
+    input.set_mods(modifiers);
+    let text = stroke
+        .key_char
+        .clone()
+        .or_else(|| (stroke.key.chars().count() == 1).then(|| stroke.key.clone()));
+    input.set_utf8(text);
+    let mut characters = stroke.key.chars();
+    let letter = match (stroke.key.as_str(), characters.next(), characters.next()) {
+        ("space", ..) => Some(' '),
+        (_, Some(letter), None) => Some(letter),
+        _ => None,
+    };
+    if let Some(letter) = letter {
+        input.set_unshifted_codepoint(letter);
+    }
+    Ok(input)
+}
+
 impl Pane {
     fn new(
         screen: Screen,
@@ -300,25 +331,7 @@ impl Pane {
     }
 
     fn key(&mut self, event: &KeyDownEvent) -> Result<()> {
-        let stroke = &event.keystroke;
-        let mut input = key::Event::new()?;
-        input.set_key(input::key_code(&stroke.key));
-        input.set_action(if event.is_held {
-            key::Action::Repeat
-        } else {
-            key::Action::Press
-        });
-        let mut modifiers = Mods::empty();
-        modifiers.set(Mods::SHIFT, stroke.modifiers.shift);
-        modifiers.set(Mods::ALT, stroke.modifiers.alt);
-        modifiers.set(Mods::CTRL, stroke.modifiers.control);
-        modifiers.set(Mods::SUPER, stroke.modifiers.platform);
-        input.set_mods(modifiers);
-        let text = stroke
-            .key_char
-            .clone()
-            .or_else(|| (stroke.key.chars().count() == 1).then(|| stroke.key.clone()));
-        input.set_utf8(text);
+        let input = key_event(&event.keystroke, event.is_held)?;
         let mut encoder = key::Encoder::new()?;
         encoder.set_options_from_terminal(&self.screen.terminal);
         let mut bytes = Vec::new();
@@ -855,5 +868,35 @@ mod tests {
         let mut output = Vec::new();
         encoder.encode_to_vec(&event, &mut output).unwrap();
         assert_eq!(output, [3]);
+    }
+
+    fn typed(key: &'static str, flags: libghostty_vt::key::KittyKeyFlags) -> String {
+        let mut encoder = libghostty_vt::key::Encoder::new().unwrap();
+        encoder.set_kitty_flags(flags);
+        let event = super::key_event(&gpui::Keystroke::parse(key).unwrap(), false).unwrap();
+        let mut output = Vec::new();
+        encoder.encode_to_vec(&event, &mut output).unwrap();
+        String::from_utf8(output).unwrap()
+    }
+
+    #[test]
+    fn a_program_that_asks_for_exact_keys_is_told_ctrl_and_alt_were_held() {
+        let exact = libghostty_vt::key::KittyKeyFlags::DISAMBIGUATE;
+        assert_eq!(typed("ctrl-x", exact), "\x1b[120;5u");
+        assert_eq!(typed("ctrl-c", exact), "\x1b[99;5u");
+        assert_eq!(typed("alt-b", exact), "\x1b[98;3u");
+        assert_eq!(typed("ctrl-shift-k", exact), "\x1b[107;6u");
+        assert_eq!(typed("ctrl-space", exact), "\x1b[32;5u");
+    }
+
+    #[test]
+    fn plain_letters_stay_plain_and_a_shell_still_gets_control_bytes() {
+        let exact = libghostty_vt::key::KittyKeyFlags::DISAMBIGUATE;
+        let plain = libghostty_vt::key::KittyKeyFlags::DISABLED;
+        assert_eq!(typed("x", exact), "x");
+        assert_eq!(typed("enter", exact), "\r");
+        assert_eq!(typed("x", plain), "x");
+        assert_eq!(typed("ctrl-x", plain), "\x18");
+        assert_eq!(typed("ctrl-c", plain), "\x03");
     }
 }

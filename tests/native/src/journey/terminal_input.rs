@@ -23,6 +23,7 @@ cases! {
     TypedCommandRuns serves Principle::WorkIsNeverLost => "a-typed-command-runs-and-its-output-is-drawn",
     KeysReachTheProgram serves Principle::WorkIsNeverLost => "typed-keys-and-ctrl-c-reach-the-program-once-each-in-order",
     KeysFollowProgramModes serves Principle::WorkIsNeverLost => "arrows-arrive-as-application-cursor-keys-when-the-program-asks",
+    ExactKeysKeepCtrl serves Principle::WorkIsNeverLost => "ctrl-letters-arrive-as-ctrl-when-the-program-asks-for-exact-keys",
     OutputDrawnWithoutInput => "program-output-is-drawn-where-it-was-addressed-with-no-key-pressed",
     TypingEcho serves Principle::ResponsiveAtAnyLoad => "typed-keys-echo-within-60-ms-and-never-past-100-ms",
     DragSelectsText => "a-drag-highlights-only-the-dragged-text",
@@ -52,6 +53,7 @@ pub const CONTROL: Case = Case::CopyToClipboard;
 const TOLERANCE: u8 = 1;
 const KEYS: &[u8] = b"aZ~ 1\t\x1b[Z\x7f\x1b\x1b[A\x1b[B\x03\r";
 const APPLICATION_ARROWS: &[u8] = b"\x1bOA\x1bOB\x1bOC\x1bOD";
+const EXACT_KEYS: &[u8] = b"x\x1b[120;5u\x1b[99;5u\r";
 const INTERRUPT: u8 = 0x03;
 const COPY: [u8; 3] = [24, 160, 96];
 const COPIED: &str = "COPYβ界";
@@ -292,6 +294,31 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             .expect(ENDED, ended)
             .observed("received", escaped(&received))?
             .observed("expected", escaped(APPLICATION_ARROWS))
+    })?;
+
+    cases.check(native, Case::ExactKeysKeepCtrl, |native| {
+        let probe = Probe::new(native, "exact-keys", "keys --exact-keys")?;
+        probe.type_command(native, &terminal)?;
+        probe.ready(native, &terminal)?;
+        native.type_text("x")?;
+        let keys = [
+            Key::Char('x').ctrl(),
+            Key::Char('c').ctrl(),
+            Chord::from(Key::Return),
+        ];
+        for key in keys {
+            native.press(key)?;
+        }
+        let received = probe.received(EXACT_KEYS)?;
+        let ended = probe.end(native)?;
+        Verdict::new()
+            .expect(
+                "after the program asked for exact keys, x arrived as text, Ctrl+X and Ctrl+C arrived marked as Ctrl, and Return arrived as CR",
+                received == EXACT_KEYS,
+            )
+            .expect(ENDED, ended)
+            .observed("received", escaped(&received))?
+            .observed("expected", escaped(EXACT_KEYS))
     })?;
 
     cases.check(native, Case::OutputDrawnWithoutInput, |native| {

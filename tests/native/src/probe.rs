@@ -39,7 +39,7 @@ pub const BLOCKS: [Block; 2] = [
 ];
 
 const SIGNAL_PATIENCE: Duration = Duration::from_secs(60);
-const RESTORE: &str = "\x1b[?1000l\x1b[?1006l\x1b[?1l\x1b[?2004l\x1b[?1049l";
+const RESTORE: &str = "\x1b[?1000l\x1b[?1006l\x1b[?1l\x1b[?2004l\x1b[<u\x1b[?1049l";
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Mode {
@@ -48,6 +48,7 @@ pub enum Mode {
     Keys {
         application_cursor: bool,
         bracketed_paste: bool,
+        exact_keys: bool,
     },
     Draw,
     Line {
@@ -58,12 +59,13 @@ pub enum Mode {
 impl Mode {
     pub fn parse(arguments: &[String]) -> Result<Self> {
         let (name, options) = arguments.split_first().context("Probe needs a mode")?;
-        let (mut application_cursor, mut bracketed_paste, mut mouse_tracking) =
-            (false, false, false);
+        let (mut application_cursor, mut bracketed_paste, mut exact_keys, mut mouse_tracking) =
+            (false, false, false, false);
         for option in options {
             let chosen = match (name.as_str(), option.as_str()) {
                 ("keys", "--application-cursor") => &mut application_cursor,
                 ("keys", "--bracketed-paste") => &mut bracketed_paste,
+                ("keys", "--exact-keys") => &mut exact_keys,
                 ("line", "--mouse-tracking") => &mut mouse_tracking,
                 _ => bail!("The {name} probe takes no option {option}"),
             };
@@ -78,6 +80,7 @@ impl Mode {
             "keys" => Ok(Mode::Keys {
                 application_cursor,
                 bracketed_paste,
+                exact_keys,
             }),
             _ => bail!("Unknown probe mode"),
         }
@@ -93,6 +96,8 @@ impl Mode {
         }
     }
 }
+
+const EXACT_CTRL_D: &[u8] = b"\x1b[100;5u";
 
 struct TerminalMode(Termios);
 
@@ -121,7 +126,8 @@ pub fn run(path: &Path, mode: Mode) -> Result<()> {
         Mode::Keys {
             application_cursor,
             bracketed_paste,
-        } => keys(path, application_cursor, bracketed_paste),
+            exact_keys,
+        } => keys(path, application_cursor, bracketed_paste, exact_keys),
         Mode::Draw => draw(path),
         Mode::Line { mouse_tracking } => line(path, mouse_tracking),
     }
@@ -171,10 +177,16 @@ fn scroll(path: &Path, mode: Mode) -> Result<()> {
     )
 }
 
-fn keys(path: &Path, application_cursor: bool, bracketed_paste: bool) -> Result<()> {
+fn keys(
+    path: &Path,
+    application_cursor: bool,
+    bracketed_paste: bool,
+    exact_keys: bool,
+) -> Result<()> {
     let modes = [
         (application_cursor, "\x1b[?1h"),
         (bracketed_paste, "\x1b[?2004h"),
+        (exact_keys, "\x1b[>1u"),
     ];
     let requested: String = modes
         .iter()
@@ -196,7 +208,9 @@ fn keys(path: &Path, application_cursor: bool, bracketed_paste: bool) -> Result<
         )?;
         let mut bytes = [0; 512];
         let count = stdin().read(&mut bytes)?;
-        ended = count == 0 || keep(&mut received, &bytes[..count]);
+        ended = count == 0
+            || keep(&mut received, &bytes[..count])
+            || (exact_keys && received.ends_with(EXACT_CTRL_D));
     }
     save(
         path,
@@ -495,7 +509,16 @@ mod tests {
         let keys = |application_cursor, bracketed_paste| Mode::Keys {
             application_cursor,
             bracketed_paste,
+            exact_keys: false,
         };
+        assert_eq!(
+            parse(&["keys", "--exact-keys"])?,
+            Mode::Keys {
+                application_cursor: false,
+                bracketed_paste: false,
+                exact_keys: true,
+            }
+        );
         assert_eq!(
             parse(&["line"])?,
             Mode::Line {
