@@ -10,6 +10,7 @@ use crate::{
         Audio, Finish, Frames, Headphones, Reply, SendFailure, Speaker, Trace, Waiting,
     },
     voice::pieces::{Ear, Hearer, Tries},
+    voice::reply::Line,
     voice::speaker,
     voice::speech::{
         Acknowledgement, Clip, Fault, Hearing, Kept, Phrase, Refusal, Speaking, Standing,
@@ -327,8 +328,8 @@ impl Exchange<'_> {
             Ok(speaker) => speaker,
             Err(error) => {
                 let notice = format!("The speaker could not be opened: {error}");
-                if let Some(text) = &reply.text {
-                    self.seam.report(Event::Chat(text.as_str().to_owned()));
+                if let Some(text) = reply.line.for_the_chat() {
+                    self.seam.report(Event::Chat(text.to_owned()));
                 }
                 self.seam
                     .report(Event::Status(Phase::Listening, Some(notice)));
@@ -337,10 +338,10 @@ impl Exchange<'_> {
         };
         self.trace.mark_words("speech-started", &reply.label);
         self.trace.mark("speaker-opened");
-        let text = reply.text.clone();
+        let text = reply.line.for_the_chat().map(str::to_owned);
         let sounding = Sounding::reply(speaker, reply, self.trace);
         if let Some(text) = text {
-            self.seam.report(Event::Chat(text.as_str().to_owned()));
+            self.seam.report(Event::Chat(text));
         }
         self.seam.report(Event::Status(phase, None));
         Some(sounding)
@@ -375,18 +376,21 @@ impl Exchange<'_> {
     }
 
     fn drop_waiting(&self) {
-        for reply in self.waiting.all() {
+        let answers = self
+            .waiting
+            .take(|line| !matches!(line, Line::ReadAloud(_)));
+        for reply in answers {
             self.trace.mark("reply-dropped");
-            if let Some(text) = reply.text {
-                self.seam.report(Event::Chat(text.as_str().to_owned()));
+            if let Some(text) = reply.line.for_the_chat() {
+                self.seam.report(Event::Chat(text.to_owned()));
             }
         }
     }
 
     fn unspoken_waiting(&self) {
         for reply in self.waiting.all() {
-            if let Some(text) = reply.text {
-                speaker::unspoken(self.seam, self.trace, text.as_str());
+            if let Some(text) = reply.line.for_the_chat() {
+                speaker::unspoken(self.seam, self.trace, text);
             }
         }
     }
@@ -396,8 +400,8 @@ impl Exchange<'_> {
             && let Some(reply) = self.waiting.next()
         {
             if !self.seam.is_on() {
-                if let Some(text) = reply.text {
-                    speaker::unspoken(self.seam, self.trace, text.as_str());
+                if let Some(text) = reply.line.for_the_chat() {
+                    speaker::unspoken(self.seam, self.trace, text);
                 }
                 continue;
             }

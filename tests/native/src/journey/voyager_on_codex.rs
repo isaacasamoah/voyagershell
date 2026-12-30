@@ -301,7 +301,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             |seen| Some(seen.label(&Target::CHAT_COMPOSER).map(str::to_owned)),
             |draft| draft.as_deref() == Some(""),
         )?;
-        super::chat::send(native, CHAT_STEER)?;
+        super::chat::send_without_clicking(native, CHAT_STEER)?;
         let working = native.observe("the chat while the command runs", |seen| {
             Some(seen.shows(&Target::CHAT_STATUS))
         })?;

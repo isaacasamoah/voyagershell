@@ -1,10 +1,10 @@
 diff --git a/app/src/chat.rs b/app/src/chat.rs
-index 73bd71d..8ea122f 100644
+index db2cdf2b..a12f2772 100644
 --- a/app/src/chat.rs
 +++ b/app/src/chat.rs
-@@ -60,6 +60,13 @@ impl Record {
-         let mut ended = false;
-         for turn in turns {
+@@ -75,6 +75,13 @@ impl Record {
+                 }
+             }
              let Some(ending) = &turn.ending else {
 +                if turn.kind == spoken::Kind::Chat
 +                    && let Some(first) = turn.messages.first()

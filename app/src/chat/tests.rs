@@ -108,6 +108,131 @@ fn spoken_and_typed_turns_are_never_drawn_in_the_chat() {
     let (chat, _, replies) = chat(StandIn::default());
     replies.accept_with(end("p1", "Spoken answer."), |_| Kind::Spoken);
     replies.accept_with(end("p2", "Typed in the terminal."), |_| Kind::Typed);
+    let marked = "[vy] [aloud] Spoken answer.";
+    replies.accept_with(part("p3", 0, true, marked), |_| Kind::Spoken);
+    replies.accept_with(end("p3", marked), |_| Kind::Spoken);
+    assert!(answers(&chat).is_empty());
+}
+
+#[test]
+fn a_message_marked_to_be_read_aloud_is_drawn_once_without_its_mark() {
+    let (chat, _, replies) = chat(StandIn::default());
+    let result = |turn: &str, text: &str| ReplyEvent::Text {
+        turn: turn.into(),
+        message: "m1".into(),
+        index: 0,
+        last: true,
+        text: text.into(),
+    };
+    const MIXED: &str = "[vy] [aloud] The build passed.\n\n[vy] An agent tidied up.";
+    replies.accept_with(result("p1", MIXED), |_| Kind::Typed);
+    assert_eq!(answers(&chat), vec!["The build passed."]);
+    replies.accept_with(end("p1", MIXED), |_| Kind::Typed);
+    assert_eq!(answers(&chat), vec!["The build passed."]);
+    replies.accept_with(result("p2", "[vy] [aloud] The logs are clean."), |_| {
+        Kind::Chat
+    });
+    replies.accept_with(end("p2", "[vy] [aloud] The logs are clean."), |_| {
+        Kind::Chat
+    });
+    replies.accept_with(result("p3", "[vy] [aloud] The tests passed."), |_| {
+        Kind::Chat
+    });
+    replies.accept_with(end("p3", "[vy] Here is the loop."), |_| Kind::Chat);
+    assert_eq!(
+        answers(&chat),
+        vec![
+            "The build passed.",
+            "The logs are clean.",
+            "The tests passed.",
+            "Here is the loop."
+        ]
+    );
+}
+
+fn part(turn: &str, index: u32, last: bool, text: &str) -> ReplyEvent {
+    ReplyEvent::Text {
+        turn: turn.into(),
+        message: "m1".into(),
+        index,
+        last,
+        text: text.into(),
+    }
+}
+
+#[test]
+fn a_marked_message_whose_last_words_come_after_its_turn_ended_is_drawn_whole_and_once() {
+    const WHOLE: &str = "[vy] [aloud] The tests finished. One failed.";
+    for kind in [Kind::Typed, Kind::Chat] {
+        let (chat, _, replies) = chat(StandIn::default());
+        let accept = |event| {
+            replies.accept_with(event, |_| kind);
+            answers(&chat)
+        };
+        accept(part("p1", 0, false, "[vy] [aloud] The tests finished. "));
+        let drawn = vec!["The tests finished. One failed."];
+        assert_eq!(accept(end("p1", WHOLE)), drawn, "{kind:?}");
+        assert_eq!(
+            accept(part("p1", 1, true, "One failed.")),
+            drawn,
+            "{kind:?}"
+        );
+
+        accept(end("p2", "[vy] [aloud] The logs are clean."));
+        let late = part("p2", 0, true, "[vy] [aloud] The logs are clean.");
+        assert_eq!(accept(late).len(), 2, "{kind:?}");
+    }
+}
+
+#[test]
+fn a_chat_answer_whose_only_words_come_after_its_turn_ended_is_drawn_once_and_the_chat_rests() {
+    for looks_between in [true, false] {
+        let (chat, _, replies) = chat(StandIn::default());
+        send(&chat, "how is the build");
+        replies.accept_with(end("p1", "[vy] It passed."), |_| Kind::Chat);
+        if looks_between {
+            answers(&chat);
+        }
+        replies.accept(part("p1", 0, true, "[vy] It passed."));
+        assert_eq!(answers(&chat), vec!["It passed."], "{looks_between}");
+        assert_eq!(chat.snapshot(None).unwrap().phase, Phase::Idle);
+    }
+}
+
+#[test]
+fn a_marked_chat_answer_is_drawn_once_when_its_turn_carries_on() {
+    let (chat, _, replies) = chat(StandIn::default());
+    let docked = "[vy] [aloud] Docked it.";
+    let times_drawn = || {
+        let drawn = answers(&chat);
+        drawn.iter().filter(|text| *text == "Docked it.").count()
+    };
+    replies.accept_with(part("p1", 0, true, docked), |_| Kind::Chat);
+    assert_eq!(times_drawn(), 0);
+    replies.accept(end("p1", docked));
+    assert_eq!(times_drawn(), 1);
+    let checked = "[vy] I checked it too.";
+    replies.accept(ReplyEvent::Text {
+        turn: "p1".into(),
+        message: "p1-second".into(),
+        index: 0,
+        last: true,
+        text: checked.into(),
+    });
+    assert_eq!(times_drawn(), 1);
+    replies.accept(end("p1", checked));
+    assert_eq!(times_drawn(), 1);
+}
+
+#[test]
+fn a_marked_message_from_before_the_chat_started_is_never_drawn() {
+    let replies = Replies::default();
+    replies.accept_with(part("p1", 0, true, "[vy] [aloud] An old result."), |_| {
+        Kind::Typed
+    });
+    let voyager = Arc::new(StandIn::default());
+    let chat = Chat::start(Lines::default(), voyager, replies.clone());
+    replies.accept(end("p1", "[vy] [aloud] An old result."));
     assert!(answers(&chat).is_empty());
 }
 

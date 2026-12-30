@@ -1,13 +1,14 @@
 diff --git a/app/src/voice/reply.rs b/app/src/voice/reply.rs
-index 2105d6b0..e13b4d8d 100644
+index 8ea591f0f..28538e457 100644
 --- a/app/src/voice/reply.rs
 +++ b/app/src/voice/reply.rs
-@@ -69,7 +69,7 @@ impl Watcher {
-     ) -> Vec<Line> {
-         let mut lines = Vec::new();
-         let mut known: Option<Option<Standing>> = None;
--        for turn in turns.iter().filter(|turn| turn.kind == Kind::Spoken) {
-+        for turn in turns.iter() {
-             let unsaid: Vec<String> = self.unsaid(turn).map(str::to_owned).collect();
-             for id in unsaid {
-                 self.said.insert((turn.id.clone(), id.clone()));
+@@ -78,8 +78,7 @@ impl Watcher {
+ 
+     fn unsaid<'a>(&self, turn: &'a Turn) -> impl Iterator<Item = &'a Message> {
+         turn.finished().filter(move |message| {
+-            (turn.kind == Kind::Spoken || message.aloud.is_some())
+-                && !self.said.contains(&(turn.id.clone(), message.id.clone()))
++            !self.said.contains(&(turn.id.clone(), message.id.clone()))
+         })
+     }
+ 

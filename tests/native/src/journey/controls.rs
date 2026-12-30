@@ -692,6 +692,7 @@ pub(super) fn voice() -> Controls<super::voice::Case> {
         Control::of("voice-ack-drop", K::SmallTalkIsSent),
         Control::of("voice-sent-first", K::RequestSaysSentAfterTheSend),
         Control::of("voice-sent-on-refusal", K::RefusalIsInTheChat),
+        Control::of("voice-later-result", K::LaterResultIsHeard),
         Control::of("voice-kept-clip", K::BadClipIsRenderedAgain),
         Control::of("voice-trim-late", K::AcknowledgementIsPrompt),
         Control::of("voice-talk-over-auto", K::AutoKeepsTheMicrophonePaused),

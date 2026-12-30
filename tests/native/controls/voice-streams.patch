@@ -1,16 +1,16 @@
 diff --git a/app/src/voice/layer.rs b/app/src/voice/layer.rs
-index dec1cab0..f15c23e9 100644
+index 1d621261d..d162448a2 100644
 --- a/app/src/voice/layer.rs
 +++ b/app/src/voice/layer.rs
-@@ -397,10 +397,26 @@ impl Exchange<'_> {
+@@ -405,10 +405,26 @@ impl Exchange<'_> {
                  }
                  continue;
              }
 -            let Some(sounding) = self.start_reply(reply, Phase::Speaking) else {
-+            let Reply { text, label, first, rest } = reply;
++            let Reply { line, label, first, rest } = reply;
 +            let (none, nothing) = std::sync::mpsc::channel();
 +            drop(none);
-+            let only_first = Reply { text, label, first, rest: nothing };
++            let only_first = Reply { line, label, first, rest: nothing };
 +            let Some(sounding) = self.start_reply(only_first, Phase::Speaking) else {
                  continue;
              };

@@ -1,4 +1,4 @@
-use crate::spoken::{Kind, TurnLedger, has_reply_marker, strip_reply_marker};
+use crate::spoken::{Kind, TurnLedger, has_reply_marker, read_aloud, strip_reply_marker};
 use std::{
     collections::{BTreeMap, VecDeque},
     io::Write,
@@ -23,6 +23,7 @@ pub struct Message {
     pub id: String,
     pub text: String,
     pub complete: bool,
+    pub aloud: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -33,6 +34,21 @@ pub struct Turn {
     pub truncated: bool,
     pub kind: Kind,
     pub in_chat: bool,
+}
+
+impl Turn {
+    pub fn finished(&self) -> impl Iterator<Item = &Message> {
+        let whole = matches!(self.ending, Some(Ending::Stopped { .. }));
+        self.messages
+            .iter()
+            .filter(move |message| message.complete || whole)
+    }
+
+    pub fn marked(&self) -> impl Iterator<Item = (&Message, &str)> {
+        self.finished()
+            .filter(|_| self.kind != Kind::Spoken)
+            .filter_map(|message| Some((message, message.aloud.as_deref()?)))
+    }
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -354,7 +370,9 @@ impl Slot {
         let slot = match self.messages.iter().position(|seen| seen.id == message) {
             Some(slot) => slot,
             None => {
-                self.course.reopen();
+                if self.carries_on_with(&text) {
+                    self.course.reopen();
+                }
                 self.messages.push(Message {
                     id: message.into(),
                     ..Message::default()
@@ -381,6 +399,26 @@ impl Slot {
         }
     }
 
+    fn still_arriving(&self) -> Option<&str> {
+        let Some(Stopping::Text(whole)) = self.course.stopping() else {
+            return None;
+        };
+        let arrived = self
+            .messages
+            .iter()
+            .any(|message| message.text.trim_end() == whole.trim_end());
+        (!arrived).then_some(whole)
+    }
+
+    fn carries_on_with(&self, words: &str) -> bool {
+        match self.course.stopping() {
+            Some(Stopping::Failed(_)) => false,
+            _ => self
+                .still_arriving()
+                .is_none_or(|whole| !whole.contains(words)),
+        }
+    }
+
     fn marker_missed(&mut self) -> bool {
         let Some(Stopping::Text(text)) = self.course.stopping() else {
             return false;
@@ -397,12 +435,24 @@ impl Slot {
     }
 
     fn view(&self) -> Turn {
+        let said_at_the_stop = self
+            .messages
+            .last()
+            .zip(self.still_arriving())
+            .filter(|(message, whole)| !message.complete && whole.starts_with(&message.text));
         let messages: Vec<Message> = self
             .messages
             .iter()
-            .map(|message| Message {
-                text: strip_reply_marker(&message.text).into_owned(),
-                ..message.clone()
+            .map(|message| {
+                let text = match said_at_the_stop {
+                    Some((last, whole)) if last.id == message.id => whole,
+                    _ => &message.text,
+                };
+                Message {
+                    text: strip_reply_marker(text).into_owned(),
+                    aloud: read_aloud(text),
+                    ..message.clone()
+                }
             })
             .collect();
         let ending = match &self.course {
@@ -609,6 +659,63 @@ mod tests {
         let turn = only(&replies);
         assert_eq!(turn.messages.len(), 2);
         assert_eq!(turn.ending, stopped("second"));
+    }
+
+    #[test]
+    fn a_turn_whose_last_message_arrives_after_its_end_stays_ended() {
+        let replies = Replies::default();
+        replies.spoken_arrived("t1");
+        replies.accept_with(end("t1", "Docked it. Then renamed it."), |_| Kind::Spoken);
+        for (index, last, words) in [(1, true, "Then renamed it."), (0, false, "Docked it. ")] {
+            replies.accept(chunk("t1", "m1", index, last, words));
+            let turn = only(&replies);
+            assert_eq!(turn.ending, stopped("Docked it. Then renamed it."));
+            assert_eq!(turn.messages[0].text, "Docked it. Then renamed it.");
+            assert!(!replies.spoken_turn_running());
+        }
+    }
+
+    #[test]
+    fn a_turn_that_carries_on_with_the_words_it_ended_with_is_open_again() {
+        for opening in ["[vy] Done.\n\n", "[vy]\n", ""] {
+            let replies = Replies::default();
+            let first = "[vy] Done.\n\nThe build passed.";
+            replies.accept(chunk("t1", "m1", 0, true, first));
+            replies.accept(end("t1", first));
+            replies.accept(chunk("t1", "m2", 0, false, opening));
+            replies.accept(chunk("t1", "m2", 1, true, "The logs are clean."));
+            let turn = only(&replies);
+            assert_eq!(turn.ending, None, "{opening:?}");
+            assert!(turn.messages[1].text.ends_with("The logs are clean."));
+            assert!(!turn.messages[1].text.contains("The build passed."));
+        }
+    }
+
+    #[test]
+    fn a_message_that_arrives_after_its_turn_failed_leaves_it_failed() {
+        let replies = Replies::default();
+        replies.accept(ReplyEvent::TurnFailed {
+            turn: Some("t1".into()),
+            error: "rate_limit".into(),
+        });
+        replies.accept(chunk("t1", "m1", 0, true, "[vy] Reading it."));
+        let failed = Ending::Failed {
+            error: "rate_limit".into(),
+        };
+        assert_eq!(only(&replies).ending, Some(failed));
+    }
+
+    #[test]
+    fn a_message_cut_short_keeps_its_own_words_when_its_turn_ends_with_an_earlier_one() {
+        for earlier in ["Let me check.", "Two things are done."] {
+            for ending in [earlier, ""] {
+                let replies = Replies::default();
+                replies.accept(chunk("t1", "m1", 0, true, earlier));
+                replies.accept(chunk("t1", "m2", 0, false, "Two things are"));
+                replies.accept(end("t1", ending));
+                assert_eq!(only(&replies).messages[1].text, "Two things are");
+            }
+        }
     }
 
     #[test]

@@ -16,7 +16,8 @@ export class Chat {
     this.transition = 0;
     this.heights = {};
     this.observing = false;
-    this.pending = false;
+    this.outgoing = [];
+    this.sentAfter = undefined;
     this.state = null;
     this.error = "";
     this.input = ComposerState.new("Message Voyager");
@@ -58,25 +59,49 @@ export class Chat {
     cx.notify();
   }
   submit(cx) {
-    if (this.pending) return;
     const text = this.input.value();
     if (!text.trim()) return;
-    this.pending = true;
+    this.input.set_value("");
     this.error = "";
-    cx.spawn(async (task) => {
+    if (this.outgoing.push(text) === 1)
+      cx.spawn((task) => this.sendOutgoing(task));
+    cx.notify();
+  }
+  async sendOutgoing(task) {
+    while (this.outgoing.length) {
+      let refused = false;
+      this.sentAfter = this.lastUserMessage();
       try {
-        const result = await send({ operation: "send", text });
+        const result = await send({
+          operation: "send",
+          text: this.outgoing[0],
+        });
         if (result.delivery !== "accepted")
           this.error = result.error || "Request refused";
-        if (result.delivery !== "rejected" && this.input.value() === text)
-          this.input.set_value("");
+        refused = result.delivery === "rejected";
       } catch (error) {
         this.error = error instanceof Error ? error.message : String(error);
+        refused = true;
       }
-      this.pending = false;
+      if (refused) this.returnToComposer();
+      else {
+        this.state = await observe(null).catch(() => this.state);
+        this.outgoing.shift();
+      }
       task.notify();
-    });
-    cx.notify();
+    }
+  }
+  lastUserMessage() {
+    return this.state?.messages.findLast(({ role }) => role === "user")?.id;
+  }
+  waiting() {
+    const last = this.lastUserMessage();
+    const recorded = last && last !== this.sentAfter;
+    return this.outgoing.slice(recorded ? 1 : 0);
+  }
+  returnToComposer() {
+    const words = [...this.outgoing.splice(0), this.input.value()];
+    this.input.set_value(words.filter(Boolean).join(" "));
   }
   toggleView(colors) {
     return Button.new("chat-toggle")
@@ -138,7 +163,12 @@ export class Chat {
       .px(12)
       .py(4)
       .gap(10);
-    for (const message of this.state?.messages || []) {
+    const waiting = this.waiting().map((text, place) => ({
+      id: `waiting-${place}`,
+      role: "user",
+      text,
+    }));
+    for (const message of [...(this.state?.messages || []), ...waiting]) {
       messages.child(
         div()
           .flex()

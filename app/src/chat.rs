@@ -1,5 +1,5 @@
 use crate::{
-    replies::{Ending, Replies, Turn},
+    replies::{self, Ending, Replies, Turn},
     spoken,
     voice::parts::SendFailure,
     voyager_adapter::Voyager,
@@ -24,11 +24,16 @@ const BYTES_KEPT: usize = 192 * 1024;
 const FAILED: &str = "That didn't work.";
 const EMPTY: &str = "Type a message first.";
 
+fn message_key(turn: &Turn, message: &replies::Message) -> (String, String) {
+    (turn.id.clone(), message.id.clone())
+}
+
 #[derive(Default)]
 struct Record {
     snapshot: Snapshot,
     sent: bool,
     seen: HashSet<String>,
+    read_aloud: HashSet<(String, String)>,
 }
 
 impl Record {
@@ -60,6 +65,20 @@ impl Record {
         let mut drawn = false;
         let mut ended = false;
         for turn in turns {
+            let last_words = match &turn.ending {
+                Some(Ending::Stopped { text, .. }) => Some(text),
+                _ => None,
+            };
+            for (message, aloud) in turn.marked() {
+                if turn.in_chat && turn.ending.is_none() {
+                    continue;
+                }
+                let drawn_at_the_end = turn.in_chat && last_words == Some(&message.text);
+                if self.read_aloud.insert(message_key(turn, message)) && !drawn_at_the_end {
+                    self.push(next(), Role::Assistant, aloud.trim_end());
+                    drawn = true;
+                }
+            }
             let Some(ending) = &turn.ending else {
                 continue;
             };
@@ -81,6 +100,8 @@ impl Record {
         }
         self.seen
             .retain(|seen| turns.iter().any(|turn| &turn.id == seen));
+        self.read_aloud
+            .retain(|(seen, _)| turns.iter().any(|turn| &turn.id == seen));
         let running = turns
             .iter()
             .any(|turn| turn.in_chat && turn.ending.is_none());
@@ -167,12 +188,12 @@ pub struct Chat {
 impl Chat {
     pub fn start(lines: Lines, voyager: Arc<dyn Voyager>, replies: Replies) -> Self {
         lines.edit(|record| {
-            record.seen = replies
-                .snapshot()
-                .turns
-                .into_iter()
-                .map(|turn| turn.id)
+            let turns = replies.snapshot().turns;
+            record.read_aloud = turns
+                .iter()
+                .flat_map(|turn| turn.finished().map(|message| message_key(turn, message)))
                 .collect();
+            record.seen = turns.into_iter().map(|turn| turn.id).collect();
             false
         });
         let shared = Arc::downgrade(&lines.0);

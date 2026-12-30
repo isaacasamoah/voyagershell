@@ -11,6 +11,7 @@ pub const REPORTS: &str = "STAND_IN_REPORTS";
 pub const REPLY_MARKER: &str = "[vy]";
 pub const SPOKEN_REPLY: &str = "Docked on this fleet.\n\nThe Fleet was already open.";
 pub const TYPED_REPLY: &str = "Typed reply must stay silent.";
+pub const LATER_RESULT: &str = "The core is running again.";
 pub const SLOW_REPLY: &str = "The build crew is running the tests.";
 pub const QUEUED_REPLY: &str = "And the rest is done.";
 pub const BLOCKED_REPLY: &str = "The second program is stopped.";
@@ -31,6 +32,7 @@ const BLOCKED_WORDS: [&str; 2] = ["stop", "program"];
 const ESCAPE_IGNORED_WORD: &str = "tests";
 const BLOCKED_AT_THE_NEXT_TURN_END_WORD: &str = "fail";
 const LONG_TURN_WORD: &str = "captain";
+const LATER_RESULT_WORD: &str = "restart";
 const TRACE_VARIABLE: &str = "VOYAGER_VOICE_TRACE";
 const TURN_END_MARK: &str = "\"event\":\"utterance-ended\"";
 const TRACE_LOOK: Duration = Duration::from_millis(10);
@@ -724,6 +726,14 @@ pub fn run() -> i32 {
                         &line,
                         spoken_reply(&line),
                     );
+                    if has_all(&line, &[LATER_RESULT_WORD]) {
+                        turn(
+                            &settings,
+                            &format!("later-{number}"),
+                            "An agent's report",
+                            &format!("[aloud] {LATER_RESULT}"),
+                        );
+                    }
                     println!("Stand-in {AGENT_NAME} heard: {line}");
                     report("idle");
                     continue;

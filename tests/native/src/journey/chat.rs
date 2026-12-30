@@ -193,6 +193,10 @@ fn ends_with(chat: &Chat, lines: &[&str]) -> bool {
 
 fn type_draft(native: &Native, text: &str) -> Result<Option<String>> {
     native.click(&Target::CHAT_COMPOSER)?;
+    type_on(native, text)
+}
+
+fn type_on(native: &Native, text: &str) -> Result<Option<String>> {
     native.type_text(text)?;
     native.settle(
         "the composer holding the typed text",
@@ -219,6 +223,12 @@ fn clear_draft(native: &Native, draft: &str) -> Result<()> {
 
 pub(super) fn send(native: &Native, text: &str) -> Result<Option<String>> {
     let draft = type_draft(native, text)?;
+    native.press(Key::Return)?;
+    Ok(draft)
+}
+
+pub(super) fn send_without_clicking(native: &Native, text: &str) -> Result<Option<String>> {
+    let draft = type_on(native, text)?;
     native.press(Key::Return)?;
     Ok(draft)
 }

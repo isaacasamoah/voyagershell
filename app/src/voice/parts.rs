@@ -1,7 +1,8 @@
 use crate::{
     voice::audio_io::{Capture, Playing, SpeechDetector},
+    voice::reply::Line,
     voice::silero::Silero,
-    voice::speech::{Clip, Phrase, SpokenText},
+    voice::speech::{Clip, Phrase},
 };
 use std::{
     collections::VecDeque,
@@ -50,7 +51,7 @@ pub(crate) type Rendered = Result<(Clip, String), String>;
 pub(crate) const RATE_CHANGED: &str = "The voice engine changed its sample rate within a reply";
 
 pub(crate) struct Reply {
-    pub text: Option<SpokenText>,
+    pub line: Line,
     pub label: String,
     pub first: (Clip, String),
     pub rest: Receiver<Rendered>,
@@ -78,6 +79,14 @@ impl Waiting {
 
     pub fn all(&self) -> Vec<Reply> {
         self.queue().drain(..).collect()
+    }
+
+    pub fn take(&self, which: impl Fn(&Line) -> bool) -> Vec<Reply> {
+        let mut queue = self.queue();
+        let (taken, kept): (Vec<Reply>, Vec<Reply>) =
+            queue.drain(..).partition(|reply| which(&reply.line));
+        queue.extend(kept);
+        taken
     }
 }
 

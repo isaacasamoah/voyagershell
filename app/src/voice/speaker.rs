@@ -3,7 +3,7 @@ use crate::{
     voice::adapter::{Event, Seam},
     voice::parts::{Rendered, Reply, Trace, Waiting},
     voice::reply::{Line, Watcher},
-    voice::speech::{CUT_AT_LIMIT, Kept, Phrase, Speaking},
+    voice::speech::{CUT_AT_LIMIT, Kept, Phrase, Speaking, SpokenText},
     voyager_adapter::Voyager,
 };
 use std::{
@@ -47,7 +47,7 @@ pub(crate) fn spawn(parts: Parts) {
                 }
             });
             for line in lines {
-                say(&parts, &line);
+                say(&parts, line);
             }
         }
     });
@@ -55,7 +55,7 @@ pub(crate) fn spawn(parts: Parts) {
 
 fn clip_of(parts: &Parts, line: &Line) -> Rendered {
     match line {
-        Line::Reply { text, .. } => {
+        Line::Reply { text, .. } | Line::ReadAloud(text) => {
             let piece = text
                 .pieces()
                 .next()
@@ -81,8 +81,7 @@ fn kept(parts: &Parts, phrase: Phrase) -> Rendered {
 
 fn rest_of(parts: &Parts, line: &Line) -> Receiver<Rendered> {
     let (send, receive) = mpsc::channel();
-    if let Line::Reply { text, .. } = line {
-        let text = text.clone();
+    if let Some(text) = line.text().cloned() {
         let speaking = parts.speaking.clone();
         let seam = parts.seam.clone();
         let trace = parts.trace.clone();
@@ -112,39 +111,36 @@ pub(crate) fn unspoken(seam: &Seam, trace: &Trace, text: &str) {
     seam.report(Event::Chat(text.to_owned()));
 }
 
-fn say(parts: &Parts, line: &Line) {
-    let text = match line {
-        Line::Reply { text, .. } => Some(text),
-        Line::Said(_) => None,
-    };
+fn say(parts: &Parts, line: Line) {
     if !parts.seam.is_on() {
-        if let Some(text) = text {
-            unspoken(&parts.seam, &parts.trace, text.as_str());
+        if let Some(text) = line.for_the_chat() {
+            unspoken(&parts.seam, &parts.trace, text);
         }
         return;
     }
-    if text.is_some_and(|text| text.cut_at_limit()) {
+    if line.text().is_some_and(SpokenText::cut_at_limit) {
         eprintln!("{CUT_AT_LIMIT}");
     }
-    let first = match clip_of(parts, line) {
+    let first = match clip_of(parts, &line) {
         Ok(first) => first,
         Err(reason) => {
             eprintln!("The reply could not be spoken: {reason}");
-            if let Some(text) = text {
-                unspoken(&parts.seam, &parts.trace, text.as_str());
+            if let Some(text) = line.for_the_chat() {
+                unspoken(&parts.seam, &parts.trace, text);
             }
             return;
         }
     };
-    let label = match text {
+    let label = match line.text() {
         Some(text) => text.as_str().to_owned(),
         None => first.1.clone(),
     };
+    let rest = rest_of(parts, &line);
     parts.waiting.push(Reply {
-        text: text.cloned(),
+        line,
         label,
         first,
-        rest: rest_of(parts, line),
+        rest,
     });
 }
 
@@ -153,7 +149,7 @@ mod tests {
     use super::*;
     use crate::{
         voice::adapter::{Phase, Shared},
-        voice::speech::{Clip, Fault, Phrase, Piece, SpokenText, Standing},
+        voice::speech::{Clip, Fault, Phrase, Piece, Standing},
     };
     use std::{
         path::PathBuf,
@@ -322,7 +318,7 @@ mod tests {
         assert_eq!(queued.len(), 1);
         let reply = queued.into_iter().next().unwrap();
         assert_eq!(
-            reply.text.as_ref().map(SpokenText::as_str),
+            reply.line.for_the_chat(),
             Some("One two. Three four five! Six?")
         );
         assert_eq!(
