@@ -4,7 +4,7 @@ use std::{
     fs,
     path::{Path, PathBuf},
 };
-use voyager_app::content::install::{Absent, Shipped};
+use voyager_app::content::install::Shipped;
 use voyager_app::folders::{cache_folder, runtime_folder};
 
 const FILES: &[(&str, &[u8])] = &[
@@ -248,6 +248,18 @@ const FILES: &[(&str, &[u8])] = &[
         "themes/voyager.json",
         include_bytes!("../themes/voyager.json").as_slice(),
     ),
+    (
+        "vessels/git-graph/vessel.json",
+        include_bytes!("../../content/vessels/git-graph/vessel.json").as_slice(),
+    ),
+    (
+        "vessels/git-graph/main.js",
+        include_bytes!("../../content/vessels/git-graph/main.js").as_slice(),
+    ),
+    (
+        "vessels/git-graph/commits.js",
+        include_bytes!("../../content/vessels/git-graph/commits.js").as_slice(),
+    ),
 ];
 
 pub enum StandardCanvas {
@@ -384,11 +396,7 @@ impl Drop for Fallback {
 pub fn files() -> Vec<Shipped<'static>> {
     FILES
         .iter()
-        .map(|(path, bytes)| Shipped {
-            path,
-            bytes,
-            absent: Absent::Write,
-        })
+        .map(|(path, bytes)| Shipped { path, bytes })
         .collect()
 }
 

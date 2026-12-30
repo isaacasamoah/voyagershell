@@ -1,6 +1,6 @@
 use super::terminal_start::{CreatedTerminal, Owned, start_terminal};
 use super::{Message, Owner, Start};
-use crate::core::Error;
+use crate::core::{Error, OPERATION};
 use crate::core_shapes::RunParams;
 use crate::core_state::RefusalKind;
 use crate::layout_store::{rejected, save};
@@ -353,7 +353,7 @@ impl Owner {
             .ok_or_else(|| rejected("Voyager's Vessel is missing".into()))?;
         if let Some(operation) = &vessel.start_pending {
             return Err(Error::Uncertain(format!(
-                "Voyager start {operation} is unconfirmed; inspect Core terminals with voyager-operation={operation}. No start was repeated"
+                "Voyager start {operation} is unconfirmed; inspect Core terminals with {OPERATION}={operation}. No start was repeated"
             )));
         }
         let agent = voyager::agent::of(vessel.launch.as_ref());

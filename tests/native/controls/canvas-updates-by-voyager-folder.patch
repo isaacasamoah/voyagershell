@@ -2,7 +2,7 @@ diff --git a/app/src/client/terminal_start.rs b/app/src/client/terminal_start.rs
 --- a/app/src/client/terminal_start.rs
 +++ b/app/src/client/terminal_start.rs
 @@ -145,7 +145,7 @@ pub(super) fn start_with(
-             "Terminal start {pending} is unconfirmed. Inspect Core terminals with voyager-operation={pending}; no start was repeated"
+             "Terminal start {pending} is unconfirmed. Inspect Core terminals with {OPERATION}={pending}; no start was repeated"
          )));
      }
 -    let cwd = target.cwd.clone();

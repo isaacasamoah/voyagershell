@@ -152,6 +152,7 @@ impl Client {
                 .as_deref()
                 .map_or_else(Binding::unbound, Binding::load),
             restart: super::Restart::new(replies),
+            turns: Default::default(),
             identity: format!(
                 "{}-{}",
                 std::process::id(),
@@ -389,6 +390,15 @@ impl Owner {
                 result,
             } => self.close_done(&request, scope.as_ref(), &reply, result),
             Message::CoreReported => (),
+            Message::Core(call) => call(self.core.as_mut().map_err(|error| error.clone())),
+            Message::Beside {
+                vessel,
+                find,
+                reply,
+            } => {
+                let _ = reply.try_send(find(&self.layout, &vessel));
+            }
+            Message::Adopt(labelled) => self.adoptions.found([*labelled]),
             Message::RefreshActivity { reply } => {
                 self.subscription.refresh(
                     &mut self.core,
@@ -410,6 +420,10 @@ impl Owner {
             }
             Message::ClosedAmong { asked, reply } => {
                 let _ = reply.try_send(crate::panels::closed_among(&self.layout, asked));
+            }
+            Message::VesselCwd { id, reply } => {
+                let vessel = self.layout.vessels.iter().find(|vessel| vessel.id == id);
+                let _ = reply.try_send(vessel.map(|vessel| vessel.cwd.clone()));
             }
             Message::ContextFacts { reply } => {
                 let _ = reply.try_send(crate::context::capture(

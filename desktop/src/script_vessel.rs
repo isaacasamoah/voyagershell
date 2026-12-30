@@ -1,4 +1,5 @@
 use std::{
+    future::Future,
     path::{Path, PathBuf},
     rc::Rc,
     time::{Duration, Instant},
@@ -11,18 +12,29 @@ use gpui::{
     WeakFocusHandle, Window, div, px, relative, rgb,
 };
 use gpui_shell::{
-    ComponentRegistry, EngineLimits, FrozenComponentRegistry, Refusal, ScriptView, ShellRuntime,
-    policy::Policy,
+    ComponentRegistry, EngineLimits, FrozenComponentRegistry, HostError, HostModule, HostValue,
+    Refusal, ScriptView, ShellRuntime, policy::Policy,
 };
-use voyager_app::content::{ENTRY, VesselPackage, read_script_package};
+use voyager_app::{
+    client::Client,
+    content::{ENTRY, VesselPackage, read_script_package},
+    launch::reading::Reads,
+};
 use voyager_contract::{VesselId, inspection::Role, operations};
 
 use crate::{
     bridge::{Bridge, object},
     inspect,
     load_guard::LoadGuard,
+    on_screen::OnScreenWatch,
     source_snapshot::source_snapshot,
 };
+
+use programs::Programs;
+use readings::Readings;
+
+mod programs;
+mod readings;
 
 const WATCH_EVERY: Duration = Duration::from_millis(250);
 const CALL_LIMIT: Duration = Duration::from_secs(1);
@@ -56,6 +68,8 @@ impl Source {
 struct Running {
     view: Entity<ScriptView>,
     engine: Rc<ShellRuntime>,
+    readings: Option<Rc<Readings>>,
+    _programs: Rc<Programs>,
     struck: u32,
     struck_at: Instant,
 }
@@ -65,6 +79,24 @@ struct RestingFromStart(bool);
 
 impl Global for RestingFromStart {}
 
+struct AppReads(Reads);
+
+impl Global for AppReads {}
+
+fn app_reads(cx: &mut App) -> Reads {
+    if !cx.has_global::<AppReads>() {
+        let reads = Reads::default();
+        let quitting = reads.clone();
+        cx.on_app_quit(move |_| {
+            quitting.end();
+            std::future::ready(())
+        })
+        .detach();
+        cx.set_global(AppReads(reads));
+    }
+    cx.global::<AppReads>().0.clone()
+}
+
 fn components() -> Result<FrozenComponentRegistry> {
     let mut registry =
         ComponentRegistry::new(gpui_shell::COMPONENT_REGISTRY_API_VERSION, "voyager_native")?;
@@ -73,11 +105,24 @@ fn components() -> Result<FrozenComponentRegistry> {
     Ok(registry.freeze()?)
 }
 
-fn policy(package: &VesselPackage, focus: &FocusHandle) -> Result<Policy> {
+fn vessel_module(
+    of: &ScriptVessel,
+    package: &VesselPackage,
+    readings: &Rc<Readings>,
+    programs: &Rc<Programs>,
+) -> Result<HostModule, HostError> {
     let data = object(&package.data);
+    let folder = of.cwd.clone();
+    let shown = of.shown.clone();
     let vessel = Bridge::new(&operations::VESSEL)
         .function("data", move |_| Ok(data.clone()))
-        .finish()?;
+        .function("folder", move |_| Ok(HostValue::from(folder.as_str())))
+        .function("visible", move |_| Ok(HostValue::from(shown.now())));
+    let vessel = readings::bind(vessel, readings);
+    programs::bind(vessel, programs).finish()
+}
+
+fn policy(vessel: HostModule, focus: &FocusHandle) -> Result<Policy> {
     Ok(Policy::new()
         .with_focus_scope(focus.clone())
         .with_host_module(vessel)?)
@@ -85,9 +130,8 @@ fn policy(package: &VesselPackage, focus: &FocusHandle) -> Result<Policy> {
 
 impl Running {
     fn start(
-        folder: &Path,
+        of: &ScriptVessel,
         source: &Source,
-        focus: &FocusHandle,
         window: &mut Window,
         cx: &mut App,
     ) -> Result<Self, String> {
@@ -97,15 +141,20 @@ impl Running {
             .map_err(|error| format!("{error:#}"))?;
         engine.set_limits(limits(1));
         engine.set_editor_files(false);
-        let view = read_script_package(folder)
+        let readings = Rc::new(Readings::new(app_reads(cx)));
+        let programs = Rc::new(Programs::new(of.client.clone(), of.id.clone()));
+        let view = read_script_package(&of.folder)
             .map_err(anyhow::Error::msg)
-            .and_then(|package| policy(&package, focus))
-            .and_then(|policy| Self::mount(&engine, folder, policy, window, cx))
+            .and_then(|package| Ok(vessel_module(of, &package, &readings, &programs)?))
+            .and_then(|vessel| policy(vessel, &of.focus))
+            .and_then(|policy| Self::mount(&engine, &of.folder, policy, window, cx))
             .map_err(|error| format!("{error:#}"))?;
         engine.set_limits(limits(STRIKES));
         Ok(Self {
             view,
             engine,
+            readings: Some(readings),
+            _programs: programs,
             struck: 0,
             struck_at: Instant::now(),
         })
@@ -135,6 +184,9 @@ impl Running {
     }
 
     fn recount(&mut self) -> bool {
+        if self.engine.retirement().is_some() {
+            drop(self.readings.take());
+        }
         let struck = self.engine.strikes();
         if struck != self.struck {
             self.struck = struck;
@@ -154,7 +206,10 @@ impl Running {
 
 pub(crate) struct ScriptVessel {
     id: VesselId,
+    client: Client,
     folder: PathBuf,
+    cwd: String,
+    shown: OnScreenWatch,
     focus: FocusHandle,
     standing_in_for: Option<WeakFocusHandle>,
     running: Option<Running>,
@@ -164,8 +219,16 @@ pub(crate) struct ScriptVessel {
     _watch: Task<()>,
 }
 
-fn watch(folder: PathBuf, cx: &mut Context<ScriptVessel>) -> Task<()> {
+fn watch(
+    folder: PathBuf,
+    cwd: impl Future<Output = String> + 'static,
+    cx: &mut Context<ScriptVessel>,
+) -> Task<()> {
     cx.spawn(async move |vessel, cx| {
+        let cwd = cwd.await;
+        if vessel.update(cx, |vessel, _| vessel.cwd = cwd).is_err() {
+            return;
+        }
         let mut previous = None;
         loop {
             let read = {
@@ -202,17 +265,27 @@ fn stopped_words(last: Refusal, problem: Option<&str>) -> String {
 }
 
 impl ScriptVessel {
-    pub(crate) fn new(id: VesselId, folder: PathBuf, cx: &mut Context<Self>) -> Self {
+    pub(crate) fn new(
+        id: VesselId,
+        folder: PathBuf,
+        cwd: impl Future<Output = String> + 'static,
+        shown: OnScreenWatch,
+        client: Client,
+        cx: &mut Context<Self>,
+    ) -> Self {
         Self {
             id,
+            client,
             folder: folder.clone(),
+            cwd: String::new(),
+            shown,
             focus: cx.focus_handle(),
             standing_in_for: None,
             running: None,
             latest: None,
             waiting: false,
             problem: None,
-            _watch: watch(folder, cx),
+            _watch: watch(folder, cwd, cx),
         }
     }
 
@@ -240,7 +313,7 @@ impl ScriptVessel {
         self.waiting = false;
         let began = Instant::now();
         let typed_in = window.focused(cx);
-        match Running::start(&self.folder, source, &self.focus, window, cx) {
+        match Running::start(self, source, window, cx) {
             Ok(running) => {
                 self.running = Some(running);
                 self.problem = None;

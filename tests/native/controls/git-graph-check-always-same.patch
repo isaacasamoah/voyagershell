@@ -1,0 +1,12 @@
+diff --git a/content/vessels/git-graph/main.js b/content/vessels/git-graph/main.js
+--- a/content/vessels/git-graph/main.js
++++ b/content/vessels/git-graph/main.js
+@@ -125,7 +125,7 @@ export default class GitGraph extends View {
+     const check = await this.git(CHECK);
+     if (this.turn !== turn) return;
+     const checked = succeeded(check) ? check.output : null;
+-    if (checked && checked === this.checked) return this.freshenAges(cx);
++    if (this.checked) return this.freshenAges(cx);
+     const shown = listing(await this.git(LOG));
+     if (this.turn !== turn) return;
+     this.checked = shown.failure ? null : checked;

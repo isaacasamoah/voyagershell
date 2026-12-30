@@ -223,7 +223,7 @@ contexts:
 terms:
   - term: Core
     context: core-adapter
-    meaning: 'Herdr Core, the external process that owns terminals, screens and processes. Voyager never supervises a process itself.'
+    meaning: 'Herdr Core, the external process that owns terminals, screens and processes. Voyager never supervises the processes of a Core terminal itself.'
     code: [CoreTerminalId]
   - term: Core session
     context: core-adapter
@@ -234,7 +234,7 @@ terms:
     code: [CoreTerminalId]
   - term: Program
     context: core-adapter
-    meaning: 'What Core runs in a Core terminal, such as a shell or a coding agent.'
+    meaning: 'What Core runs in a Core terminal, such as a shell or a coding agent. A script Vessel also reads a program that the app runs itself, and that program ends with the version of the script that asked.'
     code: [AgentProgram]
   - term: Queue
     context: application-queue

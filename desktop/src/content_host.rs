@@ -1,14 +1,16 @@
 use std::{cell::RefCell, collections::HashMap, rc::Rc};
 
 use gpui::{
-    AnyElement, AnyView, App, AppContext as _, ElementId, IntoElement as _, ParentElement as _,
+    AnyElement, AnyView, App, AppContext as _, IntoElement as _, ParentElement as _,
     StyleRefinement, Styled as _, Window, div,
 };
 use gpui_shell::{HostError, HostModule, HostValue};
 use voyager_app::{client::Client, content::InstalledType};
 use voyager_contract::{VesselId, operations};
 
-use crate::{bridge::Bridge, manifest_view::ManifestView, script_vessel::ScriptVessel};
+use crate::{
+    bridge::Bridge, manifest_view::ManifestView, on_screen::OnScreen, script_vessel::ScriptVessel,
+};
 
 #[derive(Clone, Copy, PartialEq)]
 enum Found {
@@ -31,7 +33,7 @@ struct Opened {
     type_id: String,
     found: Found,
     view: AnyView,
-    shown: Rc<()>,
+    shown: OnScreen,
 }
 
 pub(crate) fn kept(view: AnyView, window: &Window) -> AnyElement {
@@ -85,7 +87,7 @@ impl Host {
         self.opened
             .borrow()
             .values()
-            .any(|opened| opened.found == Found::Script && Rc::strong_count(&opened.shown) > 1)
+            .any(|opened| opened.found == Found::Script && opened.shown.watch().now())
     }
 
     pub(crate) fn look_up_again(&self) {
@@ -112,9 +114,7 @@ impl Host {
         let Opened {
             found, view, shown, ..
         } = &opened[&id];
-        window.with_global_id(ElementId::Name(id.into()), |element, window| {
-            window.with_element_state(element, |_: Option<Rc<()>>, _| ((), shown.clone()));
-        });
+        shown.mark(id, window);
         if drawn_before && *found == Found::Script {
             kept(view.clone(), window)
         } else {
@@ -127,9 +127,15 @@ impl Host {
         let client = self.client.clone();
         let installed = self.client.vessel_types().installed(type_id);
         let found = Found::of(&installed);
+        let shown = OnScreen::default();
         let view: AnyView = match installed {
             Ok(InstalledType::Script(folder)) => {
-                cx.new(|cx| ScriptVessel::new(vessel, folder, cx)).into()
+                let workspace = client.clone();
+                let of = vessel.clone();
+                let cwd = async move { workspace.vessel_cwd(of).await.unwrap_or_default() };
+                let shown = shown.watch();
+                cx.new(|cx| ScriptVessel::new(vessel, folder, cwd, shown, client, cx))
+                    .into()
             }
             Ok(InstalledType::Manifest(manifest)) => cx
                 .new(|cx| ManifestView::new(vessel, Ok(*manifest), client, cx))
@@ -142,7 +148,7 @@ impl Host {
             type_id: type_id.to_owned(),
             found,
             view,
-            shown: Rc::default(),
+            shown,
         };
         self.opened.borrow_mut().insert(id, opened);
         self.drop_closed(cx);

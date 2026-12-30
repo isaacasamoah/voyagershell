@@ -10,7 +10,7 @@ use std::{
     time::Duration,
 };
 use voyager_contract::administrator::{ProcessRequest, ProcessResponse};
-use voyager_contract::{Action, Context, CoreTerminalId, Request, Response, VesselId};
+use voyager_contract::{Action, Context, CoreTerminalId, Layout, Request, Response, VesselId};
 
 mod core_calls;
 mod owner;
@@ -21,7 +21,9 @@ pub use ready::FirstConnect;
 mod reply;
 mod restart;
 mod service;
+mod started;
 mod terminal_start;
+mod turns;
 use crate::activity::Activity;
 use crate::front_door::{Claim, Envelope, WAITING};
 use crate::layout_store::rejected;
@@ -47,6 +49,13 @@ pub struct WorkspaceNotice {
 }
 
 enum Message {
+    Core(turns::CoreCall),
+    Beside {
+        vessel: VesselId,
+        find: fn(&Layout, &VesselId) -> Result<voyager_contract::place::Place, String>,
+        reply: async_channel::Sender<Result<voyager_contract::place::Place, String>>,
+    },
+    Adopt(Box<crate::activity::Labelled>),
     CloseDone {
         request: Request,
         scope: Option<Context>,
@@ -72,6 +81,10 @@ enum Message {
     ClosedAmong {
         asked: Vec<VesselId>,
         reply: async_channel::Sender<Vec<VesselId>>,
+    },
+    VesselCwd {
+        id: VesselId,
+        reply: async_channel::Sender<Option<String>>,
     },
     ContextFacts {
         reply: async_channel::Sender<Result<voyager_contract::context::Facts, String>>,
@@ -246,12 +259,16 @@ impl Message {
             | Self::WorktreeRemoveReady { .. }
             | Self::WorktreeDone { .. } => return true,
             Self::CoreReported
+            | Self::Core(_)
+            | Self::Beside { .. }
+            | Self::Adopt(_)
             | Self::RefreshActivity { .. }
             | Self::Subscribed
             | Self::RemovalListed { .. }
             | Self::Relisted { .. }
             | Self::Launches { .. }
             | Self::ClosedAmong { .. }
+            | Self::VesselCwd { .. }
             | Self::ContextFacts { .. }
             | Self::WorkspaceObservation { .. }
             | Self::WorkspaceChanges { .. }
@@ -303,8 +320,11 @@ pub fn open_profile(
     files: &[crate::content::Shipped],
 ) -> Result<OpenedProfile, String> {
     let lock = crate::profile_lock::ProfileLock::hold(profile)?;
-    let (installed, owner) = crate::content::install_and_open(profile, files)
-        .map_err(|error| format!("{}: {error}", profile.display()))?;
+    let (installed, owner) =
+        crate::content::install_and_open(profile, files).map_err(|error| error.to_string())?;
+    for (package, error) in &installed.left_out {
+        eprintln!("{package} was left as it is: {error}");
+    }
     if let Err(error) = crate::profile_agents::write(profile) {
         eprintln!("AGENTS.md was not written: {error}");
     }
@@ -340,6 +360,7 @@ pub struct Client {
     settings: crate::settings::Store,
     binding: crate::voyager::binding::Binding,
     restart: Restart,
+    turns: turns::Turns,
 }
 
 impl Client {
@@ -618,6 +639,15 @@ impl Client {
             .recv()
             .await
             .map_err(|_| "Workspace layout read was not confirmed".to_owned())
+    }
+
+    pub async fn vessel_cwd(&self, id: VesselId) -> Option<String> {
+        let (reply, receive) = async_channel::bounded(1);
+        self.sender
+            .send(Message::VesselCwd { id, reply })
+            .await
+            .ok()?;
+        receive.recv().await.ok()?
     }
 
     pub async fn context_facts(&self) -> Result<voyager_contract::context::Facts, String> {

@@ -479,6 +479,254 @@
           "parameters": [],
           "returns": "object"
         }
+      },
+      {
+        "name": "folder",
+        "shape": {
+          "kind": "sync",
+          "parameters": [],
+          "returns": "text"
+        }
+      },
+      {
+        "name": "visible",
+        "shape": {
+          "kind": "sync",
+          "parameters": [],
+          "returns": "bool"
+        }
+      },
+      {
+        "name": "read",
+        "shape": {
+          "kind": "sync",
+          "parameters": [
+            {
+              "name": "program",
+              "ty": "text",
+              "maxBytes": null
+            },
+            {
+              "name": "args",
+              "ty": {
+                "list": "text"
+              },
+              "maxBytes": null
+            },
+            {
+              "name": "folder",
+              "ty": "text",
+              "maxBytes": null
+            }
+          ],
+          "returns": "text"
+        }
+      },
+      {
+        "name": "output",
+        "shape": {
+          "kind": "async",
+          "parameters": [
+            {
+              "name": "id",
+              "ty": "text",
+              "maxBytes": null
+            }
+          ],
+          "returns": {
+            "record": [
+              {
+                "name": "output",
+                "ty": "text"
+              },
+              {
+                "name": "error",
+                "ty": "text"
+              },
+              {
+                "name": "end",
+                "ty": "life"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "name": "cancel",
+        "shape": {
+          "kind": "sync",
+          "parameters": [
+            {
+              "name": "id",
+              "ty": "text",
+              "maxBytes": null
+            }
+          ],
+          "returns": "void"
+        }
+      },
+      {
+        "name": "start",
+        "shape": {
+          "kind": "async",
+          "parameters": [
+            {
+              "name": "program",
+              "ty": "text",
+              "maxBytes": null
+            },
+            {
+              "name": "args",
+              "ty": {
+                "list": "text"
+              },
+              "maxBytes": null
+            },
+            {
+              "name": "folder",
+              "ty": "text",
+              "maxBytes": null
+            }
+          ],
+          "returns": {
+            "record": [
+              {
+                "name": "id",
+                "ty": "text"
+              },
+              {
+                "name": "program",
+                "ty": "text"
+              },
+              {
+                "name": "args",
+                "ty": {
+                  "list": "text"
+                }
+              },
+              {
+                "name": "folder",
+                "ty": "text"
+              },
+              {
+                "name": "life",
+                "ty": "life"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "name": "programs",
+        "shape": {
+          "kind": "async",
+          "parameters": [],
+          "returns": {
+            "list": {
+              "record": [
+                {
+                  "name": "id",
+                  "ty": "text"
+                },
+                {
+                  "name": "program",
+                  "ty": "text"
+                },
+                {
+                  "name": "args",
+                  "ty": {
+                    "list": "text"
+                  }
+                },
+                {
+                  "name": "folder",
+                  "ty": "text"
+                },
+                {
+                  "name": "life",
+                  "ty": "life"
+                }
+              ]
+            }
+          }
+        }
+      },
+      {
+        "name": "ended",
+        "shape": {
+          "kind": "async",
+          "parameters": [
+            {
+              "name": "id",
+              "ty": "text",
+              "maxBytes": null
+            }
+          ],
+          "returns": "life"
+        }
+      },
+      {
+        "name": "text",
+        "shape": {
+          "kind": "async",
+          "parameters": [
+            {
+              "name": "id",
+              "ty": "text",
+              "maxBytes": null
+            }
+          ],
+          "returns": "text"
+        }
+      },
+      {
+        "name": "forget",
+        "shape": {
+          "kind": "async",
+          "parameters": [
+            {
+              "name": "id",
+              "ty": "text",
+              "maxBytes": null
+            }
+          ],
+          "returns": "void"
+        }
+      },
+      {
+        "name": "show",
+        "shape": {
+          "kind": "async",
+          "parameters": [
+            {
+              "name": "id",
+              "ty": "text",
+              "maxBytes": null
+            }
+          ],
+          "returns": "life"
+        }
+      },
+      {
+        "name": "openTerminal",
+        "shape": {
+          "kind": "async",
+          "parameters": [
+            {
+              "name": "folder",
+              "ty": "text",
+              "maxBytes": null
+            },
+            {
+              "name": "command",
+              "ty": {
+                "list": "text"
+              },
+              "maxBytes": null
+            }
+          ],
+          "returns": "void"
+        }
       }
     ]
   }

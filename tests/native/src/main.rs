@@ -760,6 +760,14 @@ const SOURCES: &[(&str, &[u8])] = &[
         "src/journey/vessel_script.rs",
         include_bytes!("journey/vessel_script.rs"),
     ),
+    (
+        "src/journey/vessel_programs.rs",
+        include_bytes!("journey/vessel_programs.rs"),
+    ),
+    (
+        "src/journey/git_graph.rs",
+        include_bytes!("journey/git_graph.rs"),
+    ),
     ("src/journey/layout.rs", include_bytes!("journey/layout.rs")),
     (
         "src/journey/starting_and_switching_builds.rs",

@@ -19,6 +19,7 @@ pub mod layout_document;
 pub mod observation;
 pub mod operations;
 pub mod place;
+pub mod program;
 pub mod reply;
 pub mod settings;
 pub mod socket;

@@ -12,6 +12,7 @@ use std::{
 pub(crate) enum Answer {
     Refuse(&'static str),
     Hold,
+    Lose,
 }
 
 type Behave = Box<dyn FnMut(&str, &Value, usize) -> Option<Answer> + Send>;
@@ -106,12 +107,16 @@ fn serve(
         let params = request["params"].clone();
         let count = counts.entry(method.into()).or_default();
         *count += 1;
-        let Some(sender) = replies.lock().unwrap().remove(&id) else {
+        let Some(sender) = replies.lock().unwrap().get(&id).cloned() else {
             continue;
         };
         let mut world = world.lock().unwrap();
         world.log.push((method.into(), params.clone()));
-        match behave(method, &params, *count) {
+        let behaved = behave(method, &params, *count);
+        if !matches!(behaved, Some(Answer::Hold)) {
+            replies.lock().unwrap().remove(&id);
+        }
+        match behaved {
             Some(Answer::Hold) => world.held.push(Held {
                 id,
                 method: method.into(),
@@ -119,6 +124,7 @@ fn serve(
                 sender,
             }),
             Some(Answer::Refuse(kind)) => drop(sender.send(refusal(id, kind))),
+            Some(Answer::Lose) => drop(answer(&mut world, id, method, &params)),
             None => drop(sender.send(answer(&mut world, id, method, &params))),
         }
     }
@@ -170,9 +176,42 @@ fn perform(world: &mut World, method: &str, params: &Value) -> Result<Value, &'s
         "terminal.run" => {
             let address = format!("t{}", world.terminals.len() + 1);
             let mut started = terminal(&address, "live", None);
-            started["labels"] = params["labels"].clone();
+            for field in ["labels", "argv", "cwd"] {
+                if !params[field].is_null() {
+                    started[field] = params[field].clone();
+                }
+            }
             world.terminals.push(started.clone());
             Ok(started)
+        }
+        "terminal.label" => {
+            let found = world
+                .terminals
+                .iter_mut()
+                .find(|item| item["address"] == params["terminal"])
+                .ok_or("not_found")?;
+            for (name, value) in params["labels"].as_object().into_iter().flatten() {
+                found["labels"][name] = value.clone();
+            }
+            Ok(found.clone())
+        }
+        "terminal.kill" => {
+            let found = world
+                .terminals
+                .iter_mut()
+                .find(|item| item["address"] == params["terminal"])
+                .ok_or("not_found")?;
+            end(found);
+            Ok(found.clone())
+        }
+        "terminal.read" => {
+            let found = world
+                .terminals
+                .iter()
+                .find(|item| item["address"] == params["terminal"])
+                .ok_or("not_found")?;
+            let text = found["text"].as_str().unwrap_or_default();
+            Ok(json!({"text": text, "complete": true, "how": "history"}))
         }
         "events.subscribe" => Ok(json!({"seq": 0, "channel": 9, "terminals": []})),
         "terminal.attach" => {
@@ -184,6 +223,11 @@ fn perform(world: &mut World, method: &str, params: &Value) -> Result<Value, &'s
         }
         _ => Err("unknown_method"),
     }
+}
+
+fn end(terminal: &mut Value) {
+    terminal["state"] = "finished".into();
+    terminal["reason"] = "killed".into();
 }
 
 impl Script {
@@ -199,6 +243,11 @@ impl Script {
         self.0.lock().unwrap().terminals.push(record);
     }
 
+    pub(crate) fn label_terminal(&self, address: &str, labels: Value) {
+        let params = json!({"terminal": address, "labels": labels});
+        perform(&mut self.0.lock().unwrap(), "terminal.label", &params).unwrap();
+    }
+
     pub(crate) fn end_terminal(&self, address: &str) {
         let mut world = self.0.lock().unwrap();
         for item in world
@@ -206,9 +255,13 @@ impl Script {
             .iter_mut()
             .filter(|item| item["address"] == address)
         {
-            item["state"] = "finished".into();
-            item["reason"] = "killed".into();
+            end(item);
         }
+    }
+
+    pub(crate) fn remove_terminal(&self, address: &str) {
+        let mut world = self.0.lock().unwrap();
+        world.terminals.retain(|item| item["address"] != address);
     }
 
     pub(crate) fn document(&self, name: &str) -> Value {

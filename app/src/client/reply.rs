@@ -136,6 +136,7 @@ mod tests {
             settings: crate::settings::Store::unbound(),
             binding: crate::voyager::binding::Binding::unbound(),
             restart: crate::client::Restart::default(),
+            turns: Default::default(),
         };
         (client, queue)
     }

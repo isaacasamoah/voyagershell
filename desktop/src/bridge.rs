@@ -25,7 +25,7 @@ pub(crate) fn object(fields: &Map<String, Value>) -> HostValue {
     HostValue::Object(fields.collect())
 }
 
-fn host_value(value: &Value) -> HostValue {
+pub(crate) fn host_value(value: &Value) -> HostValue {
     match value {
         Value::Null => HostValue::Null,
         Value::Bool(flag) => HostValue::Bool(*flag),
@@ -39,13 +39,18 @@ fn host_value(value: &Value) -> HostValue {
 fn supplied(arguments: &HostArguments) -> Vec<Supplied<'_>> {
     (0..arguments.len())
         .filter_map(|index| arguments.get(index))
-        .map(|value| match value {
-            HostValue::Null => Supplied::Null,
-            HostValue::Bool(flag) => Supplied::Bool(*flag),
-            HostValue::Str(text) => Supplied::Text(text),
-            other => Supplied::Other(other.describe()),
-        })
+        .map(supplied_value)
         .collect()
+}
+
+fn supplied_value(value: &HostValue) -> Supplied<'_> {
+    match value {
+        HostValue::Null => Supplied::Null,
+        HostValue::Bool(flag) => Supplied::Bool(*flag),
+        HostValue::Str(text) => Supplied::Text(text),
+        HostValue::Array(values) => Supplied::List(values.iter().map(supplied_value).collect()),
+        other => Supplied::Other(other.describe()),
+    }
 }
 
 fn admit(entry: &Entry, arguments: &HostArguments) -> Result<(), HostError> {

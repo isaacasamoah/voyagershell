@@ -144,6 +144,7 @@ impl Core {
         "terminal.send",
         "terminal.interrupt",
         "terminal.kill",
+        "terminal.label",
         "server.status",
         "server.stop",
     ];

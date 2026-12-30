@@ -1,0 +1,12 @@
+diff --git a/content/vessels/git-graph/commits.js b/content/vessels/git-graph/commits.js
+index be863f4ef..65e40b723 100644
+--- a/content/vessels/git-graph/commits.js
++++ b/content/vessels/git-graph/commits.js
+@@ -7,7 +7,6 @@ export const LOG = [
+   "-n300",
+   "--date-order",
+   "--ignore-missing",
+-  "--branches",
+   "--remotes",
+   "HEAD",
+   "--",

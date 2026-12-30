@@ -117,7 +117,7 @@ impl Owner {
 
     pub fn open(profile: &Path) -> std::io::Result<Self> {
         let root = profile.join("data");
-        fs::create_dir_all(&root)?;
+        fs::create_dir_all(&root).map_err(install::at(&root))?;
         Ok(Self {
             root,
             registry: std::sync::Arc::new(description::open_registry(profile.join("vessels"))),

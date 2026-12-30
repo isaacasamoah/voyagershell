@@ -8,6 +8,7 @@ mod close_and_reopen_voyages;
 pub(crate) mod controls;
 mod core_failures_and_refusals;
 mod docking_and_keyboard_focus;
+mod git_graph;
 mod home_and_vessel_creation;
 mod layout;
 mod layout_from_a_newer_build;
@@ -28,6 +29,7 @@ mod terminal_input;
 mod terminal_scrolling_and_exit;
 mod unreadable_layout;
 mod vessel_packages;
+mod vessel_programs;
 mod vessel_script;
 mod vessels_placed_by_agents;
 mod voice;
@@ -189,6 +191,8 @@ journeys! {
     Worktrees => "worktrees" in worktrees, sidebar: Some(Sidebar::Open), window: Some((1180, 1000));
     VesselPackages => "vessel-packages" in vessel_packages, sidebar: Some(Sidebar::Open), window: Some((1180, 1000));
     VesselScript => "vessel-script" in vessel_script, sidebar: Some(Sidebar::Open), window: Some((1180, 1000));
+    VesselPrograms => "vessel-programs" in vessel_programs, sidebar: Some(Sidebar::Open), window: Some((1450, 940));
+    GitGraph => "git-graph" in git_graph, sidebar: Some(Sidebar::Open), window: Some((1450, 940));
     CanvasUpdatesByVoyager => "canvas-updates-by-voyager" in canvas_updates_by_voyager, sidebar: Some(Sidebar::Open), window: Some((1180, 1000));
     Voice => "voice" in voice, sidebar: Some(Sidebar::Open), window: Some((1180, 1000));
     MissingVoyagerCommand => "missing-voyager-command" in missing_voyager_command, sidebar: None, window: None;
@@ -1710,6 +1714,104 @@ mod tests {
                     "the-voice-engine-loads-and-the-control-reads-start-voice",
                     "the-app-binds-a-live-voyager-at-launch",
                     "voyagers-whole-final-message-is-spoken-after-the-words-are-sent",
+                ],
+            ),
+            (
+                Journey::GitGraph,
+                "a-commit-made-in-a-terminal-appears-by-itself",
+                &["the-graph-draws-the-commits-of-its-voyages-folder"],
+            ),
+            (
+                Journey::GitGraph,
+                "a-hidden-graph-runs-no-git-and-catches-up-when-shown",
+                &[
+                    "the-graph-draws-the-commits-of-its-voyages-folder",
+                    "a-commit-made-in-a-terminal-appears-by-itself",
+                ],
+            ),
+            (
+                Journey::GitGraph,
+                "a-damaged-branch-hides-no-later-change",
+                &[
+                    "the-graph-draws-the-commits-of-its-voyages-folder",
+                    "a-commit-made-in-a-terminal-appears-by-itself",
+                    "a-hidden-graph-runs-no-git-and-catches-up-when-shown",
+                ],
+            ),
+            (
+                Journey::GitGraph,
+                "a-folder-that-is-not-a-repository-shows-gits-own-words",
+                &[
+                    "the-graph-draws-the-commits-of-its-voyages-folder",
+                    "a-commit-made-in-a-terminal-appears-by-itself",
+                    "a-hidden-graph-runs-no-git-and-catches-up-when-shown",
+                    "a-damaged-branch-hides-no-later-change",
+                ],
+            ),
+            (
+                Journey::VesselPrograms,
+                "a-started-program-outlives-the-app-and-has-run-once",
+                &["a-script-starts-a-program-and-lists-it-as-running"],
+            ),
+            (
+                Journey::VesselPrograms,
+                "show-places-the-programs-terminal-and-a-typed-answer-ends-it",
+                &[
+                    "a-script-starts-a-program-and-lists-it-as-running",
+                    "a-started-program-outlives-the-app-and-has-run-once",
+                ],
+            ),
+            (
+                Journey::VesselPrograms,
+                "open-terminal-opens-in-the-folder-beside-a-maximized-vessel",
+                &[
+                    "a-script-starts-a-program-and-lists-it-as-running",
+                    "a-started-program-outlives-the-app-and-has-run-once",
+                    "show-places-the-programs-terminal-and-a-typed-answer-ends-it",
+                ],
+            ),
+            (
+                Journey::VesselPrograms,
+                "a-forgotten-program-leaves-the-list-after-its-end",
+                &[
+                    "a-script-starts-a-program-and-lists-it-as-running",
+                    "a-started-program-outlives-the-app-and-has-run-once",
+                    "show-places-the-programs-terminal-and-a-typed-answer-ends-it",
+                    "open-terminal-opens-in-the-folder-beside-a-maximized-vessel",
+                ],
+            ),
+            (
+                Journey::VesselPrograms,
+                "closing-the-vessel-ends-its-reading-and-keeps-its-program",
+                &[
+                    "a-script-starts-a-program-and-lists-it-as-running",
+                    "a-started-program-outlives-the-app-and-has-run-once",
+                    "show-places-the-programs-terminal-and-a-typed-answer-ends-it",
+                    "open-terminal-opens-in-the-folder-beside-a-maximized-vessel",
+                    "a-forgotten-program-leaves-the-list-after-its-end",
+                ],
+            ),
+            (
+                Journey::VesselPrograms,
+                "open-terminal-leaves-the-person-in-the-fleet-they-went-to",
+                &[
+                    "a-script-starts-a-program-and-lists-it-as-running",
+                    "a-started-program-outlives-the-app-and-has-run-once",
+                    "show-places-the-programs-terminal-and-a-typed-answer-ends-it",
+                    "open-terminal-opens-in-the-folder-beside-a-maximized-vessel",
+                    "a-forgotten-program-leaves-the-list-after-its-end",
+                ],
+            ),
+            (
+                Journey::VesselPrograms,
+                "show-brings-back-a-terminal-the-person-closed-in-a-portal",
+                &[
+                    "a-script-starts-a-program-and-lists-it-as-running",
+                    "a-started-program-outlives-the-app-and-has-run-once",
+                    "show-places-the-programs-terminal-and-a-typed-answer-ends-it",
+                    "open-terminal-opens-in-the-folder-beside-a-maximized-vessel",
+                    "a-forgotten-program-leaves-the-list-after-its-end",
+                    "closing-the-vessel-ends-its-reading-and-keeps-its-program",
                 ],
             ),
         ];

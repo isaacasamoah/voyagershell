@@ -106,6 +106,7 @@ impl Journey {
             },
             Journey::ProfileUpdates => fixtures(&[Fixture::ProfileFolder("profile-updates")]),
             Journey::VesselScript => fixtures(&[Fixture::ProfileFolder("vessel-script")]),
+            Journey::VesselPrograms => fixtures(&[Fixture::ProfileFolder("vessel-programs")]),
             Journey::VesselPackages
             | Journey::CanvasUpdatesByVoyager
             | Journey::CoreFailuresAndRefusals

@@ -60,6 +60,7 @@ for (const [method, name] of [
   ["terminal.send", "SendParams"],
   ["terminal.interrupt", "InterruptParams"],
   ["terminal.kill", "KillParams"],
+  ["terminal.label", "LabelParams"],
   ["events.subscribe", "SubscribeParams"],
 ]) {
   const entry = schema.methods.find((item) => item.name === method);

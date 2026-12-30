@@ -256,6 +256,7 @@ impl Notices {
             let why = match update.reason {
                 Reason::Edited => "you edited it",
                 Reason::Unrecorded => "its origin is unknown",
+                Reason::WithPackage => "its Vessel has files of your own",
             };
             let shown = update.diff.lines().take(DIFF_LINES).collect::<Vec<_>>();
             let more = update.diff.lines().count().saturating_sub(DIFF_LINES);

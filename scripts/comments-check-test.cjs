@@ -199,6 +199,19 @@ test("a typescript comment in an added line fails and a new file counts", () => 
   assert.match(result.stdout, /desktop\/canvas\/new\.ts:2: added comment/);
 });
 
+test("a javascript comment in a shipped Vessel script fails", () => {
+  const cwd = repository(
+    { "README.md": "x\n" },
+    { "content/vessels/new/main.js": "const a = 1;\nconst b = 2; // c\n" },
+  );
+  const result = run(cwd);
+  assert.strictEqual(result.status, 1);
+  assert.match(
+    result.stdout,
+    /content\/vessels\/new\/main\.js:2: added comment/,
+  );
+});
+
 test("an empty diff exits clean with a clear line", () => {
   const cwd = repository({ "app/src/a.rs": "fn a() {}\n" }, {});
   const result = run(cwd);

@@ -466,6 +466,26 @@
         "terminal"
       ]
     },
+    "LabelParams": {
+      "type": "object",
+      "properties": {
+        "labels": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "Labels to set, key=value; `key=` removes one.",
+          "type": "object"
+        },
+        "terminal": {
+          "description": "The terminal: `t7`, a name, or `machine/t7`.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "labels",
+        "terminal"
+      ]
+    },
     "SubscribeParams": {
       "type": "object",
       "properties": {

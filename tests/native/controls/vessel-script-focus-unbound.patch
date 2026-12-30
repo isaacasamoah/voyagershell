@@ -1,19 +1,17 @@
 diff --git a/desktop/src/script_vessel.rs b/desktop/src/script_vessel.rs
-index 612995839..e6b64e9c5 100644
+index bddc99726..f968157a0 100644
 --- a/desktop/src/script_vessel.rs
 +++ b/desktop/src/script_vessel.rs
-@@ -240,7 +240,13 @@ impl ScriptVessel {
-         self.waiting = false;
-         let began = Instant::now();
-         let typed_in = window.focused(cx);
--        match Running::start(&self.folder, source, &self.focus, window, cx) {
-+        match Running::start(
-+            &self.folder,
-+            source,
-+            &window.focused(cx).unwrap_or_else(|| self.focus.clone()),
-+            window,
-+            cx,
-+        ) {
-             Ok(running) => {
-                 self.running = Some(running);
-                 self.problem = None;
+@@ -143,10 +143,11 @@ impl Running {
+         engine.set_editor_files(false);
+         let readings = Rc::new(Readings::new(app_reads(cx)));
+         let programs = Rc::new(Programs::new(of.client.clone(), of.id.clone()));
++        let typed = window.focused(cx).unwrap_or_else(|| of.focus.clone());
+         let view = read_script_package(&of.folder)
+             .map_err(anyhow::Error::msg)
+             .and_then(|package| Ok(vessel_module(of, &package, &readings, &programs)?))
+-            .and_then(|vessel| policy(vessel, &of.focus))
++            .and_then(|vessel| policy(vessel, &typed))
+             .and_then(|policy| Self::mount(&engine, &of.folder, policy, window, cx))
+             .map_err(|error| format!("{error:#}"))?;
+         engine.set_limits(limits(STRIKES));

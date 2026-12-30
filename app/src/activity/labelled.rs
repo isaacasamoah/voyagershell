@@ -2,6 +2,7 @@ use serde::Deserialize;
 use std::collections::HashMap;
 use voyager_contract::{
     CoreTerminalId,
+    caller::Caller,
     launch::Launch,
     place::{LABEL, Place},
 };
@@ -25,17 +26,38 @@ pub(crate) struct Labelled {
     pub(crate) cwd: String,
     pub(crate) launch: Launch,
     pub(crate) name: Option<String>,
+    pub(crate) caller: Caller,
+}
+
+fn launch(argv: &[String]) -> Launch {
+    let program = argv.first().and_then(|program| {
+        std::path::Path::new(program)
+            .file_name()
+            .and_then(|name| name.to_str())
+            .map(|name| name.trim_end_matches(".exe").to_owned())
+    });
+    match program {
+        Some(program) if crate::agent_programs::is_agent_program(&program) => Launch::Program {
+            argv: vec![program],
+        },
+        _ => Launch::Terminal,
+    }
 }
 
 impl Labelled {
+    pub(crate) fn by_person(address: &str, argv: &[String], cwd: String, place: Place) -> Self {
+        Self {
+            terminal: CoreTerminalId(address.into()),
+            place: Ok(place),
+            cwd,
+            launch: launch(argv),
+            name: None,
+            caller: Caller::Person,
+        }
+    }
+
     pub(crate) fn of(address: &str, origin: Origin) -> Option<Self> {
         let value = origin.labels.get(LABEL)?;
-        let program = origin.argv.first().and_then(|program| {
-            std::path::Path::new(program)
-                .file_name()
-                .and_then(|name| name.to_str())
-                .map(|name| name.trim_end_matches(".exe").to_owned())
-        });
         Some(Self {
             terminal: CoreTerminalId(address.into()),
             place: value
@@ -43,14 +65,8 @@ impl Labelled {
                 .map_err(|error| format!("Terminal {address} was not placed: {error}")),
             cwd: origin.cwd,
             name: origin.name,
-            launch: match program {
-                Some(program) if crate::agent_programs::is_agent_program(&program) => {
-                    Launch::Program {
-                        argv: vec![program],
-                    }
-                }
-                _ => Launch::Terminal,
-            },
+            caller: Caller::Agent,
+            launch: launch(&origin.argv),
         })
     }
 }

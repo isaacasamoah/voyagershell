@@ -1,0 +1,13 @@
+diff --git a/app/src/content/install.rs b/app/src/content/install.rs
+--- a/app/src/content/install.rs
++++ b/app/src/content/install.rs
+@@ -372,6 +372,9 @@ pub fn install(profile: &Path, files: &[Shipped]) -> io::Result<Installed> {
+         let target = profile.join(file.path);
+         let shipped = fingerprint(file.bytes);
+         match stance {
++            Stance::Withheld(Held::Theirs) if installed.is_none() => {
++                write_new(&target, file.bytes)?;
++            }
+             Stance::Withheld(held) => {
+                 if let Some(installed) = installed {
+                     next.insert(file.path.to_owned(), format!("{installed:016x}"));

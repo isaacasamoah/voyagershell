@@ -229,7 +229,7 @@ debug = "covered"
 [[feature]]
 id = "profile-updates"
 name = "Profile updates"
-path = "Start a new build on an old profile and see untouched first-party files update, edited ones stay and an update notice with a diff. A kept canvas file that cannot load leaves the shipped canvas drawn and its file named. When the shipped canvas fails too, the status line says so until a canvas loads."
+path = "Start a new build on an old profile and see untouched first-party files update, edited ones stay and an update notice with a diff. A shipped Vessel with one edited file stays as a whole. A Vessel the person made under a shipped name stays theirs, and a link that points nowhere in its place does not stop the start. A kept canvas file that cannot load leaves the shipped canvas drawn and its file named. When the shipped canvas fails too, the status line says so until a canvas loads."
 sources = ["app/src/content/install.rs", "app/src/content/install/diff.rs", "app/src/content/pre-record-history.tsv", "desktop/src/shipped.rs", "desktop/src/lib.rs", "desktop/src/host.rs"]
 journeys = ["profile-updates"]
 platforms = ["linux"]
@@ -254,11 +254,35 @@ debug = "none"
 id = "vessel-script"
 name = "Script Vessels"
 path = "Pick a Vessel type that a folder with vessel.json and main.js provides, see saved edits appear, keep the last good version through a broken save, and stop an endless loop with its reason, after which typing in the terminal beside it is quick again. A terminal that prints beside it does not make it lay its rows out again. A Vessel out of sight keeps its count, and reopening a closed one starts its script afresh. Remove the type and its Vessel says so, then restore it and the script starts again."
-sources = ["app/src/panels.rs", "desktop/canvas/panels.ts", "app/src/content/problem.rs", "app/src/content/registry.rs", "app/src/content/script.rs", "desktop/src/script_vessel.rs", "desktop/src/text.rs", "desktop/src/load_guard.rs", "desktop/src/content_host.rs", "desktop/src/source_snapshot.rs", "desktop/src/host.rs", "desktop/src/lib.rs", "desktop/patches/gpui-shell-engine-limits.patch", "desktop/patches/gpui-shell-native-overlay.patch"]
+sources = ["app/src/panels.rs", "desktop/canvas/panels.ts", "app/src/content/problem.rs", "app/src/content/registry.rs", "app/src/content/script.rs", "desktop/src/script_vessel.rs", "desktop/src/text.rs", "desktop/src/load_guard.rs", "desktop/src/content_host.rs", "desktop/src/on_screen.rs", "desktop/src/source_snapshot.rs", "desktop/src/host.rs", "desktop/src/lib.rs", "desktop/patches/gpui-shell-engine-limits.patch", "desktop/patches/gpui-shell-native-overlay.patch"]
 journeys = ["vessel-script"]
 platforms = ["linux"]
 behavior = "covered"
 performance = "covered"
+visual = "none"
+debug = "none"
+
+[[feature]]
+id = "vessel-programs"
+name = "Vessel programs"
+path = "From a script Vessel, start a program that keeps running when the app closes, find it again after the app opens, show its terminal and answer it there, leave a forgotten one out of the list once it ends, and open a terminal in a folder beside the maximized Vessel. A terminal that the script opens or shows never moves the person from the Fleet they are in, and one they closed in a Portal comes back below its Vessel."
+sources = ["app/src/client/started.rs", "app/src/client/started/tests.rs", "app/src/client/started/tests/placed.rs", "app/src/client/turns.rs", "desktop/src/script_vessel/programs.rs", "desktop/src/script_vessel/readings.rs", "contract/src/program.rs", "app/src/launch/program.rs", "app/src/launch/reading.rs", "app/src/adoption.rs", "app/src/activity/labelled.rs", "app/src/panels.rs", "app/src/workspace.rs", "app/src/core.rs", "app/src/activity/ends.rs"]
+journeys = ["vessel-programs"]
+platforms = ["linux"]
+behavior = "covered"
+performance = "none"
+visual = "none"
+debug = "none"
+
+[[feature]]
+id = "git-graph"
+name = "Git graph"
+path = "Pick Git graph beside a terminal whose folder is a Git repository and read every branch and remote's commits, newest first, each with its short hash, subject, author and age. A commit made anywhere appears by itself, also beside a damaged branch; a hidden graph runs no Git and catches up when shown."
+sources = ["content/vessels/git-graph/vessel.json", "content/vessels/git-graph/main.js", "content/vessels/git-graph/commits.js", "desktop/src/content_host.rs", "desktop/src/on_screen.rs", "desktop/src/script_vessel.rs", "desktop/src/script_vessel/readings.rs", "app/src/launch/program.rs", "app/src/launch/reading.rs", "desktop/src/shipped.rs"]
+journeys = ["git-graph"]
+platforms = ["linux"]
+behavior = "covered"
+performance = "none"
 visual = "none"
 debug = "none"
 

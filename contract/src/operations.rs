@@ -9,6 +9,8 @@ pub enum Ty {
     Void,
     Palette,
     Object,
+    Life,
+    List(&'static Ty),
     Nullable(&'static Ty),
     Record(&'static [Field]),
 }
@@ -55,15 +57,18 @@ pub struct Module {
     pub entries: &'static [Entry],
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Supplied<'a> {
     Null,
     Bool(bool),
     Text(&'a str),
+    List(Vec<Supplied<'a>>),
     Other(&'static str),
 }
 
 const PALETTE_FIELDS: &str = "{\n    background: import(\"gpui-kit\").Color;\n    foreground: import(\"gpui-kit\").Color;\n    muted: import(\"gpui-kit\").Color;\n    accent: import(\"gpui-kit\").Color;\n}";
+
+const LIFE_STATES: &str = "{ state: \"running\" } | { state: \"not-started\"; why: string } | { state: \"exited\"; code: number } | { state: \"stopped\"; why: string } | { state: \"unknown\"; why: string }";
 
 impl Ty {
     pub fn declaration(&self) -> String {
@@ -73,6 +78,8 @@ impl Ty {
             Self::Void => "void".into(),
             Self::Palette => PALETTE_FIELDS.into(),
             Self::Object => "Record<string, any>".into(),
+            Self::Life => LIFE_STATES.into(),
+            Self::List(item) => format!("{}[]", item.declaration()),
             Self::Nullable(inner) => format!("{} | null", inner.declaration()),
             Self::Record(fields) => record(fields),
         }
@@ -91,6 +98,15 @@ impl Ty {
                 Ok(number) if number.to_string() == *text => Ok(()),
                 _ => Err("must be a canonical decimal revision".into()),
             },
+            (Self::List(item), Supplied::List(values)) => {
+                values.iter().enumerate().try_for_each(|(index, value)| {
+                    item.accepts(value, max_bytes)
+                        .map_err(|reason| format!("item {index} {reason}"))
+                })
+            }
+            (expected, Supplied::List(_)) => {
+                Err(format!("must be {}, not an array", expected.declaration()))
+            }
             (expected, Supplied::Other(found)) => {
                 Err(format!("must be {}, not {found}", expected.declaration()))
             }
@@ -252,6 +268,14 @@ const fn revision(name: &'static str) -> Parameter {
     }
 }
 
+const fn list(name: &'static str, item: &'static Ty) -> Parameter {
+    Parameter {
+        name,
+        ty: Ty::List(item),
+        max_bytes: None,
+    }
+}
+
 const fn nullable(name: &'static str, ty: &'static Ty) -> Parameter {
     Parameter {
         name,
@@ -359,9 +383,51 @@ pub const CONTENT_VIEW: Module = Module {
     ],
 };
 
+const STARTED: Ty = Ty::Record(&[
+    field("id", Ty::Text),
+    field("program", Ty::Text),
+    field("args", Ty::List(&Ty::Text)),
+    field("folder", Ty::Text),
+    field("life", Ty::Life),
+]);
+
 pub const VESSEL: Module = Module {
     name: "vessel",
-    entries: &[function("data", &[], Ty::Object)],
+    entries: &[
+        function("data", &[], Ty::Object),
+        function("folder", &[], Ty::Text),
+        function("visible", &[], Ty::Bool),
+        function(
+            "read",
+            &[text("program"), list("args", &Ty::Text), text("folder")],
+            Ty::Text,
+        ),
+        promise(
+            "output",
+            &[text("id")],
+            Ty::Record(&[
+                field("output", Ty::Text),
+                field("error", Ty::Text),
+                field("end", Ty::Life),
+            ]),
+        ),
+        function("cancel", &[text("id")], Ty::Void),
+        promise(
+            "start",
+            &[text("program"), list("args", &Ty::Text), text("folder")],
+            STARTED,
+        ),
+        promise("programs", &[], Ty::List(&STARTED)),
+        promise("ended", &[text("id")], Ty::Life),
+        promise("text", &[text("id")], Ty::Text),
+        promise("forget", &[text("id")], Ty::Void),
+        promise("show", &[text("id")], Ty::Life),
+        promise(
+            "openTerminal",
+            &[text("folder"), list("command", &Ty::Text)],
+            Ty::Void,
+        ),
+    ],
 };
 
 pub const AVATAR: Module = Module {
@@ -434,6 +500,33 @@ mod tests {
         assert!(refusal.contains("not a number"), "{refusal}");
         let refusal = processes.check(&arity(2)).unwrap_err();
         assert_eq!(refusal, "processes expects 1 argument, got 2");
+    }
+
+    #[test]
+    fn a_list_is_checked_item_by_item() {
+        let read = VESSEL.entry("read").unwrap();
+        let with = |args| read.check(&[Supplied::Text("git"), args, Supplied::Text("/")]);
+        assert_eq!(with(Supplied::List(vec![Supplied::Text("log")])), Ok(()));
+        assert_eq!(
+            with(Supplied::List(vec![
+                Supplied::Text("log"),
+                Supplied::Other("a number")
+            ]))
+            .unwrap_err(),
+            "read argument args item 1 must be string, not a number"
+        );
+        assert_eq!(
+            with(Supplied::Text("log")).unwrap_err(),
+            "read argument args must be string[]"
+        );
+        assert_eq!(
+            VESSEL
+                .entry("cancel")
+                .unwrap()
+                .check(&[Supplied::List(Vec::new())])
+                .unwrap_err(),
+            "cancel argument id must be string, not an array"
+        );
     }
 
     #[test]

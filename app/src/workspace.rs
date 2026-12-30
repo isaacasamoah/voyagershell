@@ -239,22 +239,39 @@ impl Model {
     ) -> Result<bool, String> {
         let (owner, insertion) = place.into_parts();
         let owner = &owner;
-        if self
+        if let Some(content) = self
             .layout
             .vessels
             .iter()
-            .any(|content| content.backend.as_ref() == Some(terminal))
+            .find(|content| content.backend.as_ref() == Some(terminal))
         {
-            return Ok(false);
+            let known = panels::placement_of(&self.layout, &content.id);
+            let Some((source, id)) = known.filter(|_| caller.brings_up_what_is_placed()) else {
+                return Ok(false);
+            };
+            if &source != owner {
+                if let Some(place) = panels::open_in(&self.layout, &id) {
+                    return Err(format!("it is already open in {place}"));
+                }
+                panels::require_beside(&self.layout, owner, &insertion)?;
+                let panel = panels::take(&mut self.layout, &id)?;
+                self.insert(owner, insertion, panel, caller)?;
+            } else if insertion == PlacementInsertion::Empty
+                || panels::group(&self.layout, &source)?.placed(&id)
+            {
+                panels::bring_up(&mut self.layout, &id)?;
+            } else {
+                let owner = owner.clone();
+                self.apply(Action::ReopenPlacement {
+                    id,
+                    destination: ContentDestination::Placement { owner, insertion },
+                })?;
+            }
+            return Ok(true);
         }
-        self.require_open(owner)?;
-        let target = panels::group(&self.layout, owner)?;
-        if let PlacementInsertion::Beside { id, .. } = &insertion
-            && !panels::contains(&panels::visible(target.root, target.members), id)
-        {
-            return Err(panels::no_visible_placement(owner, id));
-        }
-        let members = target.members;
+        panels::require_open(&self.layout, owner)?;
+        panels::require_beside(&self.layout, owner, &insertion)?;
+        let members = panels::group(&self.layout, owner)?.members;
         let core_name = core_name
             .filter(|name| !name.is_empty() && members.iter().all(|panel| &panel.name != name));
         let named = core_name.is_some();
@@ -292,26 +309,6 @@ impl Model {
         }
     }
 
-    fn require_open(&self, owner: &PlacementOwner) -> Result<(), String> {
-        let open = self.layout.containers().any(|voyage| {
-            !voyage.closed
-                && match owner {
-                    PlacementOwner::Fleet { id } => voyage
-                        .fleets
-                        .iter()
-                        .any(|fleet| &fleet.id == id && !fleet.closed),
-                    PlacementOwner::Portals { voyage: id } => &voyage.id == id,
-                }
-        });
-        if open {
-            return Ok(());
-        }
-        Err(match owner {
-            PlacementOwner::Fleet { id } => format!("no open Fleet {}", id.0),
-            PlacementOwner::Portals { voyage } => format!("no open Voyage {}", voyage.0),
-        })
-    }
-
     fn create_vessel(
         &mut self,
         type_id: String,
@@ -323,7 +320,7 @@ impl Model {
         if !crate::content::valid_type_id(&type_id) {
             return Err("Unsupported Vessel type".into());
         }
-        self.require_open(&owner)?;
+        panels::require_open(&self.layout, &owner)?;
         let launch = crate::agent_programs::requested(&type_id, launch, caller.launch_defaults())?;
         let cwd = panels::insertion_cwd(&self.layout, &owner, &insertion)?;
         let name = panels::default_name(panels::group(&self.layout, &owner)?.members, &type_id);

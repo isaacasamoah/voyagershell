@@ -2,9 +2,9 @@ use crate::{
     activity::{Activity, Lapse},
     core_shapes::{
         AttachParams, AttachResult, DocGetParams, DocGetResult, DocSetParams, DocSetResult,
-        GetParams, InterruptParams, InterruptResult, KillParams, ListParams, ReadParams,
-        ReadResult, RunParams, SendParams, SendResult, StatusParams, StatusResult, StopParams,
-        StopResult, SubscribeParams, SubscribeResult, Terminal,
+        GetParams, InterruptParams, InterruptResult, KillParams, LabelParams, ListParams,
+        ReadParams, ReadResult, RunParams, SendParams, SendResult, StatusParams, StatusResult,
+        StopParams, StopResult, SubscribeParams, SubscribeResult, Terminal,
     },
     wire::Frame,
 };
@@ -32,7 +32,7 @@ mod hello;
 pub use hello::{Incompatible, MINIMUM_CORE};
 mod pending;
 pub(crate) use pending::Pending;
-pub(crate) use pending::{DEADLINE, PROCESS_EFFECTS, PROCESS_READS};
+pub(crate) use pending::{DEADLINE, PROCESS_EFFECTS, PROCESS_READS, SCRIPT_CALLS};
 mod reader;
 mod viewer;
 use reader::Reader;
@@ -44,6 +44,7 @@ pub(crate) struct TerminalList {
     pub(crate) terminals: Vec<Terminal>,
 }
 
+pub(crate) const OPERATION: &str = "voyager-operation";
 const VIEWER_LIMIT: usize = 64;
 
 #[derive(Clone, Debug)]
@@ -379,13 +380,34 @@ impl Core {
         self.terminal_run_with(RunParams {
             cwd: Some(cwd.into()),
             no_parent: true,
-            labels: HashMap::from([("voyager-operation".into(), operation.into())]),
+            labels: HashMap::from([(OPERATION.into(), operation.into())]),
             ..Default::default()
         })
     }
 
     pub fn terminal_run_with(&mut self, params: RunParams) -> Result<Terminal, Error> {
         self.call("terminal.run", params)
+    }
+
+    pub(crate) fn begin_terminal_run(
+        &mut self,
+        params: RunParams,
+    ) -> Result<Pending<Terminal>, Error> {
+        self.begin("terminal.run", params)
+    }
+
+    pub(crate) fn begin_terminal_label(
+        &mut self,
+        terminal: &str,
+        labels: HashMap<String, String>,
+    ) -> Result<Pending<Terminal>, Error> {
+        self.begin(
+            "terminal.label",
+            LabelParams {
+                labels,
+                terminal: terminal.into(),
+            },
+        )
     }
 
     pub fn server_status(&mut self) -> Result<StatusResult, Error> {

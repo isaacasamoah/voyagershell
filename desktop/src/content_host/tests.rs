@@ -28,6 +28,38 @@ export default class extends View {
 }
 "#;
 
+const NAMES_ITS_FOLDER: &str = r#"
+import { View, div } from "gpui-kit";
+import { Marker } from "voyager_native";
+import { folder } from "vessel";
+export default class extends View {
+  render() { return div().size_full().child(Marker.new("vessel-part", "still", folder())); }
+}
+"#;
+
+const TELLS_IT_WAS_HIDDEN: &str = r#"
+import { View, div } from "gpui-kit";
+import { Marker } from "voyager_native";
+import { visible } from "vessel";
+export default class extends View {
+  init(_props, cx) {
+    this.said = "never hidden";
+    this.hidden = false;
+    cx.spawn(async (cx) => {
+      for (;;) {
+        await cx.sleep(20);
+        if (!visible()) this.hidden = true;
+        else if (this.hidden) {
+          this.said = "hidden, then shown";
+          cx.notify();
+        }
+      }
+    });
+  }
+  render() { return div().size_full().child(Marker.new("vessel-part", "still", this.said)); }
+}
+"#;
+
 struct Session(String);
 
 impl Drop for Session {
@@ -326,6 +358,37 @@ fn a_script_vessel_counts_as_shown_only_while_it_is_drawn() {
 }
 
 #[test]
+fn a_script_is_told_that_it_is_out_of_sight_and_that_it_is_back() {
+    run("visible", async |scene, cx| {
+        let vessel = scene.placement.vessel.clone();
+        fs::write(
+            scene.profile.join("vessels/still/main.js"),
+            TELLS_IT_WAS_HIDDEN,
+        )
+        .unwrap();
+        scene.started(&vessel, cx).await;
+        let drawing = async |cx: &mut AsyncApp| {
+            let began = Instant::now();
+            scene
+                .until(cx, "a while passing", |_| {
+                    began.elapsed() >= Duration::from_millis(200)
+                })
+                .await;
+        };
+        drawing(cx).await;
+        assert!(scene.says(Role::VesselPart, "never hidden"));
+        scene.no_longer_drawn(&vessel, cx);
+        drawing(cx).await;
+        scene.started(&vessel, cx).await;
+        scene
+            .until(cx, "the script hearing that it is back", |_| {
+                scene.says(Role::VesselPart, "hidden, then shown")
+            })
+            .await;
+    });
+}
+
+#[test]
 fn a_vessel_that_closes_while_a_question_is_out_is_dropped() {
     run("asked", async |scene, cx| {
         let vessel = scene.placement.vessel.clone();
@@ -386,6 +449,28 @@ fn a_vessel_follows_its_package_out_and_back() {
         scene
             .until(cx, "the script drawing again", |_| {
                 scene.says(Role::VesselPart, "drawn")
+            })
+            .await;
+    });
+}
+
+#[test]
+fn a_script_vessels_folder_is_the_one_the_workspace_holds_for_it() {
+    run("folder", async |scene, cx| {
+        let vessel = scene.placement.vessel.clone();
+        let layout = call(&scene.client, 0, Action::Inspect).layout;
+        let held = layout.vessels.iter().find(|held| held.id == vessel);
+        let cwd = held.unwrap().cwd.clone();
+        assert!(!cwd.is_empty());
+        fs::write(
+            scene.profile.join("vessels/still/main.js"),
+            NAMES_ITS_FOLDER,
+        )
+        .unwrap();
+        scene.started(&vessel, cx).await;
+        scene
+            .until(cx, "the script naming its folder", |_| {
+                scene.says(Role::VesselPart, &cwd)
             })
             .await;
     });

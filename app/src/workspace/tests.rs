@@ -249,6 +249,33 @@ fn a_labelled_terminal_is_placed_once_in_its_open_fleet_or_portal() {
 }
 
 #[test]
+fn a_terminal_stays_where_it_was_when_the_place_beside_its_vessel_is_gone() {
+    let (mut model, _, first, second, _) = two_voyages();
+    let terminal = CoreTerminalId("t5".into());
+    let adopt = |model: &mut Model, id: &FleetId, beside| {
+        let place = Place::Fleet {
+            id: id.clone(),
+            beside,
+        };
+        let (cwd, launch) = ("/work".into(), Launch::Terminal);
+        model.adopt(place, &terminal, cwd, launch, None, Caller::Person)
+    };
+    assert_eq!(adopt(&mut model, &first, None), Ok(true));
+    let id = model.layout.voyages[0].fleets[0].placements[1].id.clone();
+    let minimise = Action::SetPlacementHidden { id, hidden: true };
+    model.apply(minimise).unwrap();
+    let before = model.layout.clone();
+    let gone = PlacementId("placement-404".into());
+    let placed = adopt(
+        &mut model,
+        &second,
+        Some((voyager_contract::Side::Right, gone)),
+    );
+    assert!(placed.is_err_and(|why| why.contains("no visible placement placement-404")));
+    assert_eq!(model.layout, before);
+}
+
+#[test]
 fn an_adopted_terminal_takes_its_core_name_unless_a_neighbour_holds_it() {
     let mut model = Model::default();
     model

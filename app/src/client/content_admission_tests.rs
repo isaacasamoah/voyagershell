@@ -21,6 +21,7 @@ pub(super) fn detached(sender: async_channel::Sender<Message>, identity: &str) -
         settings: crate::settings::Store::unbound(),
         binding: crate::voyager::binding::Binding::unbound(),
         restart: Restart::default(),
+        turns: Default::default(),
     }
 }
 

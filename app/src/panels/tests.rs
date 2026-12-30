@@ -388,3 +388,96 @@ fn a_vessel_stays_open_until_no_open_voyage_has_it_in_a_split() {
     model.apply(Action::ReopenVoyage { id: voyage }).unwrap();
     assert_eq!(closed(&model), []);
 }
+
+fn voyage_with_two_fleets_and_a_portal() -> (Model, PlacementId) {
+    let mut model = Model {
+        layout: Model::prepare(Layout::default(), "/tmp").unwrap(),
+    };
+    let create = |name: &str| Action::CreateVoyage {
+        name: name.into(),
+        cwd: "/tmp".into(),
+    };
+    model.apply(create("Work")).unwrap();
+    let voyage = model.layout.voyages[0].id.clone();
+    let second = Action::CreateFleet {
+        voyage: voyage.clone(),
+        name: "Second".into(),
+    };
+    model.apply(second).unwrap();
+    let portal = Action::CreateVessel {
+        type_id: "terminal".into(),
+        destination: ContentDestination::Placement {
+            owner: PlacementOwner::Portals { voyage },
+            insertion: PlacementInsertion::Empty,
+        },
+        launch: None,
+    };
+    model.apply(portal).unwrap();
+    let id = model.layout.voyages[0].portals[0].id.clone();
+    (model, id)
+}
+
+fn where_the_person_is(model: &Model) -> (WorkspaceView, Option<&str>, Option<&str>) {
+    let layout = &model.layout;
+    let voyage = layout
+        .voyages
+        .iter()
+        .find(|voyage| Some(&voyage.id) == layout.selected_voyage.as_ref());
+    let fleet = voyage.and_then(|voyage| {
+        let mut fleets = voyage.fleets.iter();
+        fleets.find(|fleet| Some(&fleet.id) == layout.selected_fleet.as_ref())
+    });
+    (
+        layout.view.clone(),
+        voyage.map(|voyage| voyage.name.as_str()),
+        fleet.map(|fleet| fleet.name.as_str()),
+    )
+}
+
+#[test]
+fn revealing_a_vessel_of_a_closed_voyage_opens_the_voyage_and_goes_there() {
+    let (mut model, _) = voyage_with_two_fleets_and_a_portal();
+    let voyage = model.layout.voyages[0].id.clone();
+    let id = model.layout.voyages[0].fleets[0].placements[0].id.clone();
+    model.apply(Action::CloseVoyage { id: voyage }).unwrap();
+    model.apply(Action::RevealPlacement { id }).unwrap();
+    assert!(!model.layout.voyages[0].closed);
+    let there = (WorkspaceView::Fleet, Some("Work"), Some("Fleet 1"));
+    assert_eq!(where_the_person_is(&model), there);
+}
+
+#[test]
+fn revealing_a_portal_goes_to_an_open_fleet_when_the_last_one_is_closed() {
+    let (mut model, id) = voyage_with_two_fleets_and_a_portal();
+    let second = model.layout.voyages[0].fleets[1].id.clone();
+    model.apply(Action::Home).unwrap();
+    model.apply(Action::CloseFleet { id: second }).unwrap();
+    model.apply(Action::RevealPlacement { id }).unwrap();
+    let there = (WorkspaceView::Fleet, Some("Work"), Some("Fleet 1"));
+    assert_eq!(where_the_person_is(&model), there);
+    assert!(model.layout.voyages[0].fleets[1].closed);
+}
+
+#[test]
+fn revealing_a_vessel_in_home_goes_home() {
+    let (mut model, _) = voyage_with_two_fleets_and_a_portal();
+    let home = model.layout.home.as_ref().unwrap();
+    let id = home.fleets[0].placements[0].id.clone();
+    model.apply(Action::RevealPlacement { id }).unwrap();
+    assert_eq!(model.layout.view, WorkspaceView::Home);
+}
+
+#[test]
+fn revealing_a_portal_shows_its_hidden_column() {
+    let (mut model, id) = voyage_with_two_fleets_and_a_portal();
+    let hide = Action::SetPortalPresentation {
+        voyage: model.layout.voyages[0].id.clone(),
+        visible: Some(false),
+        mode: None,
+        width: None,
+    };
+    model.apply(hide).unwrap();
+    model.apply(Action::RevealPlacement { id }).unwrap();
+    let column = model.layout.voyages[0].portal_layout.as_ref().unwrap();
+    assert!(column.visible);
+}

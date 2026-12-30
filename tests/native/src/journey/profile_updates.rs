@@ -1,17 +1,22 @@
+use super::vessel_packages::open_picker;
 use super::{Cases, Verdict, cases};
 use crate::inspection::Target;
-use crate::native::Native;
+use crate::native::{Native, Terminal};
+use crate::x11::Key;
 use anyhow::{Result, ensure};
 use serde_json::json;
-use std::{collections::BTreeMap, fs, path::Path, time::SystemTime};
+use std::{collections::BTreeMap, fs, os::unix::fs::symlink, path::Path, time::SystemTime};
 
 cases! {
     Untouched serves Principle::WorkIsNeverLost => "a-new-build-replaces-untouched-profile-files-and-draws-them",
     Edited serves Principle::WorkIsNeverLost => "a-new-build-leaves-every-edited-profile-file-byte-for-byte",
     Announced serves Principle::WorkIsNeverLost => "edited-files-are-announced-with-a-diff",
     Dropped serves Principle::WorkIsNeverLost => "a-dropped-file-is-deleted-only-when-untouched",
+    EditedPackage serves Principle::WorkIsNeverLost => "an-edited-shipped-package-takes-no-file-of-the-new-build",
     SecondStart => "a-second-start-changes-no-profile-file",
     LiveScriptEdit serves Principle::WorkIsNeverLost => "editing-a-canvas-script-redraws-the-window-without-a-relaunch",
+    TheirOwn serves Principle::WorkIsNeverLost => "a-vessel-the-person-made-under-a-shipped-name-stays-theirs",
+    PointsNowhere serves Principle::WorkIsNeverLost => "a-link-that-points-nowhere-in-a-shipped-vessels-place-stays-and-the-app-starts",
     KeptEditDraws serves Principle::WorkIsNeverLost => "a-broken-kept-canvas-file-is-named-while-the-workspace-still-draws",
     FailedStandardStaysNamed serves Principle::WorkIsNeverLost => "when-the-shipped-canvas-also-fails-the-status-line-keeps-saying-so",
 }
@@ -30,6 +35,17 @@ const BROKEN_AGAIN_BYTES: &[u8] = b"import \"retired_theme_again\";\n";
 const SHIPPED_FAILED: &str = "The shipped canvas also failed: ";
 const KEPT_LINE: &str = "Your edited file is kept: canvas/status.js";
 const DIFF: &str = "updates/canvas__icons-LICENSE.txt.diff";
+const EDITED_SCRIPT: &str = "vessels/git-graph/main.js";
+const HELD_MANIFEST: &str = "vessels/git-graph/vessel.json";
+const ADDED_SCRIPT: &str = "vessels/git-graph/commits.js";
+const ADDED_DIFF: &str = "updates/vessels__git-graph__commits.js.diff";
+const SHIPPED_TYPE: &str = "git-graph";
+const SHIPPED_PACKAGE: &str = "vessels/git-graph";
+const THEIR_MANIFEST: &str =
+    include_str!("../../fixtures/vessel-packages/vessels/flag/manifest.json");
+const THEIR_VIEW: &str = include_str!("../../fixtures/vessel-packages/vessels/flag/view.vx");
+const THEIR_NAME: &str = "My graph";
+const NOWHERE: &str = "/nowhere/git-graph";
 
 const STATUS_LINE: &str = "return voyager_unbound() ?? \"\";";
 const EDITED_STATUS_LINE: &str = "return \"Edited while running\";";
@@ -144,6 +160,27 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
                 native.profile_path(RETIRED_EDITED).exists(),
             ))
     })?;
+    cases.check(native, Case::EditedPackage, |native| {
+        let script = native.seeded_intact(EDITED_SCRIPT)?;
+        let manifest = native.seeded_intact(HELD_MANIFEST)?;
+        let added = native.profile_path(ADDED_SCRIPT).exists();
+        let offered = fs::read_to_string(native.profile_path(ADDED_DIFF)).unwrap_or_default();
+        Verdict::new()
+            .expect(
+                "the edited script of the shipped package is byte for byte as it was",
+                script,
+            )
+            .expect(
+                "an untouched file of the edited package is not replaced",
+                manifest,
+            )
+            .expect("the edited package gets no new file", !added)
+            .expect(
+                "the new file is offered as a diff",
+                offered.contains("(new version)") && offered.contains("+export const LOG"),
+            )
+            .observed("diff", offered)
+    })?;
     cases.check(native, Case::SecondStart, |native| {
         let first = tree(native)?;
         native.close()?;
@@ -193,6 +230,66 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             )
             .expect("the same viewer process drew it, with no relaunch", same)
             .observed("status", drawn.ok())
+    })?;
+    let package = native.profile_path(SHIPPED_PACKAGE);
+    let edited = native.profile_path("edited-git-graph");
+    cases.check(native, Case::TheirOwn, |native| {
+        native.close()?;
+        fs::rename(&package, &edited)?;
+        fs::create_dir(&package)?;
+        let manifest = THEIR_MANIFEST
+            .replace("\"flag\"", &format!("\"{SHIPPED_TYPE}\""))
+            .replace("\"Flag\"", &format!("\"{THEIR_NAME}\""));
+        fs::write(package.join("manifest.json"), &manifest)?;
+        fs::write(package.join("view.vx"), THEIR_VIEW)?;
+        let mut theirs = Tree::new();
+        walk(&package, Path::new(""), &mut theirs)?;
+        native.launch()?;
+        let terminal = Terminal::first(native)?;
+        open_picker(native, &terminal)?;
+        let named = native.observe("the person's own type in the picker", |seen| {
+            seen.label(&Target::create_manifest(SHIPPED_TYPE))
+                .map(str::to_owned)
+        });
+        native.keep_window("their-own-vessel")?;
+        native.press(Key::Escape)?;
+        let mut held = Tree::new();
+        walk(&package, Path::new(""), &mut held)?;
+        Verdict::new()
+            .expect(
+                "the picker still offers the Vessel the person made",
+                named.as_deref().is_ok_and(|named| named == THEIR_NAME),
+            )
+            .expect(
+                "the person's folder holds what they put there and nothing else",
+                held == theirs,
+            )
+            .observed("named", named.ok())?
+            .observed("files", held.into_keys().collect::<Vec<_>>())
+    })?;
+    cases.check(native, Case::PointsNowhere, |native| {
+        native.close()?;
+        fs::remove_dir_all(&package)?;
+        symlink(NOWHERE, &package)?;
+        fs::remove_file(native.profile_path(OLD_NAVIGATION))?;
+        native.launch_unprepared()?;
+        let drawn = native.observe("the workspace drawn beside the link", |seen| {
+            seen.shows(&Target::HOME).then_some(())
+        });
+        if drawn.is_ok() {
+            native.present()?;
+        }
+        let link = fs::read_link(&package).ok();
+        let restored = native.profile_path(OLD_NAVIGATION).exists();
+        fs::remove_file(&package)?;
+        fs::rename(&edited, &package)?;
+        Ok(Verdict::new()
+            .expect("the app starts and draws the workspace", drawn.is_ok())
+            .expect(
+                "the link is still the person's",
+                link.as_deref() == Some(Path::new(NOWHERE)),
+            )
+            .expect("every other shipped file is installed", restored))
     })?;
     cases.check(native, Case::KeptEditDraws, |native| {
         native.close()?;

@@ -90,6 +90,16 @@ A Vessel type is a folder in `vessels` in the profile folder. It needs no build 
 
 A saved edit appears by itself, and the script starts again. If the new version can't start, the last good one stays and the Vessel says why. A call that hasn't finished after a second is stopped.
 
+A script runs programs through the `vessel` module. `read(program, args, folder)` is for a quick read: `await output(id)` gives what it printed. A read ends with the script that made it, but a program that a finished read left in the background keeps running. A program that has to keep running when the Vessel or the app closes is started instead:
+
+- `await start(program, args, folder)` runs it in a terminal and answers `{ id, program, args, folder, life }`. `life.state` is `running`, `not-started` with `why`, or `unknown` with `why`. An `unknown` start may be running, so look for it in `programs()` before you start it again. `program` is the full path of the program that was found, such as `/usr/bin/git`. It is the name you gave only when no program was found.
+- `await programs()` lists what this Vessel started, also after the app opens again.
+- `await ended(id)` answers its `life` when it ends.
+- `await text(id)` gives the text of its terminal.
+- `await forget(id)` leaves it out of `programs()` once it has ended.
+- `await show(id)` puts the terminal of a running program beside the Vessel and answers its `life`. When that isn't `running`, draw `text(id)`. A terminal that is already open in another Fleet stays there, and the app tells the person which Fleet it is in.
+- `await openTerminal(folder, command)` opens a terminal in `folder` beside the Vessel and runs `command`, such as `["git", "log"]`. An empty list opens a shell.
+
 ### With a manifest
 
 Today a Vessel with a manifest draws only its data, and a button for each action that takes no parameters. Only the person and Voyager can use the buttons, so ask the person to try a new type.

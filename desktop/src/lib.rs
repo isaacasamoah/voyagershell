@@ -19,6 +19,7 @@ mod manifest_view;
 mod measure;
 mod notice_listener;
 mod occluding;
+mod on_screen;
 mod platform;
 mod quit;
 mod script_vessel;

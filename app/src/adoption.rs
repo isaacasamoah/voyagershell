@@ -1,6 +1,6 @@
 use crate::{activity::Labelled, workspace::Model};
 use std::sync::{Arc, Mutex};
-use voyager_contract::{CoreTerminalId, Layout, caller::Caller};
+use voyager_contract::{CoreTerminalId, Layout};
 
 pub(crate) enum Unsaved {
     Refused(String),
@@ -52,7 +52,7 @@ impl Adoptions {
                         labelled.cwd.clone(),
                         labelled.launch.clone(),
                         labelled.name.clone(),
-                        Caller::Agent,
+                        labelled.caller,
                     )
                     .map_err(|error| {
                         format!("Terminal {} was not placed: {error}", labelled.terminal.0)
@@ -105,6 +105,7 @@ mod tests {
     use crate::activity::{Activity, Origin, Report};
     use serde_json::{Value, json};
     use voyager_contract::{
+        caller::Caller,
         launch::Launch,
         place::{LABEL, Place},
     };
@@ -144,6 +145,7 @@ mod tests {
             cwd: "/work".into(),
             launch: Launch::Terminal,
             name: None,
+            caller: Caller::Agent,
         };
         let notice = Arc::new(Mutex::new(None));
         let mut adoptions = Adoptions::new(notice.clone());
