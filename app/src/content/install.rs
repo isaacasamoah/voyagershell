@@ -52,6 +52,13 @@ enum Stance {
     Untouched,
     Edited { installed: u64 },
     Unrecorded,
+    Withheld(Held),
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Held {
+    Removed,
+    Theirs,
 }
 
 pub fn fingerprint(bytes: &[u8]) -> u64 {
@@ -248,12 +255,6 @@ struct Judged<'a> {
     stance: Stance,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum Held {
-    Removed,
-    Edited,
-}
-
 fn package(path: &str) -> Option<&str> {
     let named = path.strip_prefix(PACKAGES)?.find('/')?;
     Some(&path[..PACKAGES.len() + named])
@@ -315,7 +316,7 @@ fn held_packages<'a>(
                 .is_some_and(|current| record.installed(dropped) != Some(fingerprint(&current)));
         }
         if edited {
-            held.insert(name, Held::Edited);
+            held.insert(name, Held::Theirs);
         }
     }
     Ok(held)
@@ -349,11 +350,18 @@ pub fn install(profile: &Path, files: &[Shipped]) -> io::Result<Installed> {
     let mut next = BTreeMap::new();
     let mut updates = Vec::new();
     let mut kept = Vec::new();
-    let judged = files
+    let mut judged = files
         .iter()
         .map(|file| judge(profile, &record, &before, file))
         .collect::<io::Result<Vec<_>>>()?;
     let withheld = held_packages(profile, &record, &judged)?;
+    for judged in &mut judged {
+        if matches!(judged.stance, Stance::Absent | Stance::Untouched)
+            && let Some(&held) = package(judged.file.path).and_then(|name| withheld.get(name))
+        {
+            judged.stance = Stance::Withheld(held);
+        }
+    }
     for Judged {
         file,
         current,
@@ -363,25 +371,24 @@ pub fn install(profile: &Path, files: &[Shipped]) -> io::Result<Installed> {
     {
         let target = profile.join(file.path);
         let shipped = fingerprint(file.bytes);
-        let package_held = package(file.path).and_then(|name| withheld.get(name));
-        match (stance, package_held) {
-            (Stance::Absent | Stance::Untouched, Some(&why)) => {
+        match stance {
+            Stance::Withheld(held) => {
                 if let Some(installed) = installed {
                     next.insert(file.path.to_owned(), format!("{installed:016x}"));
                 }
-                if why == Held::Edited && installed != Some(shipped) {
+                if held == Held::Theirs && installed != Some(shipped) {
                     let current = current.unwrap_or_default();
                     updates.push(update(profile, file, &current, Reason::WithPackage));
                 }
             }
-            (Stance::Absent, None) => {
+            Stance::Absent => {
                 write_new(&target, file.bytes)?;
                 next.insert(file.path.to_owned(), format!("{shipped:016x}"));
             }
-            (Stance::Current, _) => {
+            Stance::Current => {
                 next.insert(file.path.to_owned(), format!("{shipped:016x}"));
             }
-            (Stance::Untouched, None) => {
+            Stance::Untouched => {
                 let found = current.as_deref().map(fingerprint).unwrap_or_default();
                 match replace(&target, file.bytes, found)? {
                     Swap::Done => {
@@ -401,7 +408,7 @@ pub fn install(profile: &Path, files: &[Shipped]) -> io::Result<Installed> {
                     }
                 }
             }
-            (Stance::Edited { installed }, _) => hold(
+            Stance::Edited { installed } => hold(
                 &mut next,
                 &mut updates,
                 &mut kept,
@@ -410,7 +417,7 @@ pub fn install(profile: &Path, files: &[Shipped]) -> io::Result<Installed> {
                 &current.unwrap_or_default(),
                 Some(installed),
             ),
-            (Stance::Unrecorded, _) => hold(
+            Stance::Unrecorded => hold(
                 &mut next,
                 &mut updates,
                 &mut kept,
