@@ -1,14 +1,12 @@
 diff --git a/app/src/workspace.rs b/app/src/workspace.rs
-index efc023d6a..0257bdc08 100644
+index 5e4bf90b2..2af3288f6 100644
 --- a/app/src/workspace.rs
 +++ b/app/src/workspace.rs
-@@ -250,8 +250,8 @@ impl Model {
-                 return Ok(false);
-             };
-             let on_canvas = panels::contains(panels::group(&self.layout, &source)?.root, &id);
--            if on_canvas || insertion == PlacementInsertion::Empty {
+@@ -259,7 +259,7 @@ impl Model {
+             } else if insertion == PlacementInsertion::Empty
+                 || panels::group(&self.layout, &source)?.placed(&id)
+             {
 -                panels::bring_up(&mut self.layout, &id)?;
-+            if on_canvas {
 +                self.apply(Action::RevealPlacement { id })?;
              } else {
                  let owner = owner.clone();

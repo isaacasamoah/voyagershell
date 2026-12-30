@@ -2,8 +2,8 @@ use super::*;
 use crate::core::{PROCESS_EFFECTS, PROCESS_READS};
 use crate::workspace::Model;
 use voyager_contract::{
-    Action, Axis, ContentDestination, Context as Scope, CoreTerminalId, Layout, PlacementId,
-    PlacementInsertion, PlacementOwner, Side, Split, Status,
+    Action, Axis, ContentDestination, Context as Scope, CoreTerminalId, FleetId, Layout,
+    PlacementId, PlacementInsertion, PlacementOwner, Side, Split, Status,
     administrator::{ProcessAction, ProcessInput, ProcessRequest},
     layout_document::DOCUMENT,
 };
@@ -140,6 +140,32 @@ fn the_person_minimises_the_vessel(model: &mut Model) {
     let id = model.layout.voyages[0].fleets[0].placements[0].id.clone();
     let minimise = Action::SetPlacementHidden { id, hidden: true };
     model.apply(minimise).unwrap();
+}
+
+fn the_person_moves_the_programs_terminal_to_another_fleet(model: &mut Model) {
+    let id = model.layout.voyages[0].fleets[0].id.clone();
+    add_terminal(model, PlacementOwner::Fleet { id }, "s3");
+    let program = model.layout.voyages[0].fleets[0].placements[1].id.clone();
+    let close = Action::RemovePlacement {
+        id: program.clone(),
+    };
+    model.apply(close).unwrap();
+    the_person_goes_to_another_fleet(model);
+    let other = &model.layout.voyages[0].fleets[1];
+    let destination = ContentDestination::Placement {
+        owner: PlacementOwner::Fleet {
+            id: other.id.clone(),
+        },
+        insertion: PlacementInsertion::Beside {
+            id: other.placements[0].id.clone(),
+            side: Side::Right,
+        },
+    };
+    let reopen = Action::ReopenPlacement {
+        id: program,
+        destination,
+    };
+    model.apply(reopen).unwrap();
 }
 
 fn looked_at(canvas: &Canvas) -> Value {
@@ -322,6 +348,92 @@ fn show_leaves_a_fleet_the_person_closed_closed() {
     });
     assert!(canvas.stored().voyages[0].fleets[0].closed);
     assert_eq!(looked_at(&canvas), before);
+}
+
+type Hiding = fn(FleetId, PlacementId) -> Action;
+
+const OUT_OF_SIGHT: [(&str, Hiding); 3] = [
+    ("voyager-scripted-other-closed", |id, _| {
+        Action::CloseFleet { id }
+    }),
+    ("voyager-scripted-other-minimised", |_, id| {
+        Action::SetPlacementHidden { id, hidden: true }
+    }),
+    ("voyager-scripted-other-removed", |_, id| {
+        Action::RemovePlacement { id }
+    }),
+];
+
+fn the_programs_terminal_goes_out_of_sight_in_another_fleet(model: &mut Model, hiding: Hiding) {
+    the_person_moves_the_programs_terminal_to_another_fleet(model);
+    let other = &model.layout.voyages[0].fleets[1];
+    let hide = hiding(other.id.clone(), other.placements[1].id.clone());
+    model.apply(hide).unwrap();
+}
+
+#[test]
+fn show_brings_a_terminal_out_of_sight_in_another_fleet_beside_its_vessel() {
+    for (session, hiding) in OUT_OF_SIGHT {
+        let canvas = arranged(session, |model| {
+            the_programs_terminal_goes_out_of_sight_in_another_fleet(model, hiding);
+        });
+        let before = canvas.stored();
+        let shown = block(canvas.client.show_program(&canvas.vessel, "p0"));
+        assert_eq!(shown, Ok(Life::Running), "{session}");
+        until(session, || canvas.placed_right_of_the_vessel("s2"));
+
+        let after = canvas.stored();
+        let mut beside = after.voyages[0].fleets[0].placements.iter();
+        assert!(beside.all(|panel| !panel.hidden), "{session}");
+        let there = |layout: &Layout| layout.voyages[0].fleets[1].clone();
+        let mut left = there(&before);
+        left.placements.truncate(1);
+        left.root = Some(Split::Leaf {
+            placement: left.placements[0].id.clone(),
+        });
+        assert_eq!(there(&after), left, "{session}");
+        let person = |layout: &Layout| {
+            let chosen = (&layout.selected_voyage, &layout.selected_fleet);
+            json!([layout.view, chosen])
+        };
+        assert_eq!(person(&after), person(&before), "{session}");
+        assert_eq!(canvas.client.take_placement_notice(), None, "{session}");
+    }
+}
+
+#[test]
+fn show_from_a_minimised_vessel_brings_a_terminal_from_another_fleet_to_its_own() {
+    let canvas = arranged("voyager-scripted-other-both-minimised", |model| {
+        the_programs_terminal_goes_out_of_sight_in_another_fleet(model, OUT_OF_SIGHT[1].1);
+        the_person_minimises_the_vessel(model);
+    });
+    let shown = block(canvas.client.show_program(&canvas.vessel, "p0"));
+    assert_eq!(shown, Ok(Life::Running));
+    until("the terminal in the Vessel's Fleet", || {
+        canvas.at_the_end_of_the_fleet("s2")
+    });
+    let fleet = canvas.stored().voyages[0].fleets[0].clone();
+    let hidden: Vec<_> = fleet.placements.iter().map(|panel| panel.hidden).collect();
+    assert_eq!(hidden, [true, false, false]);
+}
+
+#[test]
+fn show_leaves_a_terminal_open_in_another_fleet_there_and_says_which_fleet() {
+    let canvas = arranged(
+        "voyager-scripted-other-open",
+        the_person_moves_the_programs_terminal_to_another_fleet,
+    );
+    let before = canvas.stored();
+    let shown = block(canvas.client.show_program(&canvas.vessel, "p0"));
+    assert_eq!(shown, Ok(Life::Running));
+    let mut notice = None;
+    until("the app's notice", || {
+        notice = canvas.client.take_placement_notice();
+        notice.is_some()
+    });
+    let said = "Terminal s2 was not placed: it is already open in the Fleet Other";
+    assert_eq!(notice.as_deref(), Some(said));
+    assert_eq!(canvas.stored(), before);
 }
 
 #[test]

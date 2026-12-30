@@ -478,6 +478,32 @@ pub(crate) fn require_open(layout: &Layout, owner: &PlacementOwner) -> Result<()
     })
 }
 
+pub(crate) fn require_beside(
+    layout: &Layout,
+    owner: &PlacementOwner,
+    insertion: &PlacementInsertion,
+) -> Result<(), String> {
+    let target = group(layout, owner)?;
+    match insertion {
+        PlacementInsertion::Beside { id, .. } if !target.shown(id) => {
+            Err(no_visible_placement(owner, id))
+        }
+        _ => Ok(()),
+    }
+}
+
+pub(crate) fn open_in(layout: &Layout, id: &PlacementId) -> Option<String> {
+    let mut open = layout.containers().filter(|voyage| !voyage.closed);
+    open.find_map(|voyage| {
+        let mut fleets = voyage.fleets.iter().filter(|fleet| !fleet.closed);
+        let fleet = fleets.find(|fleet| Group::of_fleet(fleet).shown(id));
+        let portals = Group::of_portals(voyage).filter(|portals| portals.shown(id));
+        fleet
+            .map(|fleet| format!("the Fleet {}", fleet.name))
+            .or_else(|| portals.map(|_| format!("the Portals of {}", voyage.name)))
+    })
+}
+
 pub(crate) fn beside(layout: &Layout, vessel: &VesselId) -> Result<Place, String> {
     let (owner, id) =
         placement_of(layout, vessel).ok_or("This Vessel is no longer on the canvas")?;
@@ -570,6 +596,16 @@ pub(crate) fn discard(layout: &mut Layout, id: &PlacementId) -> Result<(), Strin
         }
     }
     Ok(())
+}
+
+pub(crate) fn take(layout: &mut Layout, id: &PlacementId) -> Result<Placement, String> {
+    let owner = owner_of(layout, id)?;
+    let mut members = group(layout, &owner)?.members.iter();
+    let panel = members.find(|panel| &panel.id == id);
+    let mut panel = panel.ok_or("Panel not found")?.clone();
+    panel.hidden = false;
+    discard(layout, id)?;
+    Ok(panel)
 }
 
 pub(crate) fn repair_maximized(group: GroupMut<'_>) {

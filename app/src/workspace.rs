@@ -249,8 +249,16 @@ impl Model {
             let Some((source, id)) = known.filter(|_| caller.brings_up_what_is_placed()) else {
                 return Ok(false);
             };
-            let on_canvas = panels::contains(panels::group(&self.layout, &source)?.root, &id);
-            if on_canvas || insertion == PlacementInsertion::Empty {
+            if &source != owner {
+                if let Some(place) = panels::open_in(&self.layout, &id) {
+                    return Err(format!("it is already open in {place}"));
+                }
+                panels::require_beside(&self.layout, owner, &insertion)?;
+                let panel = panels::take(&mut self.layout, &id)?;
+                self.insert(owner, insertion, panel, caller)?;
+            } else if insertion == PlacementInsertion::Empty
+                || panels::group(&self.layout, &source)?.placed(&id)
+            {
                 panels::bring_up(&mut self.layout, &id)?;
             } else {
                 let owner = owner.clone();
@@ -262,13 +270,8 @@ impl Model {
             return Ok(true);
         }
         panels::require_open(&self.layout, owner)?;
-        let target = panels::group(&self.layout, owner)?;
-        if let PlacementInsertion::Beside { id, .. } = &insertion
-            && !panels::contains(&panels::visible(target.root, target.members), id)
-        {
-            return Err(panels::no_visible_placement(owner, id));
-        }
-        let members = target.members;
+        panels::require_beside(&self.layout, owner, &insertion)?;
+        let members = panels::group(&self.layout, owner)?.members;
         let core_name = core_name
             .filter(|name| !name.is_empty() && members.iter().all(|panel| &panel.name != name));
         let named = core_name.is_some();

@@ -97,7 +97,7 @@ A script runs programs through the `vessel` module. `read(program, args, folder)
 - `await ended(id)` answers its `life` when it ends.
 - `await text(id)` gives the text of its terminal.
 - `await forget(id)` leaves it out of `programs()` once it has ended.
-- `await show(id)` puts the terminal of a running program beside the Vessel and answers its `life`. When that isn't `running`, draw `text(id)`.
+- `await show(id)` puts the terminal of a running program beside the Vessel and answers its `life`. When that isn't `running`, draw `text(id)`. A terminal that is already open in another Fleet stays there, and the app tells the person which Fleet it is in.
 - `await openTerminal(folder, command)` opens a terminal in `folder` beside the Vessel and runs `command`, such as `["git", "log"]`. An empty list opens a shell.
 
 ### With a manifest
