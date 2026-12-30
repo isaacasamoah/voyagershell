@@ -10,7 +10,7 @@ index aa56361..5258ac8 100644
 +      .px(0)
        .py(4)
        .gap(10);
-     for (const message of this.state?.messages || []) {
+     const waiting = this.waiting().map((text, place) => ({
 diff --git a/desktop/canvas/chat.js b/desktop/canvas/chat.js
 index 3dba184..4193053 100644
 --- a/desktop/canvas/chat.js
@@ -23,4 +23,4 @@ index 3dba184..4193053 100644
 +      .px(0)
        .py(4)
        .gap(10);
-     for (const message of this.state?.messages || []) {
+     const waiting = this.waiting().map((text, place) => ({

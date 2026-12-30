@@ -2132,6 +2132,8 @@ test(
       ["first", "second"],
       "the first is accepted",
     );
+    talk.chat.state = { ...talk.chat.state, messages: [] };
+    assert.deepEqual(talk.drawn(), ["second"], "older messages are gone");
     talk.record("second");
     await talk.answered({ delivery: "accepted" });
     await talk.finished();

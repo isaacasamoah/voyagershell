@@ -95,7 +95,8 @@ export class Chat {
     return this.state?.messages.findLast(({ role }) => role === "user")?.id;
   }
   waiting() {
-    const recorded = this.lastUserMessage() !== this.sentAfter;
+    const last = this.lastUserMessage();
+    const recorded = last && last !== this.sentAfter;
     return this.outgoing.slice(recorded ? 1 : 0);
   }
   returnToComposer() {
@@ -226,7 +227,7 @@ export class Chat {
         .child(
           FollowScroll.new(
             "voyager-chat-messages",
-            `${this.state?.version || "0"}:${this.outgoing.length}:${this.heights.messages || 0}:${this.heights.sidebar || 0}`,
+            `${this.state?.version || "0"}:${this.heights.messages || 0}:${this.heights.sidebar || 0}`,
           )
             .flex_1()
             .min_h(0)
