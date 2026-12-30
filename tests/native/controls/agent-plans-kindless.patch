@@ -1,0 +1,17 @@
+diff --git a/app/src/bin/voyager.rs b/app/src/bin/voyager.rs
+index b691896..c9e6388 100644
+--- a/app/src/bin/voyager.rs
++++ b/app/src/bin/voyager.rs
+@@ -105,7 +105,11 @@ fn entry_from(
+     } else {
+         entry
+     };
+-    serde_json::from_str::<Say>(entry)
++    serde_json::from_str::<serde_json::Map<String, serde_json::Value>>(entry)
++        .and_then(|mut fields| {
++            fields.entry("kind").or_insert_with(|| "plan".into());
++            serde_json::from_value::<Say>(fields.into())
++        })
+         .map(|say| SocketRequest::Send {
+             request: Box::new(SendRequest {
+                 request_id: request_id(),

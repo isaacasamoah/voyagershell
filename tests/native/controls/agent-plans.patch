@@ -1,0 +1,13 @@
+diff --git a/app/src/bus/store.rs b/app/src/bus/store.rs
+index 03044d5..52c00af 100644
+--- a/app/src/bus/store.rs
++++ b/app/src/bus/store.rs
+@@ -131,7 +131,7 @@ impl Store {
+         if torn(&mut file, before).map_err(unsaved)? {
+             line.insert(0, b'\n');
+         }
+-        file.write_all(&line)
++        file.write_all(&line[..0])
+             .and_then(|()| file.sync_data())
+             .and_then(|()| match before {
+                 0 => sync_new(&self.folder),

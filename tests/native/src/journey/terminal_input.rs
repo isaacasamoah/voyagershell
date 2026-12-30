@@ -967,7 +967,19 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
     })
 }
 
-fn typing_echo(native: &Native, terminal: &Terminal) -> Result<Verdict> {
+pub(super) struct Typed {
+    erased_to_blank: bool,
+    watched: Geometry,
+    echoes: Vec<Echo>,
+    stalls: stall::Stalls,
+    ended: bool,
+}
+
+pub(super) fn type_into_cat(
+    native: &Native,
+    terminal: &Terminal,
+    meanwhile: impl FnOnce() -> Result<()>,
+) -> Result<Typed> {
     terminal.line(native, "cat")?;
     terminal.runs(native, "cat")?;
     let blank = terminal.settled(native, "echo-blank", |_| true)?;
@@ -978,6 +990,7 @@ fn typing_echo(native: &Native, terminal: &Terminal) -> Result<Verdict> {
     let watched = changed(&blank, &typed).context("The first typed letter changed no pixel")?;
     let mut echoes: Vec<Echo> = Vec::with_capacity(TIMED_KEYS);
     let probe = stall::Probe::start()?;
+    meanwhile()?;
     for index in 0..TIMED_KEYS {
         let key = match index % 2 {
             0 => Key::Char(ECHOED[index / 2 % ECHOED.len()]),
@@ -991,42 +1004,66 @@ fn typing_echo(native: &Native, terminal: &Terminal) -> Result<Verdict> {
     let left = poll(PATIENCE, LOOK, true, || {
         Ok((terminal.foreground(native)? != "cat").then_some(()))
     })?;
-    let timing = Timing::of(&echoes);
-    let seen = Samples::judged(
-        echoes
-            .iter()
-            .filter_map(|echo| Some(Span::new(echo.sent, echo.seen?)))
-            .collect(),
-    );
-    Verdict::new()
-        .expect(
-            "a typed letter changed the watched cells and Backspace returned them to their blank look",
-            erased == blank,
-        )
-        .expect(
-            "every timed key changed the watched cells before the patience ran out",
-            timing.missed == 0,
-        )
-        .expect_timed(
-            "19 in 20 timed keys were echoed in under 60 ms",
-            &stalls,
-            &seen,
-            |took, _| took.iter().filter(|took| took.under(ECHO_LIMIT)).count() * 20 >= TIMED_KEYS * 19,
-        )
-        .expect_timed(
-            "no timed key took over 100 ms to echo",
-            &stalls,
-            &seen,
-            |took, _| took.iter().all(|took| took.within(ECHO_CEILING)),
-        )
-        .expect("Ctrl+D on the empty line ended cat", left.is_some())
-        .observed("watched", watched)?
-        .observed("timing", &timing)
+    Ok(Typed {
+        erased_to_blank: erased == blank,
+        watched,
+        echoes,
+        stalls,
+        ended: left.is_some(),
+    })
+}
+
+impl Typed {
+    pub(super) fn arrived(&self) -> bool {
+        self.erased_to_blank && self.ended && self.echoes.iter().all(|echo| echo.seen.is_some())
+    }
+
+    pub(super) fn timing(&self) -> Timing {
+        Timing::of(&self.echoes)
+    }
+
+    pub(super) fn judged(&self, verdict: Verdict) -> Result<Verdict> {
+        let timing = self.timing();
+        let seen = Samples::judged(
+            self.echoes
+                .iter()
+                .filter_map(|echo| Some(Span::new(echo.sent, echo.seen?)))
+                .collect(),
+        );
+        verdict
+            .expect(
+                "a typed letter changed the watched cells and Backspace returned them to their blank look",
+                self.erased_to_blank,
+            )
+            .expect(
+                "every timed key changed the watched cells before the patience ran out",
+                timing.missed == 0,
+            )
+            .expect_timed(
+                "19 in 20 timed keys were echoed in under 60 ms",
+                &self.stalls,
+                &seen,
+                |took, _| took.iter().filter(|took| took.under(ECHO_LIMIT)).count() * 20 >= TIMED_KEYS * 19,
+            )
+            .expect_timed(
+                "no timed key took over 100 ms to echo",
+                &self.stalls,
+                &seen,
+                |took, _| took.iter().all(|took| took.within(ECHO_CEILING)),
+            )
+            .expect("Ctrl+D on the empty line ended cat", self.ended)
+            .observed("watched", self.watched)?
+            .observed("timing", &timing)
+    }
+}
+
+fn typing_echo(native: &Native, terminal: &Terminal) -> Result<Verdict> {
+    type_into_cat(native, terminal, || Ok(()))?.judged(Verdict::new())
 }
 
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
-struct Timing {
+pub(super) struct Timing {
     measure: &'static str,
     keys: usize,
     missed: usize,

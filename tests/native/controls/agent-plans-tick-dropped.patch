@@ -1,0 +1,13 @@
+diff --git a/app/src/bus/plans.rs b/app/src/bus/plans.rs
+index f9c5eff..6459df5 100644
+--- a/app/src/bus/plans.rs
++++ b/app/src/bus/plans.rs
+@@ -413,7 +413,7 @@ fn resubmitted(mut held: Vec<ItemView>, items: &[Item], by: &Sender) -> Vec<Item
+         }
+     }
+     for view in &mut held {
+-        if matches!(view.state, ItemState::Unfinished(_)) {
++        if !matches!(view.state, ItemState::Settled(Settled::Dropped { .. })) {
+             put(view, ItemState::Settled(Settled::Dropped { why: None }), by);
+         }
+     }

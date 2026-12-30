@@ -176,7 +176,7 @@ contexts:
     summary: 'The types that views, Vessels, agents and the voyager command exchange with the application, and the files generated from them.'
     owns: [contract/src/, contract/generated/]
     may_use: []
-    uses: [Voyage, Fleet, Placement, Portal, Layout, Context, Region, Vessel, Vessel type, Operation, Settings, Core terminal, Program]
+    uses: [Voyage, Fleet, Placement, Portal, Layout, Context, Region, Vessel, Vessel type, Operation, Entry, Plan, Settings, Core terminal, Program]
   - id: core-adapter
     name: Core adapter
     summary: 'Connects the application to Herdr Core. Core owns terminals, screens and processes.'
@@ -186,7 +186,7 @@ contexts:
   - id: application-queue
     name: Application queue and front door
     summary: 'Takes every request from a view, a Vessel or an agent, orders the effects and reports each outcome.'
-    owns: [app/src/lib, app/src/bin, app/src/client, app/src/front_door, app/src/families, app/src/replies, app/src/spoken, app/src/change_sentence, app/src/observation, app/src/offered, app/src/adoption, app/src/layout_store, app/src/voyager, app/src/vessel_socket, app/src/vessel_overview, app/src/settings, app/src/prompts, app/src/launch, app/src/install, app/src/release, app/src/folders, app/src/session_name, app/src/app_socket, app/src/app_start, app/src/profile_agents, app/src/profile_lock, app/src/core_session, app/src/alone, app/src/tests, app/src/dock_tests]
+    owns: [app/src/lib, app/src/bin, app/src/client, app/src/front_door, app/src/families, app/src/replies, app/src/spoken, app/src/change_sentence, app/src/observation, app/src/offered, app/src/adoption, app/src/layout_store, app/src/voyager, app/src/vessel_socket, app/src/vessel_overview, app/src/settings, app/src/prompts, app/src/launch, app/src/install, app/src/release, app/src/folders, app/src/session_name, app/src/app_socket, app/src/app_start, app/src/profile_agents, app/src/profile_lock, app/src/core_session, app/src/alone, app/src/bus, app/src/tests, app/src/dock_tests]
     may_use: [core-adapter, placement, content, contract]
     uses: [Placement, Vessel, Context, Core terminal, Program]
   - id: placement
@@ -239,6 +239,22 @@ terms:
   - term: Queue
     context: application-queue
     meaning: 'The one ordered owner of application effects. A caller sends a request and the queue decides its outcome.'
+  - term: Bus
+    context: application-queue
+    meaning: 'The part of the app that takes each Entry an agent sends, keeps it in the Record and reads Plans from it. It never goes through the Queue or Core.'
+    code: [Bus]
+  - term: Entry
+    context: application-queue
+    meaning: 'One thing a sender tells the app with voyager send. The app adds its id, time and sender, and never changes it.'
+    code: [Entry]
+  - term: Record
+    context: application-queue
+    meaning: 'Every Entry the app has kept, in the record folder of the profile. Nothing in it is deleted or rewritten.'
+    code: [Record]
+  - term: Plan
+    context: application-queue
+    meaning: 'What an agent says it will do, item by item, as read from the Record. It shows what was done, dropped, added, not checked and never done.'
+    code: [PlanView]
   - term: Operation
     context: application-queue
     meaning: 'A named request in the typed application contract. A view, a Vessel or an agent sends the same Operation.'
@@ -290,7 +306,7 @@ terms:
     code: [Layout]
   - term: Context
     context: placement
-    meaning: 'What the avatar acts on, which is the workspace, a Voyage, a Fleet, a Vessel or a Portal. Docking sets it. It stays separate from keyboard focus, visual selection and delegated assignment.'
+    meaning: 'What the avatar acts on, which is the workspace, a Voyage, a Fleet, a Vessel or a Portal. Docking sets it. It stays separate from keyboard focus, visual selection and what an agent may do.'
     code: [Context]
   - term: Overwatch
     context: placement
@@ -309,7 +325,7 @@ terms:
     code: [AGENTS_TYPE]
   - term: Vessel package
     context: content
-    meaning: 'The source folder under vessels/ in the profile that provides one scripted Vessel type. Its manifest is manifest.json.'
+    meaning: 'The source folder under vessels/ in the profile that provides one scripted Vessel type. It holds manifest.json and its view, or vessel.json, which names the type and gives its starting data, beside the script main.js.'
   - term: Backend
     context: content
     meaning: 'The Core terminal that runs behind a Vessel. Hiding, moving or uninstalling the Vessel leaves it running.'

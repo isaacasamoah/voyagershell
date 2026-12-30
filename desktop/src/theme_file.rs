@@ -1,5 +1,5 @@
 use anyhow::{Context as _, Result, bail};
-use gpui::{App, rgb};
+use gpui::{App, Window, rgb};
 use gpui_base::{ColorTokens, ThemeAppearance};
 use gpui_shell::HostValue;
 use serde::Deserialize;
@@ -35,7 +35,7 @@ pub(crate) fn theme(bytes: &[u8]) -> Result<Theme> {
     Ok(value)
 }
 
-pub(crate) fn apply_theme(value: &Theme, cx: &mut App) -> Result<()> {
+pub(crate) fn apply_theme(value: &Theme, window: &mut Window, cx: &mut App) -> Result<()> {
     let parse = |color: &str| u32::from_str_radix(&color[1..], 16);
     let background = rgb(parse(&value.background)?).into();
     let foreground = rgb(parse(&value.foreground)?).into();
@@ -49,6 +49,7 @@ pub(crate) fn apply_theme(value: &Theme, cx: &mut App) -> Result<()> {
     base.tokens.colors.surface_foreground = foreground;
     base.tokens.colors.muted_foreground = muted;
     base.tokens.colors.border = muted;
+    window.refresh();
     Ok(())
 }
 

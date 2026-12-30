@@ -1,4 +1,5 @@
 use crate::activity::ActivityState;
+use crate::bus::{EntryId, Listing, Say};
 use crate::context::Focus;
 use crate::reply::ReplyEvent;
 use crate::{
@@ -34,6 +35,20 @@ pub enum SocketRequest {
     Worktree {
         request: Box<worktree::Request>,
     },
+    Send {
+        request: Box<SendRequest>,
+    },
+    Agents {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        named: Option<String>,
+    },
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SendRequest {
+    pub request_id: String,
+    pub say: Say,
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize, JsonSchema)]
@@ -151,6 +166,12 @@ pub enum SocketReply {
     },
     Worktree {
         response: Box<worktree::Response>,
+    },
+    Sent {
+        entry: EntryId,
+    },
+    Agents {
+        listing: Listing,
     },
     Refused {
         message: String,

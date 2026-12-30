@@ -74,7 +74,10 @@ export type Role =
   | "remove-worktree"
   | "worktree-confirm"
   | "worktree-cancel"
-  | "worktree-status";
+  | "worktree-status"
+  | "vessel-part"
+  | "vessel-problem"
+  | "vessel-reload";
 export type Context =
   | {
       kind: "workspace";

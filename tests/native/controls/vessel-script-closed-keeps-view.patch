@@ -1,0 +1,13 @@
+diff --git a/desktop/src/content_host.rs b/desktop/src/content_host.rs
+index 675af179..ca33cd2c 100644
+--- a/desktop/src/content_host.rs
++++ b/desktop/src/content_host.rs
+@@ -69,7 +69,7 @@ impl Host {
+             cx.update(|_| {
+                 let mut opened = host.opened.borrow_mut();
+                 for vessel in closed {
+-                    opened.remove(&vessel.0);
++                    opened.get(&vessel.0);
+                 }
+             });
+         })

@@ -8,6 +8,7 @@ pub enum Ty {
     Bool,
     Void,
     Palette,
+    Object,
     Nullable(&'static Ty),
     Record(&'static [Field]),
 }
@@ -71,6 +72,7 @@ impl Ty {
             Self::Bool => "boolean".into(),
             Self::Void => "void".into(),
             Self::Palette => PALETTE_FIELDS.into(),
+            Self::Object => "Record<string, any>".into(),
             Self::Nullable(inner) => format!("{} | null", inner.declaration()),
             Self::Record(fields) => record(fields),
         }
@@ -357,6 +359,11 @@ pub const CONTENT_VIEW: Module = Module {
     ],
 };
 
+pub const VESSEL: Module = Module {
+    name: "vessel",
+    entries: &[function("data", &[], Ty::Object)],
+};
+
 pub const AVATAR: Module = Module {
     name: "voyager_avatar",
     entries: &[
@@ -386,7 +393,14 @@ pub const AVATAR: Module = Module {
 
 pub const CANVAS_MODULES: [&Module; 5] =
     [&THEME, &AVATAR, &WORKSPACE, &CONTENT_VIEW, &CONVERSATION];
-pub const MODULES: [&Module; 5] = [&THEME, &AVATAR, &WORKSPACE, &CONTENT_VIEW, &CONVERSATION];
+pub const MODULES: [&Module; 6] = [
+    &THEME,
+    &AVATAR,
+    &WORKSPACE,
+    &CONTENT_VIEW,
+    &CONVERSATION,
+    &VESSEL,
+];
 
 #[cfg(test)]
 mod tests {

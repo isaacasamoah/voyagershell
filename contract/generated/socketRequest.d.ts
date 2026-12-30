@@ -29,6 +29,14 @@ export type SocketRequest =
   | {
       command: "worktree";
       request: Request2;
+    }
+  | {
+      command: "send";
+      request: SendRequest;
+    }
+  | {
+      command: "agents";
+      named?: string | null;
     };
 export type ReplyEvent =
   | {
@@ -382,6 +390,80 @@ export type Action3 =
       operation: "remove";
       path: string;
     };
+export type Say =
+  | {
+      folder?: string | null;
+      id: PlanId;
+      items: Item[];
+      kind: "plan";
+      title: Line;
+    }
+  | {
+      item: ItemId;
+      kind: "step";
+      now: Step;
+      plan: PlanId;
+    }
+  | {
+      add?: Item[];
+      drop?: Dropped[];
+      kind: "change";
+      plan: PlanId;
+    }
+  | {
+      kind: "finish";
+      plan: PlanId;
+    }
+  | {
+      kind: "take";
+      plan: PlanId;
+    };
+export type PlanId = string;
+export type Line = string;
+export type ItemId = string;
+export type Step =
+  | {
+      is: "started";
+    }
+  | {
+      is: "done";
+      proof: Proofs;
+    }
+  | {
+      is: "blocked";
+      on: Line;
+    }
+  | {
+      is: "reopened";
+      why: Line;
+    };
+export type Proof =
+  | {
+      command: Command;
+      exit: number;
+      kind: "ran";
+    }
+  | {
+      folder: string;
+      hash: CommitHash;
+      kind: "commit";
+    }
+  | {
+      kind: "link";
+      url: Url;
+    }
+  | {
+      kind: "seen";
+      what: Line;
+    }
+  | {
+      kind: "unchecked";
+      why: Line;
+    };
+export type Command = string;
+export type CommitHash = string;
+export type Url = string;
+export type Proofs = Proof[];
 
 export interface Request {
   action: Action;
@@ -411,4 +493,17 @@ export interface Request2 {
   expectedVersion: string;
   requestId: string;
   voyage: string;
+}
+export interface SendRequest {
+  requestId: string;
+  say: Say;
+}
+export interface Item {
+  check?: Line | null;
+  id: ItemId;
+  text: Line;
+}
+export interface Dropped {
+  item: ItemId;
+  why: Line;
 }

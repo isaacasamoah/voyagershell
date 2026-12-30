@@ -110,6 +110,12 @@
       ],
       "type": "object"
     },
+    "Command": {
+      "type": "string"
+    },
+    "CommitHash": {
+      "type": "string"
+    },
     "Context": {
       "oneOf": [
         {
@@ -195,6 +201,22 @@
         }
       ]
     },
+    "Earlier": {
+      "additionalProperties": false,
+      "properties": {
+        "by": {
+          "$ref": "#/definitions/Sender"
+        },
+        "was": {
+          "$ref": "#/definitions/Settled"
+        }
+      },
+      "required": [
+        "was",
+        "by"
+      ],
+      "type": "object"
+    },
     "Entry": {
       "additionalProperties": false,
       "properties": {
@@ -226,6 +248,23 @@
         "vessel",
         "name",
         "typeId"
+      ],
+      "type": "object"
+    },
+    "Finished": {
+      "additionalProperties": false,
+      "properties": {
+        "atMs": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "by": {
+          "$ref": "#/definitions/Sender"
+        }
+      },
+      "required": [
+        "atMs",
+        "by"
       ],
       "type": "object"
     },
@@ -344,6 +383,85 @@
         "from",
         "id",
         "transcript"
+      ],
+      "type": "object"
+    },
+    "Item": {
+      "additionalProperties": false,
+      "properties": {
+        "check": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Line"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "id": {
+          "$ref": "#/definitions/ItemId"
+        },
+        "text": {
+          "$ref": "#/definitions/Line"
+        }
+      },
+      "required": [
+        "id",
+        "text"
+      ],
+      "type": "object"
+    },
+    "ItemId": {
+      "type": "string"
+    },
+    "ItemState": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/Unfinished"
+        },
+        {
+          "$ref": "#/definitions/Settled"
+        }
+      ]
+    },
+    "ItemView": {
+      "additionalProperties": false,
+      "properties": {
+        "addedBy": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Sender"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "by": {
+          "$ref": "#/definitions/Sender"
+        },
+        "earlier": {
+          "items": {
+            "$ref": "#/definitions/Earlier"
+          },
+          "type": "array"
+        },
+        "first": {
+          "$ref": "#/definitions/Item"
+        },
+        "item": {
+          "$ref": "#/definitions/Item"
+        },
+        "state": {
+          "$ref": "#/definitions/ItemState"
+        }
+      },
+      "required": [
+        "item",
+        "first",
+        "state",
+        "by"
       ],
       "type": "object"
     },
@@ -571,6 +689,36 @@
         "vessels",
         "context",
         "nextId"
+      ],
+      "type": "object"
+    },
+    "Line": {
+      "type": "string"
+    },
+    "Listing": {
+      "additionalProperties": false,
+      "properties": {
+        "moreFinished": {
+          "items": {
+            "$ref": "#/definitions/PlanId"
+          },
+          "type": "array"
+        },
+        "plans": {
+          "items": {
+            "$ref": "#/definitions/PlanView"
+          },
+          "type": "array"
+        },
+        "unread": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "plans"
       ],
       "type": "object"
     },
@@ -907,6 +1055,76 @@
       ],
       "type": "object"
     },
+    "PlanId": {
+      "type": "string"
+    },
+    "PlanView": {
+      "additionalProperties": false,
+      "properties": {
+        "changedMs": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "finished": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Finished"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "firstTitle": {
+          "$ref": "#/definitions/Line"
+        },
+        "folder": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "id": {
+          "$ref": "#/definitions/PlanId"
+        },
+        "items": {
+          "items": {
+            "$ref": "#/definitions/ItemView"
+          },
+          "type": "array"
+        },
+        "owner": {
+          "$ref": "#/definitions/Sender"
+        },
+        "placed": {
+          "type": "boolean"
+        },
+        "submittedMs": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "takenFrom": {
+          "items": {
+            "$ref": "#/definitions/Sender"
+          },
+          "type": "array"
+        },
+        "title": {
+          "$ref": "#/definitions/Line"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "firstTitle",
+        "owner",
+        "placed",
+        "submittedMs",
+        "changedMs",
+        "items"
+      ],
+      "type": "object"
+    },
     "PortalLayout": {
       "additionalProperties": false,
       "properties": {
@@ -970,6 +1188,109 @@
         "pieces"
       ],
       "type": "object"
+    },
+    "Proof": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "command": {
+              "$ref": "#/definitions/Command"
+            },
+            "exit": {
+              "type": "integer"
+            },
+            "kind": {
+              "const": "ran",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "command",
+            "exit"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "folder": {
+              "type": "string"
+            },
+            "hash": {
+              "$ref": "#/definitions/CommitHash"
+            },
+            "kind": {
+              "const": "commit",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "folder",
+            "hash"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "link",
+              "type": "string"
+            },
+            "url": {
+              "$ref": "#/definitions/Url"
+            }
+          },
+          "required": [
+            "kind",
+            "url"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "seen",
+              "type": "string"
+            },
+            "what": {
+              "$ref": "#/definitions/Line"
+            }
+          },
+          "required": [
+            "kind",
+            "what"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "unchecked",
+              "type": "string"
+            },
+            "why": {
+              "$ref": "#/definitions/Line"
+            }
+          },
+          "required": [
+            "kind",
+            "why"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "Proofs": {
+      "items": {
+        "$ref": "#/definitions/Proof"
+      },
+      "type": "array"
     },
     "Region": {
       "enum": [
@@ -1274,6 +1595,67 @@
       ],
       "type": "object"
     },
+    "Sender": {
+      "anyOf": [
+        {
+          "enum": [
+            "voyager"
+          ],
+          "type": "string"
+        },
+        {
+          "$ref": "#/definitions/VesselSender"
+        }
+      ]
+    },
+    "Settled": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "is": {
+              "const": "done",
+              "type": "string"
+            },
+            "of": {
+              "$ref": "#/definitions/Item"
+            },
+            "proof": {
+              "$ref": "#/definitions/Proofs"
+            }
+          },
+          "required": [
+            "is",
+            "proof",
+            "of"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "is": {
+              "const": "dropped",
+              "type": "string"
+            },
+            "why": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Line"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "is"
+          ],
+          "type": "object"
+        }
+      ]
+    },
     "Size": {
       "oneOf": [
         {
@@ -1482,6 +1864,66 @@
       ],
       "type": "string"
     },
+    "Unfinished": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "is": {
+              "const": "open",
+              "type": "string"
+            },
+            "reopened": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Line"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "is"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "is": {
+              "const": "started",
+              "type": "string"
+            }
+          },
+          "required": [
+            "is"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "is": {
+              "const": "blocked",
+              "type": "string"
+            },
+            "on": {
+              "$ref": "#/definitions/Line"
+            }
+          },
+          "required": [
+            "is",
+            "on"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "Url": {
+      "type": "string"
+    },
     "Version": {
       "enum": [
         "1"
@@ -1577,6 +2019,32 @@
         "voyage",
         "owner",
         "name"
+      ],
+      "type": "object"
+    },
+    "VesselSender": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Line"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "session": {
+          "type": "string"
+        },
+        "vessel": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "vessel",
+        "session"
       ],
       "type": "object"
     },
@@ -1842,6 +2310,40 @@
       "required": [
         "kind",
         "response"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "properties": {
+        "entry": {
+          "type": "string"
+        },
+        "kind": {
+          "const": "sent",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "entry"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "agents",
+          "type": "string"
+        },
+        "listing": {
+          "$ref": "#/definitions/Listing"
+        }
+      },
+      "required": [
+        "kind",
+        "listing"
       ],
       "type": "object"
     },

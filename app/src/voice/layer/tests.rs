@@ -146,7 +146,10 @@ impl Speaker for Voice {
             act(&self.shared);
         }
         Box::new(move |cut| {
-            thread::sleep(self.clip_time);
+            let over = Instant::now() + self.clip_time;
+            while !cut() && Instant::now() < over {
+                thread::sleep(Duration::from_millis(1));
+            }
             self.cut.lock().unwrap().push(cut());
         })
     }
@@ -517,7 +520,8 @@ impl Hearing for Pieces {
 
 #[test]
 fn a_shutdown_while_the_acknowledgement_plays_cuts_it() {
-    let rig = Rig::new(vec![Mic::Opens(sentence())], Standing::Idle, false);
+    let mut rig = Rig::new(vec![Mic::Opens(sentence())], Standing::Idle, false);
+    rig.audio.clip_time = Duration::from_secs(3);
     *rig.audio.while_playing.lock().unwrap() =
         Some(|shared: &Shared| shared.update(|state| state.shutdown = true));
     rig.shared.update(|state| state.snapshot.on = true);

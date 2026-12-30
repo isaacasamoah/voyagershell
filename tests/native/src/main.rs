@@ -756,6 +756,10 @@ const SOURCES: &[(&str, &[u8])] = &[
         "src/journey/terminal_input.rs",
         include_bytes!("journey/terminal_input.rs"),
     ),
+    (
+        "src/journey/vessel_script.rs",
+        include_bytes!("journey/vessel_script.rs"),
+    ),
     ("src/journey/layout.rs", include_bytes!("journey/layout.rs")),
     (
         "src/journey/starting_and_switching_builds.rs",
@@ -833,6 +837,10 @@ const SOURCES: &[(&str, &[u8])] = &[
     (
         "src/journey/close_and_reopen_voyages.rs",
         include_bytes!("journey/close_and_reopen_voyages.rs"),
+    ),
+    (
+        "src/journey/agent_plans.rs",
+        include_bytes!("journey/agent_plans.rs"),
     ),
     (
         "src/journey/missing_voyager_command.rs",

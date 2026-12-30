@@ -1,10 +1,15 @@
 mod description;
 mod manifest;
 mod package;
+mod problem;
+mod registry;
 pub(crate) mod requests;
+mod script;
 use description::discover_all;
-pub use description::{describe, discover, require_action};
-pub(crate) use manifest::valid_type_id;
+pub use description::{describe, discover, read_script_package, require_action};
+pub(crate) use problem::valid_type_id;
+pub use registry::InstalledType;
+pub use script::{ENTRY, VesselPackage};
 pub mod install;
 
 pub use install::{Installed, Shipped, Update};
@@ -85,11 +90,11 @@ pub fn reject(request: &Request, message: String) -> Response {
 
 pub struct Owner {
     root: PathBuf,
-    registry: std::sync::Arc<manifest::Registry>,
+    registry: std::sync::Arc<registry::Registry>,
 }
 
 #[derive(Clone, Default)]
-pub struct VesselTypes(Option<std::sync::Arc<manifest::Registry>>);
+pub struct VesselTypes(Option<std::sync::Arc<registry::Registry>>);
 
 impl VesselTypes {
     pub fn catalog(&self) -> Result<voyager_contract::content::Catalog, String> {
@@ -98,10 +103,7 @@ impl VesselTypes {
             .map_or_else(discover, |registry| discover_all(registry))
     }
 
-    pub fn installed(
-        &self,
-        type_id: &str,
-    ) -> Result<voyager_contract::content::Manifest, Option<String>> {
+    pub fn installed(&self, type_id: &str) -> Result<InstalledType, Option<String>> {
         self.0
             .as_ref()
             .map_or(Err(None), |registry| registry.installed(type_id))
@@ -122,26 +124,23 @@ impl Owner {
         })
     }
 
-    fn package_path(&self, type_id: &str) -> Result<PathBuf, String> {
-        let name = self
-            .registry
-            .folder(type_id)
-            .ok_or("This Vessel type has no removable package")?;
-        Ok(self
-            .root
+    fn package_path(&self, folder: &str) -> PathBuf {
+        self.root
             .parent()
             .expect("profile root")
             .join("vessels")
-            .join(name))
+            .join(folder)
     }
 
     fn manifest_entry(
         &self,
         layout: &voyager_contract::Layout,
         id: &VesselId,
-    ) -> Option<manifest::Entry> {
+    ) -> Option<registry::Entry> {
         let vessel = layout.vessels.iter().find(|vessel| vessel.id == *id)?;
-        self.registry.find(&vessel.type_id)
+        self.registry
+            .find(&vessel.type_id)
+            .filter(|entry| matches!(entry.listing, registry::Listing::Manifest(_)))
     }
 
     fn manifest_call(
@@ -168,7 +167,15 @@ impl Owner {
                 }
             };
             manifest::placed(layout, scope, id)?;
-            manifest::respond(&self.root, ENVELOPE_LIMIT, entry, id, request_id, request)
+            let manifest = entry.into_manifest()?;
+            manifest::respond(
+                &self.root,
+                ENVELOPE_LIMIT,
+                &manifest,
+                id,
+                request_id,
+                request,
+            )
         })();
         Some(outcome.unwrap_or_else(|message| reject(request, message)))
     }
@@ -178,11 +185,11 @@ impl Owner {
     }
 
     pub fn remove_package(&mut self, type_id: &str) -> Result<(), String> {
-        package::remove(&self.package_path(type_id)?)
+        package::remove(&self.package_path(&self.registry.removable(type_id)?))
     }
 
     pub fn restore_package(&mut self, type_id: &str) -> Result<(), String> {
-        package::restore(&self.package_path(type_id)?)
+        package::restore(&self.package_path(&self.registry.restorable(type_id)?))
     }
 }
 

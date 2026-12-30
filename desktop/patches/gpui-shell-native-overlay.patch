@@ -1,24 +1,26 @@
 diff --git a/crates/shell/src/root.rs b/crates/shell/src/root.rs
-index cc9d54b8..2374a77f 100644
+index cc9d54b8..ce3a38ff 100644
 --- a/crates/shell/src/root.rs
 +++ b/crates/shell/src/root.rs
-@@ -134,6 +134,7 @@ const TOAST_WIDTH: gpui::Pixels = px(320.);
+@@ -134,6 +134,8 @@ const TOAST_WIDTH: gpui::Pixels = px(320.);
  /// of what goes *inside* an overlay belongs to the script.
  pub struct ShellRoot {
      content: AnyView,
 +    native_overlay: Option<AnyView>,
++    content_keeps_itself: bool,
      application: Option<MountedApplication>,
      /// Retains a script application's policy and cancels its work when this
      /// window root is dropped. Ordinary Rust content leaves it empty.
-@@ -223,6 +224,7 @@ impl ShellRoot {
+@@ -223,6 +225,8 @@ impl ShellRoot {
  
          Self {
              content,
 +            native_overlay: None,
++            content_keeps_itself: false,
              application: None,
              application_policy: None,
              application_generation: None,
-@@ -300,6 +302,11 @@ impl ShellRoot {
+@@ -300,6 +304,22 @@ impl ShellRoot {
          &self.content
      }
  
@@ -27,15 +29,26 @@ index cc9d54b8..2374a77f 100644
 +        self
 +    }
 +
++    /// Leaves it to the content to say which of its views are kept from frame to
++    /// frame.
++    ///
++    /// The root keeps its whole content by default. GPUI then draws every view
++    /// kept inside it again whenever any one of them changes, so content that
++    /// puts a busy view beside an expensive one has to do its own keeping.
++    pub fn with_content_keeping_itself(mut self) -> Self {
++        self.content_keeps_itself = true;
++        self
++    }
++
      pub(crate) fn application(&self) -> Option<&MountedApplication> {
          self.application.as_ref()
      }
-@@ -862,11 +869,15 @@ impl Render for ShellRoot {
+@@ -862,11 +882,15 @@ impl Render for ShellRoot {
              .text_color(colors.foreground)
              // Painted back to front; see the stacking order on `ShellRoot`.
              .child(TextSelectionLayer)
 -            .child(
-+            .child(if window.is_a11y_active() {
++            .child(if window.is_a11y_active() || self.content_keeps_itself {
 +                self.content.clone().into_any_element()
 +            } else {
                  self.content
@@ -49,3 +62,72 @@ index cc9d54b8..2374a77f 100644
              .children(self.sheet_layer(&colors, &spacing, cx))
              .children(self.dialog_layer(&colors, &radius, &spacing, cx))
              .child(self.toast_layer(&colors, &radius, &spacing, cx))
+@@ -1284,6 +1308,68 @@ mod tests {
+         (handle, cx)
+     }
+ 
++    #[derive(Default)]
++    struct Counted(usize);
++
++    impl Render for Counted {
++        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
++            self.0 += 1;
++            div()
++        }
++    }
++
++    /// Content that keeps `still` itself, beside a view that keeps changing.
++    struct Beside {
++        still: Entity<Counted>,
++        busy: Entity<Counted>,
++    }
++
++    impl Render for Beside {
++        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
++            div()
++                .size_full()
++                .child(
++                    AnyView::from(self.still.clone())
++                        .cached(StyleRefinement::default().size(px(50.))),
++                )
++                .child(self.busy.clone())
++        }
++    }
++
++    #[gpui::test]
++    fn content_that_keeps_itself_draws_only_the_view_that_changed(cx: &mut TestAppContext) {
++        cx.update(crate::init);
++        let (still, busy) = cx.update(|cx| {
++            (
++                cx.new(|_| Counted::default()),
++                cx.new(|_| Counted::default()),
++            )
++        });
++        let content = Beside {
++            still: still.clone(),
++            busy: busy.clone(),
++        };
++        let (_, cx) = cx.add_window_view(|window, cx| {
++            let content = cx.new(|_| content).into();
++            ShellRoot::new(content, window, cx).with_content_keeping_itself()
++        });
++        cx.update(|window, cx| window.draw(cx).clear(cx));
++        let drawn = |cx: &mut VisualTestContext| {
++            (
++                still.read_with(cx, |view, _| view.0),
++                busy.read_with(cx, |view, _| view.0),
++            )
++        };
++        let before = drawn(cx);
++
++        busy.update(cx, |_, cx| cx.notify());
++        cx.update(|window, cx| window.draw(cx).clear(cx));
++
++        let after = drawn(cx);
++        assert!(after.1 > before.1, "the view that changed is drawn");
++        assert_eq!(after.0, before.0, "and the one beside it is kept");
++    }
++
+     #[gpui::test]
+     fn a_press_on_the_background_clears_the_keyboard(cx: &mut TestAppContext) {
+         let (field, cx) = shell_root_with_field(cx);

@@ -1486,6 +1486,7 @@ test("hidden choices retain process-free data and require matching live backends
       panel("agent", "note"),
       panel("shell", "live"),
       panel("ended", "dead"),
+      panel("script", "counter-vessel"),
     ],
     root: { kind: "leaf", placement: "visible" },
   };
@@ -1525,6 +1526,7 @@ test("hidden choices retain process-free data and require matching live backends
         id,
         typeId: "agents",
       })),
+      { id: "counter-vessel", typeId: "counter" },
     ],
   };
   const destination = {
@@ -1536,22 +1538,22 @@ test("hidden choices retain process-free data and require matching live backends
     exports
       .hiddenPanels(layout, destination, processes)
       .map((panel) => panel.id);
-  assert.deepEqual(choices([]), ["agent", "other"]);
+  assert.deepEqual(choices([]), ["agent", "script", "other"]);
   assert.deepEqual(
     choices([
       { vesselId: "live", terminalId: "wrong", state: "live", pid: 42 },
     ]),
-    ["agent", "other"],
+    ["agent", "script", "other"],
   );
   assert.deepEqual(
     choices([
       { vesselId: "live", terminalId: "live", state: "live", pid: 42 },
       { vesselId: "dead", terminalId: "dead", state: "finished", pid: 43 },
     ]),
-    ["agent", "shell", "other"],
+    ["agent", "shell", "script", "other"],
   );
   first.maximizedPlacement = "visible";
-  assert.deepEqual(choices([]), ["agent", "other"]);
+  assert.deepEqual(choices([]), ["agent", "script", "other"]);
 });
 
 test("Activity scopes live work, orders status rows and preserves navigation", async () => {

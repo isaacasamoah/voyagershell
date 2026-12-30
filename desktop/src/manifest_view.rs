@@ -118,7 +118,16 @@ impl Render for ManifestView {
             .text_color(rgb(0xe6e6e6));
         let manifest = match self.manifest.clone() {
             Ok(manifest) => manifest,
-            Err(name) => return root.child(unavailable_words(name.as_deref())),
+            Err(name) => {
+                let words = unavailable_words(name.as_deref());
+                return root
+                    .child(crate::inspect::labelled(
+                        Role::VesselProblem,
+                        self.id.0.clone(),
+                        words.clone(),
+                    ))
+                    .child(words);
+            }
         };
         root = root.child(manifest.name.clone());
         if let Some((revision, state)) = &self.loaded {

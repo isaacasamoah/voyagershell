@@ -120,6 +120,7 @@ pub(super) fn services(call: &Call) -> Services {
         tools: Arc::new(Refusing),
         profile: None,
         settings: crate::settings::Store::unbound(),
+        bus: crate::bus::Bus::open(None, "voyager-test"),
     }
 }
 
@@ -577,4 +578,148 @@ fn voyagers_reply_text_arrives_through_its_socket_and_never_through_the_owner_qu
     let turns = replies.snapshot().turns;
     assert_eq!(turns.len(), 1);
     assert_eq!(turns[0].messages[0].text, "Done.");
+}
+
+fn recording(call: &Call) -> (PathBuf, Services) {
+    let profile = std::env::temp_dir().join(format!(
+        "voyager-send-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos()
+    ));
+    std::fs::create_dir_all(&profile).unwrap();
+    let services = Services {
+        bus: crate::bus::Bus::open(Some(&profile), "voyager-test"),
+        ..services(call)
+    };
+    (profile, services)
+}
+
+fn sent(services: &Services, id: &str, say: &str) -> SocketReply {
+    let line = format!(r#"{{"command":"send","request":{{"requestId":"{id}","say":{say}}}}}"#);
+    answer(
+        services,
+        &Binding::unbound(),
+        &Mutex::default(),
+        &Replies::default(),
+        &VesselId("vessel-1".into()),
+        &terminal("t9"),
+        &line,
+    )
+}
+
+const PLAN: &str = r#"{"kind":"plan","id":"p","title":"T","items":[{"id":"a","text":"A"}]}"#;
+
+#[test]
+fn the_socket_refuses_an_entry_with_no_kind_its_own_sender_or_no_proof() {
+    let (call, _) = recorded();
+    let (profile, services) = recording(&call);
+    let plan = sent(&services, "plan", PLAN);
+    assert!(matches!(plan, SocketReply::Sent { .. }), "{plan:?}");
+    for (say, reason) in [
+        (r#"{"plan":"p"}"#, "missing field `kind`"),
+        (
+            r#"{"kind":"finish","plan":"p","from":"voyager"}"#,
+            "unknown field `from`",
+        ),
+        (
+            r#"{"kind":"step","plan":"p","item":"a","now":{"is":"done"}}"#,
+            "missing field `proof`",
+        ),
+    ] {
+        let reply = sent(&services, "bad", say);
+        assert!(
+            matches!(&reply, SocketReply::Refused { message } if message.contains(reason)),
+            "{say}: {reply:?}"
+        );
+    }
+    let listing = services.bus.plans(None).unwrap();
+    assert_eq!(listing.plans[0].tally().open, 1);
+    std::fs::remove_dir_all(profile).unwrap();
+}
+
+#[test]
+fn a_save_that_may_have_landed_is_answered_as_uncertain() {
+    let (call, _) = recorded();
+    let (profile, services) = recording(&call);
+    sent(&services, "plan", PLAN);
+    let record = profile.join("record");
+    let month = std::fs::read_dir(record).unwrap().next().unwrap();
+    let month = month.unwrap().path();
+    std::fs::remove_file(&month).unwrap();
+    std::os::unix::fs::symlink("/dev/full", &month).unwrap();
+    let reply = sent(&services, "finish", r#"{"kind":"finish","plan":"p"}"#);
+    assert!(
+        matches!(&reply, SocketReply::Uncertain { message } if message.contains("Run voyager agents p before")),
+        "{reply:?}"
+    );
+    std::fs::remove_dir_all(profile).unwrap();
+}
+
+#[test]
+fn a_send_is_signed_by_the_terminal_it_came_from_and_never_reaches_core() {
+    let (call, seen) = recorded();
+    let (profile, services) = recording(&call);
+    let mut model = crate::workspace::Model::default();
+    model
+        .apply(Action::CreateVoyage {
+            name: "Work".into(),
+            cwd: "/work".into(),
+        })
+        .unwrap();
+    let shell = model.layout.voyages[0].fleets[0].placements[0].clone();
+    services.bus.follow(&Arc::new(model.layout));
+    let binding = Binding::unbound();
+    binding.bind(terminal("t8")).unwrap();
+    let ask = |from: &str, line: &str| {
+        answer(
+            &services,
+            &binding,
+            &Mutex::default(),
+            &Replies::default(),
+            &shell.vessel,
+            &terminal(from),
+            line,
+        )
+    };
+    for (from, plan) in [("t9", "mine"), ("t8", "voyagers")] {
+        let line = format!(
+            r#"{{"command":"send","request":{{"requestId":"{plan}","say":{{"kind":"plan","id":"{plan}","title":"T","items":[]}}}}}}"#
+        );
+        assert!(
+            matches!(ask(from, &line), SocketReply::Sent { .. }),
+            "{plan}"
+        );
+    }
+    let SocketReply::Agents { listing } = ask("t9", r#"{"command":"agents"}"#) else {
+        panic!("agents was not answered with plans");
+    };
+    let owners: Vec<(&str, Sender)> = listing
+        .plans
+        .iter()
+        .map(|plan| (plan.id.as_str(), plan.owner.clone()))
+        .collect();
+    assert_eq!(listing.unread, None);
+    assert_eq!(
+        owners,
+        [
+            ("voyagers", Sender::Voyager),
+            (
+                "mine",
+                Sender::Vessel(voyager_contract::bus::VesselSender {
+                    vessel: shell.vessel.clone(),
+                    session: voyager_contract::bus::SessionName("voyager-test".into()),
+                    name: Some(shell.name.clone().try_into().unwrap()),
+                })
+            ),
+        ]
+    );
+    assert!(matches!(
+        ask("t9", r#"{"command":"agents","named":"nobody"}"#),
+        SocketReply::Refused { .. }
+    ));
+    assert!(seen.lock().unwrap().is_empty());
+    std::fs::remove_dir_all(profile).unwrap();
 }

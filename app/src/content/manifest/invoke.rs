@@ -1,4 +1,4 @@
-use super::{effect, instance, registry::Entry};
+use super::{effect, instance};
 use voyager_contract::{
     Context, Layout, VesselId,
     content::{Manifest, Rebase, Request, Response, StateSnapshot, Version},
@@ -34,27 +34,13 @@ fn snapshot(id: &VesselId, stored: &instance::Instance) -> StateSnapshot {
 pub(crate) fn respond(
     root: &std::path::Path,
     limit: usize,
-    entry: Entry,
+    manifest: &Manifest,
     id: &VesselId,
     request_id: &str,
     request: &Request,
 ) -> Result<Response, String> {
-    if entry.removed {
-        return Err("Vessel package is removed".into());
-    }
-    let manifest = entry.manifest.ok_or_else(|| {
-        format!(
-            "Vessel type is unavailable: {}",
-            entry
-                .problems
-                .iter()
-                .map(ToString::to_string)
-                .collect::<Vec<_>>()
-                .join("; ")
-        )
-    })?;
     let request_id = request_id.to_owned();
-    let stored = instance::load(root, &id.0, &manifest, limit)?;
+    let stored = instance::load(root, &id.0, manifest, limit)?;
     match request {
         Request::Describe { .. } => Ok(Response::Described {
             version: Version::V1,
@@ -77,7 +63,7 @@ pub(crate) fn respond(
         } => {
             let snapshot = invoke(
                 (root, limit),
-                &manifest,
+                manifest,
                 id,
                 stored,
                 (action, args, expected_revision),
