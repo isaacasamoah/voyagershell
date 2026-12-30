@@ -34,6 +34,7 @@ pub use crate::voice::parts::Vocabulary;
 const READY_POLL: Duration = Duration::from_millis(100);
 const MICROPHONE_RETRY: Duration = Duration::from_secs(3);
 const REPLY_WAIT_FRAMES: usize = 150;
+const UNSURE_FRAMES: usize = 25;
 const PLAY_OUT_LOOK: Duration = Duration::from_millis(20);
 const FRAME_TIME: Duration = Duration::from_millis(20);
 const PROMPT_QUIT_HEARING: Duration = Duration::from_secs(5);
@@ -183,7 +184,7 @@ impl Exchange<'_> {
                         decided: self.hear(hearer, &mut microphone),
                         speaker: speaker.take(),
                     };
-                    match self.act(heard, Some(&mut microphone)) {
+                    match self.act(heard, Some((&mut gate, &mut microphone))) {
                         Acted::Listening(playing) => sounding = playing,
                         Acted::Away => return Listened::Handled,
                     }
@@ -446,13 +447,32 @@ impl Exchange<'_> {
         finish
     }
 
-    fn act(&self, heard: Turn, microphone: Option<&mut Box<dyn Frames>>) -> Acted {
+    fn speech_resumes(&self, gate: &mut Gate, microphone: &mut Box<dyn Frames>) -> bool {
+        let mut waited = 0;
+        while !gate.speaking() {
+            let kept = self.backlog().pop_front();
+            if kept.is_none() {
+                let unsure = gate.may_be_speaking() && waited < UNSURE_FRAMES;
+                if !unsure || self.seam.wanted() != Wanted::On {
+                    return false;
+                }
+                waited += 1;
+            }
+            let Some(frame) = kept.or_else(|| microphone.frame().ok()) else {
+                return false;
+            };
+            gate.push(frame);
+        }
+        true
+    }
+
+    fn act(&self, heard: Turn, mut ear: Option<(&mut Gate, &mut Box<dyn Frames>)>) -> Acted {
         let Turn {
             standing,
             decided,
             speaker,
         } = heard;
-        let listening = microphone.is_some();
+        let listening = ear.is_some();
         let mut notice = None;
         let finish = match decided {
             Decided::Nothing if listening => {
@@ -477,8 +497,8 @@ impl Exchange<'_> {
                 let said = match acknowledge(standing) {
                     Acknowledgement::Send => {
                         let send = || self.deliver(&prompt, interrupting);
-                        match microphone {
-                            Some(microphone) => self.keep_hearing(microphone, send),
+                        match &mut ear {
+                            Some((_, microphone)) => self.keep_hearing(microphone, send),
                             None => send(),
                         }
                         .map(|()| Phrase::Sent)
@@ -491,6 +511,13 @@ impl Exchange<'_> {
                         self.not_sent(failure)
                     }
                     Ok(phrase) if listening => {
+                        if phrase == Phrase::Sent
+                            && let Some((gate, microphone)) = ear
+                            && self.speech_resumes(gate, microphone)
+                        {
+                            self.listening_again();
+                            return Acted::Listening(None);
+                        }
                         let sounding = self.sound(phrase, speaker);
                         match (sounding.is_some(), self.microphone_stays_open()) {
                             (true, true) => {

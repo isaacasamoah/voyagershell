@@ -145,6 +145,13 @@ impl Gate {
         matches!(self.stage, Stage::Speaking { .. })
     }
 
+    pub fn may_be_speaking(&self) -> bool {
+        matches!(
+            self.stage,
+            Stage::Waiting { silent: 0, .. } | Stage::Speaking { .. }
+        )
+    }
+
     pub fn quiet(&self) -> bool {
         self.since_sound >= PAUSE_FRAMES && !matches!(self.stage, Stage::Speaking { .. })
     }

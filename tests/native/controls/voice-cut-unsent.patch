@@ -24,7 +24,7 @@ index c2fc252f..a9e04fe6 100644
 +                        },
                          speaker: speaker.take(),
                      };
-                     match self.act(heard, Some(&mut microphone)) {
+                     match self.act(heard, Some((&mut gate, &mut microphone))) {
 @@ -195,6 +202,7 @@ impl Exchange<'_> {
                  playing.stop();
                  if reply {

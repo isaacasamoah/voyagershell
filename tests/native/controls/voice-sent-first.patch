@@ -9,7 +9,7 @@ index 3e2d5b2b..b9e92232 100644
 -            speaker,
 +            mut speaker,
          } = heard;
-         let listening = microphone.is_some();
+         let listening = ear.is_some();
          let mut notice = None;
 +        let mut early = None;
          let finish = match decided {
@@ -23,12 +23,12 @@ index 3e2d5b2b..b9e92232 100644
 +                            early = self.sound(Phrase::Sent, speaker.take());
 +                        }
                          let send = || self.deliver(&prompt, interrupting);
-                         match microphone {
-                             Some(microphone) => self.keep_hearing(microphone, send),
+                         match &mut ear {
+                             Some((_, microphone)) => self.keep_hearing(microphone, send),
 @@ -487,7 +491,7 @@ impl Exchange<'_> {
-                         self.not_sent(failure)
-                     }
-                     Ok(phrase) if listening => {
+                             self.listening_again();
+                             return Acted::Listening(None);
+                         }
 -                        let sounding = self.sound(phrase, speaker);
 +                        let sounding = early.or_else(|| self.sound(phrase, speaker));
                          match (sounding.is_some(), self.microphone_stays_open()) {
