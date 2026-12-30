@@ -369,6 +369,11 @@ fn package_files(files: &[Shipped]) -> Files {
 const CUT_OFF: libc::c_int = 9;
 const NOT_REFUSED: libc::c_int = 10;
 
+#[cfg(target_arch = "x86_64")]
+const MAKE_FOLDER: libc::c_long = libc::SYS_mkdir;
+#[cfg(not(target_arch = "x86_64"))]
+const MAKE_FOLDER: libc::c_long = libc::SYS_mkdirat;
+
 extern "C" fn end_at_once(_: libc::c_int) {
     unsafe { libc::_exit(CUT_OFF) }
 }
@@ -406,7 +411,7 @@ fn cut_off(root: &Path, files: &[Shipped], bytes_of_a_file: u64) -> bool {
     code == CUT_OFF
 }
 
-fn refuse(call: libc::c_long, error: libc::c_int) {
+fn at_call(call: libc::c_long, action: u32) {
     let step = |code: u32, otherwise: u8, value: u32| libc::sock_filter {
         code: code as u16,
         jt: 0,
@@ -417,7 +422,7 @@ fn refuse(call: libc::c_long, error: libc::c_int) {
     let mut steps = [
         step(libc::BPF_LD | libc::BPF_W | libc::BPF_ABS, 0, 0),
         step(libc::BPF_JMP | libc::BPF_JEQ | libc::BPF_K, 1, call as u32),
-        step(answer, 0, libc::SECCOMP_RET_ERRNO | error as u32),
+        step(answer, 0, action),
         step(answer, 0, libc::SECCOMP_RET_ALLOW),
     ];
     let filter = libc::sock_fprog {
@@ -458,6 +463,28 @@ fn a_first_install_that_is_cut_off_leaves_whole_files_and_the_next_start_finishe
 }
 
 #[test]
+fn an_install_cut_off_before_a_packages_folder_is_made_does_not_leave_it_looking_removed() {
+    alone(|| {
+        let root = profile("package-cut-off-before");
+        let files = ships(&[("vessels/p/a.js", "a1\n")]);
+        let code = install_in_a_child(&root, &files, || {
+            unsafe {
+                libc::signal(
+                    libc::SIGSYS,
+                    end_at_once as extern "C" fn(libc::c_int) as usize,
+                );
+            }
+            at_call(MAKE_FOLDER, libc::SECCOMP_RET_TRAP);
+        });
+        assert_eq!(code, CUT_OFF);
+        assert!(!root.join("vessels").exists());
+        assert_eq!(install(&root, &files).unwrap(), Installed::default());
+        assert_eq!(contents(&root.join(PACKAGE)), package_files(&files));
+        fs::remove_dir_all(root).unwrap();
+    });
+}
+
+#[test]
 fn a_new_file_does_not_replace_one_that_has_appeared_in_its_place() {
     let root = profile("appeared");
     let target = root.join("a.js");
@@ -479,7 +506,9 @@ fn a_first_install_works_on_a_disk_without_hard_links_or_without_a_rename_that_n
             (libc::SYS_renameat2, libc::EINVAL),
         ] {
             let root = profile("package-disk");
-            let code = install_in_a_child(&root, &files, || refuse(call, error));
+            let code = install_in_a_child(&root, &files, || {
+                at_call(call, libc::SECCOMP_RET_ERRNO | error as u32);
+            });
             assert_eq!(code, 0, "call {call}");
             assert_eq!(contents(&root.join(PACKAGE)), package_files(&files));
             assert_eq!(recorded(&root).len(), 2);
@@ -587,6 +616,23 @@ fn a_folder_a_person_made_under_a_shipped_name_stays_theirs() {
         assert_eq!(contents(&root.join(PACKAGE)), package_files(&newer));
         fs::remove_dir_all(root).unwrap();
     }
+}
+
+#[test]
+fn a_folder_of_a_persons_that_holds_only_a_nested_file_stays_theirs() {
+    let root = profile("package-own-nested");
+    let nested = root.join(PACKAGE).join("src");
+    fs::create_dir_all(&nested).unwrap();
+    fs::write(nested.join("view.vx"), MINE).unwrap();
+    let files = ships(&[("vessels/p/a.js", "a1\n")]);
+    let installed = install(&root, &files).unwrap();
+    assert_eq!(names(&root.join(PACKAGE)), ["src"]);
+    assert_eq!(names(&nested), ["view.vx"]);
+    assert_eq!(
+        offered(&installed),
+        [("vessels/p/a.js", Reason::WithPackage)]
+    );
+    fs::remove_dir_all(root).unwrap();
 }
 
 #[test]
