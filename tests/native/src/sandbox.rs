@@ -12,6 +12,7 @@ use std::process::{Child, Command, Stdio};
 pub const HOME: &str = "/voyager/home";
 pub const PROJECT: &str = "/voyager/home/project";
 pub const SECOND_PROJECT: &str = "/voyager/home/second-project";
+pub const LOGIN_PATH: &str = "/voyager/home/.local/bin:/usr/bin";
 pub const CLAUDE_CONFIG: &str = "/voyager/home/.claude";
 pub const CODEX_CONFIG: &str = "/voyager/home/.codex";
 pub const RUNTIME: &str = "/voyager/runtime";

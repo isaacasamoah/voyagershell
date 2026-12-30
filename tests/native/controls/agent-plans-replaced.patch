@@ -1,0 +1,13 @@
+diff --git a/app/src/bus/plans.rs b/app/src/bus/plans.rs
+index f9c5eff..ef28758 100644
+--- a/app/src/bus/plans.rs
++++ b/app/src/bus/plans.rs
+@@ -129,7 +129,7 @@ impl Plans {
+                 plan.title.clone_from(title);
+                 plan.folder.clone_from(folder);
+                 plan.finished = None;
+-                plan.items = resubmitted(mem::take(&mut plan.items), items, from);
++                plan.items = items.iter().map(|item| fresh(item, from)).collect();
+             }
+             Say::Step { item, now, .. } => {
+                 let at = position(plan, item)?;

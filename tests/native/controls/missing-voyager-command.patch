@@ -1,8 +1,8 @@
 diff --git a/app/src/client/owner.rs b/app/src/client/owner.rs
-index c32d8770..aa4b763d 100644
+index 23d3d0b..8f0cba9 100644
 --- a/app/src/client/owner.rs
 +++ b/app/src/client/owner.rs
-@@ -199,11 +199,6 @@ impl Owner {
+@@ -210,11 +210,6 @@ impl Owner {
          let activities: crate::vessel_socket::Activities =
              Arc::new(move || observer.reported_activity().terminals);
          let binding = client.binding.clone();
@@ -11,6 +11,6 @@ index c32d8770..aa4b763d 100644
 -                .replies
 -                .set_unbound(Some(crate::replies::Unbound::CommandMissing));
 -        }
-         Self {
-             cwd,
-             launches: profile.map(|profile| profile.join("launches.json")),
+         let bus = crate::bus::Bus::open(folder.as_deref(), &session);
+         let layout = Layout {
+             next_id: bus.first_id(),

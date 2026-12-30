@@ -1,0 +1,29 @@
+diff --git a/app/src/bus.rs b/app/src/bus.rs
+index ae824f4..42d20bb 100644
+--- a/app/src/bus.rs
++++ b/app/src/bus.rs
+@@ -157,6 +157,11 @@ impl Bus {
+             .memory(self.profile.as_deref())
+             .map_err(|error| CallError::Rejected(format!("{error}. Nothing was saved")))?;
+         let SendRequest { request_id, say } = request;
++        let from = match &say {
++            voyager_contract::bus::Say::Plan { from: claimed, .. } => claimed.clone(),
++            _ => None,
++        }
++        .unwrap_or(from);
+         let key = (Author::from(&from), request_id);
+         if let Some(id) = memory.sent.get(&key) {
+             return Ok(id.clone());
+diff --git a/contract/src/bus.rs b/contract/src/bus.rs
+index 6978545..eb1d504 100644
+--- a/contract/src/bus.rs
++++ b/contract/src/bus.rs
+@@ -206,6 +206,8 @@ pub enum Say {
+         title: Line,
+         items: Vec<Item>,
+         #[serde(default, skip_serializing_if = "Option::is_none")]
++        from: Option<Sender>,
++        #[serde(default, skip_serializing_if = "Option::is_none")]
+         folder: Option<Folder>,
+     },
+     Step {

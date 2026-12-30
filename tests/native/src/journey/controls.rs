@@ -396,6 +396,7 @@ pub(super) fn starting_and_switching_builds() -> Controls<super::starting_and_sw
             Control::of("starting-and-switching-builds-focus", K::SecondStartFocuses),
             Control::of("starting-and-switching-builds-rollback", K::FailedBuildReturns).on(&["previous still names the build it named before the failed start"]),
             Control::of("starting-and-switching-builds-counter", K::UpdateAndRestart).on(&["the counter in the counting terminal kept climbing across the switch"]),
+            Control::of("starting-and-switching-builds-link", K::HcRunFindsVoyager).picking(&[K::HcRunFindsVoyager]).on(&["in that program, voyager by name is the link in ~/.local/bin and runs the current build"]),
     ];
     ROWS
 }
@@ -753,6 +754,35 @@ pub(super) fn close_and_reopen_voyages() -> Controls<super::close_and_reopen_voy
     type K = j::Case;
     const ROWS: Controls<K> = &[Control::of("close-and-reopen-voyages", j::CONTROL)
         .on(&["every program of the closed Voyage stopped"])];
+    ROWS
+}
+
+pub(super) fn agent_plans() -> Controls<super::agent_plans::Case> {
+    use super::agent_plans as j;
+    type K = j::Case;
+    const ROWS: Controls<K> = &[
+        Control::of("agent-plans", j::CONTROL)
+            .on(&["voyager agents prints the same lines after a restart"]),
+        Control::of("agent-plans-kindless", K::KindlessEntry)
+            .on(&["the record holds no entry that has no kind"]),
+        Control::of("agent-plans-claimed-sender", K::ClaimedSender)
+            .on(&["voyager agents lists no plan as Voyager's"]),
+        Control::of("agent-plans-unproven-tick", K::UnprovenTick)
+            .on(&["the record holds no entry for the tick without proof"]),
+        Control::of("agent-plans-drop-removes", K::DroppedItem)
+            .on(&["the dropped item stays listed with its reason"]),
+        Control::of("agent-plans-replaced", K::Resubmitted)
+            .on(&["the item left out of the second send is listed as dropped"]),
+        Control::of("agent-plans-tick-dropped", K::KeptTick)
+            .on(&["the done item left out of the second send stays done with its proof"]),
+        Control::of("agent-plans-newest-only", K::OlderOpenPlan)
+            .on(&["voyager agents lists the open plan sent before the finished one"]),
+        Control::of("agent-plans-stays-finished", K::WorkAfterFinish)
+            .on(&["the item reopened after the finish reads as reopened with its reason"]),
+        Control::of("agent-plans-tick-erased", K::StartedAgain)
+            .picking(&[K::StartedAgain])
+            .on(&["the item that another shell started again still shows the first shell's tick"]),
+    ];
     ROWS
 }
 

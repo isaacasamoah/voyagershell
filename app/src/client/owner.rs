@@ -216,6 +216,11 @@ impl Owner {
                 .replies
                 .set_unbound(Some(crate::replies::Unbound::CommandMissing));
         }
+        let bus = crate::bus::Bus::open(folder.as_deref(), &session);
+        let layout = Layout {
+            next_id: bus.first_id(),
+            ..Layout::default()
+        };
         Self {
             cwd,
             launches: profile.map(|profile| profile.join("launches.json")),
@@ -225,6 +230,7 @@ impl Owner {
                 &session,
                 crate::vessel_socket::Services {
                     settings: client.settings.clone(),
+                    bus,
                     call,
                     activities,
                     tools: Arc::new(client.clone()),
@@ -239,7 +245,7 @@ impl Owner {
             core,
             subscription,
             exits: Vec::new(),
-            layout: Arc::new(Layout::default()),
+            layout: Arc::new(layout),
             version: LayoutRevision::default(),
             seen: Seen::default(),
             fresh: false,
