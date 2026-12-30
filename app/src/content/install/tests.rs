@@ -428,3 +428,123 @@ fn a_new_file_does_not_replace_one_that_has_appeared_in_its_place() {
     );
     fs::remove_dir_all(root).unwrap();
 }
+
+#[derive(Debug, Eq, PartialEq)]
+enum Place {
+    Missing,
+    Folder(Files),
+    Link(PathBuf),
+    File(String),
+}
+
+impl Place {
+    fn at(path: &Path) -> Self {
+        match fs::symlink_metadata(path) {
+            Err(_) => Self::Missing,
+            Ok(kind) if kind.is_symlink() => Self::Link(fs::read_link(path).unwrap()),
+            Ok(kind) if kind.is_dir() => Self::Folder(contents(path)),
+            Ok(_) => Self::File(fs::read_to_string(path).unwrap()),
+        }
+    }
+}
+
+const MINE: &str = "mine\n";
+
+fn put_nowhere(place: &Path, kind: &str) {
+    use std::os::unix::fs::symlink;
+    match kind {
+        "a link to nothing" => symlink("nothing", place).unwrap(),
+        "a link to itself" => symlink(place, place).unwrap(),
+        "a plain file" => fs::write(place, MINE).unwrap(),
+        kind => panic!("{kind} is not made here"),
+    }
+}
+
+const NOWHERE: [&str; 3] = ["a link to nothing", "a link to itself", "a plain file"];
+
+#[test]
+fn a_folder_a_person_made_under_a_shipped_name_stays_theirs() {
+    let first = ships(&[("vessels/p/a.js", "a1\n"), ("vessels/p/b.js", "b1\n")]);
+    let newer = ships(&[("vessels/p/a.js", "a2\n"), ("vessels/p/c.js", "c1\n")]);
+    for removed_ours in [false, true] {
+        let root = profile("package-own");
+        if removed_ours {
+            install(&root, &first).unwrap();
+            fs::rename(root.join(PACKAGE), root.join(ASIDE)).unwrap();
+        }
+        fs::create_dir_all(root.join(PACKAGE)).unwrap();
+        fs::write(root.join("vessels/p/manifest.json"), "mine\n").unwrap();
+        for _ in 0..2 {
+            let installed = install(&root, &newer).unwrap();
+            assert_eq!(
+                contents(&root.join(PACKAGE)),
+                BTreeMap::from([("manifest.json".into(), "mine\n".into())])
+            );
+            assert_eq!(
+                offered(&installed),
+                [
+                    ("vessels/p/a.js", Reason::WithPackage),
+                    ("vessels/p/c.js", Reason::WithPackage),
+                ]
+            );
+        }
+        fs::rename(root.join(PACKAGE), root.join("theirs")).unwrap();
+        if removed_ours {
+            fs::rename(root.join(ASIDE), root.join(PACKAGE)).unwrap();
+        }
+        assert_eq!(install(&root, &newer).unwrap(), Installed::default());
+        assert_eq!(contents(&root.join(PACKAGE)), package_files(&newer));
+        fs::remove_dir_all(root).unwrap();
+    }
+}
+
+#[test]
+fn a_package_a_person_made_and_removed_leaves_its_place_free_to_restore_it() {
+    let root = profile("package-own-removed");
+    fs::create_dir_all(root.join(ASIDE)).unwrap();
+    fs::write(root.join("vessels/.p.removed/manifest.json"), MINE).unwrap();
+    let files = ships(&[("vessels/p/a.js", "a1\n")]);
+    assert_eq!(install(&root, &files).unwrap(), Installed::default());
+    assert_eq!(Place::at(&root.join(PACKAGE)), Place::Missing);
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn an_empty_folder_under_a_shipped_name_gets_the_package() {
+    let root = profile("package-empty");
+    fs::create_dir_all(root.join(PACKAGE)).unwrap();
+    let files = ships(&[("vessels/p/a.js", "a1\n")]);
+    assert_eq!(install(&root, &files).unwrap(), Installed::default());
+    assert_eq!(contents(&root.join(PACKAGE)), package_files(&files));
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn a_link_that_points_nowhere_or_a_file_in_a_packages_place_stays_and_the_rest_is_installed() {
+    let first = ships(&[("canvas/x.js", "x1\n"), ("vessels/p/a.js", "a1\n")]);
+    let newer = ships(&[("canvas/x.js", "x2\n"), ("vessels/p/a.js", "a2\n")]);
+    for kind in NOWHERE {
+        for replaced_ours in [false, true] {
+            let root = profile("package-nowhere");
+            let place = root.join(PACKAGE);
+            fs::create_dir_all(root.join("vessels")).unwrap();
+            if replaced_ours {
+                install(&root, &first).unwrap();
+                fs::remove_dir_all(&place).unwrap();
+            }
+            put_nowhere(&place, kind);
+            let put = Place::at(&place);
+            for _ in 0..2 {
+                let installed = install(&root, &newer).unwrap();
+                assert_eq!(Place::at(&place), put);
+                assert_eq!(held(&root, "canvas/x.js").as_deref(), Some("x2\n"));
+                assert_eq!(
+                    offered(&installed),
+                    [("vessels/p/a.js", Reason::WithPackage)],
+                    "{kind}"
+                );
+            }
+            fs::remove_dir_all(root).unwrap();
+        }
+    }
+}

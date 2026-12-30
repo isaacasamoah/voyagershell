@@ -1,3 +1,4 @@
+use super::package::removed_path;
 use diff::unified;
 use serde::{Deserialize, Serialize};
 use std::{
@@ -126,8 +127,27 @@ fn read_optional(path: &Path) -> io::Result<Option<Vec<u8>>> {
     match fs::read(path) {
         Ok(bytes) => Ok(Some(bytes)),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(_) if !path.parent().is_some_and(Path::is_dir) => Ok(None),
         Err(error) => Err(error),
     }
+}
+
+fn is_there(path: &Path) -> io::Result<bool> {
+    match fs::symlink_metadata(path) {
+        Ok(_) => Ok(true),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(error),
+    }
+}
+
+fn holds_a_file(folder: &Path) -> io::Result<bool> {
+    for entry in fs::read_dir(folder)? {
+        let entry = entry?;
+        if !entry.file_type()?.is_dir() || holds_a_file(&entry.path())? {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 fn beside(target: &Path, ending: &str) -> PathBuf {
@@ -310,23 +330,28 @@ fn held_packages<'a>(
             .keys()
             .filter(|path| package(path) == Some(name) && plain(path))
             .peekable();
-        if !profile.join(name).try_exists()? {
-            if recorded.peek().is_some() {
+        let folder = profile.join(name);
+        if !is_there(&folder)? {
+            if recorded.peek().is_some() || is_there(&removed_path(&folder))? {
                 held.insert(name, Held::Removed);
             }
             continue;
         }
-        let mut edited = judged.iter().any(|judged| {
-            package(judged.file.path) == Some(name)
-                && matches!(judged.stance, Stance::Edited { .. } | Stance::Unrecorded)
-        });
+        let (mut ours, mut edited) = (false, false);
+        for judged in judged {
+            if package(judged.file.path) == Some(name) {
+                ours |= judged.stance != Stance::Absent;
+                edited |= matches!(judged.stance, Stance::Edited { .. } | Stance::Unrecorded);
+            }
+        }
         for dropped in recorded.filter(|path| judged.iter().all(|judged| judged.file.path != *path))
         {
-            let current = read_optional(&profile.join(dropped))?;
-            edited |= current
-                .is_some_and(|current| record.installed(dropped) != Some(fingerprint(&current)));
+            if let Some(current) = read_optional(&profile.join(dropped))? {
+                ours = true;
+                edited |= record.installed(dropped) != Some(fingerprint(&current));
+            }
         }
-        if edited {
+        if edited || !ours && (!folder.is_dir() || holds_a_file(&folder)?) {
             held.insert(name, Held::Theirs);
         }
     }
