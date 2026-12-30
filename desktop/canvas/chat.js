@@ -17,6 +17,7 @@ export class Chat {
     this.heights = {};
     this.observing = false;
     this.outgoing = [];
+    this.sentAfter = undefined;
     this.state = null;
     this.error = "";
     this.input = ComposerState.new("Message Voyager");
@@ -62,13 +63,14 @@ export class Chat {
     if (!text.trim()) return;
     this.input.set_value("");
     this.error = "";
-    const sending = this.outgoing.push(text) > 1;
-    if (!sending) cx.spawn((task) => this.sendOutgoing(task));
+    if (this.outgoing.push(text) === 1)
+      cx.spawn((task) => this.sendOutgoing(task));
     cx.notify();
   }
   async sendOutgoing(task) {
     while (this.outgoing.length) {
       let refused = false;
+      this.sentAfter = this.lastUserMessage();
       try {
         const result = await send({
           operation: "send",
@@ -82,9 +84,19 @@ export class Chat {
         refused = true;
       }
       if (refused) this.returnToComposer();
-      else this.outgoing.shift();
+      else {
+        this.state = await observe(null).catch(() => this.state);
+        this.outgoing.shift();
+      }
       task.notify();
     }
+  }
+  lastUserMessage() {
+    return this.state?.messages.findLast(({ role }) => role === "user")?.id;
+  }
+  waiting() {
+    const recorded = this.lastUserMessage() !== this.sentAfter;
+    return this.outgoing.slice(recorded ? 1 : 0);
   }
   returnToComposer() {
     const words = [...this.outgoing.splice(0), this.input.value()];
@@ -150,7 +162,12 @@ export class Chat {
       .px(12)
       .py(4)
       .gap(10);
-    for (const message of this.state?.messages || []) {
+    const waiting = this.waiting().map((text, place) => ({
+      id: `waiting-${place}`,
+      role: "user",
+      text,
+    }));
+    for (const message of [...(this.state?.messages || []), ...waiting]) {
       messages.child(
         div()
           .flex()
@@ -209,7 +226,7 @@ export class Chat {
         .child(
           FollowScroll.new(
             "voyager-chat-messages",
-            `${this.state?.version || "0"}:${this.heights.messages || 0}:${this.heights.sidebar || 0}`,
+            `${this.state?.version || "0"}:${this.outgoing.length}:${this.heights.messages || 0}:${this.heights.sidebar || 0}`,
           )
             .flex_1()
             .min_h(0)

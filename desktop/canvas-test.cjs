@@ -1991,7 +1991,7 @@ test("a new activity revision reads processes again only while an Agents Vessel 
   await Promise.all(tasks);
 });
 
-function chatClass(send) {
+function chatClass(send, observe) {
   const source = workspaceSource(
     "VOYAGER_CHAT_SOURCE",
     "return class",
@@ -2007,6 +2007,7 @@ function chatClass(send) {
     "Marker",
     "ComposerMarker",
     "send",
+    "observe",
     source,
   )(
     element,
@@ -2018,6 +2019,7 @@ function chatClass(send) {
     MarkerStub,
     { new: (state) => ({ marker: ["chat-composer", "", state] }) },
     send,
+    observe,
   );
   return Chat;
 }
@@ -2025,10 +2027,24 @@ function chatClass(send) {
 function sendingChat() {
   const sent = [];
   const answers = [];
-  const Chat = chatClass(({ text }) => {
-    sent.push(text);
-    return new Promise((answer, fail) => answers.push({ answer, fail }));
+  const recorded = [];
+  const snapshot = () => ({
+    version: `${recorded.length}`,
+    phase: "idle",
+    omitted: "0",
+    messages: recorded.map((text, id) => ({
+      id: `m${id}`,
+      role: "user",
+      text,
+    })),
   });
+  const Chat = chatClass(
+    ({ text }) => {
+      sent.push(text);
+      return new Promise((answer, fail) => answers.push({ answer, fail }));
+    },
+    async () => snapshot(),
+  );
   let box = "";
   let task;
   const cx = {
@@ -2038,6 +2054,10 @@ function sendingChat() {
     },
   };
   const chat = Object.assign(Object.create(Chat.prototype), {
+    open: true,
+    present: true,
+    heights: {},
+    state: snapshot(),
     outgoing: [],
     error: "",
     input: { value: () => box, set_value: (text) => (box = text) },
@@ -2045,6 +2065,12 @@ function sendingChat() {
   return {
     chat,
     sent,
+    record: (text) => recorded.push(text),
+    look: () => (chat.state = snapshot()),
+    drawn: (role = "chat-message") =>
+      deepMarkers(chat.render({}, { kind: "workspace" }))
+        .filter(([name]) => name === role)
+        .map((marker) => marker[2]),
     type: (text) => (box += text),
     enter: () => chat.submit(cx),
     box: () => box,
@@ -2060,55 +2086,98 @@ function sendingChat() {
   };
 }
 
-test("a chat message leaves the box when it is sent, and words typed after it go in the next message", async () => {
-  const talk = sendingChat();
-  talk.type("first");
-  talk.enter();
-  assert.equal(talk.box(), "");
-  talk.type("second");
-  assert.equal(talk.box(), "second");
-  talk.enter();
-  assert.deepEqual(talk.sent, ["first"], "the second waits for the first");
-  talk.type("draft");
-  await talk.answered({ delivery: "accepted" });
-  assert.deepEqual(talk.sent, ["first", "second"]);
-  await talk.answered({ delivery: "accepted" });
-  await talk.finished();
-  assert.deepEqual(talk.sent, ["first", "second"]);
-  assert.equal(talk.box(), "draft");
-  assert.equal(talk.chat.error, "");
-});
+test(
+  "a chat message leaves the box when it is sent, and words typed after it go in the next message",
+  { timeout: 5000 },
+  async () => {
+    const talk = sendingChat();
+    talk.type("first");
+    talk.enter();
+    assert.equal(talk.box(), "");
+    talk.type("second");
+    assert.equal(talk.box(), "second");
+    talk.enter();
+    assert.deepEqual(talk.sent, ["first"], "the second waits for the first");
+    talk.type("draft");
+    await talk.answered({ delivery: "accepted" });
+    assert.deepEqual(talk.sent, ["first", "second"]);
+    await talk.answered({ delivery: "accepted" });
+    await talk.finished();
+    assert.deepEqual(talk.sent, ["first", "second"]);
+    assert.equal(talk.box(), "draft");
+    assert.equal(talk.chat.error, "");
+  },
+);
 
-test("refused chat messages return to the box in front of the words typed since", async () => {
-  for (const refuse of [
-    (talk) => talk.answered({ delivery: "rejected", error: "No Voyager" }),
-    (talk) => talk.failed(new Error("No Voyager")),
-  ]) {
+test(
+  "a chat message is drawn once from the moment it is sent",
+  { timeout: 5000 },
+  async () => {
     const talk = sendingChat();
     talk.type("first");
     talk.enter();
     talk.type("second");
     talk.enter();
-    talk.type("draft");
-    await refuse(talk);
+    assert.deepEqual(talk.drawn(), ["first", "second"], "both are waiting");
+    talk.record("first");
+    talk.look();
+    assert.deepEqual(
+      talk.drawn(),
+      ["first", "second"],
+      "the first is recorded",
+    );
+    await talk.answered({ delivery: "accepted" });
+    assert.deepEqual(
+      talk.drawn(),
+      ["first", "second"],
+      "the first is accepted",
+    );
+    talk.record("second");
+    await talk.answered({ delivery: "accepted" });
     await talk.finished();
-    assert.equal(talk.box(), "first second draft");
-    assert.equal(talk.chat.error, "No Voyager");
-    assert.deepEqual(talk.sent, ["first"]);
-    talk.enter();
-    assert.deepEqual(talk.sent, ["first", "first second draft"]);
-  }
-});
+    assert.deepEqual(talk.drawn(), ["first", "second"], "both are accepted");
+  },
+);
 
-test("a chat message that may have been sent does not return to the box", async () => {
-  const talk = sendingChat();
-  talk.type("first");
-  talk.enter();
-  await talk.answered({ delivery: "unconfirmed", error: "Not confirmed" });
-  await talk.finished();
-  assert.equal(talk.box(), "");
-  assert.equal(talk.chat.error, "Not confirmed");
-});
+test(
+  "refused chat messages return to the box in front of the words typed since",
+  { timeout: 5000 },
+  async () => {
+    for (const refuse of [
+      (talk) => talk.answered({ delivery: "rejected", error: "No Voyager" }),
+      (talk) => talk.failed(new Error("No Voyager")),
+    ]) {
+      const talk = sendingChat();
+      talk.type("first");
+      talk.enter();
+      talk.type("second");
+      talk.enter();
+      talk.type("draft");
+      await refuse(talk);
+      await talk.finished();
+      assert.equal(talk.box(), "first second draft");
+      assert.deepEqual(talk.drawn("chat-error"), ["No Voyager"]);
+      assert.deepEqual(talk.drawn(), []);
+      assert.deepEqual(talk.sent, ["first"]);
+      talk.enter();
+      assert.deepEqual(talk.sent, ["first", "first second draft"]);
+    }
+  },
+);
+
+test(
+  "a chat message that may have been sent does not return to the box",
+  { timeout: 5000 },
+  async () => {
+    const talk = sendingChat();
+    talk.type("first");
+    talk.enter();
+    await talk.answered({ delivery: "unconfirmed", error: "Not confirmed" });
+    await talk.finished();
+    assert.equal(talk.box(), "");
+    assert.deepEqual(talk.drawn("chat-error"), ["Not confirmed"]);
+  },
+);
 
 test("chat fits measured messages before scrolling at its cap", () => {
   const Chat = chatClass();
@@ -2116,6 +2185,7 @@ test("chat fits measured messages before scrolling at its cap", () => {
     open: true,
     present: true,
     heights: { sidebar: 900, heading: 200, navigation: 100, messages: 0 },
+    outgoing: [],
     state: null,
     error: "",
     input: {},
@@ -2145,6 +2215,7 @@ test("chat marks its toggle, messages, composer, send control, status and error 
     open: true,
     present: true,
     heights: { sidebar: 900, heading: 200, navigation: 100, messages: 120 },
+    outgoing: [],
     error: "",
     input,
     state: {
