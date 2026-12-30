@@ -130,6 +130,12 @@ fn the_person_goes_to_another_fleet(model: &mut Model) {
     model.apply(Action::CreateFleet { voyage, name }).unwrap();
 }
 
+fn the_person_closes_the_vessels_fleet(model: &mut Model) {
+    the_person_goes_to_another_fleet(model);
+    let id = model.layout.voyages[0].fleets[0].id.clone();
+    model.apply(Action::CloseFleet { id }).unwrap();
+}
+
 fn the_person_minimises_the_vessel(model: &mut Model) {
     let id = model.layout.voyages[0].fleets[0].placements[0].id.clone();
     let minimise = Action::SetPlacementHidden { id, hidden: true };
@@ -288,17 +294,34 @@ fn a_minimised_vessels_terminals_open_in_its_fleet_and_the_vessel_stays_minimise
 
 #[test]
 fn open_terminal_from_a_closed_fleet_says_so_and_runs_nothing() {
-    let canvas = arranged("voyager-scripted-open-closed", |model| {
-        the_person_goes_to_another_fleet(model);
-        let id = model.layout.voyages[0].fleets[0].id.clone();
-        model.apply(Action::CloseFleet { id }).unwrap();
-    });
+    let canvas = arranged(
+        "voyager-scripted-open-closed",
+        the_person_closes_the_vessels_fleet,
+    );
     let opened = canvas
         .client
         .open_terminal(&canvas.vessel, "/usr".into(), Vec::new());
     let fleet = canvas.stored().voyages[0].fleets[0].id.clone();
     assert_eq!(block(opened), Err(format!("no open Fleet {}", fleet.0)));
     assert!(canvas.script.requests("terminal.run").is_empty());
+}
+
+#[test]
+fn show_leaves_a_fleet_the_person_closed_closed() {
+    let canvas = arranged(
+        "voyager-scripted-show-in-closed",
+        the_person_closes_the_vessels_fleet,
+    );
+    let before = looked_at(&canvas);
+    let shown = block(canvas.client.show_program(&canvas.vessel, "p0"));
+    assert_eq!(shown, Ok(Life::Running));
+    until("the maximize cleared", || {
+        canvas.stored().voyages[0].fleets[0]
+            .maximized_placement
+            .is_none()
+    });
+    assert!(canvas.stored().voyages[0].fleets[0].closed);
+    assert_eq!(looked_at(&canvas), before);
 }
 
 #[test]

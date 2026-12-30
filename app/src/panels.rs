@@ -193,7 +193,7 @@ pub(crate) fn apply(layout: &mut Layout, action: voyager_contract::Action) -> Re
         }
         Action::RevealPlacement { id } => {
             let owner = bring_up(layout, &id)?;
-            select(layout, &owner)?;
+            go_to(layout, &owner)?;
         }
         Action::SetPortalPresentation {
             voyage,
@@ -268,36 +268,34 @@ pub(crate) fn bring_up(layout: &mut Layout, id: &PlacementId) -> Result<Placemen
         *current.maximized = None;
     }
     repair_maximized(current);
-    let id = voyage_of(layout, &owner)?.id.clone();
+    if let PlacementOwner::Portals { voyage } = &owner {
+        layout
+            .containers_mut()
+            .find(|item| &item.id == voyage)
+            .and_then(|item| item.portal_layout.as_mut())
+            .ok_or("Portal arrangement not found")?
+            .visible = true;
+    }
+    Ok(owner)
+}
+
+fn go_to(layout: &mut Layout, owner: &PlacementOwner) -> Result<(), String> {
+    let id = voyage_of(layout, owner)?.id.clone();
     let voyage = layout
         .containers_mut()
         .find(|voyage| voyage.id == id)
         .ok_or("Panel Voyage not found")?;
     voyage.closed = false;
-    match &owner {
-        PlacementOwner::Fleet { id } => {
-            if let Some(fleet) = voyage.fleets.iter_mut().find(|fleet| &fleet.id == id) {
-                fleet.closed = false;
-            }
-        }
-        PlacementOwner::Portals { .. } => {
-            voyage
-                .portal_layout
-                .as_mut()
-                .ok_or("Portal arrangement not found")?
-                .visible = true;
-        }
+    if let PlacementOwner::Fleet { id } = owner
+        && let Some(fleet) = voyage.fleets.iter_mut().find(|fleet| &fleet.id == id)
+    {
+        fleet.closed = false;
     }
-    Ok(owner)
-}
-
-fn select(layout: &mut Layout, owner: &PlacementOwner) -> Result<(), String> {
-    let voyage = voyage_of(layout, owner)?;
-    let id = voyage.id.clone();
     if layout.home.as_ref().is_some_and(|home| home.id == id) {
         layout.view = WorkspaceView::Home;
         return Ok(());
     }
+    let voyage = voyage_of(layout, owner)?;
     let mut open = voyage.fleets.iter().filter(|fleet| !fleet.closed);
     let fleet = match owner {
         PlacementOwner::Fleet { id } => Some(id.clone()),
