@@ -957,7 +957,7 @@ fn plant_voyager_home_portal(native: &Native) -> Result<voyager_contract::Placem
     Ok(id)
 }
 
-fn voyager_ask(
+pub(super) fn voyager_ask(
     native: &Native,
     terminal: &str,
     request: &voyager_contract::socket::SocketRequest,

@@ -1,7 +1,5 @@
-use super::{
-    expression::{self, Root, Scope, Segment, Shape, infer_source, infer_template},
-    problem::{Problem, valid_type_id},
-};
+use super::expression::{self, Root, Scope, Segment, Shape, infer_source, infer_template};
+use crate::content::problem::{Problem, valid_type_id};
 use std::collections::{BTreeMap, BTreeSet};
 use voyager_contract::content::{
     ActionDecl, Concurrency, DockEntry, Effect, Manifest, OrbitEntry, Run, StateDecl, ViewDecl,

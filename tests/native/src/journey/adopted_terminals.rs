@@ -134,7 +134,7 @@ fn claude() -> Option<Launch> {
     })
 }
 
-fn fleet_of(layout: &Layout, placement: &PlacementId) -> Option<FleetId> {
+pub(super) fn fleet_of(layout: &Layout, placement: &PlacementId) -> Option<FleetId> {
     fleets(layout)
         .find(|fleet| {
             fleet

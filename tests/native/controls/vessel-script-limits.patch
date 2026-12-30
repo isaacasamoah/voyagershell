@@ -1,0 +1,13 @@
+diff --git a/desktop/src/script_vessel.rs b/desktop/src/script_vessel.rs
+index 77b66010f..e97e4693b 100644
+--- a/desktop/src/script_vessel.rs
++++ b/desktop/src/script_vessel.rs
+@@ -21,7 +21,7 @@ use crate::{bridge::Bridge, inspect, load_guard::LoadGuard, source_snapshot::sou
+ 
+ const WATCH_EVERY: Duration = Duration::from_millis(250);
+ const CALL_LIMIT: Duration = Duration::from_secs(1);
+-const STRIKES: u32 = 3;
++const STRIKES: u32 = u32::MAX;
+ const FORGIVEN_AFTER: Duration = Duration::from_secs(10);
+ const STRUCK: &str =
+     "A call in this Vessel was stopped for running too long or using too much memory.";

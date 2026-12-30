@@ -151,11 +151,15 @@ pub(crate) fn load(
     let document = core.document_get(DOCUMENT)?;
     let version = document.version;
     let observed = |layout: &Layout| revision.after(version, held, layout);
+    let empty = || Layout {
+        next_id: held.next_id,
+        ..Layout::default()
+    };
     let (source, value, imported) = if document.value.is_null() {
         let legacy = core.document_get(LEGACY_DOCUMENT)?;
         if legacy.value.is_null() {
             core.layout = LayoutKeep::default();
-            let layout = Layout::default();
+            let layout = empty();
             let revision = observed(&layout);
             return Ok((layout, revision, true));
         }
@@ -167,7 +171,7 @@ pub(crate) fn load(
     crate::agent_programs::upgrade_stored_launches(&mut value);
     match read(value) {
         Reading::Open { layout, kept } => {
-            let layout = match prepared(*layout, cwd) {
+            let mut layout = match prepared(*layout, cwd) {
                 Ok(layout) => layout,
                 Err(error) => {
                     back_up(core, source)?;
@@ -179,6 +183,7 @@ pub(crate) fn load(
             let notice = core.layout.notice.take();
             core.layout = LayoutKeep { kept, notice };
             if imported {
+                layout.next_id = layout.next_id.max(held.next_id);
                 let revision = save(core, &layout, LayoutRevision::structural(version))?;
                 return Ok((layout, revision, false));
             }
@@ -199,7 +204,7 @@ pub(crate) fn load(
                     "The stored workspace could not be read ({message}). A copy is in {BACKUP} and the workspace started fresh"
                 )),
             };
-            Ok((Layout::default(), LayoutRevision::structural(version), true))
+            Ok((empty(), LayoutRevision::structural(version), true))
         }
     }
 }

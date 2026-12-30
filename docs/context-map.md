@@ -22,7 +22,7 @@ Owns files:
 
 It owns no words.
 
-It uses the words Voyage, Fleet, Placement, Portal, Layout, Context, Region, Vessel, Vessel type, Operation, Settings, Core terminal, Program.
+It uses the words Voyage, Fleet, Placement, Portal, Layout, Context, Region, Vessel, Vessel type, Operation, Entry, Plan, Settings, Core terminal, Program.
 
 ## Core adapter
 
@@ -81,10 +81,11 @@ Owns files:
 - `app/src/profile_lock`
 - `app/src/core_session`
 - `app/src/alone`
+- `app/src/bus`
 - `app/src/tests`
 - `app/src/dock_tests`
 
-It owns the words Queue, Operation, Refusal, Uncertain effect, Reply marker, Read-aloud mark, Joined mark, VOYAGER_BACKGROUND, Settings.
+It owns the words Queue, Bus, Entry, Record, Plan, Operation, Refusal, Uncertain effect, Reply marker, Read-aloud mark, Joined mark, VOYAGER_BACKGROUND, Settings.
 
 It uses the words Placement, Vessel, Context, Core terminal, Program.
 

@@ -68,14 +68,16 @@ fn a_sent_clip_that_is_not_kept_plays_nothing_and_marks_no_acknowledgement() {
 
 #[test]
 fn a_click_while_the_acknowledgement_plays_lets_it_finish_and_the_request_still_goes() {
-    let rig = Rig::new(vec![Mic::Opens(sentence())], Standing::Idle, false);
+    let mut rig = Rig::new(vec![Mic::Opens(sentence())], Standing::Idle, false);
+    rig.audio.clip_time = Duration::from_millis(50);
     *rig.audio.while_playing.lock().unwrap() = Some(click);
     rig.shared.update(|state| state.snapshot.on = true);
     thread::scope(|scope| {
         scope.spawn(|| rig.serve("open the roadmap"));
         wait_until(|| {
             let snapshot = rig.snapshot();
-            !snapshot.on && snapshot.phase == Phase::Ready
+            let finished = !rig.audio.cut.lock().unwrap().is_empty();
+            !snapshot.on && snapshot.phase == Phase::Ready && finished
         });
         rig.shared.update(|state| state.shutdown = true);
     });

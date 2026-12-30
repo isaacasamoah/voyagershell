@@ -1,5 +1,6 @@
 use gpui::{AnyElement, App, Window};
 use gpui_shell::{ComponentArgs, HostArguments, HostError, HostModule, HostResult, HostValue};
+use serde_json::{Map, Value};
 use std::{collections::BTreeSet, future::Future};
 use voyager_contract::operations::{Entry, Module, Supplied};
 
@@ -15,6 +16,24 @@ pub(crate) fn decimal(arguments: &HostArguments, index: usize) -> Result<u64, Ho
         .string(index)?
         .parse::<u64>()
         .map_err(|_| HostError::new("Expected a decimal revision"))
+}
+
+pub(crate) fn object(fields: &Map<String, Value>) -> HostValue {
+    let fields = fields
+        .iter()
+        .map(|(name, value)| (name.clone(), host_value(value)));
+    HostValue::Object(fields.collect())
+}
+
+fn host_value(value: &Value) -> HostValue {
+    match value {
+        Value::Null => HostValue::Null,
+        Value::Bool(flag) => HostValue::Bool(*flag),
+        Value::Number(number) => number.as_f64().map_or(HostValue::Null, HostValue::Number),
+        Value::String(text) => HostValue::Str(text.clone()),
+        Value::Array(values) => HostValue::Array(values.iter().map(host_value).collect()),
+        Value::Object(fields) => object(fields),
+    }
 }
 
 fn supplied(arguments: &HostArguments) -> Vec<Supplied<'_>> {
