@@ -367,25 +367,18 @@ fn package_files(files: &[Shipped]) -> Files {
 }
 
 const CUT_OFF: libc::c_int = 9;
+const NOT_REFUSED: libc::c_int = 10;
 
 extern "C" fn end_at_once(_: libc::c_int) {
     unsafe { libc::_exit(CUT_OFF) }
 }
 
-fn cut_off(root: &Path, files: &[Shipped], bytes_of_a_file: u64) -> bool {
-    let limit = libc::rlimit {
-        rlim_cur: bytes_of_a_file,
-        rlim_max: bytes_of_a_file,
-    };
+fn install_in_a_child(root: &Path, files: &[Shipped], prepare: impl FnOnce()) -> libc::c_int {
     let status = unsafe {
         let child = libc::fork();
         assert!(child >= 0);
         if child == 0 {
-            libc::signal(
-                libc::SIGXFSZ,
-                end_at_once as extern "C" fn(libc::c_int) as usize,
-            );
-            libc::setrlimit(libc::RLIMIT_FSIZE, &limit);
+            prepare();
             let done = install(root, files).is_ok();
             libc::_exit(libc::c_int::from(!done));
         }
@@ -394,9 +387,50 @@ fn cut_off(root: &Path, files: &[Shipped], bytes_of_a_file: u64) -> bool {
         status
     };
     assert!(libc::WIFEXITED(status));
-    let code = libc::WEXITSTATUS(status);
+    libc::WEXITSTATUS(status)
+}
+
+fn cut_off(root: &Path, files: &[Shipped], bytes_of_a_file: u64) -> bool {
+    let limit = libc::rlimit {
+        rlim_cur: bytes_of_a_file,
+        rlim_max: bytes_of_a_file,
+    };
+    let code = install_in_a_child(root, files, || unsafe {
+        libc::signal(
+            libc::SIGXFSZ,
+            end_at_once as extern "C" fn(libc::c_int) as usize,
+        );
+        libc::setrlimit(libc::RLIMIT_FSIZE, &limit);
+    });
     assert!(code == 0 || code == CUT_OFF, "the install failed");
     code == CUT_OFF
+}
+
+fn refuse(call: libc::c_long, error: libc::c_int) {
+    let step = |code: u32, otherwise: u8, value: u32| libc::sock_filter {
+        code: code as u16,
+        jt: 0,
+        jf: otherwise,
+        k: value,
+    };
+    let answer = libc::BPF_RET | libc::BPF_K;
+    let mut steps = [
+        step(libc::BPF_LD | libc::BPF_W | libc::BPF_ABS, 0, 0),
+        step(libc::BPF_JMP | libc::BPF_JEQ | libc::BPF_K, 1, call as u32),
+        step(answer, 0, libc::SECCOMP_RET_ERRNO | error as u32),
+        step(answer, 0, libc::SECCOMP_RET_ALLOW),
+    ];
+    let filter = libc::sock_fprog {
+        len: steps.len() as u16,
+        filter: steps.as_mut_ptr(),
+    };
+    unsafe {
+        let alone = libc::prctl(libc::PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0);
+        let set = libc::prctl(libc::PR_SET_SECCOMP, libc::SECCOMP_MODE_FILTER, &filter);
+        if (alone, set) != (0, 0) {
+            libc::_exit(NOT_REFUSED);
+        }
+    }
 }
 
 #[test]
@@ -434,6 +468,24 @@ fn a_new_file_does_not_replace_one_that_has_appeared_in_its_place() {
         BTreeMap::from([("a.js".into(), "mine\n".into())])
     );
     fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn a_first_install_works_on_a_disk_without_hard_links_or_without_a_rename_that_never_replaces() {
+    alone(|| {
+        let files = ships(&[("vessels/p/a.js", "a1\n"), ("vessels/p/b.js", "b1\n")]);
+        for (call, error) in [
+            (libc::SYS_linkat, libc::EPERM),
+            (libc::SYS_renameat2, libc::EINVAL),
+        ] {
+            let root = profile("package-disk");
+            let code = install_in_a_child(&root, &files, || refuse(call, error));
+            assert_eq!(code, 0, "call {call}");
+            assert_eq!(contents(&root.join(PACKAGE)), package_files(&files));
+            assert_eq!(recorded(&root).len(), 2);
+            fs::remove_dir_all(root).unwrap();
+        }
+    });
 }
 
 #[derive(Debug, Eq, PartialEq)]

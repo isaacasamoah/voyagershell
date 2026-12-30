@@ -27,7 +27,7 @@ pub(crate) fn remove(package: &Path) -> Result<(), String> {
     if !package.exists() || removed.exists() {
         return Err("Vessel package is missing or already removed".into());
     }
-    move_package(package, &removed)
+    move_new(package, &removed).map_err(|error| error.to_string())
 }
 
 pub(crate) fn restore(package: &Path) -> Result<(), String> {
@@ -35,34 +35,21 @@ pub(crate) fn restore(package: &Path) -> Result<(), String> {
     if package.exists() || !removed.exists() {
         return Err("Restore requires a removed package and an empty destination".into());
     }
-    move_package(&removed, package)
+    move_new(&removed, package).map_err(|error| error.to_string())
 }
 
 #[cfg(target_os = "linux")]
-fn move_package(source: &Path, destination: &Path) -> Result<(), String> {
-    use std::{ffi::CString, os::unix::ffi::OsStrExt};
-    let source = CString::new(source.as_os_str().as_bytes()).map_err(|error| error.to_string())?;
-    let destination =
-        CString::new(destination.as_os_str().as_bytes()).map_err(|error| error.to_string())?;
-    let result = unsafe {
-        libc::renameat2(
-            libc::AT_FDCWD,
-            source.as_ptr(),
-            libc::AT_FDCWD,
-            destination.as_ptr(),
-            libc::RENAME_NOREPLACE,
-        )
-    };
-    if result == 0 {
-        Ok(())
-    } else {
-        Err(io::Error::last_os_error().to_string())
-    }
+pub(crate) fn move_new(source: &Path, destination: &Path) -> io::Result<()> {
+    use rustix::fs::{CWD, RenameFlags, renameat_with};
+    renameat_with(CWD, source, CWD, destination, RenameFlags::NOREPLACE).map_err(io::Error::from)
 }
 
 #[cfg(not(target_os = "linux"))]
-fn move_package(_source: &Path, _destination: &Path) -> Result<(), String> {
-    Err("Atomic package preserve/restore is not supported on this platform".into())
+pub(crate) fn move_new(_source: &Path, _destination: &Path) -> io::Result<()> {
+    Err(io::Error::new(
+        io::ErrorKind::Unsupported,
+        "a move that never replaces is not supported on this platform",
+    ))
 }
 
 #[cfg(all(test, target_os = "linux"))]
@@ -136,7 +123,7 @@ mod tests {
         assert_eq!(fs::read(&data).unwrap(), b"kept");
         owner.remove_package("tally").unwrap();
         fs::create_dir(&active).unwrap();
-        assert!(super::move_package(&removed, &active).is_err());
+        assert!(super::move_new(&removed, &active).is_err());
         assert!(removed.join("view.vx").exists());
         fs::write(active.join("view.vx"), "new personal package").unwrap();
         assert!(owner.restore_package("tally").is_err());

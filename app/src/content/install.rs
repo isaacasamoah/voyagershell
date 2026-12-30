@@ -1,4 +1,4 @@
-use super::package::removed_path;
+use super::package::{move_new, removed_path};
 use diff::unified;
 use serde::{Deserialize, Serialize};
 use std::{
@@ -174,12 +174,23 @@ fn save(target: &Path, bytes: &[u8]) -> io::Result<()> {
     fs::rename(&staged, target)
 }
 
+fn or_remove(done: io::Result<()>, staged: &Path) -> io::Result<()> {
+    done.inspect_err(|_| {
+        let _ = fs::remove_file(staged);
+    })
+}
+
 fn write_new(target: &Path, bytes: &[u8]) -> io::Result<()> {
+    use io::ErrorKind::{AlreadyExists, InvalidInput, Unsupported};
     let staged = stage(target, UNFINISHED, bytes)?;
-    let placed = fs::hard_link(&staged, target);
-    fs::remove_file(&staged)?;
-    match placed {
-        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => Ok(()),
+    let placed = match move_new(&staged, target) {
+        Err(error) if matches!(error.kind(), InvalidInput | Unsupported) => {
+            fs::hard_link(&staged, target).and_then(|()| fs::remove_file(&staged))
+        }
+        placed => placed,
+    };
+    match or_remove(placed, &staged) {
+        Err(error) if error.kind() == AlreadyExists => Ok(()),
         placed => placed,
     }
 }
