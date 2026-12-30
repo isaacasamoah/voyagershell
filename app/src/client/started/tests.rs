@@ -371,6 +371,20 @@ fn the_end_of_a_program_is_read_from_a_list_when_core_reports_one() {
 }
 
 #[test]
+fn a_start_core_has_not_confirmed_is_not_an_end() {
+    let (script, client) = opened("voyager-scripted-unconfirmed", |_, _, _| None);
+    script.seed_terminal(program("t21", "p1", "finished", Some("spawn_pending")));
+    let waiting = waiting(&client, "p1");
+    until("the first list", || lists(&script) > 0);
+    thread::sleep(Duration::from_millis(200));
+    assert!(!waiting.is_finished(), "it answered before the start");
+    script.end_terminal("t21");
+    let ended = json!({"seq":1,"type":"finished","terminal":"t21","data":{"reason":"killed"}});
+    told(&client, "event", ended);
+    assert_eq!(answer(waiting), stopped("It was killed"));
+}
+
+#[test]
 fn an_end_core_did_not_report_is_read_when_the_feed_has_a_gap() {
     let (script, client) = opened("voyager-scripted-missed", |_, _, _| None);
     script.seed_terminal(program("t21", "p1", "live", None));

@@ -164,10 +164,8 @@ impl Client {
         let unknown = |why| Life::Unknown { why };
         loop {
             match self.program(vessel, id).await {
-                Ok(Some(terminal)) => match life(&terminal) {
-                    Life::Running => {}
-                    end => return end,
-                },
+                Ok(Some(terminal)) if terminal.has_ended() => return life(&terminal),
+                Ok(Some(_)) => {}
                 Ok(None) => return unknown(format!("Core lists no program {id}")),
                 Err(why) => return unknown(why),
             }
