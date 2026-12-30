@@ -14,10 +14,12 @@ cases! {
     Draws => "the-graph-draws-the-commits-of-its-voyages-folder",
     Follows => "a-commit-made-in-a-terminal-appears-by-itself",
     Hidden => "a-hidden-graph-runs-no-git-and-catches-up-when-shown",
+    Damaged => "a-damaged-branch-hides-no-later-change",
     NotARepository => "a-folder-that-is-not-a-repository-shows-gits-own-words";
     "a-commit-made-in-a-terminal-appears-by-itself" needs "the-graph-draws-the-commits-of-its-voyages-folder",
     "a-hidden-graph-runs-no-git-and-catches-up-when-shown" needs "a-commit-made-in-a-terminal-appears-by-itself",
-    "a-folder-that-is-not-a-repository-shows-gits-own-words" needs "a-hidden-graph-runs-no-git-and-catches-up-when-shown",
+    "a-damaged-branch-hides-no-later-change" needs "a-hidden-graph-runs-no-git-and-catches-up-when-shown",
+    "a-folder-that-is-not-a-repository-shows-gits-own-words" needs "a-damaged-branch-hides-no-later-change",
 }
 
 pub const CONTROL: Case = Case::Draws;
@@ -30,6 +32,7 @@ const DAY: u32 = 86_400;
 const TERMINAL_AUTHOR: &str = "Terminal Author";
 const WHILE_SHOWN: &str = "From the terminal";
 const WHILE_HIDDEN: &str = "Made while hidden";
+const WHILE_DAMAGED: &str = "Beside a damaged branch";
 
 struct Commit {
     hash: String,
@@ -265,6 +268,39 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
                 [shown, hidden, committed],
             )
     })?;
+    cases.check(native, Case::Damaged, |native| {
+        let damaged = Path::new(PROJECT).join(".git/refs/heads/damaged");
+        fs::write(&damaged, format!("{}\n", "1".repeat(40)))?;
+        hold(PAST_TWO_GRAPH_CHECKS)?;
+        let while_damaged = native.observe("the list of a damaged repository", rows)?;
+        let author = format!("user.name={TERMINAL_AUTHOR}");
+        let commit = git(&[
+            "-c",
+            &author,
+            "-c",
+            "user.email=author@example.invalid",
+            "commit-tree",
+            "-p",
+            "HEAD",
+            "-m",
+            WHILE_DAMAGED,
+            "HEAD^{tree}",
+        ])?;
+        git(&["update-ref", "refs/heads/later", &commit])?;
+        let followed = tops(native, WHILE_DAMAGED);
+        fs::remove_file(&damaged)?;
+        Verdict::new()
+            .expect(
+                "a damaged branch leaves the list as it was",
+                while_damaged[0].contains(WHILE_HIDDEN)
+                    && while_damaged.len() == history.commits.len() + 2,
+            )
+            .expect(
+                "a commit on another branch of the damaged repository appears",
+                followed.is_ok(),
+            )
+            .observed("while damaged", while_damaged)
+    })?;
     cases.check(native, Case::NotARepository, |native| {
         let repository = Path::new(PROJECT).join(".git");
         let aside = Path::new(HOME).join("repository-aside");
@@ -275,7 +311,7 @@ pub fn drive(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
                 .map(str::to_owned)
         });
         fs::rename(&aside, &repository)?;
-        let listed = history.commits.len() + 2;
+        let listed = history.commits.len() + 3;
         let returned = native.observe("the list again", |seen| {
             rows(seen).filter(|rows| rows.len() == listed)
         });
