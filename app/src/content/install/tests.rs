@@ -1,4 +1,5 @@
 use super::*;
+use crate::alone::alone;
 use std::time::SystemTime;
 
 fn profile(name: &str) -> PathBuf {
@@ -330,6 +331,100 @@ fn a_persons_own_package_under_a_shipped_name_gets_no_file_of_ours() {
             ("vessels/p/a.js", Reason::Unrecorded),
             ("vessels/p/b.js", Reason::WithPackage),
         ]
+    );
+    fs::remove_dir_all(root).unwrap();
+}
+
+type Files = BTreeMap<String, String>;
+
+fn contents(folder: &Path) -> Files {
+    fs::read_dir(folder)
+        .unwrap()
+        .map(|entry| {
+            let entry = entry.unwrap();
+            let name = entry.file_name().into_string().unwrap();
+            (name, fs::read_to_string(entry.path()).unwrap())
+        })
+        .collect()
+}
+
+fn package_files(files: &[Shipped]) -> Files {
+    files
+        .iter()
+        .filter_map(|file| {
+            let name = file.path.strip_prefix(PACKAGE)?.strip_prefix('/')?;
+            let text = String::from_utf8(file.bytes.to_vec()).unwrap();
+            Some((name.to_owned(), text))
+        })
+        .collect()
+}
+
+const CUT_OFF: libc::c_int = 9;
+
+extern "C" fn end_at_once(_: libc::c_int) {
+    unsafe { libc::_exit(CUT_OFF) }
+}
+
+fn cut_off(root: &Path, files: &[Shipped], bytes_of_a_file: u64) -> bool {
+    let limit = libc::rlimit {
+        rlim_cur: bytes_of_a_file,
+        rlim_max: bytes_of_a_file,
+    };
+    let status = unsafe {
+        let child = libc::fork();
+        assert!(child >= 0);
+        if child == 0 {
+            libc::signal(
+                libc::SIGXFSZ,
+                end_at_once as extern "C" fn(libc::c_int) as usize,
+            );
+            libc::setrlimit(libc::RLIMIT_FSIZE, &limit);
+            let done = install(root, files).is_ok();
+            libc::_exit(libc::c_int::from(!done));
+        }
+        let mut status = 0;
+        assert_eq!(libc::waitpid(child, &mut status, 0), child);
+        status
+    };
+    assert!(libc::WIFEXITED(status));
+    let code = libc::WEXITSTATUS(status);
+    assert!(code == 0 || code == CUT_OFF, "the install failed");
+    code == CUT_OFF
+}
+
+#[test]
+fn a_first_install_that_is_cut_off_leaves_whole_files_and_the_next_start_finishes_it() {
+    alone(|| {
+        let long = "b1\n".repeat(1000);
+        let first = ships(&[
+            ("vessels/p/a.js", "a1\n"),
+            ("vessels/p/b.js", &long),
+            ("vessels/p/old.js", "old\n"),
+        ]);
+        let newer = ships(&[("vessels/p/a.js", "a2\n"), ("vessels/p/c.js", "c1\n")]);
+        for next in [&first, &newer] {
+            for (bytes_of_a_file, placed) in [(10, None), (2000, Some("a1\n"))] {
+                let root = profile("package-cut-off");
+                assert!(cut_off(&root, &first, bytes_of_a_file));
+                assert_eq!(held(&root, "vessels/p/a.js").as_deref(), placed);
+                assert_eq!(held(&root, "vessels/p/b.js"), None);
+                assert_eq!(install(&root, next).unwrap(), Installed::default());
+                assert_eq!(contents(&root.join(PACKAGE)), package_files(next));
+                fs::remove_dir_all(root).unwrap();
+            }
+        }
+    });
+}
+
+#[test]
+fn a_new_file_does_not_replace_one_that_has_appeared_in_its_place() {
+    let root = profile("appeared");
+    let target = root.join("a.js");
+    fs::write(&target, "mine\n").unwrap();
+    write_new(&target, b"a1\n").unwrap();
+    assert_eq!(
+        contents(&root),
+        BTreeMap::from([("a.js".into(), "mine\n".into())])
     );
     fs::remove_dir_all(root).unwrap();
 }
