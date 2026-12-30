@@ -68,7 +68,7 @@ impl Source {
 struct Running {
     view: Entity<ScriptView>,
     engine: Rc<ShellRuntime>,
-    _readings: Rc<Readings>,
+    readings: Option<Rc<Readings>>,
     _programs: Rc<Programs>,
     struck: u32,
     struck_at: Instant,
@@ -153,7 +153,7 @@ impl Running {
         Ok(Self {
             view,
             engine,
-            _readings: readings,
+            readings: Some(readings),
             _programs: programs,
             struck: 0,
             struck_at: Instant::now(),
@@ -184,6 +184,9 @@ impl Running {
     }
 
     fn recount(&mut self) -> bool {
+        if self.engine.retirement().is_some() {
+            drop(self.readings.take());
+        }
         let struck = self.engine.strikes();
         if struck != self.struck {
             self.struck = struck;

@@ -1,4 +1,4 @@
-use super::{COUNTER, PATIENCE, Scene, Script, run};
+use super::{COUNTER, PATIENCE, STOPPED, Scene, Script, run};
 use gpui::AsyncApp;
 use std::{
     fs,
@@ -194,6 +194,25 @@ fn a_version_that_cannot_start_stops_its_read() {
         scene.says(cx, "counter", "broken on purpose").await;
         let written = fs::read_to_string(scene.root.join("pid")).unwrap();
         stops(&scene, cx, written.trim()).await;
+    });
+}
+
+#[test]
+fn a_vessel_the_app_stops_for_good_stops_its_read() {
+    let stuck = Script {
+        click: "for (;;) {}",
+        ..sleeping()
+    };
+    run("stopped", &[stuck], async |scene, cx| {
+        let pid = started(&scene, cx).await;
+        let mut frame = scene.shows(cx, "counter", "waiting 0").await;
+        for _ in 0..3 {
+            assert!(alive(&pid), "the read ended before the Vessel was stopped");
+            scene.press(cx, &frame, Role::VesselPart, "counter-press");
+            frame = scene.until(cx, "the next frame", |_| true).await;
+        }
+        scene.says(cx, "counter", STOPPED).await;
+        stops(&scene, cx, &pid).await;
     });
 }
 
