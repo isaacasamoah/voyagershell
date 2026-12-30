@@ -1731,11 +1731,21 @@ mod tests {
             ),
             (
                 Journey::GitGraph,
+                "a-damaged-branch-hides-no-later-change",
+                &[
+                    "the-graph-draws-the-commits-of-its-voyages-folder",
+                    "a-commit-made-in-a-terminal-appears-by-itself",
+                    "a-hidden-graph-runs-no-git-and-catches-up-when-shown",
+                ],
+            ),
+            (
+                Journey::GitGraph,
                 "a-folder-that-is-not-a-repository-shows-gits-own-words",
                 &[
                     "the-graph-draws-the-commits-of-its-voyages-folder",
                     "a-commit-made-in-a-terminal-appears-by-itself",
                     "a-hidden-graph-runs-no-git-and-catches-up-when-shown",
+                    "a-damaged-branch-hides-no-later-change",
                 ],
             ),
             (
