@@ -56,7 +56,15 @@ impl std::error::Error for TimedOut {}
 pub const PATIENCE: Duration = Duration::from_secs(12);
 
 pub fn until<T>(name: &str, observe: impl FnMut() -> Result<Option<T>>) -> Result<T> {
-    poll(PATIENCE, Duration::from_millis(80), true, observe)?
+    until_within(PATIENCE, name, observe)
+}
+
+pub fn until_within<T>(
+    within: Duration,
+    name: &str,
+    observe: impl FnMut() -> Result<Option<T>>,
+) -> Result<T> {
+    poll(within, Duration::from_millis(80), true, observe)?
         .ok_or_else(|| TimedOut(name.into()).into())
 }
 

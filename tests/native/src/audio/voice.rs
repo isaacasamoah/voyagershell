@@ -6,7 +6,7 @@ use crate::native::{
     CLIPS_KEPT, Defect, FLOOR_WAIT, LONG_REPLY_WAIT, Native, Owed, QUIET_MIC, REPLY_WAIT,
     ROOM_FEED, SEND_WAIT, now_millis,
 };
-use crate::system::{Identity, PATIENCE, poll, settle, until};
+use crate::system::{Identity, PATIENCE, poll, settle, until, until_within};
 use anyhow::{Context, Result, bail, ensure};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -1218,7 +1218,7 @@ pub fn feed_turn(native: &Native, name: &str, samples: &Samples) -> Result<Turn>
     let mut player = stack.start_feed(&native.system, name, samples)?;
     super::wait_for_feed(&mut player, samples)?;
     let fed_until_ms = now_millis();
-    turn_since(native, before, fed_until_ms, "heard")
+    turn_since(native, before, fed_until_ms, "heard", PATIENCE)
 }
 
 pub fn feed_until_listening(native: &Native, name: &str, samples: &Samples) -> Result<Turn> {
@@ -1228,7 +1228,7 @@ pub fn feed_until_listening(native: &Native, name: &str, samples: &Samples) -> R
     let mut player = stack.start_feed(&native.system, name, samples)?;
     super::wait_for_feed(&mut player, samples)?;
     let fed_until_ms = now_millis();
-    turn_since(native, before, fed_until_ms, "listening")
+    turn_since(native, before, fed_until_ms, "listening", PATIENCE)
 }
 
 pub fn speak_and_hear_reply(native: &Native, speech: &Speech) -> Result<Turn> {
@@ -1236,12 +1236,24 @@ pub fn speak_and_hear_reply(native: &Native, speech: &Speech) -> Result<Turn> {
     let before = marks(&native.voice_trace())?.len();
     feed(native, speech)?;
     let fed_until_ms = now_millis();
-    turn_since(native, before, fed_until_ms, "speech-ended")
+    turn_since(
+        native,
+        before,
+        fed_until_ms,
+        "speech-ended",
+        REPLY_WAIT.within(),
+    )
 }
 
-fn turn_since(native: &Native, before: usize, fed_until_ms: u64, last: &str) -> Result<Turn> {
+fn turn_since(
+    native: &Native,
+    before: usize,
+    fed_until_ms: u64,
+    last: &str,
+    within: Duration,
+) -> Result<Turn> {
     let trace = native.voice_trace();
-    until(&format!("the turn's {last} mark"), || {
+    until_within(within, &format!("the turn's {last} mark"), || {
         Ok(live_marks(&trace)?
             .get(before..)
             .and_then(|fresh| mark_of(fresh, last))
