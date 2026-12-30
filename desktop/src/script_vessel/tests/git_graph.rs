@@ -73,12 +73,12 @@ fn seconds_now() -> u64 {
         .as_secs()
 }
 
-fn commit(repository: &Path, seconds: u64, subject: &str) {
+fn git(repository: &Path, seconds: u64, args: &[&str]) -> String {
     let date = format!("{seconds} +0000");
-    let status = Command::new("git")
+    let output = Command::new("git")
         .arg("-C")
         .arg(repository)
-        .args(["commit", "-q", "--allow-empty", "-m", subject])
+        .args(args)
         .env("GIT_CONFIG_NOSYSTEM", "1")
         .env("GIT_CONFIG_GLOBAL", "/dev/null")
         .env("GIT_AUTHOR_NAME", "Fixture Author")
@@ -87,9 +87,18 @@ fn commit(repository: &Path, seconds: u64, subject: &str) {
         .env("GIT_COMMITTER_NAME", "Fixture Author")
         .env("GIT_COMMITTER_EMAIL", "author@example.invalid")
         .env("GIT_COMMITTER_DATE", &date)
-        .status()
+        .output()
         .unwrap();
-    assert!(status.success());
+    assert!(output.status.success(), "git {args:?}: {output:?}");
+    String::from_utf8(output.stdout).unwrap().trim().to_owned()
+}
+
+fn commit(repository: &Path, seconds: u64, subject: &str) {
+    git(
+        repository,
+        seconds,
+        &["commit", "-q", "--allow-empty", "-m", subject],
+    );
 }
 
 fn column(frame: &Frame, at: usize) -> Vec<&str> {
@@ -286,15 +295,8 @@ fn the_git_graph_lists_what_changes_by_itself() {
 }
 
 fn object(repository: &Path, revision: &str) -> PathBuf {
-    let output = Command::new("git")
-        .arg("-C")
-        .arg(repository)
-        .args(["rev-parse", revision])
-        .output()
-        .unwrap();
-    assert!(output.status.success());
-    let hash = String::from_utf8(output.stdout).unwrap();
-    let (folder, name) = hash.trim().split_at(2);
+    let hash = git(repository, seconds_now(), &["rev-parse", revision]);
+    let (folder, name) = hash.split_at(2);
     repository.join(".git/objects").join(folder).join(name)
 }
 
@@ -431,5 +433,20 @@ fn the_git_graph_stays_scrolled_where_it_is_when_it_reads_again() {
             })
             .await;
         assert_eq!(top_row(&frame).map(|(row, _)| row), Some(row));
+    });
+}
+
+#[test]
+fn the_git_graph_lists_a_commit_made_on_no_branch() {
+    run("graph-detached", &[COUNTER], async |scene, cx| {
+        let folder = scene.root.join("detached");
+        repository(&folder);
+        commit(&folder, seconds_now(), "on a branch");
+        shows_the_shipped_graph(&scene);
+        reads(&scene, &folder);
+        lists(&scene, cx, &["on a branch"]).await;
+        git(&folder, seconds_now(), &["switch", "-q", "--detach"]);
+        commit(&folder, seconds_now(), "on no branch");
+        lists(&scene, cx, &["on no branch", "on a branch"]).await;
     });
 }
