@@ -242,11 +242,23 @@ debug = "covered"
 id = "vessel-packages"
 name = "Vessel packages"
 path = "Pick a Vessel type that only a manifest declares, open it, run its declared action and see the state change. A broken manifest edit leaves the last good type listed."
-sources = ["app/src/content/manifest.rs", "app/src/content/manifest/check.rs", "app/src/content/manifest/effect.rs", "app/src/content/manifest/eval.rs", "app/src/content/manifest/expression.rs", "app/src/content/manifest/instance.rs", "app/src/content/manifest/invoke.rs", "app/src/content/manifest/operations.rs", "app/src/content/manifest/problem.rs", "app/src/content/manifest/read.rs", "app/src/content/manifest/registry.rs", "desktop/src/manifest_view.rs", "desktop/canvas/creation.ts"]
+sources = ["app/src/content/manifest.rs", "app/src/content/manifest/check.rs", "app/src/content/manifest/effect.rs", "app/src/content/manifest/eval.rs", "app/src/content/manifest/expression.rs", "app/src/content/manifest/instance.rs", "app/src/content/manifest/invoke.rs", "app/src/content/manifest/operations.rs", "app/src/content/problem.rs", "app/src/content/manifest/read.rs", "app/src/content/registry.rs", "desktop/src/manifest_view.rs", "desktop/canvas/creation.ts"]
 journeys = ["vessel-packages"]
 platforms = ["linux"]
 behavior = "covered"
 performance = "none"
+visual = "none"
+debug = "none"
+
+[[feature]]
+id = "vessel-script"
+name = "Script Vessels"
+path = "Pick a Vessel type that a folder with vessel.json and main.js provides, see saved edits appear, keep the last good version through a broken save, and stop an endless loop with its reason, after which typing in the terminal beside it is quick again. A terminal that prints beside it does not make it lay its rows out again. A Vessel out of sight keeps its count, and reopening a closed one starts its script afresh. Remove the type and its Vessel says so, then restore it and the script starts again."
+sources = ["app/src/panels.rs", "desktop/canvas/panels.ts", "app/src/content/problem.rs", "app/src/content/registry.rs", "app/src/content/script.rs", "desktop/src/script_vessel.rs", "desktop/src/text.rs", "desktop/src/load_guard.rs", "desktop/src/content_host.rs", "desktop/src/source_snapshot.rs", "desktop/src/host.rs", "desktop/src/lib.rs", "desktop/patches/gpui-shell-engine-limits.patch", "desktop/patches/gpui-shell-native-overlay.patch"]
+journeys = ["vessel-script"]
+platforms = ["linux"]
+behavior = "covered"
+performance = "covered"
 visual = "none"
 debug = "none"
 
@@ -326,8 +338,20 @@ debug = "covered"
 id = "adopted-vessels"
 name = "Labelled programs as Vessels"
 path = "From a Vessel, start an agent with a voyager.place label and see it appear as a Vessel in that Fleet or as a Portal, split a named placement on any side with the label or with create-vessel, dock onto it, create a Fleet with the voyager command, remove a placement with it, see a Vessel it creates while the canvas prepares the Home view drawn and read the dock with voyager focus or its Claude hook."
-sources = ["contract/src/caller.rs", "contract/src/place.rs", "contract/src/socket.rs", "app/src/activity.rs", "app/src/activity/*.rs", "app/src/client/core_calls.rs", "app/src/adoption.rs", "app/src/vessel_socket.rs", "app/src/offered.rs", "app/src/voyager/agent/claude_focus.rs", "app/src/bin/voyager.rs", "app/src/workspace.rs", "app/src/agent_programs.rs", "app/src/voyager/voyagershell.md", "app/src/voyager/cli.rs", "content/examples/flag.json", "app/src/client/owner.rs"]
+sources = ["contract/src/caller.rs", "contract/src/place.rs", "contract/src/socket.rs", "app/src/activity.rs", "app/src/activity/*.rs", "app/src/client/core_calls.rs", "app/src/adoption.rs", "app/src/vessel_socket.rs", "app/src/offered.rs", "app/src/voyager/agent/claude_focus.rs", "app/src/bin/voyager.rs", "app/src/workspace.rs", "app/src/agent_programs.rs", "app/src/voyager/voyagershell.md", "app/src/voyager/cli.rs", "content/examples/flag.json", "content/examples/tally/main.js", "content/examples/tally/vessel.json", "app/src/client/owner.rs"]
 journeys = ["adopted-terminals", "docking-and-keyboard-focus", "vessels-placed-by-agents", "home-and-vessel-creation"]
+platforms = ["linux"]
+behavior = "covered"
+performance = "none"
+visual = "none"
+debug = "covered"
+
+[[feature]]
+id = "agent-plans"
+name = "Agents' plans"
+path = "In a shell Vessel, send a plan with voyager send, tick, drop and finish its items, restart the app and read it with voyager agents. Start a ticked item again from a second shell."
+sources = ["contract/src/bus.rs", "app/src/bus.rs", "app/src/bus/*.rs", "app/src/bin/voyager.rs", "app/src/vessel_socket.rs"]
+journeys = ["agent-plans"]
 platforms = ["linux"]
 behavior = "covered"
 performance = "none"

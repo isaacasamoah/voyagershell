@@ -1,7 +1,5 @@
-use super::{
-    check::{self, Environment},
-    problem::Problem,
-};
+use super::check::{self, Environment};
+use crate::content::problem::{Problem, section};
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 use voyager_contract::content::Manifest;
@@ -34,20 +32,6 @@ pub(crate) fn load(bytes: &[u8], environment: &Environment) -> Result<Manifest, 
         Ok(manifest)
     } else {
         Err(problems)
-    }
-}
-
-fn section<T: DeserializeOwned>(
-    value: Option<&Value>,
-    path: &str,
-    problems: &mut Vec<Problem>,
-) -> Option<T> {
-    match serde_json::from_value(value?.clone()) {
-        Ok(found) => Some(found),
-        Err(error) => {
-            problems.push(Problem::new(path, error.to_string()));
-            None
-        }
     }
 }
 
