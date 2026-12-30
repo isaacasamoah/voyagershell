@@ -33,6 +33,7 @@ const ESCAPE_IGNORED_WORD: &str = "tests";
 const BLOCKED_AT_THE_NEXT_TURN_END_WORD: &str = "fail";
 const LONG_TURN_WORD: &str = "captain";
 const LATER_RESULT_WORD: &str = "restart";
+const JOINED: &str = "[joined]";
 const TRACE_VARIABLE: &str = "VOYAGER_VOICE_TRACE";
 const TURN_END_MARK: &str = "\"event\":\"utterance-ended\"";
 const TRACE_LOOK: Duration = Duration::from_millis(10);
@@ -429,6 +430,13 @@ fn turn_length(line: &str) -> Duration {
     }
 }
 
+fn joined(line: &str, reply: &str) -> String {
+    match line.contains(JOINED) {
+        true => format!("[aloud] {JOINED} {reply}"),
+        false => reply.to_owned(),
+    }
+}
+
 fn plain_words(text: &str) -> Vec<String> {
     text.to_lowercase()
         .chars()
@@ -694,7 +702,7 @@ pub fn run() -> i32 {
                     }
                     if let Some(next) = interrupted {
                         let id = format!("after-escape-{number}");
-                        turn(&settings, &id, &next, spoken_reply(&next));
+                        turn(&settings, &id, &next, &joined(&next, spoken_reply(&next)));
                         println!("Stand-in {AGENT_NAME} heard: {next}");
                         report("idle");
                         continue;
@@ -724,7 +732,7 @@ pub fn run() -> i32 {
                         &settings,
                         &format!("spoken-{number}"),
                         &line,
-                        spoken_reply(&line),
+                        &joined(&line, spoken_reply(&line)),
                     );
                     if has_all(&line, &[LATER_RESULT_WORD]) {
                         turn(

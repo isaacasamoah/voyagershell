@@ -1071,6 +1071,16 @@ pub fn resume_during(
     second: Option<(&Samples, &[&str])>,
     name: &str,
 ) -> Result<Resumed> {
+    resume_until(native, first, second, name, 1)
+}
+
+pub fn resume_until(
+    native: &Native,
+    first: &Samples,
+    second: Option<(&Samples, &[&str])>,
+    name: &str,
+    replies: usize,
+) -> Result<Resumed> {
     let stack = stack(native)?;
     let system = &native.system;
     let trace = native.voice_trace();
@@ -1095,6 +1105,11 @@ pub fn resume_during(
     }
     poll(LONG_REPLY_WAIT.within(), LOOK, true, || {
         Ok(mark_of(&fresh()?, "speech-ended").map(|_| ()))
+    })?;
+    poll(REPLY_WAIT.within(), LOOK, true, || {
+        let marks = fresh()?;
+        let ended = marks.iter().filter(|mark| mark.event == "speech-ended");
+        Ok((ended.count() >= replies).then_some(()))
     })?;
     poll(QUIET_MIC.within(), LOOK, true, || Ok(None::<()>))?;
     await_reply_settled(native, name, true)?;

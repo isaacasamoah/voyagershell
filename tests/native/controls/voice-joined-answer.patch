@@ -1,0 +1,13 @@
+diff --git a/app/src/voice/parts.rs b/app/src/voice/parts.rs
+index 0ba3f8ef3..e1faa22dd 100644
+--- a/app/src/voice/parts.rs
++++ b/app/src/voice/parts.rs
+@@ -72,7 +72,7 @@ struct Queue {
+ 
+ impl Queue {
+     fn holds(&self, reply: &Reply) -> bool {
+-        matches!(&reply.line, Line::Reply { turn, .. } if self.held.contains(turn))
++        matches!(&reply.line, Line::Reply { turn, .. } if self.held.contains(turn) && turn.is_empty())
+     }
+ 
+     fn later_spoken_turn_ended(&self, turns: &[Turn]) -> bool {

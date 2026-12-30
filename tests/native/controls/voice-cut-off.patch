@@ -19,9 +19,9 @@ index c2fc252f..0353b003 100644
 +                            std::mem::take(&mut cut_reply),
 +                            self.hear(hearer, &mut microphone),
 +                        ) {
-+                            (true, Decided::Voyager(prompt)) => Decided::Voyager(
-+                                prompt.replacen("[spoken]", "[spoken] [cut off]", 1),
-+                            ),
++                            (true, Decided::Voyager(words)) => {
++                                Decided::Voyager(format!("[cut off] {words}"))
++                            }
 +                            (_, decided) => decided,
 +                        },
                          speaker: speaker.take(),

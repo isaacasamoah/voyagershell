@@ -11,15 +11,19 @@ pub enum Line {
         turn: String,
         text: SpokenText,
         chat: String,
+        joined: bool,
     },
-    ReadAloud(SpokenText),
+    ReadAloud {
+        text: SpokenText,
+        joined: bool,
+    },
     Said(Phrase),
 }
 
 impl Line {
     pub fn text(&self) -> Option<&SpokenText> {
         match self {
-            Self::Reply { text, .. } | Self::ReadAloud(text) => Some(text),
+            Self::Reply { text, .. } | Self::ReadAloud { text, .. } => Some(text),
             Self::Said(_) => None,
         }
     }
@@ -27,7 +31,14 @@ impl Line {
     pub fn for_the_chat(&self) -> Option<&str> {
         match self {
             Self::Reply { chat, .. } => Some(chat),
-            Self::ReadAloud(_) | Self::Said(_) => None,
+            Self::ReadAloud { .. } | Self::Said(_) => None,
+        }
+    }
+
+    pub fn is_joined(&self) -> bool {
+        match self {
+            Self::Reply { joined, .. } | Self::ReadAloud { joined, .. } => *joined,
+            Self::Said(_) => false,
         }
     }
 }
@@ -36,13 +47,15 @@ impl Line {
 pub struct Watcher {
     said: HashSet<(String, String)>,
     failed: HashSet<String>,
-    blocked: HashSet<String>,
+    told_of_a_block: bool,
 }
 
 fn line_for(turn: &Turn, message: &Message) -> Option<Line> {
-    let aloud = message.aloud.as_ref().unwrap_or(&message.text);
-    let text = SpokenText::from_reply(aloud)?;
-    let chat = match *aloud == message.text {
+    let aloud = message.aloud.as_ref();
+    let words = aloud.map_or(&message.text, |aloud| &aloud.words);
+    let joined = aloud.is_some_and(|aloud| aloud.joined);
+    let text = SpokenText::from_reply(words)?;
+    let chat = match *words == message.text {
         true => text.as_str(),
         false => message.text.trim_end(),
     };
@@ -51,9 +64,16 @@ fn line_for(turn: &Turn, message: &Message) -> Option<Line> {
             turn: turn.id.clone(),
             chat: chat.to_owned(),
             text,
+            joined,
         },
-        Kind::Typed | Kind::Chat | Kind::App => Line::ReadAloud(text),
+        Kind::Typed | Kind::Chat | Kind::App => Line::ReadAloud { text, joined },
     })
+}
+
+fn may_need_a_permission(turns: &[Turn]) -> bool {
+    turns
+        .last()
+        .is_some_and(|turn| turn.kind == Kind::Spoken && turn.ending.is_none())
 }
 
 impl Watcher {
@@ -71,8 +91,8 @@ impl Watcher {
             if ended {
                 watcher.failed.insert(turn.id.clone());
             }
-            watcher.blocked.insert(turn.id.clone());
         }
+        watcher.told_of_a_block = may_need_a_permission(turns);
         watcher
     }
 
@@ -86,45 +106,48 @@ impl Watcher {
     pub fn lines(
         &mut self,
         turns: &[Turn],
-        mut standing: impl FnMut() -> Option<Standing>,
+        standing: impl FnOnce() -> Option<Standing>,
     ) -> Vec<Line> {
         let mut lines = Vec::new();
-        let mut known: Option<Option<Standing>> = None;
         for turn in turns {
             let unsaid: Vec<&Message> = self.unsaid(turn).collect();
             for message in unsaid {
                 self.said.insert((turn.id.clone(), message.id.clone()));
                 lines.extend(line_for(turn, message));
             }
-            if turn.kind != Kind::Spoken {
-                continue;
+            if self.failed_unsaid(turn) {
+                self.failed.insert(turn.id.clone());
+                lines.push(Line::Said(Phrase::Failed));
             }
-            match &turn.ending {
-                Some(Ending::Failed { .. }) if self.failed.insert(turn.id.clone()) => {
-                    lines.push(Line::Said(Phrase::Failed));
-                }
-                None if !self.blocked.contains(&turn.id)
-                    && *known.get_or_insert_with(&mut standing) == Some(Standing::Blocked) =>
-                {
-                    self.blocked.insert(turn.id.clone());
+        }
+        if may_need_a_permission(turns)
+            && let Some(standing) = standing()
+        {
+            match standing {
+                Standing::Blocked if !self.told_of_a_block => {
+                    self.told_of_a_block = true;
                     lines.push(Line::Said(Phrase::NeedsYou));
                 }
-                _ => {}
+                Standing::Blocked | Standing::Unknown => {}
+                Standing::Working | Standing::Idle | Standing::NotRunning => {
+                    self.told_of_a_block = false;
+                }
             }
         }
         lines
     }
 
+    fn failed_unsaid(&self, turn: &Turn) -> bool {
+        turn.kind == Kind::Spoken
+            && matches!(turn.ending, Some(Ending::Failed { .. }))
+            && !self.failed.contains(&turn.id)
+    }
+
     pub fn waiting_on_voyager(&self, turns: &[Turn]) -> bool {
-        turns.iter().any(|turn| {
-            self.unsaid(turn).next().is_some()
-                || turn.kind == Kind::Spoken
-                    && match &turn.ending {
-                        Some(Ending::Failed { .. }) => !self.failed.contains(&turn.id),
-                        Some(Ending::Stopped { .. } | Ending::Lost) => false,
-                        None => !self.blocked.contains(&turn.id),
-                    }
-        })
+        may_need_a_permission(turns)
+            || turns
+                .iter()
+                .any(|turn| self.unsaid(turn).next().is_some() || self.failed_unsaid(turn))
     }
 }
 
@@ -177,7 +200,7 @@ mod tests {
             .lines(&replies.snapshot().turns, standing)
             .into_iter()
             .map(|line| match line {
-                Line::Reply { text, .. } | Line::ReadAloud(text) => text.as_str().to_owned(),
+                Line::Reply { text, .. } | Line::ReadAloud { text, .. } => text.as_str().to_owned(),
                 Line::Said(phrase) => phrase.key().to_owned(),
             })
             .collect()
@@ -310,20 +333,25 @@ mod tests {
         );
         typed(&replies, text("t1", "m3", 0, true, "[vy] Filed it."));
         let lines = watcher.lines(&replies.snapshot().turns, idle);
-        let marked = SpokenText::from_reply("The build passed.").unwrap();
-        assert_eq!(lines, vec![Line::ReadAloud(marked)]);
+        let result = Line::ReadAloud {
+            text: SpokenText::from_reply("The build passed.").unwrap(),
+            joined: false,
+        };
+        assert_eq!(lines, vec![result]);
         typed(&replies, end("t1", "[vy] Filed it."));
         assert!(tick(&mut watcher, &replies, idle).is_empty());
     }
 
     #[test]
     fn a_spoken_turn_is_read_aloud_once_with_or_without_the_mark() {
-        for (words, chat) in [
-            ("[vy] [aloud] Docked it.", "Docked it."),
-            ("[vy] Docked it.", "Docked it."),
+        for (words, chat, joined) in [
+            ("[vy] [aloud] [joined] Docked it.", "Docked it.", true),
+            ("[vy] [aloud] Docked it.", "Docked it.", false),
+            ("[vy] Docked it.", "Docked it.", false),
             (
                 "[vy] [aloud] Docked it.\n\n[vy] Six tabs are open.",
                 "Docked it.\n\nSix tabs are open.",
+                false,
             ),
         ] {
             let (replies, mut watcher) = (Replies::default(), Watcher::default());
@@ -333,6 +361,7 @@ mod tests {
                 turn: "p1".into(),
                 text: SpokenText::from_reply("Docked it.").unwrap(),
                 chat: chat.into(),
+                joined,
             };
             assert_eq!(lines, vec![answer], "{words}");
         }
@@ -354,6 +383,47 @@ mod tests {
             vec!["Working on it.", "failed"]
         );
         assert!(tick(&mut watcher, &replies, idle).is_empty());
+    }
+
+    #[test]
+    fn one_permission_is_announced_once_when_words_were_added_to_the_turn_before() {
+        let (replies, mut watcher) = (Replies::default(), Watcher::default());
+        spoken(&replies, text("p1", "m1", 0, false, "Checking"));
+        replies.prompt_arrived("p2");
+        replies.spoken_arrived("p2");
+        let blocked = || Some(Standing::Blocked);
+        assert_eq!(tick(&mut watcher, &replies, blocked), vec!["needs-you"]);
+        assert!(tick(&mut watcher, &replies, blocked).is_empty());
+    }
+
+    #[test]
+    fn each_permission_of_a_spoken_turn_is_announced() {
+        let (replies, mut watcher) = (Replies::default(), Watcher::default());
+        replies.prompt_arrived("p1");
+        replies.spoken_arrived("p1");
+        let mut heard = Vec::new();
+        for standing in [
+            Standing::Blocked,
+            Standing::Unknown,
+            Standing::Blocked,
+            Standing::Working,
+            Standing::Blocked,
+            Standing::Blocked,
+        ] {
+            heard.extend(tick(&mut watcher, &replies, || Some(standing)));
+        }
+        assert_eq!(heard, vec!["needs-you", "needs-you"]);
+    }
+
+    #[test]
+    fn a_permission_for_a_typed_prompt_is_not_announced_after_a_spoken_one_that_never_wrote() {
+        let (replies, mut watcher) = (Replies::default(), Watcher::default());
+        replies.prompt_arrived("p1");
+        replies.spoken_arrived("p1");
+        replies.prompt_arrived("t2");
+        let blocked = || Some(Standing::Blocked);
+        assert!(tick(&mut watcher, &replies, blocked).is_empty());
+        assert!(!watcher.waiting_on_voyager(&replies.snapshot().turns));
     }
 
     #[test]

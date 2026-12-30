@@ -10,9 +10,15 @@ pub const CHAT: &str = "[chat]";
 pub const APP_MARKER: &str = "[app]";
 pub const REPLY_MARKER: &str = "[vy]";
 pub const ALOUD: &str = "[aloud]";
+pub const JOINED: &str = "[joined]";
+pub const ADDED: &str = "[The person added these words before hearing the whole answer to their last spoken request. They did not stop your work. If it was interrupted, the app did that to pass these words on, so check what the interrupted step already did and finish what is left of it, without repeating anything that already took effect, unless these words change or cancel it. Any of that answer they have not heard yet will not be read aloud, so give it again. Treat that request and these words as one request, and answer all of it in one part that starts with [vy] [aloud] [joined].]";
 
 pub fn prompt(words: &str) -> String {
     format!("{MARKER} {words}")
+}
+
+pub fn added_prompt(words: &str) -> String {
+    prompt(&format!("{ADDED} {words}"))
 }
 
 pub fn chat_prompt(words: &str) -> String {
@@ -35,10 +41,16 @@ pub fn handoff_prompt(prompt: &str, file: &std::path::Path) -> String {
             "{CHAT} The person's typed message is too long to send here, so it is written in full in the file {}. Read that whole file now as the person's whole message, then answer it.",
             file.display()
         ),
-        Kind::Spoken | Kind::Typed | Kind::App => format!(
-            "{MARKER} The person's spoken request is too long to send here, so it is written in full in the file {}. Read that whole file now as the person's whole request, then answer it.",
-            file.display()
-        ),
+        Kind::Spoken | Kind::Typed | Kind::App => {
+            let request = format!(
+                "The person's spoken request is too long to send here, so it is written in full in the file {}. Read that whole file now as the person's whole request, then answer it.",
+                file.display()
+            );
+            match prompt.contains(ADDED) {
+                true => added_prompt(&request),
+                false => self::prompt(&request),
+            }
+        }
     }
 }
 
@@ -97,20 +109,34 @@ pub fn strip_reply_marker(text: &str) -> Cow<'_, str> {
     }
 }
 
-fn without_aloud(text: &str) -> &str {
-    text.trim_start()
-        .strip_prefix(ALOUD)
-        .map_or(text, str::trim_start)
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct Aloud {
+    pub words: String,
+    pub joined: bool,
 }
 
-pub fn read_aloud(text: &str) -> Option<String> {
+fn aloud_part(part: &str) -> Option<(&str, bool)> {
+    let words = part.trim_start().strip_prefix(ALOUD)?.trim_start();
+    Some(match words.strip_prefix(JOINED) {
+        Some(words) => (words.trim_start(), true),
+        None => (words, false),
+    })
+}
+
+fn without_aloud(text: &str) -> &str {
+    aloud_part(text).map_or(text, |(words, _)| words)
+}
+
+pub fn read_aloud(text: &str) -> Option<Aloud> {
     let reply = text
         .split_once(REPLY_MARKER)
         .map_or(text, |(_, reply)| reply);
-    let marked = |part: &str| part.trim_start().starts_with(ALOUD);
-    let parts = reply.split(REPLY_MARKER).filter(|part| marked(part));
-    let aloud: String = parts.map(without_aloud).collect();
-    (!aloud.is_empty()).then_some(aloud)
+    let mut aloud = Aloud::default();
+    for (words, joined) in reply.split(REPLY_MARKER).filter_map(aloud_part) {
+        aloud.words.push_str(words);
+        aloud.joined |= joined;
+    }
+    (!aloud.words.is_empty()).then_some(aloud)
 }
 
 pub fn has_reply_marker(text: &str) -> bool {
@@ -317,6 +343,7 @@ mod tests {
         assert_eq!(strip_reply_marker("[vy] [vy] Again."), "Again.");
         assert_eq!(strip_reply_marker("[vy] [aloud] Done."), "Done.");
         assert_eq!(strip_reply_marker("[aloud] Done."), "Done.");
+        assert_eq!(strip_reply_marker("[vy] [aloud] [joined] Done."), "Done.");
         assert_eq!(
             strip_reply_marker("[vy] [aloud] Done. [vy] [aloud] More."),
             "Done. More."
@@ -733,9 +760,45 @@ mod tests {
             ("[vy] I start it with [aloud].", None),
             ("[aloud] A thought.\n[vy] Done.", None),
         ] {
-            assert_eq!(read_aloud(text).as_deref(), aloud, "{text}");
+            let found = read_aloud(text).map(|aloud| aloud.words);
+            assert_eq!(found.as_deref(), aloud, "{text}");
         }
         assert!(BY_VOICE.contains(&format!("{REPLY_MARKER} {ALOUD}")));
+    }
+
+    #[test]
+    fn an_answer_is_joined_when_a_part_read_aloud_starts_with_the_joined_mark() {
+        for (text, words, joined) in [
+            ("[vy] [aloud] [joined] Done.", "Done.", true),
+            ("[vy] [aloud]\n[joined] Done.", "Done.", true),
+            (
+                "[vy] An agent tidied up. [vy] [aloud] [joined] Done.",
+                "Done.",
+                true,
+            ),
+            (
+                "[vy] [aloud] One. [vy] [aloud] [joined] Two.",
+                "One. Two.",
+                true,
+            ),
+            ("[vy] [aloud] It says [joined].", "It says [joined].", false),
+        ] {
+            let aloud = Aloud {
+                words: words.into(),
+                joined,
+            };
+            assert_eq!(read_aloud(text), Some(aloud), "{text}");
+        }
+        assert!(ADDED.contains(&format!("{REPLY_MARKER} {ALOUD} {JOINED}")));
+    }
+
+    #[test]
+    fn a_long_addition_handed_over_in_a_file_still_joins_the_request_before_it() {
+        let file = std::path::Path::new("/tmp/long.txt");
+        let handed = handoff_prompt(&added_prompt("and the rest"), file);
+        assert!(is_spoken(&handed));
+        assert!(handed.contains(ADDED), "{handed}");
+        assert!(!handoff_prompt(&prompt("the start"), file).contains(ADDED));
     }
 
     serves!(

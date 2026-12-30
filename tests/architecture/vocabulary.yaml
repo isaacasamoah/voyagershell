@@ -273,6 +273,10 @@ terms:
     context: application-queue
     meaning: 'The token [aloud] that Voyager puts after the reply marker at the start of a part of its message. That part answers something the person said by voice, or gives the result of something they asked for by voice. The app reads those parts aloud, whichever turn they come in, and removes the mark. A message with no marked part is read aloud only in a turn that a spoken prompt started.'
     code: [ALOUD]
+  - term: Joined mark
+    context: application-queue
+    meaning: 'The token [joined] that Voyager puts after the read-aloud mark when one message answers a spoken request together with the words added to it. The app then moves the earlier unheard answers to the chat without reading them aloud.'
+    code: [JOINED]
   - term: VOYAGER_BACKGROUND
     context: application-queue
     meaning: 'The environment variable the app sets to 1 for Voyager, in its Claude launch settings and on its Codex server. It tells the user''s own agent instructions that this session has no human reader, so they skip their personal reply prefix. It also makes `voyager --skill` print the full guide for Voyager.'

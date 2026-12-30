@@ -120,6 +120,7 @@ const LONG_REST: [&str; 9] = [
 const FAIL_QUESTION: &str = "question-08";
 const RESTART_COMMAND: &str = "command-40";
 const NEEDS_YOU: &str = "needs-you";
+const AFTER_THE_SEND: [&str; 2] = ["sent", "listening"];
 const OTHER: &str = "Opened the roadmap on the right.";
 pub(super) const REPLY_PIECES: [&str; 2] = ["Docked on this fleet.", "The Fleet was already open."];
 const REMOVED: &[u8] = br#"{"terminal":"t-removed-9999"}"#;
@@ -214,6 +215,12 @@ fn most_words_heard(heard: &str, said: &str) -> bool {
     let said = plain_words(said);
     let found = said.iter().filter(|word| heard.contains(word)).count();
     !said.is_empty() && found * 2 >= said.len()
+}
+
+pub(super) const ADDED: &str = "[The person added these words before hearing the whole answer to their last spoken request. They did not stop your work. If it was interrupted, the app did that to pass these words on, so check what the interrupted step already did and finish what is left of it, without repeating anything that already took effect, unless these words change or cancel it. Any of that answer they have not heard yet will not be read aloud, so give it again. Treat that request and these words as one request, and answer all of it in one part that starts with [vy] [aloud] [joined].]";
+
+fn added_to(words: &str) -> String {
+    format!("{ADDED} {words}")
 }
 
 fn spoken(words: &str) -> String {
@@ -1175,15 +1182,15 @@ fn drive_cases(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
                         .all(|(heard, said)| words_match(heard, said)),
             )
             .expect(
-                "Voyager receives two spoken messages, the first part and then the second, each once",
-                requests_are(&before, &screen, &parts),
+                "Voyager receives two spoken messages, the first part and then the second, each once, and the second says it joins the first",
+                requests_are(&before, &screen, &[parts[0], &added_to(parts[1])]),
             )
             .expect(
-                "both replies are spoken, the first part's and then the second's",
-                resumed.spoken_texts == [LONG_SPOKEN, SPOKEN_AS],
+                "only the answer to the whole request is spoken",
+                resumed.spoken_texts == [SPOKEN_AS],
             )
             .expect(
-                "the chat gains both replies in that order",
+                "the chat gains the first part's reply and then the answer to the whole request",
                 added.anchored
                     && added.lines.len() == 2
                     && added.lines[0].starts_with(LONG_START)
@@ -1204,7 +1211,7 @@ fn drive_cases(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
                 count("interrupted") == 1
                     && count("sent") == 2
                     && rest.saw("Stand-in claude was interrupted")
-                    && rest.saw_request(DOCK_ON_THIS_FLEET.words)
+                    && rest.saw_request(&added_to(DOCK_ON_THIS_FLEET.words))
                     && !rest.saw("[whole]"),
             )
             .expect(
@@ -1219,7 +1226,14 @@ fn drive_cases(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
     })?;
     cases.check(native, Case::QueuedRestGetsBothReplies, |native| {
         let first = request(&[CREW_QUESTION, CREW_COMMAND])?;
-        let rest = rest_during(native, &voyager, &first, "queued-rest")?;
+        let rest = rest_until(
+            native,
+            &voyager,
+            &first,
+            (&DOCK_ON_THIS_FLEET.samples()?, &AFTER_THE_SEND),
+            "queued-rest",
+            2,
+        )?;
         let count = rest.count();
         Verdict::new()
             .expect(
@@ -1231,18 +1245,27 @@ fn drive_cases(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
                     && !rest.saw("[whole]"),
             )
             .expect(
-                "both replies are spoken, the first turn's and then the queued one's",
-                rest.resumed.spoken_texts == [SLOW_REPLY, QUEUED_REPLY],
+                "the queued reply does not say it answers both, so it is spoken and then the first turn's is",
+                rest.resumed.spoken_texts == [QUEUED_REPLY, SLOW_REPLY],
             )
             .expect(
                 "the chat gains both replies in that order",
-                rest.added.anchored && rest.added.lines == [SLOW_REPLY, QUEUED_REPLY],
+                rest.added.anchored && rest.added.lines == [QUEUED_REPLY, SLOW_REPLY],
             )
             .observed("rest", &rest)
     })?;
     cases.check(native, Case::RestWhileBlockedSendsNothing, |native| {
         let first = request(&[STOP_COMMAND, CREW_QUESTION])?;
-        let rest = rest_during(native, &voyager, &first, "rest-blocked")?;
+        let added = DOCK_ON_THIS_FLEET.samples()?;
+        let after_the_notice = ["sent", "speech-ended", "listening"];
+        let rest = rest_until(
+            native,
+            &voyager,
+            &first,
+            (&added, &after_the_notice),
+            "rest-blocked",
+            2,
+        )?;
         let count = rest.count();
         let needs_you = rest
             .resumed
@@ -1253,15 +1276,15 @@ fn drive_cases(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
             .count();
         Verdict::new()
             .expect(
-                "the rest meets a blocked Voyager: no Escape, nothing more written, and the person hears once that Voyager needs them",
+                "the rest meets a blocked Voyager: no Escape, nothing more written, and one refusal says that Voyager needs the person",
                 count("interrupted") == 0
                     && count("sent") == 1
                     && needs_you == 1
                     && rest.nothing_more_written(),
             )
             .expect(
-                "the first part's reply plays when its turn ends, as the only reply",
-                rest.resumed.spoken_texts == [BLOCKED_REPLY],
+                "the person hears that the first request needs a permission, then its reply when its turn ends",
+                rest.resumed.spoken_texts == [NEEDS_YOU, BLOCKED_REPLY],
             )
             .expect(
                 "the chat gains that reply once",
@@ -1273,7 +1296,15 @@ fn drive_cases(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
     })?;
     cases.check(native, Case::EscapeReadCatchesABlockedVoyager, |native| {
         let first = request(&[STOP_COMMAND, CREW_QUESTION, FAIL_QUESTION])?;
-        let rest = rest_during(native, &voyager, &first, "escape-read")?;
+        let added = DOCK_ON_THIS_FLEET.samples()?;
+        let rest = rest_until(
+            native,
+            &voyager,
+            &first,
+            (&added, &AFTER_THE_SEND),
+            "escape-read",
+            2,
+        )?;
         let count = rest.count();
         let refusals: Vec<_> = rest
             .resumed
@@ -1289,15 +1320,15 @@ fn drive_cases(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
                     && count("blocked-no-escape") == 1,
             )
             .expect(
-                "no Escape, nothing more written, and the person hears once that Voyager needs them",
+                "no Escape, nothing more written, and one refusal says that Voyager needs the person",
                 count("interrupted") == 0
                     && count("sent") == 1
                     && refusals == [NEEDS_YOU]
                     && rest.nothing_more_written(),
             )
             .expect(
-                "the first part's reply plays when its turn ends, as the only reply",
-                rest.resumed.spoken_texts == [BLOCKED_REPLY],
+                "the person hears that the first request needs a permission, then its reply when its turn ends",
+                rest.resumed.spoken_texts == [NEEDS_YOU, BLOCKED_REPLY],
             )
             .observed("rest", &rest)
     })?;
@@ -1331,10 +1362,10 @@ fn drive_cases(native: &mut Native, cases: &mut Cases<Case>) -> Result<()> {
                     && ends,
             )
             .expect(
-                "Voyager receives the rest whole, as one plain spoken message",
+                "Voyager receives the rest whole, as one spoken message that joins the first",
                 long.saw("Stand-in claude was interrupted")
                     && !long.saw("[whole]")
-                    && letters(reached) == letters(&second),
+                    && letters(reached) == letters(&added_to(&second)),
             )
             .observed(
                 "spokenWords",
@@ -2000,9 +2031,20 @@ fn rest_of(
     rest: &Samples,
     name: &str,
 ) -> Result<Rest> {
+    rest_until(native, voyager, first, (rest, &AFTER_THE_SEND), name, 1)
+}
+
+fn rest_until(
+    native: &mut Native,
+    voyager: &str,
+    first: &Samples,
+    rest: (&Samples, &[&str]),
+    name: &str,
+    replies: usize,
+) -> Result<Rest> {
     let before = voice::terminal_text(native, voyager)?;
     let chat_before = voice::chat_lines(native)?;
-    let resumed = voice::resume_during(native, first, Some((rest, &["sent", "listening"])), name)?;
+    let resumed = voice::resume_until(native, first, Some(rest), name, replies)?;
     let screen = voice::terminal_text(native, voyager)?;
     let added = voice::new_chat_lines(&chat_before, &voice::chat_lines(native)?);
     let screen = screen
