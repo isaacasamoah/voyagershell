@@ -2,7 +2,7 @@ import { View, div } from "gpui-kit";
 import { Button } from "gpui-base";
 import { Marker } from "voyager_native";
 import {
-  finished,
+  ended,
   folder,
   forget,
   openTerminal,
@@ -38,7 +38,7 @@ export default class extends View {
     if (this.watched.has(id)) return;
     this.watched.add(id);
     cx.spawn(async (cx) => {
-      await finished(id);
+      await ended(id);
       this.ended += 1;
       this.list(cx);
     });

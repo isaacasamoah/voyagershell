@@ -92,9 +92,9 @@ A saved edit appears by itself, and the script starts again. If the new version 
 
 A script runs programs through the `vessel` module. `read(program, args, folder)` is for a quick read: `await output(id)` gives what it printed, and it ends with the script. A program that has to keep running when the Vessel or the app closes is started instead:
 
-- `await start(program, args, folder)` runs it in a terminal and answers `{ id, program, args, folder, life }`. `life.state` is `running`, `not-started` with `why`, or `unknown` with `why`. An `unknown` start may be running, so look for it in `programs()` before you start it again.
+- `await start(program, args, folder)` runs it in a terminal and answers `{ id, program, args, folder, life }`. `life.state` is `running`, `not-started` with `why`, or `unknown` with `why`. An `unknown` start may be running, so look for it in `programs()` before you start it again. `program` is the full path of the program that was found, such as `/usr/bin/git`. It is the name you gave only when no program was found.
 - `await programs()` lists what this Vessel started, also after the app opens again.
-- `await finished(id)` answers its `life` when it ends.
+- `await ended(id)` answers its `life` when it ends.
 - `await text(id)` gives the text of its terminal.
 - `await forget(id)` leaves it out of `programs()` once it has ended.
 - `await show(id)` puts the terminal of a running program beside the Vessel and answers its `life`. When that isn't `running`, draw `text(id)`.

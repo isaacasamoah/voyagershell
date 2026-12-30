@@ -283,6 +283,7 @@ fn a_start_core_refuses_is_not_started_and_is_not_listed() {
             why: "spawn_failed".into()
         }
     );
+    assert!(started.program.ends_with("/sh"), "{started:?}");
     assert_eq!(block(client.started_programs(&vessel())), Ok(Vec::new()));
 }
 
@@ -308,7 +309,11 @@ fn an_unclear_start_core_cannot_list_is_unknown_until_a_list_finds_it() {
     let started = block(client.start_program(&vessel(), invocation("sh", &[])));
     assert!(matches!(started.life, Life::Unknown { .. }), "{started:?}");
     let listed = block(client.started_programs(&vessel())).unwrap();
-    assert_eq!(lives(&listed), [(started.id.as_str(), &Life::Running)]);
+    let running = Started {
+        life: Life::Running,
+        ..started
+    };
+    assert_eq!(listed, [running]);
     assert_eq!(asked(&script, "terminal.run").len(), 1);
 }
 
@@ -555,15 +560,6 @@ fn show_places_a_running_programs_terminal_beside_its_vessel_past_a_maximized_on
         canvas.stored().voyages[0].fleets[0].maximized_placement,
         None
     );
-    let [labelled] = &canvas.script.requests("terminal.label")[..] else {
-        panic!("{:?}", canvas.script.requests("terminal.label"));
-    };
-    assert_eq!(labelled["terminal"], "t9");
-    let place = labelled["labels"]["voyager.place"].as_str().unwrap();
-    assert!(
-        place.ends_with(&format!(":right:{}", canvas.placement.0)),
-        "{place}"
-    );
 }
 
 #[test]
@@ -623,12 +619,11 @@ fn show_of_an_ended_program_answers_its_life_and_places_nothing() {
     let shown = block(canvas.client.show_program(&canvas.vessel, "p1"));
     assert_eq!(shown, Ok(stopped("It was killed")));
     canvas.client.inspect().unwrap();
-    assert!(canvas.script.requests("terminal.label").is_empty());
     assert_eq!(canvas.script.document(DOCUMENT), before);
 }
 
 #[test]
-fn open_terminal_runs_in_the_asked_folder_and_places_it_beside_the_vessel() {
+fn open_terminal_runs_in_the_asked_folder_labelled_with_its_place_beside_the_vessel() {
     let canvas = canvas("voyager-scripted-open");
     let opened = block(
         canvas
@@ -640,7 +635,9 @@ fn open_terminal_runs_in_the_asked_folder_and_places_it_beside_the_vessel() {
         panic!("{:?}", canvas.script.requests("terminal.run"));
     };
     assert_eq!((&run["cwd"], &run["argv"]), (&json!("/usr"), &Value::Null));
-    assert!(run["labels"].get("voyager-vessel").is_none(), "{run}");
+    let fleet = canvas.stored().voyages[0].fleets[0].id.clone();
+    let place = format!("fleet:{}:right:{}", fleet.0, canvas.placement.0);
+    assert_eq!(run["labels"], json!({"voyager.place": place}));
     until("the terminal placed", || {
         canvas.placed_right_of_the_vessel("t3")
     });

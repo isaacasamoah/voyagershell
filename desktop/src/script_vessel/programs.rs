@@ -6,7 +6,7 @@ use std::{
 use gpui_shell::{HostError, HostValue};
 use serde_json::json;
 use voyager_app::client::Client;
-use voyager_contract::{VesselId, operations};
+use voyager_contract::VesselId;
 
 use super::readings::{ENDED, invocation, strings};
 use crate::bridge::{Bridge, host_value};
@@ -55,7 +55,7 @@ fn asking(programs: &Weak<Programs>) -> Result<(Rc<Programs>, Client, VesselId),
 pub(super) fn bind(vessel: Bridge, programs: &Rc<Programs>) -> Bridge {
     let start = Rc::downgrade(programs);
     let list = start.clone();
-    let finished = start.clone();
+    let ended = start.clone();
     let text = start.clone();
     let forget = start.clone();
     let show = start.clone();
@@ -75,8 +75,8 @@ pub(super) fn bind(vessel: Bridge, programs: &Rc<Programs>) -> Bridge {
                     .map_err(HostError::new)
             })
         })
-        .async_function(operations::FINISHED_CALL, move |arguments| {
-            let (programs, client, of) = asking(&finished)?;
+        .async_function("ended", move |arguments| {
+            let (programs, client, of) = asking(&ended)?;
             let id = arguments.string(0)?.to_owned();
             let ends = programs.watch_ends();
             Ok(async move { Ok(host_value(&json!(client.program_end(&of, &id, ends).await))) })

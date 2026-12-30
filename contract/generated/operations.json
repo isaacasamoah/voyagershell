@@ -652,7 +652,7 @@
         }
       },
       {
-        "name": "finished",
+        "name": "ended",
         "shape": {
           "kind": "async",
           "parameters": [

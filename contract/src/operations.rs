@@ -391,8 +391,6 @@ const STARTED: Ty = Ty::Record(&[
     field("life", Ty::Life),
 ]);
 
-pub const FINISHED_CALL: &str = "finished";
-
 pub const VESSEL: Module = Module {
     name: "vessel",
     entries: &[
@@ -420,7 +418,7 @@ pub const VESSEL: Module = Module {
             STARTED,
         ),
         promise("programs", &[], Ty::List(&STARTED)),
-        promise(FINISHED_CALL, &[text("id")], Ty::Life),
+        promise("ended", &[text("id")], Ty::Life),
         promise("text", &[text("id")], Ty::Text),
         promise("forget", &[text("id")], Ty::Void),
         promise("show", &[text("id")], Ty::Life),

@@ -102,35 +102,39 @@ impl Client {
     }
 
     pub async fn start_program(&self, vessel: &VesselId, run: Invocation) -> Started {
-        let id = format!("voyager-program-{}", self.request_id());
-        let asked = run.clone();
-        let without_terminal = |life| Started {
-            id: id.clone(),
-            program: asked.program.clone(),
-            args: asked.args.clone(),
-            folder: asked.folder.clone(),
-            life,
+        let mut asked = Started {
+            id: format!("voyager-program-{}", self.request_id()),
+            program: run.program.clone(),
+            args: run.args.clone(),
+            folder: run.folder.clone(),
+            life: Life::Running,
         };
-        let not_started = |why| without_terminal(Life::NotStarted { why });
-        let resolved = match run.resolve() {
-            Ok(resolved) => resolved,
-            Err(why) => return not_started(why),
+        let not_started = |why, asked| Started {
+            life: Life::NotStarted { why },
+            ..asked
         };
-        let params = run_params(resolved, labelled([(VESSEL, &vessel.0), (OPERATION, &id)]));
-        let (terminal, unsettled) = match self
+        let found = match run.resolve() {
+            Ok(found) => found,
+            Err(why) => return not_started(why, asked),
+        };
+        asked.program.clone_from(&found.argv[0]);
+        asked.folder.clone_from(&found.folder);
+        let labels = labelled([(VESSEL, &vessel.0), (OPERATION, &asked.id)]);
+        let params = run_params(found, labels);
+        let (terminal, why) = match self
             .ask_core(move |core| core.begin_terminal_run(params))
             .await
         {
-            Ok(terminal) => (Some(terminal), None),
-            Err(Error::Rejected { message, .. }) => return not_started(message),
+            Ok(terminal) => (Some(terminal), "Core did not describe it".into()),
+            Err(Error::Rejected { message, .. }) => return not_started(message, asked),
             Err(Error::Uncertain(why)) => {
-                (self.program(vessel, &id).await.ok().flatten(), Some(why))
+                let listed = self.program(vessel, &asked.id).await;
+                (listed.ok().flatten(), why)
             }
         };
-        terminal.as_ref().and_then(started).unwrap_or_else(|| {
-            without_terminal(Life::Unknown {
-                why: unsettled.unwrap_or_else(|| "Core did not describe it".into()),
-            })
+        terminal.as_ref().and_then(started).unwrap_or(Started {
+            life: Life::Unknown { why },
+            ..asked
         })
     }
 
@@ -195,11 +199,6 @@ impl Client {
         let life = life(&terminal);
         if life == Life::Running {
             let place = self.beside(vessel).await?;
-            let labels = labelled([(place::LABEL, &String::from(place.clone()))]);
-            let address = terminal.address.clone();
-            self.ask_core(move |core| core.begin_terminal_label(&address, labels))
-                .await
-                .map_err(words)?;
             self.place(&terminal, place).await?;
         }
         Ok(life)

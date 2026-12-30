@@ -271,7 +271,7 @@ fn life(status: io::Result<ExitStatus>) -> Life {
             Some(code) => Life::Exited { code },
             None => Life::ended_by_signal(status.signal().unwrap_or_default()),
         },
-        Err(error) => Life::Stopped {
+        Err(error) => Life::Unknown {
             why: format!("How it ended is not known: {error}"),
         },
     }
