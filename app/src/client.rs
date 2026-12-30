@@ -10,7 +10,7 @@ use std::{
     time::Duration,
 };
 use voyager_contract::administrator::{ProcessRequest, ProcessResponse};
-use voyager_contract::{Action, Context, CoreTerminalId, Request, Response, VesselId};
+use voyager_contract::{Action, Context, CoreTerminalId, Layout, Request, Response, VesselId};
 
 mod core_calls;
 mod owner;
@@ -52,6 +52,7 @@ enum Message {
     Core(turns::CoreCall),
     Beside {
         vessel: VesselId,
+        find: fn(&Layout, &VesselId) -> Result<voyager_contract::place::Place, String>,
         reply: async_channel::Sender<Result<voyager_contract::place::Place, String>>,
     },
     Adopt(Box<crate::activity::Labelled>),

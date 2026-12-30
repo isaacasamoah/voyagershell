@@ -460,16 +460,43 @@ pub(crate) fn placement_of(
     })
 }
 
+pub(crate) fn require_open(layout: &Layout, owner: &PlacementOwner) -> Result<(), String> {
+    let open = layout.containers().any(|voyage| {
+        !voyage.closed
+            && match owner {
+                PlacementOwner::Fleet { id } => voyage
+                    .fleets
+                    .iter()
+                    .any(|fleet| &fleet.id == id && !fleet.closed),
+                PlacementOwner::Portals { voyage: id } => &voyage.id == id,
+            }
+    });
+    if open {
+        return Ok(());
+    }
+    Err(match owner {
+        PlacementOwner::Fleet { id } => format!("no open Fleet {}", id.0),
+        PlacementOwner::Portals { voyage } => format!("no open Voyage {}", voyage.0),
+    })
+}
+
 pub(crate) fn beside(layout: &Layout, vessel: &VesselId) -> Result<Place, String> {
     let (owner, id) =
         placement_of(layout, vessel).ok_or("This Vessel is no longer on the canvas")?;
+    let shown = group(layout, &owner)?.shown(&id);
     Ok(match owner {
         PlacementOwner::Fleet { id: fleet } => Place::Fleet {
             id: fleet,
-            beside: Some((Side::Right, id)),
+            beside: shown.then_some((Side::Right, id)),
         },
         PlacementOwner::Portals { voyage } => Place::Portal { voyage },
     })
+}
+
+pub(crate) fn open_beside(layout: &Layout, vessel: &VesselId) -> Result<Place, String> {
+    let place = beside(layout, vessel)?;
+    require_open(layout, &place.clone().into_parts().0)?;
+    Ok(place)
 }
 
 pub(crate) fn closed_among(layout: &Layout, mut asked: Vec<VesselId>) -> Vec<VesselId> {

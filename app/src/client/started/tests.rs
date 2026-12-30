@@ -527,21 +527,27 @@ impl Canvas {
         serde_json::from_value(self.script.document(DOCUMENT)).unwrap()
     }
 
-    fn placed_right_of_the_vessel(&self, address: &str) -> bool {
+    fn placement(&self, address: &str) -> Option<PlacementId> {
         let layout = self.stored();
-        let fleet = &layout.voyages[0].fleets[0];
         let backend = Some(CoreTerminalId(address.into()));
-        let holds = layout.vessels.iter().find(|item| item.backend == backend);
-        let new = holds.and_then(|holds| {
-            let panel = fleet
-                .placements
-                .iter()
-                .find(|panel| panel.vessel == holds.id);
-            panel.map(|panel| panel.id.clone())
-        });
-        let root = fleet.root.as_ref();
-        new.zip(root)
-            .is_some_and(|(new, root)| side_by_side(root, &self.placement, &new))
+        let holds = layout.vessels.iter().find(|item| item.backend == backend)?;
+        let mut panels = layout.voyages[0].fleets[0].placements.iter();
+        let panel = panels.find(|panel| panel.vessel == holds.id)?;
+        Some(panel.id.clone())
+    }
+
+    fn placed_right_of_the_vessel(&self, address: &str) -> bool {
+        let root = self.stored().voyages[0].fleets[0].root.clone();
+        self.placement(address)
+            .zip(root)
+            .is_some_and(|(new, root)| side_by_side(&root, &self.placement, &new))
+    }
+
+    fn at_the_end_of_the_fleet(&self, address: &str) -> bool {
+        let root = self.stored().voyages[0].fleets[0].root.clone();
+        let last = self.placement(address);
+        matches!(root, Some(Split::Branch { second, .. })
+            if matches!(*second, Split::Leaf { ref placement } if Some(placement) == last.as_ref()))
     }
 }
 
@@ -549,6 +555,12 @@ fn the_person_goes_to_another_fleet(model: &mut Model) {
     let voyage = model.layout.voyages[0].id.clone();
     let name = "Other".into();
     model.apply(Action::CreateFleet { voyage, name }).unwrap();
+}
+
+fn the_person_minimises_the_vessel(model: &mut Model) {
+    let id = model.layout.voyages[0].fleets[0].placements[0].id.clone();
+    let minimise = Action::SetPlacementHidden { id, hidden: true };
+    model.apply(minimise).unwrap();
 }
 
 fn looked_at(canvas: &Canvas) -> Value {
@@ -675,6 +687,45 @@ fn show_brings_a_minimised_terminal_back_where_it_was() {
         !canvas.stored().voyages[0].fleets[0].placements[1].hidden
     });
     assert_eq!(canvas.stored().voyages[0].fleets[0].root, before);
+}
+
+#[test]
+fn a_minimised_vessels_terminals_open_in_its_fleet_and_the_vessel_stays_minimised() {
+    let canvas = arranged(
+        "voyager-scripted-minimised",
+        the_person_minimises_the_vessel,
+    );
+    canvas.seed_program("live");
+    let shown = block(canvas.client.show_program(&canvas.vessel, "p1"));
+    assert_eq!(shown, Ok(Life::Running));
+    until("the program's terminal placed", || {
+        canvas.at_the_end_of_the_fleet("t9")
+    });
+    let opened = canvas
+        .client
+        .open_terminal(&canvas.vessel, "/usr".into(), Vec::new());
+    assert_eq!(block(opened), Ok(()));
+    until("the new terminal placed", || {
+        canvas.at_the_end_of_the_fleet("t4")
+    });
+    let fleet = canvas.stored().voyages[0].fleets[0].clone();
+    let hidden: Vec<_> = fleet.placements.iter().map(|panel| panel.hidden).collect();
+    assert_eq!(hidden, [true, false, false, false]);
+}
+
+#[test]
+fn open_terminal_from_a_closed_fleet_says_so_and_runs_nothing() {
+    let canvas = arranged("voyager-scripted-open-closed", |model| {
+        the_person_goes_to_another_fleet(model);
+        let id = model.layout.voyages[0].fleets[0].id.clone();
+        model.apply(Action::CloseFleet { id }).unwrap();
+    });
+    let opened = canvas
+        .client
+        .open_terminal(&canvas.vessel, "/usr".into(), Vec::new());
+    let fleet = canvas.stored().voyages[0].fleets[0].id.clone();
+    assert_eq!(block(opened), Err(format!("no open Fleet {}", fleet.0)));
+    assert!(canvas.script.requests("terminal.run").is_empty());
 }
 
 #[test]

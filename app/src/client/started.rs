@@ -4,10 +4,11 @@ use crate::core::{Core, Error, OPERATION, Pending};
 use crate::core_shapes::Terminal;
 use crate::core_state::TerminalState;
 use crate::launch::program::{Invocation, Resolved};
+use crate::panels;
 use serde::de::DeserializeOwned;
 use std::{collections::HashMap, thread};
 use voyager_contract::{
-    VesselId, place,
+    Layout, VesselId, place,
     program::{Life, Started},
 };
 
@@ -198,7 +199,7 @@ impl Client {
         };
         let life = life(&terminal);
         if life == Life::Running {
-            let place = self.beside(vessel).await?;
+            let place = self.beside(vessel, panels::beside).await?;
             self.place(&terminal, place).await?;
         }
         Ok(life)
@@ -210,7 +211,7 @@ impl Client {
         folder: String,
         command: Vec<String>,
     ) -> Result<(), String> {
-        let place = self.beside(vessel).await?;
+        let place = self.beside(vessel, panels::open_beside).await?;
         let run = match command.split_first() {
             Some((program, args)) => Invocation {
                 program: program.clone(),
@@ -229,11 +230,19 @@ impl Client {
         self.place(&terminal, place).await
     }
 
-    async fn beside(&self, vessel: &VesselId) -> Result<place::Place, String> {
+    async fn beside(
+        &self,
+        vessel: &VesselId,
+        find: fn(&Layout, &VesselId) -> Result<place::Place, String>,
+    ) -> Result<place::Place, String> {
         let (reply, receive) = async_channel::bounded(1);
         let vessel = vessel.clone();
         self.sender
-            .send(Message::Beside { vessel, reply })
+            .send(Message::Beside {
+                vessel,
+                find,
+                reply,
+            })
             .await
             .map_err(|_| "Workspace layout is unavailable".to_owned())?;
         receive
