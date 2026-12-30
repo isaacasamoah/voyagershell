@@ -39,6 +39,7 @@ pub struct Update {
 pub struct Installed {
     pub updates: Vec<Update>,
     pub kept: Vec<String>,
+    pub left_out: BTreeMap<String, String>,
 }
 
 #[derive(Default, Deserialize, Serialize)]
@@ -108,12 +109,21 @@ impl Record {
     fn save(path: &Path, files: BTreeMap<String, String>) -> io::Result<()> {
         let mut text = serde_json::to_string_pretty(&Self { version: 1, files })?;
         text.push('\n');
-        save(path, text.as_bytes())
+        save(path, text.as_bytes()).map_err(at(path))
+    }
+
+    fn of_package(&self, name: Option<&str>) -> impl Iterator<Item = &str> {
+        let paths = self.files.keys().map(String::as_str);
+        paths.filter(move |path| package(path) == name && plain(path))
     }
 
     fn installed(&self, path: &str) -> Option<u64> {
         u64::from_str_radix(self.files.get(path)?, 16).ok()
     }
+}
+
+pub(super) fn at(path: &Path) -> impl FnOnce(io::Error) -> io::Error {
+    move |error| io::Error::new(error.kind(), format!("{}: {error}", path.display()))
 }
 
 fn plain(path: &str) -> bool {
@@ -128,7 +138,14 @@ fn read_optional(path: &Path) -> io::Result<Option<Vec<u8>>> {
         Ok(bytes) => Ok(Some(bytes)),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
         Err(_) if !path.parent().is_some_and(Path::is_dir) => Ok(None),
-        Err(error) => Err(error),
+        Err(error) => Err(at(path)(error)),
+    }
+}
+
+fn read_from_package(path: &Path) -> io::Result<Option<Vec<u8>>> {
+    match read_optional(path) {
+        Err(_) if is_there(path)? => Ok(Some(Vec::new())),
+        read => read,
     }
 }
 
@@ -136,18 +153,22 @@ fn is_there(path: &Path) -> io::Result<bool> {
     match fs::symlink_metadata(path) {
         Ok(_) => Ok(true),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
-        Err(error) => Err(error),
+        Err(error) => Err(at(path)(error)),
     }
 }
 
 fn holds_a_file(folder: &Path) -> io::Result<bool> {
-    for entry in fs::read_dir(folder)? {
-        let entry = entry?;
-        if !entry.file_type()?.is_dir() || holds_a_file(&entry.path())? {
-            return Ok(true);
+    let mut unread = None;
+    for entry in fs::read_dir(folder).map_err(at(folder))? {
+        let held = entry
+            .and_then(|entry| Ok(!entry.file_type()?.is_dir() || holds_a_file(&entry.path())?));
+        match held {
+            Ok(true) => return Ok(true),
+            Ok(false) => {}
+            Err(error) => unread = Some(error),
         }
     }
-    Ok(false)
+    unread.map_or(Ok(false), Err)
 }
 
 fn beside(target: &Path, ending: &str) -> PathBuf {
@@ -161,8 +182,8 @@ fn stage(target: &Path, ending: &str, bytes: &[u8]) -> io::Result<PathBuf> {
         .write(true)
         .create_new(true)
         .open(&staged)?;
-    file.write_all(bytes)?;
-    file.sync_all()?;
+    let written = file.write_all(bytes).and_then(|()| file.sync_all());
+    or_remove(written, &staged)?;
     Ok(staged)
 }
 
@@ -195,15 +216,8 @@ fn write_new(target: &Path, bytes: &[u8]) -> io::Result<()> {
     }
 }
 
-fn clear_unfinished(profile: &Path, known: &HashSet<String>) -> io::Result<()> {
-    let paths = known.iter().map(String::as_str).filter(|path| plain(path));
-    for path in paths.chain([RECORD]) {
-        let left = beside(&profile.join(path), UNFINISHED);
-        if left.is_file() {
-            fs::remove_file(left)?;
-        }
-    }
-    Ok(())
+fn clear_unfinished(target: &Path) {
+    let _ = fs::remove_file(beside(target, UNFINISHED));
 }
 
 #[derive(Debug, Eq, PartialEq)]
@@ -221,7 +235,7 @@ fn exchange(first: &Path, second: &Path) -> io::Result<()> {
 #[cfg(target_os = "linux")]
 fn replace(target: &Path, bytes: &[u8], expected: u64) -> io::Result<Swap> {
     let staged = stage(target, &format!("{}.new", std::process::id()), bytes)?;
-    exchange(&staged, target)?;
+    or_remove(exchange(&staged, target), &staged)?;
     let previous = fs::read(&staged)?;
     if fingerprint(&previous) == expected {
         fs::remove_file(&staged)?;
@@ -233,8 +247,7 @@ fn replace(target: &Path, bytes: &[u8], expected: u64) -> io::Result<Swap> {
         return Ok(Swap::Changed);
     }
     Err(io::Error::other(format!(
-        "{} changed while it was being updated; its newest text is kept in {}",
-        target.display(),
+        "it changed while it was being updated; its newest text is kept in {}",
         staged.display()
     )))
 }
@@ -270,24 +283,13 @@ fn update(profile: &Path, file: &Shipped, current: &[u8], reason: Reason) -> Upd
     }
 }
 
-fn keep_diffs(profile: &Path, updates: &[Update], known: &HashSet<String>) -> io::Result<()> {
-    let directory = profile.join(UPDATES);
-    let kept = updates
-        .iter()
-        .map(|update| diff_name(&update.path))
-        .collect::<HashSet<_>>();
-    for entry in fs::read_dir(&directory).into_iter().flatten().flatten() {
-        let name = entry.file_name().to_string_lossy().into_owned();
-        let stale = !kept.contains(&name) && known.iter().any(|path| diff_name(path) == name);
-        if stale || name.ends_with(&format!(".diff.{UNFINISHED}")) {
-            fs::remove_file(entry.path())?;
+fn clear_diffs(profile: &Path, unwanted: impl Fn(&str) -> bool) {
+    let entries = fs::read_dir(profile.join(UPDATES)).into_iter().flatten();
+    for entry in entries.flatten() {
+        if unwanted(&entry.file_name().to_string_lossy()) {
+            let _ = fs::remove_file(entry.path());
         }
     }
-    for update in updates {
-        fs::create_dir_all(&directory)?;
-        save(&update.diff_file, update.diff.as_bytes())?;
-    }
-    Ok(())
 }
 
 struct Judged<'a> {
@@ -308,7 +310,11 @@ fn judge<'a>(
     before: &HashSet<(&'static str, u64)>,
     file: &'a Shipped<'a>,
 ) -> io::Result<Judged<'a>> {
-    let current = read_optional(&profile.join(file.path))?;
+    let path = profile.join(file.path);
+    let current = match package(file.path) {
+        Some(_) => read_from_package(&path),
+        None => read_optional(&path),
+    }?;
     let installed = record.installed(file.path);
     let found = current.as_deref().map(fingerprint);
     let stance = classify(
@@ -325,48 +331,30 @@ fn judge<'a>(
     })
 }
 
-fn held_packages<'a>(
+fn holder(
     profile: &Path,
     record: &Record,
-    judged: &[Judged<'a>],
-) -> io::Result<BTreeMap<&'a str, Held>> {
-    let mut held = BTreeMap::new();
-    let shipped = judged
+    judged: &[Judged],
+    name: &str,
+) -> io::Result<Option<Held>> {
+    let mut recorded = record.of_package(Some(name)).peekable();
+    let folder = profile.join(name);
+    if !is_there(&folder)? {
+        let removed = recorded.peek().is_some() || is_there(&removed_path(&folder))?;
+        return Ok(removed.then_some(Held::Removed));
+    }
+    let mut ours = judged.iter().any(|judged| judged.stance != Stance::Absent);
+    let mut edited = judged
         .iter()
-        .filter_map(|judged| package(judged.file.path))
-        .collect::<BTreeSet<_>>();
-    for name in shipped {
-        let mut recorded = record
-            .files
-            .keys()
-            .filter(|path| package(path) == Some(name) && plain(path))
-            .peekable();
-        let folder = profile.join(name);
-        if !is_there(&folder)? {
-            if recorded.peek().is_some() || is_there(&removed_path(&folder))? {
-                held.insert(name, Held::Removed);
-            }
-            continue;
-        }
-        let (mut ours, mut edited) = (false, false);
-        for judged in judged {
-            if package(judged.file.path) == Some(name) {
-                ours |= judged.stance != Stance::Absent;
-                edited |= matches!(judged.stance, Stance::Edited { .. } | Stance::Unrecorded);
-            }
-        }
-        for dropped in recorded.filter(|path| judged.iter().all(|judged| judged.file.path != *path))
-        {
-            if let Some(current) = read_optional(&profile.join(dropped))? {
-                ours = true;
-                edited |= record.installed(dropped) != Some(fingerprint(&current));
-            }
-        }
-        if edited || !ours && (!folder.is_dir() || holds_a_file(&folder)?) {
-            held.insert(name, Held::Theirs);
+        .any(|judged| matches!(judged.stance, Stance::Edited { .. } | Stance::Unrecorded));
+    for dropped in recorded.filter(|path| judged.iter().all(|judged| judged.file.path != *path)) {
+        if let Some(current) = read_from_package(&profile.join(dropped))? {
+            ours = true;
+            edited |= record.installed(dropped) != Some(fingerprint(&current));
         }
     }
-    Ok(held)
+    let theirs = edited || !ours && (!folder.is_dir() || holds_a_file(&folder)?);
+    Ok(theirs.then_some(Held::Theirs))
 }
 
 fn hold(
@@ -390,40 +378,54 @@ fn hold(
     }
 }
 
-pub fn install(profile: &Path, files: &[Shipped]) -> io::Result<Installed> {
-    let record_path = profile.join(RECORD);
-    let mut record = Record::read(&record_path);
-    let known = files
+fn settle(
+    profile: &Path,
+    record: &Record,
+    before: &HashSet<(&'static str, u64)>,
+    name: Option<&str>,
+    files: &[&Shipped],
+    next: &mut BTreeMap<String, String>,
+) -> io::Result<Installed> {
+    let mut done = Installed::default();
+    for path in files
         .iter()
-        .map(|file| file.path.to_owned())
-        .chain(record.files.keys().cloned())
-        .collect::<HashSet<_>>();
-    clear_unfinished(profile, &known)?;
-    let before = history();
-    let mut next = BTreeMap::new();
-    let mut updates = Vec::new();
-    let mut kept = Vec::new();
+        .map(|file| file.path)
+        .chain(record.of_package(name))
+    {
+        clear_unfinished(&profile.join(path));
+    }
     let mut judged = files
         .iter()
-        .map(|file| judge(profile, &record, &before, file))
+        .map(|file| judge(profile, record, before, file))
         .collect::<io::Result<Vec<_>>>()?;
-    let withheld = held_packages(profile, &record, &judged)?;
+    let held = match name.filter(|_| !files.is_empty()) {
+        Some(name) => holder(profile, record, &judged, name)?,
+        None => None,
+    };
     for judged in &mut judged {
         if matches!(judged.stance, Stance::Absent | Stance::Untouched)
-            && let Some(&held) = package(judged.file.path).and_then(|name| withheld.get(name))
+            && let Some(held) = held
         {
             judged.stance = Stance::Withheld(held);
         }
     }
+    let mut planned = BTreeMap::new();
     for Judged { file, .. } in judged
         .iter()
         .filter(|judged| judged.stance == Stance::Absent)
     {
-        fs::create_dir_all(profile.join(file.path).parent().unwrap_or(profile))?;
+        let path = profile.join(file.path);
+        let folder = path.parent().unwrap_or(profile);
+        fs::create_dir_all(folder).map_err(at(folder))?;
         let shipped = format!("{:016x}", fingerprint(file.bytes));
-        record.files.insert(file.path.to_owned(), shipped);
+        planned.insert(file.path.to_owned(), shipped);
     }
-    Record::save(&record_path, record.files.clone())?;
+    if !planned.is_empty() {
+        let mut files = record.files.clone();
+        files.extend(next.clone());
+        files.extend(planned);
+        Record::save(&profile.join(RECORD), files)?;
+    }
     for Judged {
         file,
         current,
@@ -440,11 +442,12 @@ pub fn install(profile: &Path, files: &[Shipped]) -> io::Result<Installed> {
                 }
                 if held == Held::Theirs && installed != Some(shipped) {
                     let current = current.unwrap_or_default();
-                    updates.push(update(profile, file, &current, Reason::WithPackage));
+                    done.updates
+                        .push(update(profile, file, &current, Reason::WithPackage));
                 }
             }
             Stance::Absent => {
-                write_new(&target, file.bytes)?;
+                write_new(&target, file.bytes).map_err(at(&target))?;
                 next.insert(file.path.to_owned(), format!("{shipped:016x}"));
             }
             Stance::Current => {
@@ -452,16 +455,16 @@ pub fn install(profile: &Path, files: &[Shipped]) -> io::Result<Installed> {
             }
             Stance::Untouched => {
                 let found = current.as_deref().map(fingerprint).unwrap_or_default();
-                match replace(&target, file.bytes, found)? {
+                match replace(&target, file.bytes, found).map_err(at(&target))? {
                     Swap::Done => {
                         next.insert(file.path.to_owned(), format!("{shipped:016x}"));
                     }
                     Swap::Changed => {
-                        let latest = fs::read(&target)?;
+                        let latest = fs::read(&target).map_err(at(&target))?;
                         hold(
-                            &mut next,
-                            &mut updates,
-                            &mut kept,
+                            next,
+                            &mut done.updates,
+                            &mut done.kept,
                             profile,
                             file,
                             &latest,
@@ -471,18 +474,18 @@ pub fn install(profile: &Path, files: &[Shipped]) -> io::Result<Installed> {
                 }
             }
             Stance::Edited { installed } => hold(
-                &mut next,
-                &mut updates,
-                &mut kept,
+                next,
+                &mut done.updates,
+                &mut done.kept,
                 profile,
                 file,
                 &current.unwrap_or_default(),
                 Some(installed),
             ),
             Stance::Unrecorded => hold(
-                &mut next,
-                &mut updates,
-                &mut kept,
+                next,
+                &mut done.updates,
+                &mut done.kept,
                 profile,
                 file,
                 &current.unwrap_or_default(),
@@ -490,27 +493,89 @@ pub fn install(profile: &Path, files: &[Shipped]) -> io::Result<Installed> {
             ),
         }
     }
-    let shipped_paths = files.iter().map(|file| file.path).collect::<HashSet<_>>();
-    for (path, recorded) in &record.files {
-        if shipped_paths.contains(path.as_str()) || !plain(path) {
+    for path in record.of_package(name) {
+        if files.iter().any(|file| file.path == path) {
             continue;
         }
-        if package(path).is_some_and(|name| withheld.contains_key(name)) {
-            next.insert(path.clone(), recorded.clone());
+        if held.is_some() {
+            next.insert(path.to_owned(), record.files[path].clone());
             continue;
         }
         let target = profile.join(path);
-        if let (Some(installed), Some(held)) = (record.installed(path), read_optional(&target)?)
-            && fingerprint(&held) == installed
+        let current = read_optional(&target)?;
+        if let (Some(installed), Some(current)) = (record.installed(path), current)
+            && fingerprint(&current) == installed
         {
-            fs::remove_file(&target)?;
+            fs::remove_file(&target).map_err(at(&target))?;
         }
     }
-    updates.sort_by(|a, b| a.path.cmp(&b.path));
-    kept.sort();
-    keep_diffs(profile, &updates, &known)?;
-    Record::save(&record_path, next)?;
-    Ok(Installed { updates, kept })
+    for Update {
+        diff_file, diff, ..
+    } in &done.updates
+    {
+        fs::create_dir_all(profile.join(UPDATES))
+            .and_then(|()| save(diff_file, diff.as_bytes()))
+            .map_err(at(diff_file))?;
+    }
+    Ok(done)
+}
+
+pub fn install(profile: &Path, files: &[Shipped]) -> io::Result<Installed> {
+    let record_path = profile.join(RECORD);
+    clear_unfinished(&record_path);
+    clear_diffs(profile, |name| {
+        name.ends_with(&format!(".diff.{UNFINISHED}"))
+    });
+    let record = Record::read(&record_path);
+    let before = history();
+    let known = files
+        .iter()
+        .map(|file| file.path)
+        .chain(record.files.keys().map(String::as_str))
+        .collect::<BTreeSet<_>>();
+    let mut next = BTreeMap::new();
+    let mut done = Installed::default();
+    for name in known
+        .iter()
+        .map(|path| package(path))
+        .collect::<BTreeSet<_>>()
+    {
+        let files = files
+            .iter()
+            .filter(|file| package(file.path) == name)
+            .collect::<Vec<_>>();
+        match (
+            settle(profile, &record, &before, name, &files, &mut next),
+            name,
+        ) {
+            (Err(error), Some(name)) => {
+                for path in record.of_package(Some(name)) {
+                    let was = || record.files[path].clone();
+                    next.entry(path.to_owned()).or_insert_with(was);
+                }
+                done.left_out.insert(name.to_owned(), error.to_string());
+            }
+            (settled, _) => {
+                let settled = settled?;
+                done.updates.extend(settled.updates);
+                done.kept.extend(settled.kept);
+            }
+        }
+    }
+    done.updates.sort_by(|a, b| a.path.cmp(&b.path));
+    done.kept.sort();
+    clear_diffs(profile, |name| {
+        let is_of = |path: &str| diff_name(path) == name;
+        !done.updates.iter().any(|update| is_of(&update.path))
+            && known.iter().any(|path| is_of(path))
+    });
+    match Record::save(&record_path, next) {
+        Err(error) if !done.left_out.is_empty() => {
+            done.left_out.insert(RECORD.to_owned(), error.to_string());
+        }
+        saved => saved?,
+    }
+    Ok(done)
 }
 
 mod diff;

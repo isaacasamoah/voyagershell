@@ -320,8 +320,11 @@ pub fn open_profile(
     files: &[crate::content::Shipped],
 ) -> Result<OpenedProfile, String> {
     let lock = crate::profile_lock::ProfileLock::hold(profile)?;
-    let (installed, owner) = crate::content::install_and_open(profile, files)
-        .map_err(|error| format!("{}: {error}", profile.display()))?;
+    let (installed, owner) =
+        crate::content::install_and_open(profile, files).map_err(|error| error.to_string())?;
+    for (package, error) in &installed.left_out {
+        eprintln!("{package} was left as it is: {error}");
+    }
     if let Err(error) = crate::profile_agents::write(profile) {
         eprintln!("AGENTS.md was not written: {error}");
     }

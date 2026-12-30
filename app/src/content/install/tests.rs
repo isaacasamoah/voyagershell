@@ -2,6 +2,8 @@ use super::*;
 use crate::alone::alone;
 use std::time::SystemTime;
 
+mod blocked;
+
 fn profile(name: &str) -> PathBuf {
     let path = std::env::temp_dir().join(format!("voyager-install-{name}-{}", std::process::id()));
     let _ = fs::remove_dir_all(&path);
@@ -395,18 +397,20 @@ fn install_in_a_child(root: &Path, files: &[Shipped], prepare: impl FnOnce()) ->
     libc::WEXITSTATUS(status)
 }
 
-fn cut_off(root: &Path, files: &[Shipped], bytes_of_a_file: u64) -> bool {
+fn files_end_at(bytes: u64, then: libc::sighandler_t) {
     let limit = libc::rlimit {
-        rlim_cur: bytes_of_a_file,
-        rlim_max: bytes_of_a_file,
+        rlim_cur: bytes,
+        rlim_max: bytes,
     };
-    let code = install_in_a_child(root, files, || unsafe {
-        libc::signal(
-            libc::SIGXFSZ,
-            end_at_once as extern "C" fn(libc::c_int) as usize,
-        );
+    unsafe {
+        libc::signal(libc::SIGXFSZ, then);
         libc::setrlimit(libc::RLIMIT_FSIZE, &limit);
-    });
+    }
+}
+
+fn cut_off(root: &Path, files: &[Shipped], bytes_of_a_file: u64) -> bool {
+    let end = end_at_once as extern "C" fn(libc::c_int) as usize;
+    let code = install_in_a_child(root, files, || files_end_at(bytes_of_a_file, end));
     assert!(code == 0 || code == CUT_OFF, "the install failed");
     code == CUT_OFF
 }

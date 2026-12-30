@@ -1,12 +1,12 @@
 diff --git a/app/src/content/install.rs b/app/src/content/install.rs
 --- a/app/src/content/install.rs
 +++ b/app/src/content/install.rs
-@@ -356,7 +356,7 @@ fn held_packages<'a>(
-                 edited |= record.installed(dropped) != Some(fingerprint(&current));
-             }
-         }
--        if edited || !ours && (!folder.is_dir() || holds_a_file(&folder)?) {
-+        if edited || !ours && !folder.is_dir() {
-             held.insert(name, Held::Theirs);
+@@ -353,7 +353,7 @@
+             edited |= record.installed(dropped) != Some(fingerprint(&current));
          }
      }
+-    let theirs = edited || !ours && (!folder.is_dir() || holds_a_file(&folder)?);
++    let theirs = edited || !ours && !folder.is_dir();
+     Ok(theirs.then_some(Held::Theirs))
+ }
+ 
