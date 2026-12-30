@@ -1,4 +1,5 @@
 use super::*;
+use crate::core::SCRIPT_CALLS;
 use crate::core::scripted::{Answer, Script, plant, terminal};
 use serde_json::{Value, json};
 use std::{
@@ -285,6 +286,26 @@ fn a_start_core_refuses_is_not_started_and_is_not_listed() {
 }
 
 #[test]
+fn a_start_works_after_core_refused_as_many_as_scripts_may_have_waiting() {
+    let mut left = SCRIPT_CALLS;
+    let refuse = move |method: &str, params: &Value, _| {
+        let refused = runs(method, params) && left > 0;
+        left -= usize::from(refused);
+        refused.then_some(Answer::Refuse("spawn_failed"))
+    };
+    let (_script, client) = opened("voyager-scripted-start-again", refuse);
+    let starts = thread::spawn(move || {
+        let start = |_| block(client.start_program(&vessel(), invocation("sh", &[]))).life;
+        (0..=SCRIPT_CALLS).map(start).collect::<Vec<_>>()
+    });
+    until("every start answering", || starts.is_finished());
+    let lives = starts.join().unwrap();
+    let refused = |life: &Life| matches!(life, Life::NotStarted { .. });
+    assert!(lives[..SCRIPT_CALLS].iter().all(refused), "{lives:?}");
+    assert_eq!(lives[SCRIPT_CALLS], Life::Running);
+}
+
+#[test]
 fn an_unclear_start_is_settled_by_listing_and_never_runs_twice() {
     let (script, client) = opened("voyager-scripted-start-unclear", |method, params, _| {
         runs(method, params).then_some(Answer::Lose)
@@ -382,6 +403,56 @@ fn a_start_core_has_not_confirmed_is_not_an_end() {
 }
 
 #[test]
+fn an_end_reported_before_an_older_list_arrives_is_not_lost() {
+    let (script, client) = opened("voyager-scripted-crossed", |method, params, _| {
+        (method == "terminal.list" && ours(params)).then_some(Answer::Hold)
+    });
+    script.seed_terminal(program("t21", "p1", "live", None));
+    let waiting = waiting(&client, "p1");
+    until("the first list", || lists(&script) == 1);
+    let ended = json!({"seq":1,"type":"finished","terminal":"t21","data":{"reason":"killed"}});
+    told(&client, "event", ended);
+    script.release();
+    until("a second list", || lists(&script) == 2);
+    script.end_terminal("t21");
+    script.release();
+    assert_eq!(answer(waiting), stopped("It was killed"));
+}
+
+#[test]
+fn a_program_core_lost_or_removed_ends_its_wait() {
+    let (script, client) = opened("voyager-scripted-lost-removed", |_, _, _| None);
+    script.seed_terminal(program("t21", "p1", "live", None));
+    let lost = waiting(&client, "p1");
+    until("the first list", || lists(&script) == 1);
+    script.end_terminal("t21");
+    let event = json!({"seq":1,"type":"lost","terminal":"t21","data":{}});
+    told(&client, "event", event);
+    assert_eq!(answer(lost), stopped("It was killed"));
+
+    script.seed_terminal(program("t22", "p2", "live", None));
+    let before = lists(&script);
+    let removed = waiting(&client, "p2");
+    until("the next list", || lists(&script) > before);
+    script.remove_terminal("t22");
+    let event = json!({"seq":2,"type":"removed","terminal":"t22","data":{}});
+    told(&client, "event", event);
+    assert_eq!(answer(removed), unknown("Core lists no program p2"));
+}
+
+#[test]
+fn an_end_among_events_the_app_missed_is_read_when_core_lists_everything_again() {
+    let (script, client) = opened("voyager-scripted-resync", |_, _, _| None);
+    script.seed_terminal(program("t21", "p1", "live", None));
+    let waiting = waiting(&client, "p1");
+    until("the first list", || lists(&script) > 0);
+    script.end_terminal("t21");
+    let everything = [program("t21", "p1", "finished", Some("killed"))];
+    told(&client, "missed", json!({"seq":9,"terminals":everything}));
+    assert_eq!(answer(waiting), stopped("It was killed"));
+}
+
+#[test]
 fn an_end_core_did_not_report_is_read_when_the_feed_has_a_gap() {
     let (script, client) = opened("voyager-scripted-missed", |_, _, _| None);
     script.seed_terminal(program("t21", "p1", "live", None));
@@ -432,10 +503,7 @@ fn many_programs_started_at_once_all_start() {
         })
         .collect();
     thread::sleep(Duration::from_millis(500));
-    assert_eq!(
-        asked(&script, "terminal.run").len(),
-        crate::core::SCRIPT_CALLS
-    );
+    assert_eq!(asked(&script, "terminal.run").len(), SCRIPT_CALLS);
     until("every start answering", || {
         thread::sleep(Duration::from_millis(20));
         script.release();

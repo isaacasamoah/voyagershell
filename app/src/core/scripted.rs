@@ -107,12 +107,16 @@ fn serve(
         let params = request["params"].clone();
         let count = counts.entry(method.into()).or_default();
         *count += 1;
-        let Some(sender) = replies.lock().unwrap().remove(&id) else {
+        let Some(sender) = replies.lock().unwrap().get(&id).cloned() else {
             continue;
         };
         let mut world = world.lock().unwrap();
         world.log.push((method.into(), params.clone()));
-        match behave(method, &params, *count) {
+        let behaved = behave(method, &params, *count);
+        if !matches!(behaved, Some(Answer::Hold)) {
+            replies.lock().unwrap().remove(&id);
+        }
+        match behaved {
             Some(Answer::Hold) => world.held.push(Held {
                 id,
                 method: method.into(),
@@ -191,6 +195,15 @@ fn perform(world: &mut World, method: &str, params: &Value) -> Result<Value, &'s
             }
             Ok(found.clone())
         }
+        "terminal.kill" => {
+            let found = world
+                .terminals
+                .iter_mut()
+                .find(|item| item["address"] == params["terminal"])
+                .ok_or("not_found")?;
+            end(found);
+            Ok(found.clone())
+        }
         "terminal.read" => {
             let found = world
                 .terminals
@@ -210,6 +223,11 @@ fn perform(world: &mut World, method: &str, params: &Value) -> Result<Value, &'s
         }
         _ => Err("unknown_method"),
     }
+}
+
+fn end(terminal: &mut Value) {
+    terminal["state"] = "finished".into();
+    terminal["reason"] = "killed".into();
 }
 
 impl Script {
@@ -237,9 +255,13 @@ impl Script {
             .iter_mut()
             .filter(|item| item["address"] == address)
         {
-            item["state"] = "finished".into();
-            item["reason"] = "killed".into();
+            end(item);
         }
+    }
+
+    pub(crate) fn remove_terminal(&self, address: &str) {
+        let mut world = self.0.lock().unwrap();
+        world.terminals.retain(|item| item["address"] != address);
     }
 
     pub(crate) fn document(&self, name: &str) -> Value {

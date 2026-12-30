@@ -1,8 +1,11 @@
 use super::*;
+use crate::core::{PROCESS_EFFECTS, PROCESS_READS};
 use crate::workspace::Model;
 use voyager_contract::{
-    Action, Axis, ContentDestination, CoreTerminalId, Layout, PlacementId, PlacementInsertion,
-    PlacementOwner, Side, Split, layout_document::DOCUMENT,
+    Action, Axis, ContentDestination, Context as Scope, CoreTerminalId, Layout, PlacementId,
+    PlacementInsertion, PlacementOwner, Side, Split, Status,
+    administrator::{ProcessAction, ProcessInput, ProcessRequest},
+    layout_document::DOCUMENT,
 };
 
 struct Canvas {
@@ -463,4 +466,79 @@ fn open_terminal_in_a_missing_folder_runs_nothing() {
         Err("The folder /no/such/folder does not exist".into())
     );
     assert!(canvas.script.requests("terminal.run").is_empty());
+}
+
+#[test]
+fn a_person_stops_and_reads_programs_while_scripts_wait_on_every_call_they_have() {
+    let hold = |method: &str, _: &Value, _| {
+        let held = matches!(method, "terminal.run" | "terminal.kill" | "terminal.read");
+        held.then_some(Answer::Hold)
+    };
+    let mut programs = Vec::new();
+    let canvas = answering("voyager-scripted-busy", hold, |model| {
+        let id = model.layout.voyages[0].fleets[0].id.clone();
+        for number in 0..PROCESS_EFFECTS {
+            let address = format!("e{number}");
+            let owner = PlacementOwner::Fleet { id: id.clone() };
+            programs.push((
+                add_terminal(model, owner, &address),
+                CoreTerminalId(address),
+            ));
+        }
+    });
+    let starts: Vec<_> = (0..SCRIPT_CALLS)
+        .map(|_| {
+            let (client, vessel) = (canvas.client.clone(), canvas.vessel.clone());
+            thread::spawn(move || block(client.start_program(&vessel, invocation("sh", &[]))).life)
+        })
+        .collect();
+    let sent = |method: &str| canvas.script.requests(method).len();
+    until("the scripts waiting", || {
+        sent("terminal.run") == SCRIPT_CALLS
+    });
+
+    let expected_version = canvas.client.inspect().unwrap().version;
+    let stops = programs
+        .iter()
+        .cloned()
+        .map(|(vessel_id, terminal_id)| ProcessAction::Stop {
+            vessel_id,
+            terminal_id,
+            pid: 7,
+        });
+    let reads = programs[..PROCESS_READS].iter().cloned();
+    let reads = reads.map(|(vessel_id, terminal_id)| ProcessAction::Read {
+        vessel_id,
+        terminal_id,
+        lines: 1,
+    });
+    let mut asked = Vec::new();
+    for (number, action) in stops.chain(reads).enumerate() {
+        let client = canvas.client.clone();
+        let request = ProcessRequest {
+            request_id: format!("person-{number}"),
+            input: ProcessInput {
+                expected_version,
+                action,
+            },
+        };
+        let call = thread::spawn(move || client.process(Scope::Workspace, request));
+        until("the person's next call reaching Core", || {
+            call.is_finished() || sent("terminal.kill") + sent("terminal.read") > asked.len()
+        });
+        assert!(!call.is_finished(), "{:?}", call.join().unwrap());
+        asked.push(call);
+    }
+
+    until("every call answering", || {
+        canvas.script.release();
+        asked.iter().all(JoinHandle::is_finished) && starts.iter().all(JoinHandle::is_finished)
+    });
+    for asked in asked {
+        let answer = asked.join().unwrap().unwrap();
+        assert_eq!(answer.status, Status::Applied, "{answer:?}");
+    }
+    for start in starts {
+        assert_eq!(start.join().unwrap(), Life::Running);
+    }
 }

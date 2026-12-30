@@ -7,6 +7,7 @@ use std::{
     fs,
     os::unix::fs::symlink,
     path::PathBuf,
+    process::Command,
     thread,
     time::{Duration, Instant},
 };
@@ -251,6 +252,17 @@ fn a_cancel_stops_a_grandchild() {
 }
 
 #[test]
+fn a_cancel_kills_a_grandchild_that_ignores_the_first_signal() {
+    let folder = Folder::new("stubborn-grandchild");
+    let (reading, _answers) =
+        begin(folder.shell("(trap '' TERM; exec sleep 100 >/dev/null 2>&1) & echo $! > pid; wait"));
+    let grandchild = folder.pid();
+    thread::sleep(Duration::from_millis(50));
+    reading.cancel();
+    gone(&grandchild);
+}
+
+#[test]
 fn a_program_that_ignores_the_first_signal_is_killed_two_seconds_later() {
     let folder = Folder::new("stubborn");
     let (reading, _answers) =
@@ -362,6 +374,21 @@ fn a_quit_ends_a_grandchild_that_ignores_the_first_signal() {
     assert!(alive(&grandchild));
     reads.end();
     gone(&grandchild);
+}
+
+#[test]
+fn a_quit_leaves_a_program_that_a_finished_read_left_in_the_background() {
+    let folder = Folder::new("quit-background");
+    let reads = Reads::default();
+    let (_reading, answers) =
+        asked(reads.begin(folder.shell("sleep 100 >/dev/null 2>&1 & echo $! > pid")));
+    let left = folder.pid();
+    assert_eq!(answered(&answers).end, Life::Exited { code: 0 });
+    reads.end();
+    thread::sleep(Duration::from_millis(100));
+    let running = alive(&left);
+    Command::new("kill").arg(&left).status().unwrap();
+    assert!(running, "the quit ended it");
 }
 
 #[test]
