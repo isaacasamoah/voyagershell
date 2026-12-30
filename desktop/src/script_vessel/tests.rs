@@ -26,7 +26,7 @@ use voyager_contract::{
 mod git_graph;
 mod kept_drawing;
 mod keyboard;
-mod programs;
+mod readings;
 
 const PATIENCE: Duration = Duration::from_secs(10);
 const STOPPED: &str = "This Vessel was stopped because its script ran too long.";

@@ -29,33 +29,35 @@ pub(crate) struct Labelled {
     pub(crate) caller: Caller,
 }
 
+fn launch(argv: &[String]) -> Launch {
+    let program = argv.first().and_then(|program| {
+        std::path::Path::new(program)
+            .file_name()
+            .and_then(|name| name.to_str())
+            .map(|name| name.trim_end_matches(".exe").to_owned())
+    });
+    match program {
+        Some(program) if crate::agent_programs::is_agent_program(&program) => Launch::Program {
+            argv: vec![program],
+        },
+        _ => Launch::Terminal,
+    }
+}
+
 impl Labelled {
-    pub(crate) fn by_person(
-        address: &str,
-        argv: Vec<String>,
-        cwd: String,
-        place: Place,
-    ) -> Option<Self> {
-        let origin = Origin {
-            labels: HashMap::from([(LABEL.into(), place.into())]),
-            argv,
+    pub(crate) fn by_person(address: &str, argv: &[String], cwd: String, place: Place) -> Self {
+        Self {
+            terminal: CoreTerminalId(address.into()),
+            place: Ok(place),
             cwd,
+            launch: launch(argv),
             name: None,
-        };
-        Self::of(address, origin).map(|labelled| Self {
             caller: Caller::Person,
-            ..labelled
-        })
+        }
     }
 
     pub(crate) fn of(address: &str, origin: Origin) -> Option<Self> {
         let value = origin.labels.get(LABEL)?;
-        let program = origin.argv.first().and_then(|program| {
-            std::path::Path::new(program)
-                .file_name()
-                .and_then(|name| name.to_str())
-                .map(|name| name.trim_end_matches(".exe").to_owned())
-        });
         Some(Self {
             terminal: CoreTerminalId(address.into()),
             place: value
@@ -64,14 +66,7 @@ impl Labelled {
             cwd: origin.cwd,
             name: origin.name,
             caller: Caller::Agent,
-            launch: match program {
-                Some(program) if crate::agent_programs::is_agent_program(&program) => {
-                    Launch::Program {
-                        argv: vec![program],
-                    }
-                }
-                _ => Launch::Terminal,
-            },
+            launch: launch(&origin.argv),
         })
     }
 }

@@ -1,7 +1,7 @@
 use super::{Output, Reading, Reads, STOP_GRACE};
 use crate::{
     alone::{alone, executable},
-    launch::program::{Invocation, Life},
+    launch::program::Invocation,
 };
 use std::{
     fs,
@@ -10,6 +10,7 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
+use voyager_contract::program::Life;
 
 const PATIENCE: Duration = Duration::from_secs(10);
 
@@ -74,8 +75,13 @@ fn answered(answers: &async_channel::Receiver<Output>) -> Output {
     until("an answer", || answers.try_recv().ok())
 }
 
+fn asked(mut reading: Reading) -> (Reading, async_channel::Receiver<Output>) {
+    let answers = reading.take_answer().unwrap();
+    (reading, answers)
+}
+
 fn begin(run: Invocation) -> (Reading, async_channel::Receiver<Output>) {
-    Reads::default().begin(run)
+    asked(Reads::default().begin(run))
 }
 
 fn read(run: Invocation) -> Output {
@@ -207,7 +213,8 @@ fn text_that_is_not_utf8_is_replaced() {
 #[test]
 fn a_cancel_before_the_start_never_starts_the_program() {
     let folder = Folder::new("before");
-    let (reading, answers, job) = Reads::default().prepare(folder.shell("echo ran > ran"), 1 << 20);
+    let (reading, job) = Reads::default().prepare(folder.shell("echo ran > ran"), 1 << 20);
+    let (reading, answers) = asked(reading);
     reading.cancel();
     assert_eq!(answered(&answers).end, cancelled());
     job();
@@ -300,10 +307,11 @@ fn a_background_child_that_holds_the_pipe_does_not_hold_the_answer() {
 #[test]
 fn a_program_that_prints_past_the_limit_is_stopped() {
     let folder = Folder::new("endless");
-    let (_reading, answers, job) = Reads::default().prepare(
+    let (reading, job) = Reads::default().prepare(
         folder.shell("echo $$ > pid; exec head -c 64M /dev/zero"),
         1 << 20,
     );
+    let (_reading, answers) = asked(reading);
     let following = thread::spawn(job);
     let answer = answered(&answers);
     assert_eq!(
@@ -321,7 +329,7 @@ fn a_program_that_prints_past_the_limit_is_stopped() {
 fn a_quit_ends_a_read_that_ignores_the_first_signal_without_waiting_for_it() {
     let folder = Folder::new("quit-stubborn");
     let reads = Reads::default();
-    let (_reading, _answers) =
+    let _reading =
         reads.begin(folder.shell("trap '' TERM; echo $$ > pid; while :; do sleep 0.05; done"));
     let pid = folder.pid();
     let asked = Instant::now();
@@ -334,7 +342,7 @@ fn a_quit_ends_a_read_that_ignores_the_first_signal_without_waiting_for_it() {
 fn a_quit_gives_a_read_that_obeys_time_to_clean_up() {
     let folder = Folder::new("quit-tidy");
     let reads = Reads::default();
-    let (_reading, _answers) = reads.begin(folder.shell(
+    let _reading = reads.begin(folder.shell(
         "trap 'sleep 0.03; echo > cleaned; exit' TERM; echo $$ > pid; while :; do sleep 0.05; done",
     ));
     folder.pid();
@@ -346,7 +354,7 @@ fn a_quit_gives_a_read_that_obeys_time_to_clean_up() {
 fn a_quit_ends_a_grandchild_that_ignores_the_first_signal() {
     let folder = Folder::new("quit-grandchild");
     let reads = Reads::default();
-    let (_reading, _answers) = reads.begin(
+    let _reading = reads.begin(
         folder.shell("(trap '' TERM; exec sleep 100 >/dev/null 2>&1) & echo $! > pid; wait"),
     );
     let grandchild = folder.pid();
@@ -360,8 +368,9 @@ fn a_quit_ends_a_grandchild_that_ignores_the_first_signal() {
 fn a_quit_ends_the_read_that_a_cancel_is_still_stopping() {
     let folder = Folder::new("quit-cancelled");
     let reads = Reads::default();
-    let (reading, answers) =
-        reads.begin(folder.shell("trap '' TERM; echo $$ > pid; while :; do sleep 0.05; done"));
+    let (reading, answers) = asked(
+        reads.begin(folder.shell("trap '' TERM; echo $$ > pid; while :; do sleep 0.05; done")),
+    );
     let pid = folder.pid();
     drop(reading);
     answered(&answers);
@@ -375,7 +384,7 @@ fn a_quit_ends_the_read_that_a_cancel_is_still_stopping() {
 fn a_read_asked_for_while_the_app_quits_never_starts() {
     let folder = Folder::new("quit-late");
     let reads = Reads::default();
-    let (_reading, _answers, job) = reads.prepare(folder.shell("echo ran > ran"), 1 << 20);
+    let (_reading, job) = reads.prepare(folder.shell("echo ran > ran"), 1 << 20);
     reads.end();
     job();
     assert!(!folder.0.join("ran").exists());

@@ -12,8 +12,8 @@ use gpui::{
     WeakFocusHandle, Window, div, px, relative, rgb,
 };
 use gpui_shell::{
-    ComponentRegistry, EngineLimits, FrozenComponentRegistry, HostValue, Refusal, ScriptView,
-    ShellRuntime, policy::Policy,
+    ComponentRegistry, EngineLimits, FrozenComponentRegistry, HostError, HostModule, HostValue,
+    Refusal, ScriptView, ShellRuntime, policy::Policy,
 };
 use voyager_app::{
     client::Client,
@@ -31,10 +31,10 @@ use crate::{
 };
 
 use programs::Programs;
-use starts::Starts;
+use readings::Readings;
 
 mod programs;
-mod starts;
+mod readings;
 
 const WATCH_EVERY: Duration = Duration::from_millis(250);
 const CALL_LIMIT: Duration = Duration::from_secs(1);
@@ -68,8 +68,8 @@ impl Source {
 struct Running {
     view: Entity<ScriptView>,
     engine: Rc<ShellRuntime>,
+    _readings: Rc<Readings>,
     _programs: Rc<Programs>,
-    _starts: Rc<Starts>,
     struck: u32,
     struck_at: Instant,
 }
@@ -105,20 +105,24 @@ fn components() -> Result<FrozenComponentRegistry> {
     Ok(registry.freeze()?)
 }
 
-fn policy(
+fn vessel_module(
+    of: &ScriptVessel,
     package: &VesselPackage,
-    focus: &FocusHandle,
+    readings: &Rc<Readings>,
     programs: &Rc<Programs>,
-    starts: &Rc<Starts>,
-    cwd: &str,
-    shown: OnScreenWatch,
-) -> Result<Policy> {
+) -> Result<HostModule, HostError> {
     let data = object(&package.data);
+    let folder = of.cwd.clone();
+    let shown = of.shown.clone();
     let vessel = Bridge::new(&operations::VESSEL)
         .function("data", move |_| Ok(data.clone()))
+        .function("folder", move |_| Ok(HostValue::from(folder.as_str())))
         .function("visible", move |_| Ok(HostValue::from(shown.now())));
-    let vessel = programs::bind(vessel, programs, cwd.to_owned());
-    let vessel = starts::bind(vessel, starts).finish()?;
+    let vessel = readings::bind(vessel, readings);
+    programs::bind(vessel, programs).finish()
+}
+
+fn policy(vessel: HostModule, focus: &FocusHandle) -> Result<Policy> {
     Ok(Policy::new()
         .with_focus_scope(focus.clone())
         .with_host_module(vessel)?)
@@ -137,22 +141,20 @@ impl Running {
             .map_err(|error| format!("{error:#}"))?;
         engine.set_limits(limits(1));
         engine.set_editor_files(false);
-        let programs = Rc::new(Programs::new(app_reads(cx)));
-        let starts = Rc::new(Starts::new(of.client.clone(), of.id.clone()));
+        let readings = Rc::new(Readings::new(app_reads(cx)));
+        let programs = Rc::new(Programs::new(of.client.clone(), of.id.clone()));
         let view = read_script_package(&of.folder)
             .map_err(anyhow::Error::msg)
-            .and_then(|package| {
-                let shown = of.shown.clone();
-                policy(&package, &of.focus, &programs, &starts, &of.cwd, shown)
-            })
+            .and_then(|package| Ok(vessel_module(of, &package, &readings, &programs)?))
+            .and_then(|vessel| policy(vessel, &of.focus))
             .and_then(|policy| Self::mount(&engine, &of.folder, policy, window, cx))
             .map_err(|error| format!("{error:#}"))?;
         engine.set_limits(limits(STRIKES));
         Ok(Self {
             view,
             engine,
+            _readings: readings,
             _programs: programs,
-            _starts: starts,
             struck: 0,
             struck_at: Instant::now(),
         })

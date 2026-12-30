@@ -1,122 +1,120 @@
 use std::{
-    cell::{Cell, RefCell},
-    collections::HashMap,
-    rc::Rc,
+    cell::RefCell,
+    rc::{Rc, Weak},
 };
 
-use gpui_shell::{HostArguments, HostError, HostValue};
+use gpui_shell::{HostError, HostValue};
 use serde_json::json;
-use voyager_app::launch::{
-    program::Invocation,
-    reading::{Output, Reading, Reads},
-};
+use voyager_app::client::Client;
+use voyager_contract::{VesselId, operations};
 
+use super::readings::{ENDED, invocation, strings};
 use crate::bridge::{Bridge, host_value};
 
-pub(super) const ENDED: &str = "This version of the Vessel has ended";
-
-struct Read {
-    reading: Reading,
-    answer: Option<async_channel::Receiver<Output>>,
-}
-
-#[derive(Default)]
 pub(super) struct Programs {
-    app: Reads,
-    started: Cell<u64>,
-    reads: RefCell<HashMap<String, Read>>,
+    client: Client,
+    vessel: VesselId,
+    waits: RefCell<Vec<async_channel::WeakReceiver<()>>>,
 }
 
 impl Programs {
-    pub(super) fn new(app: Reads) -> Self {
+    pub(super) fn new(client: Client, vessel: VesselId) -> Self {
         Self {
-            app,
-            ..Self::default()
+            client,
+            vessel,
+            waits: RefCell::default(),
         }
     }
 
-    fn read(&self, run: Invocation) -> String {
-        let mut reads = self.reads.borrow_mut();
-        reads.retain(|_, read| read.answer.is_some() || !read.reading.is_over());
-        let number = self.started.replace(self.started.get() + 1);
-        let id = format!("read-{number}");
-        let (reading, answer) = self.app.begin(run);
-        reads.insert(
-            id.clone(),
-            Read {
-                reading,
-                answer: Some(answer),
-            },
-        );
-        id
+    fn watch_ends(&self) -> async_channel::Receiver<()> {
+        let ends = self.client.watch_ends();
+        let mut waits = self.waits.borrow_mut();
+        waits.retain(|wait| wait.upgrade().is_some());
+        waits.push(ends.downgrade());
+        ends
     }
+}
 
-    fn answer(&self, id: &str) -> Option<async_channel::Receiver<Output>> {
-        self.reads.borrow_mut().get_mut(id)?.answer.take()
-    }
-
-    fn cancel(&self, id: &str) {
-        if let Some(read) = self.reads.borrow().get(id) {
-            read.reading.cancel();
+impl Drop for Programs {
+    fn drop(&mut self) {
+        for wait in self.waits.get_mut().drain(..) {
+            if let Some(wait) = wait.upgrade() {
+                wait.close();
+            }
         }
     }
 }
 
-pub(super) fn strings(arguments: &HostArguments, at: usize) -> Result<Vec<String>, HostError> {
-    Ok(arguments
-        .value(at)?
-        .as_array()
-        .unwrap_or_default()
-        .iter()
-        .filter_map(|argument| argument.as_str().map(str::to_owned))
-        .collect())
+fn asking(programs: &Weak<Programs>) -> Result<(Rc<Programs>, Client, VesselId), HostError> {
+    let programs = programs.upgrade().ok_or_else(|| HostError::new(ENDED))?;
+    let client = programs.client.clone();
+    let vessel = programs.vessel.clone();
+    Ok((programs, client, vessel))
 }
 
-pub(super) fn invocation(arguments: &HostArguments) -> Result<Invocation, HostError> {
-    Ok(Invocation {
-        program: arguments.string(0)?.to_owned(),
-        args: strings(arguments, 1)?,
-        folder: arguments.string(2)?.to_owned(),
-    })
-}
-
-fn read_value(output: Output) -> HostValue {
-    HostValue::Object(vec![
-        ("output".into(), HostValue::from(output.output)),
-        ("error".into(), HostValue::from(output.error)),
-        ("end".into(), host_value(&json!(output.end))),
-    ])
-}
-
-pub(super) fn bind(vessel: Bridge, programs: &Rc<Programs>, cwd: String) -> Bridge {
-    let reads = Rc::downgrade(programs);
-    let outputs = reads.clone();
-    let cancels = reads.clone();
+pub(super) fn bind(vessel: Bridge, programs: &Rc<Programs>) -> Bridge {
+    let start = Rc::downgrade(programs);
+    let list = start.clone();
+    let finished = start.clone();
+    let text = start.clone();
+    let forget = start.clone();
+    let show = start.clone();
+    let open = start.clone();
     vessel
-        .function("folder", move |_| Ok(HostValue::from(cwd.as_str())))
-        .function("read", move |arguments| {
-            let programs = reads.upgrade().ok_or_else(|| HostError::new(ENDED))?;
-            Ok(programs.read(invocation(arguments)?).into())
+        .async_function("start", move |arguments| {
+            let (_, client, of) = asking(&start)?;
+            let run = invocation(arguments)?;
+            Ok(async move { Ok(host_value(&json!(client.start_program(&of, run).await))) })
         })
-        .async_function("output", move |arguments| {
-            let id = arguments.string(0)?.to_owned();
-            let answer = outputs.upgrade().and_then(|programs| programs.answer(&id));
+        .async_function("programs", move |_| {
+            let (_, client, of) = asking(&list)?;
             Ok(async move {
-                let Some(answer) = answer else {
-                    return Err(HostError::new(format!("No output waits under {id}")));
-                };
-                answer
-                    .recv()
-                    .await
-                    .map(read_value)
-                    .map_err(|_| HostError::new("The read ended without an answer"))
+                let listed = client.started_programs(&of).await;
+                listed
+                    .map(|listed| host_value(&json!(listed)))
+                    .map_err(HostError::new)
             })
         })
-        .function("cancel", move |arguments| {
-            if let Some(programs) = cancels.upgrade() {
-                programs.cancel(arguments.string(0)?);
-            }
-            Ok(HostValue::Null)
+        .async_function(operations::FINISHED_CALL, move |arguments| {
+            let (programs, client, of) = asking(&finished)?;
+            let id = arguments.string(0)?.to_owned();
+            let ends = programs.watch_ends();
+            Ok(async move { Ok(host_value(&json!(client.program_end(&of, &id, ends).await))) })
+        })
+        .async_function("text", move |arguments| {
+            let (_, client, of) = asking(&text)?;
+            let id = arguments.string(0)?.to_owned();
+            Ok(async move {
+                let read = client.program_text(&of, &id).await;
+                read.map(HostValue::from).map_err(HostError::new)
+            })
+        })
+        .async_function("forget", move |arguments| {
+            let (_, client, of) = asking(&forget)?;
+            let id = arguments.string(0)?.to_owned();
+            Ok(async move {
+                let forgotten = client.forget_program(&of, &id).await;
+                forgotten.map(|()| HostValue::Null).map_err(HostError::new)
+            })
+        })
+        .async_function("show", move |arguments| {
+            let (_, client, of) = asking(&show)?;
+            let id = arguments.string(0)?.to_owned();
+            Ok(async move {
+                let shown = client.show_program(&of, &id).await;
+                shown
+                    .map(|life| host_value(&json!(life)))
+                    .map_err(HostError::new)
+            })
+        })
+        .async_function("openTerminal", move |arguments| {
+            let (_, client, of) = asking(&open)?;
+            let folder = arguments.string(0)?.to_owned();
+            let command = strings(arguments, 1)?;
+            Ok(async move {
+                let opened = client.open_terminal(&of, folder, command).await;
+                opened.map(|()| HostValue::Null).map_err(HostError::new)
+            })
         })
 }
 
@@ -125,22 +123,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_read_whose_output_was_taken_is_forgotten_once_it_is_over() {
-        let programs = Programs::default();
-        let run = || Invocation {
-            program: "true".into(),
-            args: Vec::new(),
-            folder: "/".into(),
-        };
-        let first = programs.read(run());
-        let answer = programs.answer(&first).unwrap();
-        answer.recv_blocking().unwrap();
-        let unasked = programs.read(run());
-        assert!(!programs.reads.borrow().contains_key(&first));
-        while !programs.reads.borrow()[&unasked].reading.is_over() {
-            std::thread::yield_now();
-        }
-        programs.read(run());
-        assert!(programs.answer(&unasked).is_some());
+    fn a_wait_for_a_program_ends_with_the_version_of_the_script_that_asked() {
+        let client = Client::open("script-vessel-tests".into(), "/tmp".into());
+        let programs = Programs::new(client, VesselId("content-1".into()));
+        let ends = programs.watch_ends();
+        drop(programs);
+        assert!(ends.is_closed());
     }
 }

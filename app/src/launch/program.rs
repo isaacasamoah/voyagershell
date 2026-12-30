@@ -1,5 +1,4 @@
-use serde::Serialize;
-use std::{ffi::OsString, path::PathBuf};
+use std::ffi::OsString;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Invocation {
@@ -11,34 +10,28 @@ pub struct Invocation {
 #[derive(Debug, Eq, PartialEq)]
 pub struct Resolved {
     pub argv: Vec<String>,
-    pub folder: PathBuf,
+    pub folder: String,
     pub path: Option<String>,
 }
 
-#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
-pub struct Started {
-    pub id: String,
-    pub program: String,
-    pub args: Vec<String>,
-    pub folder: String,
-    pub life: Life,
-}
-
-#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
-#[serde(tag = "state", rename_all = "kebab-case")]
-pub enum Life {
-    Running,
-    NotStarted { why: String },
-    Exited { code: i32 },
-    Stopped { why: String },
-    Unknown { why: String },
-}
-
-pub fn existing_folder(named: &str) -> Result<PathBuf, String> {
+fn existing_folder(named: &str) -> Result<String, String> {
     std::path::absolute(named)
         .ok()
         .filter(|folder| folder.is_dir())
-        .ok_or_else(|| format!("The folder {named} does not exist"))
+        .ok_or_else(|| format!("The folder {named} does not exist"))?
+        .into_os_string()
+        .into_string()
+        .map_err(|_| "The folder path is not UTF-8".into())
+}
+
+impl Resolved {
+    pub fn shell(folder: &str) -> Result<Self, String> {
+        Ok(Self {
+            argv: Vec::new(),
+            folder: existing_folder(folder)?,
+            path: super::path_with_command(),
+        })
+    }
 }
 
 impl Invocation {

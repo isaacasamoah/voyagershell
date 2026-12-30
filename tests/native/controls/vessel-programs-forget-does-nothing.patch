@@ -1,8 +1,8 @@
 diff --git a/app/src/client/started.rs b/app/src/client/started.rs
-index 4da7f0490..d59488b57 100644
+index 742d05f26..cf169e71e 100644
 --- a/app/src/client/started.rs
 +++ b/app/src/client/started.rs
-@@ -284,7 +284,7 @@ impl Client {
+@@ -256,7 +256,7 @@ impl Client {
          let Some(terminal) = self.program(vessel, id).await? else {
              return Ok(());
          };

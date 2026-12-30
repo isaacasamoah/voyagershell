@@ -1,12 +1,12 @@
 diff --git a/desktop/src/script_vessel.rs b/desktop/src/script_vessel.rs
-index 668b94073..a7a9099c5 100644
+index bddc99726..49f9a4b07 100644
 --- a/desktop/src/script_vessel.rs
 +++ b/desktop/src/script_vessel.rs
-@@ -138,6 +138,7 @@ impl Running {
+@@ -142,6 +142,7 @@ impl Running {
          engine.set_limits(limits(1));
          engine.set_editor_files(false);
-         let programs = Rc::new(Programs::new(app_reads(cx)));
-+        std::mem::forget(programs.clone());
-         let starts = Rc::new(Starts::new(of.client.clone(), of.id.clone()));
+         let readings = Rc::new(Readings::new(app_reads(cx)));
++        std::mem::forget(readings.clone());
+         let programs = Rc::new(Programs::new(of.client.clone(), of.id.clone()));
          let view = read_script_package(&of.folder)
              .map_err(anyhow::Error::msg)

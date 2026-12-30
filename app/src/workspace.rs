@@ -246,7 +246,7 @@ impl Model {
             .find(|content| content.backend.as_ref() == Some(terminal))
         {
             let known = panels::placement_of(&self.layout, &content.id);
-            let Some((source, id)) = known.filter(|_| caller == Caller::Person) else {
+            let Some((source, id)) = known.filter(|_| caller.brings_up_what_is_placed()) else {
                 return Ok(false);
             };
             let on_canvas = panels::contains(panels::group(&self.layout, &source)?.root, &id);

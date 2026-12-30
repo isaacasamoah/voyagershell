@@ -44,6 +44,7 @@ pub(crate) struct TerminalList {
     pub(crate) terminals: Vec<Terminal>,
 }
 
+pub(crate) const OPERATION: &str = "voyager-operation";
 const VIEWER_LIMIT: usize = 64;
 
 #[derive(Clone, Debug)]
@@ -379,7 +380,7 @@ impl Core {
         self.terminal_run_with(RunParams {
             cwd: Some(cwd.into()),
             no_parent: true,
-            labels: HashMap::from([("voyager-operation".into(), operation.into())]),
+            labels: HashMap::from([(OPERATION.into(), operation.into())]),
             ..Default::default()
         })
     }

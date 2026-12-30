@@ -1,10 +1,9 @@
-use crate::core::{Core, Error, Viewer};
+use crate::core::{Core, Error, OPERATION, Viewer};
 use crate::core_shapes::{RunParams, Terminal};
+use crate::launch::program::Resolved;
 use crate::layout_store::{LayoutRevision, rejected, save};
 use std::{collections::HashMap, sync::Arc};
 use voyager_contract::{CoreTerminalId, Layout, TerminalRequest, VesselId};
-
-const LABEL: &str = "voyager-operation";
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) struct CreatedTerminal {
@@ -47,7 +46,7 @@ pub(super) fn require_finished(
 }
 
 fn settle_run(core: &mut Core, operation: &str, message: String) -> Result<Terminal, Error> {
-    let labelled = HashMap::from([(LABEL.into(), operation.into())]);
+    let labelled = HashMap::from([(OPERATION.into(), operation.into())]);
     let listed = core
         .begin_labelled_list(labelled)
         .and_then(|pending| pending.wait())
@@ -60,13 +59,14 @@ fn settle_run(core: &mut Core, operation: &str, message: String) -> Result<Termi
     }
 }
 
-fn run_params(argv: Vec<String>, cwd: &str, operation: &str, path: Option<String>) -> RunParams {
+pub(super) fn run_params(run: Resolved, labels: HashMap<String, String>) -> RunParams {
     RunParams {
-        argv,
-        cwd: Some(cwd.into()),
+        argv: run.argv,
+        cwd: Some(run.folder),
         no_parent: true,
-        labels: HashMap::from([(LABEL.into(), operation.into())]),
-        env: path
+        labels,
+        env: run
+            .path
             .map(|path| HashMap::from([("PATH".into(), path)]))
             .unwrap_or_default(),
         ..Default::default()
@@ -144,7 +144,7 @@ pub(super) fn start_with(
         && !premarked
     {
         return Err(Error::Uncertain(format!(
-            "Terminal start {pending} is unconfirmed. Inspect Core terminals with voyager-operation={pending}; no start was repeated"
+            "Terminal start {pending} is unconfirmed. Inspect Core terminals with {OPERATION}={pending}; no start was repeated"
         )));
     }
     let cwd = target.cwd.clone();
@@ -235,7 +235,13 @@ pub(super) fn start_with(
             }
         }
         let run = argv.map_err(rejected).and_then(|argv| {
-            let params = run_params(argv, &cwd, &operation, crate::launch::path_with_command());
+            let run = Resolved {
+                argv,
+                folder: cwd,
+                path: crate::launch::path_with_command(),
+            };
+            let labels = HashMap::from([(OPERATION.into(), operation.clone())]);
+            let params = run_params(run, labels);
             match core.terminal_run_with(params) {
                 Err(Error::Uncertain(message)) => settle_run(core, &operation, message),
                 run => run,
@@ -248,7 +254,7 @@ pub(super) fn start_with(
             Ok(result) => result,
             Err(Error::Uncertain(message)) => {
                 let message = format!(
-                    "Terminal start {operation} is unconfirmed: {message}. Inspect Core terminals with voyager-operation={operation}; no start was repeated"
+                    "Terminal start {operation} is unconfirmed: {message}. Inspect Core terminals with {OPERATION}={operation}; no start was repeated"
                 );
                 unconfirmed.insert(content.0.clone(), message.clone());
                 return Err(Error::Uncertain(message));
@@ -406,10 +412,12 @@ mod tests {
         let created = model.layout.vessels.last().unwrap();
         assert_eq!(created.cwd, "/work/elsewhere");
         let params = run_params(
-            vec!["bash".into()],
-            &created.cwd,
-            "voyager-start-r1",
-            Some("/opt/voyager:/usr/bin".into()),
+            Resolved {
+                argv: vec!["bash".into()],
+                folder: created.cwd.clone(),
+                path: Some("/opt/voyager:/usr/bin".into()),
+            },
+            HashMap::from([(OPERATION.into(), "voyager-start-r1".into())]),
         );
         let sent = serde_json::to_value(&params).unwrap();
         assert_eq!(sent["cwd"], "/work/elsewhere");
@@ -418,7 +426,12 @@ mod tests {
             sent["labels"],
             json!({"voyager-operation": "voyager-start-r1"})
         );
-        let bare = serde_json::to_value(run_params(vec![], "/w", "o", None)).unwrap();
+        let bare = Resolved {
+            argv: vec![],
+            folder: "/w".into(),
+            path: None,
+        };
+        let bare = serde_json::to_value(run_params(bare, HashMap::new())).unwrap();
         assert!(bare["env"].as_object().is_none_or(|env| env.is_empty()));
     }
 }

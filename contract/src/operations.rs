@@ -529,10 +529,6 @@ mod tests {
                 .unwrap_err(),
             "cancel argument id must be string, not an array"
         );
-        assert_eq!(
-            VESSEL.entry("output").unwrap().declaration(),
-            "export function output(id: string): Promise<{ output: string; error: string; end: { state: \"running\" } | { state: \"not-started\"; why: string } | { state: \"exited\"; code: number } | { state: \"stopped\"; why: string } | { state: \"unknown\"; why: string } }>;"
-        );
     }
 
     #[test]

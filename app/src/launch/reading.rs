@@ -1,4 +1,4 @@
-use super::program::{Invocation, Life, Resolved};
+use super::program::{Invocation, Resolved};
 use rustix::{
     event::{PollFd, PollFlags, Timespec, poll},
     process::{Pid, Signal, WaitId, WaitIdOptions, kill_process_group, waitid},
@@ -15,6 +15,7 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
+use voyager_contract::program::Life;
 
 const MOST_PRINTED: usize = 512 << 20;
 const TICK: Duration = Duration::from_millis(10);
@@ -60,32 +61,26 @@ struct Groups {
 pub struct Reading {
     state: Arc<Mutex<State>>,
     answer: async_channel::Sender<Output>,
+    answers: Option<async_channel::Receiver<Output>>,
 }
 
 impl Reads {
-    pub fn begin(&self, run: Invocation) -> (Reading, async_channel::Receiver<Output>) {
-        let (reading, answers, job) = self.prepare(run, MOST_PRINTED);
+    pub fn begin(&self, run: Invocation) -> Reading {
+        let (reading, job) = self.prepare(run, MOST_PRINTED);
         thread::spawn(job);
-        (reading, answers)
+        reading
     }
 
-    fn prepare(
-        &self,
-        run: Invocation,
-        most: usize,
-    ) -> (
-        Reading,
-        async_channel::Receiver<Output>,
-        impl FnOnce() + Send + 'static,
-    ) {
+    fn prepare(&self, run: Invocation, most: usize) -> (Reading, impl FnOnce() + Send + 'static) {
         let (answer, answers) = async_channel::bounded(1);
         let reading = Reading {
             state: Arc::new(Mutex::new(State::Waiting)),
             answer: answer.clone(),
+            answers: Some(answers),
         };
         let (reads, state) = (self.clone(), reading.state.clone());
         let job = move || follow(run, &reads, &state, &answer, most);
-        (reading, answers, job)
+        (reading, job)
     }
 
     pub fn end(&self) {
@@ -114,8 +109,16 @@ impl Reads {
 }
 
 impl Reading {
+    pub fn take_answer(&mut self) -> Option<async_channel::Receiver<Output>> {
+        self.answers.take()
+    }
+
     pub fn is_over(&self) -> bool {
         matches!(*lock(&self.state), State::Over)
+    }
+
+    pub fn is_spent(&self) -> bool {
+        self.answers.is_none() && self.is_over()
     }
 
     pub fn cancel(&self) {
@@ -266,12 +269,7 @@ fn life(status: io::Result<ExitStatus>) -> Life {
     match status {
         Ok(status) => match status.code() {
             Some(code) => Life::Exited { code },
-            None => Life::Stopped {
-                why: format!(
-                    "It was ended by signal {}",
-                    status.signal().unwrap_or_default()
-                ),
-            },
+            None => Life::ended_by_signal(status.signal().unwrap_or_default()),
         },
         Err(error) => Life::Stopped {
             why: format!("How it ended is not known: {error}"),

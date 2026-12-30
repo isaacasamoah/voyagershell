@@ -1,21 +1,23 @@
-use super::{Client, Message, turns::CoreCall};
+use super::{Client, Message, terminal_start::run_params, turns::CoreCall};
 use crate::activity::Labelled;
-use crate::core::{Core, Error, Pending};
-use crate::core_shapes::{RunParams, Terminal};
+use crate::core::{Core, Error, OPERATION, Pending};
+use crate::core_shapes::Terminal;
 use crate::core_state::TerminalState;
-use crate::launch::program::{Invocation, Life, Started, existing_folder};
+use crate::launch::program::{Invocation, Resolved};
 use serde::de::DeserializeOwned;
-use std::{collections::HashMap, path::PathBuf, thread};
-use voyager_contract::{VesselId, place};
+use std::{collections::HashMap, thread};
+use voyager_contract::{
+    VesselId, place,
+    program::{Life, Started},
+};
 
-const PROGRAM: &str = "voyager-operation";
 const VESSEL: &str = "voyager-vessel";
 const FORGOTTEN: &str = "voyager-forgotten";
 
 fn started(terminal: &Terminal) -> Option<Started> {
     let (program, args) = terminal.argv.split_first()?;
     Some(Started {
-        id: terminal.labels.get(PROGRAM)?.clone(),
+        id: terminal.labels.get(OPERATION)?.clone(),
         program: program.clone(),
         args: args.to_vec(),
         folder: terminal.cwd.clone(),
@@ -39,31 +41,14 @@ fn ended(terminal: &Terminal) -> Life {
     if let Some(code) = terminal.exit_code {
         return Life::Exited { code };
     }
-    let why = match (terminal.signal, terminal.reason.as_deref()) {
-        (Some(signal), _) if terminal.has_exited() => format!("It was ended by signal {signal}"),
-        (_, Some("killed")) => "It was killed".into(),
-        (_, reason) => format!("Core ended it: {}", reason.unwrap_or("no reason given")),
+    if let Some(signal) = terminal.signal.filter(|_| terminal.has_exited()) {
+        return Life::ended_by_signal(signal);
+    }
+    let why = match terminal.reason.as_deref() {
+        Some("killed") => "It was killed".into(),
+        reason => format!("Core ended it: {}", reason.unwrap_or("no reason given")),
     };
     Life::Stopped { why }
-}
-
-fn run_params(
-    argv: Vec<String>,
-    folder: PathBuf,
-    path: Option<String>,
-    labels: HashMap<String, String>,
-) -> Result<RunParams, String> {
-    let folder = folder.into_os_string().into_string();
-    Ok(RunParams {
-        argv,
-        cwd: Some(folder.map_err(|_| "The folder path is not UTF-8")?),
-        no_parent: true,
-        labels,
-        env: path
-            .map(|path| HashMap::from([("PATH".into(), path)]))
-            .unwrap_or_default(),
-        ..Default::default()
-    })
 }
 
 fn words(error: Error) -> String {
@@ -112,7 +97,7 @@ impl Client {
     }
 
     async fn program(&self, vessel: &VesselId, id: &str) -> Result<Option<Terminal>, String> {
-        let labels = labelled([(VESSEL, &vessel.0), (PROGRAM, id)]);
+        let labels = labelled([(VESSEL, &vessel.0), (OPERATION, id)]);
         Ok(self.listed(labels).await?.into_iter().next())
     }
 
@@ -131,11 +116,7 @@ impl Client {
             Ok(resolved) => resolved,
             Err(why) => return not_started(why),
         };
-        let labels = labelled([(VESSEL, &vessel.0), (PROGRAM, &id)]);
-        let params = match run_params(resolved.argv, resolved.folder, resolved.path, labels) {
-            Ok(params) => params,
-            Err(why) => return not_started(why),
-        };
+        let params = run_params(resolved, labelled([(VESSEL, &vessel.0), (OPERATION, &id)]));
         let (terminal, unsettled) = match self
             .ask_core(move |core| core.begin_terminal_run(params))
             .await
@@ -231,24 +212,17 @@ impl Client {
         command: Vec<String>,
     ) -> Result<(), String> {
         let place = self.beside(vessel).await?;
-        let (argv, folder, path) = match command.split_first() {
-            Some((program, args)) => {
-                let run = Invocation {
-                    program: program.clone(),
-                    args: args.to_vec(),
-                    folder,
-                };
-                let resolved = run.resolve()?;
-                (resolved.argv, resolved.folder, resolved.path)
+        let run = match command.split_first() {
+            Some((program, args)) => Invocation {
+                program: program.clone(),
+                args: args.to_vec(),
+                folder,
             }
-            None => (
-                Vec::new(),
-                existing_folder(&folder)?,
-                crate::launch::path_with_command(),
-            ),
+            .resolve()?,
+            None => Resolved::shell(&folder)?,
         };
         let labels = labelled([(place::LABEL, &String::from(place.clone()))]);
-        let params = run_params(argv, folder, path, labels)?;
+        let params = run_params(run, labels);
         let terminal = self
             .ask_core(move |core| core.begin_terminal_run(params))
             .await
@@ -270,10 +244,8 @@ impl Client {
     }
 
     async fn place(&self, terminal: &Terminal, place: place::Place) -> Result<(), String> {
-        let argv = terminal.argv.clone();
         let cwd = terminal.cwd.clone();
-        let labelled = Labelled::by_person(&terminal.address, argv, cwd, place)
-            .ok_or("The terminal carries no place")?;
+        let labelled = Labelled::by_person(&terminal.address, &terminal.argv, cwd, place);
         self.sender
             .send(Message::Adopt(Box::new(labelled)))
             .await
