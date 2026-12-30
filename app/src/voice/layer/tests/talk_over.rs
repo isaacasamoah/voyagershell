@@ -432,7 +432,9 @@ fn a_murmur_that_never_becomes_speech_holds_sent_back_only_briefly() {
     let seen = Arc::default();
     let mut steps = sentence();
     steps.push(Step::Wait(SLOW * 2));
-    steps.extend(frames(murmur, UNSURE_FRAMES + 10));
+    for frame in frames(murmur, 75) {
+        steps.extend([Step::Wait(Duration::from_millis(2)), frame]);
+    }
     steps.push(Step::See(Arc::clone(&seen)));
     let rig = on_speakers(steps, &["open the roadmap"]);
     assert_eq!(*seen.lock().unwrap(), vec![Phase::Acknowledging]);
