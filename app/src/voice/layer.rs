@@ -448,12 +448,12 @@ impl Exchange<'_> {
     }
 
     fn speech_resumes(&self, gate: &mut Gate, microphone: &mut Box<dyn Frames>) -> bool {
+        let mut unsure = false;
         let mut waited = 0;
         while !gate.speaking() {
             let kept = self.backlog().pop_front();
             if kept.is_none() {
-                let unsure = gate.may_be_speaking() && waited < UNSURE_FRAMES;
-                if !unsure || self.seam.wanted() != Wanted::On {
+                if !unsure || waited == UNSURE_FRAMES || self.seam.wanted() != Wanted::On {
                     return false;
                 }
                 waited += 1;
@@ -462,6 +462,7 @@ impl Exchange<'_> {
                 return false;
             };
             gate.push(frame);
+            unsure = gate.may_be_speaking();
         }
         true
     }
