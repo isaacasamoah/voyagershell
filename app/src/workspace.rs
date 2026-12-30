@@ -245,11 +245,20 @@ impl Model {
             .iter()
             .find(|content| content.backend.as_ref() == Some(terminal))
         {
-            let placed = panels::placement_of(&self.layout, &content.id);
-            let Some((_, id)) = placed.filter(|_| caller == Caller::Person) else {
+            let known = panels::placement_of(&self.layout, &content.id);
+            let Some((source, id)) = known.filter(|_| caller == Caller::Person) else {
                 return Ok(false);
             };
-            self.apply(Action::RevealPlacement { id })?;
+            let on_canvas = panels::contains(panels::group(&self.layout, &source)?.root, &id);
+            self.apply(if on_canvas {
+                Action::RevealPlacement { id }
+            } else {
+                let owner = owner.clone();
+                Action::ReopenPlacement {
+                    id,
+                    destination: ContentDestination::Placement { owner, insertion },
+                }
+            })?;
             return Ok(true);
         }
         self.require_open(owner)?;

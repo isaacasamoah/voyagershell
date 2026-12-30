@@ -438,6 +438,10 @@ struct Canvas {
 }
 
 fn canvas(session: &str) -> Canvas {
+    arranged(session, |_| ())
+}
+
+fn arranged(session: &str, arrange: impl FnOnce(&mut Model)) -> Canvas {
     let mut model = Model::default();
     let voyage = Action::CreateVoyage {
         name: "Voyage".into(),
@@ -471,6 +475,7 @@ fn canvas(session: &str) -> Canvas {
             .find(|item| &item.id == vessel);
         holds.unwrap().backend = Some(CoreTerminalId(address.into()));
     }
+    arrange(&mut model);
     model.layout.voyages[0].fleets[0].maximized_placement = Some(placement.clone());
     let vessel = model.layout.voyages[0].fleets[0].placements[0]
         .vessel
@@ -572,6 +577,42 @@ fn show_brings_up_a_terminal_already_placed_behind_a_maximized_vessel() {
             .is_none()
     });
     assert_eq!(canvas.stored().voyages[0].fleets[0].placements.len(), 2);
+}
+
+#[test]
+fn show_puts_a_terminal_the_person_closed_beside_its_vessel_and_moves_nothing_else() {
+    let canvas = arranged("voyager-scripted-show-closed", |model| {
+        let fleet = &model.layout.voyages[0].fleets[0];
+        let (id, vessel) = (fleet.id.clone(), fleet.placements[0].id.clone());
+        let closed = fleet.placements[1].id.clone();
+        let below = Action::CreateVessel {
+            type_id: "terminal".into(),
+            launch: None,
+            destination: ContentDestination::Placement {
+                owner: PlacementOwner::Fleet { id },
+                insertion: PlacementInsertion::Beside {
+                    id: vessel,
+                    side: Side::Bottom,
+                },
+            },
+        };
+        model.apply(below).unwrap();
+        model.apply(Action::RemovePlacement { id: closed }).unwrap();
+    });
+    let below = canvas.stored().voyages[0].fleets[0].placements[2]
+        .id
+        .clone();
+    let shown = block(canvas.client.show_program(&canvas.vessel, "p0"));
+    assert_eq!(shown, Ok(Life::Running));
+    until("the closed terminal placed", || {
+        canvas.placed_right_of_the_vessel("s2")
+    });
+    let root = canvas.stored().voyages[0].fleets[0].root.clone();
+    let Some(Split::Branch { axis, second, .. }) = root else {
+        panic!("{root:?}");
+    };
+    let below = Split::Leaf { placement: below };
+    assert_eq!((axis, *second), (Axis::Vertical, below));
 }
 
 #[test]
