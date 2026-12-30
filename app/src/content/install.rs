@@ -1,3 +1,4 @@
+use super::package::removed_path;
 use diff::unified;
 use serde::{Deserialize, Serialize};
 use std::{
@@ -10,6 +11,7 @@ use std::{
 const RECORD: &str = "installed.json";
 const UPDATES: &str = "updates";
 const PACKAGES: &str = "vessels/";
+const UNFINISHED: &str = "installing";
 const HISTORY: &str = include_str!("pre-record-history.tsv");
 
 #[derive(Clone, Copy, Debug)]
@@ -52,6 +54,13 @@ enum Stance {
     Untouched,
     Edited { installed: u64 },
     Unrecorded,
+    Withheld(Held),
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Held {
+    Removed,
+    Theirs,
 }
 
 pub fn fingerprint(bytes: &[u8]) -> u64 {
@@ -89,12 +98,17 @@ fn history() -> HashSet<(&'static str, u64)> {
 }
 
 impl Record {
-    fn read(path: &Path) -> (Self, Option<Vec<u8>>) {
-        let Ok(bytes) = fs::read(path) else {
-            return (Self::default(), None);
-        };
-        let record = serde_json::from_slice(&bytes).unwrap_or_default();
-        (record, Some(bytes))
+    fn read(path: &Path) -> Self {
+        fs::read(path)
+            .ok()
+            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+            .unwrap_or_default()
+    }
+
+    fn save(path: &Path, files: BTreeMap<String, String>) -> io::Result<()> {
+        let mut text = serde_json::to_string_pretty(&Self { version: 1, files })?;
+        text.push('\n');
+        save(path, text.as_bytes())
     }
 
     fn installed(&self, path: &str) -> Option<u64> {
@@ -113,17 +127,36 @@ fn read_optional(path: &Path) -> io::Result<Option<Vec<u8>>> {
     match fs::read(path) {
         Ok(bytes) => Ok(Some(bytes)),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(_) if !path.parent().is_some_and(Path::is_dir) => Ok(None),
         Err(error) => Err(error),
     }
 }
 
-fn staged(target: &Path) -> PathBuf {
-    let name = target.file_name().unwrap_or_default().to_string_lossy();
-    target.with_file_name(format!(".{name}.{}.new", std::process::id()))
+fn is_there(path: &Path) -> io::Result<bool> {
+    match fs::symlink_metadata(path) {
+        Ok(_) => Ok(true),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(error),
+    }
 }
 
-fn write_staged(target: &Path, bytes: &[u8]) -> io::Result<PathBuf> {
-    let staged = staged(target);
+fn holds_a_file(folder: &Path) -> io::Result<bool> {
+    for entry in fs::read_dir(folder)? {
+        let entry = entry?;
+        if !entry.file_type()?.is_dir() || holds_a_file(&entry.path())? {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+fn beside(target: &Path, ending: &str) -> PathBuf {
+    let name = target.file_name().unwrap_or_default().to_string_lossy();
+    target.with_file_name(format!(".{name}.{ending}"))
+}
+
+fn stage(target: &Path, ending: &str, bytes: &[u8]) -> io::Result<PathBuf> {
+    let staged = beside(target, ending);
     let mut file = fs::OpenOptions::new()
         .write(true)
         .create_new(true)
@@ -133,24 +166,33 @@ fn write_staged(target: &Path, bytes: &[u8]) -> io::Result<PathBuf> {
     Ok(staged)
 }
 
-fn write_atomic(target: &Path, bytes: &[u8]) -> io::Result<()> {
-    let staged = write_staged(target, bytes)?;
-    fs::rename(&staged, target).inspect_err(|_| {
-        let _ = fs::remove_file(&staged);
-    })
+fn save(target: &Path, bytes: &[u8]) -> io::Result<()> {
+    if fs::read(target).is_ok_and(|held| held == bytes) {
+        return Ok(());
+    }
+    let staged = stage(target, UNFINISHED, bytes)?;
+    fs::rename(&staged, target)
 }
 
 fn write_new(target: &Path, bytes: &[u8]) -> io::Result<()> {
-    fs::create_dir_all(target.parent().unwrap_or(Path::new(".")))?;
-    match fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(target)
-    {
-        Ok(mut file) => file.write_all(bytes),
+    let staged = stage(target, UNFINISHED, bytes)?;
+    let placed = fs::hard_link(&staged, target);
+    fs::remove_file(&staged)?;
+    match placed {
         Err(error) if error.kind() == io::ErrorKind::AlreadyExists => Ok(()),
-        Err(error) => Err(error),
+        placed => placed,
     }
+}
+
+fn clear_unfinished(profile: &Path, known: &HashSet<String>) -> io::Result<()> {
+    let paths = known.iter().map(String::as_str).filter(|path| plain(path));
+    for path in paths.chain([RECORD]) {
+        let left = beside(&profile.join(path), UNFINISHED);
+        if left.is_file() {
+            fs::remove_file(left)?;
+        }
+    }
+    Ok(())
 }
 
 #[derive(Debug, Eq, PartialEq)]
@@ -167,7 +209,7 @@ fn exchange(first: &Path, second: &Path) -> io::Result<()> {
 
 #[cfg(target_os = "linux")]
 fn replace(target: &Path, bytes: &[u8], expected: u64) -> io::Result<Swap> {
-    let staged = write_staged(target, bytes)?;
+    let staged = stage(target, &format!("{}.new", std::process::id()), bytes)?;
     exchange(&staged, target)?;
     let previous = fs::read(&staged)?;
     if fingerprint(&previous) == expected {
@@ -188,7 +230,7 @@ fn replace(target: &Path, bytes: &[u8], expected: u64) -> io::Result<Swap> {
 
 #[cfg(not(target_os = "linux"))]
 fn replace(target: &Path, bytes: &[u8], expected: u64) -> io::Result<Swap> {
-    let staged = write_staged(target, bytes)?;
+    let staged = stage(target, &format!("{}.new", std::process::id()), bytes)?;
     if fs::read(target).map(|held| fingerprint(&held))? != expected {
         fs::remove_file(&staged)?;
         return Ok(Swap::Changed);
@@ -219,24 +261,20 @@ fn update(profile: &Path, file: &Shipped, current: &[u8], reason: Reason) -> Upd
 
 fn keep_diffs(profile: &Path, updates: &[Update], known: &HashSet<String>) -> io::Result<()> {
     let directory = profile.join(UPDATES);
-    for update in updates {
-        fs::create_dir_all(&directory)?;
-        if read_optional(&update.diff_file)?.as_deref() != Some(update.diff.as_bytes()) {
-            write_atomic(&update.diff_file, update.diff.as_bytes())?;
-        }
-    }
     let kept = updates
         .iter()
         .map(|update| diff_name(&update.path))
         .collect::<HashSet<_>>();
-    let Ok(entries) = fs::read_dir(&directory) else {
-        return Ok(());
-    };
-    for entry in entries.flatten() {
+    for entry in fs::read_dir(&directory).into_iter().flatten().flatten() {
         let name = entry.file_name().to_string_lossy().into_owned();
-        if !kept.contains(&name) && known.iter().any(|path| diff_name(path) == name) {
+        let stale = !kept.contains(&name) && known.iter().any(|path| diff_name(path) == name);
+        if stale || name.ends_with(&format!(".diff.{UNFINISHED}")) {
             fs::remove_file(entry.path())?;
         }
+    }
+    for update in updates {
+        fs::create_dir_all(&directory)?;
+        save(&update.diff_file, update.diff.as_bytes())?;
     }
     Ok(())
 }
@@ -246,12 +284,6 @@ struct Judged<'a> {
     current: Option<Vec<u8>>,
     installed: Option<u64>,
     stance: Stance,
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum Held {
-    Removed,
-    Edited,
 }
 
 fn package(path: &str) -> Option<&str> {
@@ -298,24 +330,29 @@ fn held_packages<'a>(
             .keys()
             .filter(|path| package(path) == Some(name) && plain(path))
             .peekable();
-        if !profile.join(name).try_exists()? {
-            if recorded.peek().is_some() {
+        let folder = profile.join(name);
+        if !is_there(&folder)? {
+            if recorded.peek().is_some() || is_there(&removed_path(&folder))? {
                 held.insert(name, Held::Removed);
             }
             continue;
         }
-        let mut edited = judged.iter().any(|judged| {
-            package(judged.file.path) == Some(name)
-                && matches!(judged.stance, Stance::Edited { .. } | Stance::Unrecorded)
-        });
+        let (mut ours, mut edited) = (false, false);
+        for judged in judged {
+            if package(judged.file.path) == Some(name) {
+                ours |= judged.stance != Stance::Absent;
+                edited |= matches!(judged.stance, Stance::Edited { .. } | Stance::Unrecorded);
+            }
+        }
         for dropped in recorded.filter(|path| judged.iter().all(|judged| judged.file.path != *path))
         {
-            let current = read_optional(&profile.join(dropped))?;
-            edited |= current
-                .is_some_and(|current| record.installed(dropped) != Some(fingerprint(&current)));
+            if let Some(current) = read_optional(&profile.join(dropped))? {
+                ours = true;
+                edited |= record.installed(dropped) != Some(fingerprint(&current));
+            }
         }
-        if edited {
-            held.insert(name, Held::Edited);
+        if edited || !ours && (!folder.is_dir() || holds_a_file(&folder)?) {
+            held.insert(name, Held::Theirs);
         }
     }
     Ok(held)
@@ -344,16 +381,38 @@ fn hold(
 
 pub fn install(profile: &Path, files: &[Shipped]) -> io::Result<Installed> {
     let record_path = profile.join(RECORD);
-    let (record, original) = Record::read(&record_path);
+    let mut record = Record::read(&record_path);
+    let known = files
+        .iter()
+        .map(|file| file.path.to_owned())
+        .chain(record.files.keys().cloned())
+        .collect::<HashSet<_>>();
+    clear_unfinished(profile, &known)?;
     let before = history();
     let mut next = BTreeMap::new();
     let mut updates = Vec::new();
     let mut kept = Vec::new();
-    let judged = files
+    let mut judged = files
         .iter()
         .map(|file| judge(profile, &record, &before, file))
         .collect::<io::Result<Vec<_>>>()?;
     let withheld = held_packages(profile, &record, &judged)?;
+    for judged in &mut judged {
+        if matches!(judged.stance, Stance::Absent | Stance::Untouched)
+            && let Some(&held) = package(judged.file.path).and_then(|name| withheld.get(name))
+        {
+            judged.stance = Stance::Withheld(held);
+        }
+    }
+    for Judged { file, .. } in judged
+        .iter()
+        .filter(|judged| judged.stance == Stance::Absent)
+    {
+        fs::create_dir_all(profile.join(file.path).parent().unwrap_or(profile))?;
+        let shipped = format!("{:016x}", fingerprint(file.bytes));
+        record.files.insert(file.path.to_owned(), shipped);
+    }
+    Record::save(&record_path, record.files.clone())?;
     for Judged {
         file,
         current,
@@ -363,25 +422,24 @@ pub fn install(profile: &Path, files: &[Shipped]) -> io::Result<Installed> {
     {
         let target = profile.join(file.path);
         let shipped = fingerprint(file.bytes);
-        let package_held = package(file.path).and_then(|name| withheld.get(name));
-        match (stance, package_held) {
-            (Stance::Absent | Stance::Untouched, Some(&why)) => {
+        match stance {
+            Stance::Withheld(held) => {
                 if let Some(installed) = installed {
                     next.insert(file.path.to_owned(), format!("{installed:016x}"));
                 }
-                if why == Held::Edited && installed != Some(shipped) {
+                if held == Held::Theirs && installed != Some(shipped) {
                     let current = current.unwrap_or_default();
                     updates.push(update(profile, file, &current, Reason::WithPackage));
                 }
             }
-            (Stance::Absent, None) => {
+            Stance::Absent => {
                 write_new(&target, file.bytes)?;
                 next.insert(file.path.to_owned(), format!("{shipped:016x}"));
             }
-            (Stance::Current, _) => {
+            Stance::Current => {
                 next.insert(file.path.to_owned(), format!("{shipped:016x}"));
             }
-            (Stance::Untouched, None) => {
+            Stance::Untouched => {
                 let found = current.as_deref().map(fingerprint).unwrap_or_default();
                 match replace(&target, file.bytes, found)? {
                     Swap::Done => {
@@ -401,7 +459,7 @@ pub fn install(profile: &Path, files: &[Shipped]) -> io::Result<Installed> {
                     }
                 }
             }
-            (Stance::Edited { installed }, _) => hold(
+            Stance::Edited { installed } => hold(
                 &mut next,
                 &mut updates,
                 &mut kept,
@@ -410,7 +468,7 @@ pub fn install(profile: &Path, files: &[Shipped]) -> io::Result<Installed> {
                 &current.unwrap_or_default(),
                 Some(installed),
             ),
-            (Stance::Unrecorded, _) => hold(
+            Stance::Unrecorded => hold(
                 &mut next,
                 &mut updates,
                 &mut kept,
@@ -437,22 +495,10 @@ pub fn install(profile: &Path, files: &[Shipped]) -> io::Result<Installed> {
             fs::remove_file(&target)?;
         }
     }
-    let known = files
-        .iter()
-        .map(|file| file.path.to_owned())
-        .chain(record.files.keys().cloned())
-        .collect::<HashSet<_>>();
     updates.sort_by(|a, b| a.path.cmp(&b.path));
     kept.sort();
     keep_diffs(profile, &updates, &known)?;
-    let mut text = serde_json::to_string_pretty(&Record {
-        version: 1,
-        files: next,
-    })?;
-    text.push('\n');
-    if original.as_deref() != Some(text.as_bytes()) {
-        write_atomic(&record_path, text.as_bytes())?;
-    }
+    Record::save(&record_path, next)?;
     Ok(Installed { updates, kept })
 }
 

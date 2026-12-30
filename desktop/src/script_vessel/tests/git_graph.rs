@@ -58,7 +58,13 @@ exit $code
             watcher.display()
         ),
     );
-    fs::write(main, watched).unwrap();
+    let counted = watched.replacen(
+        ".child(this.body(cx))",
+        ".child(this.body(cx)).child(mark(\"draws\", String((this.draws = (this.draws ?? 0) + 1))))",
+        1,
+    );
+    assert_ne!(counted, watched, "the graph no longer draws its body");
+    fs::write(main, counted).unwrap();
 }
 
 fn asked(scene: &Scene) -> Vec<String> {
@@ -73,12 +79,12 @@ fn seconds_now() -> u64 {
         .as_secs()
 }
 
-fn commit(repository: &Path, seconds: u64, subject: &str) {
+fn git(repository: &Path, seconds: u64, args: &[&str]) -> String {
     let date = format!("{seconds} +0000");
-    let status = Command::new("git")
+    let output = Command::new("git")
         .arg("-C")
         .arg(repository)
-        .args(["commit", "-q", "--allow-empty", "-m", subject])
+        .args(args)
         .env("GIT_CONFIG_NOSYSTEM", "1")
         .env("GIT_CONFIG_GLOBAL", "/dev/null")
         .env("GIT_AUTHOR_NAME", "Fixture Author")
@@ -87,9 +93,23 @@ fn commit(repository: &Path, seconds: u64, subject: &str) {
         .env("GIT_COMMITTER_NAME", "Fixture Author")
         .env("GIT_COMMITTER_EMAIL", "author@example.invalid")
         .env("GIT_COMMITTER_DATE", &date)
-        .status()
+        .output()
         .unwrap();
-    assert!(status.success());
+    assert!(output.status.success(), "git {args:?}: {output:?}");
+    String::from_utf8(output.stdout).unwrap().trim().to_owned()
+}
+
+fn commit(repository: &Path, seconds: u64, subject: &str) {
+    git(
+        repository,
+        seconds,
+        &["commit", "-q", "--allow-empty", "-m", subject],
+    );
+}
+
+fn damage_a_branch(repository: &Path) {
+    let branch = repository.join(".git/refs/heads/damaged");
+    fs::write(branch, format!("{}\n", "1".repeat(40))).unwrap();
 }
 
 fn column(frame: &Frame, at: usize) -> Vec<&str> {
@@ -286,15 +306,8 @@ fn the_git_graph_lists_what_changes_by_itself() {
 }
 
 fn object(repository: &Path, revision: &str) -> PathBuf {
-    let output = Command::new("git")
-        .arg("-C")
-        .arg(repository)
-        .args(["rev-parse", revision])
-        .output()
-        .unwrap();
-    assert!(output.status.success());
-    let hash = String::from_utf8(output.stdout).unwrap();
-    let (folder, name) = hash.trim().split_at(2);
+    let hash = git(repository, seconds_now(), &["rev-parse", revision]);
+    let (folder, name) = hash.split_at(2);
     repository.join(".git/objects").join(folder).join(name)
 }
 
@@ -431,5 +444,82 @@ fn the_git_graph_stays_scrolled_where_it_is_when_it_reads_again() {
             })
             .await;
         assert_eq!(top_row(&frame).map(|(row, _)| row), Some(row));
+    });
+}
+
+#[test]
+fn the_git_graph_lists_a_commit_made_on_no_branch() {
+    run("graph-detached", &[COUNTER], async |scene, cx| {
+        let folder = scene.root.join("detached");
+        repository(&folder);
+        commit(&folder, seconds_now(), "on a branch");
+        shows_the_shipped_graph(&scene);
+        reads(&scene, &folder);
+        lists(&scene, cx, &["on a branch"]).await;
+        git(&folder, seconds_now(), &["switch", "-q", "--detach"]);
+        commit(&folder, seconds_now(), "on no branch");
+        lists(&scene, cx, &["on no branch", "on a branch"]).await;
+    });
+}
+
+#[test]
+fn a_damaged_branch_holds_back_neither_the_ages_nor_a_later_change() {
+    run("graph-damaged", &[COUNTER], async |scene, cx| {
+        let folder = scene.root.join("damaged");
+        repository(&folder);
+        let began = seconds_now();
+        commit(&folder, began - 52, "one");
+        damage_a_branch(&folder);
+        shows_the_shipped_graph(&scene);
+        reads(&scene, &folder);
+        reads_as(&scene, cx, &["now"]).await;
+        reads_as(&scene, cx, &["1m"]).await;
+        let tree = ["commit-tree", "-p", "HEAD", "-m", "two", "HEAD^{tree}"];
+        let two = git(&folder, began, &tree);
+        git(
+            &folder,
+            seconds_now(),
+            &["update-ref", "refs/heads/later", &two],
+        );
+        lists(&scene, cx, &["two", "one"]).await;
+    });
+}
+
+#[test]
+fn the_git_graph_draws_nothing_again_while_what_it_shows_is_the_same() {
+    run("graph-still", &[COUNTER], async |scene, cx| {
+        let [damaged, empty, plain] =
+            ["damaged", "empty", "plain"].map(|name| scene.root.join(name));
+        repository(&damaged);
+        commit(&damaged, seconds_now() - 3600, "one");
+        damage_a_branch(&damaged);
+        repository(&empty);
+        fs::create_dir(&plain).unwrap();
+        shows_the_watched_graph(&scene);
+        for (folder, shows) in [
+            (damaged, "one"),
+            (empty, "No commits yet"),
+            (plain, "not a git repository"),
+        ] {
+            let shown = |frame: &Frame| {
+                let words = column(frame, SUBJECT).join(" ") + note(frame).unwrap_or_default();
+                let draws = label(frame, Role::VesselPart, "draws").map(str::to_owned);
+                (words, draws)
+            };
+            reads(&scene, &folder);
+            let first = scene
+                .until(cx, &format!("the graph showing {shows}"), |frame| {
+                    shown(frame).0.contains(shows)
+                })
+                .await;
+            let before = asked(&scene);
+            let began = Instant::now();
+            while began.elapsed() < TWO_CHECKS {
+                let frame = scene.until(cx, "the next frame", |_| true).await;
+                assert_eq!(shown(&frame), shown(&first));
+            }
+            let since = &asked(&scene)[before.len()..];
+            assert!(since.iter().any(|read| read == "log"), "{shows}: {since:?}");
+        }
     });
 }

@@ -574,6 +574,8 @@ pub(super) fn profile_updates() -> Controls<super::profile_updates::Case> {
             .on(&["the window draws the status line of the edited script while the app runs"]),
         Control::of("profile-updates-edited-package", K::EditedPackage)
             .on(&["the edited package gets no new file"]),
+        Control::of("profile-updates-own-vessel", K::TheirOwn)
+            .on(&["the picker still offers the Vessel the person made"]),
         Control::of(
             "profile-updates-failed-standard",
             K::FailedStandardStaysNamed,

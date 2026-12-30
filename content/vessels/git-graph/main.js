@@ -9,9 +9,13 @@ const SHORT = 7;
 const LOOK_EVERY = 1500;
 const AGES_EVERY = 60;
 
-function listing({ output: text, error, end }) {
-  if (end.state === "exited" && end.code === 0)
-    return { listed: commits(text) };
+function succeeded({ end }) {
+  return end.state === "exited" && end.code === 0;
+}
+
+function listing(answer) {
+  const { output: text, error, end } = answer;
+  if (succeeded(answer)) return { listed: commits(text) };
   const ended =
     end.state === "exited" ? `git ended with code ${end.code}` : end.why;
   return { failure: error.trim() || ended };
@@ -118,13 +122,15 @@ export default class GitGraph extends View {
   }
 
   async look(turn, cx) {
-    const checked = JSON.stringify(await this.git(CHECK));
+    const check = await this.git(CHECK);
     if (this.turn !== turn) return;
-    if (checked === this.checked) return this.freshenAges(cx);
+    const checked = succeeded(check) ? check.output : null;
+    if (checked && checked === this.checked) return this.freshenAges(cx);
     const shown = listing(await this.git(LOG));
     if (this.turn !== turn) return;
     this.checked = shown.failure ? null : checked;
-    if (shown.failure && shown.failure === this.shown.failure) return;
+    if (JSON.stringify(shown) === JSON.stringify(this.shown))
+      return this.freshenAges(cx);
     this.shown = shown;
     cx.notify();
   }

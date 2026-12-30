@@ -1,13 +1,13 @@
 diff --git a/app/src/content/install.rs b/app/src/content/install.rs
 --- a/app/src/content/install.rs
 +++ b/app/src/content/install.rs
-@@ -365,6 +365,9 @@ pub fn install(profile: &Path, files: &[Shipped]) -> io::Result<Installed> {
+@@ -372,6 +372,9 @@ pub fn install(profile: &Path, files: &[Shipped]) -> io::Result<Installed> {
+         let target = profile.join(file.path);
          let shipped = fingerprint(file.bytes);
-         let package_held = package(file.path).and_then(|name| withheld.get(name));
-         match (stance, package_held) {
-+            (Stance::Absent, Some(Held::Edited)) if installed.is_none() => {
+         match stance {
++            Stance::Withheld(Held::Theirs) if installed.is_none() => {
 +                write_new(&target, file.bytes)?;
 +            }
-             (Stance::Absent | Stance::Untouched, Some(&why)) => {
+             Stance::Withheld(held) => {
                  if let Some(installed) = installed {
                      next.insert(file.path.to_owned(), format!("{installed:016x}"));

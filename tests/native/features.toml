@@ -229,7 +229,7 @@ debug = "covered"
 [[feature]]
 id = "profile-updates"
 name = "Profile updates"
-path = "Start a new build on an old profile and see untouched first-party files update, edited ones stay and an update notice with a diff. A shipped Vessel with one edited file stays as a whole. A kept canvas file that cannot load leaves the shipped canvas drawn and its file named. When the shipped canvas fails too, the status line says so until a canvas loads."
+path = "Start a new build on an old profile and see untouched first-party files update, edited ones stay and an update notice with a diff. A shipped Vessel with one edited file stays as a whole. A Vessel the person made under a shipped name stays theirs, and a link that points nowhere in its place does not stop the start. A kept canvas file that cannot load leaves the shipped canvas drawn and its file named. When the shipped canvas fails too, the status line says so until a canvas loads."
 sources = ["app/src/content/install.rs", "app/src/content/install/diff.rs", "app/src/content/pre-record-history.tsv", "desktop/src/shipped.rs", "desktop/src/lib.rs", "desktop/src/host.rs"]
 journeys = ["profile-updates"]
 platforms = ["linux"]
@@ -277,7 +277,7 @@ debug = "none"
 [[feature]]
 id = "git-graph"
 name = "Git graph"
-path = "Pick Git graph beside a terminal whose folder is a Git repository and read every branch and remote's commits, newest first, each with its short hash, subject, author and age. A commit made anywhere appears by itself; a hidden graph runs no Git and catches up when shown."
+path = "Pick Git graph beside a terminal whose folder is a Git repository and read every branch and remote's commits, newest first, each with its short hash, subject, author and age. A commit made anywhere appears by itself, also beside a damaged branch; a hidden graph runs no Git and catches up when shown."
 sources = ["content/vessels/git-graph/vessel.json", "content/vessels/git-graph/main.js", "content/vessels/git-graph/commits.js", "desktop/src/content_host.rs", "desktop/src/on_screen.rs", "desktop/src/script_vessel.rs", "desktop/src/script_vessel/readings.rs", "app/src/launch/program.rs", "app/src/launch/reading.rs", "desktop/src/shipped.rs"]
 journeys = ["git-graph"]
 platforms = ["linux"]
