@@ -1781,6 +1781,29 @@ mod tests {
                     "a-forgotten-program-leaves-the-list-after-its-end",
                 ],
             ),
+            (
+                Journey::VesselPrograms,
+                "open-terminal-leaves-the-person-in-the-fleet-they-went-to",
+                &[
+                    "a-script-starts-a-program-and-lists-it-as-running",
+                    "a-started-program-outlives-the-app-and-has-run-once",
+                    "show-places-the-programs-terminal-and-a-typed-answer-ends-it",
+                    "open-terminal-opens-in-the-folder-beside-a-maximized-vessel",
+                    "a-forgotten-program-leaves-the-list-after-its-end",
+                ],
+            ),
+            (
+                Journey::VesselPrograms,
+                "show-brings-back-a-terminal-the-person-closed-in-a-portal",
+                &[
+                    "a-script-starts-a-program-and-lists-it-as-running",
+                    "a-started-program-outlives-the-app-and-has-run-once",
+                    "show-places-the-programs-terminal-and-a-typed-answer-ends-it",
+                    "open-terminal-opens-in-the-folder-beside-a-maximized-vessel",
+                    "a-forgotten-program-leaves-the-list-after-its-end",
+                    "closing-the-vessel-ends-its-reading-and-keeps-its-program",
+                ],
+            ),
         ];
         for (journey, later, earlier) in table {
             let selection = picked(*journey, &[*later])?;

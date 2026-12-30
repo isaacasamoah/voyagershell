@@ -1,0 +1,15 @@
+diff --git a/app/src/workspace.rs b/app/src/workspace.rs
+index efc023d6a..0257bdc08 100644
+--- a/app/src/workspace.rs
++++ b/app/src/workspace.rs
+@@ -250,8 +250,8 @@ impl Model {
+                 return Ok(false);
+             };
+             let on_canvas = panels::contains(panels::group(&self.layout, &source)?.root, &id);
+-            if on_canvas || insertion == PlacementInsertion::Empty {
+-                panels::bring_up(&mut self.layout, &id)?;
++            if on_canvas {
++                self.apply(Action::RevealPlacement { id })?;
+             } else {
+                 let owner = owner.clone();
+                 self.apply(Action::ReopenPlacement {

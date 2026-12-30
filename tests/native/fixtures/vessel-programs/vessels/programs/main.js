@@ -15,6 +15,7 @@ import {
 
 const ASKS =
   'echo ran >> ran; printf "Continue? "; read answer; echo "$answer" >> answered';
+const LATER = "echo waiting > later; until [ -e go ]; do sleep 0.1; done";
 const WAITS = "echo $$ > reading; exec sleep 600";
 
 export default class extends View {
@@ -101,6 +102,13 @@ export default class extends View {
         this.press("open", async () => {
           await openTerminal(`${folder()}/notes`, []);
           return "opened";
+        }),
+      )
+      .child(
+        this.press("later", async () => {
+          await output(read("sh", ["-c", LATER], folder()));
+          await openTerminal(folder(), []);
+          return "opened later";
         }),
       )
       .child(

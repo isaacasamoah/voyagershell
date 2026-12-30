@@ -4,11 +4,11 @@ pub(crate) use name::Name;
 use std::collections::BTreeSet;
 use voyager_contract::{
     Axis, Fleet, Layout, Placement, PlacementId, PlacementInsertion, PlacementOwner, PortalLayout,
-    Side, Split, SplitShare, Vessel, VesselId, Voyage, place::Place,
+    Side, Split, SplitShare, Vessel, VesselId, Voyage, WorkspaceView, place::Place,
 };
 
 pub(crate) fn apply(layout: &mut Layout, action: voyager_contract::Action) -> Result<(), String> {
-    use voyager_contract::{Action, Arrangement, SplitChild, WorkspaceView};
+    use voyager_contract::{Action, Arrangement, SplitChild};
     match action {
         Action::SaveArrangement { owner, name } => {
             let name: String = Name::new(name.trim())
@@ -192,97 +192,8 @@ pub(crate) fn apply(layout: &mut Layout, action: voyager_contract::Action) -> Re
             insert(group, &owner, insertion, panel, Maximize::Clear)?;
         }
         Action::RevealPlacement { id } => {
-            let owner = owner_of(layout, &id)?;
-            let current = group_mut(layout, &owner)?;
-            current
-                .members
-                .iter_mut()
-                .find(|panel| panel.id == id)
-                .ok_or("Panel not found")?
-                .hidden = false;
-            if !contains(current.root, &id) {
-                let leaf = Split::Leaf {
-                    placement: id.clone(),
-                };
-                *current.root = Some(match current.root.take() {
-                    None => leaf,
-                    Some(root) => Split::Branch {
-                        axis: if matches!(owner, PlacementOwner::Fleet { .. }) {
-                            Axis::Horizontal
-                        } else {
-                            Axis::Vertical
-                        },
-                        share: Default::default(),
-                        first: Box::new(root),
-                        second: Box::new(leaf),
-                    },
-                });
-            }
-            if current.maximized.as_ref() != Some(&id) {
-                *current.maximized = None;
-            }
-            repair_maximized(current);
-            let voyage = layout
-                .containers()
-                .find(|voyage| match &owner {
-                    PlacementOwner::Fleet { id } => {
-                        voyage.fleets.iter().any(|fleet| &fleet.id == id)
-                    }
-                    PlacementOwner::Portals { voyage: id } => &voyage.id == id,
-                })
-                .ok_or("Panel owner not found")?;
-            let voyage_id = voyage.id.clone();
-            let fleet_id = match &owner {
-                PlacementOwner::Fleet { id } => Some(id.clone()),
-                PlacementOwner::Portals { .. } => layout
-                    .selected_fleet
-                    .clone()
-                    .filter(|id| {
-                        voyage
-                            .fleets
-                            .iter()
-                            .any(|fleet| &fleet.id == id && !fleet.closed)
-                    })
-                    .or_else(|| {
-                        voyage
-                            .fleets
-                            .iter()
-                            .find(|fleet| !fleet.closed)
-                            .map(|fleet| fleet.id.clone())
-                    }),
-            };
-            let home = layout
-                .home
-                .as_ref()
-                .is_some_and(|home| home.id == voyage_id);
-            if !home {
-                let voyage = layout
-                    .voyages
-                    .iter_mut()
-                    .find(|item| item.id == voyage_id)
-                    .ok_or("Panel Voyage not found")?;
-                voyage.closed = false;
-                if let Some(id) = &fleet_id
-                    && let Some(fleet) = voyage.fleets.iter_mut().find(|fleet| &fleet.id == id)
-                {
-                    fleet.closed = false;
-                }
-            }
-            if matches!(owner, PlacementOwner::Portals { .. }) {
-                layout
-                    .containers_mut()
-                    .find(|voyage| voyage.id == voyage_id)
-                    .and_then(|voyage| voyage.portal_layout.as_mut())
-                    .ok_or("Portal arrangement not found")?
-                    .visible = true;
-            }
-            layout.view = if home {
-                WorkspaceView::Home
-            } else {
-                layout.selected_voyage = Some(voyage_id);
-                layout.selected_fleet = fleet_id;
-                WorkspaceView::Fleet
-            };
+            let owner = bring_up(layout, &id)?;
+            select(layout, &owner)?;
         }
         Action::SetPortalPresentation {
             voyage,
@@ -313,6 +224,92 @@ pub(crate) fn apply(layout: &mut Layout, action: voyager_contract::Action) -> Re
         }
         _ => return Err("Unsupported panel action".into()),
     }
+    Ok(())
+}
+
+fn voyage_of<'a>(layout: &'a Layout, owner: &PlacementOwner) -> Result<&'a Voyage, String> {
+    layout
+        .containers()
+        .find(|voyage| match owner {
+            PlacementOwner::Fleet { id } => voyage.fleets.iter().any(|fleet| &fleet.id == id),
+            PlacementOwner::Portals { voyage: id } => &voyage.id == id,
+        })
+        .ok_or_else(|| "Panel owner not found".into())
+}
+
+pub(crate) fn bring_up(layout: &mut Layout, id: &PlacementId) -> Result<PlacementOwner, String> {
+    let owner = owner_of(layout, id)?;
+    let current = group_mut(layout, &owner)?;
+    current
+        .members
+        .iter_mut()
+        .find(|panel| &panel.id == id)
+        .ok_or("Panel not found")?
+        .hidden = false;
+    if !contains(current.root, id) {
+        let leaf = Split::Leaf {
+            placement: id.clone(),
+        };
+        *current.root = Some(match current.root.take() {
+            None => leaf,
+            Some(root) => Split::Branch {
+                axis: if matches!(owner, PlacementOwner::Fleet { .. }) {
+                    Axis::Horizontal
+                } else {
+                    Axis::Vertical
+                },
+                share: SplitShare::default(),
+                first: Box::new(root),
+                second: Box::new(leaf),
+            },
+        });
+    }
+    if current.maximized.as_ref() != Some(id) {
+        *current.maximized = None;
+    }
+    repair_maximized(current);
+    let id = voyage_of(layout, &owner)?.id.clone();
+    let voyage = layout
+        .containers_mut()
+        .find(|voyage| voyage.id == id)
+        .ok_or("Panel Voyage not found")?;
+    voyage.closed = false;
+    match &owner {
+        PlacementOwner::Fleet { id } => {
+            if let Some(fleet) = voyage.fleets.iter_mut().find(|fleet| &fleet.id == id) {
+                fleet.closed = false;
+            }
+        }
+        PlacementOwner::Portals { .. } => {
+            voyage
+                .portal_layout
+                .as_mut()
+                .ok_or("Portal arrangement not found")?
+                .visible = true;
+        }
+    }
+    Ok(owner)
+}
+
+fn select(layout: &mut Layout, owner: &PlacementOwner) -> Result<(), String> {
+    let voyage = voyage_of(layout, owner)?;
+    let id = voyage.id.clone();
+    if layout.home.as_ref().is_some_and(|home| home.id == id) {
+        layout.view = WorkspaceView::Home;
+        return Ok(());
+    }
+    let mut open = voyage.fleets.iter().filter(|fleet| !fleet.closed);
+    let fleet = match owner {
+        PlacementOwner::Fleet { id } => Some(id.clone()),
+        PlacementOwner::Portals { .. } => layout
+            .selected_fleet
+            .clone()
+            .filter(|id| open.clone().any(|fleet| &fleet.id == id))
+            .or_else(|| open.next().map(|fleet| fleet.id.clone())),
+    };
+    layout.selected_voyage = Some(id);
+    layout.selected_fleet = fleet;
+    layout.view = WorkspaceView::Fleet;
     Ok(())
 }
 
@@ -595,13 +592,7 @@ pub(crate) fn insertion_cwd(
         PlacementInsertion::Beside { id, .. } => return Err(no_visible_placement(owner, id)),
         PlacementInsertion::Empty => return Err("Panel insertion target changed".into()),
     }
-    let voyage = layout
-        .containers()
-        .find(|voyage| match owner {
-            PlacementOwner::Fleet { id } => voyage.fleets.iter().any(|fleet| &fleet.id == id),
-            PlacementOwner::Portals { voyage: id } => &voyage.id == id,
-        })
-        .ok_or("Panel owner not found")?;
+    let voyage = voyage_of(layout, owner)?;
     voyage
         .cwd
         .clone()

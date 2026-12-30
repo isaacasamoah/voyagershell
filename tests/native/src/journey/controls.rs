@@ -510,6 +510,8 @@ pub(super) fn vessel_programs() -> Controls<super::vessel_programs::Case> {
             .on(&["it leaves the list once it has ended"]),
         Control::of("vessel-programs-reading-kept", K::Closing)
             .on(&["closing the Vessel ends its reading"]),
+        Control::of("vessel-programs-moves-the-person", K::Stays)
+            .on(&["the person stays in the Fleet they went to"]),
     ];
     ROWS
 }

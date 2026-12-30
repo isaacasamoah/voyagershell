@@ -250,15 +250,15 @@ impl Model {
                 return Ok(false);
             };
             let on_canvas = panels::contains(panels::group(&self.layout, &source)?.root, &id);
-            self.apply(if on_canvas {
-                Action::RevealPlacement { id }
+            if on_canvas || insertion == PlacementInsertion::Empty {
+                panels::bring_up(&mut self.layout, &id)?;
             } else {
                 let owner = owner.clone();
-                Action::ReopenPlacement {
+                self.apply(Action::ReopenPlacement {
                     id,
                     destination: ContentDestination::Placement { owner, insertion },
-                }
-            })?;
+                })?;
+            }
             return Ok(true);
         }
         self.require_open(owner)?;

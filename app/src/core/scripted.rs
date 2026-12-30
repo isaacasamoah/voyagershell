@@ -225,6 +225,11 @@ impl Script {
         self.0.lock().unwrap().terminals.push(record);
     }
 
+    pub(crate) fn label_terminal(&self, address: &str, labels: Value) {
+        let params = json!({"terminal": address, "labels": labels});
+        perform(&mut self.0.lock().unwrap(), "terminal.label", &params).unwrap();
+    }
+
     pub(crate) fn end_terminal(&self, address: &str) {
         let mut world = self.0.lock().unwrap();
         for item in world
