@@ -34,7 +34,11 @@ pub(crate) fn offered(action: &Action, bound: bool) -> bool {
 
 pub(crate) fn offered_request(request: &SocketRequest, bound: bool) -> bool {
     match request {
-        SocketRequest::Status | SocketRequest::Overview | SocketRequest::Focus { .. } => true,
+        SocketRequest::Status
+        | SocketRequest::Overview
+        | SocketRequest::Focus { .. }
+        | SocketRequest::Send { .. }
+        | SocketRequest::Agents { .. } => true,
         SocketRequest::Reply { .. }
         | SocketRequest::Peek { .. }
         | SocketRequest::Vessel { .. }

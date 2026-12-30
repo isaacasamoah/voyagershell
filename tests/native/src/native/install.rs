@@ -475,8 +475,9 @@ impl Native {
             self.watch_requests()?;
         }
         if self.core.is_none() {
+            let login = format!("PATH={}", sandbox::LOGIN_PATH);
             self.system
-                .execute(sandbox::CORE, &["server", "start"], None)?;
+                .execute("env", &[&login, sandbox::CORE, "server", "start"], None)?;
             self.bind_core()?;
         }
         fs::create_dir_all(self.profile())?;

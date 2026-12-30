@@ -29,6 +29,15 @@ pub(super) fn open_picker(native: &Native, terminal: &Terminal) -> Result<()> {
 }
 
 pub(super) fn opened(native: &Native, before: &voyager_contract::Layout) -> Result<VesselId> {
+    made(native, before, TYPE, Target::manifest_state)
+}
+
+pub(super) fn made(
+    native: &Native,
+    before: &voyager_contract::Layout,
+    type_id: &str,
+    drawn: impl Fn(&VesselId) -> Target,
+) -> Result<VesselId> {
     native.observe("the declared Vessel's state drawn", |seen| {
         let made = born(vessels(before), vessels(seen.document), |vessel| &vessel.id);
         let placement = made.first()?;
@@ -36,10 +45,10 @@ pub(super) fn opened(native: &Native, before: &voyager_contract::Layout) -> Resu
             .document
             .vessels
             .iter()
-            .find(|vessel| vessel.id == placement.vessel && vessel.type_id == TYPE)?
+            .find(|vessel| vessel.id == placement.vessel && vessel.type_id == type_id)?
             .id
             .clone();
-        seen.shows(&Target::manifest_state(&id)).then_some(id)
+        seen.shows(&drawn(&id)).then_some(id)
     })
 }
 
@@ -183,7 +192,7 @@ fn offered(native: &Native, terminal: &Terminal) -> Result<bool> {
     Ok(listed)
 }
 
-fn package(native: &Native, voyager: &Voyager, action: Action) -> Result<Called> {
+pub(super) fn package(native: &Native, voyager: &Voyager, action: Action) -> Result<Called> {
     let inspected = voyager.inspect(native)?;
     voyager.workspace(native, inspected.version(), serde_json::to_value(action)?)
 }

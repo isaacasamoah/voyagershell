@@ -7,6 +7,7 @@ mod alone;
 pub(crate) mod app_socket;
 #[cfg(unix)]
 pub mod app_start;
+pub mod bus;
 mod canvas;
 pub mod change_sentence;
 pub mod chat;

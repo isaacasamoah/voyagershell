@@ -269,7 +269,9 @@ pub fn sentence(request: &Request, reply: &SocketReply) -> Option<String> {
         | SocketReply::Focus { .. }
         | SocketReply::Noted
         | SocketReply::Vessel { .. }
-        | SocketReply::Worktree { .. } => return None,
+        | SocketReply::Worktree { .. }
+        | SocketReply::Sent { .. }
+        | SocketReply::Agents { .. } => return None,
         SocketReply::Refused { message } => (Outcome::Refused, None, Some(message.as_str())),
         SocketReply::Uncertain { message } => (Outcome::Uncertain, None, Some(message.as_str())),
         SocketReply::Workspace {

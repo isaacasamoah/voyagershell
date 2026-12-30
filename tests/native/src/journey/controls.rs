@@ -396,6 +396,7 @@ pub(super) fn starting_and_switching_builds() -> Controls<super::starting_and_sw
             Control::of("starting-and-switching-builds-focus", K::SecondStartFocuses),
             Control::of("starting-and-switching-builds-rollback", K::FailedBuildReturns).on(&["previous still names the build it named before the failed start"]),
             Control::of("starting-and-switching-builds-counter", K::UpdateAndRestart).on(&["the counter in the counting terminal kept climbing across the switch"]),
+            Control::of("starting-and-switching-builds-link", K::HcRunFindsVoyager).picking(&[K::HcRunFindsVoyager]).on(&["in that program, voyager by name is the link in ~/.local/bin and runs the current build"]),
     ];
     ROWS
 }
@@ -462,6 +463,40 @@ pub(super) fn vessel_packages() -> Controls<super::vessel_packages::Case> {
         Control::of("vessel-packages", j::CONTROL),
         Control::of("vessel-packages-removed", K::Restored).on(&["the removal left the layout and the Vessel's saved data as they were"]),
             Control::of("vessel-packages-restored", K::Restored).on(&["after a relaunch the Vessel is still placed and draws the state it had, revision 1 with raised true"]),
+    ];
+    ROWS
+}
+
+pub(super) fn vessel_script() -> Controls<super::vessel_script::Case> {
+    use super::vessel_script as j;
+    type K = j::Case;
+    const ROWS: Controls<K> = &[
+        Control::of("vessel-script", j::CONTROL)
+            .on(&["a saved edit appeared with nothing done in the app"]),
+        Control::of("vessel-script-broken-replaces", K::BrokenEdit)
+            .on(&["the last good version stayed drawn and its button still counted"]),
+        Control::of("vessel-script-limits", K::StuckScript).on(&[
+            "the endless loop was stopped with its reason and a Reload button inside the Vessel",
+        ]),
+        Control::of("vessel-script-focus-unbound", K::Popover)
+            .picking(&[K::Popover])
+            .on(&["the terminal ran the line typed after the popover opened"]),
+        Control::of("vessel-script-field-focus", K::Search)
+            .picking(&[K::Search])
+            .on(&["the terminal ran the line typed after the search Vessel was saved"]),
+        Control::of("vessel-script-frame-focus", K::Press)
+            .picking(&[K::Press])
+            .on(&["the field heard the key typed after the press"]),
+        Control::of("vessel-script-canvas-kept", K::Unchanged)
+            .picking(&[K::Unchanged])
+            .on(&["the script Vessel kept its rows while the terminal beside it printed"]),
+        Control::of("vessel-script-package-change-unseen", K::PackageRemoved)
+            .picking(&[K::PackageRemoved])
+            .on(&[
+                "the open Vessel stopped drawing its script and said that its type isn't installed",
+            ]),
+        Control::of("vessel-script-closed-keeps-view", K::Closing)
+            .on(&["reopening the closed Vessel started its script again from 0"]),
     ];
     ROWS
 }
@@ -689,6 +724,35 @@ pub(super) fn close_and_reopen_voyages() -> Controls<super::close_and_reopen_voy
     type K = j::Case;
     const ROWS: Controls<K> = &[Control::of("close-and-reopen-voyages", j::CONTROL)
         .on(&["every program of the closed Voyage stopped"])];
+    ROWS
+}
+
+pub(super) fn agent_plans() -> Controls<super::agent_plans::Case> {
+    use super::agent_plans as j;
+    type K = j::Case;
+    const ROWS: Controls<K> = &[
+        Control::of("agent-plans", j::CONTROL)
+            .on(&["voyager agents prints the same lines after a restart"]),
+        Control::of("agent-plans-kindless", K::KindlessEntry)
+            .on(&["the record holds no entry that has no kind"]),
+        Control::of("agent-plans-claimed-sender", K::ClaimedSender)
+            .on(&["voyager agents lists no plan as Voyager's"]),
+        Control::of("agent-plans-unproven-tick", K::UnprovenTick)
+            .on(&["the record holds no entry for the tick without proof"]),
+        Control::of("agent-plans-drop-removes", K::DroppedItem)
+            .on(&["the dropped item stays listed with its reason"]),
+        Control::of("agent-plans-replaced", K::Resubmitted)
+            .on(&["the item left out of the second send is listed as dropped"]),
+        Control::of("agent-plans-tick-dropped", K::KeptTick)
+            .on(&["the done item left out of the second send stays done with its proof"]),
+        Control::of("agent-plans-newest-only", K::OlderOpenPlan)
+            .on(&["voyager agents lists the open plan sent before the finished one"]),
+        Control::of("agent-plans-stays-finished", K::WorkAfterFinish)
+            .on(&["the item reopened after the finish reads as reopened with its reason"]),
+        Control::of("agent-plans-tick-erased", K::StartedAgain)
+            .picking(&[K::StartedAgain])
+            .on(&["the item that another shell started again still shows the first shell's tick"]),
+    ];
     ROWS
 }
 

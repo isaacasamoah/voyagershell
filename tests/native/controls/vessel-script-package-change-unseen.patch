@@ -1,0 +1,13 @@
+diff --git a/desktop/src/host.rs b/desktop/src/host.rs
+index 39708cb1..c8d7ec7d 100644
+--- a/desktop/src/host.rs
++++ b/desktop/src/host.rs
+@@ -540,7 +540,7 @@ impl CanvasHost {
+                         Ok(notice) => {
+                             after = Some(notice);
+                             let last = changed_revision.replace(notice);
+-                            if last.package_revision != notice.package_revision {
++                            if last.package_revision > notice.package_revision {
+                                 changed_content.look_up_again();
+                             }
+                             changed_content.drop_closed(cx);
