@@ -348,6 +348,13 @@ fn contents(folder: &Path) -> Files {
         .collect()
 }
 
+fn names(folder: &Path) -> Vec<String> {
+    let entries = fs::read_dir(folder).into_iter().flatten();
+    entries
+        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+        .collect()
+}
+
 fn package_files(files: &[Shipped]) -> Files {
     files
         .iter()
@@ -444,6 +451,38 @@ impl Place {
             Ok(kind) if kind.is_symlink() => Self::Link(fs::read_link(path).unwrap()),
             Ok(kind) if kind.is_dir() => Self::Folder(contents(path)),
             Ok(_) => Self::File(fs::read_to_string(path).unwrap()),
+        }
+    }
+
+    fn after_a_start(self, shipped: &Files, recorded: &BTreeSet<String>, aside: &Self) -> Self {
+        let ours = |name: &String| shipped.contains_key(name) || recorded.contains(name);
+        match self {
+            Self::Missing if recorded.is_empty() && *aside == Self::Missing => {
+                Self::Folder(shipped.clone())
+            }
+            Self::Folder(_) => {
+                let mut files = self.whole_files();
+                let edited = files
+                    .iter()
+                    .any(|(name, text)| ours(name) && text.starts_with(MINE));
+                let their_own = !files.is_empty() && !files.keys().any(ours);
+                if !edited && !their_own {
+                    files.retain(|name, _| !ours(name));
+                    files.extend(shipped.clone());
+                }
+                Self::Folder(files)
+            }
+            stays => stays,
+        }
+    }
+
+    fn whole_files(self) -> Files {
+        match self {
+            Self::Folder(mut files) => {
+                files.retain(|name, _| !name.ends_with(".installing"));
+                files
+            }
+            _ => Files::new(),
         }
     }
 }
@@ -547,4 +586,140 @@ fn a_link_that_points_nowhere_or_a_file_in_a_packages_place_stays_and_the_rest_i
             fs::remove_dir_all(root).unwrap();
         }
     }
+}
+
+struct Chance(u64);
+
+impl Chance {
+    fn below(&mut self, limit: u64) -> u64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        self.0 % limit
+    }
+
+    fn of<'a, T>(&mut self, choices: &'a [T]) -> &'a T {
+        &choices[self.below(choices.len() as u64) as usize]
+    }
+}
+
+fn recorded(root: &Path) -> BTreeSet<String> {
+    let text = held(root, RECORD).unwrap_or_else(|| "{}".into());
+    let record: serde_json::Value = serde_json::from_str(&text).unwrap();
+    let files = record["files"].as_object().into_iter().flatten();
+    files
+        .filter_map(|(path, _)| Some(path.strip_prefix("vessels/p/")?.to_owned()))
+        .collect()
+}
+
+#[test]
+fn no_order_of_changes_and_starts_loses_an_edit_or_takes_over_a_persons_own_package() {
+    const NAMES: [&str; 5] = ["a.js", "b.js", "c.js", "old.js", "own.js"];
+    const ROUNDS: u64 = 400;
+    let versions = [("old.js", 1), ("c.js", 2), ("old.js", 3)].map(|(last, version)| {
+        Files::from([
+            ("canvas/x.js".into(), "x\n".into()),
+            ("vessels/p/a.js".into(), format!("a{version}\n").repeat(100)),
+            ("vessels/p/b.js".into(), "b\n".repeat(300)),
+            (
+                format!("vessels/p/{last}"),
+                format!("last{version}\n").repeat(500),
+            ),
+        ])
+    });
+    let versions = versions.each_ref().map(|files| {
+        let files = files.iter().map(|(path, text)| ship(path, text.as_bytes()));
+        files.collect::<Vec<_>>()
+    });
+    alone(|| {
+        let mut chance = Chance(7);
+        let mut cuts = 0;
+        for round in 0..ROUNDS {
+            let root = profile("package-orders");
+            let (place, aside) = (root.join(PACKAGE), root.join(ASIDE));
+            fs::create_dir_all(root.join("vessels")).unwrap();
+            let mut trail = Vec::new();
+            let mut version = &versions[0];
+            let mut unfinished = false;
+            for _ in 0..12 {
+                let here = Place::at(&place);
+                let folder = matches!(here, Place::Folder(_));
+                match chance.below(8) {
+                    0 | 1 if folder => {
+                        let name = chance.of(&NAMES);
+                        fs::write(place.join(name), format!("{MINE}{}", chance.below(3))).unwrap();
+                        trail.push(format!("edit {name}"));
+                    }
+                    2 if folder => {
+                        let name = chance.of(&NAMES);
+                        let _ = fs::remove_file(place.join(name));
+                        trail.push(format!("delete {name}"));
+                    }
+                    3 if here == Place::Missing && aside.exists() => {
+                        fs::rename(&aside, &place).unwrap();
+                        trail.push("restore".into());
+                    }
+                    3 if folder && aside.exists() => {
+                        fs::remove_dir_all(&place).unwrap();
+                        trail.push("delete the folder".into());
+                    }
+                    3 if folder => {
+                        fs::rename(&place, &aside).unwrap();
+                        trail.push("remove".into());
+                    }
+                    4 if here == Place::Missing && chance.below(2) == 0 => {
+                        fs::create_dir(&place).unwrap();
+                        fs::write(place.join("own.js"), MINE).unwrap();
+                        trail.push("make a folder".into());
+                    }
+                    4 if here == Place::Missing => {
+                        let kind = chance.of(&NOWHERE);
+                        put_nowhere(&place, kind);
+                        trail.push(format!("put {kind}"));
+                    }
+                    4 if !folder => {
+                        fs::remove_file(&place).unwrap();
+                        trail.push("take it away".into());
+                    }
+                    step => {
+                        let recorded = recorded(&root);
+                        let first = step > 4 && (unfinished || recorded.is_empty());
+                        if !(first && unfinished) {
+                            version = chance.of(&versions);
+                        }
+                        let removed = Place::at(&aside);
+                        unfinished = first && cut_off(&root, version, chance.below(3500));
+                        if !first {
+                            install(&root, version).unwrap();
+                        }
+                        cuts += u64::from(unfinished);
+                        let shipped = package_files(version);
+                        let what = if unfinished { "cut off" } else { "start" };
+                        trail.push(format!("{what} with {:?}", shipped.keys()));
+                        assert_eq!(Place::at(&aside), removed, "round {round}: {trail:?}");
+                        let after = Place::at(&place);
+                        if !unfinished {
+                            let expected = here.after_a_start(&shipped, &recorded, &removed);
+                            assert_eq!(after, expected, "round {round}: {trail:?}");
+                            assert_eq!(held(&root, "canvas/x.js").as_deref(), Some("x\n"));
+                            let left = [names(&root), names(&root.join(UPDATES))].concat();
+                            let left = left.iter().find(|name| name.ends_with(".installing"));
+                            assert_eq!(left, None, "round {round}: {trail:?}");
+                        } else if folder || here == Place::Missing {
+                            let (before, after) = (here.whole_files(), after.whole_files());
+                            let kept = before.iter().all(|file| after.get(file.0) == Some(file.1));
+                            let whole = after.iter().all(|(name, text)| {
+                                [before.get(name), shipped.get(name)].contains(&Some(text))
+                            });
+                            assert!(kept && whole, "round {round}: {trail:?}, {after:?}");
+                        } else {
+                            assert_eq!(after, here, "round {round}: {trail:?}");
+                        }
+                    }
+                }
+            }
+            fs::remove_dir_all(root).unwrap();
+        }
+        assert!(cuts > ROUNDS / 4, "only {cuts} installs were cut off");
+    });
 }
