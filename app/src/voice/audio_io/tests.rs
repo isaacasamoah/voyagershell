@@ -111,6 +111,30 @@ fn hiss(count: usize, level: f32) -> Vec<Vec<i16>> {
     framed(&samples)
 }
 
+fn fan(count: usize, level: f32) -> Vec<Vec<i16>> {
+    const POLES: [(f32, f32); 3] = [(0.99765, 0.0990), (0.963, 0.2965), (0.57, 1.0527)];
+    const THROUGH: f32 = 0.1848;
+    let mut held = [0.0f32; POLES.len()];
+    let rumble: Vec<f32> = hiss(count, 1000.0)
+        .concat()
+        .into_iter()
+        .map(|sample| {
+            let white = f32::from(sample);
+            for (held, (keep, add)) in held.iter_mut().zip(POLES) {
+                *held = *held * keep + white * add;
+            }
+            held.iter().sum::<f32>() + white * THROUGH
+        })
+        .collect();
+    let power = rumble.iter().map(|sample| sample * sample).sum::<f32>() / rumble.len() as f32;
+    let scale = level / power.sqrt();
+    let samples: Vec<i16> = rumble
+        .iter()
+        .map(|sample| (sample * scale) as i16)
+        .collect();
+    framed(&samples)
+}
+
 fn thud(frames: usize, hertz: f32, peak: f32, decay: f32) -> Vec<Vec<i16>> {
     let samples: Vec<i16> = (0..frames * FRAME)
         .map(|index| {
@@ -470,6 +494,115 @@ fn a_quiet_voice_over_a_steady_hiss_is_still_heard() {
         100 + first_voiced_frame(&clip),
         100 + clip.len() / FRAME,
     );
+}
+
+#[test]
+fn a_quiet_voice_by_a_fan_is_heard_however_long_the_microphone_has_waited() {
+    let missed: Vec<(&str, usize)> = [
+        ("question-02", 50),
+        ("question-02", 1500),
+        ("command-21", 1540),
+    ]
+    .into_iter()
+    .filter(|(name, waited)| {
+        let clip = voice(name, 3);
+        let from = SETTLE_FRAMES + waited;
+        let to = from + clip.len() / FRAME;
+        let mut frames = fan(to + PAUSE_FRAMES + 25, 60.0);
+        mixed(&mut frames, from, &clip);
+        let mut listened = heard_by_the_model(frames);
+        let first_kept = listened
+            .ended_at
+            .map(|ended| ended + 1 - listened.gate.take().len() / FRAME);
+        first_kept.is_none_or(|first| first > from + first_voiced_frame(&clip))
+    })
+    .collect();
+    assert!(missed.is_empty(), "missed after waiting frames: {missed:?}");
+}
+
+#[test]
+fn a_quiet_voice_by_a_fan_is_heard_soon_after_a_long_turn() {
+    const LONG_TURN: [&str; 10] = [
+        "question-01",
+        "question-03",
+        "question-04",
+        "question-06",
+        "question-10",
+        "question-12",
+        "question-15",
+        "question-18",
+        "command-22",
+        "command-26",
+    ];
+    let long_turn: Vec<i16> = LONG_TURN.iter().flat_map(|name| voice(name, 25)).collect();
+    let missed: Vec<&str> = ["question-02", "command-21", "command-28"]
+        .into_iter()
+        .filter(|name| {
+            let clip = voice(name, 3);
+            let after = PAUSE_FRAMES + 25 + clip.len() / FRAME;
+            let mut frames = fan(SETTLE_FRAMES + long_turn.len() / FRAME + after, 60.0);
+            mixed(&mut frames, SETTLE_FRAMES, &long_turn);
+            let mut gate = Gate::new(Box::new(Silero::new()));
+            let mut frames = frames.into_iter();
+            assert!(frames.any(|frame| gate.push(frame) == Some(Heard::Ended)));
+            gate.take();
+            let mut rest: Vec<Vec<i16>> = frames.collect();
+            assert!(rest.len() < after, "the long turn ended early");
+            mixed(&mut rest, 25, &clip);
+            !rest.into_iter().any(|frame| {
+                gate.push(frame);
+                gate.speaking()
+            })
+        })
+        .collect();
+    assert!(missed.is_empty(), "missed after a long turn: {missed:?}");
+}
+
+#[test]
+fn a_murmur_is_not_cleared_from_the_detector_while_it_lasts() {
+    struct LoudOnceCleared(usize);
+    impl SpeechDetector for LoudOnceCleared {
+        fn probability(&mut self, _: &[i16]) -> f32 {
+            if self.0 > 1 {
+                1.0
+            } else {
+                SPEAKING_PROBABILITY
+            }
+        }
+        fn reset(&mut self) {
+            self.0 += 1;
+        }
+    }
+    let murmur = std::iter::repeat_n(quiet(), PAUSE_FRAMES * 3);
+    let listened = listen(Box::new(LoudOnceCleared(0)), settled().chain(murmur));
+    assert_eq!(listened.heard, vec![Heard::Settled]);
+    assert!(!listened.gate.speaking());
+}
+
+fn scrap(name: &str, length: usize) -> (Vec<Vec<i16>>, usize) {
+    let clip = voice(name, 25);
+    let from = SETTLE_FRAMES + 400;
+    let mut frames = hiss(from + length + PAUSE_FRAMES + 25, 10.0);
+    mixed(&mut frames, from, &trimmed(&clip)[..length * FRAME]);
+    (frames, from)
+}
+
+#[test]
+fn a_scrap_of_voice_too_short_for_a_word_is_not_speech() {
+    for name in ["question-02", "question-05", "question-09"] {
+        let (frames, _) = scrap(name, 5);
+        let listened = heard_by_the_model(frames);
+        assert_eq!(listened.heard, vec![Heard::Settled], "{name}");
+        assert!(!listened.gate.speaking(), "{name}");
+    }
+}
+
+#[test]
+fn a_single_short_word_is_a_whole_turn() {
+    for name in ["question-02", "command-21", "command-28"] {
+        let (frames, from) = scrap(name, 18);
+        one_whole_turn(frames, from, from + 18);
+    }
 }
 
 #[test]

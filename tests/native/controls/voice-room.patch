@@ -1,12 +1,11 @@
 diff --git a/app/src/voice/audio_io.rs b/app/src/voice/audio_io.rs
-index c1e8e2bc..149dfb9b 100644
 --- a/app/src/voice/audio_io.rs
 +++ b/app/src/voice/audio_io.rs
 @@ -9,7 +9,7 @@ use std::{
  
  pub const FRAME: usize = 320;
  const SETTLE_FRAMES: usize = 15;
--const ONSET_FRAMES: usize = 5;
+-const ONSET_FRAMES: usize = 8;
 +const ONSET_FRAMES: usize = 10;
  pub(crate) const PAUSE_FRAMES: usize = 125;
  const PIECE_SPEECH_FRAMES: usize = 750;

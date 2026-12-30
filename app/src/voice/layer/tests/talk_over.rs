@@ -1,5 +1,5 @@
 use super::*;
-use crate::voice::audio_io::PIECE_MOST_FRAMES;
+use crate::voice::audio_io::{PIECE_MOST_FRAMES, plain_level};
 use crate::voice::parts::Rendered;
 use std::sync::mpsc::{self, Sender};
 use voyager_principles::serves;
@@ -376,8 +376,70 @@ impl Audio for Lasting<'_> {
     }
 
     fn detector(&self) -> Box<dyn SpeechDetector> {
-        self.0.detector()
+        Box::new(MurmurIsUnsure)
     }
+}
+
+struct MurmurIsUnsure;
+
+impl SpeechDetector for MurmurIsUnsure {
+    fn probability(&mut self, frame: &[i16]) -> f32 {
+        match plain_level(frame) {
+            level if level > 500.0 => 1.0,
+            level if level > 50.0 => 0.2,
+            _ => 0.0,
+        }
+    }
+
+    fn reset(&mut self) {}
+}
+
+fn murmur() -> Vec<i16> {
+    vec![100; FRAME]
+}
+
+fn on_speakers(steps: Vec<Step>, words: &[&'static str]) -> Rig {
+    let rig = Rig::new(vec![Mic::Opens(steps)], Standing::Idle, false);
+    let hearing = Arc::new(Hears::new(words, SLOW));
+    let vocabulary: Vocabulary = Arc::new(Vec::new);
+    rig.shared.update(|state| state.snapshot.on = true);
+    let lasting = Lasting(&rig.audio);
+    Exchange {
+        audio: &lasting,
+        ..rig.exchange(hearing, &vocabulary)
+    }
+    .serve(Duration::from_millis(5));
+    rig
+}
+
+#[test]
+fn speech_that_has_only_begun_when_the_words_are_sent_is_heard_before_sent_is_said() {
+    let mut steps = sentence();
+    steps.extend(spoken(4));
+    steps.push(Step::Wait(SLOW * 2));
+    steps.extend(spoken(20));
+    steps.extend(frames(quiet, TURN_END));
+    let rig = on_speakers(steps, &["open the roadmap", "in the build fleet"]);
+    assert_eq!(
+        rig.said(),
+        vec!["[spoken] open the roadmap", "[spoken] in the build fleet"]
+    );
+    assert_eq!(rig.played(), vec![mark(Phrase::Sent)]);
+}
+
+#[test]
+fn a_murmur_that_never_becomes_speech_holds_sent_back_only_briefly() {
+    let seen = Arc::default();
+    let mut steps = sentence();
+    steps.push(Step::Wait(SLOW * 2));
+    for frame in frames(murmur, 75) {
+        steps.extend([Step::Wait(Duration::from_millis(2)), frame]);
+    }
+    steps.push(Step::See(Arc::clone(&seen)));
+    let rig = on_speakers(steps, &["open the roadmap"]);
+    assert_eq!(*seen.lock().unwrap(), vec![Phase::Acknowledging]);
+    assert_eq!(rig.said(), vec!["[spoken] open the roadmap"]);
+    assert_eq!(rig.played(), vec![mark(Phrase::Sent)]);
 }
 
 fn during_the_clip(gap: Option<Duration>) -> Vec<Step> {
