@@ -20,7 +20,7 @@ export class Chat {
   transition: number;
   heights: Record<string, number>;
   observing: boolean;
-  pending: boolean;
+  outgoing: string[];
   state: Snapshot | null;
   error: string;
   input: ComposerState;
@@ -30,7 +30,7 @@ export class Chat {
     this.transition = 0;
     this.heights = {};
     this.observing = false;
-    this.pending = false;
+    this.outgoing = [];
     this.state = null;
     this.error = "";
     this.input = ComposerState.new("Message Voyager");
@@ -74,25 +74,39 @@ export class Chat {
   }
 
   submit(cx: Context) {
-    if (this.pending) return;
     const text = this.input.value();
     if (!text.trim()) return;
-    this.pending = true;
+    this.input.set_value("");
     this.error = "";
-    cx.spawn(async (task) => {
+    const sending = this.outgoing.push(text) > 1;
+    if (!sending) cx.spawn((task) => this.sendOutgoing(task));
+    cx.notify();
+  }
+
+  async sendOutgoing(task: AsyncContext) {
+    while (this.outgoing.length) {
+      let refused = false;
       try {
-        const result = await send({ operation: "send", text });
+        const result = await send({
+          operation: "send",
+          text: this.outgoing[0]!,
+        });
         if (result.delivery !== "accepted")
           this.error = result.error || "Request refused";
-        if (result.delivery !== "rejected" && this.input.value() === text)
-          this.input.set_value("");
+        refused = result.delivery === "rejected";
       } catch (error) {
         this.error = error instanceof Error ? error.message : String(error);
+        refused = true;
       }
-      this.pending = false;
+      if (refused) this.returnToComposer();
+      else this.outgoing.shift();
       task.notify();
-    });
-    cx.notify();
+    }
+  }
+
+  returnToComposer() {
+    const words = [...this.outgoing.splice(0), this.input.value()];
+    this.input.set_value(words.filter(Boolean).join(" "));
   }
 
   toggleView(colors: ReturnType<typeof projection>): NativeElement {
